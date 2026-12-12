@@ -1743,6 +1743,170 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Open or start a song first.</source>
+        <translation>Abre o crea una canción primero.</translation>
+    </message>
+    <message>
+        <source>Click a staff to place the caret.</source>
+        <translation>Haz clic en un pentagrama para colocar el cursor.</translation>
+    </message>
+    <message>
+        <source>Open the piano roll first.</source>
+        <translation>Abre primero el rollo de piano.</translation>
+    </message>
+    <message>
+        <source>The zoom limit has been reached.</source>
+        <translation>Se ha alcanzado el límite de zoom.</translation>
+    </message>
+    <message>
+        <source>Select an effect first.</source>
+        <translation>Selecciona primero un efecto.</translation>
+    </message>
+    <message>
+        <source>Wait for the instrument to finish loading.</source>
+        <translation>Espera a que termine de cargar el instrumento.</translation>
+    </message>
+    <message>
+        <source>No recent songs yet.</source>
+        <translation>Todavía no hay canciones recientes.</translation>
+    </message>
+    <message>
+        <source>All changes have been saved.</source>
+        <translation>Todos los cambios están guardados.</translation>
+    </message>
+    <message>
+        <source>Wait for the current export or stop it.</source>
+        <translation>Espera a que termine la exportación o detenla.</translation>
+    </message>
+    <message>
+        <source>Nothing to undo.</source>
+        <translation>No hay nada que deshacer.</translation>
+    </message>
+    <message>
+        <source>Nothing to redo.</source>
+        <translation>No hay nada que rehacer.</translation>
+    </message>
+    <message>
+        <source>Copy measures or notes first.</source>
+        <translation>Copia primero compases o notas.</translation>
+    </message>
+    <message>
+        <source>Open a text tablature to change its reading options.</source>
+        <translation>Abre una tablatura de texto para cambiar las opciones de lectura.</translation>
+    </message>
+    <message>
+        <source>All measures add up.</source>
+        <translation>Todos los compases cuadran.</translation>
+    </message>
+    <message>
+        <source>Voice 1 or 2 must contain a beat.</source>
+        <translation>La voz 1 o 2 debe tener al menos un pulso.</translation>
+    </message>
+    <message>
+        <source>Select notes with edited velocities.</source>
+        <translation>Selecciona notas con velocidades modificadas.</translation>
+    </message>
+    <message>
+        <source>Select notes with edited timing.</source>
+        <translation>Selecciona notas con tiempos modificados.</translation>
+    </message>
+    <message>
+        <source>This song has no tablature.</source>
+        <translation>Esta canción no tiene tablatura.</translation>
+    </message>
+    <message>
+        <source>Add a second track first.</source>
+        <translation>Añade una segunda pista.</translation>
+    </message>
+    <message>
+        <source>Open another song first.</source>
+        <translation>Abre otra canción primero.</translation>
+    </message>
+    <message>
+        <source>This beat already has its default spacing.</source>
+        <translation>Este pulso ya tiene su espaciado predeterminado.</translation>
+    </message>
+    <message>
+        <source>Choose a measure after the first one.</source>
+        <translation>Elige un compás posterior al primero.</translation>
+    </message>
+    <message>
+        <source>Wait for the layout to finish.</source>
+        <translation>Espera a que termine la maquetación.</translation>
+    </message>
+    <message>
+        <source>Playback is already at the start.</source>
+        <translation>La reproducción ya está al principio.</translation>
+    </message>
+    <message>
+        <source>Select measures or mark an A–B loop.</source>
+        <translation>Selecciona compases o marca un bucle A–B.</translation>
+    </message>
+    <message>
+        <source>Save a loop first.</source>
+        <translation>Guarda primero un bucle.</translation>
+    </message>
+    <message>
+        <source>Speed is at its minimum of 25%.</source>
+        <translation>La velocidad está al mínimo del 25 %.</translation>
+    </message>
+    <message>
+        <source>Speed is at its maximum of 200%.</source>
+        <translation>La velocidad está al máximo del 200 %.</translation>
+    </message>
+    <message>
+        <source>Choose a beat on a melodic track.</source>
+        <translation>Elige un pulso de una pista melódica.</translation>
+    </message>
+    <message>
+        <source>There is no sound change at this beat.</source>
+        <translation>No hay un cambio de sonido en este pulso.</translation>
+    </message>
+    <message>
+        <source>The effect chain is full.</source>
+        <translation>La cadena de efectos está llena.</translation>
+    </message>
+    <message>
+        <source>Choose an effect chain.</source>
+        <translation>Elige una cadena de efectos.</translation>
+    </message>
+    <message>
+        <source>This effect is already first.</source>
+        <translation>Este efecto ya es el primero.</translation>
+    </message>
+    <message>
+        <source>Stop playback first.</source>
+        <translation>Detén primero la reproducción.</translation>
+    </message>
+    <message>
+        <source>This effect is already last.</source>
+        <translation>Este efecto ya es el último.</translation>
+    </message>
+    <message>
+        <source>This sound is already in use.</source>
+        <translation>Este sonido ya está en uso.</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>Tamaño de la interfaz</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insertar</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Insert a beat before the current one</source>
+        <translation>Insertar un pulso antes del actual</translation>
+    </message>
+    <message>
+        <source>Edit the current beat in place</source>
+        <translation>Modificar el pulso actual</translation>
+    </message>
+    <message>
         <source>%1 — Ghostnote</source>
         <translation>%1 — Ghostnote</translation>
     </message>

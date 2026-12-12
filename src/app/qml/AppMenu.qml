@@ -7,6 +7,8 @@ import Ghostnote.App
 Menu {
     id: root
 
+    property string disabledReason
+
     /// As wide as the widest item needs, measured when the menu opens: items
     /// arrive and change their text while it is closed.
     function fitWidth() {

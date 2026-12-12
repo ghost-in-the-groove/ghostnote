@@ -742,6 +742,12 @@ ApplicationWindow {
 
     // Where the window was, its panels, zoom, page and view, for the next
     // start (ADR-0137).
+    Binding {
+        target: Theme
+        property: "interfaceScale"
+        value: windowState.interfaceScale
+    }
+
     WindowState {
         id: windowState
 
@@ -1515,6 +1521,9 @@ ApplicationWindow {
             menus: AppMenuBar {
                 id: menuBar
 
+                readonly property string songHint: qsTr("Open or start a song first.")
+                readonly property string caretHint: window.hasScore ? qsTr("Click a staff to place the caret.") : songHint
+
                 AppMenu {
                     objectName: "fileMenu"
                     title: qsTr("&File")
@@ -1533,6 +1542,7 @@ ApplicationWindow {
                         id: recentMenu
 
                         title: qsTr("Open recent")
+                        disabledReason: qsTr("No recent songs yet.")
                         enabled: recent.scores.length > 0
 
                         Instantiator {
@@ -1557,6 +1567,7 @@ ApplicationWindow {
                         objectName: "closeSongItem"
                         command: "file.close"
                         text: qsTr("Close song")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore || documents.count > 1
                         onTriggered: window.closeSong()
                     }
@@ -1564,12 +1575,14 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "file.save"
                         text: qsTr("Save")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("All changes have been saved.")
                         enabled: window.hasScore && (score.modified || !score.savesInPlace)
                         onTriggered: window.save()
                     }
                     AppMenuItem {
                         command: "file.saveAs"
                         text: qsTr("Save as…")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: window.saveAs(score, null)
                     }
@@ -1577,24 +1590,28 @@ ApplicationWindow {
                     AppMenu {
                         objectName: "exportMenu"
                         title: qsTr("Export")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
 
                         AppMenuItem {
                             command: "file.exportPdf"
                             // The score as shown, on A4 pages (ADR-0074).
                             text: qsTr("Export as PDF…")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.exportPdf()
                         }
                         AppMenuItem {
                             command: "file.exportMusicXml"
                             text: qsTr("Export as MusicXML…")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.exportMusicXml()
                         }
                         AppMenuItem {
                             command: "file.exportMidi"
                             text: qsTr("Export as MIDI…")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.exportMidi(false)
                         }
@@ -1603,6 +1620,7 @@ ApplicationWindow {
                             // Each guitar's strings on a channel of their own,
                             // bends and slides as pitch bend (ADR-0258).
                             text: qsTr("Export as MIDI, a channel a string…")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.exportMidi(true)
                         }
@@ -1612,6 +1630,7 @@ ApplicationWindow {
                             // file, as the mixer has it, in the format chosen last.
                             // One at a time: the status bar stops the one rendered.
                             text: qsTr("Export as audio (%1)").arg(window.audioFormatName(audio.audioFormat))
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
                             enabled: window.hasScore && !score.audioExporting
                             onTriggered: audio.exportAudioNow()
                         }
@@ -1620,6 +1639,7 @@ ApplicationWindow {
                             // In depth: a range, the rate, stems, the master's
                             // chain, normalising.
                             text: qsTr("Export as audio…")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Wait for the current export or stop it.")
                             enabled: window.hasScore && !score.audioExporting
                             onTriggered: window.exportAudio()
                         }
@@ -1639,12 +1659,14 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "edit.undo"
                         text: score.canUndo ? qsTr("Undo %1").arg(score.undoName) : qsTr("Undo")
+                        disabledReason: qsTr("Nothing to undo.")
                         enabled: score.canUndo
                         onTriggered: score.undo()
                     }
                     AppMenuItem {
                         command: "edit.redo"
                         text: score.canRedo ? qsTr("Redo %1").arg(score.redoName) : qsTr("Redo")
+                        disabledReason: qsTr("Nothing to redo.")
                         enabled: score.canRedo
                         onTriggered: score.redo()
                     }
@@ -1652,18 +1674,21 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "edit.copy"
                         text: qsTr("Copy the measures")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: score.copy()
                     }
                     AppMenuItem {
                         command: "edit.paste"
                         text: qsTr("Paste over")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Copy measures or notes first.")
                         enabled: window.hasScore && score.canPaste
                         onTriggered: window.edit(() => score.paste(false))
                     }
                     AppMenuItem {
                         command: "edit.pasteAsNew"
                         text: qsTr("Paste as new measures")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Copy measures or notes first.")
                         enabled: window.hasScore && score.canPaste
                         onTriggered: window.edit(() => score.paste(true))
                     }
@@ -1679,12 +1704,14 @@ ApplicationWindow {
                         // What the text tablature the song was read from is
                         // read with instead of guessing (ADR-0256).
                         text: qsTr("Reading options…")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Open a text tablature to change its reading options.")
                         enabled: window.hasScore && score.readable
                         onTriggered: window.made(readingOptionsDialogLoader).open()
                     }
                     AppMenuItem {
                         command: "edit.selectAll"
                         text: qsTr("Select every measure")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: score.selectAll()
                     }
@@ -1692,12 +1719,14 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "edit.insertMeasure"
                         text: qsTr("Insert a measure")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: window.edit(() => score.insertMeasure(false))
                     }
                     AppMenuItem {
                         command: "edit.deleteMeasure"
                         text: qsTr("Delete the measure")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: window.edit(() => score.removeMeasure())
                     }
@@ -1705,6 +1734,7 @@ ApplicationWindow {
                         objectName: "insertModeItem"
                         command: "edit.insertMode"
                         text: qsTr("Insert mode")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && score.insertMode
                         onTriggered: score.insertMode = !score.insertMode
@@ -1713,6 +1743,7 @@ ApplicationWindow {
                         objectName: "notesByClickItem"
                         command: "edit.notesByClick"
                         text: qsTr("Notes by click")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && window.notesByClick
                         onTriggered: window.notesByClick = !window.notesByClick
@@ -1746,6 +1777,7 @@ ApplicationWindow {
                         objectName: "fillRestsItem"
                         command: "edit.fillWithRests"
                         text: qsTr("Fill with rests")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: window.edit(() => score.fillWithRests())
                     }
@@ -1753,12 +1785,14 @@ ApplicationWindow {
                         objectName: "chooseFretsItem"
                         command: "edit.chooseFrets"
                         text: qsTr("Choose strings and frets")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: window.edit(() => score.chooseFrets())
                     }
                     AppMenuItem {
                         command: "edit.measureIssues"
                         text: qsTr("Measures that do not add up…")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("All measures add up.")
                         enabled: window.hasScore && score.measureIssueCount > 0
                         onTriggered: window.showMeasureIssues()
                     }
@@ -1770,6 +1804,7 @@ ApplicationWindow {
                             objectName: "swapVoices12Item"
                             command: "edit.swapVoices12"
                             text: qsTr("Swap voices 1 and 2")
+                            disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Voice 1 or 2 must contain a beat.")
                             enabled: score.caretPage >= 0 && ((score.caretOccupiedVoices & 3) !== 0)
                             onTriggered: window.edit(() => score.swapVoices(1, 2))
                         }
@@ -1777,6 +1812,7 @@ ApplicationWindow {
                             objectName: "clearVoiceItem"
                             command: "edit.clearVoice"
                             text: qsTr("Clear current voice")
+                            disabledReason: menuBar.caretHint
                             enabled: score.caretPage >= 0
                                      && ((score.caretOccupiedVoices & (1 << (score.caretVoice - 1))) !== 0)
                             onTriggered: window.edit(() => score.clearCaretVoice())
@@ -1786,30 +1822,35 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "edit.measure"
                         text: qsTr("Measure…")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openMeasurePopupAtCaret()
                     }
                     AppMenuItem {
                         command: "edit.chord"
                         text: qsTr("Chord symbol…")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openChordPopupAtCaret()
                     }
                     AppMenuItem {
                         command: "edit.text"
                         text: qsTr("Text…")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openTextPopupAtCaret()
                     }
                     AppMenuItem {
                         command: "edit.lyrics"
                         text: qsTr("Lyrics…")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openLyricsPopupAtCaret()
                     }
                     AppMenuItem {
                         command: "edit.mix"
                         text: qsTr("Volume and pan here…")
+                        disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openMixPopupAtCaret()
                     }
@@ -1820,6 +1861,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.previousNote"
                             text: qsTr("Previous note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
                                                                 false)
@@ -1827,6 +1869,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.nextNote"
                             text: qsTr("Next note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
                                                                 false)
@@ -1834,6 +1877,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.higherNote"
                             text: qsTr("Higher note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Up,
                                                                 false)
@@ -1841,6 +1885,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.lowerNote"
                             text: qsTr("Lower note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Down,
                                                                 false)
@@ -1848,6 +1893,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.extendPrevious"
                             text: qsTr("Extend selection to previous note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Left,
                                                                 true)
@@ -1855,6 +1901,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.extendNext"
                             text: qsTr("Extend selection to next note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.navigateRollNote(ScoreDocument.RollDirection.Right,
                                                                 true)
@@ -1863,6 +1910,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.moveEarlier"
                             text: qsTr("Move earlier")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
                                 const lane = window.notesLane();
@@ -1875,6 +1923,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.moveLater"
                             text: qsTr("Move later")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
                                 const lane = window.notesLane();
@@ -1887,6 +1936,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.shorten"
                             text: qsTr("Shorten note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
                                 const lane = window.notesLane();
@@ -1899,6 +1949,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.lengthen"
                             text: qsTr("Lengthen note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => {
                                 const lane = window.notesLane();
@@ -1911,30 +1962,35 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.transposeUp"
                             text: qsTr("Transpose up")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.transposeSelection(1))
                         }
                         AppMenuItem {
                             command: "roll.transposeDown"
                             text: qsTr("Transpose down")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.transposeSelection(-1))
                         }
                         AppMenuItem {
                             command: "roll.stringUp"
                             text: qsTr("Move to string above")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.shiftRollString(true))
                         }
                         AppMenuItem {
                             command: "roll.stringDown"
                             text: qsTr("Move to string below")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.shiftRollString(false))
                         }
                         AppMenuItem {
                             command: "roll.delete"
                             text: qsTr("Delete note")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.edit(() => score.removeRollSelection())
                         }
@@ -1942,30 +1998,35 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.velocityUp"
                             text: qsTr("Raise velocities (+10)")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.offsetSelectedVelocities(10)
                         }
                         AppMenuItem {
                             command: "roll.velocityDown"
                             text: qsTr("Lower velocities (-10)")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.offsetSelectedVelocities(-10)
                         }
                         AppMenuItem {
                             command: "roll.scaleVelocitiesUp"
                             text: qsTr("Scale velocities up (110%)")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.scaleSelectedVelocities(110)
                         }
                         AppMenuItem {
                             command: "roll.scaleVelocitiesDown"
                             text: qsTr("Scale velocities down (90%)")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.scaleSelectedVelocities(90)
                         }
                         AppMenuItem {
                             command: "roll.resetVelocity"
                             text: qsTr("Reset velocities to dynamics")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select notes with edited velocities.")
                             enabled: window.hasScore && score.hasCustomSelectedVelocity
                             onTriggered: score.resetSelectedVelocities()
                         }
@@ -1973,6 +2034,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.togglePlayedMode"
                             text: qsTr("Edit played timing")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             chosen: lowerLanes.playedMode
                             onTriggered: lowerLanes.playedMode = !lowerLanes.playedMode
@@ -1980,6 +2042,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.resetTiming"
                             text: qsTr("Reset played timing to notation")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select notes with edited timing.")
                             enabled: window.hasScore && score.hasCustomSelectedTiming
                             onTriggered: score.resetSelectedTiming()
                         }
@@ -1987,6 +2050,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.quantize"
                             text: qsTr("Quantize played starts")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.quantizePlayedStarts(1, lowerLanes.quantizeGridDen,
                                                                     lowerLanes.quantizeStrength,
@@ -1995,6 +2059,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "roll.humanize"
                             text: qsTr("Humanize notes")
+                            disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: score.humanizeSelectedNotes(lowerLanes.humanizeAmount)
                         }
@@ -2018,6 +2083,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.notation"
                         text: qsTr("Every Track as Notation")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && (!score.hasTablature
                                                     || !score.mixedViews
@@ -2027,6 +2093,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.tablature"
                         text: qsTr("Every Track as Tablature")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("This song has no tablature.")
                         enabled: window.hasScore && score.hasTablature
                         chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Tablature
                         onTriggered: score.view = ScoreDocument.Tablature
@@ -2034,6 +2101,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.both"
                         text: qsTr("Every Track as Notation and Tablature")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("This song has no tablature.")
                         enabled: window.hasScore && score.hasTablature
                         chosen: enabled && !score.mixedViews && score.view === ScoreDocument.Both
                         onTriggered: score.view = ScoreDocument.Both
@@ -2042,6 +2110,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.page"
                         text: qsTr("Page view")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && !window.continuous
                         onTriggered: window.continuous = false
@@ -2049,11 +2118,30 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.continuous"
                         text: qsTr("Continuous view")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && window.continuous
                         onTriggered: window.continuous = true
                     }
                     AppMenuSeparator {}
+                    AppMenu {
+                        id: interfaceSizes
+
+                        title: qsTr("Interface size")
+
+                        Instantiator {
+                            model: [90, 100, 110, 120]
+                            delegate: AppMenuItem {
+                                required property int modelData
+
+                                text: modelData + " %"
+                                chosen: windowState.interfaceScale === modelData
+                                onTriggered: windowState.interfaceScale = modelData
+                            }
+                            onObjectAdded: (index, item) => interfaceSizes.insertItem(index, item)
+                            onObjectRemoved: (index, item) => interfaceSizes.removeItem(item)
+                        }
+                    }
                     // The themes (ADR-0288): the window light or dark as the
                     // system is or whatever it is, the theme kept for each
                     // kind, and the dark page.
@@ -2190,18 +2278,21 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.zoomIn"
                         text: qsTr("Zoom in")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("The zoom limit has been reached.")
                         enabled: window.hasScore && scoreView.zoom < scoreView.maxZoom
                         onTriggered: scoreView.zoomIn()
                     }
                     AppMenuItem {
                         command: "view.zoomOut"
                         text: qsTr("Zoom out")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("The zoom limit has been reached.")
                         enabled: window.hasScore && scoreView.zoom > scoreView.minZoom
                         onTriggered: scoreView.zoomOut()
                     }
                     AppMenuItem {
                         command: "view.fitWidth"
                         text: qsTr("Fit the page width")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: scoreView.fitWidth()
                     }
@@ -2209,6 +2300,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.noteEffects"
                         text: qsTr("Note effects")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.noteEffects.open
                         onTriggered: window.togglePanel("note-effects")
@@ -2216,6 +2308,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.songAndTracks"
                         text: qsTr("Song and track")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
                         onTriggered: window.togglePanel("song")
@@ -2230,6 +2323,7 @@ ApplicationWindow {
                         objectName: "allTracksMenuItem"
                         command: "view.allTracks"
                         text: qsTr("All tracks")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Add a second track first.")
                         enabled: window.hasScore && score.trackNames.length > 1
                         chosen: window.hasScore && score.multiTrack
                         onTriggered: score.multiTrack = !score.multiTrack
@@ -2245,6 +2339,7 @@ ApplicationWindow {
                         objectName: "tracksTabMenuItem"
                         command: "view.tracks"
                         text: qsTr("Tracks")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.tracks.open
                         onTriggered: window.togglePanel("tracks")
@@ -2252,6 +2347,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.pianoRoll"
                         text: qsTr("Piano roll")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.pianoRoll.open
                         onTriggered: window.togglePanel("piano-roll")
@@ -2260,6 +2356,7 @@ ApplicationWindow {
                         objectName: "instrumentTabMenuItem"
                         command: "view.instrument"
                         text: qsTr("Instrument")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.instrument.open
                         onTriggered: window.togglePanel("instrument")
@@ -2268,6 +2365,7 @@ ApplicationWindow {
                         objectName: "effectsTabMenuItem"
                         command: "view.effects"
                         text: qsTr("Effects")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.effects.open
                         onTriggered: window.togglePanel("effects")
@@ -2276,6 +2374,7 @@ ApplicationWindow {
                         objectName: "lowerPanelFullWidthMenuItem"
                         command: "view.lowerPanelFullWidth"
                         text: qsTr("Lower panel across the whole window")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: lowerPanelState.fullWidth
                         onTriggered: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
@@ -2318,18 +2417,21 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "panel.zoomIn"
                             text: qsTr("Zoom in")
+                            disabledReason: panelHosts.rollShown ? qsTr("The zoom limit has been reached.") : qsTr("Open the piano roll first.")
                             enabled: panelHosts.rollShown && panelHosts.roll.axis.canZoomIn
                             onTriggered: panelHosts.roll.axis.zoomIn()
                         }
                         AppMenuItem {
                             command: "panel.zoomOut"
                             text: qsTr("Zoom out")
+                            disabledReason: panelHosts.rollShown ? qsTr("The zoom limit has been reached.") : qsTr("Open the piano roll first.")
                             enabled: panelHosts.rollShown && panelHosts.roll.axis.canZoomOut
                             onTriggered: panelHosts.roll.axis.zoomOut()
                         }
                         AppMenuItem {
                             command: "panel.wholeSong"
                             text: qsTr("The whole song")
+                            disabledReason: qsTr("Open the piano roll first.")
                             enabled: panelHosts.rollShown
                             onTriggered: panelHosts.roll.axis.showWholeSong()
                         }
@@ -2346,6 +2448,7 @@ ApplicationWindow {
 
                                 command: commandSuffix.length > 0 ? ("panel.lane" + commandSuffix) : ""
                                 text: name
+                                disabledReason: menuBar.songHint
                                 enabled: window.hasScore
                                 chosen: shown
                                 marked: !shown && hasPoints
@@ -2361,6 +2464,7 @@ ApplicationWindow {
                         objectName: "nextSongItem"
                         command: "view.nextSong"
                         text: qsTr("Next song")
+                        disabledReason: qsTr("Open another song first.")
                         enabled: documents.count > 1
                         onTriggered: window.nextSong()
                     }
@@ -2368,6 +2472,7 @@ ApplicationWindow {
                         objectName: "previousSongItem"
                         command: "view.previousSong"
                         text: qsTr("Previous song")
+                        disabledReason: qsTr("Open another song first.")
                         enabled: documents.count > 1
                         onTriggered: window.previousSong()
                     }
@@ -2383,6 +2488,7 @@ ApplicationWindow {
                         objectName: "moreRoomItem"
                         command: "layout.moreRoom"
                         text: qsTr("More room before the beat")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.changeRoom(1)
                     }
@@ -2390,6 +2496,7 @@ ApplicationWindow {
                         objectName: "lessRoomItem"
                         command: "layout.lessRoom"
                         text: qsTr("Less room before the beat")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.changeRoom(-1)
                     }
@@ -2397,6 +2504,7 @@ ApplicationWindow {
                         objectName: "noRoomItem"
                         command: "layout.noRoom"
                         text: qsTr("Reset room before the beat")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("This beat already has its default spacing.")
                         enabled: window.atCaret && score.caretRoom !== 0
                         onTriggered: score.removeRoom()
                     }
@@ -2405,6 +2513,7 @@ ApplicationWindow {
                         objectName: "looserItem"
                         command: "layout.looser"
                         text: qsTr("Looser measure")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.changeMeasureSpacing(10)
                     }
@@ -2412,6 +2521,7 @@ ApplicationWindow {
                         objectName: "tighterItem"
                         command: "layout.tighter"
                         text: qsTr("Tighter measure")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.changeMeasureSpacing(-10)
                     }
@@ -2419,6 +2529,7 @@ ApplicationWindow {
                         objectName: "spacedAsOthersItem"
                         command: "layout.spacedAsOthers"
                         text: qsTr("Reset measure spacing")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.resetMeasureSpacing()
                     }
@@ -2427,6 +2538,7 @@ ApplicationWindow {
                         objectName: "systemBreakItem"
                         command: "layout.systemBreak"
                         text: qsTr("Start a system here")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
                         chosen: enabled && score.caretBreak === ScoreDocument.System
                         onTriggered: window.toggleBreak(ScoreDocument.System)
@@ -2435,6 +2547,7 @@ ApplicationWindow {
                         objectName: "pageBreakItem"
                         command: "layout.pageBreak"
                         text: qsTr("Start a page here")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
                         chosen: enabled && score.caretBreak === ScoreDocument.Page
                         onTriggered: window.toggleBreak(ScoreDocument.Page)
@@ -2443,6 +2556,7 @@ ApplicationWindow {
                         objectName: "keepItem"
                         command: "layout.keepWithBefore"
                         text: qsTr("Keep with the measure before")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
                         chosen: enabled && score.caretBreak === ScoreDocument.Keep
                         onTriggered: window.toggleBreak(ScoreDocument.Keep)
@@ -2451,6 +2565,7 @@ ApplicationWindow {
                         objectName: "autoBreakItem"
                         command: "layout.breakAsItFalls"
                         text: qsTr("Break as it falls")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
                         chosen: enabled && score.caretBreak === ScoreDocument.Auto
                         onTriggered: score.setCaretBreak(ScoreDocument.Auto)
@@ -2461,6 +2576,7 @@ ApplicationWindow {
                         command: "layout.lockBreaks"
                         text: score.hasSelection ? qsTr("Lock the system breaks of the selection")
                                                  : qsTr("Lock the system breaks")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Wait for the layout to finish.")
                         enabled: window.atCaret && !score.busy
                         onTriggered: score.lockBreaks()
                     }
@@ -2469,6 +2585,7 @@ ApplicationWindow {
                         command: "layout.unlockBreaks"
                         text: score.hasSelection ? qsTr("Unlock the system breaks of the selection")
                                                  : qsTr("Unlock the system breaks")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: score.unlockBreaks()
                     }
@@ -2476,6 +2593,7 @@ ApplicationWindow {
                         objectName: "clearLayoutItem"
                         command: "layout.clearAdjustments"
                         text: qsTr("Clear layout adjustments…")
+                        disabledReason: menuBar.caretHint
                         enabled: window.atCaret
                         onTriggered: window.made(clearLayoutDialogLoader).open()
                     }
@@ -2491,6 +2609,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "layout.settings"
                         text: qsTr("Layout settings…")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: window.made(layoutSettingsDialogLoader).open()
                     }
@@ -2503,12 +2622,14 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "sound.play"
                         text: audio.playingSong ? qsTr("Pause") : qsTr("Play")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: audio.togglePlayback()
                     }
                     AppMenuItem {
                         command: "sound.stop"
                         text: qsTr("Back to the start")
+                        disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Playback is already at the start.")
                         enabled: window.hasScore && (audio.playingSong || audio.position > 0)
                         onTriggered: audio.stopPlayback()
                     }
@@ -2517,6 +2638,7 @@ ApplicationWindow {
                         text: audio.looping ? qsTr("End the A-B loop")
                                             : audio.loopMarked ? qsTr("Mark B of the loop")
                                                                : qsTr("Mark A of the loop")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: audio.markLoop()
                     }
@@ -2527,6 +2649,7 @@ ApplicationWindow {
 
                         objectName: "loopsMenu"
                         title: qsTr("Saved loops")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
 
                         Instantiator {
@@ -2551,6 +2674,7 @@ ApplicationWindow {
                             objectName: "saveLoopItem"
                             text: audio.looping ? qsTr("Save the A-B loop…")
                                                 : qsTr("Save the selected measures as a loop…")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select measures or mark an A–B loop.")
                             enabled: audio.looping || score.hasSelection
                             onTriggered: window.askLoopName()
                         }
@@ -2558,6 +2682,7 @@ ApplicationWindow {
                             id: removeLoopMenu
 
                             title: qsTr("Remove a saved loop")
+                            disabledReason: qsTr("Save a loop first.")
                             enabled: score.loops.length > 0
 
                             Instantiator {
@@ -2578,6 +2703,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "sound.follow"
                         text: qsTr("Follow playback")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: scoreView.followCursor
                         onTriggered: scoreView.followCursor = !scoreView.followCursor
@@ -2605,6 +2731,7 @@ ApplicationWindow {
                         objectName: "trainerItem"
                         command: "sound.trainer"
                         text: qsTr("Speed trainer")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: audio.trainer
                         onTriggered: audio.trainer = !audio.trainer
@@ -2613,6 +2740,7 @@ ApplicationWindow {
                         objectName: "slowerItem"
                         command: "sound.slower"
                         text: qsTr("Slower by 1 %")
+                        disabledReason: qsTr("Speed is at its minimum of 25%.")
                         enabled: score.speed > 25
                         onTriggered: score.speed = score.speed - 1
                     }
@@ -2620,6 +2748,7 @@ ApplicationWindow {
                         objectName: "fasterItem"
                         command: "sound.faster"
                         text: qsTr("Faster by 1 %")
+                        disabledReason: qsTr("Speed is at its maximum of 200%.")
                         enabled: score.speed < 200
                         onTriggered: score.speed = score.speed + 1
                     }
@@ -2635,12 +2764,14 @@ ApplicationWindow {
                         objectName: "caretSoundMenu"
                         document: score
                         atCaret: true
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a beat on a melodic track.")
                         enabled: score.caretPage >= 0 && program >= 0
                     }
                     AppMenuItem {
                         objectName: "removeSoundChangeItem"
                         command: "sound.removeChange"
                         text: qsTr("Remove the sound change here")
+                        disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("There is no sound change at this beat.")
                         enabled: score.caretPage >= 0 && (score.caretMix.program?.here ?? false)
                         onTriggered: score.removeCaretSound()
                     }
@@ -2651,6 +2782,7 @@ ApplicationWindow {
 
                         objectName: "effectsMenu"
                         title: qsTr("Effects")
+                        disabledReason: menuBar.songHint
                         enabled: window.hasScore
 
                         AppMenu {
@@ -2658,6 +2790,7 @@ ApplicationWindow {
 
                             objectName: "addEffectMenu"
                             title: qsTr("Add effect")
+                            disabledReason: !window.hasScore ? menuBar.songHint : effectChain.full ? qsTr("The effect chain is full.") : qsTr("Choose an effect chain.")
                             enabled: effectChain.ready && !effectChain.full
 
                             Instantiator {
@@ -2686,6 +2819,7 @@ ApplicationWindow {
                                   : effectChain.currentBypassed
                                     ? qsTr("Turn %1 on").arg(effectChain.currentName)
                                     : qsTr("Turn %1 off").arg(effectChain.currentName)
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select an effect first.")
                             enabled: effectChain.current >= 0
                             onTriggered: effectChain.setBypassed(effectChain.current,
                                                                  !effectChain.currentBypassed)
@@ -2693,6 +2827,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "effects.moveEarlier"
                             text: qsTr("Move the effect earlier")
+                            disabledReason: !window.hasScore ? menuBar.songHint : effectChain.current < 0 ? qsTr("Select an effect first.") : qsTr("This effect is already first.")
                             enabled: effectChain.current > 0
                             onTriggered: effectChain.move(effectChain.current,
                                                           effectChain.current - 1)
@@ -2700,6 +2835,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "effects.moveLater"
                             text: qsTr("Move the effect later")
+                            disabledReason: !window.hasScore ? menuBar.songHint : effectChain.current < 0 ? qsTr("Select an effect first.") : qsTr("This effect is already last.")
                             enabled: effectChain.current >= 0
                                      && effectChain.current < effectChain.count - 1
                             onTriggered: effectChain.move(effectChain.current,
@@ -2710,6 +2846,7 @@ ApplicationWindow {
                             text: effectChain.current < 0
                                   ? qsTr("Remove the effect")
                                   : qsTr("Remove %1").arg(effectChain.currentName)
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select an effect first.")
                             enabled: effectChain.current >= 0
                             onTriggered: effectChain.remove(effectChain.current)
                         }
@@ -2761,6 +2898,7 @@ ApplicationWindow {
                                                          : audio.soundFontName.length > 0
                                                            ? qsTr("SoundFont: %1").arg(audio.soundFontName)
                                                            : qsTr("Choose a SoundFont…")
+                            disabledReason: qsTr("Wait for the instrument to finish loading.")
                             enabled: !audio.loadingSoundFont
                             onTriggered: soundFontDialog.open()
                         }
@@ -2770,6 +2908,7 @@ ApplicationWindow {
                             // after another sound was chosen.
                             shown: audio.includedSoundFont.length > 0
                             text: qsTr("Use the included SoundFont")
+                            disabledReason: audio.loadingSoundFont ? qsTr("Wait for the instrument to finish loading.") : qsTr("This sound is already in use.")
                             enabled: audio.soundFont !== audio.includedSoundFont
                                      && !audio.loadingSoundFont
                             onTriggered: audio.setSoundFont(audio.includedSoundFont)
@@ -2779,6 +2918,7 @@ ApplicationWindow {
                             text: audio.guitarSfzName.length > 0
                                   ? qsTr("Guitars: %1").arg(audio.guitarSfzName)
                                   : qsTr("Choose an SFZ instrument for the guitars…")
+                            disabledReason: qsTr("Wait for the instrument to finish loading.")
                             enabled: !audio.loadingSoundFont
                             onTriggered: {
                                 sfzDialog.tracks = "guitars";
@@ -2791,6 +2931,7 @@ ApplicationWindow {
                             // (ADR-0072).
                             shown: audio.includedGuitarSfz.length > 0
                             text: qsTr("Use the included guitar")
+                            disabledReason: audio.loadingSoundFont ? qsTr("Wait for the instrument to finish loading.") : qsTr("This sound is already in use.")
                             enabled: audio.guitarSfz !== audio.includedGuitarSfz
                                      && !audio.loadingSoundFont
                             onTriggered: audio.setSfz("guitars", audio.includedGuitarSfz)
@@ -2800,6 +2941,7 @@ ApplicationWindow {
                             text: audio.bassSfzName.length > 0
                                   ? qsTr("Basses: %1").arg(audio.bassSfzName)
                                   : qsTr("Choose an SFZ instrument for the basses…")
+                            disabledReason: qsTr("Wait for the instrument to finish loading.")
                             enabled: !audio.loadingSoundFont
                             onTriggered: {
                                 sfzDialog.tracks = "basses";
@@ -2809,6 +2951,7 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "sound.builtinSynth"
                             text: qsTr("Use the built-in synthesizer")
+                            disabledReason: audio.loadingSoundFont ? qsTr("Wait for the instrument to finish loading.") : qsTr("This sound is already in use.")
                             enabled: (audio.soundFont.length > 0 || audio.guitarSfz.length > 0
                                       || audio.bassSfz.length > 0) && !audio.loadingSoundFont
                             onTriggered: audio.useBuiltinSound()
@@ -2866,6 +3009,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "sound.testTone"
                         text: audio.playing ? qsTr("Playing…") : qsTr("Play a test tone")
+                        disabledReason: qsTr("Stop playback first.")
                         enabled: !audio.playing
                         onTriggered: audio.playTestTone(440, 1.5)
                     }
@@ -2910,6 +3054,46 @@ ApplicationWindow {
                         onTriggered: window.made(aboutDialogLoader).open()
                     }
                 }
+            }
+        }
+
+        AbstractButton {
+            id: entryMode
+
+            objectName: "entryMode"
+            parent: commandBar
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            y: 1
+            height: commandBar.menuRowHeight - 2
+            implicitWidth: implicitContentWidth + 18
+            visible: window.hasScore
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            checked: score.insertMode
+            text: checked ? qsTr("Insert") : qsTr("Replace")
+            Accessible.name: text
+            Accessible.description: ToolTip.text
+            ToolTip.visible: hovered
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: KeyMap.tip(checked ? qsTr("Insert a beat before the current one")
+                                             : qsTr("Edit the current beat in place"),
+                                     KeyMap.labels["edit.insertMode"] ?? "")
+            onClicked: score.insertMode = !score.insertMode
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: entryMode.checked ? Theme.lilac : entryMode.hovered ? Theme.nightHover : Theme.nightWell
+                border.width: entryMode.visualFocus ? 2 : 1
+                border.color: entryMode.visualFocus ? Theme.pearl : Theme.nightLine
+            }
+            contentItem: Label {
+                text: entryMode.text
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: entryMode.checked ? Theme.night : Theme.pearl
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
         }
 
@@ -2958,7 +3142,7 @@ ApplicationWindow {
 
             y: commandBar.height
             width: parent.width
-            height: 40
+            height: Math.max(40, Theme.control + 8)
             visible: window.hasScore
             color: Theme.bar
 

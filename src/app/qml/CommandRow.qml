@@ -29,12 +29,12 @@ Item {
     signal activated(int row)
 
     readonly property bool isHeading: heading.length > 0
-    readonly property real dim: runs ? 1.0 : 0.38
+    readonly property real dim: runs ? 1.0 : 0.62
     /// Where the column of the keys starts.
     readonly property real keysLeft: width - 16 - keysWidth
 
     width: ListView.view ? ListView.view.width : 0
-    height: isHeading ? 28 : 32
+    height: isHeading ? Theme.toolSmall : Theme.tool
 
     // A heading: "Used last", "All commands".
     Label {

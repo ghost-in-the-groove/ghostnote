@@ -167,14 +167,15 @@ Popup {
     }
 
     /// The commands of `menu` and of its submenus, under `path`.
-    function menuCommands(menu, path: string, enabled: bool, into) {
+    function menuCommands(menu, path: string, enabled: bool, into, parentReason = "") {
         for (let at = 0; at < menu.count; ++at) {
             const item = menu.itemAt(at);
             if (!item || item.text === undefined || item.text.length === 0)
                 continue;
             if (item.subMenu) {
                 menuCommands(item.subMenu, path + " › " + item.subMenu.title.replace("&", ""),
-                             enabled && item.enabled, into);
+                             enabled && item.enabled, into,
+                             parentReason || (!item.enabled ? item.subMenu.disabledReason : ""));
                 continue;
             }
             // What the menu leaves out now, and the palette itself.
@@ -187,7 +188,8 @@ Popup {
                                 shownKeys: item.keys ?? "",
                                 enabled: runs,
                                 chosen: item.chosen ?? false,
-                                needs: runs || hasScore ? "" : qsTr("Open or start a song first.")
+                                needs: runs ? "" : parentReason || item.disabledReason
+                                       || (!hasScore ? qsTr("Open or start a song first.") : caretNeeds(false))
                             }));
         }
     }

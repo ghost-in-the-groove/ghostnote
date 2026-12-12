@@ -9,6 +9,7 @@
 #include "cabinet.hpp"
 #include "capture_block.hpp"
 #include "effect_parts.hpp"
+#include "effect_processor.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -235,8 +236,8 @@ Rig::Rig() noexcept = default;
 Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
          std::span<const TempoPoint> tempi, WidthOf widthOf, bool exporting,
          const CaptureSource* captures, const RigLanes& lanes)
-    : blocks_(given.blocks.size()), stereoIn_(stereoIn), offered_(given.blocks.size()),
-      captured_(given.blocks.size()), sampleRate_(sampleRate) {
+    : blocks_(given.blocks.size()), whole_(detail::longestWhole(tempi)), stereoIn_(stereoIn),
+      offered_(given.blocks.size()), captured_(given.blocks.size()), sampleRate_(sampleRate) {
     std::optional<core::Rig> own;
     const core::Rig& rig = standingOf(given, own);
     setInputLevel(1.0, rig.trim, true);
@@ -252,6 +253,7 @@ Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
             ++users[sourceKey(rig, cable)];
         }
         kinds_.push_back(rig.blocks[b].effect.kind);
+        ids_.push_back(rig.blocks[b].id);
         cables_.push_back(rig.blocks[b].from);
         follows_.push_back(followsOf(rig.blocks[b]));
     }
@@ -401,7 +403,7 @@ Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
             }
             moves_ = moves_ || step.chain.moves();
         } else {
-            step.router = std::make_unique<Router>(rig.blocks[step.first].effect, sampleRate);
+            step.router = std::make_shared<Router>(rig.blocks[step.first].effect, sampleRate);
         }
     }
     offerResponses(rig);
@@ -654,6 +656,76 @@ std::pair<EffectChain*, std::size_t> Rig::placeOf(std::size_t block) noexcept {
         }
     }
     return {nullptr, 0};
+}
+
+std::pair<const EffectChain*, std::size_t> Rig::placeOf(std::size_t block) const noexcept {
+    for (const Step& step : steps_) {
+        if (step.op == Op::Chain && step.first <= block && block < step.first + step.count) {
+            return {&step.chain, block - step.first};
+        }
+    }
+    return {nullptr, 0};
+}
+
+Rig::Step* Rig::routerOf(std::size_t block) noexcept {
+    const auto found = std::ranges::find_if(
+        steps_, [block](const Step& step) { return step.op != Op::Chain && step.first == block; });
+    return found == steps_.end() ? nullptr : &*found;
+}
+
+const Rig::Step* Rig::routerOf(std::size_t block) const noexcept {
+    const auto found = std::ranges::find_if(
+        steps_, [block](const Step& step) { return step.op != Op::Chain && step.first == block; });
+    return found == steps_.end() ? nullptr : &*found;
+}
+
+std::size_t Rig::keep(const Rig& donor, const core::Rig& given) {
+    if (donor.sampleRate_ != sampleRate_) {
+        return 0;
+    }
+    std::optional<core::Rig> own;
+    const core::Rig& rig = standingOf(given, own);
+    if (rig.blocks.size() != blocks_) {
+        return 0; // not the rig it was made of
+    }
+    std::size_t kept = 0;
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        const auto found = std::ranges::find(donor.ids_, ids_[b]);
+        if (found == donor.ids_.end()) {
+            continue; // a block the change added
+        }
+        const auto from = static_cast<std::size_t>(found - donor.ids_.begin());
+        const core::EffectKind kind = kinds_[b];
+        if (donor.kinds_[from] != kind) {
+            continue;
+        }
+        const core::Effect& effect = rig.blocks[b].effect;
+        if (kind == core::EffectKind::Split || kind == core::EffectKind::Mix) {
+            Step* mine = routerOf(b);
+            const Step* theirs = donor.routerOf(from);
+            if (mine != nullptr && theirs != nullptr && theirs->router) {
+                mine->router = theirs->router;
+                mine->router->set(effect);
+                ++kept;
+            }
+            continue;
+        }
+        // What a block was made of and is not a value: a delay's room for
+        // the tempo, a capture's file and size, a cabinet's responses.
+        if ((kind == core::EffectKind::Delay && donor.whole_ != whole_) ||
+            (kind == core::EffectKind::Capture && !(donor.captured_[from] == captured_[b])) ||
+            (kind == core::EffectKind::Cabinet && !(donor.offered_[from] == offered_[b]))) {
+            continue;
+        }
+        const auto [chain, place] = placeOf(b);
+        const auto [theirs, at] = donor.placeOf(from);
+        if (chain == nullptr || theirs == nullptr || !chain->adopt(place, theirs->share(at))) {
+            continue;
+        }
+        chain->set(place, effect);
+        ++kept;
+    }
+    return kept;
 }
 
 void Rig::offerResponses(const core::Rig& given) {

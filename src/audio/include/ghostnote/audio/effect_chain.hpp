@@ -163,6 +163,23 @@ public:
     /// The kind of its effect `effect`, which it holds.
     [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
 
+    /// The thread that prepares the song: its effect `effect`, which it
+    /// holds, for a chain made later to run in its place (adopt()). Never
+    /// touches what the audio thread runs.
+    [[nodiscard]] std::shared_ptr<detail::EffectProcessor> share(std::size_t effect) const noexcept;
+
+    /// The thread that prepares the song, before it runs: runs `kept` (of an
+    /// older chain the audio thread may be running, share()) in place of its
+    /// effect `effect`, which must be of the same kind and move as it does
+    /// (the same parameters along lanes, its bypass along one or not), so
+    /// that the sound it holds rings on once this chain is handed over
+    /// (ADR-0410, section 4). None that is keyed by notes is taken. The audio
+    /// thread, running it first, takes from the effects kept whether the
+    /// chain they ran in was asleep. Returns false, changing nothing, when
+    /// it cannot take it. Allocates nothing, and touches only its own
+    /// members: `kept`'s values are handed over by set() as usual.
+    bool adopt(std::size_t effect, std::shared_ptr<detail::EffectProcessor> kept);
+
     /// Its effect `effect` when it is a cabinet (core::EffectKind::Cabinet),
     /// for the thread that offers it its response (detail::Cabinet::offer());
     /// null for any other kind.
@@ -288,7 +305,7 @@ public:
 
     /// Whether it has a tail still to run, so that its output may not be
     /// silent though its input is.
-    [[nodiscard]] bool awake() const noexcept { return !asleep_; }
+    [[nodiscard]] bool awake() const noexcept;
 
 private:
     // Whether a chain of `effects` keeps `lane`: one of a parameter an
@@ -311,8 +328,16 @@ private:
     // Gives each effect that follows the tempo the tempo at the song's
     // `frame`, gliding to it or, with `snap`, at once.
     void takeTempo(std::int64_t frame, bool snap) noexcept;
+    // Audio thread, as it first runs after adopt(): asleep if every effect it
+    // holds rested in the chain it last ran in, else awake, its silence
+    // counted anew.
+    void takeAdopted() noexcept;
+    // Audio thread: asleep or not, its effects told so (rest()).
+    void settle(bool asleep) noexcept;
 
-    std::vector<std::unique_ptr<detail::EffectProcessor>> effects_;
+    // Shared with an older chain when kept across a change of structure
+    // (adopt()); only the threads that make and free chains copy or drop them.
+    std::vector<std::shared_ptr<detail::EffectProcessor>> effects_;
     // How its effects change during the song, by effect then parameter, and
     // the changes they come from (fits()); empty when none changes.
     std::vector<EffectLane> lanes_;
@@ -337,6 +362,9 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
+    // It holds effects of an older chain (adopt()), whose sleep it takes when
+    // it first runs (takeAdopted()).
+    bool adopted_ = false;
     // Asleep for having nothing to compute while sound goes through, with
     // lanes: what a lane moves is glided to, not jumped to.
     bool passing_ = false;

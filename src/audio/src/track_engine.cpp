@@ -150,6 +150,14 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
                                           .sizes = options.captureChoices != nullptr
                                                        ? options.captureChoices->of(t, r)
                                                        : std::span<const CaptureSize>()});
+                if (fresh) {
+                    // Made anew for a change of its structure: the blocks
+                    // left in place ring on (ADR-0410, section 4).
+                    const auto donor = std::ranges::find(effects.donors, rig.id, &PlayedRig::id);
+                    if (donor != effects.donors.end()) {
+                        engine->keep(*donor->rig, rig);
+                    }
+                }
                 engine->setInputLevel(probe, rig.trim, fresh);
                 played.push_back(
                     {.id = rig.id,

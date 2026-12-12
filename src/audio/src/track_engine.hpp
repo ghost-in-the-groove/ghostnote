@@ -248,6 +248,10 @@ using SoundOf = std::function<std::shared_ptr<TrackSound>(
 struct KeptEffects {
     std::vector<PlayedRig> rigs{};
     std::shared_ptr<EffectChain> chain{};
+    /// The rigs it played that a change of their structure makes anew: the
+    /// new one of each identifier keeps the blocks the change left in place
+    /// (Rig::keep()).
+    std::vector<PlayedRig> donors{};
 };
 
 /// The rig and chain the player keeps for the song's track `t`, whose sound

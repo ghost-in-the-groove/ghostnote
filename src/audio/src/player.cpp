@@ -60,8 +60,14 @@ struct Player::KeptSound {
     [[nodiscard]] bool fits(const core::Instrument& other, const std::vector<int>& played,
                             const std::vector<const void*>& from, bool undrivenToo,
                             const detail::TrackLayers& made) const noexcept {
+        return sameSound(other, played, from, undrivenToo) && made.sameShape(layers);
+    }
+    /// Whether it is that sound but for its layers.
+    [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
+                                 const std::vector<const void*>& from,
+                                 bool undrivenToo) const noexcept {
         return sound && other.kind == instrument.kind && played == programs && from == sources &&
-               undrivenToo == undriven && made.sameShape(layers);
+               undrivenToo == undriven;
     }
 };
 
@@ -531,6 +537,9 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     // Whether each song track kept its sound, and with it may keep its rig
     // and chain (ADR-0410).
     std::vector<bool> keptSound(tracks, false);
+    // Whether each song track plays the same sound but for its layers, so
+    // that its rigs lend the blocks a change leaves in place (Rig::keep()).
+    std::vector<bool> lends(tracks, false);
     // The size each automatic capture plays, decided here, with the song,
     // never on the audio thread (ADR-0410, section 12).
     const CaptureChoices choices =
@@ -550,6 +559,8 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             const core::Rig* rig = detail::playedRig(song.track(t));
             const bool undriven = rig != nullptr;
             detail::TrackLayers layers = detail::trackLayersOf(song.track(t), &sequence, t);
+            lends[t] = t < keptBefore.size() &&
+                       keptBefore[t].sameSound(instrument, programs, sources, undriven);
             if (t < keptBefore.size() &&
                 keptBefore[t].fits(instrument, programs, sources, undriven, layers)) {
                 kept[t] = keptBefore[t];
@@ -580,6 +591,11 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             // thread may be running them, and only atomics change here.
             detail::KeptEffects effects;
             if (!keptSound[t]) {
+                // Its sound made anew for other layers, its rigs lend the
+                // blocks a change of their structure leaves in place.
+                if (lends[t]) {
+                    effects.donors = keptBefore[t].rigs;
+                }
                 return effects;
             }
             const core::Track& track = song.track(t);
@@ -613,6 +629,8 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                     was.rig->offerResponses(rig);
                     was.rig->update(rig);
                     effects.rigs.push_back(was);
+                } else {
+                    effects.donors.push_back(was);
                 }
             }
             return effects;

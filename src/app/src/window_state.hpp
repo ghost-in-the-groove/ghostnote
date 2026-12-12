@@ -67,6 +67,8 @@ class WindowState : public QObject {
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
     Q_PROPERTY(QString zoomFit READ zoomFit WRITE setZoomFit NOTIFY stateChanged)
     Q_PROPERTY(double zoom MEMBER zoom_ NOTIFY stateChanged)
+    Q_PROPERTY(
+        int interfaceScale READ interfaceScale WRITE setInterfaceScale NOTIFY interfaceScaleChanged)
     /// Whether the window is light or dark (Themes::appearance, ADR-0288):
     /// "system", "light" or "dark"; anything else read back is "system".
     Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY stateChanged)
@@ -126,6 +128,8 @@ public:
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
     [[nodiscard]] QString lowerEffect() const { return lowerEffect_; }
     [[nodiscard]] QString zoomFit() const { return zoomFit_; }
+    [[nodiscard]] int interfaceScale() const noexcept { return interfaceScale_; }
+    void setInterfaceScale(int percent);
     void setZoomFit(const QString& fit);
     [[nodiscard]] double zoom() const noexcept { return zoom_; }
     [[nodiscard]] QString appearance() const { return appearance_; }
@@ -165,6 +169,7 @@ signals:
     void lowerPanelHeightChanged();
     void continuousChanged();
     void layoutMarksChanged();
+    void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
     void secondDigitChanged();
     /// The values other modules own (panels, themes, lanes, zoom), which the
@@ -194,6 +199,7 @@ private:
     QString lowerEffect_;
     QString zoomFit_ = QStringLiteral("page");
     double zoom_ = 1.0;
+    int interfaceScale_ = 100;
     QString appearance_ = QStringLiteral("system");
     QString lightTheme_;
     QString darkTheme_;

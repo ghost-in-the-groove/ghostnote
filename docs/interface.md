@@ -51,7 +51,7 @@ a long stretch. So:
 
 | Part | File | What it holds |
 |---|---|---|
-| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one, thin, holds the menus alone. The lower one holds the mark and the name with the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
+| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one holds the menus and the Insert or Replace switch. The lower one holds the mark and the name with the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
 | Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
 | Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track at the right. Each track's notation and tablature are chosen in its panel, and the View menu sets every track at once (ADR-0418). |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
@@ -65,6 +65,14 @@ a long stretch. So:
 | Status bar | `StatusBar.qml` | The caret and insert mode at the left. One notice count opens a menu of import changes, measures that do not add up and layout issues. Only categories with notices appear. At the right, export progress takes the place of page and measure totals beside the view and zoom controls. |
 | Command palette | `CommandPalette.qml`, `CommandRow.qml` | Every command by name, with its keys (Ctrl+E, ADR-0135): the menus' items, the entry tools, the note effects, the places to go and the tracks. It floats at the top of the window only while asked for, like a popup of the caret. Its button on the command bar is a field with its keys, lit while it shows; the row Enter runs wears a bar of the accent, and its foot shows the keys that work there and how many commands were found (ADR-0420). |
 | Keyboard guide | `KeyboardGuide.qml` | How a song is moved through, typed and played from the keys (Help ▸ Keyboard guide…, F1; ADR-0205): the score's own keys with what they do, the note effects with theirs, and the commands used most while typing with the keys the player gave them. |
+
+View ▸ Interface size adjusts shared text, icons and controls from 90% to 120%.
+The window remembers it separately from the zoom of the score. The command
+palette explains unavailable menu actions in its footer. The voice and piano
+roll menus show the current shortcuts beside the actions.
+
+The playback line has a teal diamond at its head. Selected measures carry a
+tinted outline. The edit frame gains a leading edge in Insert mode.
 
 The menus are File, Edit, View, Layout, Sound and Help. Layout holds the
 layout adjustments at the caret (ADR-0152), each one undo step in the measure

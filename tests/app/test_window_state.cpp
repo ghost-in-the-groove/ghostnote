@@ -36,6 +36,7 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     state.setSettingsFile(file);
     // The window as it first opens.
     CHECK(state.panels().isEmpty());
+    CHECK(state.property("interfaceScale").toInt() == 100);
     CHECK(state.zoomFit() == QStringLiteral("page"));
     CHECK(state.appearance() == QStringLiteral("system"));
     CHECK(state.lightTheme().isEmpty());
@@ -72,6 +73,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("panels", QStringLiteral(R"({"windows":["tuner"]})"));
         state.setZoomFit(QString());
         state.setProperty("zoom", 1.75);
+        REQUIRE(state.setProperty("interfaceScale", 120));
         state.setAppearance(QStringLiteral("dark"));
         state.setProperty("lightTheme", QStringLiteral("sepia"));
         state.setProperty("darkTheme", QStringLiteral("high-contrast"));
@@ -93,6 +95,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.panels() == QStringLiteral(R"({"windows":["tuner"]})"));
     CHECK(next.zoomFit().isEmpty());
     CHECK(next.zoom() == 1.75);
+    CHECK(next.property("interfaceScale").toInt() == 120);
     CHECK(next.appearance() == QStringLiteral("dark"));
     CHECK(next.lightTheme() == QStringLiteral("sepia"));
     CHECK(next.darkTheme() == QStringLiteral("high-contrast"));
@@ -124,11 +127,13 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
         settings.setValue(QStringLiteral("window/appearance"), QStringLiteral("dim"));
         settings.setValue(QStringLiteral("window/zoomFit"), QStringLiteral("sideways"));
         settings.setValue(QStringLiteral("window/secondDigit"), 900);
+        settings.setValue(QStringLiteral("window/interfaceScale"), 999);
         settings.setValue(QStringLiteral("window/lowerPanelHeight"), 20);
     }
     WindowState read;
     read.setSettingsFile(file);
     read.setRemember(true);
+    CHECK(read.property("interfaceScale").toInt() == 100);
     CHECK(read.zoomFit() == QStringLiteral("page"));
     CHECK(read.appearance() == QStringLiteral("system"));
     CHECK(read.secondDigit() == 700);                            // a time the menu does not offer

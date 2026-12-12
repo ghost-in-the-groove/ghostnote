@@ -98,7 +98,7 @@ Item {
         card.y = Math.max(8, Math.min(height - card.implicitHeight - 8, y));
         card.open();
     }
-    property color cursorColor: markColor
+    property color cursorColor: Theme.playbackInk
     /// A click on the score asks to move playback there.
     signal seekRequested(real seconds)
     /// Where the cursor stands (ScoreDocument.cursorAt), empty when hidden.
@@ -1076,8 +1076,8 @@ Item {
                                     width: modelData.width * scale
                                     height: modelData.height * scale
                                     radius: 3
-                                    color: Qt.alpha(Theme.pageAccent, 0.1)
-                                    border.color: Qt.alpha(Theme.pageAccent, 0.35)
+                                    color: Qt.alpha(Theme.pageAccent, Theme.pageDark ? 0.23 : 0.15)
+                                    border.color: Qt.alpha(Theme.pageAccentInk, 0.55)
                                     border.width: 1
 
                                     NumberAnimation on opacity {
@@ -1499,6 +1499,17 @@ Item {
                                     border.color: Qt.alpha(caret.frameColor, caret.lit ? 1.0 : 0.5)
                                     border.width: line
 
+                                    // An insertion edge precedes the beat; replacement frames it.
+                                    Rectangle {
+                                        visible: root.document.insertMode
+                                        anchors.right: parent.left
+                                        anchors.rightMargin: 2
+                                        width: 3
+                                        height: parent.height
+                                        radius: 1
+                                        color: caret.frameColor
+                                    }
+
                                     Behavior on y {
                                         enabled: root.shownZoom === root.zoom
                                         NumberAnimation {
@@ -1796,7 +1807,7 @@ Item {
         parent: list.contentItem
         z: 2
         visible: root.cursorShown
-        width: Math.max(1.5, Math.min(2.5, 0.2 * scale))
+        width: Math.max(2, Math.min(3, 0.25 * scale))
         radius: width / 2
         color: root.cursorColor
         x: root.cursorShown ? (list.contentWidth - root.pageWidth) / 2 + root.cursor.x * scale
@@ -1807,9 +1818,10 @@ Item {
         Rectangle {
             objectName: "playheadTop"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.max(7, Math.min(12, 0.9 * playhead.scale))
-            height: Math.max(4, Math.min(7, 0.5 * playhead.scale))
-            radius: height / 2
+            width: Math.max(7, Math.min(10, 0.9 * playhead.scale))
+            height: width
+            rotation: 45
+            radius: 1
             color: root.cursorColor
         }
     }

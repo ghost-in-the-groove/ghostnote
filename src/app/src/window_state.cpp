@@ -24,6 +24,7 @@ const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
 const QString kLowerPanelFullWidth = QStringLiteral("lowerPanelFullWidth");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
 const QString kLowerEffect = QStringLiteral("lowerEffect");
+const QString kInterfaceScale = QStringLiteral("interfaceScale");
 const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
 const QString kAppearance = QStringLiteral("appearance");
@@ -120,6 +121,12 @@ void WindowState::set(T& member, const T& value, void (WindowState::*changed)())
     }
 }
 
+void WindowState::setInterfaceScale(int percent) {
+    if (percent == 90 || percent == 100 || percent == 110 || percent == 120) {
+        set(interfaceScale_, percent, &WindowState::interfaceScaleChanged);
+    }
+}
+
 void WindowState::setLowerPanelHeight(int height) {
     set(lowerPanelHeight_, height, &WindowState::lowerPanelHeightChanged);
 }
@@ -158,6 +165,7 @@ void WindowState::read() {
     const QString fit = settings->value(kZoomFit, zoomFit_).toString();
     zoomFit_ = knownFit(fit) ? fit : QStringLiteral("page");
     zoom_ = settings->value(kZoom, zoom_).toDouble();
+    setInterfaceScale(settings->value(kInterfaceScale, 100).toInt());
     const QString appearance = settings->value(kAppearance, appearance_).toString();
     appearance_ = knownAppearance(appearance) ? appearance : QStringLiteral("system");
     lightTheme_ = settings->value(kLightTheme, lightTheme_).toString();
@@ -201,6 +209,7 @@ void WindowState::save() const {
     settings->setValue(kLowerEffect, lowerEffect_);
     settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);
+    settings->setValue(kInterfaceScale, interfaceScale_);
     settings->setValue(kAppearance, appearance_);
     settings->setValue(kLightTheme, lightTheme_);
     settings->setValue(kDarkTheme, darkTheme_);

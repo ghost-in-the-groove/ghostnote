@@ -121,6 +121,7 @@ Item {
     component VoiceItem: AppMenuItem {
         required property int voice
 
+        keys: KeyNames.native("Alt+" + voice)
         text: qsTr("Voice %1").arg(voice)
         chosen: root.document.caretVoice === voice
         onTriggered: root.document.setCaretVoice(voice)
@@ -577,6 +578,7 @@ Item {
                         }
                         AppMenuSeparator {}
                         AppMenuItem {
+                            command: "edit.swapVoices12"
                             text: qsTr("Swap voices 1 and 2")
                             enabled: (voiceControl.occupied & 3) !== 0
                             onTriggered: root.document.swapVoices(1, 2)
@@ -607,12 +609,14 @@ Item {
                             }
                         }
                         AppMenuItem {
+                            command: "edit.clearVoice"
                             text: qsTr("Clear voice %1").arg(voiceControl.voice)
                             enabled: voiceControl.hasOccupiedInCurrent
                             onTriggered: root.document.clearCaretVoice()
                         }
                         AppMenuSeparator {}
                         AppMenuItem {
+                            command: "view.allVoices"
                             text: qsTr("Show all voices")
                             chosen: !root.dimInactiveVoices
                             onTriggered: root.dimInactiveVoicesToggled()

@@ -11,6 +11,16 @@ MenuItem {
     /// The command it runs, by the name the key map knows it by
     /// ("file.open"): the window gives it its keys (ADR-0202).
     property string command
+    property string disabledReason: subMenu?.disabledReason ?? ""
+    Accessible.description: enabled ? "" : disabledReason
+    ToolTip.visible: !enabled && disabledReason.length > 0 && reasonHover.hovered
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: disabledReason
+
+    HoverHandler {
+        id: reasonHover
+    }
+
     /// The keys that do the same, as the platform writes them.
     property string keys: command.length > 0 ? (KeyMap.labels[command] ?? "") : ""
     /// Marked as the one chosen, or as on; a click does not change it by
@@ -33,7 +43,7 @@ MenuItem {
     visible: shown
     implicitWidth: leftPadding + name.implicitWidth + rightPadding
                    + (keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
-    implicitHeight: visible ? 30 : 0
+    implicitHeight: visible ? Theme.control : 0
     Accessible.checked: chosen || checked
     leftPadding: 30
     rightPadding: subMenu ? 30 : 12
@@ -58,7 +68,7 @@ MenuItem {
             solid: !(active && (root.chosen || (root.checkable && root.checked))) && root.iconSolid
             lineWidth: root.chosen || (root.checkable && root.checked) ? 2.2 : 1.7
             color: root.chosen || (root.checkable && root.checked) ? Theme.accentInk : Theme.inkSoft
-            opacity: root.enabled ? 1.0 : 0.38
+            opacity: root.enabled ? 1.0 : 0.60
         }
     }
 
@@ -69,7 +79,7 @@ MenuItem {
         height: 6
         radius: 3
         color: Theme.accent
-        opacity: root.enabled ? 1.0 : 0.38
+        opacity: root.enabled ? 1.0 : 0.60
         visible: !root.chosen && !(root.checkable && root.checked)
                  && root.iconPath.length === 0 && root.marked
     }
@@ -84,7 +94,7 @@ MenuItem {
         sourceComponent: Icon {
             path: Icons.chevronRight
             color: Theme.inkSoft
-            opacity: root.enabled ? 1.0 : 0.38
+            opacity: root.enabled ? 1.0 : 0.60
         }
     }
 
@@ -98,7 +108,7 @@ MenuItem {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontBody
             color: root.ink
-            opacity: root.enabled ? 1.0 : 0.38
+            opacity: root.enabled ? 1.0 : 0.60
         }
         Label {
             id: keysLabel
@@ -109,7 +119,7 @@ MenuItem {
             text: root.keys
             font.pixelSize: Theme.fontSmall
             color: Theme.inkSoft
-            opacity: root.enabled ? 1.0 : 0.38
+            opacity: root.enabled ? 1.0 : 0.60
         }
     }
 

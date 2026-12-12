@@ -131,23 +131,32 @@ QtObject {
         return voice === 1 ? pageAccentText : (pageDark ? "#111318" : "#FFFFFF");
     }
 
+    // Chrome metrics are independent of score units and the page zoom.
+    property int interfaceScale: 100
+
+    function scaled(pixels: int): int {
+        return Math.round(pixels * interfaceScale / 100);
+    }
+
+    readonly property color playbackInk: pageDark ? "#58dec9" : "#007368"
+
     /// Corners: controls, cards and panels, sheets that float.
     readonly property real radiusSmall: 6
     readonly property real radiusCard: 8
     readonly property real radiusSheet: 10
 
     /// A tool button and the icon in it; a field or a button with a label.
-    readonly property int tool: 32
-    readonly property int icon: 20
-    readonly property int control: 30
+    readonly property int tool: scaled(32)
+    readonly property int icon: scaled(20)
+    readonly property int control: scaled(30)
     /// A tool button in a sheet, a popup or a row of a list, beside a field.
-    readonly property int toolSmall: 28
+    readonly property int toolSmall: scaled(28)
 
     /// The lower panel (ADR-0265): its tool row and ruler, the width of its
     /// lanes' names at the left, and the room the score keeps over it.
-    readonly property int panelRow: 40
-    readonly property int ruler: 34
-    readonly property int laneHeader: 112
+    readonly property int panelRow: scaled(40)
+    readonly property int ruler: scaled(34)
+    readonly property int laneHeader: scaled(112)
     readonly property int scoreRoom: 200
 
     /// The tuner, read from a metre: the note and its octave, the cents, the
@@ -160,10 +169,10 @@ QtObject {
     readonly property int tunerSign: 44
     readonly property int tunerArrow: 36
 
-    readonly property int fontCaption: 11
-    readonly property int fontSmall: 12
-    readonly property int fontBody: 13
-    readonly property int fontTitle: 15
+    readonly property int fontCaption: scaled(11)
+    readonly property int fontSmall: scaled(12)
+    readonly property int fontBody: scaled(13)
+    readonly property int fontTitle: scaled(15)
     /// Fonts whose figures are all one width (OpenType "tnum"), for a value
     /// read while it changes, as a knob turned: the digits do not jump. One
     /// font shared, rather than its features set on each text.

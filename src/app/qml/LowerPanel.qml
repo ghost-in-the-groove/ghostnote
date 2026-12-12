@@ -1709,9 +1709,9 @@ Rectangle {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
                                 y: laneRow.kind === "notes" ? 1 : 4
-                                implicitWidth: 24
+                                implicitWidth: Theme.toolSmall
                                 implicitHeight: 24
-                                padding: 5
+                                padding: 4
                                 iconPath: laneRow.removable && laneRow.hasPoints
                                           ? Icons.minus : Icons.close
                                 tip: laneRow.removable && !laneRow.hasPoints
@@ -1732,9 +1732,9 @@ Rectangle {
                                 anchors.right: parent.height >= 48 ? parent.right : hideButton.left
                                 anchors.rightMargin: parent.height >= 48 ? 4 : 2
                                 y: parent.height >= 48 ? hideButton.y + hideButton.height + 2 : 4
-                                implicitWidth: 24
+                                implicitWidth: Theme.toolSmall
                                 implicitHeight: 24
-                                padding: 5
+                                padding: 4
                                 iconPath: Icons.sound
                                 checked: recordingPopover.opened
                                 tip: qsTr("Recording options")
@@ -1770,7 +1770,7 @@ Rectangle {
                                            ? recordingLoader.item.recordingName : "";
                                 }
                                 elide: Text.ElideMiddle
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontCaption
                                 color: root.recordingController
                                        && root.recordingController.error.length > 0
                                        ? Theme.dangerInk : Theme.inkSoft
@@ -1784,23 +1784,21 @@ Rectangle {
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 3
                                 visible: (laneRow.kind === "mix" || laneRow.kind === "effect")
-                                         && parent.height >= 48 && mixLoader.item !== null
+                                         && height >= 2 * (Theme.fontCaption + 4) && mixLoader.item !== null
 
                                 Label {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     text: mixLoader.item ? mixLoader.item.maxLabel : ""
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
-                                    opacity: 0.72
                                 }
                                 Label {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     text: mixLoader.item ? mixLoader.item.minLabel : ""
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontCaption
                                     color: Theme.inkSoft
-                                    opacity: 0.72
                                 }
                             }
                             Item {
@@ -1810,34 +1808,32 @@ Rectangle {
                                 anchors.top: hideButton.bottom
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 3
-                                visible: laneRow.kind === "dynamics" && parent.height >= 48
+                                visible: laneRow.kind === "dynamics" && height >= 2 * (Theme.fontCaption + 4)
 
                                 Label {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     text: "fff"
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontCaption
                                     font.italic: true
                                     color: Theme.inkSoft
-                                    opacity: 0.72
                                 }
                                 Label {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
+                                    visible: parent.height >= 3 * (Theme.fontCaption + 4)
                                     text: "mf"
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontCaption
                                     font.italic: true
                                     color: Theme.inkSoft
-                                    opacity: 0.72
                                 }
                                 Label {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     text: "ppp"
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontCaption
                                     font.italic: true
                                     color: Theme.inkSoft
-                                    opacity: 0.72
                                 }
                             }
                             Rectangle {
@@ -2208,6 +2204,7 @@ Rectangle {
         property bool canAddHere: false
 
         AppMenuItem {
+            command: "roll.delete"
             text: qsTr("Delete note")
             shown: notesContextMenu.onNote
             onTriggered: {
@@ -2216,6 +2213,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "roll.stringUp"
             text: qsTr("Move to string above")
             shown: notesContextMenu.onNote && notesContextMenu.fretted
             enabled: notesContextMenu.fretted
@@ -2225,6 +2223,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "roll.stringDown"
             text: qsTr("Move to string below")
             shown: notesContextMenu.onNote && notesContextMenu.fretted
             enabled: notesContextMenu.fretted
@@ -2234,6 +2233,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "edit.copy"
             text: qsTr("Copy")
             shown: notesContextMenu.onNote
             onTriggered: {
@@ -2242,6 +2242,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "roll.transposeUp"
             text: qsTr("Transpose up")
             shown: notesContextMenu.onNote
             onTriggered: {
@@ -2250,6 +2251,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "roll.transposeDown"
             text: qsTr("Transpose down")
             shown: notesContextMenu.onNote
             onTriggered: {
@@ -2258,6 +2260,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "edit.chooseFrets"
             text: qsTr("Choose strings and frets")
             shown: notesContextMenu.onNote
             enabled: notesContextMenu.fretted
@@ -2291,6 +2294,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "roll.resetTiming"
             text: qsTr("Reset played timing to notation")
             shown: notesContextMenu.onNote
             enabled: root.document ? root.document.hasCustomSelectedTiming : false
@@ -2309,6 +2313,7 @@ Rectangle {
             }
         }
         AppMenuItem {
+            command: "edit.paste"
             text: qsTr("Paste")
             shown: !notesContextMenu.onNote
             enabled: root.document ? root.document.canPaste : false
@@ -2319,6 +2324,7 @@ Rectangle {
         }
         AppMenuSeparator {}
         AppMenuItem {
+            command: "roll.togglePlayedMode"
             text: qsTr("Edit played timing")
             chosen: root.lanes ? root.lanes.playedMode : false
             onTriggered: {

@@ -14,7 +14,7 @@ RowLayout {
 
     required property ScoreDocument document
     required property AudioController playback
-    /// Without the metronome and the count-in, which the Sound menu also has.
+    /// Fold the metronome and count-in into the practice menu.
     property bool compact: false
     /// Drawn inside a CommandBar capsule; trims inner margins and resting border.
     property bool insideCapsule: false
@@ -108,6 +108,7 @@ RowLayout {
         padding: 4
         nightBar: true
         iconPath: Icons.metronome
+        keys: KeyMap.labels["sound.metronome"] ?? ""
         tip: qsTr("Metronome")
         checked: root.document.metronome
         onClicked: root.document.metronome = !root.document.metronome
@@ -121,9 +122,53 @@ RowLayout {
         padding: 4
         nightBar: true
         iconPath: Icons.countIn
+        keys: KeyMap.labels["sound.countIn"] ?? ""
         tip: qsTr("Count-in: a measure of clicks before playing")
         checked: root.playback.countIn
         onClicked: root.playback.countIn = !root.playback.countIn
+    }
+
+    IconButton {
+        id: moreButton
+
+        objectName: "practiceMore"
+        visible: root.compact
+        implicitWidth: 30
+        implicitHeight: Theme.toolSmall
+        padding: 4
+        nightBar: true
+        iconPath: Icons.more
+        tip: qsTr("More practice controls")
+        checked: practiceMenu.visible || root.document.metronome || root.playback.countIn
+        onClicked: practiceMenu.visible ? practiceMenu.close() : practiceMenu.open()
+        onVisibleChanged: {
+            if (!visible)
+                practiceMenu.close();
+        }
+
+        AppMenu {
+            id: practiceMenu
+
+            objectName: "practiceMenu"
+            x: moreButton.width - width
+            y: moreButton.height + 8
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            AppMenuItem {
+                objectName: "practiceMenuMetronome"
+                command: "sound.metronome"
+                text: qsTr("Metronome")
+                chosen: root.document.metronome
+                onTriggered: root.document.metronome = !root.document.metronome
+            }
+            AppMenuItem {
+                objectName: "practiceMenuCountIn"
+                command: "sound.countIn"
+                text: qsTr("Count-in")
+                chosen: root.playback.countIn
+                onTriggered: root.playback.countIn = !root.playback.countIn
+            }
+        }
     }
 
     AbstractButton {

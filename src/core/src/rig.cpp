@@ -410,11 +410,15 @@ const RigSnapshot* Rig::snapshot(std::uint8_t slot) const noexcept {
 }
 
 bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept {
-    // The octaver and the whammy pedal are read by the sound the notes make,
-    // not run in the chain: no lane reaches them yet (the whammy's position
-    // by a macro or a lane is left, ADR-0434).
-    if (kind == EffectKind::Split || kind == EffectKind::Mix || madeAtSource(kind)) {
+    if (kind == EffectKind::Split || kind == EffectKind::Mix) {
         return false;
+    }
+    // The octaver and the whammy pedal are read by the sound the notes make,
+    // not run in the chain: only the whammy's position, which bends the
+    // layer's voices, is moved by a lane (ADR-0434); the levels and the
+    // octaver's intervals set which sounds are made.
+    if (madeAtSource(kind)) {
+        return kind == EffectKind::Whammy && parameter == WhammyParameter::kPosition;
     }
     return parameter < effectParameters(kind).size();
 }

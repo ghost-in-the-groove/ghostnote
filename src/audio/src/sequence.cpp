@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <numeric>
@@ -951,8 +952,20 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             if (lanes.empty()) {
                 continue;
             }
+            // The blocks made at the source are not run in the chain: their
+            // lanes are kept apart, for the track's sound.
+            const core::Rig& rig = track.rigs()[r];
+            const auto atSource = [&rig](const RigMotionLane& lane) {
+                const core::RigBlock* block = rig.find(lane.block);
+                return block != nullptr && core::madeAtSource(block->effect.kind);
+            };
+            const auto split = std::ranges::stable_partition(lanes, std::not_fn(atSource));
+            std::vector<RigMotionLane> source(std::make_move_iterator(split.begin()),
+                                              std::make_move_iterator(split.end()));
+            lanes.erase(split.begin(), split.end());
             rigMotion_.resize(song.trackCount());
-            rigMotion_[t].push_back({.rig = track.rigs()[r].id, .lanes = std::move(lanes)});
+            rigMotion_[t].push_back(
+                {.rig = rig.id, .lanes = std::move(lanes), .source = std::move(source)});
         }
     }
 
@@ -1505,6 +1518,16 @@ std::span<const RigMotionLane> Sequence::rigMotion(std::size_t track,
     const auto found = std::ranges::find(rigMotion_[track], rig, &RigMotion::rig);
     return found == rigMotion_[track].end() ? std::span<const RigMotionLane>()
                                             : std::span<const RigMotionLane>(found->lanes);
+}
+
+std::span<const RigMotionLane> Sequence::sourceMotion(std::size_t track,
+                                                      core::RigId rig) const noexcept {
+    if (track >= rigMotion_.size()) {
+        return {};
+    }
+    const auto found = std::ranges::find(rigMotion_[track], rig, &RigMotion::rig);
+    return found == rigMotion_[track].end() ? std::span<const RigMotionLane>()
+                                            : std::span<const RigMotionLane>(found->source);
 }
 
 std::span<const MixPoint> Sequence::mixPoints(std::size_t track,

@@ -164,6 +164,53 @@ TEST_CASE("rig macros: a block's own lane follows ADR-0342's rules", "[core][rig
     CHECK_THROWS_AS(song.setRigs(0, routing), std::invalid_argument);
 }
 
+TEST_CASE("rig macros: of the pedals made at the source only the whammy's position moves",
+          "[core][rig]") {
+    using Wha = core::WhammyParameter;
+    CHECK(core::rigParameterMoves(EffectKind::Whammy, Wha::kPosition));
+    for (const std::size_t other : {Wha::kHeel, Wha::kToe, Wha::kLevel, Wha::kDry}) {
+        CHECK_FALSE(core::rigParameterMoves(EffectKind::Whammy, other));
+    }
+    for (std::size_t p = 0; p < core::effectParameters(EffectKind::Octaver).size(); ++p) {
+        CHECK_FALSE(core::rigParameterMoves(EffectKind::Octaver, p));
+    }
+
+    Song song = guitar();
+    Rig rig{.id = 1, .name = "Dive"};
+    rig.blocks.push_back({.id = 1, .effect = core::Effect::of(EffectKind::Whammy)});
+    rig.blocks.push_back({.id = 2, .effect = core::Effect::of(EffectKind::Utility)});
+    rig.nextBlock = 3;
+    // A macro drives the position, inverted; a snapshot sets the macro.
+    rig.macros = {{.slot = 1,
+                   .name = "Dive",
+                   .value = 0.25,
+                   .targets = {target(1, Wha::kPosition, 100.0, 0.0)}}};
+    rig.snapshots = {{.slot = 0, .name = "Up", .macros = {{.macro = 1, .value = 1.0}}}};
+    song.setRigs(0, {rig});
+    // The position at the macro's value through its inverted range.
+    CHECK(core::rigValue(rig, 0, Wha::kPosition) == Approx(75.0));
+    CHECK(core::rigValue(rig, 0, Wha::kPosition, {.snapshot = 0}) == Approx(0.0));
+    // The position has its own lane when no macro drives it.
+    Rig own = rig;
+    own.macros.clear();
+    own.snapshots.clear();
+    own.blocks[0].effect.changes = {
+        {.measure = 1, .offset = {}, .parameter = Wha::kPosition, .value = 80.0}};
+    song.setRigs(0, {own});
+    Rig bad = own;
+    bad.blocks[0].effect.changes = {
+        {.measure = 1, .offset = {}, .parameter = Wha::kHeel, .value = 3.0}};
+    CHECK_THROWS_AS(song.setRigs(0, {bad}), std::invalid_argument);
+    // Not both a lane and a macro.
+    bad = rig;
+    bad.blocks[0].effect.changes = own.blocks[0].effect.changes;
+    CHECK_THROWS_AS(song.setRigs(0, {bad}), std::invalid_argument);
+    // Nor a macro on the level.
+    bad = rig;
+    bad.macros[0].targets = {target(1, Wha::kLevel, 0.0, 100.0)};
+    CHECK_THROWS_AS(song.setRigs(0, {bad}), std::invalid_argument);
+}
+
 TEST_CASE("rig macros: snapshots hold only what differs, by slot", "[core][rig]") {
     Song song = guitar();
     std::vector<Rig> rigs = song.track(0).rigs();

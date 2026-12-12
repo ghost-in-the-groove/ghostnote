@@ -60,8 +60,10 @@ struct SourceLayers {
 
 /// The layers `rig` makes at its source (core::madeAtSource()): its octaver
 /// and its whammy pedal, those bypassed left out, the whammy's position
-/// following `lane` when it follows one (the lane of its follow's source,
-/// Sequence::scoreLane()). A rig with neither, or none, makes the dry sound.
+/// following `lane` when it follows one or a macro, a lane or a snapshot
+/// moves it (sourceLane()). The rig is taken as it stands: its macros'
+/// values, no changes during the song. A rig with neither pedal, or none,
+/// makes the dry sound.
 [[nodiscard]] SourceLayers sourceLayersOf(const core::Rig* rig,
                                           std::optional<std::span<const MixPoint>> lane);
 
@@ -69,9 +71,11 @@ struct SourceLayers {
 /// it has one that does.
 [[nodiscard]] std::optional<core::LaneSource> whammyFollows(const core::Rig* rig);
 
-/// The lane the whammy pedal of `rig`, track `track`'s, follows in
-/// `sequence`, if it follows one the sequence made.
-[[nodiscard]] std::optional<std::span<const MixPoint>>
+/// The lane that moves the position of the whammy pedal of `rig`, track
+/// `track`'s, in `sequence`, 0 to 1 in seconds of the song: the score lane it
+/// follows, or else what a macro, a lane of its own or a snapshot makes of
+/// it (Sequence::sourceMotion()); none when the sequence made none.
+[[nodiscard]] std::optional<std::vector<MixPoint>>
 sourceLane(const Sequence& sequence, std::size_t track, const core::Rig* rig);
 
 /// What a track's rigs make at their source (ADR-0410, section 7; ADR-0432):

@@ -40,6 +40,7 @@ using ghostnote::audio::RenderOptions;
 using ghostnote::audio::Sequence;
 using ghostnote::audio::TrackSound;
 using ghostnote::audio::detail::LayeredSound;
+using ghostnote::audio::detail::sourceLane;
 using ghostnote::audio::detail::SourceLayers;
 using ghostnote::audio::detail::sourceLayersOf;
 using namespace ghostnote::core;
@@ -718,4 +719,208 @@ TEST_CASE("source layers: across changes of rig, playback is the render in any b
         REQUIRE(got.size() <= expected.size());
         CHECK(std::equal(got.begin(), got.end(), expected.begin()));
     }
+}
+
+// ---- The whammy's position moved by a macro, a lane or a snapshot (ADR-0434) ----
+
+namespace {
+
+// A whole note A3 through a whammy pedal from two octaves down to two up,
+// standing at `position` by hand, in the rig `edit` makes of the pedal's.
+template <typename Edit>
+Song wholeNote(double position, Edit edit) {
+    Song s = songOf({beat(NoteValue::Whole, {57})}, {whammy(-24.0, 24.0, position)});
+    Rig rig = s.track(0).rigs().front();
+    edit(rig);
+    checkRig(rig);
+    s.setRigs(0, {std::move(rig)});
+    return s;
+}
+
+// The pedal's block in `wholeNote()`.
+constexpr RigBlockId kPedal = 2;
+
+MacroTarget pedalPosition(double from, double to) {
+    return {.block = kPedal, .parameter = Wha::kPosition, .from = from, .to = to};
+}
+
+} // namespace
+
+TEST_CASE("whammy automation: a lane of its own moves the pedal, the note struck once",
+          "[audio][rig][pitch]") {
+    // 50 % leaves the note where it is; 75 % is an octave up, from a second on.
+    const Song s = wholeNote(50.0, [](Rig& rig) {
+        rig.blocks[0].effect.changes = {
+            {.measure = 0, .offset = Fraction(1, 2), .parameter = Wha::kPosition, .value = 75.0}};
+    });
+    const std::vector<float> file = renderedMono(s);
+    const auto before = between(file, 0.2, 0.8);
+    CHECK(amplitudeAt(before, 220.0) > 30.0 * amplitudeAt(before, 440.0));
+    const auto after = between(file, 1.3, 1.9);
+    CHECK(amplitudeAt(after, 440.0) > 30.0 * amplitudeAt(after, 220.0));
+
+    // The sequence works the lane out, in the position's 0 to 1.
+    const Sequence sequence(s);
+    const Rig& rig = s.track(0).rigs().front();
+    const auto lane = sourceLane(sequence, 0, &rig);
+    REQUIRE(lane.has_value());
+    REQUIRE(lane->size() == 2);
+    CHECK(lane->front().value == Catch::Approx(0.5));
+    CHECK(lane->back().value == Catch::Approx(0.75));
+    CHECK(lane->back().time == Catch::Approx(1.0));
+    // The chain runs nothing of it.
+    CHECK(sequence.rigMotion(0, rig.id).empty());
+
+    // Struck once, then glided up smoothly a grid's step at a time.
+    const SourceLayers layers = sourceLayersOf(&rig, std::span<const MixPoint>(*lane));
+    CHECK(layers.follows);
+    std::vector<std::vector<Call>> calls(1);
+    LayeredSound sound(recordings(calls), layers, kRate);
+    sound.position(0);
+    std::vector<float> out(300);
+    sound.render(std::span(out).first(10));
+    sound.noteOn(57, 100, {});
+    run(sound, 72000);
+    CHECK(count(calls[0], 'n') == 1);
+    double last = -1e9;
+    std::size_t glides = 0;
+    for (const Call& call : calls[0]) {
+        if (call.what == 'g') {
+            CHECK(call.cents >= last);
+            CHECK(call.seconds <= 256.0 / kRate);
+            last = call.cents;
+            ++glides;
+        }
+    }
+    CHECK(glides > 0);
+    CHECK(std::abs(last - 1200.0) < 1e-6);
+}
+
+TEST_CASE("whammy automation: a macro drives the position, inverted if its range is",
+          "[audio][rig][pitch]") {
+    const std::vector<float> byHand = renderedMono(wholeNote(75.0, [](Rig&) {}));
+    REQUIRE(std::ranges::any_of(byHand, [](float x) { return x != 0.0F; }));
+    // 0.25 through 100 to 0 is 75 %; the pedal's own value is not heard.
+    const Song inverted = wholeNote(10.0, [](Rig& rig) {
+        rig.macros = {
+            {.slot = 0, .name = "Dive", .value = 0.25, .targets = {pedalPosition(100.0, 0.0)}}};
+    });
+    CHECK(renderedMono(inverted) == byHand);
+    const Song straight = wholeNote(10.0, [](Rig& rig) {
+        rig.macros = {
+            {.slot = 0, .name = "Dive", .value = 0.75, .targets = {pedalPosition(0.0, 100.0)}}};
+    });
+    CHECK(renderedMono(straight) == byHand);
+    // No lane: the sequence made none, the pedal stands by hand.
+    CHECK_FALSE(sourceLane(Sequence(straight), 0, &straight.track(0).rigs().front()).has_value());
+    CHECK_FALSE(sourceLayersOf(&straight.track(0).rigs().front(), std::nullopt).follows);
+    CHECK(sourceLayersOf(&straight.track(0).rigs().front(), std::nullopt).position ==
+          Catch::Approx(0.75));
+}
+
+TEST_CASE("whammy automation: a macro moved by a lane plays as the position moved by its own",
+          "[audio][rig][pitch]") {
+    const Song own = wholeNote(50.0, [](Rig& rig) {
+        rig.blocks[0].effect.changes = {{.measure = 0,
+                                         .offset = Fraction(1, 2),
+                                         .parameter = Wha::kPosition,
+                                         .value = 75.0,
+                                         .gradual = true}};
+    });
+    const Song byMacro = wholeNote(10.0, [](Rig& rig) {
+        rig.macros = {{.slot = 0,
+                       .name = "Dive",
+                       .value = 0.5,
+                       .targets = {pedalPosition(0.0, 100.0)},
+                       .changes = {{.measure = 0,
+                                    .offset = Fraction(1, 2),
+                                    .parameter = 0,
+                                    .value = 0.75,
+                                    .gradual = true}}}};
+    });
+    const std::vector<float> a = renderedMono(own);
+    REQUIRE(std::ranges::any_of(a, [](float x) { return x != 0.0F; }));
+    CHECK(renderedMono(byMacro) == a);
+
+    // And by a snapshot a change of rig plays from half way through.
+    Song bySnapshot = wholeNote(50.0, [](Rig& rig) {
+        rig.snapshots = {
+            {.slot = 0,
+             .name = "Up",
+             .values = {{.block = kPedal, .parameter = Wha::kPosition, .value = 75.0}}}};
+    });
+    bySnapshot.setRigChanges(
+        0, {RigChange{.measure = 0, .offset = Fraction(1, 2), .rig = 1, .snapshot = 0}});
+    const Song stepped = wholeNote(50.0, [](Rig& rig) {
+        rig.blocks[0].effect.changes = {
+            {.measure = 0, .offset = Fraction(1, 2), .parameter = Wha::kPosition, .value = 75.0}};
+    });
+    CHECK(renderedMono(bySnapshot) == renderedMono(stepped));
+}
+
+TEST_CASE(
+    "whammy automation: playback is the render in any blocks, and a seek lands in the position",
+    "[audio][rig][pitch][player]") {
+    const Song s = wholeNote(50.0, [](Rig& rig) {
+        rig.macros = {
+            {.slot = 0,
+             .name = "Dive",
+             .value = 0.5,
+             .targets = {pedalPosition(0.0, 100.0)},
+             .changes = {{.measure = 0,
+                          .offset = Fraction(1, 4),
+                          .parameter = 0,
+                          .value = 1.0,
+                          .gradual = true},
+                         {.measure = 0, .offset = Fraction(3, 4), .parameter = 0, .value = 0.25}}}};
+    });
+    const Sequence sequence(s);
+    const auto bank = sineBank();
+    OfflineRenderer renderer(s, sequence,
+                             RenderOptions{.sampleRate = kRate, .tail = 0.25, .bank = bank});
+    const std::vector<float> file = renderer.renderRest();
+    REQUIRE(std::ranges::any_of(file, [](float x) { return x != 0.0F; }));
+    for (const std::size_t block : {std::size_t{128}, std::size_t{441}, std::size_t{1024}}) {
+        INFO("blocks of " << block);
+        Player player(kRate, 1024);
+        player.setSoundBank(bank);
+        player.load(s, sequence);
+        player.play();
+        CHECK(played(player, file.size() / 2, block) == file);
+    }
+    // From a seek into the lane, as a render of the range from there.
+    RenderOptions options{.sampleRate = kRate, .tail = 0.25, .bank = bank};
+    options.range = std::pair{1.2, 2.0};
+    OfflineRenderer from(s, sequence, options);
+    const std::vector<float> rest = from.renderRest();
+    Player player(kRate, 1024);
+    player.setSoundBank(bank);
+    player.load(s, sequence);
+    player.seek(1.2);
+    player.play();
+    const std::vector<float> got = played(player, static_cast<std::size_t>(0.5 * kRate), 512);
+    REQUIRE(got.size() <= rest.size());
+    CHECK(std::equal(got.begin(), got.end(), rest.begin()));
+}
+
+TEST_CASE("whammy automation: a macro's value by hand moves the pedal live, a lane needs a load",
+          "[audio][rig][pitch][player]") {
+    const Song s = wholeNote(50.0, [](Rig& rig) {
+        rig.macros = {
+            {.slot = 0, .name = "Dive", .value = 0.5, .targets = {pedalPosition(0.0, 100.0)}}};
+    });
+    Player player(kRate, 1024);
+    player.setSoundBank(sineBank());
+    player.load(s, Sequence(s));
+    Song moved = s;
+    Rig rig = moved.track(0).rigs().front();
+    rig.macros[0].value = 0.75;
+    moved.setRigs(0, {rig});
+    CHECK(player.updateEffects(moved));
+    // A lane of the macro changes the pedal's shape.
+    rig.macros[0].changes = {
+        {.measure = 0, .offset = Fraction(1, 2), .parameter = 0, .value = 1.0}};
+    Song laned = s;
+    laned.setRigs(0, {rig});
+    CHECK_FALSE(player.updateEffects(laned));
 }

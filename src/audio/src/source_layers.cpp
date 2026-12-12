@@ -42,6 +42,34 @@ struct Part {
     double level = 1.0;
 };
 
+// Whether the whammy's position may move during the song, by a macro that
+// has a lane or that a snapshot sets, a lane of the block's own or a snapshot
+// that holds it: the rig alone says whether, without the sequence
+// (SourceLayers::follows).
+bool positionMoves(const core::Rig& rig, const core::RigBlock& block) noexcept {
+    constexpr std::size_t kPosition = core::WhammyParameter::kPosition;
+    if (std::ranges::any_of(block.effect.changes, [](const core::EffectChange& change) {
+            return change.parameter == kPosition;
+        })) {
+        return true;
+    }
+    if (std::ranges::any_of(rig.snapshots, [&](const core::RigSnapshot& snapshot) {
+            return std::ranges::any_of(snapshot.values, [&](const core::SnapshotValue& held) {
+                return held.block == block.id && held.parameter == kPosition;
+            });
+        })) {
+        return true;
+    }
+    const core::MacroDriver driver = core::macroDriving(rig, block.id, kPosition);
+    return driver.macro != nullptr &&
+           (!driver.macro->changes.empty() ||
+            std::ranges::any_of(rig.snapshots, [&](const core::RigSnapshot& snapshot) {
+                return std::ranges::any_of(snapshot.macros, [&](const core::SnapshotMacro& held) {
+                    return held.macro == driver.macro->slot;
+                });
+            }));
+}
+
 bool validKey(int key) noexcept {
     return key >= 0 && key < kKeys;
 }
@@ -70,17 +98,45 @@ std::optional<core::LaneSource> whammyFollows(const core::Rig* rig) {
     return std::nullopt;
 }
 
-std::optional<std::span<const MixPoint>> sourceLane(const Sequence& sequence, std::size_t track,
-                                                    const core::Rig* rig) {
+std::optional<std::vector<MixPoint>> sourceLane(const Sequence& sequence, std::size_t track,
+                                                const core::Rig* rig) {
     if (const std::optional<core::LaneSource> source = whammyFollows(rig)) {
-        return sequence.scoreLane(track, *source);
+        if (const auto lane = sequence.scoreLane(track, *source)) {
+            return std::vector<MixPoint>(lane->begin(), lane->end());
+        }
+        return std::nullopt;
+    }
+    const core::RigBlock* whammy = sourceBlock(rig, core::EffectKind::Whammy);
+    if (whammy == nullptr) {
+        return std::nullopt;
+    }
+    // What a macro, a lane of its own or a snapshot makes of the position
+    // (Sequence::sourceMotion()), in percent: a position, 0 to 1.
+    for (const RigMotionLane& lane : sequence.sourceMotion(track, rig->id)) {
+        if (lane.block == whammy->id && lane.parameter == core::WhammyParameter::kPosition) {
+            std::vector<MixPoint> made(lane.points);
+            for (MixPoint& point : made) {
+                point.value /= 100.0;
+            }
+            return made;
+        }
     }
     return std::nullopt;
 }
 
-SourceLayers sourceLayersOf(const core::Rig* rig, std::optional<std::span<const MixPoint>> lane) {
+SourceLayers sourceLayersOf(const core::Rig* given, std::optional<std::span<const MixPoint>> lane) {
     using Oct = core::OctaverParameter;
     using Wha = core::WhammyParameter;
+    // The rig as it stands: what its macros drive at their values, no
+    // changes during the song (those are lanes, Sequence::sourceMotion()).
+    std::optional<core::Rig> own;
+    const core::Rig* rig = given;
+    if (given != nullptr &&
+        (!given->macros.empty() || std::ranges::any_of(given->blocks, [](const core::RigBlock& b) {
+            return !b.effect.changes.empty();
+        }))) {
+        rig = &own.emplace(core::rigValues(*given));
+    }
     SourceLayers made;
     std::vector<Part> octaver{Part{}};
     if (const core::RigBlock* block = sourceBlock(rig, core::EffectKind::Octaver)) {
@@ -97,7 +153,9 @@ SourceLayers sourceLayersOf(const core::Rig* rig, std::optional<std::span<const 
         made.heel = v[Wha::kHeel];
         made.toe = v[Wha::kToe];
         made.position = v[Wha::kPosition] / 100.0;
-        made.follows = whammyFollows(rig).has_value();
+        const core::RigBlock* asGiven = given->find(block->id);
+        made.follows = whammyFollows(rig).has_value() ||
+                       (asGiven != nullptr && positionMoves(*given, *asGiven));
         if (made.follows && lane) {
             made.lane.assign(lane->begin(), lane->end());
         }
@@ -219,9 +277,12 @@ TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence, st
     std::vector<std::vector<std::pair<std::size_t, double>>> levels;
     for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
         const core::Rig& rig = track.rigs()[r];
-        levels.push_back(
-            addRig(made, sourceLayersOf(&rig, sequence != nullptr ? sourceLane(*sequence, t, &rig)
-                                                                  : std::nullopt)));
+        const std::optional<std::vector<MixPoint>> pedalLane =
+            sequence != nullptr ? sourceLane(*sequence, t, &rig) : std::nullopt;
+        levels.push_back(addRig(
+            made,
+            sourceLayersOf(&rig, pedalLane ? std::optional<std::span<const MixPoint>>(*pedalLane)
+                                           : std::nullopt)));
         TrackLayers::Played played{.id = rig.id};
         if (const auto lane = std::ranges::find(lanes, rig.id, &RigLane::rig);
             lane != lanes.end()) {

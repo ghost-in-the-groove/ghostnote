@@ -303,8 +303,11 @@ their slots; one core function, `rigValue()`, answers a parameter's value
 (its macro's through the range, else its own lane, else the snapshot in
 force, else the rig's), and the sequencer works the answer out into
 ADR-0342's lanes per block (`Sequence::rigMotion()`), a switch into one more
-lane, so the audio thread learns nothing new. The whammy's position by a
-macro or a lane waits: the pedal is read by the sound the notes make.
+lane, so the audio thread learns nothing new. The whammy's position moves
+by a macro, a lane or a snapshot too (ADR-0434, section 6): the pedal is read
+by the sound the notes make, so its lane goes to the track's layers, which
+bend their voices along it; its other parameters and the octaver's stand by
+hand.
 
 Settled by the seventeenth task (ADR-0432, 2026-12-11): the changes are
 `core::RigChange`s, kept in `song.json` under `"rigChanges"`; the sequencer

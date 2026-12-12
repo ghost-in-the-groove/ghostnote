@@ -33,9 +33,9 @@ nothing new, and how it is kept, edited and drawn.
 - A block's effect may now hold changes during the song (ADR-0342: its
   `Effect::changes`), checked as a chain's are. `rigParameterMoves()` says
   which parameters may move (a rig's chain's, not a split's or a mix's, whose
-  parameters route the sound, nor an octaver's or whammy pedal's, which the
-  sound the notes make reads); `rigBlockSwitches()` which blocks a snapshot
-  may switch on or off.
+  parameters route the sound, nor those of an octaver or whammy pedal, which
+  the sound the notes make reads, but for the whammy's position, section 6);
+  `rigBlockSwitches()` which blocks a snapshot may switch on or off.
 - **A parameter a macro drives takes its value from the macro alone**:
   `checkRig()` refuses it a lane of its own, a followed score lane (ADR-0427),
   a snapshot value or a second macro. A parameter that follows a score lane
@@ -128,13 +128,48 @@ A rig change names its rig and its snapshot ("Lead: Solo"), a text of the
 the snapshot's name, in its own lighter role, `snapshot`, on the same row.
 Renaming a snapshot a change names changes the pages.
 
-### 6. What this leaves
+### 6. The whammy's position
 
-- **The whammy's position by a macro or a lane** (ADR-0410, section 7) is not
-  done: the whammy pedal is read by the sound the notes make
-  (`audio::LayeredSound`, `source_layers.cpp`), not run in the chain, so no
-  lane reaches it yet. `rigParameterMoves()` refuses its parameters meanwhile,
-  so nothing is accepted that would not be heard.
+(Added with `feat/rig-whammy-automation`, 2026-12-12; the first version of
+this ADR left it undone while the layers were held elsewhere.)
+
+The whammy pedal is not run in the chain: its layer is the track's own sound
+struck again, its voices bent by the pedal's position (`LayeredSound`,
+ADR-0410, section 7, which already follows a score lane, a bar's curve). Its
+position, 0 to 100, now moves by a macro, a lane of the block's own and a
+snapshot's value, as any parameter that glides:
+
+- `core::rigParameterMoves()` admits the whammy's `position` and no other
+  parameter of the octaver or the whammy pedal. The pedal's heel, toe, level
+  and dry level, and the octaver's intervals and levels, still stand by hand:
+  they set which sounds are made and at what level, and a level that moves
+  would need each of those sounds woken and put to sleep along a lane (the
+  layers' toggles are worked out once, from the rigs' shares). That is left
+  for a task of its own.
+- `Sequence::rigMotion()` already worked these lanes out with the others;
+  the sequencer now keeps those of the blocks made at the source apart
+  (`Sequence::sourceMotion()`), since the chain does not run them and would
+  otherwise carry a lane for a block that does nothing.
+- `detail::sourceLane()` hands the pedal its lane in the position's 0 to 1: the
+  score lane it follows, or else the motion lane, divided by 100. A rig's
+  macros are taken at their values and its blocks' changes dropped before its
+  layers are made (`sourceLayersOf()` works on the rig as it stands), so the
+  position by hand is the macro's. `SourceLayers::follows` says from the rig
+  alone whether the position may move (a lane of its own, a snapshot that
+  holds it, a macro that has a lane or that a snapshot sets), so that a live
+  edit of what stands still (a macro's value by hand) is taken without
+  remaking the sound and a lane that comes or goes remakes it.
+- The pedal bends the layer's voices along the lane on the grid of
+  `kGlideFrames` frames, each step glided over the next grid's frames: a
+  gradual point bends smoothly, a sudden one (a snapshot's value, a switch of
+  macro) is glided over one grid step, and no note is struck again. The same
+  frames come out in playback and in the render, in any blocks, and a seek or
+  a loop lands where the lane stands there.
+
+### 7. What this leaves
+
+- The octaver's intervals and levels, and the whammy's heel, toe, level and dry
+  level, by a macro or a lane (see section 6).
 - A MIDI pedal (ADR-0199) moving a macro and the interface (a rig's face, the
   assign dialog, the marks on a changed knob) are later tasks.
 

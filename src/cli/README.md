@@ -558,7 +558,8 @@ down and up, or stops following, ADR-0427, ADR-0429, ADR-0410 section 7),
 plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of the
 cabinets that come with the program, which `effects` lists and a song names without
 carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
-`rig-load <track> <path>` (a rig file's rig, last of the track's),
+`rig-load <track> <path>|builtin:<name>` (a rig file's rig, or one of the rigs that
+come with the program, which `effects` lists; last of the track's, ADR-0437),
 `cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]` and
 `cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]` (a cable
 from the rig's input or an output of a block before it into an input of the

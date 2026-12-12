@@ -2928,6 +2928,23 @@ song's seconds, 17 ms against 7, is that tail landing in some seconds and not
 others), and the 64 frames in which both rigs are fed. The predicted cost
 counts a track's two dearest rigs, which bounds this.
 
+### Rigs that come with Ghostnote
+
+**2026-12-12, the six built-in rigs (ADR-0437, ADR-0410 task 20).** Levels:
+the same guitar rendered through each rig with its macros at 0.5
+(`render-audio`, RMS). Two songs of four notes: the rigs come out within 0.1
+dB of each other on the first and 0.75 dB on the second, and 2.9 dB on the
+test's low-and-high part (the clean and the acoustic rigs lead, the metal the
+rest), against the 2 dB either way the plan asked for. The input level the
+track is brought to (ADR-0410, section 12) is the same for all.
+
+Cost, predicted from `rig-probe` on the `dev` (unoptimised) build, so an upper
+bound a few times the `release` figure, 48 kHz in blocks of 128, one core being
+1: clean 0.27, crunch 0.27, lead 0.28, metal 0.28, bass 0.27, acoustic 0.27;
+the cabinet's convolution (0.13) and the reverb (0.09) are most of each, an
+amp 0.05 to 0.06. All sit well inside the 0.5 budget; `rig-probe` on a
+`release` build gives the real figure on any machine.
+
 ### Macros and snapshots
 
 **2026-12-11, macros and snapshot changes, measured (ADR-0434, ADR-0410 task

@@ -317,6 +317,44 @@ QString formatEffectPresetName(core::EffectKind kind, std::string_view name) {
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
 }
 
+std::optional<QString> formatBuiltinRigText(std::string_view name) {
+    // QT_TRANSLATE_NOOP takes a literal, so each is spelled out.
+    struct RigText {
+        std::string_view key;
+        const char* text;
+    };
+    static constexpr std::array kTexts = {
+        RigText{"Clean", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Clean")},
+        RigText{"Crunch", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Crunch")},
+        RigText{"Lead", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Lead")},
+        RigText{"Metal", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Metal")},
+        RigText{"Bass", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Bass")},
+        RigText{"Acoustic", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Acoustic")},
+        RigText{"Gain", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Gain")},
+        RigText{"Tone", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Tone")},
+        RigText{"Ambience", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Ambience")},
+        RigText{"Level", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Level")},
+        RigText{"Bright", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Bright")},
+        RigText{"Warm", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Warm")},
+        RigText{"Edge of breakup",
+                QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Edge of breakup")},
+        RigText{"Rhythm", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Rhythm")},
+        RigText{"Lead boost", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Lead boost")},
+        RigText{"Chug", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Chug")},
+        RigText{"Solo", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Solo")},
+        RigText{"Fingers", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Fingers")},
+        RigText{"Grit", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Grit")},
+        RigText{"Strummed", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Strummed")},
+        RigText{"Fingerpicked", QT_TRANSLATE_NOOP("ghostnote::app::BuiltinRig", "Fingerpicked")},
+    };
+    for (const RigText& known : kTexts) {
+        if (known.key == name) {
+            return QCoreApplication::translate("ghostnote::app::BuiltinRig", known.text);
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<EffectSection> effectSections(core::EffectKind kind) {
     const std::span<const core::EffectParameter> parameters = core::effectParameters(kind);
     std::vector<bool> placed(parameters.size(), false);

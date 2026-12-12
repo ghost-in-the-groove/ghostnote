@@ -1998,3 +1998,160 @@ view, the window as it is; switching loses nothing
       0 and 1 taught in the simple view
 - [ ] The switch and the simple window measured (`bench`, `usage`) and checked
       with a screen reader
+
+## Milestone 13 - The practice view (after 1.0)
+
+A view to learn, rehearse and polish a song on the instrument: a track's notes
+coming towards the player along a highway made for its instrument (a neck, a
+keyboard, a drum kit, a fingerboard without frets, a line of pitch, or plain
+pitches for anything else), in step with the score, the tablature and the
+sound; and, for a player who plugs in a MIDI instrument or a microphone, the
+playing heard and judged. It reads the song as it is played and writes nothing
+into it, so any song Ghostnote opens is practised as it is. One panel with one
+or more panes replaces a list of modes: docked beside the score, floating on
+another display or filling the window, a highway per pane, all on one
+transport. Planned in ADR-0438, whose sections the tasks name and whose order
+this is. Every task keeps to the first's limits.
+
+- [ ] As light as the lower panel, and nothing while it is closed: measured
+      (`ghostnote.py usage`, `bench`) before and after each task and recorded
+      in `docs/performance.md` (ADR-0438, 17)
+  - [ ] Closed: no QML of it loaded, no thread, no device opened, no file
+        read; start-up, memory, typing and playback as before
+  - [ ] Nothing held twice: cues read from the sequence playback already
+        holds, for the seconds in view; no copy of the song or of the sequence
+  - [ ] A frame costs one number: the cues in view sent to the graphics card
+        when the window of time moves on, the song's time alone each frame;
+        no allocation per frame; no frame while the song is stopped or the
+        view hidden, and what the graphics card held given back
+  - [ ] 60 frames a second without a missed one over ten minutes of the large
+        song on the oldest systems named (The lab), the display's own rate on
+        the reference machine; an hour's playing with memory, threads and
+        handles flat
+  - [ ] The audio thread as it is: nothing new allocates, locks or waits on
+        it; the same samples with the view open
+- [ ] What to play, read from the song as it is played, without a window
+      (ADR-0438, 2 to 4 and 16)
+  - [ ] A module of its own (`ghostnote_practice`): a highway's kind taken
+        from the track, its rows, the cues of a span of seconds, and the
+        generic kind, rows by pitch, so that every track has a highway;
+        `ghostnote-cli cues`; its benchmark and its memory
+  - [ ] Strings: a cue's string and fret, the hand's place along the neck and
+        its moves told before they come, tunings that change during the
+        song, capos, any number of strings
+  - [ ] One table from the model's techniques to the marks a cue carries,
+        every technique held by a test to be on it or named as not shown; a
+        tremolo, a trill or an ornament one cue
+  - [ ] Cues across the loop's end, repeats and jumps, the count-in and the
+        speed trainer's passes: what comes after B is what plays after B
+  - [ ] The song's clock: each block stamped by the player for any reader,
+        without a lock; the output device's latency reported; where the song
+        is heard at a moment, never backwards, exact across a loop and a seek
+  - [ ] Heard notes, the judge and its verdicts (hit, early, late, wrong,
+        missed, extra, not judged), each input judged only on what it hears;
+        a stand-in player that writes a performance with the faults asked
+        for, `ghostnote-cli perform` and `judge`: the faults put in are the
+        faults found
+- [ ] Drawn (ADR-0438, 5 to 8)
+  - [ ] The backend chosen by measurement, in an ADR: the same 5,000 cues
+        through an item drawing with QRhi, through Qt Quick 3D and through
+        scene graph geometry; frame times on the reference machine and on
+        integrated graphics, the processor, what each adds to the packages,
+        to memory and to start-up; frames timed by `ghostnote.py usage`;
+        what draws where Qt Quick has no graphics card
+  - [ ] The practice view in the window: the panel and its commands in the
+        View menu, one pane on the caret's track, the flat highway for every
+        kind's rows, the place kept when the view opens, closes or changes
+        while the song plays; `app.smoke` in every theme;
+        `docs/interface.md` saying which motion is the music's
+  - [ ] The string highway in depth: the neck with the track's strings and
+        frets, cues with their length, chords as one shape with their name,
+        the hit line, the string and fret lit while a note sounds
+  - [ ] The view following the hand along the neck, ahead of its moves; a
+        left-handed neck; seven to twelve strings
+  - [ ] The marks drawn on strings: bends, pre-bends and releases as the
+        cue's own curve, slides, hammer-ons and pull-offs, vibrato, trills
+        and the whammy bar
+  - [ ] Then palm mute, dead and ghost notes, harmonics, tap, slap and pop,
+        tremolo picking, let ring, pick strokes and strums, fingers
+  - [ ] Beside the score, filling the window, the whole screen, floating on
+        another display; any of them changed while the song plays
+  - [ ] The look, from the themes: colours for strings, hands and the kit's
+        pieces, sets that hold for colour blindness, a shape beside every
+        colour; colour by scale degree, interval or the chord's notes;
+        measures, beats, sections, tempo and meter changes on the highway;
+        how far ahead in seconds or beats; reduced motion and no
+        distractions; looks kept per kind and saved by name
+  - [ ] Quality that adapts to the frames' times, never back and forth; the
+        budgets measured on the oldest systems named
+- [ ] The other kinds, each a function to rows and a drawing (ADR-0438, 7)
+  - [ ] Keys: a keyboard, flat and in depth, cues to scale, a colour for each
+        hand from its staff, fingers, the pedal's spans, loudness; the range
+        fitted or set; one hand practised while the other is played
+  - [ ] Drums: a row for each piece in use, the bass drum a bar across, the
+        hi-hat's three states, ghost notes and accents, flams, drags and
+        rolls; a kit drawn and lit on request
+  - [ ] Sticking and which foot in the model, the native format and the
+        formats that carry them, then on the drum highway (an ADR)
+  - [ ] Pitch, for a voice or a wind instrument: a line of pitch with its
+        length and loudness, bends and vibrato in its shape, the lyrics'
+        syllables, breath marks, written names for an instrument that
+        transposes
+  - [ ] Fretless: a fingerboard without frets, positions and their changes,
+        slides and vibrato as curves, the bow's strokes
+  - [ ] Generic by voice and by track as well as by pitch; a kind added by a
+        test, to hold that a new instrument changes nothing else
+- [ ] Heard through MIDI (ADR-0438, 9 to 13)
+  - [ ] MIDI notes stamped where they arrive; ports opened by one owner
+        shared with the pedal, several at once, none until a pane listens;
+        live into the judge
+  - [ ] Verdicts on the highway and on the score, as played or at the end;
+        what was not judged shown as such
+  - [ ] The offsets kept by device: the output's latency, a test of taps for
+        the instrument, a moving line and a click for the screen
+  - [ ] The wait: the player holds at the next target by itself, to the
+        frame, and goes on at a hit
+  - [ ] The practice log: a file for each song outside the song, its format,
+        what tells a song from another, `ghostnote-cli practice-log`,
+        exported as JSON and CSV (an ADR)
+  - [ ] A pass's summary; the score's measures tinted by how they went; a
+        hard passage looped from the summary
+  - [ ] The player's kit learned piece by piece, as the pedal is; a guitar's
+        string from its channel (ADR-0257)
+  - [ ] The ways to practise as presets of four choices, in a menu: free
+        play, follow along, wait, the trainers, a performance judged at the
+        end
+- [ ] Heard through a microphone or an instrument input (ADR-0438, 9)
+  - [ ] The round trip of two devices measured with clicks, kept for each
+        pair; the input's channel chosen; `ghostnote-cli latency`
+  - [ ] Notes found in sound as it arrives: attacks, the pitch over a window
+        sized by the track's lowest note, ends, how sure; `ghostnote-cli
+        hear`; a song rendered by Ghostnote judged without a fault, shifted
+        or detuned judged so; how well by instrument and by noise in
+        `docs/performance.md`
+  - [ ] Judged by ear in the app: the listener off the audio and main
+        threads, the level and its threshold, cents shown live on the pitch
+        and fretless highways, nothing punished under the confidence asked
+  - [ ] Chords checked against what is written, kept if its table says so
+  - [ ] Techniques heard (a bend reached, vibrato, a slide), each kept only
+        if it measures
+- [ ] Practice that adapts (ADR-0438, 11 to 13)
+  - [ ] The speed trainer by result: up after passes played well, down after
+        passes that were not
+  - [ ] Hard passages found in the log and offered as named loops; the speed
+        each passage is mastered at
+  - [ ] Help that fades at each good pass, down to the hit line alone
+  - [ ] Time practised, goals by day and week, one session beside another,
+        today's passages
+- [ ] Several players, and the game (ADR-0438, 14 and 15)
+  - [ ] Several panes, side by side or stacked, a track and a kind each
+  - [ ] An input and a judge for each pane, one interface's channels and any
+        number of MIDI ports; each player's figures and all together; a
+        band's session saved by name
+  - [ ] The game, off until asked and then nothing of it computed: points,
+        streaks, multipliers, records by song and passage, medals,
+        challenges; then light and particles as decoration, inside the
+        frame's budget
+- [ ] Sight reading, passages not seen before shown once, with the lessons
+      (Milestone 11)
+- [ ] The view and its controls checked with a screen reader on each system

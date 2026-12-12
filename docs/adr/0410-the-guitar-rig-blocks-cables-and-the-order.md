@@ -197,10 +197,68 @@ cables through it joined, as one of an unknown kind is when read.
   again on the worker (ADR-0112). A reload carries over, as they are, the
   chains and rigs of every track the edit did not touch, as it already
   carries their sounds (ADR-0120), so their tails ring on; this holds for
-  the chains of ADR-0340 too. Later, in a task of its own, the blocks an
-  edit leaves in place keep their state as well (the processors of blocks
-  with the same identifier and kind swapped into the new rig when it is
-  handed over, which allocates nothing).
+  the chains of ADR-0340 too. The blocks a change of a rig's structure
+  leaves in place keep their state as well (settled by task 22, below).
+
+Settled by task 22 (amended): **the blocks an edit leaves in place keep the
+sound they hold.** When a change of structure makes a rig anew, each of its
+blocks with the identifier and kind of a block of the rig it replaces (the
+same track's, of the same rig identifier) runs that block's processor
+instead of the one made for it, wherever it moved to: a delay's echoes, a
+reverb's tail, the filters', the amp's, the capture's and the cabinet's
+memory ring on, and a split keeps its crossover's. The new rig runs the
+kept processor itself: nothing is copied or swapped on the audio thread.
+What a block was made of that is not a value makes it anew, as a block of
+another kind does: a capture of another file or size, a cabinet of other
+files or blend, a
+delay made for tempi whose slowest whole note is longer (it needs more
+room), and a block keyed by the notes (a gate, which was handed the notes
+and its lead as the rig was made). A track whose sound is made anew for
+its layers (section 7) lends its rigs' blocks too; a track whose sound
+changed otherwise does not. Rig changes during the song (ADR-0432) are
+matched rig by rig. The mixer's chains (ADR-0340) are still kept only
+whole.
+
+Why it is safe, thread by thread:
+
+- *Where.* The worker preparing the song decides it: it makes the new rig
+  whole, then, for each block kept, puts the older processor in the place of
+  the one it made (`Rig::keep()`, `EffectChain::adopt()`), only if both move
+  alike (the same parameters along lanes, the bypass along one or not), so
+  that the chain made for the new one fits the old. The new rig is not
+  running: no thread but the worker sees it until it is handed over.
+- *The old processor while the old rig plays.* The worker touches it only as
+  the control thread may touch a running processor: it hands it the new
+  values through its atomics (`set()`, as `Player::updateEffects()` does)
+  and reads what was fixed when it was made (its kind, which parameters
+  move). It never calls what must happen before a chain runs (`moves()`,
+  `keyTo()`, `forExport()`).
+- *The handover.* The audio thread runs only the song it holds: the old rig
+  until it takes the new song (ADR-0112, ADR-0120), the new one after. A
+  processor shared by both is therefore run by one thread, in one order,
+  never by both in the same block. A song handed over and replaced before
+  the audio thread took it never ran; a later one keeps the same processor
+  from it.
+- *Asleep or awake.* A chain asleep forgets the sound its effects hold the
+  next time it wakes. Each processor carries whether the chain it last ran
+  in is asleep, written by the audio thread; the new chain, as it first
+  runs (or is asked whether it is awake), takes from the processors it kept
+  whether to be awake, counting its silence anew, so a tail rings on and a
+  stale sound stays forgotten. A seek before that puts it to sleep with
+  them.
+- *Ownership.* The chains hold their processors by shared pointer. Only the
+  worker (making a rig) and the control thread (freeing a song let go of)
+  copy or drop those pointers; the audio thread only follows them, so it
+  never frees a processor. A processor lives as long as one song holds it.
+- *Cost.* Nothing is allocated, locked or read from disk on the audio
+  thread: taking the sleep of a chain's kept processors is one pass over
+  them, once; a chain that kept none checks one flag a block. The new rig's
+  own processor of each block kept is made and dropped on the worker.
+
+What does not carry over: the delay lines that put a rig's paths in step,
+and the delays that put a track's rigs in step (both made anew with the
+rig and the track's rigs, as before); a split's or mix's paths are kept,
+their lines are not.
 
 Settled by the second task (amended): a rig in a row is the blocks of each
 width as one chain of ADR-0340 (a section), so it runs in place in the

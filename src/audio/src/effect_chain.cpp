@@ -741,7 +741,7 @@ bool EffectChain::carries(std::span<const core::Effect> effects, std::span<const
 
 std::int64_t EffectChain::latency() const noexcept {
     std::int64_t frames = 0;
-    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
         frames += effect->latency();
     }
     return frames;
@@ -806,12 +806,66 @@ float EffectChain::bandReduction(std::size_t effect, std::size_t band) const noe
 }
 
 void EffectChain::sleep() noexcept {
+    // What it took over is forgotten too: the next sound wakes it reset.
+    // Each effect is told, those it took over among them, which an older
+    // chain left awake.
+    adopted_ = false;
     asleep_ = true;
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
+        effect->rest(true);
+    }
     passing_ = false;
 }
 
+void EffectChain::settle(bool asleep) noexcept {
+    if (asleep == asleep_) {
+        return;
+    }
+    asleep_ = asleep;
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
+        effect->rest(asleep);
+    }
+}
+
+bool EffectChain::awake() const noexcept {
+    // Before it first runs, an effect it took over that rang in its chain
+    // rings in this one.
+    return !asleep_ ||
+           (adopted_ && std::ranges::any_of(effects_, [](const auto& e) { return !e->resting(); }));
+}
+
+void EffectChain::takeAdopted() noexcept {
+    adopted_ = false;
+    const bool asleep = std::ranges::all_of(effects_, [](const auto& e) { return e->resting(); });
+    // The flags of the effects it made are the chain's; those of the effects
+    // it took over, the older chain's, which no longer runs.
+    asleep_ = !asleep;
+    settle(asleep);
+    passing_ = false;
+    quiet_ = 0;
+}
+
+std::shared_ptr<detail::EffectProcessor> EffectChain::share(std::size_t effect) const noexcept {
+    return effect < effects_.size() ? effects_[effect] : nullptr;
+}
+
+bool EffectChain::adopt(std::size_t effect, std::shared_ptr<detail::EffectProcessor> kept) {
+    if (effect >= effects_.size() || !kept || kept == effects_[effect]) {
+        return false;
+    }
+    const detail::EffectProcessor& made = *effects_[effect];
+    // One keyed by notes was handed where they are as this chain was made
+    // (keyTo()): it is made anew.
+    if (kept->keyed() || made.keyed() || !kept->movesAs(made)) {
+        return false;
+    }
+    effects_[effect] = std::move(kept);
+    adopted_ = true;
+    return true;
+}
+
 void EffectChain::forExport() noexcept {
-    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
         effect->forExport();
     }
 }
@@ -842,6 +896,9 @@ void EffectChain::takeLanes(std::int64_t frame, bool snap) noexcept {
 }
 
 void EffectChain::process(std::span<float> left, std::span<float> right) noexcept {
+    if (adopted_) {
+        takeAdopted();
+    }
     framed_ = false;
     run(left, right);
 }
@@ -849,7 +906,7 @@ void EffectChain::process(std::span<float> left, std::span<float> right) noexcep
 void EffectChain::takeTempo(std::int64_t frame, bool snap) noexcept {
     const double perWhole =
         perWholeAt(tempi_, static_cast<double>(frame) / rate_, detail::kNoTempo);
-    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
         if (effect->followsTempo()) {
             effect->tempo(perWhole, snap);
         }
@@ -858,6 +915,9 @@ void EffectChain::takeTempo(std::int64_t frame, bool snap) noexcept {
 
 void EffectChain::process(std::span<float> left, std::span<float> right, std::int64_t frame,
                           bool held) noexcept {
+    if (adopted_) {
+        takeAdopted();
+    }
     if (!moves()) {
         run(left, right);
         return;
@@ -949,7 +1009,7 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
     }
     bool any = false;
     std::int64_t tail = 0;
-    for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+    for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
         effect->prepare();
         if (effect->active()) {
             any = true;
@@ -963,7 +1023,7 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
         // may move a value, sound going through is told apart from none
         // (passing_): a step of a value is then glided to, as when awake,
         // and not jumped to, as when nothing sounds that it could be heard in.
-        asleep_ = true;
+        settle(true);
         passing_ = !lanes_.empty() && detail::firstSound(left, right).has_value();
         return;
     }
@@ -983,10 +1043,10 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
                 return; // silence in, silence out
             }
             at += *first;
-            for (const std::unique_ptr<detail::EffectProcessor>& effect : effects_) {
+            for (const std::shared_ptr<detail::EffectProcessor>& effect : effects_) {
                 effect->reset();
             }
-            asleep_ = false;
+            settle(false);
             passing_ = false;
             quiet_ = 0;
         }
@@ -1036,7 +1096,7 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
             }
         }
         quiet_ = quiet;
-        asleep_ = end < n;
+        settle(end < n);
         passing_ = false;
         at = end;
     }

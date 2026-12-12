@@ -77,6 +77,14 @@ Effect reverb(double decay = 1.5) {
     return effect;
 }
 
+Effect delay(double ms = 120.0) {
+    Effect effect = Effect::of(EffectKind::Delay);
+    effect.values[ghostnote::core::DelayParameter::kTime] = ms;
+    effect.values[ghostnote::core::DelayParameter::kFeedback] = 70.0;
+    effect.values[ghostnote::core::DelayParameter::kMix] = 50.0;
+    return effect;
+}
+
 // A rig in a row of `effects`.
 CoreRig rigOf(const std::vector<Effect>& effects) {
     CoreRig rig{.id = 1, .name = "Rig"};
@@ -335,6 +343,134 @@ TEST_CASE("Rig: values of the same kinds move live; it is kept for the same bloc
     CHECK_FALSE(engine.carries(rig, false, std::span(&slow, 1)));
 }
 
+namespace {
+
+// What `rig` gives of silence over `count` frames in blocks of `block`.
+std::vector<float> tailOf(AudioRig& rig, std::size_t count, std::size_t block) {
+    std::vector<float> left(count, 0.0f);
+    std::vector<float> right(count, 0.0f);
+    inBlocks(left, right, block,
+             [&rig](std::span<float> l, std::span<float> r) { rig.process(l, r); });
+    return left;
+}
+
+// Runs sound through `rig` in blocks of `block`.
+void feed(AudioRig& rig, std::size_t count, std::size_t block) {
+    std::vector<float> left = frames(count);
+    std::vector<float> right(count, 0.0f);
+    inBlocks(left, right, block,
+             [&rig](std::span<float> l, std::span<float> r) { rig.process(l, r); });
+}
+
+} // namespace
+
+TEST_CASE("Rig: a delay's echoes ring on across a block added before it", "[audio][rig]") {
+    // ADR-0410, section 4: the blocks a change of structure leaves in place
+    // keep the sound they hold; the rig made anew rings as the old one would.
+    const CoreRig before = rigOf({delay()});
+    // However the frames are split into blocks, the same samples.
+    std::vector<float> first;
+    for (const std::size_t block : {std::size_t{64}, std::size_t{441}, std::size_t{1024}}) {
+        INFO("blocks of " << block);
+        AudioRig old(before, kRate, false);
+        AudioRig reference(before, kRate, false);
+        feed(old, 4800, block);
+        feed(reference, 4800, block);
+        CoreRig after = before;
+        after.blocks.insert(after.blocks.begin(),
+                            {.id = after.nextBlock++, .effect = utility(0.0)});
+        AudioRig made(after, kRate, false);
+        CHECK_FALSE(made.awake());
+        CHECK(made.keep(old, after) == 1);
+        CHECK(made.awake()); // the delay it kept rang
+        const std::vector<float> tail = tailOf(made, 24000, block);
+        CHECK(sounds(std::span(tail).subspan(12000)));
+        CHECK(tail == tailOf(reference, 24000, block));
+        if (first.empty()) {
+            first = tail;
+        }
+        CHECK(tail == first);
+    }
+}
+
+TEST_CASE("Rig: a reverb's tail rings on across another block taken out", "[audio][rig]") {
+    CoreRig before = rigOf({reverb(2.0), utility(0.0)});
+    AudioRig old(before, kRate, false);
+    AudioRig reference(rigOf({reverb(2.0)}), kRate, false);
+    feed(old, 9600, 480);
+    feed(reference, 9600, 480);
+    CoreRig after = before;
+    after.blocks.pop_back();
+    AudioRig made(after, kRate, false);
+    CHECK(made.keep(old, after) == 1);
+    const std::vector<float> tail = tailOf(made, 24000, 480);
+    CHECK(sounds(tail));
+    CHECK(tail == tailOf(reference, 24000, 480));
+}
+
+TEST_CASE("Rig: a block kept follows where it moved, a block made anew starts fresh",
+          "[audio][rig]") {
+    const CoreRig before = rigOf({delay(), reverb(2.0)});
+    AudioRig old(before, kRate, false);
+    feed(old, 4800, 480);
+    // The two swapped: both kept, wherever they are.
+    CoreRig swapped = before;
+    std::swap(swapped.blocks[0], swapped.blocks[1]);
+    AudioRig moved(swapped, kRate, false);
+    CHECK(moved.keep(old, swapped) == 2);
+    CHECK(sounds(tailOf(moved, 4800, 480)));
+
+    // Other blocks of the same kinds: made anew, as a fresh rig, silent on
+    // silence.
+    AudioRig older(before, kRate, false);
+    feed(older, 4800, 480);
+    CoreRig others = rigOf({});
+    for (const RigBlock& block : before.blocks) {
+        others.blocks.push_back({.id = block.id + 10, .effect = block.effect});
+    }
+    AudioRig fresh(others, kRate, false);
+    CHECK(fresh.keep(older, others) == 0);
+    CHECK_FALSE(fresh.awake());
+    CHECK_FALSE(sounds(tailOf(fresh, 4800, 480)));
+
+    // A delay made for a slower tempo needs more room: made anew; a kind
+    // that changed under the same identifier too.
+    const ghostnote::audio::TempoPoint slow{.time = 0.0, .perWhole = 8.0};
+    AudioRig slower(before, kRate, false, std::span(&slow, 1));
+    CHECK(slower.keep(older, before) == 1); // the reverb alone
+    CoreRig kinds = before;
+    kinds.blocks[0].effect = compressor();
+    AudioRig other(kinds, kRate, false);
+    CHECK(other.keep(older, kinds) == 1);
+}
+
+TEST_CASE("Rig: a rig kept asleep wakes from a reset state", "[audio][rig]") {
+    // A delay asleep in its old rig, its stale sound kept: the new rig
+    // sleeps, and the next sound wakes it reset, as a fresh rig.
+    Effect shortDelay = delay(20.0);
+    shortDelay.values[ghostnote::core::DelayParameter::kFeedback] = 10.0;
+    const CoreRig before = rigOf({shortDelay});
+    AudioRig old(before, kRate, false);
+    feed(old, 4800, 480);
+    for (int i = 0; i < 2000 && old.awake(); ++i) {
+        static_cast<void>(tailOf(old, 480, 480));
+    }
+    REQUIRE_FALSE(old.awake());
+    CoreRig after = before;
+    after.blocks.push_back({.id = after.nextBlock++, .effect = utility(0.0)});
+    AudioRig made(after, kRate, false);
+    AudioRig reference(after, kRate, false);
+    CHECK(made.keep(old, after) == 1);
+    CHECK_FALSE(made.awake());
+    std::vector<float> left = frames(9600);
+    std::vector<float> right(9600, 0.0f);
+    std::vector<float> fresh = left;
+    std::vector<float> freshRight = right;
+    made.process(left, right);
+    reference.process(fresh, freshRight);
+    CHECK(left == fresh);
+}
+
 TEST_CASE("Rig engine: a track's rig plays in the player as in the offline render",
           "[audio][rig][player]") {
     Song s = duo();
@@ -438,14 +574,50 @@ TEST_CASE("Rig engine: a reload keeps the rigs and chains of the tracks it left 
         Song other = song;
         other.setEffects(ChainPlace::ofTrack(1), {utility(-1.0)});
         CHECK(tailAfterReload(song, other));
-        // An edit of its own structure: a new chain or rig, asleep.
+        // An edit of its own structure: a new chain, asleep; a new rig, whose
+        // reverb, left in place, rings on (ADR-0410, section 4).
         Song own = song;
-        if (song.track(0).rigs().empty()) {
+        const bool rig = !song.track(0).rigs().empty();
+        if (!rig) {
             own.setEffects(ChainPlace::ofTrack(0), {reverb(4.0), utility(0.0)});
         } else {
             own.setRigs(0, {rigOf({reverb(4.0), utility(0.0)})});
         }
-        CHECK_FALSE(tailAfterReload(song, own));
+        CHECK(tailAfterReload(song, own) == rig);
+        // The reverb taken out of the rig, another in its place: silence.
+        if (rig) {
+            // The utility takes the reverb's identifier, the reverb a new one.
+            const CoreRig swapped = rigOf({utility(0.0), reverb(4.0)});
+            Song replaced = song;
+            replaced.setRigs(0, {swapped});
+            CHECK_FALSE(tailAfterReload(song, replaced));
+        }
+    }
+}
+
+TEST_CASE("Rig engine: a rig made anew for its structure rings on alike in blocks of any size",
+          "[audio][rig][player]") {
+    Song s = duo();
+    const CoreRig rig = rigOf({delay(), reverb(2.0)});
+    s.setRigs(1, {rig});
+    CoreRig more = rig;
+    more.blocks.insert(more.blocks.begin(), {.id = more.nextBlock++, .effect = utility(-1.0)});
+    Song changed = s;
+    changed.setRigs(1, {more});
+    std::vector<float> first;
+    for (const std::size_t block : {std::size_t{128}, std::size_t{441}, std::size_t{1024}}) {
+        INFO("blocks of " << block);
+        Player player(kRate, 1024);
+        player.load(s, Sequence(s));
+        player.play();
+        static_cast<void>(played(player, 30000, block));
+        player.load(changed, Sequence(changed));
+        const std::vector<float> after = played(player, 48000, block);
+        CHECK(sounds(after));
+        if (first.empty()) {
+            first = after;
+        }
+        CHECK(after == first);
     }
 }
 

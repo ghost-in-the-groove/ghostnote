@@ -7,6 +7,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -47,6 +48,22 @@ public:
     EffectProcessor& operator=(EffectProcessor&&) = delete;
 
     [[nodiscard]] core::EffectKind kind() const noexcept { return kind_; }
+
+    /// Any thread, once made: whether it moves as `other` does: of the same
+    /// kind, the same parameters taking their values from move(), its bypass
+    /// from moveBypass() or not, so that a chain made for `other` may run it
+    /// in its place (EffectChain::adopt()).
+    [[nodiscard]] bool movesAs(const EffectProcessor& other) const noexcept {
+        return kind_ == other.kind_ && bypassMoves_ == other.bypassMoves_ &&
+               std::ranges::equal(moving_, other.moving_);
+    }
+
+    /// Audio thread: whether the chain it last ran in is asleep, so that the
+    /// sound it holds is stale, to be reset when it wakes; true until it
+    /// first runs (EffectChain::adopt()).
+    [[nodiscard]] bool resting() const noexcept { return resting_; }
+    /// Audio thread: its chain falls asleep, or wakes.
+    void rest(bool resting) noexcept { resting_ = resting; }
 
     /// Control thread: hands `effect`'s values and bypass flag over, to be
     /// taken by the next prepare(). `effect` is of this kind.
@@ -221,6 +238,7 @@ private:
     std::size_t soloTaken_ = kNoSolo;
     bool off_;                 // bypassed, as last taken
     bool bypassMoves_ = false; // its bypass comes from moveBypass()
+    bool resting_ = true;      // its chain is asleep (rest())
     bool fading_ = false;      // its bypass flipped: the next runs crossfade ...
     std::size_t faded_ = 0;    // ... the frames of the fade run so far
     std::array<float, kCrossfadeFrames> dryLeft_{};

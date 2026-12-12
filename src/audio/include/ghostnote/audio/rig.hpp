@@ -157,6 +157,20 @@ public:
     /// make no response, passes the sound through. Not real-time safe.
     void offerResponses(const core::Rig& rig);
 
+    /// The thread that prepares the song, one at a time, before this rig
+    /// runs: where a change of structure made it in place of `donor` (a rig
+    /// of the same identifier made of the same track's blocks, which the
+    /// audio thread may be running), the blocks of `rig` (the one it was
+    /// made of) that the change left in place keep the sound they hold
+    /// (ADR-0410, section 4): each block of `donor` with the same identifier
+    /// and kind runs here in place of the one made, wherever it moved to,
+    /// and takes `rig`'s values as update() hands them. A block keyed by
+    /// the notes, a capture of another file or size, a cabinet of other
+    /// responses, or a delay made for a slower tempo is made anew. Returns
+    /// how many blocks it kept. Never touches what the audio thread runs
+    /// but through atomics, and allocates nothing the audio thread frees.
+    std::size_t keep(const Rig& donor, const core::Rig& rig);
+
     /// Audio thread: runs the rig over a track's frames in place: `left`,
     /// and `right` when the sound or the rig is stereo (empty otherwise, of
     /// the same size as `left` then).
@@ -286,7 +300,8 @@ private:
         bool split2 = false;
         bool wide = false; // what it runs at, its turn made
         EffectChain chain{};
-        std::unique_ptr<Router> router{};
+        // Shared with a later rig that keeps the block (keep()).
+        std::shared_ptr<Router> router{};
     };
 
     // Runs the plan over frames whose buffer 0 is `left` and `right`.
@@ -308,6 +323,10 @@ private:
     std::vector<Step> steps_;
     std::size_t blocks_ = 0;
     std::vector<core::EffectKind> kinds_;
+    std::vector<core::RigBlockId> ids_;
+    // The longest a whole note lasts in the tempi it was made for, which a
+    // delay's room is made for (keep()).
+    double whole_ = 0.0;
     std::vector<std::vector<core::RigCable>> cables_; // as written
     // What it reads from the score (ADR-0427), when a block does: the
     // parameters each block follows, the notes lane and the earliness they
@@ -373,6 +392,11 @@ private:
     // The chain block `block` runs in and its place there; null for a split
     // or a mix.
     [[nodiscard]] std::pair<EffectChain*, std::size_t> placeOf(std::size_t block) noexcept;
+    [[nodiscard]] std::pair<const EffectChain*, std::size_t>
+    placeOf(std::size_t block) const noexcept;
+    // The split or mix of block `block`; null for one in a chain.
+    [[nodiscard]] Step* routerOf(std::size_t block) noexcept;
+    [[nodiscard]] const Step* routerOf(std::size_t block) const noexcept;
     // Each block's: its cabinet's key, empty for any other kind.
     std::vector<CabinetKey> offered_;
     // Each block's: its capture's key, empty for any other kind.

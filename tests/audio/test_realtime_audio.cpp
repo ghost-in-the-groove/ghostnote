@@ -943,3 +943,52 @@ TEST_CASE("Capture realtime: a capture plays, resampled, sleeps and settles with
         CHECK(peak > 0.001f);
     }
 }
+
+TEST_CASE("Player realtime: a rig made anew keeps its blocks' sound without allocations or locks",
+          "[audio][realtime][player][rig]") {
+    // A change of a rig's structure while it rings: the blocks left in place
+    // are handed over with the song (ADR-0410, section 4), the audio thread
+    // taking whether they rang as it first runs the new rig.
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    const auto block = [](EffectKind kind) {
+        return Effect::of(kind);
+    };
+    Effect delay = block(EffectKind::Delay);
+    delay.values[ghostnote::core::DelayParameter::kFeedback] = 60.0;
+    delay.values[ghostnote::core::DelayParameter::kMix] = 50.0;
+    ghostnote::core::Rig rig{.id = 1, .name = "Rig"};
+    for (const Effect& effect : {block(EffectKind::Compressor), delay, block(EffectKind::Reverb),
+                                 block(EffectKind::Amp)}) {
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = effect});
+    }
+    Song song = builtinSong();
+    song.setRigs(1, {rig});
+    Player player(kDefaultSampleRate, 1024);
+    player.load(song, Sequence(song));
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 48000, 512);
+
+    // A block added before the delay, the compressor taken out, the reverb
+    // moved after the amp: each load handed over in the real-time context.
+    ghostnote::core::Rig changed = rig;
+    changed.blocks.erase(changed.blocks.begin());
+    changed.blocks.insert(changed.blocks.begin(),
+                          {.id = changed.nextBlock++, .effect = block(EffectKind::Utility)});
+    song.setRigs(1, {changed});
+    player.load(song, Sequence(song));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 256));
+    std::swap(changed.blocks[2], changed.blocks[3]);
+    song.setRigs(1, {changed});
+    player.load(song, Sequence(song));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
+    // A seek forgets them; a load after it hands over rigs asleep.
+    player.seek(0.5);
+    changed.blocks.pop_back();
+    song.setRigs(1, {changed});
+    player.load(song, Sequence(song));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
+    CHECK(peak > 0.001f);
+}

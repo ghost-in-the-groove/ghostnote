@@ -7889,12 +7889,20 @@
         <translation>Negra</translation>
     </message>
     <message>
+        <source>Ghost Daylight</source>
+        <translation>Ghost Daylight</translation>
+    </message>
+    <message>
         <source>Ghostnote</source>
         <translation>Ghostnote</translation>
     </message>
     <message>
         <source>Sepia</source>
         <translation>Sepia</translation>
+    </message>
+    <message>
+        <source>Ghost Midnight</source>
+        <translation>Ghost Midnight</translation>
     </message>
     <message>
         <source>High contrast</source>

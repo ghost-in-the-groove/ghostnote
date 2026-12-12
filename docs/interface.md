@@ -183,8 +183,8 @@ reads them from the theme in use (`Themes`, ADR-0288): each theme is light or
 dark and gives every colour below but the states, washes and shadows, which
 `Theme.qml` works out from them the same way for every theme. View ▸ Theme
 makes the window light or dark as the system is, or either whatever it is,
-and keeps a theme for each kind: Ghostnote or Sepia when light, Ghostnote or
-High contrast when dark. `Theme.dark` says whether the theme in use is dark.
+and keeps a theme for each kind: Ghost Daylight or Sepia when light,
+Ghost Midnight or High contrast when dark. `Theme.dark` says whether the theme in use is dark.
 The page is the theme's own, or one chosen for every theme of a kind under
 View ▸ Theme ▸ Page in light themes and Page in dark themes: White, Cream,
 Dark or Black (ADR-0289). `Theme.pageDark` says whether it is dark.
@@ -193,7 +193,7 @@ Dark or Black (ADR-0289). `Theme.pageDark` says whether it is dark.
 |---|---|
 | `night`, `pearl`, `pearlSoft`, `lilac` | The command bar, dark in every theme: its ground, what is written on it, what is quieter on it, and the string and what is lit on it. `nightHover`, `nightPressed`, `nightLine` and `nightWell` are its states, hairlines and the readings' well. Named after the first theme's colours. |
 | `desk` | What the pages lie on. |
-| `page`, `pageInk`, `pageStaff` | The page of the score in the window, the ink on it (ADR-0114) and the lines of its staves (ADR-0174), dimmer than the ink on a dark page: the page shown's, whatever the theme (ADR-0289). A light page in a dark theme lies under `pageVeil` (`pageVeiled`; `veiledPage` where the veil cannot lie over it), and a dark page on a dark desk has a hairline. `pageShadow` is the shadow under a page. What leaves the program stays black on white. |
+| `page`, `pageInk`, `pageStaff` | The page of the score in the window, the ink on it (ADR-0114) and the lines of its staves (ADR-0174), softer than the ink on White and Dark: the page shown's, whatever the theme (ADR-0289). A light page in a dark theme lies under `pageVeil` (`pageVeiled`; `veiledPage` where the veil cannot lie over it), and a dark page on a dark desk has a hairline. `pageShadow` is the shadow under a page. What leaves the program stays black on white. |
 | `pageAccent`, `pageAccentInk`, `pageAccentText`, `pageWarning` | What is drawn over the page and never in it, in the page's colours so that it reads on any page in any theme: the accent as a wash (the measure playing, the caret's band, the selection), as a line or a word (the caret's frame, the playback cursor, the A-B loop, the measure playback goes to next), what is written on its fill, and the gaps of the short voices. |
 | `bar` | The tool row, the panels and the status bar. |
 | `surface` | Fields, cards and what floats: a step under the paper, which is the brightest surface of the window in every theme. |

@@ -280,8 +280,9 @@ void checkRig(const Rig& rig);
 /// Whether parameter `parameter` of a block of `kind` may change during the
 /// song, be driven by a macro or hold a snapshot's value (ADR-0410, section
 /// 2): any a rig's chain runs, but not a split's or a mix's, which route the
-/// sound, nor an octaver's or whammy pedal's, which the sound the notes make
-/// reads (madeAtSource()).
+/// sound, and of the octaver and the whammy pedal, which the sound the notes
+/// make reads (madeAtSource()), only the whammy's position, which bends the
+/// layer's voices (ADR-0434).
 [[nodiscard]] bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept;
 
 /// Whether a snapshot may switch a block of `kind` on or off during the song:

@@ -256,6 +256,13 @@ public:
     [[nodiscard]] std::span<const RigMotionLane> rigMotion(std::size_t track,
                                                            core::RigId rig) const noexcept;
 
+    /// The same for the blocks a rig makes at its source (core::madeAtSource()):
+    /// the whammy pedal's position, 0 to 100, which bends its layer in the
+    /// track's sound (ADR-0434). Kept apart because the chain does not run
+    /// those blocks.
+    [[nodiscard]] std::span<const RigMotionLane> sourceMotion(std::size_t track,
+                                                              core::RigId rig) const noexcept;
+
     /// How the effects of the chain at `place` change as the song is played
     /// (ADR-0342): a lane for each parameter of an effect that has changes,
     /// by effect then parameter; none for a chain without any.
@@ -330,6 +337,7 @@ private:
     struct RigMotion {
         core::RigId rig = 0;
         std::vector<RigMotionLane> lanes{};
+        std::vector<RigMotionLane> source{};
         friend bool operator==(const RigMotion&, const RigMotion&) = default;
     };
     std::vector<std::vector<RigMotion>> rigMotion_;

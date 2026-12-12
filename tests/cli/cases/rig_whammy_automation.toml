@@ -1,0 +1,43 @@
+# End-to-end cases of ghostnote-cli: the whammy pedal's position moved by a
+# macro, a lane and a snapshot (ADR-0434, section 6). Only the position moves;
+# the pedal's other parameters stand by hand.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'rig_whammy_song'
+run = '--json edit --out {out}/cli-rig-whammy.ghost "add-track electric-guitar" "append-measures 4" "fret 5" "rig-add 0 Dive" "block-add 0 1 whammy" "block-add 0 1 utility" "macro-set 0 1 0 Dive 0.5" "macro-assign 0 1 0 1 position 0 100" "macro-change 0 1 0 2 1 at 1/4 gradual" "snapshot-store 0 1 0 Up" "snapshot-set 0 1 0 macro 0 0.9" "rig-change 0 3 1 snapshot 0"'
+json_has = '{"undo":{"count":12,"next":"Change rig changes"}}'
+makes = 'cli-rig-whammy.ghost'
+
+[[case]]
+name = 'rig_whammy_rigs_text'
+run = 'rigs {out}/cli-rig-whammy.ghost'
+stdout = [
+  '    macro 0 Dive 0.5: drives block 1 position 0..100; 1 changes during the song\n',
+  '  measure 3: rig 1 Dive, snapshot 0 Up\n',
+]
+
+# The position by a lane of its own, when no macro drives it.
+[[case]]
+name = 'rig_whammy_own_lane'
+run = '--json edit --in {out}/cli-rig-whammy.ghost "macro-clear 0 1 0" "block-change 0 1 1 position 2 80"'
+json_has = '{"undo":{"count":2,"next":"Change block changes"}}'
+
+# Not the heel, nor the level.
+[[case]]
+name = 'rig_whammy_heel_stands'
+run = 'edit --in {out}/cli-rig-whammy.ghost "block-change 0 1 1 heel 2 3"'
+exit = 1
+stderr = 'heel of a whammy does not change during the song'
+
+[[case]]
+name = 'rig_whammy_level_by_macro'
+run = 'edit --in {out}/cli-rig-whammy.ghost "macro-set 0 1 1 Mix 0.5" "macro-assign 0 1 1 1 level 0 100"'
+exit = 1
+stderr = 'a whammy has no parameter 3 that moves'
+
+[[case]]
+name = 'rig_whammy_macro_and_lane'
+run = 'edit --in {out}/cli-rig-whammy.ghost "block-change 0 1 1 position 2 80"'
+exit = 1
+stderr = 'takes its value from the macro alone'

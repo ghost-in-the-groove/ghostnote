@@ -180,6 +180,13 @@ public:
     /// members: `kept`'s values are handed over by set() as usual.
     bool adopt(std::size_t effect, std::shared_ptr<detail::EffectProcessor> kept);
 
+    /// Audio thread: adds the nanoseconds each of its effects takes to run
+    /// from now on to `spent` (one an effect, in order), until it is given
+    /// an empty span (Rig::measure()). Its time is taken only then.
+    void timeInto(std::span<std::uint64_t> spent) noexcept {
+        spent_ = spent.empty() ? nullptr : spent.data();
+    }
+
     /// Its effect `effect` when it is a cabinet (core::EffectKind::Cabinet),
     /// for the thread that offers it its response (detail::Cabinet::offer());
     /// null for any other kind.
@@ -365,6 +372,9 @@ private:
     // It holds effects of an older chain (adopt()), whose sleep it takes when
     // it first runs (takeAdopted()).
     bool adopted_ = false;
+    // Where each effect's time is added while its rig is measured; null
+    // otherwise (timeInto()).
+    std::uint64_t* spent_ = nullptr;
     // Asleep for having nothing to compute while sound goes through, with
     // lanes: what a lane moves is glided to, not jumped to.
     bool passing_ = false;

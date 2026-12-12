@@ -1,0 +1,27 @@
+# End-to-end cases of ghostnote-cli: a rig's blocks timed as a render of the
+# song runs them (ADR-0410, section 12), each block's share of a core.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'rig_measured_song'
+run = '--json edit --out {out}/cli-rig-measured.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 4 0 1" "rig-add 0 Lead" "block-add 0 1 amp" "block-add 0 1 reverb"'
+makes = 'cli-rig-measured.ghost'
+
+# Each block named, in the rig's order, with its time and share; every
+# reading kept.
+[[case]]
+name = 'rig_measured_json'
+run = '--json rigs --measure {out}/cli-rig-measured.ghost'
+json_has = ['{"measured":{"dropped":0}}', '{"id":1,"kind":"amp"}', '{"id":2,"kind":"reverb"}']
+stdout = ['"share":', '"seconds":', '"frames":']
+
+[[case]]
+name = 'rig_measured_text'
+run = 'rigs --measure {out}/cli-rig-measured.ghost'
+stdout = ['measured [0-9.]+ % of a core: 1 amp [0-9.]+ %, 2 reverb [0-9.]+ %']
+
+# Without --measure, nothing measured is said.
+[[case]]
+name = 'rig_measured_not_asked'
+run = '--json rigs {out}/cli-rig-measured.ghost'
+absent = ['"measured"']

@@ -768,6 +768,23 @@ named for what is heard. No maker's name, model's name or look is used.
   capture the source refused, no source) under each rig with a capture.
   Timings of the measured kind (the audio thread's, through a ring) and the
   clips stay with tasks 22 and 19.
+- **Settled by task 22 (2026-12-12): costs measured.** A rig times its
+  blocks only while a flag says so (`Rig::measure()`; the app sets it while
+  the rig is on screen, `Player::measureRig()` by track and rig identifier,
+  kept across loads). Off, `Rig::process()` pays one relaxed atomic load;
+  a chain's effects are run as before, behind a null pointer's test. On,
+  each block's run (a chain's effect, a split or a mix) is wrapped in two
+  readings of the steady clock and added up per block; about every 50 ms of
+  frames the audio thread hands a reading (the frames, then each block's
+  nanoseconds) through a ring of its own, one writer and one reader as the
+  meters' (ADR-0386): 64 readings, about 3 s, made once by the first call
+  that turns it on, never on the audio thread; a reading that finds no room
+  is dropped and counted. `Rig::takeCosts()` (`Player::rigCosts()`) sums
+  what came since the last call into each block's seconds and share of a
+  core. Headless: `rigs FILE --measure` renders the song with every played
+  rig timed (its ring made for the whole song, read once at the end) and
+  shows each block's share, with `--json`; `docs/performance.md` holds what
+  the timing itself costs.
 
 ### 13. `ghostnote-cli`
 

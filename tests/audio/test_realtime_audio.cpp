@@ -992,3 +992,34 @@ TEST_CASE("Player realtime: a rig made anew keeps its blocks' sound without allo
     peak = std::max(peak, renderBlocksRealtime(player, left, right, 9600, 512));
     CHECK(peak > 0.001f);
 }
+
+TEST_CASE("Rig realtime: its blocks timed while measured, without allocations or locks",
+          "[audio][realtime][rig][costs]") {
+    // ADR-0410, section 12: two clock readings a block and a reading handed
+    // through the ring, on the audio thread; nothing at all while off.
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    ghostnote::core::Rig rig{.id = 1, .name = "Rig"};
+    for (const EffectKind kind :
+         {EffectKind::Compressor, EffectKind::Amp, EffectKind::Delay, EffectKind::Reverb}) {
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = Effect::of(kind)});
+    }
+    ghostnote::audio::Rig engine(rig, kDefaultSampleRate, false);
+    std::vector<float> left(256, 0.0f);
+    std::vector<float> right(256, 0.0f);
+    const auto runFor = [&](std::size_t blocks) {
+        for (std::size_t b = 0; b < blocks; ++b) {
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                left[i] = 0.2f * std::sin(static_cast<float>((b * 256) + i) * 0.05f);
+            }
+            rigRealtime(engine, left, right);
+        }
+    };
+    runFor(40);
+    engine.measure(true);
+    runFor(400); // more readings than the ring holds: some dropped
+    const ghostnote::audio::MeasuredRig costs = engine.takeCosts();
+    CHECK(costs.frames > 0);
+    engine.measure(false);
+    runFor(40);
+}

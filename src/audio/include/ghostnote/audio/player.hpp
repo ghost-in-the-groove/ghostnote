@@ -6,6 +6,7 @@
 #include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core {
@@ -219,6 +221,17 @@ public:
     /// loaded.
     bool updateEffects(const core::Song& song) noexcept;
 
+    /// Control thread: each block of rig `rig` of song track `track` is timed
+    /// on the audio thread while it plays, or no longer (ADR-0410, section
+    /// 12): the app turns it on while the rig is on screen. Kept for the
+    /// songs loaded later, whose rig of that identifier is timed too.
+    void measureRig(std::size_t track, core::RigId rig, bool on);
+
+    /// Control thread: what each block of rig `rig` of track `track` took
+    /// since the last call (Rig::takeCosts()), in the song last loaded; no
+    /// frames when it is not timed or not played. Allocates.
+    [[nodiscard]] MeasuredRig rigCosts(std::size_t track, core::RigId rig);
+
     /// Control thread (lock-free, never waits): parameter `parameter` (its
     /// place in core::effectParameters()) of the effect whose identifier is
     /// `id` (ADR-0415) in the chain at `place` is heard at `value` from the
@@ -322,7 +335,11 @@ private:
     std::shared_ptr<InputLevels> levels_ = std::make_shared<InputLevels>();
     std::vector<KeptSound> kept_; // control thread: each track's sound
 
-    Loaded* latest_ = nullptr;              // control thread: the song last loaded
+    Loaded* latest_ = nullptr; // control thread: the song last loaded
+    // The rigs timed (measureRig()), by track and identifier.
+    std::vector<std::pair<std::size_t, core::RigId>> measured_; // control thread
+    // Turns on the timing of the rigs measured_ names in `loaded`.
+    void measureIn(Loaded& loaded) const;
     Loaded* atLoopLatest_ = nullptr;        // control thread: handed over for the loop
     double atLoopDuration_ = 0.0;           // control thread: its duration
     bool tookAtLoop_ = false;               // control thread: taken, not yet told

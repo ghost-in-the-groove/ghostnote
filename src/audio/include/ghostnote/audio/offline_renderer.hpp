@@ -5,6 +5,7 @@
 #include <ghostnote/audio/capture.hpp>
 #include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
@@ -159,6 +160,23 @@ public:
     /// What each track's rig has clipped so far (ADR-0410, section 12), for the
     /// tracks that play a rig, in track order.
     [[nodiscard]] std::vector<RigClips> rigClips() const;
+
+    /// What each block of a rig took to render (ADR-0410, section 12).
+    struct RigCosts {
+        std::size_t track = 0; ///< the song's track
+        core::RigId rig = 0;   ///< the rig's identifier
+        MeasuredRig costs{};
+    };
+
+    /// Before it renders: each block of the rigs the tracks play is timed as
+    /// it renders (Rig::measure()), with room for the readings of the whole
+    /// song.
+    void measureRigs();
+
+    /// What each rig's blocks took so far, one per rig the tracks play, in
+    /// track order; none unless measureRigs() was called. Not while render()
+    /// runs.
+    [[nodiscard]] std::vector<RigCosts> rigCosts() const;
 
     /// How many events were dispatched so far, logged or not.
     [[nodiscard]] std::size_t eventCount() const noexcept;

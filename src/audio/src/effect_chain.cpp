@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1089,7 +1090,17 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
                     // silent stretch before them was not run.
                     effects_[e]->position(pieceFrame_ + static_cast<std::int64_t>(at));
                 }
-                effects_[e]->run(left.subspan(at, count), runRight);
+                if (spent_ == nullptr) {
+                    effects_[e]->run(left.subspan(at, count), runRight);
+                } else {
+                    // Its time, while its rig is measured (ADR-0410, section 12).
+                    const auto start = std::chrono::steady_clock::now();
+                    effects_[e]->run(left.subspan(at, count), runRight);
+                    spent_[e] += static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now() - start)
+                            .count());
+                }
                 if (taps_ != nullptr) {
                     copyToTaps(e, true, left, right, at, count);
                 }

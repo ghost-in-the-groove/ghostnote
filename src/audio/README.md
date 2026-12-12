@@ -399,7 +399,10 @@ Five targets with different rules:
   made anew for a change of its structure runs the processors of the blocks
   the change left in place, shared with the rig it replaces and decided on
   the worker (`Rig::keep()`, `EffectChain::adopt()`), taking as it first
-  runs whether they rang (ADR-0410, section 4);
+  runs whether they rang (ADR-0410, section 4); a rig's blocks are timed on
+  the audio thread only while it is measured (`Rig::measure()`,
+  `Player::measureRig()`), read through a ring as the meters are
+  (`Rig::takeCosts()`, `Player::rigCosts()`; ADR-0410, section 12);
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via

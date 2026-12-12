@@ -370,7 +370,7 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
     }
     setLive(true);
     const double held = std::max(left_.held, right_.held);
-    if (numbers || (peak_ < 0 && held >= 0)) {
+    if (numbers || (!std::isfinite(peak_) && std::isfinite(held)) || (peak_ < 0 && held >= 0)) {
         peak_ = held;
         level_ = std::max(left_.level, right_.level);
         emit numbersChanged();
@@ -380,9 +380,12 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
 MeterShapes TrackPeakItem::shapes(double ratio) const {
     MeterShapes bars;
     const double half = height() / 2;
-    left_.append(bars, width(), 0, stereo_ ? half - 1 : height(), ratio);
     if (stereo_) {
+        left_.append(bars, width(), 0, half - 1, ratio);
         right_.append(bars, width(), half + 1, height(), ratio);
+    } else {
+        // Leave the held peak taller than the continuous bar.
+        left_.append(bars, width(), 0, height(), ratio, 2);
     }
     return bars;
 }

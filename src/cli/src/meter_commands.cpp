@@ -149,6 +149,8 @@ void writeReading(JsonWriter& out, const MeterReading& reading) {
         .field("shortTerm", reading.shortTerm)
         .field("integrated", reading.integrated)
         .field("peak", reading.peak)
+        .field("leftPeak", reading.leftPeak)
+        .field("rightPeak", reading.rightPeak)
         .field("truePeak", reading.truePeak)
         .field("correlation", reading.correlation);
 }

@@ -100,8 +100,8 @@ struct ChannelPeak {
 
     void take(double sample, double seconds) noexcept;
     void reset() noexcept { *this = {}; }
-    void append(MeterShapes& bars, double width, double top, double bottom,
-                double ratio) const noexcept;
+    void append(MeterShapes& bars, double width, double top, double bottom, double ratio,
+                double inset = 0) const noexcept;
 };
 
 } // namespace ghostnote::app

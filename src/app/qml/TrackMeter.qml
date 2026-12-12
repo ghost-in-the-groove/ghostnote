@@ -19,25 +19,37 @@ Item {
     Accessible.role: Accessible.Indicator
     Accessible.name: qsTr("Level %1, peak %2").arg(levelText).arg(peakText)
 
-    PlainLabel {
+    Loader {
         id: title
 
-        visible: root.master
+        active: root.master
         anchors.verticalCenter: parent.verticalCenter
-        text: qsTr("Master")
-        font.pixelSize: Theme.fontSmall
-        font.weight: Font.DemiBold
-        color: Theme.ink
+        sourceComponent: Row {
+            spacing: 6
+            Icon {
+                visible: root.width >= 460
+                path: Icons.sound
+                color: Theme.accentInk
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            PlainLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Master")
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
+        }
     }
 
     TrackPeak {
         id: bars
 
         objectName: root.master ? "tracksMasterPeak" : "trackPeak"
-        x: root.master ? title.width + 24 : 0
+        x: root.master ? title.width + 28 : 0
         y: root.master ? 5 : (root.height - height) / 2
         width: Math.max(0, reset.x - x - (root.master ? 14 : 5))
-        height: root.master ? 18 : 6
+        height: root.master ? 18 : 10
         hub: root.hub
         point: root.point
         active: root.active
@@ -45,7 +57,7 @@ Item {
         colour: Theme.success
         warning: Theme.solo
         hot: Theme.danger
-        marker: Theme.ink
+        marker: root.clipped ? Theme.dangerInk : Theme.ink
     }
 
     Loader {
@@ -105,7 +117,7 @@ Item {
 
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: root.master ? Theme.scaled(90) : 16
+        width: root.master ? Theme.scaled(root.width >= 560 ? 155 : 90) : 16
         height: root.master ? Theme.control : root.height
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -122,7 +134,8 @@ Item {
         contentItem: PlainLabel {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: root.master ? (root.clipped ? "! " : "") + root.peakText
+            text: root.master ? (root.clipped ? "! " : "") + (root.width >= 560
+                                     ? qsTr("Peak %1").arg(root.peakText) + "  ×" : root.peakText)
                               : root.clipped ? "!" : root.hub && root.hub.running && !bars.live ? "–" : ""
             color: root.clipped ? Theme.tintText : Theme.ink
             font.pixelSize: Theme.fontCaption

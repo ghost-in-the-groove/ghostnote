@@ -126,16 +126,16 @@ void ChannelPeak::take(double sample, double seconds) noexcept {
     held = std::max(held, sample);
 }
 
-void ChannelPeak::append(MeterShapes& bars, double width, double top, double bottom,
-                         double ratio) const noexcept {
-    if (width < 2 || bottom <= top || ratio <= 0) {
+void ChannelPeak::append(MeterShapes& bars, double width, double top, double bottom, double ratio,
+                         double inset) const noexcept {
+    if (width < 2 || bottom <= top + 2 * inset || ratio <= 0) {
         return;
     }
     const auto x = [width, ratio](double db) {
         return edge(width * DecibelScale::share(db), ratio);
     };
-    const float y = edge(top, ratio);
-    const float end = edge(bottom, ratio);
+    const float y = edge(top + inset, ratio);
+    const float end = edge(bottom - inset, ratio);
     const float right = edge(width, ratio);
     const float fill = x(level);
     bars.add(0, y, right, end, MeterInk::Track);
@@ -145,7 +145,7 @@ void ChannelPeak::append(MeterShapes& bars, double width, double top, double bot
     if (held > DecibelScale::kBottom) {
         const float thickness = edge(2, ratio);
         const float at = std::min(x(held), right - thickness);
-        bars.add(at, y, at + thickness, end, MeterInk::Hold);
+        bars.add(at, edge(top, ratio), at + thickness, edge(bottom, ratio), MeterInk::Hold);
     }
 }
 

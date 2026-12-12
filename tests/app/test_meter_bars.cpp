@@ -200,6 +200,12 @@ TEST_CASE("Track level: a channel holds its peak across silence until reset", "[
     CHECK(count(bars, MeterInk::Hot) == 1);
     CHECK(count(bars, MeterInk::Hold) == 2);
     CHECK(count(bars, MeterInk::Track) == 2);
+    MeterShapes track;
+    left.append(track, 132, 0, 10, 1, 2);
+    for (const auto& rect : track.shown()) {
+        CHECK(rect.top == (rect.ink == MeterInk::Hold ? 0.0f : 2.0f));
+        CHECK(rect.bottom == (rect.ink == MeterInk::Hold ? 10.0f : 8.0f));
+    }
     left.reset();
     left.take(-18.0, 0.033);
     CHECK(left.held == -18.0);

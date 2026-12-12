@@ -4281,6 +4281,10 @@
         <source>Reset peak %1</source>
         <translation>Borrar pico de %1</translation>
     </message>
+    <message>
+        <source>Peak %1</source>
+        <translation>Pico %1</translation>
+    </message>
 </context>
 <context>
     <name>TrackTile</name>

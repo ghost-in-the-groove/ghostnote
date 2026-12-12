@@ -71,7 +71,7 @@ Fader {
             width: root.width * 0.58
             height: width
             radius: width / 2
-            color: Theme.surface
+            color: Theme.pressed
             border.color: root.visualFocus ? Theme.accentInk : Theme.line
             border.width: root.visualFocus ? 2 : 1
             rotation: root.turn
@@ -92,17 +92,17 @@ Fader {
 
         anchors.fill: parent
         property real shown: root.stored
-        cursorShape: Qt.SizeHorCursor
+        cursorShape: Qt.SizeAllCursor
         property real origin
         property real start
         onPressed: mouse => {
             origin = root.stored;
             shown = origin;
-            start = mouse.x;
+            start = mouse.x - mouse.y;
         }
         onPositionChanged: mouse => {
             if (pressed) {
-                shown = Math.max(-1, Math.min(1, origin + (mouse.x - start) / 80));
+                shown = Math.max(-1, Math.min(1, origin + (mouse.x - mouse.y - start) / 80));
                 root.preview(shown);
             }
         }

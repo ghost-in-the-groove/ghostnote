@@ -63,7 +63,8 @@ json_has = [
   '{"seconds":0.5,"meters":[{"at":"1"}]}',
   '{"seconds":1,"meters":[{"at":"1"}]}',
 ]
-stdout = '"spectrum":\[(\{"hz":[0-9.]+,"db":(-?[0-9.]+|null)\},?){31}\]'
+stdout = ['"spectrum":\[(\{"hz":[0-9.]+,"db":(-?[0-9.]+|null)\},?){31}\]',
+          '"leftPeak":-[0-9.]+,"rightPeak":-[0-9.]+']
 
 [[case]]
 name = 'meters_timeline_text'

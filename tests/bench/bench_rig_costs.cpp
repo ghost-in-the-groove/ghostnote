@@ -4,6 +4,7 @@
 // 48 kHz in blocks of 128. The figures decide which kinds have a cost worth
 // keeping (costKey()) and are recorded in docs/performance.md.
 #include <ghostnote/audio/input_level.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
@@ -27,6 +28,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
@@ -97,6 +99,69 @@ TEST_CASE("input level probe", "[benchmark][rigcost]") {
     }
     std::cerr << std::format("input level probe, built-in guitar: {:.2f} ms (2 s of sound)\n",
                              best);
+}
+
+namespace {
+
+// The best of seven runs of `seconds` of sound through `rig` in blocks of
+// 128 frames, in ms.
+double bestRun(audio::Rig& rig, double seconds) {
+    std::vector<float> sound(128);
+    std::vector<float> left(128);
+    std::vector<float> right(128);
+    for (std::size_t i = 0; i < sound.size(); ++i) {
+        sound[i] = 0.3f * std::sin(static_cast<float>(i) * 0.05f);
+    }
+    const auto blocks = static_cast<std::size_t>(seconds * 48000.0 / 128.0);
+    double best = 1.0e9;
+    for (int run = 0; run < 7; ++run) {
+        const auto start = std::chrono::steady_clock::now();
+        for (std::size_t b = 0; b < blocks; ++b) {
+            std::ranges::copy(sound, left.begin());
+            rig.process(left, right);
+        }
+        best = std::min(best, std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() - start)
+                                  .count());
+        static_cast<void>(rig.takeCosts());
+    }
+    return best;
+}
+
+} // namespace
+
+// What timing a rig's blocks costs (ADR-0410, section 12): the same rig with
+// its blocks timed and not, a heavy rig and a light one, whose blocks take so
+// little that the clock's readings weigh most.
+TEST_CASE("rig blocks measured", "[benchmark][rigcost][measured]") {
+    const auto rigOf = [](std::initializer_list<core::EffectKind> kinds) {
+        core::Rig rig{.id = 1, .name = "Measured"};
+        for (const core::EffectKind kind : kinds) {
+            rig.blocks.push_back({.id = rig.nextBlock++, .effect = core::Effect::of(kind)});
+        }
+        return rig;
+    };
+    const struct {
+        const char* name;
+        core::Rig rig;
+    } rigs[] = {
+        {"heavy: drive, amp, equaliser, delay, reverb",
+         rigOf({core::EffectKind::Overdrive, core::EffectKind::Amp, core::EffectKind::Equalizer,
+                core::EffectKind::Delay, core::EffectKind::Reverb})},
+        {"light: utility, volume, utility",
+         rigOf({core::EffectKind::Utility, core::EffectKind::Volume, core::EffectKind::Utility})},
+    };
+    for (const auto& [name, rig] : rigs) {
+        audio::Rig engine(rig, 48000.0, false);
+        const double off = bestRun(engine, 10.0);
+        engine.measure(true);
+        const double on = bestRun(engine, 10.0);
+        engine.measure(false);
+        const double offAgain = bestRun(engine, 10.0);
+        std::cerr << std::format("10 s through a {} rig: off {:.2f} ms, on {:.2f} ms ({:+.1f} %), "
+                                 "off again {:.2f} ms\n",
+                                 name, off, on, 100.0 * (on - off) / off, offAgain);
+    }
 }
 
 namespace {

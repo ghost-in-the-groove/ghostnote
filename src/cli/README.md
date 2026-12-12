@@ -23,7 +23,7 @@ ghostnote-cli [--json] tunings
 ghostnote-cli [--json] instruments                     # presets a track starts from, the drum kit's pieces
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
-ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT] [--clips]  # a song's rigs: blocks, cables, costs, captures' sizes
+ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT] [--clips] [--measure]  # a song's rigs: blocks, cables, costs, captures' sizes
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
@@ -422,6 +422,13 @@ clips at its input and before its captures (ADR-0410, section 12); `rigs` shows
 each rig's trim and what its instrument's probe measured and the gain it set,
 and `render-audio` reports the clips as `rigClips` for each track that plays a
 rig.
+
+`rigs FILE --measure` renders the song with each block of every played rig
+timed on the thread that runs it, as the player times a rig on screen
+(ADR-0410, section 12), and shows each block's share of a core and the rig's
+sum (`measured` in `--json`: the frames, readings dropped, and each block's
+`id`, `kind`, `seconds` and `share`). The figures are of this machine and
+this run.
 
 `rigs FILE --costs COSTS` adds what the rigs are predicted to cost
 (ADR-0410, section 12). `rig-probe FILE --costs COSTS` times each heavy block of

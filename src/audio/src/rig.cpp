@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -158,6 +159,36 @@ std::vector<BlockWidth> rigWidths(const core::Rig& rig, bool stereoIn,
 
 // A split's or a mix's values as the control thread hands them over, and
 // what the audio thread makes of them.
+// The readings of a measured rig (measure()): one writer, the audio thread,
+// and one reader, as the meters' rings (ADR-0386). A reading is the frames
+// then each block's nanoseconds; one that finds no room is dropped, counted.
+struct Rig::CostRing {
+    CostRing(std::size_t blocks, std::size_t count)
+        : width(blocks + 1), readings(std::max<std::size_t>(count, 1)), slots(width * readings, 0) {
+    }
+
+    // Audio thread.
+    void push(std::uint64_t frames, std::span<const std::uint64_t> spent) noexcept {
+        const std::uint64_t at = written.load(std::memory_order_relaxed);
+        if (at - read.load(std::memory_order_acquire) == readings) {
+            dropped.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+        const std::span<std::uint64_t> slot =
+            std::span(slots).subspan(static_cast<std::size_t>(at % readings) * width, width);
+        slot[0] = frames;
+        std::ranges::copy(spent, slot.begin() + 1);
+        written.store(at + 1, std::memory_order_release);
+    }
+
+    std::size_t width;
+    std::size_t readings;
+    std::vector<std::uint64_t> slots;
+    std::atomic<std::uint64_t> written{0};
+    std::atomic<std::uint64_t> read{0};
+    std::atomic<std::uint64_t> dropped{0};
+};
+
 struct Rig::Router {
     static constexpr std::uint32_t kNever = static_cast<std::uint32_t>(-1);
 
@@ -241,6 +272,7 @@ Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
     std::optional<core::Rig> own;
     const core::Rig& rig = standingOf(given, own);
     setInputLevel(1.0, rig.trim, true);
+    spent_.assign(blocks_, 0);
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -860,6 +892,91 @@ bool Rig::carries(const core::Rig& given, bool stereoIn, std::span<const TempoPo
     return true;
 }
 
+void Rig::measure(bool on, std::size_t readings) {
+    if (on && ownRing_ == nullptr) {
+        ownRing_ = std::make_unique<CostRing>(blocks_, readings);
+        ring_.value.store(ownRing_.get(), std::memory_order_release);
+    }
+    measuring_.value.store(on, std::memory_order_release);
+}
+
+MeasuredRig Rig::takeCosts() {
+    MeasuredRig costs;
+    takeCosts(costs);
+    return costs;
+}
+
+void Rig::takeCosts(MeasuredRig& costs) {
+    if (costs.blocks.size() != blocks_) {
+        costs = {};
+        costs.blocks.resize(blocks_);
+        for (std::size_t b = 0; b < blocks_; ++b) {
+            costs.blocks[b].id = ids_[b];
+            costs.blocks[b].kind = kinds_[b];
+        }
+    }
+    CostRing* ring = ring_.value.load(std::memory_order_acquire);
+    if (ring == nullptr) {
+        return;
+    }
+    std::vector<std::uint64_t> nanos(blocks_, 0);
+    const std::uint64_t until = ring->written.load(std::memory_order_acquire);
+    for (std::uint64_t at = ring->read.load(std::memory_order_relaxed); at < until; ++at) {
+        const std::span<const std::uint64_t> slot =
+            std::span(ring->slots)
+                .subspan(static_cast<std::size_t>(at % ring->readings) * ring->width, ring->width);
+        costs.frames += slot[0];
+        for (std::size_t b = 0; b < blocks_; ++b) {
+            nanos[b] += slot[b + 1];
+        }
+    }
+    ring->read.store(until, std::memory_order_release);
+    costs.dropped = ring->dropped.load(std::memory_order_relaxed);
+    const double real = static_cast<double>(costs.frames) / sampleRate_;
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        costs.blocks[b].seconds += static_cast<double>(nanos[b]) * 1.0e-9;
+        costs.blocks[b].share = real > 0.0 ? costs.blocks[b].seconds / real : 0.0;
+    }
+}
+
+void Rig::startTiming() noexcept {
+    timing_ = ring_.value.load(std::memory_order_acquire);
+    if (timing_ == nullptr) {
+        return; // turned on, its ring not yet seen here
+    }
+    if (!timed_) {
+        // Timed anew: what was added up before it was turned off is dropped.
+        std::ranges::fill(spent_, 0);
+        spentFrames_ = 0;
+        timed_ = true;
+    }
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain.timeInto(std::span(spent_).subspan(step.first, step.count));
+        }
+    }
+}
+
+void Rig::endTiming(std::size_t frames) noexcept {
+    if (timing_ == nullptr) {
+        timed_ = false;
+        return;
+    }
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain.timeInto({});
+        }
+    }
+    spentFrames_ += frames;
+    // A reading about every 50 ms of frames.
+    if (spentFrames_ >= costFrames(sampleRate_)) {
+        timing_->push(spentFrames_, spent_);
+        std::ranges::fill(spent_, 0);
+        spentFrames_ = 0;
+    }
+    timing_ = nullptr;
+}
+
 std::span<float> Rig::leftOf(std::uint8_t b, std::size_t n) noexcept {
     if (b == 0) {
         return left0_.first(n);
@@ -1097,11 +1214,22 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
             break;
         }
         case Op::Split:
-            runSplit(step, n);
+        case Op::Mix: {
+            const auto start = timing_ != nullptr ? std::chrono::steady_clock::now()
+                                                  : std::chrono::steady_clock::time_point{};
+            if (step.op == Op::Split) {
+                runSplit(step, n);
+            } else {
+                runMix(step, n);
+            }
+            if (timing_ != nullptr) {
+                spent_[step.first] +=
+                    static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                   std::chrono::steady_clock::now() - start)
+                                                   .count());
+            }
             break;
-        case Op::Mix:
-            runMix(step, n);
-            break;
+        }
         }
     }
     if (outBuffer_ != 0) {
@@ -1185,6 +1313,19 @@ std::uint64_t Rig::captureClips() const noexcept {
 
 template <typename Run>
 void Rig::runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept {
+    // Its blocks timed only while it is measured: off, one relaxed load.
+    const bool timed = measuring_.value.load(std::memory_order_relaxed);
+    if (timed) {
+        startTiming();
+    }
+    runTimed(left, right, std::forward<Run>(run));
+    if (timed || timed_) {
+        endTiming(left.size());
+    }
+}
+
+template <typename Run>
+void Rig::runTimed(std::span<float> left, std::span<float> right, Run&& run) noexcept {
     takeInput(left, right);
     if (!chunked_) {
         runPlan(left, right, [&run](EffectChain& chain, std::span<float> l, std::span<float> r) {

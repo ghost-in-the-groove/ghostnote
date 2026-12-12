@@ -732,6 +732,7 @@ bool Player::publish(PreparedSong song) {
     duration_ = parts.duration;
     tidy();
     latest_ = parts.loaded.get();
+    measureIn(*latest_);
     // A song the audio thread has not taken yet is replaced. The release
     // publishes the levels stored in the song with it.
     delete pending_.exchange(parts.loaded.release(), std::memory_order_acq_rel);
@@ -748,6 +749,7 @@ bool Player::publishAtLoop(PreparedSong song, double from, double to) {
         return false;
     }
     parts.loaded->loop = loop;
+    measureIn(*parts.loaded);
     kept_ = std::move(parts.kept);
     tidy();
     Loaded* handed = parts.loaded.release();
@@ -825,6 +827,55 @@ void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
             loaded->setFader(t, mixes[t], mixes[t].audible(anySolo));
         }
     }
+}
+
+namespace {
+
+// The rig of identifier `rig` that song track `track` plays in `loaded`.
+template <typename Loaded>
+Rig* playedRigIn(Loaded* loaded, std::size_t track, core::RigId rig) {
+    if (loaded == nullptr) {
+        return nullptr;
+    }
+    for (auto& played : loaded->tracks) {
+        if (played.engine.index != track || !played.engine.rigs || played.engine.metronome) {
+            continue;
+        }
+        for (const detail::PlayedRig& one : played.engine.rigs->rigs()) {
+            if (one.id == rig) {
+                return one.rig.get();
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+void Player::measureRig(std::size_t track, core::RigId rig, bool on) {
+    const std::pair<std::size_t, core::RigId> key{track, rig};
+    std::erase(measured_, key);
+    if (on) {
+        measured_.push_back(key);
+    }
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        if (Rig* played = playedRigIn(loaded, track, rig)) {
+            played->measure(on);
+        }
+    }
+}
+
+void Player::measureIn(Loaded& loaded) const {
+    for (const auto& [track, rig] : measured_) {
+        if (Rig* played = playedRigIn(&loaded, track, rig)) {
+            played->measure(true);
+        }
+    }
+}
+
+MeasuredRig Player::rigCosts(std::size_t track, core::RigId rig) {
+    Rig* played = playedRigIn(latest_, track, rig);
+    return played != nullptr ? played->takeCosts() : MeasuredRig{};
 }
 
 bool Player::updateEffects(const core::Song& song) noexcept {

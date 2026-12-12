@@ -39,6 +39,22 @@ enum class KindWidth : std::uint8_t {
 
 class Rig;
 
+/// What one block of a rig took to run while the rig was measured
+/// (Rig::measure(), ADR-0410 section 12).
+struct MeasuredBlock {
+    core::RigBlockId id = 0;
+    core::EffectKind kind = core::EffectKind::Utility;
+    double seconds = 0.0; ///< the time it took to run
+    double share = 0.0;   ///< that time over the frames' own: 0.01 is 1 % of a core
+};
+
+/// What a rig's blocks took while it was measured, since it was last read.
+struct MeasuredRig {
+    std::uint64_t frames = 0;            ///< the frames it ran over
+    std::vector<MeasuredBlock> blocks{}; ///< each block's, in the rig's order
+    std::uint64_t dropped = 0;           ///< readings lost: not read for too long
+};
+
 /// What a rig reads from the score (ADR-0427): the notes lane of its track,
 /// and how early its sound is made (EngineTrack::early), which a gate or a
 /// parameter that follows the notes reads them by.
@@ -255,6 +271,33 @@ public:
     /// How many delay lines put its paths in step.
     [[nodiscard]] std::size_t delayLines() const noexcept { return lines_.size(); }
 
+    /// Control thread: each block's time is taken on the audio thread while
+    /// it runs, or no longer (ADR-0410, section 12): while the rig is on
+    /// screen, for its blocks' share of the processor. Off, the audio thread
+    /// pays one relaxed atomic load a block it runs; on, two clock readings a
+    /// block it runs. The first call that turns it on makes the ring the
+    /// readings go through, as the meters' (ADR-0386), of room for
+    /// `readings` of them (about 3 s by default; an offline render, read
+    /// once at its end, asks for the whole song).
+    void measure(bool on, std::size_t readings = kCostReadings);
+    /// The readings a measured rig's ring holds by default.
+    static constexpr std::size_t kCostReadings = 64;
+    /// The frames a reading covers at least, at `sampleRate`: about 50 ms.
+    [[nodiscard]] static std::uint64_t costFrames(double sampleRate) noexcept {
+        return static_cast<std::uint64_t>(sampleRate / 20.0);
+    }
+    /// Any thread: whether its blocks are timed.
+    [[nodiscard]] bool measuring() const noexcept {
+        return measuring_.value.load(std::memory_order_relaxed);
+    }
+    /// One reading thread: what the audio thread measured since the last
+    /// call, in readings of about 50 ms of frames each: nothing before the
+    /// first reading. Allocates.
+    [[nodiscard]] MeasuredRig takeCosts();
+    /// The same, added to `costs` (made empty first when it is not of this
+    /// rig's blocks), its shares worked out over all it holds.
+    void takeCosts(MeasuredRig& costs);
+
 private:
     // What happens to the frames before a step runs.
     enum class Turn : std::uint8_t { None, Widen, Sum };
@@ -310,6 +353,9 @@ private:
     // Runs it a chunk at a time, `run(chain, left, right, offset)`.
     template <typename Run>
     void runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    // The same, its blocks timed or not as runChunks() set it.
+    template <typename Run>
+    void runTimed(std::span<float> left, std::span<float> right, Run&& run) noexcept;
     // Applies the input gain, counting what clips (audio thread).
     void takeInput(std::span<float> left, std::span<float> right) noexcept;
     // The left and right of buffer `b` for `n` frames.
@@ -319,6 +365,10 @@ private:
     void gather(Step& step, std::uint8_t port, std::size_t n) noexcept;
     void runSplit(Step& step, std::size_t n) noexcept;
     void runMix(Step& step, std::size_t n) noexcept;
+    // Audio thread: starts timing the blocks of a process() call; ends it,
+    // the frames counted and a reading handed over once there are enough.
+    void startTiming() noexcept;
+    void endTiming(std::size_t frames) noexcept;
 
     std::vector<Step> steps_;
     std::size_t blocks_ = 0;
@@ -420,6 +470,18 @@ private:
     Cell<float> gainTo_{1.0f};
     float gainNow_ = 1.0f;
     Cell<std::uint64_t> inputClips_{0};
+    // Its blocks timed while it runs (measure()): the flag, and the ring of
+    // readings, each the frames then every block's nanoseconds, made once.
+    struct CostRing;
+    Cell<bool> measuring_{false};
+    Cell<CostRing*> ring_{nullptr};
+    std::unique_ptr<CostRing> ownRing_;
+    // Audio thread: the ring of the call being timed, null when none is;
+    // what is added up for the next reading.
+    CostRing* timing_ = nullptr;
+    std::vector<std::uint64_t> spent_;
+    std::uint64_t spentFrames_ = 0;
+    bool timed_ = false; // the last call was timed
 };
 
 } // namespace ghostnote::audio

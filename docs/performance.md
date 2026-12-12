@@ -2971,3 +2971,27 @@ per second is the lanes' evaluation on the grid of 256 frames for the blocks
 that move (a lane costs one lookup a grid block) and the blocks the moving
 values keep from sleeping at unity: a utility whose gain moves is not a
 pass-through, and the amp's switch crossfades for 64 frames at each flip.
+
+### Block costs measured on the audio thread
+
+**2026-12-12, what timing a rig's blocks costs (ADR-0410 section 12, task
+22).** Reference machine, `release` preset, 48 kHz in blocks of 128:
+`rig blocks measured`, the best of seven runs of 10 s of sound through one
+rig, its blocks not timed, timed, and not timed again.
+
+| Rig | Off | On | Off again |
+|---|---|---|---|
+| heavy: overdrive, amp, equaliser, delay, reverb | 95.86 ms | 96.40 ms (+0.6 %) | 95.85 ms |
+| light: utility, volume, utility | 0.59 ms | 0.62 ms (+5.9 %) | 0.59 ms |
+
+On, the cost is two readings of the steady clock a block it runs and a
+reading through the ring every 50 ms: about 0.03 ms for 10 s of sound,
+whatever the blocks, so it weighs only on a rig that costs almost nothing.
+Off, a rig pays one relaxed atomic load a block and its chains a pointer's
+test an effect run: not measurable. The same run of the eight-guitar
+benchmarks on the branch (kept block state and the timing both in) plays as
+recorded above: 1 s of eight guitars through a standing rig each in
+76.3 ms (76.6 ms recorded), through one rig each in 76.5 ms, with macros
+and snapshots in 87.8 ms (88.8 ms). Songs without macros did not get
+slower; the 15 % those benchmarks show is what the macros' lanes and the
+blocks they keep awake cost.

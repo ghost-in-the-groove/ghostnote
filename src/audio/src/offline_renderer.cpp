@@ -447,6 +447,36 @@ std::vector<RigClips> OfflineRenderer::rigClips() const {
     return out;
 }
 
+void OfflineRenderer::measureRigs() {
+    // A reading about every 50 ms of frames, the song's and its rigs' tails.
+    const auto readings = static_cast<std::size_t>(
+        (frames_ / static_cast<std::int64_t>(Rig::costFrames(options_.sampleRate))) + 4);
+    for (const TrackPlayer& player : players_) {
+        if (player.engine.rigs) {
+            for (const detail::PlayedRig& played : player.engine.rigs->rigs()) {
+                played.rig->measure(true, readings);
+            }
+        }
+    }
+}
+
+std::vector<OfflineRenderer::RigCosts> OfflineRenderer::rigCosts() const {
+    std::vector<RigCosts> out;
+    for (const TrackPlayer& player : players_) {
+        if (!player.engine.rigs) {
+            continue;
+        }
+        for (const detail::PlayedRig& played : player.engine.rigs->rigs()) {
+            if (played.rig->measuring()) {
+                RigCosts& costs =
+                    out.emplace_back(RigCosts{.track = player.engine.index, .rig = played.id});
+                played.rig->takeCosts(costs.costs);
+            }
+        }
+    }
+    return out;
+}
+
 std::size_t OfflineRenderer::eventCount() const noexcept {
     std::size_t count = 0;
     for (const TrackPlayer& player : players_) {

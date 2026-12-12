@@ -616,6 +616,8 @@ struct RigExtras {
     // 12): what its probe found, and, with --clips, what it clipped.
     std::optional<audio::InputLevel> level{};
     std::optional<audio::RigClips> clips{};
+    // With --measure, what each block took as a render of the song ran it.
+    std::optional<audio::MeasuredRig> measured{};
 
     [[nodiscard]] const audio::CaptureChoice* choiceOf(core::RigBlockId block) const {
         if (choices == nullptr) {
@@ -865,6 +867,16 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
         std::cout << std::format("    clips: {} at the input, {} before its captures\n",
                                  extras.clips->input, extras.clips->captures);
     }
+    if (extras.measured) {
+        double total = 0.0;
+        std::string blocks;
+        for (const audio::MeasuredBlock& block : extras.measured->blocks) {
+            total += block.share;
+            blocks += std::format("{}{} {} {:.3f} %", blocks.empty() ? "" : ", ", block.id,
+                                  core::nameOf(block.kind), block.share * 100.0);
+        }
+        std::cout << std::format("    measured {}: {}\n", percentText(total), blocks);
+    }
     for (const std::string& problem : extras.problems) {
         std::cout << std::format("    problem: {}\n", problem);
     }
@@ -985,6 +997,25 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
             .field("captures", extras.clips->captures)
             .endObject();
     }
+    if (extras.measured) {
+        double total = 0.0;
+        out.key("measured")
+            .beginObject()
+            .field("frames", extras.measured->frames)
+            .field("dropped", extras.measured->dropped)
+            .key("blocks")
+            .beginArray();
+        for (const audio::MeasuredBlock& block : extras.measured->blocks) {
+            total += block.share;
+            out.beginObject()
+                .field("id", block.id)
+                .field("kind", core::nameOf(block.kind))
+                .field("seconds", block.seconds)
+                .field("share", block.share)
+                .endObject();
+        }
+        out.endArray().field("share", total).endObject();
+    }
     if (extras.cost) {
         out.key("cost")
             .beginObject()
@@ -1057,6 +1088,8 @@ struct RigsOptions {
     bool again = false;
     // rigs: render the song and count what its rigs clip.
     bool clips = false;
+    // rigs: render the song and time each block of the rigs it plays.
+    bool measure = false;
 };
 
 // Reads the timings `path` keeps; an empty store for a file not there yet.
@@ -1103,12 +1136,17 @@ int runRigs(bool json, const RigsOptions& options) {
     const std::vector<std::optional<audio::InputLevel>> levels =
         audio::songInputLevels(song, sequence, *audio::builtinBank());
     std::vector<audio::RigClips> clipped;
-    if (options.clips) {
+    std::vector<audio::OfflineRenderer::RigCosts> timed;
+    if (options.clips || options.measure) {
         audio::OfflineRenderer renderer(
             song, sequence,
             {.sampleRate = options.rate, .captures = audio::namCaptures(), .master = false});
+        if (options.measure) {
+            renderer.measureRigs();
+        }
         static_cast<void>(renderer.renderRest());
         clipped = renderer.rigClips();
+        timed = renderer.rigCosts();
     }
     const auto extrasFor = [&](const core::Track& track, std::size_t t, std::size_t r) {
         RigExtras extras = extrasOf(song, t, r, options.rate, store ? &*store : nullptr, &choices);
@@ -1117,6 +1155,11 @@ int runRigs(bool json, const RigsOptions& options) {
         const std::vector<std::size_t> plays = core::usedRigs(track.rigs(), track.rigChanges());
         if (levels[t] && std::ranges::find(plays, r) != plays.end()) {
             extras.level = levels[t];
+        }
+        for (const audio::OfflineRenderer::RigCosts& each : timed) {
+            if (each.track == t && each.rig == track.rigs()[r].id) {
+                extras.measured = each.costs;
+            }
         }
         if (r == 0 && options.clips) {
             for (const audio::RigClips& each : clipped) {
@@ -1424,6 +1467,9 @@ void addEffectCommands(CLI::App& app, Context& context) {
                 ->check(CLI::Range(0.01, 800.0));
             rigCommand.add_flag("--clips", options.clips,
                                 "Render the song and count the samples its rigs clip");
+            rigCommand.add_flag("--measure", options.measure,
+                                "Render the song and time each block of the rigs it plays: "
+                                "its share of a core, as the audio thread measures it");
         }
     };
     auto rigsOptions = std::make_shared<RigsOptions>();

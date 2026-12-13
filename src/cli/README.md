@@ -32,7 +32,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> | --vocabulary)   # chord symbol analysis or built-in vocabulary
+ghostnote-cli [--json] chord (<NAME> | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N])   # chord analysis, vocabulary, or target instrument resolution
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]

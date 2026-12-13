@@ -4687,12 +4687,44 @@
         <translation>Abriendo la entrada…</translation>
     </message>
     <message>
+        <source>%1, %2 cents, in tune</source>
+        <translation>%1, %2 cents, afinado</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, flat, tune up</source>
+        <translation>%1, %2 cents, bajo, sube</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, sharp, tune down</source>
+        <translation>%1, %2 cents, alto, baja</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, unsteady</source>
+        <translation>%1, %2 cents, inestable</translation>
+    </message>
+    <message>
         <source>cents</source>
         <translation>cents</translation>
     </message>
     <message>
         <source>In tune</source>
         <translation>Afinado</translation>
+    </message>
+    <message>
+        <source>Flat · Tune up</source>
+        <translation>Bajo · Sube</translation>
+    </message>
+    <message>
+        <source>Sharp · Tune down</source>
+        <translation>Alto · Baja</translation>
+    </message>
+    <message>
+        <source>Unsteady</source>
+        <translation>Inestable</translation>
+    </message>
+    <message>
+        <source>Hold the note steady</source>
+        <translation>Mantén la nota estable</translation>
     </message>
     <message>
         <source>Heard %1%2 · %3 Hz</source>
@@ -4737,14 +4769,6 @@
     <message>
         <source>Listening to %1</source>
         <translation>Escuchando %1</translation>
-    </message>
-    <message>
-        <source>Tune up</source>
-        <translation>Sube</translation>
-    </message>
-    <message>
-        <source>Tune down</source>
-        <translation>Baja</translation>
     </message>
     <message>
         <source>Reference pitch of A4</source>

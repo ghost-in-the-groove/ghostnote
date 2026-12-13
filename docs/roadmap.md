@@ -1978,7 +1978,7 @@ Give the score more room and make the controls easy to find. See the
 - [ ] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
 - [ ] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
 - [ ] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
-- [ ] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
+- [x] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
 - [ ] [UX-17](editor-plan.md#ux-17-clarify-labels-and-help-throughout-the-window) Clarify labels and help throughout the window
 - [ ] [UX-18](editor-plan.md#ux-18-make-messages-actionable) Make messages actionable
 
@@ -2037,7 +2037,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 
 - [x] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
 - [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
-- [ ] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
+- [x] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
 - [x] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
 - [ ] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates

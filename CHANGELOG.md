@@ -69,7 +69,8 @@ writes songs.
   describing root spelling, quality, sevenths, added tones, extensions,
   alterations, omissions, doubled tones, slash bass and inversions with
   required vs optional tones, while keeping unparsed chord names verbatim in
-  `.ghost` files.
+  `.ghost` files, plus target-measure instrument resolution
+  (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
 
 ### Playing
 

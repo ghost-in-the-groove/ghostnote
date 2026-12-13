@@ -7,6 +7,7 @@
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
+#include <cstddef>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -145,18 +146,25 @@ int runFingering(bool json, const FingeringOptions& options) {
 void registerChordFingeringCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<FingeringOptions>();
     auto* cmd = app.add_subcommand("fingering", "Validate a chord fingering");
-    cmd->add_option("shape", options->shape, "Low-to-high fret shape (e.g. x32010 or 133211)")
-        ->required();
-    cmd->add_option("--tuning", options->tuning, "Tuning preset or pitches (default guitar)");
-    cmd->add_option("--capo", options->capo, "Capo fret (default 0)");
-    cmd->add_option("--chord", options->chord, "Optional chord symbol to check harmony");
-    cmd->add_option("--max-span", options->maxSpan, "Maximum stopped fret span (default 4)");
-    cmd->add_option("--max-fingers", options->maxFingers, "Maximum fingers (default 4)");
-    cmd->add_option("--max-fret", options->maxFret, "Maximum physical fret (default 24)");
-    cmd->add_flag("--forbid-barre", options->forbidBarre, "Disallow barres");
-    cmd->add_option("--reserve-string", options->reserveStrings,
-                    "1-based string reserved by a tie or another voice");
-    cmd->add_flag("--flats", options->flats, "Spell accidentals with flats");
+    cmd->preparse_callback([cmd, options, attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        cmd->add_option("shape", options->shape,
+                        "Low-to-high fret shape (e.g. x32010 or 133211)")
+            ->required();
+        cmd->add_option("--tuning", options->tuning, "Tuning preset or pitches (default guitar)");
+        cmd->add_option("--capo", options->capo, "Capo fret (default 0)");
+        cmd->add_option("--chord", options->chord, "Optional chord symbol to check harmony");
+        cmd->add_option("--max-span", options->maxSpan, "Maximum stopped fret span (default 4)");
+        cmd->add_option("--max-fingers", options->maxFingers, "Maximum fingers (default 4)");
+        cmd->add_option("--max-fret", options->maxFret, "Maximum physical fret (default 24)");
+        cmd->add_flag("--forbid-barre", options->forbidBarre, "Disallow barres");
+        cmd->add_option("--reserve-string", options->reserveStrings,
+                        "1-based string reserved by a tie or another voice");
+        cmd->add_flag("--flats", options->flats, "Spell accidentals with flats");
+    });
     cmd->callback([&context, options] { context.exitCode = runFingering(context.json, *options); });
 }
 

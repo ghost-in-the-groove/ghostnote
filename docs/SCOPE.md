@@ -21,6 +21,15 @@ guitar tablature and scores, on Windows, macOS and Linux.
 - Lyrics under the staff (planned after 1.0, written early for songbooks:
   ADR-0084).
 
+**Writing and arranging** (2026-12-13, [editor plan](editor-plan.md))
+- Responsive start-up, panels and editing, separate Song and Track controls,
+  compact mixing and searchable preferences.
+- Direct editing on the score, measure selection and loops, a tempo map editor
+  and a choice of rhythm under tablature.
+- Instruments by family, per-string tuning, built-in and personal song templates.
+- A chord explorer that names selected notes, finds playable shapes for the
+  current tuning and capo, and inserts symbols, diagrams or sounding notes.
+
 **Files**
 - Import Guitar Pro `.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp` (7-8).
 - Import and export MusicXML and MIDI; MIDI guitars' one channel per string,

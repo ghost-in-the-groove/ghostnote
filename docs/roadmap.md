@@ -11,7 +11,10 @@ the chat joined 1.0, the lab's tasks placed in it on 2026-12-02 and the
 security study's on 2026-12-03: first what a file made to harm can reach,
 what measures the app and what the new panels build on, then each task after
 the ones it needs, and the translations and the last checks at the end.
-Within a step, take the tasks in the order they have below.
+Within a step, take the tasks in the order they have below. The
+[editor plan](editor-plan.md) adds Milestones 9A through 9E on 2026-12-13.
+All five are required for 1.0. Their letters preserve the numbers of the
+post-release milestones.
 
 1. **Foundations**, before four large panels are added, so that each is
    measured and built against the app as it is:
@@ -66,9 +69,13 @@ Within a step, take the tasks in the order they have below.
    (Milestone 9), built on that chain and the saturation core.
 5. **Playing along with the song's recording** (Milestone 6), its sync points
    in a lane of the lower panel, its decoders chosen in step 2.
-6. **The chat**, once the tools it drives cover the rest, a song's text taken
+6. **Writing and arranging** (Milestones 9A–9E). Start the metadata investigation
+   and timing baselines in 9A immediately. Then finish the window and settings
+   (9B), direct editing and tempo (9C), instruments and templates (9D), and
+   the chord explorer (9E). Follow the prerequisites in the editor plan.
+7. **The chat**, once the tools it drives cover the rest, a song's text taken
    as data (Security); its MCP library may be tried earlier.
-7. **Before 1.0**: more languages and keys from other programs (Milestone 5),
+8. **Before 1.0**: more languages and keys from other programs (Milestone 5),
    once the new panels' strings and commands are in; the resource study's
    findings of low impact, and the smaller tasks found beside it (Milestone 5:
    saving at its edges, the first page before the sequence); Guitar Pro and
@@ -715,7 +722,7 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
         the feature cost without the full view (`ghostnote.py usage`)
 - [ ] A strip of panels at the right edge, about 36 px wide (decided on
       2026-12-01, `docs/chat-study.md`, section 7; an ADR when built): at the
-      top the panels docked at the right (the song and its tracks, the tuner,
+      top the panels docked at the right (Song and Track separately, the tuner,
       the chat), one at a time as now; at the bottom the views of the lower
       panel (the piano roll, the fretboard and keyboard, the chain and the
       rig); each icon lit while its panel is open, with its key and its command
@@ -1194,8 +1201,8 @@ limits.
             (ADR-0235)
       - [ ] Then checked by hand with a screen reader on each platform, and the
             themes' contrast measured
-  - [ ] 1.0, once every open task before Milestone 10 not marked "After 1.0" is
-        done and these checks pass
+  - [ ] 1.0, once these checks pass and every task before Milestone 10,
+        including [9A–9E](editor-plan.md), is done unless marked "After 1.0"
 
 ## The lab
 
@@ -1414,8 +1421,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The caret's track's chain in the lower panel, beside the piano roll, left
         to right: effects added, removed, reordered and bypassed there, each
         edit heard as it is made (ADR-0413)
-  - [ ] Each track's card in the song panel with a small EQ curve, a
-        gain-reduction meter and its sends (ADR-0413, its eleventh pull request)
+  - [ ] The track card with a small EQ curve, a gain-reduction meter and its
+        sends (ADR-0413, its eleventh pull request), carried into the separate
+        Track panel in Milestone 9B
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
         player's; FabFilter's names, style names and look not used
@@ -1934,6 +1942,113 @@ servers of tools, at the two protocols and at what keeps the tokens down
 - [ ] Tested with no network: a fake ACP agent and a fake server of the OpenAI
       chat API replaying recorded turns; the MCP tools through `ghostnote-cli mcp
       --in FILE` in CTest; the panel in the app's smoke test
+
+## Milestone 9A - Performance and stability
+
+Keep the score visible during edits and measure the time until a player can
+work. Start with the [reported problems and baselines](editor-plan.md#9a-performance-and-stability).
+
+- [ ] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
+- [ ] [PS-02](editor-plan.md#ps-02-establish-timing-and-memory-baselines) Establish timing and memory baselines
+- [ ] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
+- [ ] [PS-04](editor-plan.md#ps-04-make-the-metronome-responsive-on-first-use) Make the metronome responsive on first use
+- [ ] [PS-05](editor-plan.md#ps-05-shorten-the-wait-for-a-detached-panel) Shorten the wait for a detached panel
+- [ ] [PS-06](editor-plan.md#ps-06-stop-transient-scrollbars-in-tracks) Stop transient scrollbars in Tracks
+- [ ] [PS-07](editor-plan.md#ps-07-keep-long-menus-and-submenus-reachable) Keep long menus and submenus reachable
+- [ ] [PS-08](editor-plan.md#ps-08-keep-note-entry-and-navigation-responsive) Keep note entry and navigation responsive
+
+## Milestone 9B - Interface and usability
+
+Give the score more room and make the controls easy to find. See the
+[window and settings plan](editor-plan.md#9b-interface-and-usability).
+
+- [ ] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
+- [ ] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
+- [ ] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track
+- [ ] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
+- [ ] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
+- [ ] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
+- [ ] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [ ] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
+- [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
+- [ ] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
+- [ ] [UX-11](editor-plan.md#ux-11-distinguish-the-active-theme-in-search) Distinguish the active theme in search
+- [ ] [UX-12](editor-plan.md#ux-12-open-preferences-from-a-single-command) Open preferences from a single command
+- [ ] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
+- [ ] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
+- [ ] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
+- [ ] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
+- [ ] [UX-17](editor-plan.md#ux-17-clarify-labels-and-help-throughout-the-window) Clarify labels and help throughout the window
+- [ ] [UX-18](editor-plan.md#ux-18-make-messages-actionable) Make messages actionable
+
+## Milestone 9C - Intuitive score editing
+
+Let a player edit what they see and hear the selected passage. See the
+[score and tempo plan](editor-plan.md#9c-intuitive-score-editing).
+
+- [ ] [SE-01](editor-plan.md#se-01-show-select-and-write-as-distinct-tools) Show Select and Write as distinct tools
+- [ ] [SE-02](editor-plan.md#se-02-explain-replace-and-insert-at-the-point-of-entry) Explain Replace and Insert at the point of entry
+- [ ] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
+- [ ] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
+- [ ] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
+- [ ] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
+- [ ] [SE-07](editor-plan.md#se-07-select-a-range-from-the-measure-numbers) Select a range from the measure numbers
+- [ ] [SE-08](editor-plan.md#se-08-duplicate-by-dragging-a-copy) Duplicate by dragging a copy
+- [ ] [SE-09](editor-plan.md#se-09-play-and-adjust-a-loop-from-the-selection) Play and adjust a loop from the selection
+- [ ] [SE-10](editor-plan.md#se-10-drag-a-barline-to-change-measure-width) Drag a barline to change measure width
+- [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
+- [ ] [SE-12](editor-plan.md#se-12-edit-metadata-where-it-is-printed) Edit metadata where it is printed
+- [ ] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
+- [ ] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
+- [ ] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
+- [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
+- [ ] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
+- [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
+- [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
+- [ ] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
+- [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
+- [ ] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
+- [ ] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
+- [ ] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
+
+## Milestone 9D - Instruments and templates
+
+Start a song from an instrument, an ensemble or a personal setup. See the
+[instrument and template plan](editor-plan.md#9d-instruments-and-templates).
+
+- [ ] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
+- [ ] [IT-02](editor-plan.md#it-02-open-add-track-from-the-track-list) Open Add track from the track list
+- [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
+- [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
+- [ ] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
+- [ ] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
+- [ ] [IT-07](editor-plan.md#it-07-handle-string-count-and-tuning-scope) Handle string count and tuning scope
+- [ ] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
+- [ ] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
+- [ ] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
+- [ ] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
+- [ ] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates
+
+## Milestone 9E - Chord explorer and harmony
+
+Build a chord, find playable shapes, recognise notes and write the result.
+See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
+
+- [ ] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
+- [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
+- [ ] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
+- [ ] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
+- [ ] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
+- [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
+- [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage
+- [ ] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
+- [ ] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
+- [ ] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
+- [ ] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
+- [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
+- [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
+- [ ] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
+- [ ] [CH-15](editor-plan.md#ch-15-verify-the-complete-writing-workflow) Verify the complete writing workflow
 
 ## Milestone 10 - VST3 and LV2 (after 1.0)
 

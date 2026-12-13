@@ -4,6 +4,7 @@
 #include "score_page.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -27,6 +28,21 @@ bool settle(Done done) {
         QCoreApplication::processEvents();
     }
     return done();
+}
+
+// QML repeaters and loaders may own the objects separately from the visual
+// tree. Look for the staff actually attached to the view.
+ScorePage* firstBand(QQuickItem* item) {
+    if (auto* page = qobject_cast<ScorePage*>(item);
+        page && page->index() == 0 && page->band() == 0) {
+        return page;
+    }
+    for (auto* child : item->childItems()) {
+        if (auto* page = firstBand(child)) {
+            return page;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -53,7 +69,7 @@ TEST_CASE("Score page: a duplicate request keeps a pending paint and a change re
     CHECK(ScorePage::paintCount() == paints + 1);
 }
 
-TEST_CASE("Score page: metadata keeps the rendered staff lines visible", "[app]") {
+TEST_CASE("Score page: the visible staff survives changes to the layout", "[app]") {
     ScoreDocument document;
     ghostnote::app::CaretEditor editor;
     editor.setDocument(&document);
@@ -85,20 +101,86 @@ TEST_CASE("Score page: metadata keeps the rendered staff lines visible", "[app]"
     const int paints = ScorePage::paintCount();
     REQUIRE(paints > 0);
 
-    // ScoreView creates another slot on layoutChanged. Its first paint has
-    // to arrive, while the existing music keeps its texture in the same slot.
-    document.setSongTitle(QStringLiteral("Title"));
-    REQUIRE(settle(ready));
-    const auto titled = document.bands(0);
-    REQUIRE(titled);
-    REQUIRE(titled->bands.size() == original->bands.size() + 1);
-    CHECK(*titled->bands.front().list == *music);
-    CHECK_FALSE(titled->bands.back().list->texts.empty());
-    CHECK(ScorePage::paintCount() == paints + 1);
+    SECTION("a transient invalid viewport during panel layout keeps its staff") {
+        const QPointer<ScorePage> first = firstBand(view);
+        REQUIRE(first);
+        REQUIRE(first->painted());
+        view->setHeight(-80);
+        view->setHeight(200);
+        REQUIRE(first);
+        CHECK(firstBand(view) == first.data());
+        CHECK(ScorePage::paintCount() == paints);
+    }
+    SECTION("page breaks keep the first painted band in the scene") {
+        const QPointer<ScorePage> first = firstBand(view);
+        REQUIRE(first);
+        REQUIRE(first->painted());
+        REQUIRE(document.pageCount() == 1);
+        document.caretToMeasure(1);
+        document.setCaretBreak(static_cast<int>(ScoreDocument::Break::Page));
+        REQUIRE(settle(ready));
+        REQUIRE(document.pageCount() == 2);
+        REQUIRE(first);
+        CHECK(firstBand(view) == first.data());
+        document.undo();
+        REQUIRE(settle(ready));
+        REQUIRE(document.pageCount() == 1);
+        REQUIRE(first);
+        CHECK(firstBand(view) == first.data());
+    }
+    SECTION("a break waits for the destination staff before scrolling to its page") {
+        auto* list = view->findChild<QQuickItem*>(QStringLiteral("pages"));
+        REQUIRE(list);
+        view->setProperty("fit", QString());
+        view->setHeight(540);
+        document.caretToMeasure(1);
+        document.setCaretBreak(static_cast<int>(ScoreDocument::Break::System));
+        REQUIRE(settle(ready));
+        REQUIRE(settle([&] { return !view->property("settling").toBool(); }));
+        list->setProperty("contentY", -24.0);
+        const auto before = list->property("contentY").toReal();
+        bool crossed = false;
+        const auto connection =
+            QObject::connect(&document, &ScoreDocument::caretHeld, view, [&](double, int pages) {
+                if (pages == 1) {
+                    crossed = true;
+                    CHECK(list->property("contentY").toReal() == before);
+                }
+            });
+        document.setCaretBreak(static_cast<int>(ScoreDocument::Break::Page));
+        REQUIRE(settle(ready));
+        REQUIRE(crossed);
+        CHECK(document.caretPage() == 1);
+        CHECK(list->property("contentY").toReal() > before + 540);
+        QObject::disconnect(connection);
 
-    document.undo();
-    REQUIRE(settle(ready));
-    CHECK(ScorePage::paintCount() == paints + 1);
+        // Removing the last page clamps the scroll offset before caretHeld.
+        // Return directly to a painted system, even across a long empty margin.
+        const QPointer<ScorePage> previous = firstBand(view);
+        REQUIRE(previous);
+        document.setCaretBreak(static_cast<int>(ScoreDocument::Break::Auto));
+        REQUIRE(settle(ready));
+        CHECK(document.caretPage() == 0);
+        REQUIRE(previous);
+        CHECK(firstBand(view) == previous.data());
+        CHECK(list->property("contentY").toReal() < 150);
+    }
+    SECTION("metadata keeps the rendered staff lines visible") {
+        // ScoreView creates another slot on layoutChanged. Its first paint has
+        // to arrive, while the existing music keeps its texture in the same slot.
+        document.setSongTitle(QStringLiteral("Title"));
+        REQUIRE(settle(ready));
+        const auto titled = document.bands(0);
+        REQUIRE(titled);
+        REQUIRE(titled->bands.size() == original->bands.size() + 1);
+        CHECK(*titled->bands.front().list == *music);
+        CHECK_FALSE(titled->bands.back().list->texts.empty());
+        CHECK(ScorePage::paintCount() == paints + 1);
+
+        document.undo();
+        REQUIRE(settle(ready));
+        CHECK(ScorePage::paintCount() == paints + 1);
+    }
 }
 
 // The view zooms over a few frames: a page whose size changes while its

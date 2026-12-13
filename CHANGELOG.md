@@ -279,6 +279,8 @@ writes songs.
 
 ### The app
 
+- The tuner shows its opening state while the panel loads. Closing it before
+  the controls are ready cancels the microphone request.
 - Submenus keep their parent row in view and open on the side with room in short windows.
 - The Tracks timeline stays fitted as a side panel opens or closes. Manual zoom still scrolls.
 - The staves stay visible when you add, change or remove the title, artist

@@ -151,8 +151,7 @@ void registerChordFingeringCommands(CLI::App& app, Context& context) {
             return;
         }
         *attached = true;
-        cmd->add_option("shape", options->shape,
-                        "Low-to-high fret shape (e.g. x32010 or 133211)")
+        cmd->add_option("shape", options->shape, "Low-to-high fret shape (e.g. x32010 or 133211)")
             ->required();
         cmd->add_option("--tuning", options->tuning, "Tuning preset or pitches (default guitar)");
         cmd->add_option("--capo", options->capo, "Capo fret (default 0)");

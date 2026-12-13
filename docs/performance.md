@@ -1020,6 +1020,63 @@ What it shows:
   them before the engine (`docs/resource-study/startup-and-footprint.md`).
   The 94 ms was the load of that earlier pass.
 
+**2026-12-13, PS-03: draw each menu on first use.** A QML trace of the
+welcome window found 280 menu items. Their labels and icons were made
+before the first frame, even for nested menus. Search and shortcuts need
+the commands immediately. The menu now builds just its own row visuals
+before it measures its width on first opening and keeps them for reuse.
+
+Windows, Qt 6.12.1, release preset (RelWithDebInfo), offscreen at 1280 × 860
+and 1× scale, Segoe UI, without the profiler. Compare `3dcd9b24` with the
+same sources plus this change. One warm-up per build, then five pairs per
+row, reversing the order each round. Each process had an isolated settings
+folder. The score was `tests/corpus/gp/band.gp`. The restored session had
+Note Effects, Song and Tracks open. The missing device case saved a
+nonexistent output and requested `--play` on opening the score.
+
+Run with `--hold 0.35 --size 1280x860 --settings <folder>`. Load is the
+engine-to-loaded interval and Frame is time from process creation to the
+first swap. Ready measures from launching the process until the driver
+prints `hold:` after servicing the event loop, including initial layout
+and paint for a score. It approximates when a command can run and does
+not wait for audio output. Private commit was sampled 140 ms into the
+hold with `process_counters` from `scripts/usage.py`. The last row uses
+`fresh_copy` for the executable and its local DLLs. System and Qt libraries
+may still be cached. All other rows are warm starts.
+
+Before → after, medians except the slowest ready time, which is also the
+nearest-rank 95th percentile for five samples.
+
+| Launch | Load (ms) | Frame (ms) | Ready (ms) | Worst ready (ms) | Private (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Welcome, no recent file | 284.0 → 225.8 | 400.8 → 338.3 | 431.4 → 355.7 | 484.1 → 382.2 | 70.5 → 62.0 |
+| Welcome, one recent file | 280.0 → 235.5 | 392.0 → 344.1 | 411.8 → 362.5 | 493.6 → 375.6 | 70.8 → 62.0 |
+| Open the score | 301.1 → 234.4 | 415.8 → 347.5 | 440.6 → 375.8 | 539.4 → 397.0 | 87.3 → 75.9 |
+| Open with panels restored | 288.8 → 234.5 | 404.1 → 365.0 | 517.8 → 465.4 | 559.6 → 568.6 | 107.8 → 95.4 |
+| Open and request Play, missing device | 292.0 → 232.0 | 427.9 → 346.6 | 520.1 → 437.9 | 595.4 → 468.3 | 83.2 → 74.7 |
+| Welcome, fresh executable and DLL copies | 282.5 → 250.8 | 477.6 → 435.1 | 545.6 → 474.5 | 795.5 → 526.2 | 70.6 → 62.0 |
+
+The welcome window was ready 75.7 ms sooner by the two medians and
+used 8.5 MiB less private memory. The slowest restored-panel run took
+9 ms longer. All measured release starts met the provisional 1.5 s target
+on this setup.
+
+A separate release probe timed the first synchronous activation of each
+menu's row visuals in order after the welcome window appeared. It sampled
+process private commit immediately around that step. This isolates the
+work moved to first use, excluding popup placement, animation and display.
+Commit changes depend on allocator reuse. Five runs, with the same menus
+and submenus still closed when measured.
+
+| Menu | Items incl. separators | Median (ms) | Worst / p95 (ms) | Median extra commit (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| File | 11 | 2.44 | 2.67 | 108 |
+| Edit | 28 | 4.33 | 4.54 | 812 |
+| View | 29 | 3.90 | 4.11 | 960 |
+| Layout | 20 | 2.45 | 2.56 | 144 |
+| Sound | 20 | 3.17 | 3.46 | 896 |
+| Help | 7 | 0.75 | 0.79 | 260 |
+
 ## Amp captures
 
 What a Neural Amp Modeler capture costs, measured before Ghostnote plays one

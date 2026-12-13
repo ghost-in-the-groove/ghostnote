@@ -1950,7 +1950,7 @@ work. Start with the [reported problems and baselines](editor-plan.md#9a-perform
 
 - [x] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
 - [ ] [PS-02](editor-plan.md#ps-02-establish-timing-and-memory-baselines) Establish timing and memory baselines
-- [ ] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
+- [x] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
 - [x] [PS-04](editor-plan.md#ps-04-make-the-tuner-responsive-on-first-use) Make the tuner responsive on first use
 - [ ] [PS-05](editor-plan.md#ps-05-shorten-the-wait-for-a-detached-panel) Shorten the wait for a detached panel
 - [x] [PS-06](editor-plan.md#ps-06-stop-transient-scrollbars-in-tracks) Stop transient scrollbars in Tracks

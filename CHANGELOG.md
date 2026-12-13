@@ -285,6 +285,8 @@ writes songs.
 
 ### The app
 
+- The window starts faster by drawing menu labels and icons on first use.
+  Keyboard shortcuts and command search are available immediately.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before

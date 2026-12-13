@@ -12,6 +12,13 @@ Fader {
     required property real stored
     property int design: MixerStyle.dial
     property bool example: false
+    Accessible.ignored: example
+    Keys.onPressed: event => {
+        if (!example && event.key === Qt.Key_Menu) {
+            menu.createObject(root, { dial: true }).popup();
+            event.accepted = true;
+        }
+    }
     TapHandler {
         enabled: !root.example
         acceptedButtons: Qt.RightButton

@@ -16,16 +16,38 @@ Item {
     property int design: master ? 0 : MixerStyle.meter
     Component { id: menu; MixerMenu {} }
     TapHandler {
-        enabled: !root.master
+        enabled: !root.master && !root.example
         acceptedButtons: Qt.RightButton
-        onTapped: menu.createObject(root, { dial: false }).popup()
+        onTapped: root.openMenu()
     }
     readonly property bool clipped: bars.peak >= 0
     readonly property string peakText: isFinite(bars.peak) ? qsTr("%1 dBFS").arg(bars.peak.toFixed(1)) : "–"
     readonly property string levelText: isFinite(bars.level) ? qsTr("%1 dBFS").arg(bars.level.toFixed(1)) : "–"
 
     implicitHeight: master ? Theme.scaled(44) : 14
-    Accessible.role: Accessible.Indicator
+    Accessible.ignored: example
+    activeFocusOnTab: !example && !master
+    Accessible.role: master ? Accessible.Indicator : Accessible.Button
+    function openMenu() {
+        if (!master && !example)
+            menu.createObject(root, { dial: false }).popup();
+    }
+    Keys.onSpacePressed: openMenu()
+    Keys.onReturnPressed: openMenu()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Menu) {
+            openMenu();
+            event.accepted = true;
+        }
+    }
+    Accessible.onPressAction: openMenu()
+    Rectangle {
+        anchors.fill: parent
+        visible: root.activeFocus
+        color: "transparent"
+        border.color: Theme.accentInk
+        radius: 3
+    }
     Accessible.name: qsTr("Level %1, peak %2").arg(levelText).arg(peakText)
 
     Loader {

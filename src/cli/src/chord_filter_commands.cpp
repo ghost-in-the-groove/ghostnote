@@ -6,6 +6,7 @@
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
+#include <cstddef>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -211,29 +212,36 @@ int runChordFilters(bool json, const FilterOptions& options) {
 void registerChordFilterCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<FilterOptions>();
     auto* cmd = app.add_subcommand("chord-filters", "Inspect and validate chord shape filters");
-    cmd->add_option("--preset", options->preset,
-                    "Difficulty preset: beginner, intermediate, advanced, custom");
-    cmd->add_option("--strings", options->strings, "Instrument string count (default 6)");
-    cmd->add_option("--capo", options->capo, "Capo fret (default 0)");
-    cmd->add_option("--max-physical-fret", options->maxPhysicalFret,
-                    "Highest physical fret on the neck (default 24)");
-    cmd->add_option("--min-fret", options->minFret, "Inclusive minimum fret above capo");
-    cmd->add_option("--max-fret", options->maxFret, "Inclusive maximum fret above capo");
-    cmd->add_option("--max-span", options->maxSpan, "Maximum stopped fret span");
-    cmd->add_option("--max-fingers", options->maxFingers, "Maximum fingers (1..4)");
-    cmd->add_option("--barres", options->barres, "Barre policy: allow, require, forbid");
-    cmd->add_option("--open", options->openStrings, "Open strings policy: allow, require, forbid");
-    cmd->add_option("--muted", options->mutedStrings,
-                    "Muted strings policy: allow, require, forbid");
-    cmd->add_option("--mute-string", options->muteStrings, "Force a 1-based string muted");
-    cmd->add_option("--require-string", options->requireStrings, "Require a 1-based string");
-    cmd->add_option("--min-sounding", options->minSounding, "Minimum sounding strings");
-    cmd->add_option("--max-sounding", options->maxSounding, "Maximum sounding strings");
-    cmd->add_flag("--no-require-bass", options->noRequireBass, "Allow omitting the chord bass");
-    cmd->add_flag("--no-require-essential", options->noRequireEssential,
-                  "Allow omitting essential chord tones");
-    cmd->add_option("--inversion", options->inversion, "Required inversion (0..3)");
-    cmd->add_option("--allow-omit", options->allowOmit, "Allowed omitted chord degree");
+    cmd->preparse_callback([cmd, options, attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        cmd->add_option("--preset", options->preset,
+                        "Difficulty preset: beginner, intermediate, advanced, custom");
+        cmd->add_option("--strings", options->strings, "Instrument string count (default 6)");
+        cmd->add_option("--capo", options->capo, "Capo fret (default 0)");
+        cmd->add_option("--max-physical-fret", options->maxPhysicalFret,
+                        "Highest physical fret on the neck (default 24)");
+        cmd->add_option("--min-fret", options->minFret, "Inclusive minimum fret above capo");
+        cmd->add_option("--max-fret", options->maxFret, "Inclusive maximum fret above capo");
+        cmd->add_option("--max-span", options->maxSpan, "Maximum stopped fret span");
+        cmd->add_option("--max-fingers", options->maxFingers, "Maximum fingers (1..4)");
+        cmd->add_option("--barres", options->barres, "Barre policy: allow, require, forbid");
+        cmd->add_option("--open", options->openStrings,
+                        "Open strings policy: allow, require, forbid");
+        cmd->add_option("--muted", options->mutedStrings,
+                        "Muted strings policy: allow, require, forbid");
+        cmd->add_option("--mute-string", options->muteStrings, "Force a 1-based string muted");
+        cmd->add_option("--require-string", options->requireStrings, "Require a 1-based string");
+        cmd->add_option("--min-sounding", options->minSounding, "Minimum sounding strings");
+        cmd->add_option("--max-sounding", options->maxSounding, "Maximum sounding strings");
+        cmd->add_flag("--no-require-bass", options->noRequireBass, "Allow omitting the chord bass");
+        cmd->add_flag("--no-require-essential", options->noRequireEssential,
+                      "Allow omitting essential chord tones");
+        cmd->add_option("--inversion", options->inversion, "Required inversion (0..3)");
+        cmd->add_option("--allow-omit", options->allowOmit, "Allowed omitted chord degree");
+    });
     cmd->callback(
         [&context, options] { context.exitCode = runChordFilters(context.json, *options); });
 }

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "score_page.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSizeF>
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
+
+#include <memory>
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::ScorePage;
@@ -25,6 +30,76 @@ bool settle(Done done) {
 }
 
 } // namespace
+
+TEST_CASE("Score page: a duplicate request keeps a pending paint and a change replaces it",
+          "[app]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+    QQuickWindow window;
+    ScorePage page(window.contentItem());
+    page.setDocument(&document);
+    page.setIndex(0);
+    page.setBand(0);
+    const int paints = ScorePage::paintCount();
+    page.setSize(QSizeF(600.0, 200.0));
+    REQUIRE(ScorePage::paintingCount() == 1);
+    page.setInk(Qt::blue);
+    REQUIRE(ScorePage::paintingCount() == 2);
+    emit document.layoutChanged();
+    CHECK(ScorePage::paintingCount() == 2);
+    REQUIRE(settle([&] { return ScorePage::paintingCount() == 0; }));
+    CHECK(page.painted());
+    CHECK(ScorePage::paintCount() == paints + 1);
+}
+
+TEST_CASE("Score page: metadata keeps the rendered staff lines visible", "[app]") {
+    ScoreDocument document;
+    ghostnote::app::CaretEditor editor;
+    editor.setDocument(&document);
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1050, 1400);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "ScoreView");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&document)},
+         {QStringLiteral("editor"), QVariant::fromValue(&editor)}}));
+    auto* view = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(view);
+    view->setParentItem(window.contentItem());
+    view->setSize(window.size());
+    const auto ready = [&] {
+        return !document.busy() && ScorePage::paintingCount() == 0;
+    };
+    REQUIRE(settle(ready));
+    const auto original = document.bands(0);
+    REQUIRE(original);
+    REQUIRE_FALSE(original->bands.empty());
+    const auto& music = original->bands.front().list;
+    REQUIRE_FALSE(music->lines.empty());
+    const int paints = ScorePage::paintCount();
+    REQUIRE(paints > 0);
+
+    // ScoreView creates another slot on layoutChanged. Its first paint has
+    // to arrive, while the existing music keeps its texture in the same slot.
+    document.setSongTitle(QStringLiteral("Title"));
+    REQUIRE(settle(ready));
+    const auto titled = document.bands(0);
+    REQUIRE(titled);
+    REQUIRE(titled->bands.size() == original->bands.size() + 1);
+    CHECK(*titled->bands.front().list == *music);
+    CHECK_FALSE(titled->bands.back().list->texts.empty());
+    CHECK(ScorePage::paintCount() == paints + 1);
+
+    document.undo();
+    REQUIRE(settle(ready));
+    CHECK(ScorePage::paintCount() == paints + 1);
+}
 
 // The view zooms over a few frames: a page whose size changes while its
 // first paint is on its way keeps that paint, shows it when it comes and

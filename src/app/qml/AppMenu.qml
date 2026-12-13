@@ -25,8 +25,33 @@ Menu {
     bottomPadding: 5
     leftPadding: 5
     rightPadding: 5
-    overlap: 4
-    onAboutToShow: fitWidth()
+    // Keep cascading menus in the same viewport and leave the parent
+    // column clear, including the scroll indicator at its right edge.
+    popupType: Popup.Item
+    cascade: true
+    margins: 4
+    overlap: -leftPadding
+    onAboutToShow: {
+        fitWidth();
+        leftMargin = margins;
+        rightMargin = margins;
+        if (parent?.subMenu === root && parent.menu) {
+            const owner = parent.menu;
+            const view = owner.contentItem;
+            view.forceLayout();
+            view.positionViewAtIndex(owner.currentIndex, ListView.Contain);
+            const viewport = Overlay.overlay;
+            const left = view.mapToItem(viewport, -owner.leftPadding, 0).x;
+            const right = left + owner.width;
+            // Constrain the popup positioner even when it also has to
+            // shift the submenu up to fit the bottom of a short window.
+            const available = viewport.width - right;
+            if (available >= width + margins || (available >= left && available > margins + 160))
+                leftMargin = right;
+            else if (left > margins + 160)
+                rightMargin = viewport.width - left;
+        }
+    }
 
     delegate: AppMenuItem {}
 

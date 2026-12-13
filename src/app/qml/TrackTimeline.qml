@@ -32,14 +32,19 @@ Item {
 
         objectName: "tracksAxis"
         document: root.document
-        width: root.width
         position: root.position
         positionSpeed: root.speed
         following: root.playing && root.visible
-        onTimeChanged: Qt.callLater(root.fit)
-        Component.onCompleted: root.fit()
+        onTimeChanged: root.fit()
     }
-    onWidthChanged: Qt.callLater(fit)
+
+    // Update the viewport and scale together, before the next panel frame.
+    function resizeAxis() {
+        trackAxis.width = width;
+        fit();
+    }
+    Component.onCompleted: resizeAxis()
+    onWidthChanged: resizeAxis()
 
     TimeRuler {
         width: parent.width
@@ -106,7 +111,7 @@ Item {
         anchors.bottom: parent.bottom
         width: parent.width
         orientation: Qt.Horizontal
-        size: Math.min(1, root.axis.span / Math.max(0.001, total))
+        size: total <= root.axis.span + 1e-8 ? 1 : root.axis.span / total
         Binding on position {
             when: !bar.pressed
             value: root.axis.start / Math.max(0.001, bar.total)

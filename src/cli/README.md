@@ -32,6 +32,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
+ghostnote-cli [--json] chord (<NAME> | --vocabulary)   # chord symbol analysis or built-in vocabulary
 ghostnote-cli [--json] new <FILE> [--title T] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model
@@ -89,7 +90,10 @@ file or the Guitar Pro file that contains its recording. `--no-recording` disabl
 native projects are resolved from the project's folder.
 
 `pitch` accepts text (`F#3`, `Bb2`, `Cx4`) or a MIDI number and prints the
-spelling, MIDI number and equal-tempered frequency. `--tuning` takes a preset
+spelling, MIDI number and equal-tempered frequency. `chord` analyses a chord
+symbol (root, quality, seventh, extensions, added tones, alterations, omissions,
+slash bass, inversion, and spelled tones) or lists the built-in chord
+vocabulary with `--vocabulary`. `--tuning` takes a preset
 name from `tunings` or open strings from the lowest tab line, e.g.
 `"D2 A2 D3 G3 B3 E4"`. Durations are written as in `rests`: `4` quarter, `8.`
 dotted eighth, `8*3:2` triplet eighth, `breve` double whole note.

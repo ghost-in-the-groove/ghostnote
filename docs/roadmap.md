@@ -2034,7 +2034,7 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 Build a chord, find playable shapes, recognise notes and write the result.
 See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 
-- [ ] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
+- [x] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
 - [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
 - [ ] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
 - [ ] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes

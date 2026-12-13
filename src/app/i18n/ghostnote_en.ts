@@ -138,6 +138,16 @@
     </message>
 </context>
 <context>
+    <name>TempoMapPopover</name>
+    <message numerus="yes">
+        <source>Written tempo map graph, %n measures</source>
+        <translation>
+            <numerusform>Written tempo map graph, %n measure</numerusform>
+            <numerusform>Written tempo map graph, %n measures</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>UpdatesDialog</name>
     <message numerus="yes">
         <source>No version is released yet. Main has %n change(s) this build lacks, the newest from %1:</source>

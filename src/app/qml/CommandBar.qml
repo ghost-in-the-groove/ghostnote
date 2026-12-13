@@ -31,6 +31,34 @@ Rectangle {
     /// The command palette's button (ADR-0135).
     signal commandsRequested
 
+    function toggleTempoMap() {
+        if (!root.hasScore)
+            return;
+        if (tempoMapLoader.item && tempoMapLoader.item.opened) {
+            tempoMapLoader.item.close();
+            return;
+        }
+        tempoMapLoader.active = true;
+        const popover = tempoMapLoader.item;
+        if (!popover)
+            return;
+        const overlay = root.Overlay.overlay;
+        if (overlay) {
+            const point = tempoCell.mapToItem(overlay, 0, tempoCell.height + 6);
+            const margin = 8;
+            const maxX = Math.max(margin, overlay.width - popover.width - margin);
+            const maxY = Math.max(margin, overlay.height - popover.implicitHeight - margin);
+            popover.x = Math.max(margin, Math.min(point.x - popover.width + tempoCell.width, maxX));
+            popover.y = Math.max(margin, Math.min(point.y, maxY));
+        }
+        popover.open();
+    }
+
+    onHasScoreChanged: {
+        if (!hasScore && tempoMapLoader.item && tempoMapLoader.item.opened)
+            tempoMapLoader.item.close();
+    }
+
     /// The measure playback stands in, from 1; the caret's before the song
     /// has a sequence to play.
     readonly property int playingMeasure: {
@@ -320,12 +348,35 @@ Rectangle {
                     id: tempoCell
 
                     objectName: "tempoReadout"
+                    interactive: root.hasScore
+                    active: tempoMapLoader.item !== null && tempoMapLoader.item.opened
                     value: root.playingTempo
                     rest: " BPM"
                     widest: "8888 BPM"
                     tip: root.document.speed === 100
-                         ? qsTr("Tempo")
-                         : qsTr("Tempo at %1 % of the speed written").arg(root.document.speed)
+                         ? qsTr("Tempo — Open written tempo map")
+                         : qsTr("Tempo at %1 % of the speed written — Open written tempo map")
+                           .arg(root.document.speed)
+                    onClicked: {
+                        if (tempoCell.wasActiveOnPress) {
+                            tempoCell.wasActiveOnPress = false;
+                            return;
+                        }
+                        root.toggleTempoMap();
+                    }
+                }
+            }
+
+            Loader {
+                id: tempoMapLoader
+
+                active: false
+                sourceComponent: TempoMapPopover {
+                    objectName: "tempoMapPopover"
+                    parent: root.Overlay.overlay ? root.Overlay.overlay : root
+                    document: root.document
+                    playback: root.playback
+                    currentMeasure: Math.max(0, root.playingMeasure - 1)
                 }
             }
         }

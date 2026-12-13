@@ -15,6 +15,7 @@
 #include <ghostnote/notation/display_list.hpp>
 
 #include "caret_editor.hpp"
+#include "document_set.hpp"
 #include "page_bands.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
@@ -34,6 +35,7 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -977,6 +979,66 @@ TEST_CASE("editing: the song's tempo is the one its first measure plays") {
 }
 
 // ---- The song's and the measures' edits, on each song the window opens ------
+
+TEST_CASE("editing: metadata keeps the staves visible during and after layout") {
+    ghostnote::app::DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument& score = *songs.current();
+    score.setContinuous(GENERATE(false, true));
+    score.typeDigit(3);
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.showAllTracks();
+    REQUIRE(settle([&] { return !score.busy() && score.pageCount() > 0; }));
+    auto expected = *score.song();
+    const auto sequences = score.sequenceWork().asked;
+    const auto checkStaves = [&] {
+        const auto page = score.page(0);
+        REQUIRE(page);
+        for (int track : {0, 1}) {
+            CHECK(score.trackVisible(track));
+            CHECK(std::ranges::any_of(page->staves, [track](const auto& staff) {
+                return staff.track == static_cast<std::size_t>(track);
+            }));
+        }
+        CHECK(score.sequenceWork().asked == sequences);
+    };
+    checkStaves();
+    const auto original = score.page(0);
+    expected.info().title = "First line\nSecond line";
+    score.setSongTitle(QString::fromStdString(expected.info().title));
+    CHECK(score.page(0) == original);
+    checkStaves();
+    REQUIRE(settle([&] { return !score.busy(); }));
+    checkStaves();
+    expected.info().artist = "Artist";
+    score.setArtist(QStringLiteral("Artist"));
+    expected.info().subtitle = "Live";
+    score.setCredit(static_cast<int>(ghostnote::core::Credit::Subtitle), QStringLiteral("Live"));
+    score.setSongTitle({});
+    score.undo();
+    checkStaves();
+    songs.newSong(QStringLiteral("piano"));
+    REQUIRE(songs.current() != &score);
+    REQUIRE(settle([&] { return !score.busy(); }));
+    songs.setCurrentIndex(0);
+    REQUIRE(songs.current() == &score);
+    checkStaves();
+    CHECK(*score.song() == expected);
+    for (const auto& text :
+         {expected.info().title, expected.info().artist, expected.info().subtitle}) {
+        CHECK(std::ranges::any_of(score.page(0)->texts,
+                                  [&](const auto& item) { return item.text == text; }));
+    }
+
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const auto path = folder.filePath(QStringLiteral("credits.ghost"));
+    score.save(QUrl::fromLocalFile(path));
+    REQUIRE(settle([&] { return !score.saving(); }));
+    const auto reopened = ghostnote::io::loadNative(std::filesystem::path(path.toStdU16String()));
+    REQUIRE(reopened);
+    CHECK(*reopened == expected);
+}
 
 TEST_CASE("editing: a credit, a track and a time signature are each one edit, undone and redone") {
     using ghostnote::core::Credit;

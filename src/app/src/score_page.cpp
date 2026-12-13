@@ -204,13 +204,13 @@ void ScorePage::schedule() {
 
 void ScorePage::repaint() {
     settle_.stop();
-    const std::uint64_t ticket = ++ticket_;
     // A page out of any window shows nothing: when the page count changes the
     // old pages leave the scene before they are deleted, and they still hear
     // the relayout. One that comes into a window paints then (itemChange()).
     if (!isComponentComplete() || document_ == nullptr || window() == nullptr || width() <= 0.0 ||
         height() <= 0.0) {
-        if (document_ == nullptr) {
+        if (document_ == nullptr || painting_ != 0) {
+            ++ticket_;
             shown_.reset();
             cut_.reset();
         }
@@ -218,6 +218,7 @@ void ScorePage::repaint() {
     }
     auto page = shownList();
     if (!page || page->width <= 0.0) {
+        ++ticket_;
         shown_.reset();
         cut_.reset();
         return;
@@ -239,16 +240,17 @@ void ScorePage::repaint() {
     if ((page->voiceMask & 0b1110U) == 0) {
         effective.voiceInks = {};
     }
-    // The texture already shows this page or band at this size: an edit
-    // elsewhere in the song hands back the same page (ADR-0244) and its bands,
-    // or one laid out again the same, which costs a comparison here, not a
-    // paint; so does a band that only moved down the page.
+    // Keep the texture or its pending paint, including the ticket. A band
+    // added for the first credit can hear the very layout change that
+    // started its first paint. Unchanged pages (ADR-0244) match by address,
+    // and a band that only moved down the page matches by value.
     if (shown_ && scale == shownScale_ && ratio == shownRatio_ && effective == shownColours_ &&
         (page == shown_ || *page == *shown_)) {
         shown_ = std::move(page); // lets the previous layout go
         ++kept;
         return;
     }
+    const std::uint64_t ticket = ++ticket_;
     shown_ = page;
     shownScale_ = scale;
     shownRatio_ = ratio;

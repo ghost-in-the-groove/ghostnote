@@ -279,6 +279,9 @@ writes songs.
 
 ### The app
 
+- The tuner shows its opening state while the panel loads. Closing it before
+  the controls are ready cancels the microphone request.
+
 - The command bar is laid out in two rows: a thin one with the menus, and under
   it the mark and the name with the file tools at the left, the transport in the
   middle of the window with the measure, time and tempo readings in one pill

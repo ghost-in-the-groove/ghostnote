@@ -48,6 +48,14 @@ Rectangle {
     property string followed
     // Its body is made the first time it opens.
     property bool made: false
+    readonly property bool panelReady: contents.status === Loader.Ready
+    property bool inputRequested: false
+
+    // JUCE constructs its device manager on the GUI thread. Let the panel
+    // finish loading first and ignore an opening cancelled in the meantime.
+    function requestInput() {
+        inputRequested = opened && panelReady;
+    }
 
     // Tunes to the shown track's strings at the caret's measure (ADR-0201),
     // when it has strings and they changed since the last time.
@@ -84,10 +92,14 @@ Rectangle {
     }
 
     function wake() {
-        if (!opened)
+        if (!opened) {
+            inputRequested = false;
             return;
-        made = true;
+        }
         followTrack();
+        made = true;
+        if (panelReady)
+            Qt.callLater(requestInput);
     }
 
     color: Theme.bar
@@ -98,7 +110,7 @@ Rectangle {
     TunerController {
         id: tuner
 
-        active: root.opened
+        active: root.inputRequested
         remember: root.remember
     }
 
@@ -200,11 +212,27 @@ Rectangle {
             color: Theme.line
         }
 
+        Label {
+            objectName: "tunerPending"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.opened && !root.panelReady
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: qsTr("Opening the input…")
+            font.pixelSize: Theme.fontBody
+            color: Theme.inkSoft
+        }
+
         Loader {
+            id: contents
             Layout.fillWidth: true
             Layout.fillHeight: true
             active: root.made
+            visible: root.panelReady
+            asynchronous: true
             sourceComponent: body
+            onLoaded: Qt.callLater(root.requestInput)
         }
     }
 
@@ -403,7 +431,7 @@ Rectangle {
                         visible: !tuner.hasReading && !root.failed
                         // The input opens on a worker: a moment, longer for
                         // a device that wakes up.
-                        text: tuner.opening ? qsTr("Opening the input…") : qsTr("Play a note")
+                        text: !root.inputRequested || tuner.opening ? qsTr("Opening the input…") : qsTr("Play a note")
                         font.pixelSize: root.sized(Theme.tunerWord)
                         font.weight: Font.DemiBold
                         color: Theme.inkSoft

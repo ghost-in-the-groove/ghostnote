@@ -1,0 +1,48 @@
+# End-to-end cases of ghostnote-cli: chord fingering validation (CH-05).
+
+[[case]]
+name = 'chord_fingering_open_c'
+run = '--json fingering x32010 --chord C'
+json = '{"playable":true,"shape":"x32010","fingersUsed":3,"stoppedSpan":2,"barres":[],"rejections":[]}'
+json_has = [
+  '{"string":1,"fret":0,"finger":0,"midi":64,"pitch":"E4"}',
+  '{"string":5,"fret":3,"finger":3,"midi":48,"pitch":"C3"}'
+]
+
+[[case]]
+name = 'chord_fingering_full_f_barre'
+run = '--json fingering 133211 --chord F'
+json = '{"playable":true,"fingersUsed":4,"rejections":[]}'
+json_has = [
+  '{"finger":1,"fret":1,"highString":1,"lowString":6}',
+  '{"string":6,"fret":1,"finger":1,"midi":41,"pitch":"F2"}'
+]
+
+[[case]]
+name = 'chord_fingering_partial_barre'
+run = '--json fingering xx3211 --chord F'
+json = '{"playable":true,"rejections":[]}'
+
+[[case]]
+name = 'chord_fingering_rejects_impossible_stretch'
+run = '--json fingering 1xxxx7'
+json = '{"playable":false,"stoppedSpan":6,"assumedLimits":{"maxFingers":4,"maxSpan":4}}'
+json_has = [
+  '{"code":"impossible-stretch"}'
+]
+
+[[case]]
+name = 'chord_fingering_rejects_forbid_barre'
+run = '--json fingering 133211 --forbid-barre'
+json = '{"playable":false,"assumedLimits":{"allowBarres":false}}'
+json_has = [
+  '{"code":"too-many-fingers"}'
+]
+
+[[case]]
+name = 'chord_fingering_rejects_obstructed_open_string'
+run = '--json fingering 134201'
+json = '{"playable":false}'
+json_has = [
+  '{"code":"barre-obstructs-open-string"}'
+]

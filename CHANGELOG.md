@@ -70,6 +70,10 @@ writes songs.
   alterations, omissions, doubled tones, slash bass and inversions with
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files.
+- Chord fingering validation in core (`chord_fingering.hpp`) and
+  `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
+  limits, recomputing sounding pitches and rejecting obstructed open strings
+  and reserved strings.
 
 ### Playing
 

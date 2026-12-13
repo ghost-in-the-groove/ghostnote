@@ -33,6 +33,9 @@ ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
 ghostnote-cli [--json] chord (<NAME> | --vocabulary)   # chord symbol analysis or built-in vocabulary
+ghostnote-cli [--json] fingering <SHAPE> [--tuning guitar] [--capo 0] [--chord NAME]
+                               [--max-span 4] [--max-fingers 4] [--max-fret 24]
+                               [--forbid-barre] [--reserve-string N]... [--flats]
 ghostnote-cli [--json] new <FILE> [--title T] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model

@@ -103,6 +103,7 @@ void addFontCommands(CLI::App& app, Context& context);
 void addRenderCommands(CLI::App& app, Context& context);
 void addTheoryCommands(CLI::App& app, Context& context);
 void registerChordCommands(CLI::App& app, Context& context);
+void registerChordFingeringCommands(CLI::App& app, Context& context);
 void addPedalCommands(CLI::App& app, Context& context);
 void addReadCommands(CLI::App& app, Context& context);
 void addUpdateCommands(CLI::App& app, Context& context);

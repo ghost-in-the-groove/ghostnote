@@ -178,6 +178,7 @@ int main(int argc, char** argv) {
     addAudioCommands(app, context);
     addTheoryCommands(app, context);
     registerChordCommands(app, context);
+    registerChordFingeringCommands(app, context);
     addEditCommands(app, context);
     addEffectCommands(app, context);
     addMeterCommands(app, context);

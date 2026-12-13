@@ -978,6 +978,35 @@ TEST_CASE("editing: the song's tempo is the one its first measure plays") {
 
 // ---- The song's and the measures' edits, on each song the window opens ------
 
+TEST_CASE("editing: metadata keeps the staves visible during and after layout") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    score.setContinuous(GENERATE(false, true));
+    editing.fret(3);
+    score.addTrack(QStringLiteral("electric-bass"));
+    score.showAllTracks();
+    REQUIRE(settle([&] { return !score.busy() && score.pageCount() > 0; }));
+    const auto sequences = score.sequenceWork().asked;
+    const auto checkStaves = [&] {
+        REQUIRE(score.page(0));
+        CHECK_FALSE(score.page(0)->staves.empty());
+        CHECK_FALSE(score.page(0)->lines.empty());
+        CHECK(score.trackVisible(0));
+        CHECK(score.trackVisible(1));
+        CHECK(score.sequenceWork().asked == sequences);
+    };
+    checkStaves();
+    score.setSongTitle(QStringLiteral("Title"));
+    checkStaves();
+    REQUIRE(settle([&] { return !score.busy(); }));
+    checkStaves();
+    score.setArtist(QStringLiteral("Artist"));
+    score.setCredit(static_cast<int>(ghostnote::core::Credit::Subtitle), QStringLiteral("Live"));
+    checkStaves();
+    REQUIRE(settle([&] { return !score.busy(); }));
+    checkStaves();
+}
+
 TEST_CASE("editing: a credit, a track and a time signature are each one edit, undone and redone") {
     using ghostnote::core::Credit;
     const char* source = GENERATE(from_range(kSongsToEdit));

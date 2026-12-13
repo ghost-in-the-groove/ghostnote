@@ -14,6 +14,7 @@ MenuBar {
 
     delegate: MenuBarItem {
         id: barItem
+        HoverHandler { cursorShape: barItem.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
         implicitHeight: 24
         // Tab reaches each menu, and Space opens it (ADR-0235).

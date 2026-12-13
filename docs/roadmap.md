@@ -1962,7 +1962,7 @@ work. Start with the [reported problems and baselines](editor-plan.md#9a-perform
 Give the score more room and make the controls easy to find. See the
 [window and settings plan](editor-plan.md#9b-interface-and-usability).
 
-- [ ] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
+- [x] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
 - [ ] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
 - [ ] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track
 - [ ] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
@@ -1971,8 +1971,8 @@ Give the score more room and make the controls easy to find. See the
 - [ ] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
 - [ ] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
-- [ ] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
-- [ ] [UX-11](editor-plan.md#ux-11-distinguish-the-active-theme-in-search) Distinguish the active theme in search
+- [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
+- [x] [UX-11](editor-plan.md#ux-11-distinguish-the-active-theme-in-search) Distinguish the active theme in search
 - [ ] [UX-12](editor-plan.md#ux-12-open-preferences-from-a-single-command) Open preferences from a single command
 - [ ] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
 - [ ] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
@@ -1987,8 +1987,8 @@ Let a player edit what they see and hear the selected passage. See the
 [score and tempo plan](editor-plan.md#9c-intuitive-score-editing).
 
 - [ ] [SE-01](editor-plan.md#se-01-show-select-and-write-as-distinct-tools) Show Select and Write as distinct tools
-- [ ] [SE-02](editor-plan.md#se-02-explain-replace-and-insert-at-the-point-of-entry) Explain Replace and Insert at the point of entry
-- [ ] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
+- [x] [SE-02](editor-plan.md#se-02-explain-replace-and-insert-at-the-point-of-entry) Explain Replace and Insert at the point of entry
+- [x] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
 - [ ] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
 - [ ] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
 - [ ] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
@@ -1999,13 +1999,13 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
 - [ ] [SE-12](editor-plan.md#se-12-edit-metadata-where-it-is-printed) Edit metadata where it is printed
 - [ ] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
-- [ ] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
+- [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
 - [ ] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
 - [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [ ] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
 - [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
-- [ ] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
+- [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [ ] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
 - [ ] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
@@ -2020,10 +2020,10 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [ ] [IT-02](editor-plan.md#it-02-open-add-track-from-the-track-list) Open Add track from the track list
 - [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
-- [ ] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
+- [x] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
 - [ ] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
 - [ ] [IT-07](editor-plan.md#it-07-handle-string-count-and-tuning-scope) Handle string count and tuning scope
-- [ ] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
+- [x] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
 - [ ] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
 - [ ] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
 - [ ] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates

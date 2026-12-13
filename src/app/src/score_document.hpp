@@ -717,8 +717,10 @@ public:
     /// strings from the lowest ("D2 A2 D3 G3 B3 E4"), with a capo at `capo`,
     /// keeping its pitches or, with `keepFrets`, its frets: one undo step,
     /// "Change tuning". A tuning that cannot play every note is refused through
-    /// editFailed().
-    Q_INVOKABLE void setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets);
+    /// editFailed(). Both tuning calls return -1 for a refused edit. A preview
+    /// returns the changed note count without editing, a commit returns zero.
+    Q_INVOKABLE int setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
+                                   bool preview = false);
     /// The tuning in force on a staff at a measure (ADR-0201): "fretted"
     /// (false without strings), "notes" (its open strings from the lowest),
     /// "preset" (the id of the preset it matches, else empty), "strings",
@@ -732,7 +734,7 @@ public:
     /// `tuning` takes the measure's change away. On the first measure it is
     /// the staff's own tuning, the capo kept. One undo step, "Change tuning";
     /// a tuning that cannot be refused through editFailed().
-    Q_INVOKABLE void setCaretTuning(const QString& tuning, bool keepFrets);
+    Q_INVOKABLE int setCaretTuning(const QString& tuning, bool keepFrets, bool preview = false);
     /// The mixes previewTrackMix() last made, one per track.
     [[nodiscard]] std::span<const core::TrackMix> previewMixes() const { return previewMixes_; }
 

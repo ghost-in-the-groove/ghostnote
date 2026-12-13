@@ -44,6 +44,7 @@ TEST_CASE("short measures: counted, listed and the caret taken to one") {
     const QVariantList gaps = song.score.gapMarks(song.score.caretPage());
     REQUIRE(gaps.size() == 1);
     const QVariantMap gap = gaps.front().toMap();
+    CHECK(gap.value(QStringLiteral("remaining")).toString() == QStringLiteral("3/4"));
     CHECK(gap.value(QStringLiteral("measure")).toInt() == 0);
     CHECK(gap.value(QStringLiteral("track")).toInt() == 0);
     CHECK(gap.value(QStringLiteral("staff")).toInt() == 0);

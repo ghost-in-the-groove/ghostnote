@@ -998,6 +998,7 @@ Rectangle {
 
                         AddTrackMenu {
                             id: addMenu
+                            onAdded: track => root.openTuning(track)
 
                             document: root.document
                         }

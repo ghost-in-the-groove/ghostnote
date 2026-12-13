@@ -10,6 +10,9 @@ Rectangle {
 
     /// The labels of the choices.
     property list<string> labels
+    property list<string> symbols
+    property list<string> hints
+    property bool onNight: false
     /// Which choices can be picked (all when shorter than labels).
     property list<bool> enabledChoices
     property int currentIndex: 0
@@ -21,7 +24,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 4
     implicitHeight: Theme.control
     radius: Theme.radiusSmall
-    color: Theme.hover
+    color: root.onNight ? Theme.nightWell : Theme.hover
     opacity: enabled ? 1.0 : 0.38
 
     Rectangle {
@@ -36,7 +39,7 @@ Rectangle {
         width: target ? target.width : 0
         height: root.height - 4
         radius: Theme.radiusSmall - 2
-        color: Theme.accentWash
+        color: root.onNight ? Theme.lilac : Theme.accentWash
         border.color: Qt.alpha(Theme.accentInk, 0.4)
 
         Behavior on x {
@@ -77,7 +80,8 @@ Rectangle {
                         root.activated(choice.index);
                 }
 
-                width: label.implicitWidth + 2 * root.sidePadding
+                readonly property bool hasSymbol: index < root.symbols.length
+                width: (hasSymbol ? 19 : 0) + label.implicitWidth + 2 * root.sidePadding
                 height: root.height
                 // Tab reaches each choice that can be picked, and Space or
                 // Enter picks it (ADR-0235); a click leaves the keyboard where
@@ -90,12 +94,16 @@ Rectangle {
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData
                 Accessible.checked: current
+                Accessible.description: root.hints[index] ?? ""
+                ToolTip.visible: area.containsMouse && ToolTip.text.length > 0
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: root.hints[index] ?? ""
 
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 2
                     radius: Theme.radiusSmall - 2
-                    color: Theme.hover
+                    color: root.onNight ? Theme.nightHover : Theme.hover
                     visible: area.containsMouse && !choice.current && choice.choosable
                 }
 
@@ -105,17 +113,29 @@ Rectangle {
                     radius: Theme.radiusSmall
                     color: "transparent"
                     border.width: 2
-                    border.color: Theme.accentInk
+                    border.color: root.onNight ? Theme.pearl : Theme.accentInk
                     visible: choice.activeFocus
+                }
+
+                Icon {
+                    visible: choice.hasSymbol
+                    path: choice.hasSymbol ? root.symbols[choice.index] : ""
+                    width: 16
+                    height: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: root.sidePadding
+                    color: label.color
                 }
 
                 Label {
                     id: label
 
                     anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: choice.hasSymbol ? 9.5 : 0
                     text: choice.modelData
                     font.pixelSize: Theme.fontBody
-                    color: choice.current ? Theme.accentInk : Theme.ink
+                    color: root.onNight ? (choice.current ? Theme.night : Theme.pearl)
+                                        : (choice.current ? Theme.accentInk : Theme.ink)
                     opacity: choice.choosable ? 1.0 : 0.38
 
                     Behavior on color {
@@ -131,6 +151,7 @@ Rectangle {
                     anchors.fill: parent
                     enabled: choice.choosable && root.enabled
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: choice.choose()
                 }
             }

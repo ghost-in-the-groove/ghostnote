@@ -7,6 +7,7 @@ import Ghostnote.App
 
 ComboBox {
     id: root
+    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     /// Whether a click takes the keyboard: off where it must stay with the
     /// score. Tab reaches the picker either way (ADR-0235).
@@ -111,6 +112,7 @@ ComboBox {
 
     delegate: ItemDelegate {
         id: option
+        HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
         required property int index
 

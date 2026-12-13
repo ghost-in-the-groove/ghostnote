@@ -16,13 +16,18 @@ ColumnLayout {
     /// A change keeps the tablature's frets instead of the sound.
     property bool keepFrets: false
 
-    readonly property var presets: document.tuningPresets
     readonly property string preset: info.tuningPreset ?? ""
     readonly property string notes: info.tuning ?? ""
     readonly property int capo: info.capo ?? 0
 
     function apply(tuning: string, capo: int) {
-        root.document.setTrackTuning(root.track, tuning, capo, root.keepFrets);
+        confirmation.request(tuning, capo, root.keepFrets);
+    }
+
+    RetuneDialog {
+        id: confirmation
+        document: root.document
+        track: root.track
     }
 
     spacing: 6
@@ -34,81 +39,13 @@ ColumnLayout {
         elide: Text.ElideRight
     }
 
-    Picker {
-        id: presetField
-
-        // A tuning no preset has comes first, as the notes it plays.
-        readonly property var choices: (root.preset === "" ? [{
-                                                                   id: "",
-                                                                   name: qsTr("Custom"),
-                                                                   notes: root.notes
-                                                               }] : []).concat(root.presets)
-
+    TuningPicker {
         Layout.fillWidth: true
-        takesFocus: false
-        model: choices
-        textRole: "name"
-        currentIndex: choices.findIndex(choice => choice.id === root.preset)
-        onActivated: index => {
-            const id = choices[index].id;
-            if (id !== "" && id !== root.preset) {
-                root.apply(id, root.capo);
-            }
-            currentIndex = Qt.binding(() => choices.findIndex(choice => choice.id === root.preset));
-        }
-        Accessible.name: qsTr("Tuning")
-
-        // Each tuning with the notes of its strings under its name.
-        delegate: ItemDelegate {
-            id: choice
-
-            required property var modelData
-            required property int index
-
-            width: ListView.view ? ListView.view.width : implicitWidth
-            implicitHeight: 42
-            leftPadding: 30
-            rightPadding: 12
-            topPadding: 0
-            bottomPadding: 0
-            highlighted: presetField.highlightedIndex === index
-
-            contentItem: Column {
-                topPadding: 5
-                spacing: 0
-
-                Label {
-                    width: parent.width
-                    text: choice.modelData.name
-                    font.pixelSize: Theme.fontBody
-                    color: Theme.ink
-                    elide: Text.ElideRight
-                }
-                Label {
-                    width: parent.width
-                    text: choice.modelData.notes
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    elide: Text.ElideRight
-                }
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSmall - 1
-                color: choice.highlighted ? Theme.hover : "transparent"
-
-                Icon {
-                    x: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 16
-                    height: 16
-                    visible: choice.index === presetField.currentIndex
-                    path: Icons.check
-                    lineWidth: 2.2
-                    color: Theme.accentInk
-                }
-            }
-        }
+        presets: root.document.tuningPresets
+        family: root.info.tuningFamily ?? ""
+        preset: root.preset
+        notes: root.notes
+        onSelected: tuning => root.apply(tuning, root.capo)
     }
 
     RowLayout {
@@ -163,28 +100,21 @@ ColumnLayout {
         }
     }
 
-    // What a change keeps: the sound or the frets.
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 6
-
-        FieldLabel {
-            text: qsTr("Keep")
-        }
-        SegmentedControl {
-            labels: [qsTr("the sound"), qsTr("the frets")]
-            currentIndex: root.keepFrets ? 1 : 0
-            onActivated: index => root.keepFrets = index === 1
-        }
-        Item {
-            Layout.fillWidth: true
-        }
-    }
-
     Label {
         Layout.fillWidth: true
-        text: root.keepFrets ? qsTr("The tablature stays; each note sounds what its fret plays now.")
-                             : qsTr("The music sounds the same; its notes move to other frets.")
+        text: qsTr("What should stay the same?")
+        color: Theme.ink
+        font.pixelSize: Theme.fontSmall
+    }
+    SegmentedControl {
+        labels: [qsTr("Pitches"), qsTr("Fret positions")]
+        currentIndex: root.keepFrets ? 1 : 0
+        onActivated: index => root.keepFrets = index === 1
+    }
+    Label {
+        Layout.fillWidth: true
+        text: root.keepFrets ? qsTr("Keep the fingering. The notes may sound different.")
+                             : qsTr("Keep the sound. Notes may move to different strings or frets.")
         font.pixelSize: Theme.fontCaption
         color: Theme.inkSoft
         wrapMode: Text.Wrap

@@ -6,6 +6,7 @@ import Ghostnote.App
 
 AbstractButton {
     id: root
+    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     required property int imports
     required property int measures

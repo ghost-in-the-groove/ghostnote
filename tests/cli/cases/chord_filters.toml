@@ -1,0 +1,32 @@
+# End-to-end cases of ghostnote-cli: playable chord shape filter presets,
+# neck clipping, validation, and active-restriction summaries (CH-04).
+
+[[case]]
+name = 'chord_filters_beginner_preset'
+run = '--json chord-filters --preset beginner'
+json = '{"valid":true,"issues":[],"clipped":{"preset":"beginner","minFret":0,"maxFret":4,"maxSpan":3,"maxFingers":3,"barres":"forbid"}}'
+json_has = [
+  '{"filter":"barres","foldedOnly":false}',
+  '{"filter":"hand-span","foldedOnly":true}'
+]
+
+[[case]]
+name = 'chord_filters_clips_above_capo'
+run = '--json chord-filters --preset advanced --capo 5 --max-physical-fret 14'
+json = '{"valid":true,"clipped":{"preset":"advanced","minFret":0,"maxFret":9,"maxSpan":5,"maxFingers":4}}'
+
+[[case]]
+name = 'chord_filters_rejects_impossible_barre'
+run = '--json chord-filters --barres require --max-fret 0'
+json = '{"valid":false}'
+json_has = [
+  '{"code":"impossible-barre"}'
+]
+
+[[case]]
+name = 'chord_filters_rejects_required_and_muted_string'
+run = '--json chord-filters --require-string 1 --mute-string 1'
+json = '{"valid":false}'
+json_has = [
+  '{"code":"string-required-and-muted"}'
+]

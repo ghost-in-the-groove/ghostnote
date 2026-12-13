@@ -70,6 +70,9 @@ writes songs.
   alterations, omissions, doubled tones, slash bass and inversions with
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files.
+- Playable chord shape filter presets, neck clipping, pre-search validation
+  and active-restriction summaries in core (`chord_filters.hpp`) and
+  `ghostnote-cli chord-filters`.
 
 ### Playing
 

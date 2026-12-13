@@ -10,6 +10,14 @@ Fader {
     id: root
 
     required property real stored
+    property int design: MixerStyle.dial
+    property bool example: false
+    TapHandler {
+        enabled: !root.example
+        acceptedButtons: Qt.RightButton
+        onTapped: menu.createObject(root, { dial: true }).popup()
+    }
+    Component { id: menu; MixerMenu {} }
     value: drag.pressed ? drag.shown : stored
 
     from: -1
@@ -27,7 +35,22 @@ Fader {
     background: Item {
         anchors.fill: parent
 
+        Repeater {
+            model: root.design === 2 ? 19 : 0
+            Rectangle {
+                required property int index
+                readonly property real angle: (index - 9) * 15
+                width: root.width * 0.075
+                height: width
+                radius: width / 2
+                x: (root.width - width) / 2 + root.width * 0.41 * Math.sin(angle * Math.PI / 180)
+                y: (root.height - height) / 2 - root.height * 0.41 * Math.cos(angle * Math.PI / 180)
+                color: angle >= Math.min(0, root.turn) - 6 && angle <= Math.max(0, root.turn) + 6
+                       ? root.tint : Theme.gauge
+            }
+        }
         Shape {
+            visible: root.design !== 2
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
 
@@ -68,20 +91,20 @@ Fader {
         }
         Rectangle {
             anchors.centerIn: parent
-            width: root.width * 0.58
+            width: root.width * (root.design === 1 ? 0.64 : 0.58)
             height: width
             radius: width / 2
-            color: Theme.pressed
+            color: root.design === 1 ? root.tint : Theme.pressed
             border.color: root.visualFocus ? Theme.accentInk : Theme.line
             border.width: root.visualFocus ? 2 : 1
             rotation: root.turn
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 2
-                width: 2
-                height: parent.height * 0.27
-                radius: 1
-                color: Theme.ink
+                width: root.design === 2 ? 4 : 2
+                height: root.design === 2 ? width : parent.height * (root.design === 1 ? 0.4 : 0.27)
+                radius: width / 2
+                color: root.design === 1 ? Theme.desk : root.design === 2 ? root.tint : Theme.ink
             }
         }
     }

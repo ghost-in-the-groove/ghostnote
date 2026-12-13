@@ -10,7 +10,16 @@ Item {
     required property MeterHub hub
     required property string point
     property bool active: true
+    property bool example: false
     readonly property bool master: point === "master"
+    property bool stereo: master || MixerStyle.stereo
+    property int design: master ? 0 : MixerStyle.meter
+    Component { id: menu; MixerMenu {} }
+    TapHandler {
+        enabled: !root.master
+        acceptedButtons: Qt.RightButton
+        onTapped: menu.createObject(root, { dial: false }).popup()
+    }
     readonly property bool clipped: bars.peak >= 0
     readonly property string peakText: isFinite(bars.peak) ? qsTr("%1 dBFS").arg(bars.peak.toFixed(1)) : "–"
     readonly property string levelText: isFinite(bars.level) ? qsTr("%1 dBFS").arg(bars.level.toFixed(1)) : "–"
@@ -50,6 +59,13 @@ Item {
         y: root.master ? 5 : (root.height - height) / 2
         width: Math.max(0, reset.x - x - (root.master ? 14 : 5))
         height: root.master ? 18 : 10
+        stereo: root.stereo
+        dots: root.design === 1
+        Component.onCompleted: {
+            if (root.example)
+                preview();
+        }
+        opacity: dots ? 0 : 1
         hub: root.hub
         point: root.point
         active: root.active
@@ -58,6 +74,47 @@ Item {
         warning: Theme.solo
         hot: Theme.danger
         marker: root.clipped ? Theme.dangerInk : Theme.ink
+    }
+
+    Loader {
+        active: bars.dots
+        x: bars.x
+        y: bars.y
+        width: bars.width
+        height: bars.height
+        sourceComponent: Item {
+            Repeater {
+                model: root.stereo ? 2 : 1
+                delegate: Item {
+                    id: strip
+
+                    required property int index
+                    width: parent.width
+                    height: root.stereo ? parent.height / 2 : parent.height
+                    y: index * height
+                    readonly property real level: !root.stereo ? Math.max(bars.leftLevel, bars.rightLevel)
+                                                             : index ? bars.rightLevel : bars.leftLevel
+                    readonly property real peak: !root.stereo ? Math.max(bars.heldLeft, bars.heldRight)
+                                                            : index ? bars.heldRight : bars.heldLeft
+                    readonly property int count: Math.max(4, Math.floor(width / 6))
+                    Repeater {
+                        model: strip.count
+                        Rectangle {
+                            required property int index
+                            readonly property real db: -60 + 66 * (index + 0.5) / strip.count
+                            width: root.stereo ? 4 : 5
+                            height: width
+                            radius: width / 2
+                            y: (parent.height - height) / 2
+                            x: index * (parent.width - width) / (strip.count - 1)
+                            color: index === Math.min(strip.count - 1, Math.floor((strip.peak + 60) * strip.count / 66))
+                                   ? bars.marker : db > strip.level ? bars.track
+                                   : db >= 0 ? bars.hot : db >= -6 ? bars.warning : bars.colour
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Loader {

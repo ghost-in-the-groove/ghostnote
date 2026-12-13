@@ -2996,6 +2996,29 @@ void Startup::queueLowerPanel() {
         auto* volume = findItem(window_->contentItem(), QStringLiteral("trackVolume"));
         auto* pan = findItem(window_->contentItem(), QStringLiteral("trackPan"));
         check(pane && volume && pan, "missing track mixer");
+        auto* mixer = window_->findChild<QObject*>(QStringLiteral("mixerDialog"));
+        check(mixer != nullptr, "missing mixer settings");
+        if (mixer) {
+            QMetaObject::invokeMethod(mixer, "open");
+            auto* meter = findItem(pane, QStringLiteral("trackPeak"));
+            auto* master = findItem(pane, QStringLiteral("tracksMasterPeak"));
+            for (int d = 0; d < 3; ++d) {
+                for (int m = 0; m < 2; ++m) {
+                    for (bool stereo : {false, true}) {
+                        QMetaObject::invokeMethod(mixer, "selectStyles", Q_ARG(int, d),
+                                                  Q_ARG(int, m), Q_ARG(bool, stereo));
+                        check(pan && meter && master && pan->property("design").toInt() == d &&
+                                  meter->property("dots").toBool() == (m == 1) &&
+                                  meter->property("stereo").toBool() == stereo &&
+                                  master->property("stereo").toBool() &&
+                                  !master->property("dots").toBool(),
+                              "mixer appearance did not keep channels and design independent");
+                    }
+                }
+            }
+            QMetaObject::invokeMethod(mixer, "resetStyles");
+            QMetaObject::invokeMethod(mixer, "close");
+        }
         if (pane && pane->property("timeline").toBool()) {
             auto* overview = findItem(pane, QStringLiteral("tracksOverview"));
             auto* fold = findItem(pane, QStringLiteral("tracksFold"));

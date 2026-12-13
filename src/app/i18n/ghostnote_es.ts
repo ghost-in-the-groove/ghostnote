@@ -2503,6 +2503,10 @@
         <translation>Todas las pistas en notación y tablatura</translation>
     </message>
     <message>
+        <source>Mixer appearance…</source>
+        <translation>Aspecto del mezclador…</translation>
+    </message>
+    <message>
         <source>Page in light themes</source>
         <translation>Página en los temas claros</translation>
     </message>
@@ -3317,6 +3321,60 @@
     <message>
         <source>This beat starts past the end of its measure: put the caret on an earlier one.</source>
         <translation>Este tiempo empieza pasado el final de su compás: pon el cursor en uno anterior.</translation>
+    </message>
+</context>
+<context>
+    <name>MixerDialog</name>
+    <message>
+        <source>Mixer appearance</source>
+        <translation>Aspecto del mezclador</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Track meter</source>
+        <translation>Medidor de pista</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Canales</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Restaurar valores predeterminados</translation>
+    </message>
+</context>
+<context>
+    <name>MixerStyle</name>
+    <message>
+        <source>Arc</source>
+        <translation>Arco</translation>
+    </message>
+    <message>
+        <source>Disc</source>
+        <translation>Disco</translation>
+    </message>
+    <message>
+        <source>Dots</source>
+        <translation>Puntos</translation>
+    </message>
+    <message>
+        <source>Continuous bar</source>
+        <translation>Barra continua</translation>
+    </message>
+    <message>
+        <source>Luminous dots</source>
+        <translation>Puntos luminosos</translation>
+    </message>
+    <message>
+        <source>Combined</source>
+        <translation>Combinado</translation>
+    </message>
+    <message>
+        <source>Stereo L/R</source>
+        <translation>Estéreo I/D</translation>
     </message>
 </context>
 <context>

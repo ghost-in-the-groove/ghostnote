@@ -82,7 +82,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/PanelNames.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/PanelNames.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -156,6 +156,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TracksPane.qml
     qml/TrackFader.qml
     qml/PanDial.qml
+    qml/MixerStyle.qml
+    qml/MixerDialog.qml
+    qml/MixerMenu.qml
     qml/TrackMeter.qml
     qml/TrackTimeline.qml
     qml/EffectChain.qml

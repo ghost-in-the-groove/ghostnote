@@ -138,6 +138,7 @@ ApplicationWindow {
 
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
+        MixerStyle.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
         // What the command line opened stays open over the layout read back;
         // the tuner always starts closed otherwise.
@@ -746,6 +747,13 @@ ApplicationWindow {
         target: Theme
         property: "interfaceScale"
         value: windowState.interfaceScale
+    }
+
+    MixerDialog {
+        id: mixerDialog
+
+        objectName: "mixerDialog"
+        anchors.centerIn: Overlay.overlay
     }
 
     WindowState {
@@ -2141,6 +2149,10 @@ ApplicationWindow {
                             onObjectAdded: (index, item) => interfaceSizes.insertItem(index, item)
                             onObjectRemoved: (index, item) => interfaceSizes.removeItem(item)
                         }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Mixer appearance…")
+                        onTriggered: mixerDialog.open()
                     }
                     // The themes (ADR-0288): the window light or dark as the
                     // system is or whatever it is, the theme kept for each

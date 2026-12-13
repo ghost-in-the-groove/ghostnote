@@ -7,6 +7,7 @@ AppDialog {
     id: root
 
     title: qsTr("Mixer appearance")
+    implicitWidth: Theme.scaled(400) + 40
     standardButtons: Dialog.Close
 
     function selectStyles(dial: int, meter: int, stereo: bool) {

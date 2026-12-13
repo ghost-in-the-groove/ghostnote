@@ -1761,6 +1761,13 @@ std::shared_ptr<const PageBands> ScoreDocument::bands(int index) const {
         PageBands made;
         if (const notation::EngravingFont* font = musicMetrics()) {
             made.bands = pageBands(*page, *font);
+            // ScoreView adds and removes slots at the end. Keep the systems
+            // in their slots when the first credit appears or the last one
+            // goes away, so their textures stay visible as the heading paints.
+            if (index == 0 && !page->systems.empty() && made.bands.size() > 1 &&
+                made.bands.front().bottom <= page->systems.front().top) {
+                std::rotate(made.bands.begin(), made.bands.begin() + 1, made.bands.end());
+            }
         } else {
             // Without the glyphs' extents the page is one band.
             made.bands.push_back(PageBand{.top = page->top, .bottom = page->bottom, .list = page});

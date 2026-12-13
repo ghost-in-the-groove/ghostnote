@@ -81,7 +81,7 @@ assigning a cause. Repeat with a fresh profile and a restored session.
 | --- | --- | ---: |
 | Launch | A visible score or welcome screen accepts the first command | < 1.5 s |
 | Open a side panel | First useful visual response | < 100 ms |
-| First metronome opening | Controls accept input | < 200 ms |
+| First tuner opening | Controls accept input | < 200 ms |
 | Detach a panel | Independent window accepts input | < 300 ms |
 | Enter a note | Changed note visible at the caret | < 50 ms |
 | Scroll or zoom | Frame times during a recorded gesture | 60 fps on a 60 Hz display |
@@ -124,14 +124,15 @@ restored panels and an unavailable audio device.
 **Verify** the first open, edit and play requests still work. Report what
 moved to the first use of each tool, including its memory cost.
 
-### PS-04 Make the metronome responsive on first use
+### PS-04 Make the tuner responsive on first use
 
-Time the first settings opening separately from enabling the click. Compare
-first and subsequent openings while stopped, playing and waiting for audio.
-Remove the measured delay and show any pending device state immediately.
+Time the first opening of the side panel separately from microphone readiness.
+Compare first and subsequent openings. Show the pending state immediately
+and keep the tuning and reference pitch usable while the input opens.
 
-**Verify** opening settings leaves playback and count-in unchanged. A change
-made during initialisation survives readiness or reports a recoverable error.
+**Verify** opening the tuner leaves playback and count-in unchanged. Changes
+made during initialisation survive readiness. Closing stops listening, and
+a failed input can be retried.
 
 ### PS-05 Shorten the wait for a detached panel
 
@@ -171,7 +172,7 @@ per visible system, frame times and memory held by recent layouts.
 Record missed frames alongside latency. Run the same trace after 9B–9E.
 
 **9A walkthrough.** Launch, edit the title, type four notes, open the
-metronome, detach Tracks, open a side panel, use the last Edit submenu and
+tuner, detach Tracks, open a side panel, use the last Edit submenu and
 dock Tracks again. Compare the trace with the starting build and reopen
 the song to check its content.
 

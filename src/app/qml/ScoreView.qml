@@ -84,7 +84,7 @@ Item {
     }
     /// What `loader` makes, made now if it has not been yet: the popups over
     /// the score are made the first time they open (START-1).
-    function made(loader: Loader) {
+    function made(loader: Loader): QtObject {
         loader.active = true;
         return loader.status === Loader.Ready ? loader.item : null;
     }
@@ -1121,6 +1121,9 @@ Item {
                                                                   + badgeSize / 2
 
                                     objectName: "gapMark"
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: qsTr("Voice %1 · %2 left in this measure")
+                                                     .arg(gap.voice).arg(modelData.remaining)
                                     x: modelData.x * scale
                                     y: modelData.y * scale
                                     width: modelData.width * scale
@@ -1130,7 +1133,22 @@ Item {
                                         anchors.fill: parent
                                         visible: gap.caretVoice
                                         radius: 3
-                                        color: Qt.alpha(gap.hue, Theme.pageDark ? 0.16 : 0.08)
+                                        color: Theme.gapWash
+                                        clip: true
+                                        // A fixed number of diagonal marks, even at high zoom.
+                                        Repeater {
+                                            id: hatches
+                                            model: gap.caretVoice ? Math.min(8, Math.floor(gap.width / 10)) : 0
+                                            delegate: Rectangle {
+                                                required property int index
+                                                x: (index + 0.5) * gap.width / Math.max(1, hatches.count)
+                                                y: -gap.height / 4
+                                                height: gap.height * 1.5
+                                                width: 1
+                                                rotation: 24
+                                                color: Theme.gapHatch
+                                            }
+                                        }
                                     }
                                     Rectangle {
                                         id: line
@@ -1173,7 +1191,7 @@ Item {
 
                                     ToolTip.visible: gapHover.hovered
                                     ToolTip.delay: Theme.tipDelay
-                                    ToolTip.text: qsTr("Voice %1 does not fill this measure").arg(gap.voice)
+                                    ToolTip.text: gap.Accessible.name
                                 }
                             }
 
@@ -1548,8 +1566,10 @@ Item {
 
                             // The pointer over the page finds the symbol under it.
                             HoverHandler {
-                                cursorShape: sheet.symbol.kind !== undefined ? Qt.PointingHandCursor
-                                                                             : Qt.ArrowCursor
+                                cursorShape: list.dragging ? Qt.ClosedHandCursor
+                                             : sheet.symbol.kind !== undefined ? Qt.PointingHandCursor
+                                             : sheet.notePlace.written !== undefined ? Qt.CrossCursor
+                                                                                     : Qt.ArrowCursor
                                 onPointChanged: {
                                     const scale = root.unit * root.shownZoom;
                                     const x = point.position.x / scale;

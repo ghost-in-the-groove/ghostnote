@@ -6,6 +6,8 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    readonly property string tupletBracket: "M1 15 V9 H6 M18 9 H23 V15"
+
     // Files and history.
     readonly property string newSong: "M6.5 3.5 L13.5 3.5 L18.5 8.5 L18.5 19 Q18.5 20.5 17 20.5 L7 20.5 Q5.5 20.5 5.5 19 L5.5 4.5 Q5.5 3.5 6.5 3.5 Z M13.5 3.5 L13.5 8.5 L18.5 8.5 M12 11.5 L12 17 M9.25 14.25 L14.75 14.25"
     readonly property string open: "M3.5 7.5 Q3.5 6 5 6 L9.2 6 L11.2 8 L19 8 Q20.5 8 20.5 9.5 L20.5 17 Q20.5 18.5 19 18.5 L5 18.5 Q3.5 18.5 3.5 17 Z"

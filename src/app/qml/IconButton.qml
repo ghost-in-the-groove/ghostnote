@@ -13,6 +13,7 @@ import Ghostnote.App
 
 AbstractButton {
     id: root
+    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     /// The icon, an SVG path on a 24 x 24 grid (Icons).
     property string iconPath

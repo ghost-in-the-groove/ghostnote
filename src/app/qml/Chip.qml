@@ -7,6 +7,7 @@ import Ghostnote.App
 
 AbstractButton {
     id: root
+    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     property bool on: false
     property string tip

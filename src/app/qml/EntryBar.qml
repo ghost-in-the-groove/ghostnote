@@ -54,6 +54,7 @@ Item {
     // Tab reaches it (ADR-0235).
     component Tool: AbstractButton {
         id: tool
+        HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
         property string tip
         /// The keys that do the same, as KeyNames.native() writes them, shown
@@ -109,10 +110,37 @@ Item {
         }
     }
 
+    component TupletSymbol: Item {
+        required property int number
+        required property color ink
+        Icon {
+            anchors.fill: parent
+            path: Icons.tupletBracket
+            color: parent.ink
+            lineWidth: 1.6
+        }
+        MusicSymbol {
+            anchors.centerIn: parent
+            symbol: String.fromCharCode(0xE880 + parent.number)
+            size: parent.width
+            color: parent.ink
+        }
+    }
+
     // A tuplet in the tuplet menu, checked when the input has it.
     component TupletItem: AppMenuItem {
+        id: tupletChoice
         required property int actual
 
+        leftPadding: 54
+        TupletSymbol {
+            x: 25
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24
+            height: width
+            number: tupletChoice.actual
+            ink: tupletChoice.chosen ? Theme.accentInk : Theme.ink
+        }
         chosen: root.document.inputTuplet === actual
         onTriggered: root.document.setInputTuplet(actual)
     }
@@ -250,23 +278,25 @@ Item {
                     onPressAndHold: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
 
                     contentItem: Item {
-                        MusicSymbol {
+                        TupletSymbol {
                             anchors.centerIn: parent
-                            // The tuplet's number in the music font's tuplet digits.
-                            symbol: String.fromCharCode(0xE880 + (tuplet.on ? root.document.inputTuplet : 3))
-                            size: 30
-                            color: tuplet.on ? Theme.accentInk : root.ink
+                            width: 22
+                            height: width
+                            number: tuplet.on ? root.document.inputTuplet : 3
+                            ink: tuplet.on ? Theme.accentInk : root.ink
                         }
-                        Icon {
+                        Tool {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
-                            anchors.rightMargin: 2
-                            anchors.bottomMargin: 2
-                            width: 8
-                            height: 8
-                            lineWidth: 1.8
-                            path: Icons.chevronDown
-                            color: tuplet.on ? Theme.accentInk : Theme.inkSoft
+                            width: 13
+                            height: 13
+                            tip: tuplet.tip
+                            onClicked: tupletMenu.popup(tuplet, 0, tuplet.height + 6)
+                            contentItem: Icon {
+                                lineWidth: 1.8
+                                path: Icons.chevronDown
+                                color: tuplet.on ? Theme.accentInk : Theme.inkSoft
+                            }
                         }
                     }
 
@@ -359,6 +389,7 @@ Item {
                                 model: 4
 
                                 delegate: AbstractButton {
+                                    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
                                     required property int index
 
                                     readonly property int voiceNum: index + 1
@@ -425,6 +456,7 @@ Item {
                             // short voice's gap as strong as the caret's.
                             AbstractButton {
                                 id: allVoicesBtn
+                                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                                 readonly property bool on: !root.dimInactiveVoices
 
@@ -485,6 +517,7 @@ Item {
 
                             AbstractButton {
                                 id: voiceActionsBtn
+                                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                                 objectName: "voiceActionsBtn"
                                 implicitWidth: 18
@@ -643,7 +676,7 @@ Item {
             }
             Tool {
                 tip: qsTr("Insert a rest")
-                keys: KeyNames.native("Ins")
+                keys: "R / " + KeyNames.native("Ins")
                 onClicked: root.editor.insertRest()
 
                 contentItem: MusicSymbol {

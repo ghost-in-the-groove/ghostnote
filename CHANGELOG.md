@@ -195,6 +195,12 @@ writes songs.
 
 ### Editing
 
+- Press R or Insert for a rest. The two entry modes show examples and the
+  tuplet menu shows ratios with musical brackets. Hover over the striped
+  end of an incomplete voice to see how much time remains.
+- Find tunings by instrument and string count. Preview how many notes
+  would change pitch or move on the fretboard before applying a change.
+
 - Each track keeps a colour of its own, saved with the song: a track added
   takes one no other track has, and keeps it when it moves. Guitar Pro files
   give theirs when their tracks differ in colour, and `ghostnote-cli edit`
@@ -278,6 +284,9 @@ writes songs.
   reported as tied from nothing.
 
 ### The app
+
+- The toolbar starts with file actions. Clickable controls use a hand
+  pointer and theme search marks only the active theme.
 
 - The command bar is laid out in two rows: a thin one with the menus, and under
   it the mark and the name with the file tools at the left, the transport in the

@@ -19,6 +19,7 @@ MenuItem {
 
     HoverHandler {
         id: reasonHover
+        cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 
     /// The keys that do the same, as the platform writes them.

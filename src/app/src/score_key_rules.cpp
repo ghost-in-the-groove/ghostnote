@@ -110,6 +110,7 @@ constexpr auto kRules = std::to_array<Rule>({
      .first = Qt::Key_Backspace,
      .last = Qt::Key_Backspace,
      .mustNot = kCtrlAlt},
+    {.action = Action::InsertRest, .first = Qt::Key_R, .last = Qt::Key_R, .mustNot = kAll},
     {.action = Action::InsertRest,
      .first = Qt::Key_Insert,
      .last = Qt::Key_Insert,

@@ -184,10 +184,11 @@ Popup {
             const runs = enabled && item.enabled;
             into.push(entry("menu:" + path + "/" + (item.objectName.length > 0 ? item.objectName
                                                                                 : item.text),
-                            path, item.text, () => item.triggered(), {
+                            path, item.paletteNote ? item.text + " · " + item.paletteNote : item.text,
+                            () => item.triggered(), {
                                 shownKeys: item.keys ?? "",
                                 enabled: runs,
-                                chosen: item.chosen ?? false,
+                                chosen: item.paletteChosen ?? item.chosen ?? false,
                                 needs: runs ? "" : parentReason || item.disabledReason
                                        || (!hasScore ? qsTr("Open or start a song first.") : caretNeeds(false))
                             }));
@@ -301,7 +302,7 @@ Popup {
                                 chosen: document.caretVoice === voice }));
         }
         into.push(atCaret("entry.rest", group, qsTr("Insert a rest"), () => editor.insertRest(),
-                          { keys: "Ins", words: "rest silence" }));
+                          { shownKeys: "R / " + KeyNames.native("Ins"), words: "rest silence" }));
         into.push(atCaret("entry.delete", group, qsTr("Delete the note"),
                           () => editor.deleteAtCaret(), { keys: "Del", words: "remove erase" }));
         into.push(atCaret("entry.deleteBeat", group, qsTr("Delete the beat"),

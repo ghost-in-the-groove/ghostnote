@@ -51,7 +51,7 @@ a long stretch. So:
 
 | Part | File | What it holds |
 |---|---|---|
-| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one holds the menus and the Insert or Replace switch. The lower one holds the mark and the name with the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
+| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one holds the menus and the Insert or Replace switch. The lower one holds the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
 | Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
 | Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track at the right. Each track's notation and tablature are chosen in its panel, and the View menu sets every track at once (ADR-0418). |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
@@ -123,8 +123,7 @@ press of the pedal. Page Down and Page Up turn the pages too, for the pedals
 that type keys.
 
 The transport and its measure, time and tempo readings share the centre.
-The name after the mark and the command search label use spare room on their
-own sides. Below 840 px the readings leave the totals to their tooltips.
+The command search label uses spare room on the right. Below 840 px the readings leave the totals to their tooltips.
 When space is tight the practice menu groups the metronome and count-in,
 lighting up if either is active. Save, undo and redo stay beside Open.
 Under 1040 px the score keeps a
@@ -166,7 +165,7 @@ gap as strong as the caret's. Edit ▸ Fill with rests (Ctrl+Shift+R) fills
 the short voices of the selected measures, or of the caret's. Edit ▸ Insert
 mode (Ctrl+Shift+I) makes a fret or a note name typed on a beat go on a new
 beat before it, pushing the rest of the measure on; the status bar says
-Insert while it is on. Edit ▸ Second digit of a fret gives whoever types
+Insert while it is on. R or Insert writes a rest at the caret. Edit ▸ Second digit of a fret gives whoever types
 slowly 1.5 s for the second digit of a fret, or no time limit at all. Edit ▸
 Choose strings and frets (Ctrl+Shift+F) puts the notes of the selected
 measures, or of the caret's, where the hand jumps least, and says how many

@@ -147,6 +147,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/LayoutSettingsDialog.qml
     qml/SongPane.qml
     qml/TuningFields.qml
+    qml/RetuneDialog.qml
+    qml/TuningPicker.qml
     qml/PracticeControls.qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml

@@ -48,7 +48,8 @@ struct Retuning {
 /// 0..Tuning::kMaxFret, or a note the new tuning cannot play: no free string
 /// for its pitch, or (keeping the frets) its string missing, its fret past the
 /// neck or its pitch above MIDI 127.
-[[nodiscard]] std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what);
+[[nodiscard]] std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what,
+                                                  int* changedNotes = nullptr);
 
 /// The strings of staff `staff` of track `track` retuned to `tuning` from
 /// measure `measure` until the next change (ADR-0201), or the change there
@@ -73,7 +74,8 @@ struct TuningChange {
 /// std::invalid_argument for a staff without strings, a tuning of another
 /// number of strings than the staff's, or a note the tuning cannot play, as
 /// makeRetune() does.
-[[nodiscard]] std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what);
+[[nodiscard]] std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what,
+                                                        int* changedNotes = nullptr);
 
 /// Replaces a written measure. Its notes already use the tuning written in it.
 /// If the effective tuning changes, the following measures up to the next

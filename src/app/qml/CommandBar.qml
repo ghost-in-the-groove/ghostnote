@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The command bar across the top of the window, dark in every theme, in two
-// rows. The upper row is the menus alone. The lower row has the mark and the
-// name, with the file tools, at the left; the transport (back to the start,
+// rows. The upper row is the menus alone. The lower row has the file tools at the left; the transport (back to the start,
 // play) centred on the window, with the readings of the measure, the time and
 // the tempo in one pill beside it; the practice controls and the command
 // palette's button at the right. Its lower edge is the song string, while the
@@ -64,13 +63,6 @@ Rectangle {
     /// The room at the left and the right edge of the lower row.
     readonly property real edgeLeft: 10
     readonly property real edgeRight: 8
-    /// The mark's height; the Logo is 72 x 70 alone and 281.6 x 70 with its name.
-    readonly property real logoHeight: 28
-    readonly property real markWidth: logoHeight * 72 / 70
-    readonly property real nameWidth: logoHeight * 281.6 / 70
-    /// Where the mark and the name end, from the bar's left edge: the song
-    /// string keeps its start clear of them.
-    readonly property real markRight: edgeLeft + logo.width
     readonly property string commandKeys: KeyMap.labels["help.findCommand"] ?? ""
     readonly property real wellEdge: 2
     /// Between the file tools and the transport, and between the readings and
@@ -79,7 +71,6 @@ Rectangle {
     readonly property real readingsGap: 8
     /// Between the practice controls and the command palette's button.
     readonly property real rightGap: 8
-    readonly property real dividerWidth: 13
     // The palette's button: an icon in a narrow window, then a field with its
     // name and its keys, which grows to read as a field when there is room.
     readonly property real compactSearchWidth: 30
@@ -97,8 +88,6 @@ Rectangle {
     readonly property bool compact: hasScore && width < 840
     readonly property real centreWidth: hasScore ? transport.implicitWidth + readingsGap + well.width : 0
     readonly property real wingWidth: hasScore ? (width - centreWidth) / 2 - zoneGap : width / 2
-    readonly property bool showName: edgeLeft + nameWidth + dividerWidth + files.implicitWidth + 2
-                                     + fontSlack <= wingWidth
     readonly property real searchSpace: wingWidth - edgeRight - fontSlack
                                         - (hasScore ? practiceCapsule.implicitWidth + rightGap : 0)
     readonly property bool showSearchLabel: searchSpace >= wideSearchWidth
@@ -121,7 +110,7 @@ Rectangle {
         text: root.commandKeys
     }
 
-    // The upper row: the menus, their names starting where the mark does.
+    // The upper row: the menus.
     Item {
         id: menuRow
 
@@ -155,28 +144,6 @@ Rectangle {
             x: root.edgeLeft
             height: parent.height
             spacing: 0
-
-            Logo {
-                id: logo
-
-                Layout.preferredHeight: root.logoHeight
-                Layout.preferredWidth: root.logoHeight * aspect
-                named: root.showName
-                color: Theme.pearl
-                bracketColor: Theme.lilac
-            }
-
-            Item {
-                Layout.preferredWidth: root.dividerWidth
-                Layout.preferredHeight: 16
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 1
-                    height: 16
-                    color: Theme.nightLine
-                }
-            }
 
             Rectangle {
                 objectName: "fileTools"
@@ -257,6 +224,7 @@ Rectangle {
             // The one filled control of the window, and the one round one.
             AbstractButton {
                 id: playButton
+                HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                 objectName: "playButton"
                 anchors.verticalCenter: parent.verticalCenter
@@ -400,6 +368,7 @@ Rectangle {
 
                 AbstractButton {
                     id: commandsButton
+                    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                     // Whether the palette showed as the button was pressed: the
                     // press outside it closed it, and the click must not open it

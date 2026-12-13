@@ -80,6 +80,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.themeSystem", "view"),
     inWindow("view.themeLight", "view"),
     inWindow("view.themeDark", "view"),
+    inWindow("view.mixerAppearance", "settings"),
     inWindow("menu: View > Theme > Light theme > a theme", "view"),
     inWindow("menu: View > Theme > Dark theme > a theme", "view"),
     inWindow("menu: View > Theme > Page in light themes > As the theme", "view"),

@@ -339,16 +339,24 @@ MeterShapes ReductionMeterItem::shapes(double ratio) const {
 
 TrackPeakItem::TrackPeakItem(QQuickItem* parent) : MeterItem(parent) {
     connect(this, &TrackPeakItem::paletteChanged, this, &QQuickItem::update);
-    connect(this, &MeterItem::pointChanged, this, [this] {
-        stereo_ = point() == QStringLiteral("master");
-        clearPeak();
-    });
+    connect(this, &MeterItem::pointChanged, this, [this] { clearPeak(); });
+}
+
+void TrackPeakItem::preview() {
+    // Static sample for the preferences dialog, never a live meter.
+    if (!hub()) {
+        left_ = {.level = -5, .held = -3};
+        right_ = {.level = -18, .held = -12};
+        emit sampleChanged();
+        update();
+    }
 }
 
 void TrackPeakItem::clearPeak() {
     left_.reset();
     right_.reset();
     peak_ = level_ = LevelValues::kNothing;
+    emit sampleChanged();
     update();
     emit numbersChanged();
 }
@@ -360,13 +368,17 @@ void TrackPeakItem::take(const MeterLevels* levels, bool numbers) {
             emit numbersChanged();
         }
         left_.level = right_.level = level_ = LevelValues::kNothing;
+        if (dots_ && live()) {
+            emit sampleChanged();
+        }
         setLive(false);
         return;
     }
     const auto& reading = levels->reading;
-    left_.take(stereo_ ? reading.leftPeak : reading.peak, kTickSeconds);
-    if (stereo_) {
-        right_.take(reading.rightPeak, kTickSeconds);
+    left_.take(reading.leftPeak, kTickSeconds);
+    right_.take(reading.rightPeak, kTickSeconds);
+    if (dots_) {
+        emit sampleChanged();
     }
     setLive(true);
     const double held = std::max(left_.held, right_.held);
@@ -385,7 +397,9 @@ MeterShapes TrackPeakItem::shapes(double ratio) const {
         right_.append(bars, width(), half + 1, height(), ratio);
     } else {
         // Leave the held peak taller than the continuous bar.
-        left_.append(bars, width(), 0, height(), ratio, 2);
+        ChannelPeak combined{.level = std::max(leftLevel(), rightLevel()),
+                             .held = std::max(heldLeft(), heldRight())};
+        combined.append(bars, width(), 0, height(), ratio, 2);
     }
     return bars;
 }

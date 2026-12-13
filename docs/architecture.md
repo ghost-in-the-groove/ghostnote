@@ -74,7 +74,9 @@ also decides the tests `check --changed` runs.
 The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The track rows and stereo master subscribe
 to the same meter hub as the effects panel. A display can clear its peak
-without changing the signal or another display's history.
+without changing the signal or another display's history. Each track keeps
+both channel peaks so switching display styles preserves the held peaks.
+Mixer appearance belongs to the user settings and never changes the song.
 
 ## Threads
 

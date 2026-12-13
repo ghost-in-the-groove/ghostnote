@@ -231,6 +231,8 @@ writes songs.
   icons, compact the rows or switch to the table. Click a volume slider to
   enter a percentage and double-click a pan dial to centre it. Track and
   stereo master meters hold peaks until cleared.
+  Choose a pan dial, a bar or dots and combined or stereo track levels
+  independently in View > Mixer appearance or by right-clicking a control.
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
   place the caret and update piano roll selection, drag stalks vertically for

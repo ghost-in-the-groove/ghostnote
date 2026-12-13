@@ -785,6 +785,7 @@ limits.
       short window it gives way to the score (ADR-0265)
 - [x] Tracks timeline and table, with a resizable mixer, compact rows,
       editable volume, pan dials, track levels and stereo master peaks
+- [x] Independent pan, meter and channel display preferences for Tracks
 - [x] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
       as lines over the measures; a click adds a point, a drag moves it, a key
       or the context menu removes it, a gradual change is drawn as a ramp; each

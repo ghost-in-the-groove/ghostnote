@@ -4,11 +4,14 @@
 #include "tuner_controller.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QList>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlError>
 #include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QString>
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
@@ -17,9 +20,11 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <expected>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <numbers>
 #include <string>
 #include <thread>
@@ -344,4 +349,418 @@ TEST_CASE("tuner: the panel can close during first load without starting the mic
     REQUIRE(pane->setProperty("opened", false));
     QCoreApplication::processEvents();
     CHECK_FALSE(tuner->active());
+}
+
+namespace {
+
+struct SimulatedAudioState {
+    struct Chunk {
+        double frequency = 0.0;
+        std::size_t samples = 0;
+        float amplitude = 0.5f;
+    };
+
+    std::mutex mutex;
+    std::deque<Chunk> chunks;
+    double phase = 0.0;
+    std::atomic<bool> failOpen{false};
+    std::atomic<bool> isOpen{false};
+    std::atomic<int> opens{0};
+    std::atomic<int> closes{0};
+    std::atomic<float> peak{0.0f};
+    std::string error = "no input device";
+
+    void enqueueTone(double frequency, std::size_t samples = 1700, float amplitude = 0.5f) {
+        const std::scoped_lock lock(mutex);
+        chunks.push_back({.frequency = frequency, .samples = samples, .amplitude = amplitude});
+        peak.store(amplitude);
+    }
+
+    void clear() {
+        const std::scoped_lock lock(mutex);
+        chunks.clear();
+        phase = 0.0;
+        peak.store(0.0f);
+    }
+
+    struct Source final : ghostnote::audio::MicrophoneSource {
+        explicit Source(std::shared_ptr<SimulatedAudioState> shared) : state(std::move(shared)) {}
+
+        std::expected<void, std::string> open() override {
+            ++state->opens;
+            if (state->failOpen.load()) {
+                return std::unexpected(state->error);
+            }
+            state->isOpen.store(true);
+            return {};
+        }
+
+        void close() override {
+            if (state->isOpen.exchange(false)) {
+                ++state->closes;
+            }
+        }
+
+        bool isOpen() const noexcept override { return state->isOpen.load(); }
+        std::string deviceDescription() const override { return "Simulated input"; }
+        double sampleRate() const override { return 48000.0; }
+        float takePeak() noexcept override { return state->peak.load(); }
+
+        std::size_t read(std::span<float> out) noexcept override {
+            if (!state->isOpen.load() || out.empty()) {
+                return 0;
+            }
+            const std::scoped_lock lock(state->mutex);
+            if (state->chunks.empty()) {
+                return 0;
+            }
+            auto& chunk = state->chunks.front();
+            const std::size_t count = std::min(out.size(), chunk.samples);
+            for (std::size_t i = 0; i < count; ++i) {
+                if (chunk.frequency > 0.0 && chunk.amplitude > 0.0f) {
+                    out[i] = static_cast<float>(std::sin(state->phase) *
+                                                static_cast<double>(chunk.amplitude));
+                    state->phase += 2.0 * std::numbers::pi * chunk.frequency / 48000.0;
+                } else {
+                    out[i] = 0.0f;
+                }
+            }
+            chunk.samples -= count;
+            if (chunk.samples == 0) {
+                state->chunks.pop_front();
+            }
+            return count;
+        }
+
+        std::shared_ptr<SimulatedAudioState> state;
+    };
+
+    static TunerController::InputMaker maker(const std::shared_ptr<SimulatedAudioState>& shared) {
+        return [shared] {
+            return std::make_unique<Source>(shared);
+        };
+    }
+};
+
+void polishTree(QQuickItem* item) {
+    if (!item) {
+        return;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto polish = [](const auto& self, QQuickItem* each) -> void {
+            for (QQuickItem* child : each->childItems()) {
+                self(self, child);
+            }
+            each->ensurePolished();
+        };
+        polish(polish, item);
+        QCoreApplication::processEvents();
+    }
+}
+
+QString firstOutOfBoundsChild(const QQuickItem* item, const QQuickItem* frame) {
+    if (!item) {
+        return {};
+    }
+    for (const QQuickItem* child : item->childItems()) {
+        if (!child->isVisible() || child->width() <= 0.0) {
+            continue;
+        }
+        const QRectF rect =
+            child->mapRectToItem(frame, QRectF(0.0, 0.0, child->width(), child->height()));
+        if (rect.left() < -0.5 || rect.right() > frame->width() + 0.5) {
+            return QStringLiteral("%1 (%2..%3 vs 0..%4)")
+                .arg(child->objectName().isEmpty()
+                         ? QString::fromLatin1(child->metaObject()->className())
+                         : child->objectName())
+                .arg(rect.left())
+                .arg(rect.right())
+                .arg(frame->width());
+        }
+        if (QString nested = firstOutOfBoundsChild(child, frame); !nested.isEmpty()) {
+            return nested;
+        }
+    }
+    return {};
+}
+
+QRectF rectInPane(const QQuickItem* item, const QQuickItem* pane) {
+    return item->mapRectToItem(pane, QRectF(0.0, 0.0, item->width(), item->height()));
+}
+
+QQuickItem* findQuickItem(QQuickItem* root, const QString& name) {
+    if (!root) {
+        return nullptr;
+    }
+    if (root->objectName() == name) {
+        return root;
+    }
+    for (QQuickItem* child : root->childItems()) {
+        if (auto* found = findQuickItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("tuner: controller exposes reading stability across steady and unsteady pitches") {
+    auto state = std::make_shared<SimulatedAudioState>();
+    TunerController tuner(SimulatedAudioState::maker(state));
+    tuner.setTuning(0); // chromatic
+    tuner.setActive(true);
+    REQUIRE(waitFor([&] { return tuner.listening(); }));
+
+    CHECK_FALSE(tuner.hasReading());
+    CHECK_FALSE(tuner.stable());
+
+    // First window only: reading is present, not yet steady.
+    state->enqueueTone(440.0, 3400);
+    REQUIRE(waitFor([&] { return tuner.hasReading(); }));
+    CHECK_FALSE(tuner.stable());
+
+    // Second steady window: stable becomes true.
+    state->enqueueTone(440.1, 1700);
+    REQUIRE(waitFor([&] { return tuner.stable(); }));
+
+    // Oscillating estimates around 440 Hz stay unsteady.
+    state->clear();
+    state->enqueueTone(434.0, 3400);
+    state->enqueueTone(446.0, 3400);
+    state->enqueueTone(435.0, 3400);
+    state->enqueueTone(445.0, 3400);
+    REQUIRE(waitFor([&] { return !tuner.stable(); }));
+    CHECK(tuner.hasReading());
+
+    tuner.setActive(false);
+    REQUIRE(waitFor([&] { return !tuner.listening() && state->closes.load() >= 1; }));
+    CHECK_FALSE(tuner.stable());
+}
+
+TEST_CASE(
+    "tuner: pane distinguishes states, fits narrow/wide/detached panels, and stops on close") {
+    auto state = std::make_shared<SimulatedAudioState>();
+    QQmlIncubationController incubation;
+    QQmlEngine engine;
+    engine.setIncubationController(&incubation);
+
+    QList<QQmlError> qmlWarnings;
+    QObject::connect(&engine, &QQmlEngine::warnings, [&](const QList<QQmlError>& warnings) {
+        for (const QQmlError& err : warnings) {
+            // ghostnote_app_tests runs without qtquickcontrols2.conf, so the
+            // native Windows style warns on customized Picker/Scroll controls.
+            if (!err.description().contains(
+                    QStringLiteral("The current style does not support customization"))) {
+                qmlWarnings.append(err);
+            }
+        }
+    });
+
+    QQuickWindow window;
+    window.resize(440, 720);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TunerPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+
+    std::unique_ptr<QObject> object(component.create());
+    auto* pane = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(pane);
+    pane->setParentItem(window.contentItem());
+    pane->setSize(QSizeF(320, 640));
+
+    auto* tuner = pane->findChild<TunerController*>();
+    REQUIRE(tuner);
+    tuner->setInputMaker(SimulatedAudioState::maker(state));
+    tuner->setTuning(0); // chromatic
+
+    // Missing input state.
+    state->failOpen.store(true);
+    REQUIRE(pane->setProperty("opened", true));
+    REQUIRE(waitFor([&] {
+        incubation.incubateFor(50);
+        return pane->property("panelReady").toBool() && state->opens.load() >= 1 &&
+               !tuner->opening();
+    }));
+    polishTree(pane);
+    CHECK(pane->property("readingState").toString() == QStringLiteral("missing"));
+    auto* stage = pane->findChild<QQuickItem*>(QStringLiteral("tunerReadingStage"));
+    auto* retryButton = pane->findChild<QQuickItem*>(QStringLiteral("tunerRetryButton"));
+    REQUIRE(stage);
+    REQUIRE(retryButton);
+    CHECK(retryButton->isVisible());
+    CHECK_FALSE(rectInPane(stage, pane).intersects(rectInPane(retryButton, pane)));
+
+    // Retry with working input enters silent state.
+    state->failOpen.store(false);
+    REQUIRE(QMetaObject::invokeMethod(retryButton, "clicked"));
+    REQUIRE(waitFor([&] { return tuner->listening(); }));
+    polishTree(pane);
+    CHECK(pane->property("readingState").toString() == QStringLiteral("silent"));
+    CHECK(pane->property("quiet").toBool());
+
+    // Silent hint state when unheard becomes true.
+    REQUIRE(pane->setProperty("unheard", true));
+    polishTree(pane);
+    CHECK(pane->property("readingState").toString() == QStringLiteral("silent-hint"));
+    auto* silentHint = pane->findChild<QQuickItem*>(QStringLiteral("tunerSilentHint"));
+    REQUIRE(silentHint);
+    CHECK(silentHint->isVisible());
+
+    // Unstable input: must show unstable, never in-tune.
+    state->enqueueTone(434.0, 3400);
+    state->enqueueTone(446.0, 3400);
+    state->enqueueTone(435.0, 3400);
+    state->enqueueTone(445.0, 3400);
+    REQUIRE(waitFor([&] { return tuner->hasReading() && !tuner->stable(); }));
+    polishTree(pane);
+    CHECK(pane->property("readingState").toString() == QStringLiteral("unstable"));
+    CHECK_FALSE(pane->property("inTune").toBool());
+
+    // Flat steady input (435 Hz -> ~-19.8 cents from A4).
+    state->clear();
+    state->enqueueTone(435.0, 3400);
+    state->enqueueTone(435.0, 1700);
+    state->enqueueTone(435.0, 1700);
+    state->enqueueTone(435.0, 1700);
+    state->enqueueTone(435.0, 1700);
+    REQUIRE(waitFor([&] {
+        return tuner->stable() &&
+               pane->property("readingState").toString() == QStringLiteral("flat");
+    }));
+    polishTree(pane);
+    CHECK(pane->property("shownName").toString() == QStringLiteral("A"));
+    CHECK(pane->property("shownOctave").toString() == QStringLiteral("4"));
+    CHECK(pane->property("offset").toDouble() < -5.0);
+
+    // Sharp steady input (445 Hz -> ~+19.6 cents from A4).
+    state->clear();
+    state->enqueueTone(445.0, 3400);
+    state->enqueueTone(445.0, 1700);
+    state->enqueueTone(445.0, 1700);
+    state->enqueueTone(445.0, 1700);
+    state->enqueueTone(445.0, 1700);
+    REQUIRE(waitFor([&] {
+        return tuner->stable() &&
+               pane->property("readingState").toString() == QStringLiteral("sharp");
+    }));
+    polishTree(pane);
+    CHECK(pane->property("offset").toDouble() > 5.0);
+
+    // Centred steady input (C#4 at 277.18 Hz): accidental note + in-tune, arrows stay clear of
+    // text.
+    state->clear();
+    state->enqueueTone(277.1826, 3400);
+    state->enqueueTone(277.1826, 1700);
+    state->enqueueTone(277.1826, 1700);
+    state->enqueueTone(277.1826, 1700);
+    state->enqueueTone(277.1826, 1700);
+    REQUIRE(waitFor([&] {
+        return tuner->stable() &&
+               pane->property("readingState").toString() == QStringLiteral("in-tune");
+    }));
+    polishTree(pane);
+    CHECK(pane->property("inTune").toBool());
+    auto* noteRow = pane->findChild<QQuickItem*>(QStringLiteral("tunerNoteRow"));
+    auto* leftArrow = findQuickItem(pane, QStringLiteral("tunerArrowLeft"));
+    auto* rightArrow = findQuickItem(pane, QStringLiteral("tunerArrowRight"));
+    REQUIRE(noteRow);
+    REQUIRE(leftArrow);
+    REQUIRE(rightArrow);
+    CHECK_FALSE(rectInPane(leftArrow, pane).intersects(rectInPane(noteRow, pane)));
+    CHECK_FALSE(rectInPane(rightArrow, pane).intersects(rectInPane(noteRow, pane)));
+
+    // Switch to 8-string guitar tuning (widest string chip row) and check narrow, docked, wide,
+    // and short-wide (detached) dimensions.
+    const auto labels = tuner->tuningLabels();
+    for (int i = 0; i < labels.size(); ++i) {
+        if (labels.at(i).contains(QStringLiteral("8"))) {
+            tuner->setTuning(i);
+            break;
+        }
+    }
+    REQUIRE(tuner->stringNames().size() == 8);
+
+    auto* controls = pane->findChild<QQuickItem*>(QStringLiteral("tunerControls"));
+    auto* inputLevel = pane->findChild<QQuickItem*>(QStringLiteral("tunerInputLevel"));
+    auto* deviceLabel = pane->findChild<QQuickItem*>(QStringLiteral("tunerDevice"));
+    REQUIRE(controls);
+    REQUIRE(inputLevel);
+    REQUIRE(deviceLabel);
+
+    struct CaseSize {
+        qreal width;
+        qreal height;
+        bool expectWide;
+    };
+    for (const CaseSize cs :
+         {CaseSize{240, 460, false}, CaseSize{320, 640, false}, CaseSize{440, 720, false},
+          CaseSize{720, 340, true}, CaseSize{880, 560, true}}) {
+        pane->setSize(QSizeF(cs.width, cs.height));
+        polishTree(pane);
+        INFO("size " << cs.width << "x" << cs.height);
+        CHECK(pane->property("wideLayout").toBool() == cs.expectWide);
+        CHECK(firstOutOfBoundsChild(pane, pane).isEmpty());
+        const QRectF stageRect = rectInPane(stage, pane);
+        CHECK_FALSE(stageRect.intersects(rectInPane(controls, pane)));
+        CHECK_FALSE(stageRect.intersects(rectInPane(inputLevel, pane)));
+        CHECK_FALSE(stageRect.intersects(rectInPane(deviceLabel, pane)));
+    }
+
+    // Verify grow adapts to both width and height.
+    pane->setSize(QSizeF(240, 460));
+    polishTree(pane);
+    const double narrowGrow = pane->property("grow").toDouble();
+    pane->setSize(QSizeF(440, 720));
+    polishTree(pane);
+    const double dockedWideGrow = pane->property("grow").toDouble();
+    pane->setSize(QSizeF(480, 320));
+    polishTree(pane);
+    const double shortDetachedGrow = pane->property("grow").toDouble();
+    pane->setSize(QSizeF(480, 720));
+    polishTree(pane);
+    const double tallDetachedGrow = pane->property("grow").toDouble();
+    CHECK(narrowGrow < dockedWideGrow);
+    CHECK(shortDetachedGrow < tallDetachedGrow);
+
+    // Detached PanelWindow smoke check.
+    QQmlComponent panelWinComponent(&engine);
+    panelWinComponent.loadFromModule("Ghostnote.App", "PanelWindow");
+    INFO(panelWinComponent.errorString().toStdString());
+    REQUIRE(panelWinComponent.isReady());
+    std::unique_ptr<QObject> winObj(panelWinComponent.createWithInitialProperties(
+        {{QStringLiteral("panel"), QStringLiteral("tuner")}}));
+    auto* panelWin = qobject_cast<QQuickWindow*>(winObj.get());
+    REQUIRE(panelWin);
+    auto* slot = panelWin->findChild<QQuickItem*>(QStringLiteral("panelWindowSlot"));
+    REQUIRE(slot);
+    REQUIRE(waitFor([&] { return slot->width() >= 240.0 && slot->height() >= 160.0; }));
+    pane->setParentItem(slot);
+    pane->setSize(QSizeF(slot->width(), slot->height()));
+    polishTree(pane);
+    const QString detachedBounds = firstOutOfBoundsChild(pane, pane);
+    INFO(detachedBounds.toStdString());
+    CHECK(detachedBounds.isEmpty());
+    pane->setParentItem(window.contentItem());
+    panelWin->close();
+    winObj.reset();
+
+    // Closing stops listening and closes the input on the worker.
+    const int closesBeforeClose = state->closes.load();
+    REQUIRE(pane->setProperty("opened", false));
+    REQUIRE(waitFor([&] {
+        return !tuner->listening() && !state->isOpen.load() &&
+               state->closes.load() == closesBeforeClose + 1;
+    }));
+    CHECK_FALSE(tuner->active());
+    CHECK_FALSE(tuner->stable());
+
+    QStringList warningStrings;
+    for (const QQmlError& err : qmlWarnings) {
+        warningStrings << err.toString();
+    }
+    INFO("QML warnings (" << qmlWarnings.size()
+                          << "): " << warningStrings.join(QStringLiteral(" | ")).toStdString());
+    CHECK(qmlWarnings.isEmpty());
 }

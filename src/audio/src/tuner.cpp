@@ -108,4 +108,14 @@ void Tuner::update() {
     reading_ = tunerReading(median(), options_.a4, options_.tuning);
 }
 
+bool Tuner::stable() const noexcept {
+    const std::size_t count = std::min(recentCount_, recent_.size());
+    if (!reading_ || count < kStableSamples) {
+        return false;
+    }
+    const auto [lo, hi] =
+        std::minmax_element(recent_.begin(), recent_.begin() + static_cast<std::ptrdiff_t>(count));
+    return centsBetween(*hi, *lo) <= kStableSpreadCents;
+}
+
 } // namespace ghostnote::audio

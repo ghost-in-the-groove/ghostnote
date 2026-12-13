@@ -238,6 +238,15 @@ TEST_CASE("tuner: the input opens and closes on a worker, so showing it waits fo
     CHECK_FALSE(tuner->listening());
     CHECK(tuner->errorMessage().isEmpty());
 
+    SECTION("the tuning and reference chosen during startup survive the open") {
+        tuner->setTuning(1);
+        tuner->setA4(442);
+        release.set_value();
+        REQUIRE(waitFor([&] { return tuner->listening(); }));
+        CHECK(tuner->tuning() == 1);
+        CHECK(tuner->a4() == 442);
+    }
+
     SECTION("it listens once the device has opened") {
         release.set_value();
         REQUIRE(waitFor([&] { return tuner->listening(); }));

@@ -1948,7 +1948,7 @@ servers of tools, at the two protocols and at what keeps the tokens down
 Keep the score visible during edits and measure the time until a player can
 work. Start with the [reported problems and baselines](editor-plan.md#9a-performance-and-stability).
 
-- [ ] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
+- [x] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
 - [ ] [PS-02](editor-plan.md#ps-02-establish-timing-and-memory-baselines) Establish timing and memory baselines
 - [ ] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
 - [ ] [PS-04](editor-plan.md#ps-04-make-the-tuner-responsive-on-first-use) Make the tuner responsive on first use

@@ -97,3 +97,34 @@ exit = 2
 name = 'chord_rejects_both_name_and_vocabulary'
 run = 'chord Cmaj7 --vocabulary'
 exit = 2
+
+[[case]]
+name = 'chord_song_bass'
+run = '--json chord --song {corpus}/gp/band.gp --track 1 --measure 1'
+json = '{"instrument":{"track":1,"staff":1,"measure":1,"kind":"fretted","showFrettingControls":true,"supportsHarmony":true,"reentrant":false,"lowestSoundingMidi":28,"lowestSoundingPitch":"E1"}}'
+
+[[case]]
+name = 'chord_song_guitar_with_chord'
+run = '--json chord C --song {corpus}/gp/guitar-techniques.gp --track 1 --measure 1 --max-fret 12'
+json = '{"instrument":{"kind":"fretted","showFrettingControls":true,"supportsHarmony":true,"capo":2,"maxPhysicalFret":12,"availableFrets":10,"lowestSoundingMidi":40,"lowestSoundingPitch":"E2"},"chord":{"canonicalName":"C"}}'
+json_has = [
+  '{"string":2,"relativeFret":3,"physicalFret":5,"midi":64,"pitch":"E4","pitchClass":4}'
+]
+
+[[case]]
+name = 'chord_song_piano'
+run = '--json chord C --song {corpus}/gp/piano.gp5 --track 1 --measure 1'
+json = '{"instrument":{"kind":"keyboard","showFrettingControls":false,"supportsHarmony":true,"keyboardKeyCount":88}}'
+json_has = [
+  '{"midi":60,"pitch":"C4","pitchClass":0,"blackKey":false}'
+]
+
+[[case]]
+name = 'chord_song_drums'
+run = '--json chord --song {corpus}/musicxml/drums.musicxml --track 1 --measure 1'
+json = '{"instrument":{"kind":"percussion","showFrettingControls":false,"supportsHarmony":false}}'
+
+[[case]]
+name = 'chord_song_rejects_bad_track'
+run = '--json chord --song {corpus}/gp/band.gp --track 99'
+exit = 2

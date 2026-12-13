@@ -20,6 +20,8 @@ Rectangle {
     property bool hasScore: false
     /// The menus: an AppMenuBar, in the upper row.
     property alias menus: menuSlot.data
+    // Keep the entry mode after the menus in the upper row for Tab.
+    property alias topRow: menuRow
 
     signal openRequested
     signal saveRequested

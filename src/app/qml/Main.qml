@@ -3065,7 +3065,7 @@ ApplicationWindow {
 
         SegmentedControl {
             objectName: "entryMode"
-            parent: commandBar
+            parent: commandBar.topRow
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 1

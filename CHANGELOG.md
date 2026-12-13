@@ -279,6 +279,8 @@ writes songs.
 
 ### The app
 
+- Submenus keep their parent row in view and open on the side with room in short windows.
+
 - The command bar is laid out in two rows: a thin one with the menus, and under
   it the mark and the name with the file tools at the left, the transport in the
   middle of the window with the measure, time and tempo readings in one pill

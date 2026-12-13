@@ -13,6 +13,8 @@ TEST_CASE("App menu: a submenu stays beside its scrolled parent at either window
     QQmlEngine engine;
     QQuickWindow window;
     window.resize(760, 230);
+    window.show();
+    QCoreApplication::processEvents();
     QQmlComponent component(&engine);
     component.setData(R"(
         import QtQuick
@@ -77,8 +79,14 @@ TEST_CASE("App menu: a submenu stays beside its scrolled parent at either window
         return QRectF(
             pos, QSizeF(popup->property("width").toReal(), popup->property("height").toReal()));
     };
+    auto* opener = child->property("parent").value<QObject*>();
+    REQUIRE(opener);
+    auto* row = qobject_cast<QQuickItem*>(opener);
+    REQUIRE(row);
+    CHECK(row->mapToScene(QPointF(0, row->height())).y() <= window.height());
     const auto first = bounds(menu);
     const auto second = bounds(child);
+    CAPTURE(first.x(), first.width(), second.x(), second.width(), second.y());
     CHECK_FALSE(first.intersects(second));
     CHECK(second.left() >= 0);
     CHECK(second.right() <= window.width());

@@ -1954,7 +1954,7 @@ work. Start with the [reported problems and baselines](editor-plan.md#9a-perform
 - [ ] [PS-04](editor-plan.md#ps-04-make-the-metronome-responsive-on-first-use) Make the metronome responsive on first use
 - [ ] [PS-05](editor-plan.md#ps-05-shorten-the-wait-for-a-detached-panel) Shorten the wait for a detached panel
 - [ ] [PS-06](editor-plan.md#ps-06-stop-transient-scrollbars-in-tracks) Stop transient scrollbars in Tracks
-- [ ] [PS-07](editor-plan.md#ps-07-keep-long-menus-and-submenus-reachable) Keep long menus and submenus reachable
+- [x] [PS-07](editor-plan.md#ps-07-keep-long-menus-and-submenus-reachable) Keep long menus and submenus reachable
 - [ ] [PS-08](editor-plan.md#ps-08-keep-note-entry-and-navigation-responsive) Keep note entry and navigation responsive
 
 ## Milestone 9B - Interface and usability

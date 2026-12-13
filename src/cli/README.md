@@ -146,7 +146,7 @@ octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
 "missed", "gainReduction": [dB...], "bandReduction": [[dB...]...], "spectrum": [{"hz", "db"}]}],
 "timeline": [{"seconds", "meters": [{"at", "momentary", "shortTerm",
-"integrated", "peak", "truePeak", "correlation"}]}]}`, a level null where
+"integrated", "peak", "leftPeak", "rightPeak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
 `render-audio` reports for the same song (below the soft limiter's knee).
 

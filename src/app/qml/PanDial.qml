@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A bipolar arc. The slider keeps the same keyboard and preview/commit
+// contract as volume. Drag relative to the starting pan, not the click.
+import QtQuick
+import QtQuick.Shapes
+import QtQuick.Controls
+import Ghostnote.App
+
+Fader {
+    id: root
+
+    required property real stored
+    value: drag.pressed ? drag.shown : stored
+
+    from: -1
+    to: 1
+    stepSize: 0.01
+    readonly property real turn: value * 135
+    ToolTip.visible: drag.pressed || hovered || visualFocus
+    ToolTip.delay: drag.pressed ? 0 : Theme.tipDelay
+    signal preview(real pan)
+    signal commit(real pan)
+
+    onMoved: preview(value)
+    onReleased: commit(value)
+
+    background: Item {
+        anchors.fill: parent
+
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeColor: Theme.gauge
+                strokeWidth: 3
+                capStyle: ShapePath.RoundCap
+                fillColor: "transparent"
+                PathAngleArc {
+                    centerX: root.width / 2
+                    centerY: root.height / 2
+                    radiusX: root.width * 0.39
+                    radiusY: radiusX
+                    startAngle: 135
+                    sweepAngle: 270
+                }
+            }
+            ShapePath {
+                strokeColor: root.tint
+                strokeWidth: 3
+                capStyle: ShapePath.RoundCap
+                fillColor: "transparent"
+                PathAngleArc {
+                    centerX: root.width / 2
+                    centerY: root.height / 2
+                    radiusX: root.width * 0.39
+                    radiusY: radiusX
+                    startAngle: -90
+                    sweepAngle: root.turn
+                }
+            }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 2
+            height: 3
+            color: Theme.ink
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.width * 0.58
+            height: width
+            radius: width / 2
+            color: Theme.pressed
+            border.color: root.visualFocus ? Theme.accentInk : Theme.line
+            border.width: root.visualFocus ? 2 : 1
+            rotation: root.turn
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 2
+                width: 2
+                height: parent.height * 0.27
+                radius: 1
+                color: Theme.ink
+            }
+        }
+    }
+    handle: Item {}
+
+    MouseArea {
+        id: drag
+
+        anchors.fill: parent
+        property real shown: root.stored
+        cursorShape: Qt.SizeAllCursor
+        property real origin
+        property real start
+        onPressed: mouse => {
+            origin = root.stored;
+            shown = origin;
+            start = mouse.x - mouse.y;
+        }
+        onPositionChanged: mouse => {
+            if (pressed) {
+                shown = Math.max(-1, Math.min(1, origin + (mouse.x - mouse.y - start) / 80));
+                root.preview(shown);
+            }
+        }
+        onReleased: root.commit(shown)
+        onCanceled: {
+            root.preview(origin);
+        }
+        onDoubleClicked: {
+            shown = 0;
+            root.commit(0);
+        }
+    }
+}

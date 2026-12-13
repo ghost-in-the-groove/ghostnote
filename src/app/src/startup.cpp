@@ -2988,6 +2988,62 @@ void Startup::queueLowerPanel() {
             return false;
         }
         check(lowerPanel("shown").toBool(), "it did not come back as the window grew");
+        setLowerPanel("tab", QStringLiteral("tracks"));
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* pane = findItem(window_->contentItem(), QStringLiteral("tracksPane"));
+        auto* volume = findItem(window_->contentItem(), QStringLiteral("trackVolume"));
+        auto* pan = findItem(window_->contentItem(), QStringLiteral("trackPan"));
+        check(pane && volume && pan, "missing track mixer");
+        if (pane && pane->property("timeline").toBool()) {
+            auto* overview = findItem(pane, QStringLiteral("tracksOverview"));
+            auto* fold = findItem(pane, QStringLiteral("tracksFold"));
+            check(overview && overview->width() > 0 && fold, "missing track timeline");
+            if (fold && volume) {
+                auto* splitter = findItem(pane, QStringLiteral("trackSplitter"));
+                check(splitter != nullptr, "missing track splitter");
+                if (splitter != nullptr) {
+                    for (int key : {Qt::Key_Home, Qt::Key_End}) {
+                        QKeyEvent resize(QEvent::KeyPress, key, Qt::NoModifier);
+                        QCoreApplication::sendEvent(splitter, &resize);
+                        const auto* limit = key == Qt::Key_Home ? "minimum" : "maximum";
+                        check(pane->property("side").toInt() == pane->property(limit).toInt() &&
+                                  volume->isVisible() && pan && pan->isVisible(),
+                              "resizing lost track controls or missed a width limit");
+                    }
+                }
+                const int width = pane->property("side").toInt();
+                QMetaObject::invokeMethod(fold, "clicked");
+                check(!volume->isVisible() && pane->property("side").toInt() < width,
+                      "track controls did not fold");
+                QMetaObject::invokeMethod(fold, "clicked");
+                check(volume->isVisible() && pane->property("side").toInt() == width,
+                      "track controls did not unfold");
+            }
+        }
+        if (volume != nullptr) {
+            volume->forceActiveFocus(Qt::TabFocusReason);
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QCoreApplication::sendEvent(volume, &enter);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* field = findItem(window_->contentItem(), QStringLiteral("trackVolumePercent"));
+        check(field != nullptr && field->isVisible(), "the track volume field did not open");
+        if (field && score_->song() && score_->song()->trackCount() > 0) {
+            const double initial = score_->song()->track(0).mix().volume;
+            field->setProperty("text", QStringLiteral("37"));
+            QMetaObject::invokeMethod(field, "accepted");
+            const double changed = score_->song()->track(0).mix().volume;
+            check(changed == 0.37, "typed track volume did not reach the mix");
+            if (changed != initial) {
+                score_->undo();
+                check(score_->song()->track(0).mix().volume == initial,
+                      "typed track volume did not undo");
+            }
+        }
         // The Effects tab, and an effect added as Sound > Effects adds it.
         setLowerPanel("tab", QStringLiteral("effects"));
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));

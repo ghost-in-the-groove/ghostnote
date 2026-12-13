@@ -121,4 +121,32 @@ MeterShapes MeterBars::reduction(std::span<const float> bands, double width, dou
     return shapes;
 }
 
+void ChannelPeak::take(double sample, double seconds) noexcept {
+    level = MeterBars::fall(level, sample, seconds);
+    held = std::max(held, sample);
+}
+
+void ChannelPeak::append(MeterShapes& bars, double width, double top, double bottom, double ratio,
+                         double inset) const noexcept {
+    if (width < 2 || bottom <= top + 2 * inset || ratio <= 0) {
+        return;
+    }
+    const auto x = [width, ratio](double db) {
+        return edge(width * DecibelScale::share(db), ratio);
+    };
+    const float y = edge(top + inset, ratio);
+    const float end = edge(bottom - inset, ratio);
+    const float right = edge(width, ratio);
+    const float fill = x(level);
+    bars.add(0, y, right, end, MeterInk::Track);
+    bars.add(0, y, std::min(fill, x(-6)), end, MeterInk::Level);
+    bars.add(x(-6), y, std::min(fill, x(0)), end, MeterInk::Loudness);
+    bars.add(x(0), y, fill, end, MeterInk::Hot);
+    if (held > DecibelScale::kBottom) {
+        const float thickness = edge(2, ratio);
+        const float at = std::min(x(held), right - thickness);
+        bars.add(at, edge(top, ratio), at + thickness, edge(bottom, ratio), MeterInk::Hold);
+    }
+}
+
 } // namespace ghostnote::app

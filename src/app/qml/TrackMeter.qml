@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Shapes
+import Ghostnote.App
+
+Item {
+    id: root
+
+    required property MeterHub hub
+    required property string point
+    property bool active: true
+    readonly property bool master: point === "master"
+    readonly property bool clipped: bars.peak >= 0
+    readonly property string peakText: isFinite(bars.peak) ? qsTr("%1 dBFS").arg(bars.peak.toFixed(1)) : "–"
+    readonly property string levelText: isFinite(bars.level) ? qsTr("%1 dBFS").arg(bars.level.toFixed(1)) : "–"
+
+    implicitHeight: master ? Theme.scaled(44) : 14
+    Accessible.role: Accessible.Indicator
+    Accessible.name: qsTr("Level %1, peak %2").arg(levelText).arg(peakText)
+
+    Loader {
+        id: title
+
+        active: root.master
+        anchors.verticalCenter: parent.verticalCenter
+        sourceComponent: Row {
+            spacing: 6
+            Icon {
+                visible: root.width >= 460
+                path: Icons.sound
+                color: Theme.accentInk
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            PlainLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Master")
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
+        }
+    }
+
+    TrackPeak {
+        id: bars
+
+        objectName: root.master ? "tracksMasterPeak" : "trackPeak"
+        x: root.master ? title.width + 28 : 0
+        y: root.master ? 5 : (root.height - height) / 2
+        width: Math.max(0, reset.x - x - (root.master ? 14 : 5))
+        height: root.master ? 18 : 10
+        hub: root.hub
+        point: root.point
+        active: root.active
+        track: Theme.faint
+        colour: Theme.success
+        warning: Theme.solo
+        hot: Theme.danger
+        marker: root.clipped ? Theme.dangerInk : Theme.ink
+    }
+
+    Loader {
+        active: root.master
+        x: bars.x
+        y: bars.y
+        width: bars.width
+        height: bars.height
+        sourceComponent: Item {
+            Shape {
+                anchors.fill: parent
+                visible: width > 128
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: 18
+                    strokeColor: Theme.bar
+                    strokeStyle: ShapePath.DashLine
+                    capStyle: ShapePath.FlatCap
+                    dashPattern: [1 / 18, Math.max(1, bars.width / 64 - 1) / 18]
+                    startX: 0
+                    startY: 9
+                    PathLine { x: bars.width; y: 9 }
+                }
+            }
+            Column {
+                anchors.right: parent.left
+                anchors.rightMargin: 5
+                anchors.verticalCenter: parent.verticalCenter
+                Repeater {
+                    model: [qsTr("L"), qsTr("R")]
+                    PlainLabel {
+                        required property string modelData
+                        text: modelData
+                        font.pixelSize: 9
+                        color: Theme.inkSoft
+                    }
+                }
+            }
+            Repeater {
+                model: parent.width >= 420 ? [-60, -48, -36, -24, -18, -12, -6, 0, 6]
+                                           : parent.width >= 180 ? [-60, -36, -12, 0, 6] : [-60, 0]
+                PlainLabel {
+                    required property int modelData
+                    visible: parent.width > 54
+                    x: (modelData + 60) / 66 * parent.width - width / 2
+                    y: parent.height + 1
+                    text: modelData > 0 ? "+" + modelData : modelData
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.inkSoft
+                }
+            }
+        }
+    }
+
+    AbstractButton {
+        id: reset
+
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.master ? Theme.scaled(root.width >= 560 ? 155 : 90) : 16
+        height: root.master ? Theme.control : root.height
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.name: qsTr("Reset peak %1").arg(root.peakText)
+        ToolTip.visible: hovered || visualFocus
+        ToolTip.text: qsTr("Level %1, peak %2").arg(root.levelText).arg(root.peakText) + "\n" + Accessible.name
+        onClicked: bars.clearPeak()
+        background: Rectangle {
+            radius: 3
+            color: root.clipped ? Theme.danger : root.master ? Theme.surface : Theme.faint
+            border.width: reset.visualFocus || reset.hovered ? 1 : 0
+            border.color: Theme.ink
+        }
+        contentItem: PlainLabel {
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: root.master ? (root.clipped ? "! " : "") + (root.width >= 560
+                                     ? qsTr("Peak %1").arg(root.peakText) + "  ×" : root.peakText)
+                              : root.clipped ? "!" : root.hub && root.hub.running && !bars.live ? "–" : ""
+            color: root.clipped ? Theme.tintText : Theme.ink
+            font.pixelSize: Theme.fontCaption
+            font.weight: Font.DemiBold
+        }
+    }
+}

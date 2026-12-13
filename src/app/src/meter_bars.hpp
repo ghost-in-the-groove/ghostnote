@@ -92,4 +92,16 @@ struct MeterBars {
                                                double height, double ratio) noexcept;
 };
 
+/// Sample level for the tracks panel. The peak latch belongs to the display,
+/// so clearing it does not reset another meter of the same signal.
+struct ChannelPeak {
+    double level = LevelValues::kNothing;
+    double held = LevelValues::kNothing;
+
+    void take(double sample, double seconds) noexcept;
+    void reset() noexcept { *this = {}; }
+    void append(MeterShapes& bars, double width, double top, double bottom, double ratio,
+                double inset = 0) const noexcept;
+};
+
 } // namespace ghostnote::app

@@ -154,6 +154,10 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackColourPopup.qml
     qml/TrackTile.qml
     qml/TracksPane.qml
+    qml/TrackFader.qml
+    qml/PanDial.qml
+    qml/TrackMeter.qml
+    qml/TrackTimeline.qml
     qml/EffectChain.qml
     qml/EffectHeader.qml
     qml/MeterStrip.qml
@@ -225,6 +229,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/recording_lane_item.cpp
     src/time_ruler.hpp
     src/time_ruler.cpp
+    src/track_overview.hpp
+    src/track_overview.cpp
     src/start_times.hpp
     src/start_times.cpp
     src/startup.hpp

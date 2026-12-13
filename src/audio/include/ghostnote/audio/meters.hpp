@@ -80,8 +80,10 @@ struct MeterReading {
     double shortTerm = 0.0;  ///< over the last 3 s (S)
     double integrated = 0.0; ///< since the meter began, gated (I)
     double peak = 0.0;       ///< the largest sample since the last reading
-    double truePeak = 0.0;   ///< the largest point between samples since then
-    double peakHeld = 0.0;   ///< the largest sample since the meter began
+    double leftPeak = 0.0;   ///< sample peaks of the two channels over the same interval
+    double rightPeak = 0.0;
+    double truePeak = 0.0; ///< the largest point between samples since then
+    double peakHeld = 0.0; ///< the largest sample since the meter began
     double truePeakHeld = 0.0;
     /// The two sides' correlation over the last 400 ms: +1 the same, 0
     /// unrelated, -1 opposed; 0 while either is silent.

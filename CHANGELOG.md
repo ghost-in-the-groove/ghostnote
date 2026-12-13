@@ -216,6 +216,10 @@ writes songs.
   snap) and right-edge played-length dragging, 1/64th-note (`30`-tick)
   keyboard nudging across multi-note selections as single undo steps, and `Edit
   ▸ Piano roll ▸ Reset played timing to notation` (`ADR-0371`).
+- Tracks now has a timeline beside the mix controls. Fold the controls to
+  icons, compact the rows or switch to the table. Click a volume slider to
+  enter a percentage and double-click a pan dial to centre it. Track and
+  stereo master meters hold peaks until cleared.
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
   place the caret and update piano roll selection, drag stalks vertically for

@@ -1341,6 +1341,18 @@
         <translation>Carriles</translation>
     </message>
     <message>
+        <source>Compact track rows</source>
+        <translation>Filas de pista compactas</translation>
+    </message>
+    <message>
+        <source>Show track table</source>
+        <translation>Mostrar tabla de pistas</translation>
+    </message>
+    <message>
+        <source>Show track timeline</source>
+        <translation>Mostrar cronología de pistas</translation>
+    </message>
+    <message>
         <source>Show all</source>
         <translation>Mostrar todas</translation>
     </message>
@@ -4237,6 +4249,44 @@
     </message>
 </context>
 <context>
+    <name>TrackFader</name>
+    <message>
+        <source>Track volume (%)</source>
+        <translation>Volumen de pista (%)</translation>
+    </message>
+</context>
+<context>
+    <name>TrackMeter</name>
+    <message>
+        <source>%1 dBFS</source>
+        <translation>%1 dBFS</translation>
+    </message>
+    <message>
+        <source>Level %1, peak %2</source>
+        <translation>Nivel %1, pico %2</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <translation>I</translation>
+    </message>
+    <message>
+        <source>R</source>
+        <translation>D</translation>
+    </message>
+    <message>
+        <source>Reset peak %1</source>
+        <translation>Borrar pico de %1</translation>
+    </message>
+    <message>
+        <source>Peak %1</source>
+        <translation>Pico %1</translation>
+    </message>
+</context>
+<context>
     <name>TrackTile</name>
     <message>
         <source>Colour of %1</source>
@@ -4249,6 +4299,14 @@
 </context>
 <context>
     <name>TracksPane</name>
+    <message>
+        <source>Restore track controls</source>
+        <translation>Restaurar controles de pista</translation>
+    </message>
+    <message>
+        <source>Show track icons only</source>
+        <translation>Mostrar solo iconos de pista</translation>
+    </message>
     <message>
         <source>Track</source>
         <translation>Pista</translation>
@@ -4272,6 +4330,10 @@
     <message>
         <source>Instrument</source>
         <translation>Instrumento</translation>
+    </message>
+    <message>
+        <source>Change colour</source>
+        <translation>Cambiar color</translation>
     </message>
     <message>
         <source>Track name</source>
@@ -4350,6 +4412,10 @@
     <message>
         <source>Sound: %1</source>
         <translation>Sonido: %1</translation>
+    </message>
+    <message>
+        <source>Track controls width</source>
+        <translation>Ancho de los controles de pista</translation>
     </message>
 </context>
 <context>

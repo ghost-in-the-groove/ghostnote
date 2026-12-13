@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Drag to audition a volume, click or press Return for an exact percentage.
+// The field lives above the list, even on a clipped first or last row.
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+
+Fader {
+    id: root
+
+    required property real stored
+    value: drag.pressed ? drag.shown : stored
+
+    stepSize: 0.01
+    ToolTip.visible: !entry.visible && (drag.pressed || hovered || visualFocus)
+    ToolTip.delay: drag.pressed ? 0 : Theme.tipDelay
+    signal preview(real volume)
+    signal commit(real volume)
+    onMoved: preview(value)
+    onReleased: commit(value)
+    Keys.onReturnPressed: entry.open()
+    Keys.onEnterPressed: entry.open()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F2) {
+            event.accepted = true;
+            entry.open();
+        }
+    }
+
+    handle: Rectangle {
+        width: 10
+        height: 16
+        x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
+        y: (root.height - height) / 2
+        radius: 3
+        color: Theme.ink
+        border.color: root.visualFocus ? Theme.accentInk : Theme.bar
+        border.width: root.visualFocus ? 2 : 1
+
+        Rectangle {
+            width: parent.width - 4
+            height: 1
+            anchors.centerIn: parent
+            color: Theme.bar
+        }
+    }
+
+    MouseArea {
+        id: drag
+
+        anchors.fill: parent
+        property real shown: root.stored
+        cursorShape: Qt.SizeHorCursor
+        property real origin
+        property real start
+        property bool dragged
+        onPressed: mouse => {
+            origin = root.stored;
+            shown = origin;
+            start = mouse.x;
+            dragged = false;
+        }
+        onPositionChanged: mouse => {
+            if (!pressed || (!dragged && Math.abs(mouse.x - start) < 2))
+                return;
+            dragged = true;
+            const x = (mouse.x - root.handle.width / 2) / Math.max(1, width - root.handle.width);
+            shown = root.valueAt(Math.max(0, Math.min(1, x)));
+            root.preview(shown);
+        }
+        onReleased: {
+            if (dragged)
+                root.commit(shown);
+            else
+                entry.open();
+        }
+        onCanceled: {
+            root.preview(origin);
+        }
+    }
+
+    Popup {
+        id: entry
+
+        objectName: "trackVolumePopup"
+        x: (parent.width - width) * root.position
+        y: -height
+        margins: 4
+        padding: 2
+        focus: true
+        onOpened: {
+            amount.text = Math.round(root.value * 100).toString();
+            amount.forceActiveFocus();
+            amount.selectAll();
+        }
+        background: Rectangle {
+            color: Theme.surface
+            radius: Theme.radiusSmall
+            border.color: root.tint
+        }
+        contentItem: Field {
+            id: amount
+
+            objectName: "trackVolumePercent"
+            implicitWidth: Theme.scaled(78)
+            maximumLength: 3
+            validator: IntValidator { bottom: 0; top: 100 }
+            Accessible.name: qsTr("Track volume (%)")
+            onAccepted: {
+                root.commit(Number.fromLocaleString(Qt.locale(), text) / 100);
+                entry.close();
+            }
+            Keys.onEscapePressed: entry.close()
+            PlainLabel {
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: "%"
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+            }
+        }
+    }
+}

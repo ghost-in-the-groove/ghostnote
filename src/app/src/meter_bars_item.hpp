@@ -205,4 +205,35 @@ private:
     double reduction_ = 0.0;
 };
 
+/// One continuous bar per track, two independent bars for the master.
+class TrackPeakItem : public MeterItem {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(TrackPeak)
+    Q_PROPERTY(QColor warning MEMBER warning_ NOTIFY paletteChanged)
+    Q_PROPERTY(QColor marker MEMBER marker_ NOTIFY paletteChanged)
+    Q_PROPERTY(double peak READ peak NOTIFY numbersChanged)
+    Q_PROPERTY(double level READ level NOTIFY numbersChanged)
+public:
+    explicit TrackPeakItem(QQuickItem* parent = nullptr);
+    Q_INVOKABLE void clearPeak();
+    [[nodiscard]] double peak() const noexcept { return peak_; }
+    [[nodiscard]] double level() const noexcept { return level_; }
+signals:
+    void paletteChanged();
+
+protected:
+    void take(const MeterLevels* levels, bool numbers) override;
+    [[nodiscard]] MeterShapes shapes(double ratio) const override;
+    [[nodiscard]] QColor colourOf(MeterInk ink) const override;
+
+private:
+    QColor warning_;
+    QColor marker_;
+    ChannelPeak left_;
+    ChannelPeak right_;
+    double peak_ = LevelValues::kNothing;
+    double level_ = LevelValues::kNothing;
+    bool stereo_ = false;
+};
+
 } // namespace ghostnote::app

@@ -11,7 +11,10 @@ the chat joined 1.0, the lab's tasks placed in it on 2026-12-02 and the
 security study's on 2026-12-03: first what a file made to harm can reach,
 what measures the app and what the new panels build on, then each task after
 the ones it needs, and the translations and the last checks at the end.
-Within a step, take the tasks in the order they have below.
+Within a step, take the tasks in the order they have below. The
+[editor plan](editor-plan.md) adds Milestones 9A through 9E on 2026-12-13.
+All five are required for 1.0. Their letters preserve the numbers of the
+post-release milestones.
 
 1. **Foundations**, before four large panels are added, so that each is
    measured and built against the app as it is:
@@ -66,9 +69,13 @@ Within a step, take the tasks in the order they have below.
    (Milestone 9), built on that chain and the saturation core.
 5. **Playing along with the song's recording** (Milestone 6), its sync points
    in a lane of the lower panel, its decoders chosen in step 2.
-6. **The chat**, once the tools it drives cover the rest, a song's text taken
+6. **Writing and arranging** (Milestones 9A–9E). Start the metadata regression
+   and timing baselines in 9A immediately. Then finish the window and settings
+   (9B), direct editing and tempo (9C), instruments and templates (9D), and
+   the chord explorer (9E). Follow the prerequisites in the editor plan.
+7. **The chat**, once the tools it drives cover the rest, a song's text taken
    as data (Security); its MCP library may be tried earlier.
-7. **Before 1.0**: more languages and keys from other programs (Milestone 5),
+8. **Before 1.0**: more languages and keys from other programs (Milestone 5),
    once the new panels' strings and commands are in; the resource study's
    findings of low impact, and the smaller tasks found beside it (Milestone 5:
    saving at its edges, the first page before the sequence); Guitar Pro and
@@ -715,7 +722,7 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
         the feature cost without the full view (`ghostnote.py usage`)
 - [ ] A strip of panels at the right edge, about 36 px wide (decided on
       2026-12-01, `docs/chat-study.md`, section 7; an ADR when built): at the
-      top the panels docked at the right (the song and its tracks, the tuner,
+      top the panels docked at the right (Song and Track separately, the tuner,
       the chat), one at a time as now; at the bottom the views of the lower
       panel (the piano roll, the fretboard and keyboard, the chain and the
       rig); each icon lit while its panel is open, with its key and its command
@@ -1194,8 +1201,8 @@ limits.
             (ADR-0235)
       - [ ] Then checked by hand with a screen reader on each platform, and the
             themes' contrast measured
-  - [ ] 1.0, once every open task before Milestone 10 not marked "After 1.0" is
-        done and these checks pass
+  - [ ] 1.0, once these checks pass and every task before Milestone 10,
+        including [9A–9E](editor-plan.md), is done unless marked "After 1.0"
 
 ## The lab
 
@@ -1414,7 +1421,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The caret's track's chain in the lower panel, beside the piano roll, left
         to right: effects added, removed, reordered and bypassed there, each
         edit heard as it is made (ADR-0413)
-  - [ ] Each track's card in the song panel with a small EQ curve, a
+  - [ ] The selected track's card in the Track panel (9B) with a small EQ curve, a
         gain-reduction meter and its sends (ADR-0413, its eleventh pull request)
   - [ ] The song keeps them: settings in the model and the native format
         (ADR-0139), each gesture one undo step, presets of Ghostnote's and the
@@ -1934,6 +1941,40 @@ servers of tools, at the two protocols and at what keeps the tokens down
 - [ ] Tested with no network: a fake ACP agent and a fake server of the OpenAI
       chat API replaying recorded turns; the MCP tools through `ghostnote-cli mcp
       --in FILE` in CTest; the panel in the app's smoke test
+
+## Milestone 9A - Performance and stability
+
+Keep the score visible during edits and measure the time until a player can
+work. Start with the [reported problems and baselines](editor-plan.md#9a-performance-and-stability).
+
+- [ ] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
+- [ ] [PS-02](editor-plan.md#ps-02-establish-timing-and-memory-baselines) Establish timing and memory baselines
+- [ ] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
+- [ ] [PS-04](editor-plan.md#ps-04-make-the-metronome-responsive-on-first-use) Make the metronome responsive on first use
+- [ ] [PS-05](editor-plan.md#ps-05-shorten-the-wait-for-a-detached-panel) Shorten the wait for a detached panel
+- [ ] [PS-06](editor-plan.md#ps-06-stop-transient-scrollbars-in-tracks) Stop transient scrollbars in Tracks
+- [ ] [PS-07](editor-plan.md#ps-07-keep-long-menus-and-submenus-reachable) Keep long menus and submenus reachable
+- [ ] [PS-08](editor-plan.md#ps-08-keep-note-entry-and-navigation-responsive) Keep note entry and navigation responsive
+
+## Milestone 9B - Interface and usability
+
+Give the score more room and make the controls easy to find. See the
+[window and settings plan](editor-plan.md#9b-interface-and-usability).
+
+## Milestone 9C - Intuitive score editing
+
+Let a player edit what they see and hear the selected passage. See the
+[score and tempo plan](editor-plan.md#9c-intuitive-score-editing).
+
+## Milestone 9D - Instruments and templates
+
+Start a song from an instrument, an ensemble or a personal setup. See the
+[instrument and template plan](editor-plan.md#9d-instruments-and-templates).
+
+## Milestone 9E - Chord explorer and harmony
+
+Build a chord, find playable shapes, recognise notes and write the result.
+See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 
 ## Milestone 10 - VST3 and LV2 (after 1.0)
 

@@ -279,6 +279,7 @@ writes songs.
 
 ### The app
 
+- Submenus keep their parent row in view and open on the side with room in short windows.
 - The Tracks timeline stays fitted as a side panel opens or closes. Manual zoom still scrolls.
 - The staves stay visible when you add, change or remove the title, artist
   or other credits above the score.

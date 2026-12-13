@@ -147,6 +147,15 @@ void TunerController::setSettingsFile(const QString& file) {
     settingsFile_ = file;
 }
 
+void TunerController::setInputMaker(InputMaker makeInput) {
+    makeInput_ = std::move(makeInput);
+    if (!active_ && !busy_) {
+        input_.reset();
+        inputOpen_ = false;
+        dropInput_ = false;
+    }
+}
+
 QStringList TunerController::tuningLabels() const {
     QStringList labels{tr("Chromatic")};
     for (const std::string_view preset : Tuning::presetNames()) {
@@ -329,6 +338,7 @@ void TunerController::stopListening() {
     pollTimer_.stop();
     const bool wasListening = listening();
     tuner_.reset();
+    stable_ = false;
     if (hasReading_) {
         hasReading_ = false;
         emit readingChanged();
@@ -405,6 +415,7 @@ void TunerController::applyOptions() {
 void TunerController::showReading() {
     const auto& reading = tuner_->reading();
     hasReading_ = reading.has_value();
+    stable_ = hasReading_ && tuner_->stable();
     if (reading) {
         noteName_ = spelled(reading->note);
         octave_ = reading->note.octave();

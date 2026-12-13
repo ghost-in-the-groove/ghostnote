@@ -423,7 +423,8 @@ Five targets with different rules:
   samples and capping decoded output at 64M samples per file;
 - the tuner's `PitchDetector` (YIN, ADR-0028) and `tunerReading()`, which names
   the nearest note, its cents and the nearest open string; `Tuner`, which
-  turns a stream of samples into steady readings, and `SampleRing`, the
+  turns a stream of samples into steady readings and reports `stable()` once
+  recent estimates agree, and `SampleRing`, the
   lock-free queue the audio input fills (ADR-0029);
 - streaming recordings (`recording_stream.hpp`, ADR-0380): `RecordingReader`,
   a chunked seekable recording decoder; `RecordingStream`, which reads a

@@ -288,7 +288,10 @@ writes songs.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before
-  the controls are ready cancels the microphone request.
+  the controls are ready cancels the microphone request. Its reading stage now
+  scales with both width and height, pairs a directional offset arc with an
+  explicit state pill (`In tune`, `Flat · Tune up`, `Sharp · Tune down`, or
+  `Unsteady`), and places controls beside the dial in wide windows.
 - Submenus keep their parent row in view and open on the side with room in short windows.
 - The Tracks timeline stays fitted as a side panel opens or closes. Manual zoom still scrolls.
 - The staves stay visible when you add, change or remove the title, artist

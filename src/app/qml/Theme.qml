@@ -52,6 +52,8 @@ QtObject {
     readonly property color pageAccent: pageColours.accent
     readonly property color pageAccentInk: pageColours.accentInk
     readonly property color pageAccentText: pageColours.accentText
+    readonly property color gapWash: Qt.alpha(pageDark ? "#F4DFC0" : "#806641", pageDark ? 0.11 : 0.08)
+    readonly property color gapHatch: Qt.alpha(pageInk, pageDark ? 0.15 : 0.12)
     readonly property color pageWarning: pageColours.warning
     /// A light page in a dark theme lies under a veil, so that it does not
     /// glare on the dark desk; and that page seen through it, where the veil

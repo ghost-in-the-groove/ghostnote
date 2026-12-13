@@ -551,6 +551,27 @@ QString presetGroup(const core::InstrumentPreset& preset) {
 }
 
 // The instrument icon key matching Icons.instrument() in QML.
+QString tuningFamily(const core::Track& track) {
+    const auto& instrument = track.instrument();
+    if (instrument.name == "Ukulele") {
+        return QStringLiteral("ukulele");
+    }
+    if (instrument.name == "Mandolin") {
+        return QStringLiteral("mandolin");
+    }
+    const int program = instrument.midiProgram;
+    if (program == 105) {
+        return QStringLiteral("banjo");
+    }
+    if (program >= 32 && program <= 39) {
+        return QStringLiteral("bass");
+    }
+    if (program >= 24 && program <= 31) {
+        return QStringLiteral("guitar");
+    }
+    return {};
+}
+
 QString trackIcon(const core::Track& track) {
     const core::Staff& staff = track.staff(0);
     const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
@@ -1761,6 +1782,13 @@ std::shared_ptr<const PageBands> ScoreDocument::bands(int index) const {
         PageBands made;
         if (const notation::EngravingFont* font = musicMetrics()) {
             made.bands = pageBands(*page, *font);
+            // ScoreView adds and removes slots at the end. Keep the systems
+            // in their slots when the first credit appears or the last one
+            // goes away, so their textures stay visible as the heading paints.
+            if (index == 0 && !page->systems.empty() && made.bands.size() > 1 &&
+                made.bands.front().bottom <= page->systems.front().top) {
+                std::rotate(made.bands.begin(), made.bands.begin() + 1, made.bands.end());
+            }
         } else {
             // Without the glyphs' extents the page is one band.
             made.bands.push_back(PageBand{.top = page->top, .bottom = page->bottom, .list = page});
@@ -2205,6 +2233,7 @@ QVariantList ScoreDocument::tracks() const {
                         {QStringLiteral("canHide"), visible && visibleCount > 1},
                         {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
                         {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
+                        {QStringLiteral("tuningFamily"), tuning.value(QStringLiteral("family"))},
                         {QStringLiteral("tuningPreset"), tuning.value(QStringLiteral("preset"))},
                         {QStringLiteral("capo"), tuning.value(QStringLiteral("capo"))}};
         if (core::hasLevelChanges(track)) {
@@ -2412,6 +2441,8 @@ QVariantMap ScoreDocument::trackTuning(int track) const {
         return {{QStringLiteral("fretted"), false}};
     }
     return {{QStringLiteral("fretted"), true},
+            {QStringLiteral("family"),
+             tuningFamily(states_.song()->track(static_cast<std::size_t>(track)))},
             {QStringLiteral("notes"), qstring(staff.tuning()->toString())},
             {QStringLiteral("preset"), presetOf(*staff.tuning())},
             {QStringLiteral("capo"), staff.capo()}};
@@ -2435,6 +2466,8 @@ QVariantMap ScoreDocument::tuningAt(int track, int staff, int measure) const {
         return none;
     }
     return {{QStringLiteral("fretted"), true},
+            {QStringLiteral("family"),
+             tuningFamily(states_.song()->track(static_cast<std::size_t>(track)))},
             {QStringLiteral("notes"), qstring(tuning->toString())},
             {QStringLiteral("preset"), presetOf(*tuning)},
             {QStringLiteral("strings"), tuning->stringCount()},
@@ -4169,22 +4202,23 @@ void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute,
     }
 }
 
-void ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets) {
+int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bool keepFrets,
+                                  bool preview) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
-        return;
+        return -1;
     }
     const auto index = static_cast<std::size_t>(track);
     if (!document_->song().track(index).staff(0).tuning()) {
         emit editFailed(tr("Only a track with strings has a tuning."));
-        return;
+        return -1;
     }
     const std::optional<core::Tuning> chosen = readTuning(tuning);
     if (!chosen) {
         emit editFailed(tr("%1 is not a tuning: give open strings from the lowest, such as "
                            "D2 A2 D3 G3 B3 E4.")
                             .arg(tuning));
-        return;
+        return -1;
     }
     const core::Retuning what{.track = index,
                               .staff = 0,
@@ -4192,34 +4226,38 @@ void ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, b
                               .capo = std::clamp(capo, 0, core::Tuning::kMaxFret),
                               .keep = keepFrets ? core::Retune::Frets : core::Retune::Pitches};
     std::unique_ptr<core::Command> command;
+    int count = 0;
     try {
-        command = core::makeRetune(document_->song(), what);
-    } catch (const std::invalid_argument&) {
+        command = core::makeRetune(document_->song(), what, preview ? &count : nullptr);
+    } catch (const std::invalid_argument& error) {
         const QString name = trackNames().value(track);
-        emit editFailed(keepFrets
-                            ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
-                            : tr("That tuning cannot play every note of %1.").arg(name));
-        return;
+        emit editFailed((keepFrets
+                             ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
+                             : tr("That tuning cannot play every note of %1.").arg(name)) +
+                        QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
+                        tr(". Try the other option or adjust the tuning."));
+        return -1;
     }
-    if (command) {
+    if (!preview && command) {
         execute(std::move(command));
     }
+    return count;
 }
 
-void ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets) {
+int ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets, bool preview) {
     if (!document_ || !core::hasCaret(document_->song())) {
-        return;
+        return -1;
     }
     const core::Song& song = document_->song();
     const core::Caret caret = session_.caret();
     if (caret.track >= song.trackCount() || caret.measure >= song.measureCount() ||
         caret.staff >= song.track(caret.track).staffCount()) {
-        return;
+        return -1;
     }
     const core::Staff& staff = song.track(caret.track).staff(caret.staff);
     if (!staff.tuning()) {
         emit editFailed(tr("Only a track with strings has a tuning."));
-        return;
+        return -1;
     }
     std::optional<core::Tuning> chosen;
     if (!tuning.trimmed().isEmpty()) {
@@ -4228,12 +4266,12 @@ void ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets) {
             emit editFailed(tr("%1 is not a tuning: give open strings from the lowest, such as "
                                "D2 A2 D3 G3 B3 E4.")
                                 .arg(tuning));
-            return;
+            return -1;
         }
         if (chosen->stringCount() != staff.tuning()->stringCount()) {
             emit editFailed(tr("A tuning that changes within a track keeps its %n strings.", "",
                                staff.tuning()->stringCount()));
-            return;
+            return -1;
         }
     }
     const core::TuningChange what{.track = caret.track,
@@ -4242,18 +4280,22 @@ void ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets) {
                                   .tuning = chosen,
                                   .keep = keepFrets ? core::Retune::Frets : core::Retune::Pitches};
     std::unique_ptr<core::Command> command;
+    int count = 0;
     try {
-        command = core::makeTuningChange(song, what);
-    } catch (const std::invalid_argument&) {
+        command = core::makeTuningChange(song, what, preview ? &count : nullptr);
+    } catch (const std::invalid_argument& error) {
         const QString name = trackNames().value(static_cast<int>(caret.track));
-        emit editFailed(keepFrets
-                            ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
-                            : tr("That tuning cannot play every note of %1.").arg(name));
-        return;
+        emit editFailed((keepFrets
+                             ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
+                             : tr("That tuning cannot play every note of %1.").arg(name)) +
+                        QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
+                        tr(". Try the other option or adjust the tuning."));
+        return -1;
     }
-    if (command) {
+    if (!preview && command) {
         execute(std::move(command));
     }
+    return count;
 }
 
 void ScoreDocument::previewTrackMix(int track, double volume, double pan) {
@@ -5376,7 +5418,12 @@ QVariantList ScoreDocument::gapMarks(int index) const {
     }
     for (const notation::GapMark& gap : notation::gapMarks(
              *(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), *measureIssues_, *font)) {
-        marks.append(QVariantMap{{QStringLiteral("track"), static_cast<int>(gap.track)},
+        const auto& song = *pagesSong();
+        const auto& voice =
+            song.track(gap.track).staff(gap.staff).measure(gap.measure).voices[gap.voice];
+        const auto remaining = core::voiceGap(voice, song.measureHeader(gap.measure).timeSignature);
+        marks.append(QVariantMap{{QStringLiteral("remaining"), qstring(remaining.toString())},
+                                 {QStringLiteral("track"), static_cast<int>(gap.track)},
                                  {QStringLiteral("staff"), static_cast<int>(gap.staff)},
                                  {QStringLiteral("measure"), static_cast<int>(gap.measure)},
                                  {QStringLiteral("voice"), static_cast<int>(gap.voice) + 1},

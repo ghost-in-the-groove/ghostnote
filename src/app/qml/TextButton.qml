@@ -8,6 +8,7 @@ import Ghostnote.App
 
 AbstractButton {
     id: root
+    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     property string kind: "plain"
     /// A line icon before the words.

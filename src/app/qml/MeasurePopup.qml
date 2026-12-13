@@ -24,6 +24,10 @@ Sheet {
     readonly property var tuning: document.caretTuning
     // A tuning change keeps the tablature's frets instead of the sound.
     property bool keepFrets: false
+    RetuneDialog {
+        id: confirmation
+        document: root.document
+    }
     // The beat as a metronome mark of the music font, dotted when it is.
     readonly property string beatSymbol: {
         const notes = {
@@ -641,32 +645,14 @@ Sheet {
                         visible: root.tuning.fretted === true
                         spacing: 6
 
-                        Picker {
-                            id: tuningField
-
-                            Accessible.name: qsTr("Tuning")
-                            // A tuning no preset has comes first, as the notes it plays.
-                            readonly property string preset: root.tuning.preset ?? ""
-                            readonly property var choices: (preset === "" ? [{
-                                                                                 id: "",
-                                                                                 name: root.tuning.notes ?? ""
-                                                                             }] : []).concat(
-                                                                root.document.tuningPresets.filter(
-                                                                    choice => choice.notes.split(" ").length
-                                                                    === root.tuning.strings))
-
+                        TuningPicker {
                             Layout.fillWidth: true
-                            takesFocus: false
-                            model: choices
-                            textRole: "name"
-                            currentIndex: choices.findIndex(choice => choice.id === preset)
-                            onActivated: index => {
-                                const id = choices[index].id;
-                                if (id !== "" && id !== preset)
-                                    root.document.setCaretTuning(id, root.keepFrets);
-                                currentIndex = Qt.binding(() => choices.findIndex(choice => choice.id
-                                                                                  === preset));
-                            }
+                            presets: root.document.tuningPresets
+                            family: root.tuning.family ?? ""
+                            preset: root.tuning.preset ?? ""
+                            notes: root.tuning.notes ?? ""
+                            fixedStrings: true
+                            onSelected: tuning => confirmation.request(tuning, 0, root.keepFrets)
                             ToolTip.visible: hovered && !popup.visible
                             ToolTip.delay: Theme.tipDelay
                             ToolTip.text: qsTr("The tuning of this staff from this measure on")
@@ -674,17 +660,20 @@ Sheet {
                         RemoveButton {
                             visible: root.tuning.own === true
                             tip: qsTr("Remove the tuning change")
-                            onClicked: root.document.setCaretTuning("", root.keepFrets)
+                            onClicked: confirmation.request("", 0, root.keepFrets)
                         }
                     }
                     // What a tuning change keeps: the sound or the frets.
                     FieldLabel {
                         visible: root.tuning.fretted === true
-                        text: qsTr("Retuning keeps")
+                        text: qsTr("Keep unchanged")
                     }
                     SegmentedControl {
                         visible: root.tuning.fretted === true
-                        labels: [qsTr("the sound"), qsTr("the frets")]
+                        labels: [qsTr("Pitches"), qsTr("Fret positions")]
+                        sidePadding: 6
+                        hints: [qsTr("Keep the sound and adjust the frets."),
+                                qsTr("Keep the fingering and change the sound.")]
                         currentIndex: root.keepFrets ? 1 : 0
                         onActivated: index => root.keepFrets = index === 1
                     }

@@ -3019,6 +3019,20 @@ void Startup::queueLowerPanel() {
             QMetaObject::invokeMethod(mixer, "resetStyles");
             QMetaObject::invokeMethod(mixer, "close");
         }
+        return true;
+    });
+    steps_.emplace_back([this] {
+        if (auto* mixer = window_->findChild<QObject*>(QStringLiteral("mixerDialog"));
+            mixer != nullptr && mixer->property("visible").toBool()) {
+            again_ = true;
+            return false;
+        }
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        auto* pane = findItem(window_->contentItem(), QStringLiteral("tracksPane"));
+        auto* volume = findItem(window_->contentItem(), QStringLiteral("trackVolume"));
+        auto* pan = findItem(window_->contentItem(), QStringLiteral("trackPan"));
         if (pane && pane->property("timeline").toBool()) {
             auto* overview = findItem(pane, QStringLiteral("tracksOverview"));
             auto* fold = findItem(pane, QStringLiteral("tracksFold"));

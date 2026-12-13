@@ -55,6 +55,29 @@ void soundFrets(Measure& content, const Tuning& tuning, int capo, const KeySigna
     }
 }
 
+// Retuning preserves beat, grace and note order. Only previews need a count.
+int changedIn(const Measure& before, const Measure& after) {
+    int count = 0;
+    const auto compare = [&](const auto& a, const auto& b) {
+        for (std::size_t n = 0; n < a.size(); ++n) {
+            if (a[n].pitch != b[n].pitch || a[n].position != b[n].position) {
+                ++count;
+            }
+        }
+    };
+    for (std::size_t v = 0; v < before.voices.size(); ++v) {
+        const auto& beats = before.voices[v].beats;
+        for (std::size_t i = 0; i < beats.size(); ++i) {
+            const auto& next = after.voices[v].beats[i];
+            compare(beats[i].notes, next.notes);
+            for (std::size_t g = 0; g < next.graces.size(); ++g) {
+                compare(beats[i].graces[g].notes, next.graces[g].notes);
+            }
+        }
+    }
+    return count;
+}
+
 // Moves the notes of measure `m`, in `content`, onto `tuning` above `capo`,
 // keeping what `keep` says.
 void retune(Measure& content, const Tuning& tuning, int capo, Retune keep, const Song& song,
@@ -68,7 +91,10 @@ void retune(Measure& content, const Tuning& tuning, int capo, Retune keep, const
 
 } // namespace
 
-std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what) {
+std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what, int* changedNotes) {
+    if (changedNotes) {
+        *changedNotes = 0;
+    }
     if (what.track >= song.trackCount()) {
         throw std::out_of_range("Retune: no such track");
     }
@@ -110,6 +136,9 @@ std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what) {
         }
         retune(content, *tuning, what.capo, what.keep, song, followed, m);
         if (content != old) {
+            if (changedNotes) {
+                *changedNotes += changedIn(old, content);
+            }
             commands.push_back(
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }
@@ -117,7 +146,11 @@ std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what) {
     return std::make_unique<CommandGroup>("Change tuning", std::move(commands));
 }
 
-std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what) {
+std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what,
+                                          int* changedNotes) {
+    if (changedNotes) {
+        *changedNotes = 0;
+    }
     if (what.track >= song.trackCount()) {
         throw std::out_of_range("Change tuning: no such track");
     }
@@ -141,11 +174,13 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
         if (!what.tuning) {
             return nullptr;
         }
-        return makeRetune(song, Retuning{.track = what.track,
-                                         .staff = what.staff,
-                                         .tuning = *what.tuning,
-                                         .capo = staff.capo(),
-                                         .keep = what.keep});
+        return makeRetune(song,
+                          Retuning{.track = what.track,
+                                   .staff = what.staff,
+                                   .tuning = *what.tuning,
+                                   .capo = staff.capo(),
+                                   .keep = what.keep},
+                          changedNotes);
     }
 
     // The tuning in force before the measure needs no change to hold there.
@@ -174,6 +209,9 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
             retune(content, tuning, staff.capo(), what.keep, song, followed, m);
         }
         if (m == what.measure || content != old) {
+            if (changedNotes) {
+                *changedNotes += changedIn(old, content);
+            }
             commands.push_back(
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }

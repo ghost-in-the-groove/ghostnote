@@ -2151,6 +2151,7 @@ ApplicationWindow {
                         }
                     }
                     AppMenuItem {
+                        command: "view.mixerAppearance"
                         text: qsTr("Mixer appearance…")
                         onTriggered: mixerDialog.open()
                     }
@@ -2196,6 +2197,9 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.lightTheme === modelData.id
+                                    readonly property bool paletteChosen: Themes.current === modelData.id
+                                    readonly property string paletteNote: chosen && !paletteChosen
+                                        ? qsTr("Preferred light theme") : ""
                                     onTriggered: Themes.choose(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => lightThemeMenu.insertItem(index,
@@ -2217,6 +2221,9 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.darkTheme === modelData.id
+                                    readonly property bool paletteChosen: Themes.current === modelData.id
+                                    readonly property string paletteNote: chosen && !paletteChosen
+                                        ? qsTr("Preferred dark theme") : ""
                                     onTriggered: Themes.choose(modelData.id)
                                 }
                                 onObjectAdded: (index, object) => darkThemeMenu.insertItem(index,
@@ -3069,44 +3076,22 @@ ApplicationWindow {
             }
         }
 
-        AbstractButton {
-            id: entryMode
-
+        SegmentedControl {
             objectName: "entryMode"
-            parent: commandBar
+            parent: commandBar.topRow
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 1
             height: commandBar.menuRowHeight - 2
-            implicitWidth: implicitContentWidth + 18
             visible: window.hasScore
-            focusPolicy: Qt.TabFocus
-            hoverEnabled: true
-            checked: score.insertMode
-            text: checked ? qsTr("Insert") : qsTr("Replace")
-            Accessible.name: text
-            Accessible.description: ToolTip.text
-            ToolTip.visible: hovered
-            ToolTip.delay: Theme.tipDelay
-            ToolTip.text: KeyMap.tip(checked ? qsTr("Insert a beat before the current one")
-                                             : qsTr("Edit the current beat in place"),
-                                     KeyMap.labels["edit.insertMode"] ?? "")
-            onClicked: score.insertMode = !score.insertMode
-
-            background: Rectangle {
-                radius: Theme.radiusSmall
-                color: entryMode.checked ? Theme.lilac : entryMode.hovered ? Theme.nightHover : Theme.nightWell
-                border.width: entryMode.visualFocus ? 2 : 1
-                border.color: entryMode.visualFocus ? Theme.pearl : Theme.nightLine
-            }
-            contentItem: Label {
-                text: entryMode.text
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.DemiBold
-                color: entryMode.checked ? Theme.night : Theme.pearl
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            onNight: true
+            sidePadding: 8
+            labels: [qsTr("Replace"), qsTr("Insert")]
+            symbols: ["M4 8 H19 L15 4 M20 16 H5 L9 20", Icons.plus]
+            hints: [qsTr("Replace beat 2 with X: 1 X 3. Later beats stay in place."),
+                    qsTr("Insert X before beat 2: 1 X 2 3. Later beats shift and may overfill the measure.")]
+            currentIndex: score.insertMode ? 1 : 0
+            onActivated: index => score.insertMode = index === 1
         }
 
         SongString {
@@ -3119,8 +3104,6 @@ ApplicationWindow {
             width: parent.width
             // Its line is the last two pixels of the command bar.
             y: commandBar.height - height / 2 - 1
-            // The song starts to the right of the mark, not under it.
-            startClear: commandBar.markRight
             enabled: window.hasScore
             position: audio.position
             duration: score.duration

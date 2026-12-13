@@ -10,6 +10,15 @@ AppMenu {
 
     required property ScoreDocument document
 
+    signal added(int track)
+
+    function add(preset: string) {
+        const index = document.tracks.length;
+        document.addTrack(preset);
+        if (document.tracks.length > index && document.tracks[index].fretted)
+            added(index);
+    }
+
     readonly property var presets: document ? document.instrumentPresets : []
 
     AppMenu {
@@ -25,7 +34,7 @@ AppMenu {
                 text: modelData.name
                 iconPath: Icons.instrument(modelData.icon ?? "")
                 iconSolid: true
-                onTriggered: root.document.addTrack(modelData.id)
+                onTriggered: root.add(modelData.id)
             }
             onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => guitarMenu.removeItem(object)
@@ -45,7 +54,7 @@ AppMenu {
                 text: modelData.name
                 iconPath: Icons.instrument(modelData.icon ?? "")
                 iconSolid: true
-                onTriggered: root.document.addTrack(modelData.id)
+                onTriggered: root.add(modelData.id)
             }
             onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => bassMenu.removeItem(object)
@@ -62,7 +71,7 @@ AppMenu {
             text: modelData.name
             iconPath: Icons.instrument(modelData.icon ?? "")
             iconSolid: true
-            onTriggered: root.document.addTrack(modelData.id)
+            onTriggered: root.add(modelData.id)
         }
         // After the two submenus and the separator.
         onObjectAdded: (index, object) => root.insertItem(index + 3, object)

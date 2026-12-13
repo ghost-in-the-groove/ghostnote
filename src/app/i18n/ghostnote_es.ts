@@ -1911,14 +1911,6 @@
         <translation>Sustituir</translation>
     </message>
     <message>
-        <source>Insert a beat before the current one</source>
-        <translation>Insertar un pulso antes del actual</translation>
-    </message>
-    <message>
-        <source>Edit the current beat in place</source>
-        <translation>Modificar el pulso actual</translation>
-    </message>
-    <message>
         <source>%1 — Ghostnote</source>
         <translation>%1 — Ghostnote</translation>
     </message>
@@ -2507,6 +2499,14 @@
         <translation>Aspecto del mezclador…</translation>
     </message>
     <message>
+        <source>Preferred light theme</source>
+        <translation>Tema claro preferido</translation>
+    </message>
+    <message>
+        <source>Preferred dark theme</source>
+        <translation>Tema oscuro preferido</translation>
+    </message>
+    <message>
         <source>Page in light themes</source>
         <translation>Página en los temas claros</translation>
     </message>
@@ -2871,6 +2871,14 @@
         <translation>Reproducir un tono de prueba</translation>
     </message>
     <message>
+        <source>Replace beat 2 with X: 1 X 3. Later beats stay in place.</source>
+        <translation>Sustituye el pulso 2 por X: 1 X 3. Los siguientes permanecen en su sitio.</translation>
+    </message>
+    <message>
+        <source>Insert X before beat 2: 1 X 2 3. Later beats shift and may overfill the measure.</source>
+        <translation>Inserta X antes del pulso 2: 1 X 2 3. Los siguientes se desplazan y pueden exceder la duración del compás.</translation>
+    </message>
+    <message>
         <source>All tracks (%1 of %2 shown)</source>
         <translation>Todas las pistas (%1 de %2 visibles)</translation>
     </message>
@@ -2970,18 +2978,6 @@
         <translation>Quitar el cambio de afinación</translation>
     </message>
     <message>
-        <source>Retuning keeps</source>
-        <translation>Al reafinar, mantener</translation>
-    </message>
-    <message>
-        <source>the sound</source>
-        <translation>el sonido</translation>
-    </message>
-    <message>
-        <source>the frets</source>
-        <translation>los trastes</translation>
-    </message>
-    <message>
         <source>Speed up or slow down to the next tempo change</source>
         <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
@@ -3020,6 +3016,26 @@
     <message>
         <source>Scottish sixteenths</source>
         <translation>Semicorcheas escocesas</translation>
+    </message>
+    <message>
+        <source>Keep unchanged</source>
+        <translation>Mantener sin cambios</translation>
+    </message>
+    <message>
+        <source>Pitches</source>
+        <translation>Alturas</translation>
+    </message>
+    <message>
+        <source>Fret positions</source>
+        <translation>Trastes</translation>
+    </message>
+    <message>
+        <source>Keep the sound and adjust the frets.</source>
+        <translation>Conserva el sonido y ajusta los trastes.</translation>
+    </message>
+    <message>
+        <source>Keep the fingering and change the sound.</source>
+        <translation>Conserva la digitación y cambia el sonido.</translation>
     </message>
     <message>
         <source>Swing and barline</source>
@@ -3778,6 +3794,25 @@
     </message>
 </context>
 <context>
+    <name>RetuneDialog</name>
+    <message>
+        <source>Keep fret positions</source>
+        <translation>Mantener los trastes</translation>
+    </message>
+    <message>
+        <source>Keep sounding pitches</source>
+        <translation>Mantener las alturas</translation>
+    </message>
+    <message>
+        <source>Notes changing pitch: %1. For example, lowering a string from E to D turns its open E into D.</source>
+        <translation>Cambian de altura %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa a sonar como re.</translation>
+    </message>
+    <message>
+        <source>Notes changing position: %1. For example, lowering a string from E to D moves its open E to fret 2.</source>
+        <translation>Cambian de posición %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa al traste 2.</translation>
+    </message>
+</context>
+<context>
     <name>ScoreView</name>
     <message>
         <source>Next</source>
@@ -3788,8 +3823,8 @@
         <translation>Partitura</translation>
     </message>
     <message>
-        <source>Voice %1 does not fill this measure</source>
-        <translation>La voz %1 no llena este compás</translation>
+        <source>Voice %1 · %2 left in this measure</source>
+        <translation>Voz %1 · Queda %2 del compás</translation>
     </message>
     <message>
         <source>V%1</source>
@@ -4641,14 +4676,6 @@
 <context>
     <name>TuningFields</name>
     <message>
-        <source>Custom</source>
-        <translation>Personalizada</translation>
-    </message>
-    <message>
-        <source>Tuning</source>
-        <translation>Afinación</translation>
-    </message>
-    <message>
         <source>Strings</source>
         <translation>Cuerdas</translation>
     </message>
@@ -4669,24 +4696,43 @@
         <translation>Traste %1</translation>
     </message>
     <message>
-        <source>Keep</source>
-        <translation>Mantener</translation>
+        <source>What should stay the same?</source>
+        <translation>¿Qué quieres mantener?</translation>
     </message>
     <message>
-        <source>the sound</source>
-        <translation>el sonido</translation>
+        <source>Pitches</source>
+        <translation>Alturas</translation>
     </message>
     <message>
-        <source>the frets</source>
-        <translation>los trastes</translation>
+        <source>Fret positions</source>
+        <translation>Trastes</translation>
     </message>
     <message>
-        <source>The tablature stays; each note sounds what its fret plays now.</source>
-        <translation>La tablatura se queda igual; cada nota suena lo que ahora da su traste.</translation>
+        <source>Keep the fingering. The notes may sound different.</source>
+        <translation>Conserva la digitación. Las notas pueden sonar distintas.</translation>
     </message>
     <message>
-        <source>The music sounds the same; its notes move to other frets.</source>
-        <translation>La música suena igual; sus notas pasan a otros trastes.</translation>
+        <source>Keep the sound. Notes may move to different strings or frets.</source>
+        <translation>Conserva el sonido. Las notas pueden cambiar de cuerda o traste.</translation>
+    </message>
+</context>
+<context>
+    <name>TuningPicker</name>
+    <message>
+        <source>Custom</source>
+        <translation>Personalizada</translation>
+    </message>
+    <message>
+        <source>Show matching tunings</source>
+        <translation>Mostrar afinaciones compatibles</translation>
+    </message>
+    <message>
+        <source>Other tunings…</source>
+        <translation>Otras afinaciones…</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
     </message>
 </context>
 <context>
@@ -7916,6 +7962,10 @@
             <numerusform>Exportado %n archivo, uno por pista.</numerusform>
             <numerusform>Exportados %n archivos, uno por pista.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>. Try the other option or adjust the tuning.</source>
+        <translation>. Prueba la otra opción o ajusta la afinación.</translation>
     </message>
     <message>
         <source>That goes on a note: put the caret on one.</source>

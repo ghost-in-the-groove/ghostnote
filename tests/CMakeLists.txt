@@ -282,6 +282,8 @@ if(TARGET ghostnote)
   # ended by Escape and the undo of the first, one each however many steps,
   # and two the hour the audio export is stopped in and its undo.
   set_tests_properties(app.smoke PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
+    FAIL_REGULAR_EXPRESSION "should be coerced to void;DelegateModel::cancel: index out range"
     PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)[\r\n]+graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).

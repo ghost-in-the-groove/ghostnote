@@ -4,6 +4,11 @@
 #include "tuner_controller.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQmlIncubator>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QString>
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
@@ -238,6 +243,15 @@ TEST_CASE("tuner: the input opens and closes on a worker, so showing it waits fo
     CHECK_FALSE(tuner->listening());
     CHECK(tuner->errorMessage().isEmpty());
 
+    SECTION("the tuning and reference chosen during startup survive the open") {
+        tuner->setTuning(1);
+        tuner->setA4(442);
+        release.set_value();
+        REQUIRE(waitFor([&] { return tuner->listening(); }));
+        CHECK(tuner->tuning() == 1);
+        CHECK(tuner->a4() == 442);
+    }
+
     SECTION("it listens once the device has opened") {
         release.set_value();
         REQUIRE(waitFor([&] { return tuner->listening(); }));
@@ -292,4 +306,42 @@ TEST_CASE("tuner: the input opens and closes on a worker, so showing it waits fo
         CHECK(clock.elapsed() >= 40);
         CHECK(alive == 0);
     }
+}
+
+TEST_CASE("tuner: the panel can close during first load without starting the microphone") {
+    QQmlIncubationController incubation;
+    QQmlEngine engine;
+    engine.setIncubationController(&incubation);
+    QQuickWindow window;
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TunerPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.create());
+    auto* pane = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(pane);
+    pane->setParentItem(window.contentItem());
+    pane->setSize(QSizeF(320, 600));
+    auto* tuner = pane->findChild<TunerController*>();
+    auto* pending = pane->findChild<QQuickItem*>(QStringLiteral("tunerPending"));
+    REQUIRE(tuner);
+    REQUIRE(pending);
+    REQUIRE(pane->setProperty("opened", true));
+    CHECK(pending->isVisible());
+    CHECK_FALSE(tuner->active());
+    CHECK(incubation.incubatingObjectCount() > 0);
+    REQUIRE(pane->setProperty("opened", false));
+    incubation.incubateFor(5000);
+    QCoreApplication::processEvents();
+    CHECK(pane->property("panelReady").toBool());
+    CHECK_FALSE(pending->isVisible());
+    CHECK_FALSE(tuner->active());
+    CHECK_FALSE(tuner->opening());
+    // Reopening uses the same controls. A close before the queued start
+    // must cancel the request even when loading already finished.
+    REQUIRE(pane->setProperty("opened", true));
+    CHECK_FALSE(pending->isVisible());
+    REQUIRE(pane->setProperty("opened", false));
+    QCoreApplication::processEvents();
+    CHECK_FALSE(tuner->active());
 }

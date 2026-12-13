@@ -9,16 +9,42 @@ Adding an instrument should not need new code paths. An instrument is a preset:
 
 | Field | Example (electric bass) |
 |---|---|
-| name | "Electric Bass (finger)" |
+| id | `"electric-bass"` (stable across versions) |
+| family | `Guitars`, `Basses`, `Keyboards`, `Percussion`, `Strings`, `Winds`, `Brass`, `Voices`, `Other` |
+| name | "Electric Bass" |
 | kind | `Fretted`, `Percussion`, `Keyboard`, `Pitched` |
 | staves and clefs | one staff, bass clef sounding an octave lower |
 | tuning (fretted only) | `bass` preset, `E1 A1 D2 G2` |
 | written offset | +12 semitones (written an octave above the sound) |
 | General MIDI program | 33 (0-based) |
 | default views | notation + tablature |
+| aliases | searchable alternate names (`"bass"`, `"bass guitar"`, `"4-string bass"`, `"finger bass"`) |
 
 Code only differs by **kind**: fretted staves have a tuning and can show
 tablature; percussion staves use a drum map; keyboards default to two staves.
+
+## Catalogue families
+
+Built-in presets are partitioned into nine families (`core::InstrumentFamily`,
+listed by `ghostnote-cli instruments` and `ScoreDocument::instrumentFamilies`).
+Each supported preset appears exactly once under its family:
+
+| Family | ID | Presets |
+|---|---|---|
+| Guitars | `guitars` | `electric-guitar`, `distortion-guitar`, `acoustic-guitar`, `classical-guitar`, `seven-string-guitar`, `eight-string-guitar` |
+| Basses | `basses` | `electric-bass`, `five-string-bass`, `six-string-bass`, `fretless-bass` |
+| Keyboards | `keyboards` | `piano`, `electric-piano`, `organ` |
+| Percussion | `percussion` | `drum-kit` |
+| Strings | `strings` | `violin`, `viola`, `cello`, `contrabass` |
+| Winds | `winds` | `flute`, `clarinet`, `alto-sax`, `tenor-sax` |
+| Brass | `brass` | `trumpet`, `french-horn`, `trombone`, `tuba` |
+| Voices | `voices` | `voice`, `choir` |
+| Other instruments | `other` | `ukulele`, `mandolin`, `banjo` |
+
+User favourites and recent instrument picks live separately from the catalogue
+(`InstrumentChoices` in settings, stored by stable preset ID), so editing user
+choices never alters the catalogue and imported custom instruments keep their
+own name, program, clef, tuning and written offset untouched.
 
 ## Families
 

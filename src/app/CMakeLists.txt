@@ -15,6 +15,10 @@ add_library(ghostnote_app_view STATIC
   src/eq_geometry.cpp
   src/general_midi.cpp
   src/included_sound.cpp
+  src/instrument_catalogue.cpp
+  src/instrument_catalogue.hpp
+  src/instrument_choices.cpp
+  src/instrument_choices.hpp
   src/instrument_view.cpp
   src/instrument_view.hpp
   src/key_map.cpp

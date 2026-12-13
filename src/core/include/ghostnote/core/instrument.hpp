@@ -51,22 +51,68 @@ struct Instrument {
     friend bool operator==(const Instrument&, const Instrument&) = default;
 };
 
+/// The catalogue family an instrument preset belongs to (docs/instruments.md).
+enum class InstrumentFamily : std::uint8_t {
+    Guitars,
+    Basses,
+    Keyboards,
+    Percussion,
+    Strings,
+    Winds,
+    Brass,
+    Voices,
+    Other,
+};
+template <>
+struct EnumNames<InstrumentFamily> {
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"guitars", "basses", "keyboards", "percussion", "strings",
+                                         "winds", "brass", "voices", "other"});
+};
+static_assert(namesEnd(InstrumentFamily::Other));
+
+/// A family of the instrument catalogue, with its stable identifier and English
+/// label.
+struct InstrumentFamilyInfo {
+    InstrumentFamily family;
+    std::string_view id;
+    std::string_view name;
+};
+
 /// A ready-made instrument: what a new track of this kind starts with.
 struct InstrumentPreset {
     std::string_view id;   // stable identifier, e.g. "electric-guitar"
     std::string_view name; // default track name
+    InstrumentFamily family;
     InstrumentKind kind;
     int midiProgram;
     int writtenOffset;
-    int staffCount;                // 1 or 2
-    std::array<Clef, 2> clefs;     // one per staff
-    std::string_view tuningPreset; // Tuning::preset() id; empty when not fretted
+    int staffCount;                            // 1 or 2
+    std::array<Clef, 2> clefs;                 // one per staff
+    std::string_view tuningPreset;             // Tuning::preset() id; empty when not fretted
+    std::span<const std::string_view> aliases; // searchable alternate English names
 };
 
+/// The nine catalogue families in display order.
+[[nodiscard]] std::span<const InstrumentFamilyInfo> instrumentFamilies() noexcept;
+
+/// nullptr when there is no family with that id.
+[[nodiscard]] const InstrumentFamilyInfo* findInstrumentFamily(std::string_view id) noexcept;
+
+/// English label of `family`.
+[[nodiscard]] std::string_view instrumentFamilyName(InstrumentFamily family) noexcept;
+
+/// Every supported instrument preset, grouped in `instrumentFamilies()` order.
 [[nodiscard]] std::span<const InstrumentPreset> instrumentPresets() noexcept;
+
+/// The presets belonging to `family` (zero allocation, contiguous subspan).
+[[nodiscard]] std::span<const InstrumentPreset> instrumentPresets(InstrumentFamily family) noexcept;
 
 /// nullptr when there is no preset with that id.
 [[nodiscard]] const InstrumentPreset* findInstrumentPreset(std::string_view id) noexcept;
+
+/// Default string count for a preset's tuning, or 0 when not fretted.
+[[nodiscard]] int defaultStringCount(const InstrumentPreset& preset);
 
 /// The General MIDI name of `program`, counting from 0 ("Overdriven Guitar"
 /// is 29); empty outside 0 to 127.

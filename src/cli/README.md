@@ -95,10 +95,11 @@ name from `tunings` or open strings from the lowest tab line, e.g.
 dotted eighth, `8*3:2` triplet eighth, `breve` double whole note.
 
 Every name a command takes is listed by a command (ADR-0230): `tunings` the
-tuning presets, `instruments` the instrument presets of `new --track` and
-`add-track` (`{"instruments": [{"id", "name", "kind", "program", "staves",
-"tuning"}]}`, the drum kit with its `"drums"`, `{"key", "name"}`, the keys
-the `drum` step takes), `keys` every key (`{"keys": [{"name", "fifths"}]}`),
+tuning presets, `instruments` the instrument catalogue of `new --track` and
+`add-track` (`{"families": [{"id", "name", "presets"}], "instruments": [{"id",
+"name", "family", "kind", "program", "writtenOffset", "staves", "clefs",
+"tuning", "strings", "aliases"}]}`, the drum kit with its `"drums"`, `{"key",
+"name"}`, the keys the `drum` step takes), `keys` every key (`{"keys": [{"name", "fifths"}]}`),
 `font --glyphs` the SMuFL names `--glyph` takes, `devices` and `midi-inputs`
 what `--device` and `--input` take, `effects` the kinds of mixing effects and
 each parameter's unit, range and default (`{"kinds": [{"kind", "parameters":

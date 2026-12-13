@@ -15,6 +15,7 @@
 
 #include <array>
 #include <charconv>
+#include <cstddef>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -209,36 +210,67 @@ int runTunings(bool json) {
 // (ADR-0230), listed as `tunings` lists the tuning presets.
 
 int runInstruments(bool json) {
-    JsonWriter out;
-    out.beginObject().key("instruments").beginArray();
-    for (const core::InstrumentPreset& preset : core::instrumentPresets()) {
-        const bool drums = preset.kind == core::InstrumentKind::Percussion;
-        if (!json) {
-            std::cout << std::format("{:<20} {}, {}, program {}{}{}\n", preset.id, preset.name,
-                                     core::nameOf(preset.kind), preset.midiProgram,
-                                     preset.staffCount > 1 ? ", two staves" : "",
-                                     preset.tuningPreset.empty()
-                                         ? std::string()
-                                         : std::format(", tuning {}", preset.tuningPreset));
-            if (drums) { // the keys the drum step takes
-                for (const core::DrumPiece& piece : core::drumPieces()) {
-                    std::cout << std::format("  drum {:<3} {}\n", piece.key, piece.name);
+    if (!json) {
+        for (const core::InstrumentFamilyInfo& family : core::instrumentFamilies()) {
+            std::cout << family.name << '\n';
+            for (const core::InstrumentPreset& preset : core::instrumentPresets(family.family)) {
+                const bool drums = preset.kind == core::InstrumentKind::Percussion;
+                std::cout << std::format("  {:<20} {}, {}, program {}{}{}\n", preset.id,
+                                         preset.name, core::nameOf(preset.kind), preset.midiProgram,
+                                         preset.staffCount > 1 ? ", two staves" : "",
+                                         preset.tuningPreset.empty()
+                                             ? std::string()
+                                             : std::format(", tuning {}", preset.tuningPreset));
+                if (drums) { // the keys the drum step takes
+                    for (const core::DrumPiece& piece : core::drumPieces()) {
+                        std::cout << std::format("    drum {:<3} {}\n", piece.key, piece.name);
+                    }
                 }
             }
-            continue;
         }
+        return kExitOk;
+    }
+
+    JsonWriter out;
+    out.beginObject().key("families").beginArray();
+    for (const core::InstrumentFamilyInfo& family : core::instrumentFamilies()) {
+        out.beginObject()
+            .field("id", family.id)
+            .field("name", family.name)
+            .key("presets")
+            .beginArray();
+        for (const core::InstrumentPreset& preset : core::instrumentPresets(family.family)) {
+            out.string(preset.id);
+        }
+        out.endArray().endObject();
+    }
+    out.endArray().key("instruments").beginArray();
+    for (const core::InstrumentPreset& preset : core::instrumentPresets()) {
+        const bool drums = preset.kind == core::InstrumentKind::Percussion;
         out.beginObject()
             .field("id", preset.id)
             .field("name", preset.name)
+            .field("family", core::nameOf(preset.family))
             .field("kind", core::nameOf(preset.kind))
             .field("program", preset.midiProgram)
+            .field("writtenOffset", preset.writtenOffset)
             .field("staves", preset.staffCount)
-            .key("tuning");
+            .key("clefs")
+            .beginArray();
+        for (int i = 0; i < preset.staffCount; ++i) {
+            out.string(core::nameOf(preset.clefs[static_cast<std::size_t>(i)]));
+        }
+        out.endArray().key("tuning");
         if (preset.tuningPreset.empty()) {
             out.null();
         } else {
             out.string(preset.tuningPreset);
         }
+        out.field("strings", core::defaultStringCount(preset)).key("aliases").beginArray();
+        for (const std::string_view alias : preset.aliases) {
+            out.string(alias);
+        }
+        out.endArray();
         if (drums) {
             out.key("drums").beginArray();
             for (const core::DrumPiece& piece : core::drumPieces()) {
@@ -248,10 +280,8 @@ int runInstruments(bool json) {
         }
         out.endObject();
     }
-    if (json) {
-        out.endArray().endObject();
-        std::cout << out.text() << '\n';
-    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
     return kExitOk;
 }
 

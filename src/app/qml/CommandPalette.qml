@@ -841,6 +841,9 @@ Popup {
             bottomMargin: count > 0 ? 6 : 0
             clip: true
             model: search
+            // The results may shrink on every keystroke. Avoid pending
+            // off-screen delegate requests for rows that no longer exist.
+            cacheBuffer: 0
             // A new text changes the rows in place; rows that go wait to be
             // used again rather than be made anew.
             reuseItems: true

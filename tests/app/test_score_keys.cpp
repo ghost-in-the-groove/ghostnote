@@ -136,6 +136,7 @@ std::vector<Rule> rules() {
         [](SongToEdit& s) { s.editor.deleteBeat(); });
     add("Insert puts a rest", Qt::Key_Insert, kNone, "",
         [](SongToEdit& s) { s.editor.insertRest(); });
+    add("R puts a rest", Qt::Key_R, kNone, "r", [](SongToEdit& s) { s.editor.insertRest(); });
     add("Return toggles the drum hit", Qt::Key_Return, kNone, "\r",
         [](SongToEdit& s) { s.editor.toggleDrum(); });
     add("Enter toggles the drum hit", Qt::Key_Enter, kNone, "\r",

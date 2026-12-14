@@ -1360,21 +1360,6 @@ std::optional<std::size_t> repeatPartner(const Staff& staff, std::size_t m) {
     return std::nullopt;
 }
 
-/// Measure m without its sign, holding the music the sign played. Under
-/// another tuning than that music's (ADR-0201) its notes find strings again;
-/// std::invalid_argument when one finds none.
-Measure writtenOut(const Song& song, const Staff& staff, std::size_t m) {
-    Measure content = staff.measure(m);
-    const std::size_t source = repeatSource(song, staff, m);
-    content.voices = staff.measure(source).voices;
-    content.repeat = MeasureRepeat::None;
-    if (const Tuning* tuning = staff.tuningAt(m);
-        tuning != nullptr && *tuning != *staff.tuningAt(source)) {
-        placeWrittenFrets(content, *tuning, staff.capo(), m);
-    }
-    return content;
-}
-
 } // namespace
 
 Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) {
@@ -1424,7 +1409,9 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
     for (const std::size_t measure : writeOut) {
         Measure content;
         try {
-            content = writtenOut(song, staff, measure);
+            content =
+                expandMeasureRepeat(song, staff, measure, RepeatFretPolicy::RequirePlayable, true)
+                    .measure;
         } catch (const std::invalid_argument&) {
             return refuse(caret, Refusal::NoString);
         }

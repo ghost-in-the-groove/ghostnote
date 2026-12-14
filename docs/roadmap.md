@@ -1161,7 +1161,7 @@ limits.
             `backend_juce/src/microphone_input.cpp` to
             `ghostnote_source_warnings()`; extract a shared JUCE device helper
             only when a third JUCE audio adapter arrives (candidate 36)
-      - [ ] When measure repeats or cross-barline ties are next touched, unify
+      - [x] When measure repeats or cross-barline ties are next touched, unify
             barline-adjacent previous-beat lookup across `entry.cpp`,
             `validation.cpp` and `performance.cpp` (resolving the current
             `MeasureRepeat` tie divergence) and share tuning-aware repeat

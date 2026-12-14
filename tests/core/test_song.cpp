@@ -373,6 +373,67 @@ TEST_CASE("A measure repeat holds the pedal of the measure it repeats", "[core][
     CHECK(song.pedalSpans(0, 1) == song.pedalSpans(0, 0));
 }
 
+TEST_CASE("Measure repeat expansion: re-frets across tuning changes and handles unplayable frets",
+          "[core][repeat]") {
+    using ghostnote::core::ExpandedMeasureRepeat;
+    using ghostnote::core::FretPosition;
+    using ghostnote::core::RepeatFretPolicy;
+    using ghostnote::core::Tuning;
+
+    Song song;
+    song.addTrack(presetTrack("electric-guitar"));
+    song.appendMeasures(3);
+    Staff& staff = song.track(0).staff(0);
+    // Measure 0: E2 (string 6 fret 0) and A2 (string 5 fret 0).
+    staff.measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Half),
+             .notes = {Note{.pitch = Pitch(Step::E, 0, 2), .position = FretPosition{6, 0}}}},
+        Beat{.duration = Duration(NoteValue::Half),
+             .notes = {Note{.pitch = Pitch(Step::A, 0, 2), .position = FretPosition{5, 0}}}},
+    };
+    staff.measure(1).repeat = MeasureRepeat::One;
+    const auto dropDTuning = Tuning::preset("guitar-drop-d");
+    REQUIRE(dropDTuning.has_value());
+    staff.measure(2).tuning = ghostnote::core::SharedOptional<Tuning>(*dropDTuning);
+    staff.measure(2).repeat = MeasureRepeat::One;
+
+    // Measure 1 keeps the same tuning: voices copied, repeat cleared when asked.
+    const ExpandedMeasureRepeat unchanged =
+        expandMeasureRepeat(song, staff, 1, RepeatFretPolicy::RequirePlayable, true);
+    CHECK(unchanged.source == 0);
+    CHECK_FALSE(unchanged.droppedFrets);
+    CHECK(unchanged.measure.repeat == MeasureRepeat::None);
+    REQUIRE(unchanged.measure.voices[0].beats.size() == 2);
+    CHECK(unchanged.measure.voices[0].beats[0].notes[0].position == FretPosition{6, 0});
+
+    const ExpandedMeasureRepeat keptRepeat =
+        expandMeasureRepeat(song, staff, 1, RepeatFretPolicy::RequirePlayable, false);
+    CHECK(keptRepeat.measure.repeat == MeasureRepeat::One);
+
+    // Measure 2 moves from standard tuning (E2..E4) to Drop D (D2 A2 D3 G3 B3 E4):
+    // E2 moves to string 6 fret 2, while A2 on string 5 stays at fret 0.
+    const ExpandedMeasureRepeat dropD =
+        expandMeasureRepeat(song, staff, 2, RepeatFretPolicy::RequirePlayable, true);
+    CHECK(dropD.source == 0);
+    CHECK_FALSE(dropD.droppedFrets);
+    CHECK(dropD.measure.voices[0].beats[0].notes[0].position == FretPosition{6, 2});
+    CHECK(dropD.measure.voices[0].beats[1].notes[0].position == FretPosition{5, 0});
+
+    // Raise measure 2 string 6 above E2: E2 cannot be played (thrown with RequirePlayable,
+    // dropped with DropUnplayable while keeping valid A2 on string 5).
+    staff.measure(2).tuning = ghostnote::core::SharedOptional<Tuning>(
+        Tuning({Pitch(Step::E, 0, 4), Pitch(Step::B, 0, 3), Pitch(Step::G, 0, 3),
+                Pitch(Step::D, 0, 3), Pitch(Step::A, 0, 2), Pitch(Step::F, 0, 2)}));
+    CHECK_THROWS_AS(expandMeasureRepeat(song, staff, 2, RepeatFretPolicy::RequirePlayable, true),
+                    std::invalid_argument);
+    const ExpandedMeasureRepeat dropped =
+        expandMeasureRepeat(song, staff, 2, RepeatFretPolicy::DropUnplayable, false);
+    CHECK(dropped.droppedFrets);
+    CHECK(dropped.measure.repeat == MeasureRepeat::One);
+    CHECK_FALSE(dropped.measure.voices[0].beats[0].notes[0].position.has_value());
+    CHECK(dropped.measure.voices[0].beats[1].notes[0].position == FretPosition{5, 0});
+}
+
 TEST_CASE("A track's mix changes are kept in order inside the song", "[core][song]") {
     using ghostnote::core::Fraction;
     using ghostnote::core::MixChange;

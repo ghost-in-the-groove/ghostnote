@@ -2,21 +2,28 @@
 // Chord symbol description, instrument resolution, and built-in chord
 // vocabulary (ADR-0080).
 #include <ghostnote/core/chord_description.hpp>
+#include <ghostnote/core/chord_identify.hpp>
 #include <ghostnote/core/chord_instrument.hpp>
 #include <ghostnote/core/chord_name.hpp>
+#include <ghostnote/core/chord_reverse.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
 
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
+#include <charconv>
 #include <cstddef>
+#include <expected>
 #include <format>
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace ghostnote::cli {
@@ -29,10 +36,20 @@ struct ChordOptions {
     std::string name;
     bool hasName = false;
     bool vocabulary = false;
+    bool identify = false;
+    std::vector<std::string> notes;
+    std::string shape;
+    std::string tuning;
+    std::optional<int> capo;
+    std::vector<std::string> keys;
     std::string songFile;
     std::size_t track = 1;
     std::size_t staff = 1;
     std::size_t measure = 1;
+    std::optional<std::size_t> toMeasure;
+    std::optional<std::size_t> beat;
+    std::size_t voice = 1;
+    bool combineVoices = false;
     int maxFret = 24;
 };
 
@@ -352,7 +369,387 @@ int runChordWithSong(bool json, const ChordOptions& options,
     return kExitOk;
 }
 
+void writeIdentifiedNoteJson(JsonWriter& out, const core::IdentifiedNote& note) {
+    out.beginObject()
+        .field("pitch", note.pitch.toString())
+        .field("midi", note.midi)
+        .field("pitchClass", note.pitchClass)
+        .field("voice", note.voice + 1)
+        .field("measure", note.measure + 1)
+        .field("beat", note.beat + 1)
+        .field("tied", note.tied)
+        .endObject();
+}
+
+void writeIdentificationBodyJson(JsonWriter& out, const core::ChordMomentIdentification& moment) {
+    out.field("ambiguous", moment.ambiguous).key("bassNote");
+    if (moment.bassNote) {
+        writeIdentifiedNoteJson(out, *moment.bassNote);
+    } else {
+        out.null();
+    }
+    out.key("notes").beginArray();
+    for (const core::IdentifiedNote& note : moment.notes) {
+        writeIdentifiedNoteJson(out, note);
+    }
+    out.endArray().key("candidates").beginArray();
+    for (const core::IdentifiedChordCandidate& candidate : moment.candidates) {
+        out.beginObject()
+            .field("name", candidate.name)
+            .field("bass", candidate.bass.toString())
+            .key("inversion");
+        if (candidate.inversion) {
+            out.integer(*candidate.inversion);
+        } else {
+            out.null();
+        }
+        out.field("bassOutsideChord", candidate.bassOutsideChord)
+            .field("exact", candidate.exact)
+            .field("score", candidate.score)
+            .key("missingTones");
+        writeIntervals(out, candidate.missingTones);
+        out.key("extraTones").beginArray();
+        for (const core::ChordPitch& pitch : candidate.extraTones) {
+            out.string(pitch.toString());
+        }
+        out.endArray().key("doubledTones").beginArray();
+        for (const core::ChordPitch& pitch : candidate.doubledTones) {
+            out.string(pitch.toString());
+        }
+        out.endArray().endObject();
+    }
+    out.endArray();
+}
+
+void writeIdentifiedMomentJson(JsonWriter& out, const core::ChordMomentIdentification& moment,
+                               bool includePosition) {
+    out.beginObject();
+    if (includePosition) {
+        out.field("measure", moment.measure + 1)
+            .field("offset", moment.offset.toString())
+            .field("duration", moment.duration.toString());
+    }
+    writeIdentificationBodyJson(out, moment);
+    out.endObject();
+}
+
+void writeIdentifiedMomentText(const core::ChordMomentIdentification& moment,
+                               bool includePosition) {
+    if (includePosition) {
+        std::cout << std::format("measure {}  offset {}  duration {}\n", moment.measure + 1,
+                                 moment.offset.toString(), moment.duration.toString());
+    }
+    std::string noteNames;
+    for (const core::IdentifiedNote& note : moment.notes) {
+        noteNames += (noteNames.empty() ? "" : " ") + note.pitch.toString();
+        if (note.tied) {
+            noteNames += "(tie)";
+        }
+    }
+    std::cout << std::format("notes: [{}]  bass: {}  ambiguous: {}\n", noteNames,
+                             moment.bassNote ? moment.bassNote->pitch.toString() : "none",
+                             moment.ambiguous ? "yes" : "no");
+    for (const core::IdentifiedChordCandidate& candidate : moment.candidates) {
+        std::cout << std::format("  {} (score {}{})\n", candidate.name, candidate.score,
+                                 candidate.exact ? ", exact" : "");
+    }
+}
+
+int runChordIdentify(bool json, const ChordOptions& options) {
+    if (options.vocabulary || options.hasName) {
+        return usageError(Failure{
+            .message = "--identify cannot be combined with a chord symbol or --vocabulary",
+            .hint = "pass --identify with --notes or --song",
+        });
+    }
+    if (options.notes.empty() == options.songFile.empty()) {
+        return usageError(Failure{
+            .message = "--identify requires either --notes or --song",
+            .hint = "use --notes C4 E4 G4 or --song FILE --measure N",
+        });
+    }
+    if (options.voice < 1 || options.voice > core::Measure::kMaxVoices) {
+        return usageError(
+            std::format("voice {} out of range (1..{})", options.voice, core::Measure::kMaxVoices));
+    }
+
+    const core::ChordIdentifyOptions identifyOpts{
+        .combineVoices = options.combineVoices,
+        .voice = options.voice - 1,
+    };
+
+    if (!options.notes.empty()) {
+        std::vector<core::Pitch> pitches;
+        pitches.reserve(options.notes.size());
+        for (const std::string& token : options.notes) {
+            const auto parsed = core::Pitch::parse(token);
+            if (!parsed) {
+                return usageError(std::format("invalid pitch: {}", token));
+            }
+            pitches.push_back(*parsed);
+        }
+        const core::ChordMomentIdentification moment =
+            core::identifyChordFromPitches(pitches, identifyOpts);
+        if (json) {
+            JsonWriter out;
+            writeIdentifiedMomentJson(out, moment, false);
+            std::cout << out.text() << '\n';
+        } else {
+            writeIdentifiedMomentText(moment, false);
+        }
+        return kExitOk;
+    }
+
+    const auto song = openSong(options.songFile);
+    if (!song) {
+        return fail(song.error());
+    }
+    if (options.track < 1 || options.track > song->trackCount()) {
+        return usageError(
+            std::format("track {} out of range (1..{})", options.track, song->trackCount()));
+    }
+    const core::Track& track = song->track(options.track - 1);
+    if (options.staff < 1 || options.staff > track.staffCount()) {
+        return usageError(
+            std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
+    }
+    if (options.measure < 1 || options.measure > song->measureCount()) {
+        return usageError(
+            std::format("measure {} out of range (1..{})", options.measure, song->measureCount()));
+    }
+
+    try {
+        if (options.beat) {
+            if (*options.beat < 1) {
+                return usageError("--beat must be >= 1");
+            }
+            const core::ChordMomentIdentification moment =
+                core::identifyChordAtBeat(*song, options.track - 1, options.staff - 1,
+                                          options.measure - 1, *options.beat - 1, identifyOpts);
+            if (json) {
+                JsonWriter out;
+                writeIdentifiedMomentJson(out, moment, true);
+                std::cout << out.text() << '\n';
+            } else {
+                writeIdentifiedMomentText(moment, true);
+            }
+            return kExitOk;
+        }
+
+        const std::size_t endMeasure = options.toMeasure.value_or(options.measure);
+        if (endMeasure < options.measure || endMeasure > song->measureCount()) {
+            return usageError(std::format("to-measure {} out of range ({}..{})", endMeasure,
+                                          options.measure, song->measureCount()));
+        }
+        const std::vector<core::ChordMomentIdentification> moments =
+            core::identifyChordsInPassage(*song, options.track - 1, options.staff - 1,
+                                          options.measure - 1, endMeasure - 1, identifyOpts);
+        if (json) {
+            JsonWriter out;
+            out.beginObject().key("moments").beginArray();
+            for (const core::ChordMomentIdentification& moment : moments) {
+                writeIdentifiedMomentJson(out, moment, true);
+            }
+            out.endArray().endObject();
+            std::cout << out.text() << '\n';
+        } else {
+            for (const core::ChordMomentIdentification& moment : moments) {
+                writeIdentifiedMomentText(moment, true);
+            }
+        }
+    } catch (const std::out_of_range& err) {
+        return usageError(err.what());
+    }
+    return kExitOk;
+}
+
+std::expected<core::Tuning, std::string> resolveTuningArg(std::string_view text) {
+    if (const auto preset = core::Tuning::preset(text)) {
+        return *preset;
+    }
+    if (const auto parsed = core::Tuning::parse(text)) {
+        return *parsed;
+    }
+    return std::unexpected(std::format("unrecognised tuning: {}", text));
+}
+
+std::expected<core::Pitch, std::string> parseKeyToken(std::string_view token) {
+    int midi = 0;
+    const auto* begin = token.data();
+    const auto* end = token.data() + token.size();
+    const auto [ptr, ec] = std::from_chars(begin, end, midi, 10);
+    if (ec == std::errc{} && ptr == end) {
+        if (!core::isMidi(midi)) {
+            return std::unexpected(std::format("MIDI key {} out of range (0..127)", midi));
+        }
+        return core::Pitch::fromMidi(midi);
+    }
+    if (const auto parsed = core::Pitch::parse(token)) {
+        return *parsed;
+    }
+    return std::unexpected(std::format("invalid pitch or MIDI key: {}", token));
+}
+
+int runChordReverseShape(bool json, const ChordOptions& options) {
+    if (options.hasName || options.vocabulary || options.identify || !options.keys.empty()) {
+        return usageError(Failure{
+            .message = "--shape cannot be combined with chord names, --vocabulary, --identify, "
+                       "or --keys",
+            .hint = "pass --shape SHAPE [--tuning T] [--capo N] [--song FILE]",
+        });
+    }
+    if (options.maxFret < 0) {
+        return usageError("--max-fret must be non-negative");
+    }
+    core::Tuning tuning = core::Tuning::standardGuitar();
+    int capo = 0;
+    if (!options.songFile.empty()) {
+        const auto song = openSong(options.songFile);
+        if (!song) {
+            return fail(song.error());
+        }
+        if (options.track < 1 || options.track > song->trackCount()) {
+            return usageError(
+                std::format("track {} out of range (1..{})", options.track, song->trackCount()));
+        }
+        const core::Track& track = song->track(options.track - 1);
+        if (options.staff < 1 || options.staff > track.staffCount()) {
+            return usageError(
+                std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
+        }
+        if (options.measure < 1 || options.measure > song->measureCount()) {
+            return usageError(std::format("measure {} out of range (1..{})", options.measure,
+                                          song->measureCount()));
+        }
+        const core::ResolvedInstrument resolved = core::resolveChordInstrument(
+            *song, options.track - 1, options.measure - 1, options.staff - 1, options.maxFret);
+        capo = resolved.capo;
+        if (options.tuning.empty()) {
+            if (!resolved.tuning) {
+                return usageError("song track has no fretted tuning; pass --tuning explicitly");
+            }
+            tuning = *resolved.tuning;
+        }
+    }
+    if (!options.tuning.empty()) {
+        const auto parsedTuning = resolveTuningArg(options.tuning);
+        if (!parsedTuning) {
+            return usageError(parsedTuning.error());
+        }
+        tuning = *parsedTuning;
+    }
+    if (options.capo) {
+        capo = *options.capo;
+    }
+
+    const auto result =
+        core::searchChordFromFretShape(tuning, options.shape, capo, options.maxFret);
+    if (!result) {
+        return usageError(result.error());
+    }
+    if (json) {
+        JsonWriter out;
+        out.beginObject()
+            .field("mode", "reverse-shape")
+            .field("shape", result->shapeInput)
+            .field("capo", result->capo)
+            .field("tuning", tuning.toString())
+            .field("silent", result->silent)
+            .field("hasExactMatch", result->hasExactMatch)
+            .key("strings")
+            .beginArray();
+        for (const core::ShapeStringPitch& str : result->strings) {
+            out.beginObject()
+                .field("string", str.string)
+                .field("relativeFret", str.relativeFret)
+                .field("physicalFret", str.physicalFret)
+                .key("pitch");
+            if (str.pitch) {
+                out.string(str.pitch->toString());
+            } else {
+                out.null();
+            }
+            out.key("midi");
+            if (str.midi) {
+                out.integer(*str.midi);
+            } else {
+                out.null();
+            }
+            out.endObject();
+        }
+        out.endArray();
+        writeIdentificationBodyJson(out, result->identification);
+        out.endObject();
+        std::cout << out.text() << '\n';
+    } else {
+        std::cout << std::format("shape {}  capo {}  tuning \"{}\"\n", result->shapeInput,
+                                 result->capo, tuning.toString());
+        if (result->silent) {
+            std::cout << "silent (all strings muted)\n";
+        } else {
+            writeIdentifiedMomentText(result->identification, false);
+            if (!result->hasExactMatch) {
+                std::cout << "no exact chord match\n";
+            }
+        }
+    }
+    return kExitOk;
+}
+
+int runChordReverseKeys(bool json, const ChordOptions& options) {
+    if (options.hasName || options.vocabulary || options.identify || !options.songFile.empty() ||
+        !options.tuning.empty() || options.capo.has_value()) {
+        return usageError(Failure{
+            .message = "--keys cannot be combined with chord names, --vocabulary, --identify, "
+                       "--song, --tuning, or --capo",
+            .hint = "pass --keys PITCH_OR_MIDI...",
+        });
+    }
+    std::vector<core::Pitch> pitches;
+    pitches.reserve(options.keys.size());
+    for (const std::string& token : options.keys) {
+        const auto parsed = parseKeyToken(token);
+        if (!parsed) {
+            return usageError(parsed.error());
+        }
+        pitches.push_back(*parsed);
+    }
+    const core::ReverseChordSearchResult result = core::searchChordFromKeyboard(pitches);
+    if (json) {
+        JsonWriter out;
+        out.beginObject()
+            .field("mode", "reverse-keyboard")
+            .field("shape", result.shapeInput)
+            .field("silent", result.silent)
+            .field("hasExactMatch", result.hasExactMatch);
+        writeIdentificationBodyJson(out, result.identification);
+        out.endObject();
+        std::cout << out.text() << '\n';
+    } else {
+        std::cout << std::format("keys: {}\n",
+                                 result.shapeInput.empty() ? "none" : result.shapeInput);
+        if (result.silent) {
+            std::cout << "silent (no keys pressed)\n";
+        } else {
+            writeIdentifiedMomentText(result.identification, false);
+            if (!result.hasExactMatch) {
+                std::cout << "no exact chord match\n";
+            }
+        }
+    }
+    return kExitOk;
+}
+
 int runChord(bool json, const ChordOptions& options) {
+    if (!options.shape.empty()) {
+        return runChordReverseShape(json, options);
+    }
+    if (!options.keys.empty()) {
+        return runChordReverseKeys(json, options);
+    }
+    if (options.identify) {
+        return runChordIdentify(json, options);
+    }
     if (options.vocabulary && (options.hasName || !options.songFile.empty())) {
         return usageError(Failure{
             .message = "cannot combine --vocabulary with a chord symbol or --song",
@@ -393,25 +790,46 @@ void registerChordCommands(CLI::App& app, Context& context) {
     auto nameOption = std::make_shared<CLI::Option*>(nullptr);
     auto* chordCommand =
         app.add_subcommand("chord", "Describe a chord symbol or list the chord vocabulary");
-    chordCommand->preparse_callback(
-        [chordCommand, options, nameOption, attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
-            *nameOption = chordCommand->add_option(
-                "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
-            chordCommand->add_flag("--vocabulary", options->vocabulary,
-                                   "List the built-in chord vocabulary");
-            chordCommand->add_option("--song", options->songFile,
-                                     "Resolve the instrument at a measure of a song file");
-            chordCommand->add_option("--track", options->track, "1-based track index (default 1)");
-            chordCommand->add_option("--staff", options->staff, "1-based staff index (default 1)");
-            chordCommand->add_option("--measure", options->measure,
-                                     "1-based measure index (default 1)");
-            chordCommand->add_option("--max-fret", options->maxFret,
-                                     "Highest physical fret on the neck (default 24)");
-        });
+    chordCommand->preparse_callback([chordCommand, options, nameOption,
+                                     attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        *nameOption = chordCommand->add_option(
+            "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
+        chordCommand->add_flag("--vocabulary", options->vocabulary,
+                               "List the built-in chord vocabulary");
+        chordCommand->add_flag("--identify", options->identify,
+                               "Identify chords from --notes or from a --song beat or passage");
+        chordCommand->add_option("--notes", options->notes,
+                                 "Explicit sounding pitches to identify (e.g. C4 E4 G4 A4)");
+        chordCommand->add_option(
+            "--shape", options->shape,
+            "Search backwards from a capo-relative fretboard shape from low to high string "
+            "(e.g. x32010)");
+        chordCommand->add_option("--tuning", options->tuning,
+                                 "Tuning preset or low-to-high string pitches for --shape");
+        chordCommand->add_option("--capo", options->capo, "Capo fret for --shape (default 0)");
+        chordCommand->add_option(
+            "--keys", options->keys,
+            "Search backwards from keyboard pitches or MIDI numbers (e.g. C4 E4 G4 or 60 64 67)");
+        chordCommand->add_option("--song", options->songFile,
+                                 "Resolve the instrument at a measure of a song file");
+        chordCommand->add_option("--track", options->track, "1-based track index (default 1)");
+        chordCommand->add_option("--staff", options->staff, "1-based staff index (default 1)");
+        chordCommand->add_option("--measure", options->measure,
+                                 "1-based measure index (default 1)");
+        chordCommand->add_option("--to-measure", options->toMeasure,
+                                 "1-based inclusive end measure for --identify passage");
+        chordCommand->add_option("--beat", options->beat,
+                                 "1-based beat index for --identify with --song");
+        chordCommand->add_option("--voice", options->voice, "1-based voice index (default 1)");
+        chordCommand->add_flag("--combine-voices", options->combineVoices,
+                               "Combine all voices sounding at the beat or moment");
+        chordCommand->add_option("--max-fret", options->maxFret,
+                                 "Highest physical fret on the neck (default 24)");
+    });
     chordCommand->callback([&context, options, nameOption] {
         options->hasName = *nameOption != nullptr && (*nameOption)->count() > 0;
         context.exitCode = runChord(context.json, *options);

@@ -172,6 +172,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QList<QColor> trackColours READ trackColours NOTIFY songChanged)
     Q_PROPERTY(QAbstractItemModel* trackList READ trackList CONSTANT)
     Q_PROPERTY(QVariantList instrumentPresets READ instrumentPresets CONSTANT)
+    /// The instrument catalogue grouped by family: [{id, name, presets: [...]}].
+    Q_PROPERTY(QVariantList instrumentFamilies READ instrumentFamilies CONSTANT)
     /// The General MIDI sounds by family, for the menus that change a
     /// track's (ADR-0206): [{name, programs: [{program, name}]}].
     Q_PROPERTY(QVariantList generalMidiSounds READ generalMidiSounds CONSTANT)
@@ -526,9 +528,11 @@ public:
     /// tracks() as a model the song panel keeps its rows in: what changes
     /// changes only its rows. Follows songChanged.
     [[nodiscard]] QAbstractItemModel* trackList() { return &trackList_; }
-    /// The instruments a track can be added for: id, name, icon and group
-    /// (guitar, bass or other), in a menu's order.
+    /// The instrument catalogue as a flat list of presets with their localised
+    /// names, families, aliases, icons and real staff, string and sound defaults.
     [[nodiscard]] static QVariantList instrumentPresets();
+    /// The instrument catalogue grouped into its nine families in display order.
+    [[nodiscard]] static QVariantList instrumentFamilies();
     [[nodiscard]] static QVariantList generalMidiSounds();
     /// The tuning presets (ADR-0046): id, name and notes, the open strings
     /// from the lowest ("E2 A2 D3 G3 B3 E4").

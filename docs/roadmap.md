@@ -850,7 +850,7 @@ limits.
   - [x] Read from and written to MIDI (each note's velocity kept beside the
         measure's dynamic, ADR-0045) and MusicXML (a note's `dynamics`), and
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
-- [ ] A played start and length apart from the written ones, as Dorico keeps
+- [x] A played start and length apart from the written ones, as Dorico keeps
       them: the score stays as written, playback follows what is played
   - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`;
@@ -859,7 +859,7 @@ limits.
         the bar; which of them is edited always in view; the notes played other
         than written marked; a command that puts the selected notes back to
         their notation
-  - [ ] Read from and written to MusicXML (a note's `attack` and `release`) and
+  - [x] Read from and written to MusicXML (a note's `attack` and `release`) and
         MIDI: a MIDI file's notes keep where they were played while the score
         shows them on the grid
 - [x] Deep on demand (`docs/depth-study.md`): the face is the notes, the grid
@@ -1174,7 +1174,7 @@ limits.
       - [x] Every reader ends in one finish: the song held to the invariants
             once, what parsing throws named after its format by one rule, no
             reader naming the path (candidate 38, ADR-0360)
-      - [ ] The formats' extensions, names and readers declared once, with one
+      - [x] The formats' extensions, names and readers declared once, with one
             rule for text that is not UTF-8 in the readers' finish (candidates
             39 and 44)
       - [ ] One recipe to publish whole files for io, the recovery copy and the
@@ -1183,7 +1183,7 @@ limits.
             #504 and the dynamics lane (candidate 41)
       - [ ] Edit names declared in core, each with a translation a test
             requires, after the translations in progress (candidate 42)
-      - [ ] The chain of sound banks stacked by one rule for the CLI and the
+      - [x] The chain of sound banks stacked by one rule for the CLI and the
             app, when their loading is next changed (candidate 43)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after
@@ -2017,7 +2017,7 @@ Let a player edit what they see and hear the selected passage. See the
 Start a song from an instrument, an ensemble or a personal setup. See the
 [instrument and template plan](editor-plan.md#9d-instruments-and-templates).
 
-- [ ] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
+- [x] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
 - [ ] [IT-02](editor-plan.md#it-02-open-add-track-from-the-track-list) Open Add track from the track list
 - [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
@@ -2043,8 +2043,8 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage
 - [ ] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
-- [ ] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
-- [ ] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
+- [x] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
+- [x] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [ ] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
 - [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
 - [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio

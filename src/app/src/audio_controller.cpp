@@ -10,6 +10,7 @@
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 
@@ -35,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -1157,7 +1159,7 @@ void AudioController::setSoundFont(const QString& file) {
         });
 }
 
-AudioController::SoundPart* AudioController::sfzPart(const QString& tracks) {
+AudioController::SfzPart* AudioController::sfzPart(const QString& tracks) {
     if (tracks == QStringLiteral("guitars")) {
         return &guitars_;
     }
@@ -1168,7 +1170,7 @@ AudioController::SoundPart* AudioController::sfzPart(const QString& tracks) {
 }
 
 void AudioController::setSfz(const QString& tracks, const QString& file) {
-    SoundPart* part = sfzPart(tracks);
+    SfzPart* part = sfzPart(tracks);
     if (part == nullptr) {
         return;
     }
@@ -1208,17 +1210,20 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
 }
 
 void AudioController::clearSfz(const QString& tracks) {
-    if (SoundPart* part = sfzPart(tracks); part != nullptr) {
+    if (SfzPart* part = sfzPart(tracks); part != nullptr) {
         ++part->request; // an instrument still opening is no longer wanted
         useSoundPart(*part, nullptr, {});
     }
 }
 
 void AudioController::useBuiltinSound() {
-    for (SoundPart* part : {&soundFont_, &guitars_, &basses_}) {
-        ++part->request; // a sound still opening is no longer wanted
-        setSoundPart(*part, nullptr, {});
-    }
+    const auto clear = [this](auto& part) {
+        ++part.request; // a sound still opening is no longer wanted
+        setSoundPart(part, nullptr, {});
+    };
+    clear(soundFont_);
+    clear(guitars_);
+    clear(basses_);
     useSoundBank(); // once, for the three parts
 }
 
@@ -1366,8 +1371,9 @@ void AudioController::exportAudioAs(const QUrl& file, const QVariantMap& choices
 }
 
 // `part` plays through `bank`, from `file`, from now on.
-void AudioController::useSoundPart(SoundPart& part,
-                                   std::shared_ptr<const ghostnote::audio::SoundBank> bank,
+template <typename Bank>
+void AudioController::useSoundPart(SoundPart<Bank>& part,
+                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
                                    const QString& file) {
     setSoundPart(part, std::move(bank), file);
     useSoundBank();
@@ -1375,24 +1381,26 @@ void AudioController::useSoundPart(SoundPart& part,
 
 // `part` is `bank`, from `file`, which is remembered when rememberSound is
 // on; useSoundBank() makes the tracks play through it.
-void AudioController::setSoundPart(SoundPart& part,
-                                   std::shared_ptr<const ghostnote::audio::SoundBank> bank,
+template <typename Bank>
+void AudioController::setSoundPart(SoundPart<Bank>& part,
+                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
                                    const QString& file) {
-    const bool font = &part == &soundFont_;
+    constexpr bool font = std::is_same_v<Bank, ghostnote::audio::SoundBank>;
     part.bank = std::move(bank);
     if (part.file != file) {
         part.file = file;
-        if (font) {
+        if constexpr (font) {
             emit soundFontChanged();
         } else {
             emit sfzChanged();
         }
     }
     if (rememberSound_) {
-        QSettings().setValue(font                 ? kSoundFontKey
-                             : &part == &guitars_ ? kGuitarSfzKey
-                                                  : kBassSfzKey,
-                             file);
+        if constexpr (font) {
+            QSettings().setValue(kSoundFontKey, file);
+        } else {
+            QSettings().setValue(&part == &guitars_ ? kGuitarSfzKey : kBassSfzKey, file);
+        }
     }
 }
 
@@ -1402,16 +1410,11 @@ void AudioController::setSoundPart(SoundPart& part,
 // sequence, the sounds of the tracks whose part changed. The instruments
 // share their samples with the banks they had.
 void AudioController::useSoundBank() {
+    using ghostnote::audio::SfzLayer;
     using ghostnote::audio::SfzTracks;
-    std::shared_ptr<const ghostnote::audio::SoundBank> bank = soundFont_.bank;
-    const std::pair<const SoundPart*, SfzTracks> instruments[] = {{&basses_, SfzTracks::Basses},
-                                                                  {&guitars_, SfzTracks::Guitars}};
-    for (const auto& [part, tracks] : instruments) {
-        if (const auto* sfz = dynamic_cast<const ghostnote::audio::SfzBank*>(part->bank.get())) {
-            bank = sfz->with(bank ? bank : ghostnote::audio::builtinBank(), tracks);
-        }
-    }
-    bank_ = std::move(bank);
+    const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
+                               {guitars_.bank, SfzTracks::Guitars}};
+    bank_ = ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {

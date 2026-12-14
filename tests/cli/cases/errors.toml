@@ -140,15 +140,27 @@ stdout = 'Show a key signature'
 name = 'list_instruments'
 run = '--json instruments'
 json_has = [
-  '{"id":"electric-guitar","name":"Electric Guitar","kind":"fretted","program":27,"staves":1,"tuning":"guitar"}',
-  '{"id":"piano","kind":"keyboard","staves":2,"tuning":null}',
+  '{"id":"guitars","name":"Guitars"}',
+  '{"id":"basses","name":"Basses"}',
+  '{"id":"keyboards","name":"Keyboards"}',
+  '{"id":"percussion","name":"Percussion"}',
+  '{"id":"strings","name":"Strings"}',
+  '{"id":"winds","name":"Winds"}',
+  '{"id":"brass","name":"Brass"}',
+  '{"id":"voices","name":"Voices"}',
+  '{"id":"other","name":"Other instruments"}',
+  '{"id":"electric-guitar","name":"Electric Guitar","family":"guitars","kind":"fretted","program":27,"writtenOffset":12,"staves":1,"tuning":"guitar","strings":6}',
+  '{"id":"seven-string-guitar","family":"guitars","kind":"fretted","program":30,"staves":1,"tuning":"guitar-7","strings":7}',
+  '{"id":"electric-bass","family":"basses","kind":"fretted","program":33,"staves":1,"tuning":"bass","strings":4}',
+  '{"id":"piano","family":"keyboards","kind":"keyboard","staves":2,"tuning":null,"strings":0}',
+  '{"id":"drum-kit","family":"percussion","kind":"percussion","staves":1,"tuning":null,"strings":0}',
 ]
-stdout = '"id":"drum-kit",[^}]*"drums":\[{"key":49,"name":"Crash cymbal"},'
+stdout = ['"families":\[', '"id":"drum-kit",[^}]*"drums":\[{"key":49,"name":"Crash cymbal"},', '"aliases":\["guitar","clean guitar"']
 
 [[case]]
 name = 'list_instruments_text'
 run = 'instruments'
-stdout = ['electric-guitar +Electric Guitar, fretted, program 27, tuning guitar', 'piano +Piano, keyboard, program 0, two staves', '  drum 36 +Bass drum']
+stdout = ['Guitars[\r\n]+  electric-guitar +Electric Guitar, fretted, program 27, tuning guitar', 'Keyboards[\r\n]+  piano +Piano, keyboard, program 0, two staves', '  drum 36 +Bass drum']
 
 [[case]]
 name = 'list_keys'

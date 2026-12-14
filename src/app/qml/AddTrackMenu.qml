@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The presets menu for adding a new track, grouped into guitars, basses and
-// the remaining instruments.
+// The presets menu for adding a new track, grouped by the nine catalogue
+// families (IT-01). Submenus and items are created on first open.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -9,6 +9,7 @@ AppMenu {
     id: root
 
     required property ScoreDocument document
+    property bool wanted: false
 
     signal added(int track)
 
@@ -19,62 +20,37 @@ AppMenu {
             added(index);
     }
 
-    readonly property var presets: document ? document.instrumentPresets : []
-
-    AppMenu {
-        id: guitarMenu
-
-        title: qsTr("Guitars")
-
-        Instantiator {
-            model: root.presets.filter(p => p.group === "guitar")
-            delegate: AppMenuItem {
-                required property var modelData
-
-                text: modelData.name
-                iconPath: Icons.instrument(modelData.icon ?? "")
-                iconSolid: true
-                onTriggered: root.add(modelData.id)
-            }
-            onObjectAdded: (index, object) => guitarMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => guitarMenu.removeItem(object)
+    onAboutToShow: {
+        if (!wanted) {
+            wanted = true;
+            fitWidth();
         }
     }
-
-    AppMenu {
-        id: bassMenu
-
-        title: qsTr("Basses")
-
-        Instantiator {
-            model: root.presets.filter(p => p.group === "bass")
-            delegate: AppMenuItem {
-                required property var modelData
-
-                text: modelData.name
-                iconPath: Icons.instrument(modelData.icon ?? "")
-                iconSolid: true
-                onTriggered: root.add(modelData.id)
-            }
-            onObjectAdded: (index, object) => bassMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => bassMenu.removeItem(object)
-        }
-    }
-
-    AppMenuSeparator {}
 
     Instantiator {
-        model: root.presets.filter(p => p.group === "other")
-        delegate: AppMenuItem {
+        model: root.wanted && root.document ? root.document.instrumentFamilies : []
+        delegate: AppMenu {
+            id: familyMenu
+
             required property var modelData
 
-            text: modelData.name
-            iconPath: Icons.instrument(modelData.icon ?? "")
-            iconSolid: true
-            onTriggered: root.add(modelData.id)
+            title: modelData.name
+
+            Instantiator {
+                model: familyMenu.modelData.presets
+                delegate: AppMenuItem {
+                    required property var modelData
+
+                    text: modelData.name
+                    iconPath: Icons.instrument(modelData.icon ?? "")
+                    iconSolid: true
+                    onTriggered: root.add(modelData.id)
+                }
+                onObjectAdded: (index, object) => familyMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => familyMenu.removeItem(object)
+            }
         }
-        // After the two submenus and the separator.
-        onObjectAdded: (index, object) => root.insertItem(index + 3, object)
-        onObjectRemoved: (index, object) => root.removeItem(object)
+        onObjectAdded: (index, object) => root.insertMenu(index, object)
+        onObjectRemoved: (index, object) => root.removeMenu(object)
     }
 }

@@ -144,7 +144,11 @@ Five targets with different rules:
   on its own.
   An instrument plays every pitched track, or only the guitars or the basses
   (`SfzTracks`); the other tracks play on another bank, and `with()` puts the
-  same samples in front of another one. Palm mutes, dead notes and harmonics
+  same samples in front of another one. `sound_bank_chain.hpp`
+  (`stackSoundBanks()`, `openSoundBankChain()`) stacks SFZ layers onto a base
+  bank by one rule for both the CLI and the app (reading duplicate paths once,
+  later layers taking precedence on overlapping tracks). Palm mutes, dead notes
+  and harmonics
   play on the library's own keyswitch or controller for them, found by name
   (`techniques()`, ADR-0068), or else are imitated. Hammer-ons and pull-offs
   play a keyswitch named for legato or the `trigger=legato` regions, and

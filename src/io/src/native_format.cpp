@@ -3364,17 +3364,20 @@ std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length
             std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
     }
     const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
-    return detail::finishImport("Ghostnote", [doc, entries] {
-        Reader reader(entries);
-        ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
-        if (auto warning = newerWarning(reader.generator())) {
-            result.warnings.push_back(std::move(*warning));
-        }
-        for (std::string& warning : reader.warnings()) {
-            result.warnings.push_back(std::move(warning));
-        }
-        return result;
-    });
+    return detail::finishImport(
+        "Ghostnote",
+        [doc, entries] {
+            Reader reader(entries);
+            ImportResult result{.song = reader.read(yyjson_doc_get_root(doc)), .warnings = {}};
+            if (auto warning = newerWarning(reader.generator())) {
+                result.warnings.push_back(std::move(*warning));
+            }
+            for (std::string& warning : reader.warnings()) {
+                result.warnings.push_back(std::move(warning));
+            }
+            return result;
+        },
+        detail::Utf8Policy::Refuse);
 }
 
 // The JSON entry of a native file or a rig file, followed by the zero bytes

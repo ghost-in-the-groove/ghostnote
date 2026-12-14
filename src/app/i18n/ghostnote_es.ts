@@ -8070,22 +8070,6 @@
         <translation>Partituras (%1)</translation>
     </message>
     <message>
-        <source>Guitar Pro (*.gp *.gpx *.gp5 *.gp4 *.gp3)</source>
-        <translation>Guitar Pro (*.gp *.gpx *.gp5 *.gp4 *.gp3)</translation>
-    </message>
-    <message>
-        <source>MusicXML (*.musicxml *.xml *.mxl)</source>
-        <translation>MusicXML (*.musicxml *.xml *.mxl)</translation>
-    </message>
-    <message>
-        <source>Ghostnote (*.ghost)</source>
-        <translation>Ghostnote (*.ghost)</translation>
-    </message>
-    <message>
-        <source>Text tablature (*.txt)</source>
-        <translation>Tablatura de texto (*.txt)</translation>
-    </message>
-    <message>
         <source>All files (*)</source>
         <translation>Todos los archivos (*)</translation>
     </message>
@@ -8254,10 +8238,6 @@
         <source>Frets are typed on a track with strings.</source>
         <translation>Los trastes se escriben en una pista con cuerdas.</translation>
     </message>
-    <message>
-        <source>MIDI (*.mid *.midi *.smf *.kar)</source>
-        <translation>MIDI (*.mid *.midi *.smf *.kar)</translation>
-    </message>
     <message numerus="yes">
         <source>A tuning that changes within a track keeps its %n strings.</source>
         <translation>
@@ -8268,6 +8248,26 @@
     <message>
         <source>A drum track plays the kit: its sound is the kit&apos;s.</source>
         <translation>Una pista de batería toca su kit: su sonido es el del kit.</translation>
+    </message>
+    <message>
+        <source>Guitar Pro (%1)</source>
+        <translation>Guitar Pro (%1)</translation>
+    </message>
+    <message>
+        <source>MusicXML (%1)</source>
+        <translation>MusicXML (%1)</translation>
+    </message>
+    <message>
+        <source>MIDI (%1)</source>
+        <translation>MIDI (%1)</translation>
+    </message>
+    <message>
+        <source>Ghostnote (%1)</source>
+        <translation>Ghostnote (%1)</translation>
+    </message>
+    <message>
+        <source>Text tablature (%1)</source>
+        <translation>Tablatura de texto (%1)</translation>
     </message>
     <message>
         <source>The song has no loop named &quot;%1&quot;.</source>

@@ -1419,16 +1419,28 @@ double ScoreDocument::staffSpace() const {
 }
 
 QStringList ScoreDocument::nameFilters() {
-    QString all;
-    for (const std::string_view extension : io::openExtensions()) {
-        all += (all.isEmpty() ? QStringLiteral("*") : QStringLiteral(" *")) + qstring(extension);
-    }
-    return {tr("Scores (%1)").arg(all),
-            tr("Guitar Pro (*.gp *.gpx *.gp5 *.gp4 *.gp3)"),
-            tr("MusicXML (*.musicxml *.xml *.mxl)"),
-            tr("MIDI (*.mid *.midi *.smf *.kar)"),
-            tr("Ghostnote (*.ghost)"),
-            tr("Text tablature (*.txt)"),
+    const auto globs = [](std::span<const std::string_view> extensions) {
+        QString out;
+        for (const std::string_view extension : extensions) {
+            out +=
+                (out.isEmpty() ? QStringLiteral("*") : QStringLiteral(" *")) + qstring(extension);
+        }
+        return out;
+    };
+    const auto patternsFor = [&globs](io::SongFormat target) {
+        for (const io::SongFormatInfo& info : io::songFormats()) {
+            if (info.format == target) {
+                return globs(info.extensions);
+            }
+        }
+        return QString();
+    };
+    return {tr("Scores (%1)").arg(globs(io::openExtensions())),
+            tr("Guitar Pro (%1)").arg(patternsFor(io::SongFormat::GuitarPro)),
+            tr("MusicXML (%1)").arg(patternsFor(io::SongFormat::MusicXml)),
+            tr("MIDI (%1)").arg(patternsFor(io::SongFormat::Midi)),
+            tr("Ghostnote (%1)").arg(patternsFor(io::SongFormat::Native)),
+            tr("Text tablature (%1)").arg(patternsFor(io::SongFormat::TextTab)),
             tr("All files (*)")};
 }
 

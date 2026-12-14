@@ -1174,7 +1174,7 @@ limits.
       - [x] Every reader ends in one finish: the song held to the invariants
             once, what parsing throws named after its format by one rule, no
             reader naming the path (candidate 38, ADR-0360)
-      - [ ] The formats' extensions, names and readers declared once, with one
+      - [x] The formats' extensions, names and readers declared once, with one
             rule for text that is not UTF-8 in the readers' finish (candidates
             39 and 44)
       - [ ] One recipe to publish whole files for io, the recovery copy and the

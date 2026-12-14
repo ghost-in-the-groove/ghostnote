@@ -15,7 +15,6 @@
 #include "parallel.hpp"
 #include "smf.hpp"
 #include "tempo_settling.hpp"
-#include "utf8.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -163,27 +162,27 @@ void readMeta(const MidiEvent& event, Gathered& out, std::string& trackName,
     switch (event.type) {
     case detail::kMetaTrackName:
         if (trackName.empty()) {
-            trackName = detail::sanitizeUtf8(p);
+            trackName.assign(p);
         }
         break;
     case detail::kMetaInstrumentName:
         if (instrumentName.empty()) {
-            instrumentName = detail::sanitizeUtf8(p);
+            instrumentName.assign(p);
         }
         break;
     case detail::kMetaCopyright:
         if (out.copyright.empty()) {
-            out.copyright = detail::sanitizeUtf8(p);
+            out.copyright.assign(p);
         }
         break;
     case detail::kMetaLyric:
-        lyrics.push_back({event.tick, detail::sanitizeUtf8(p)});
+        lyrics.push_back({event.tick, std::string(p)});
         break;
     case detail::kMetaText:
-        texts.push_back({event.tick, detail::sanitizeUtf8(p)});
+        texts.push_back({event.tick, std::string(p)});
         break;
     case detail::kMetaMarker:
-        out.markers.push_back({event.tick, detail::sanitizeUtf8(p)});
+        out.markers.push_back({event.tick, std::string(p)});
         break;
     case detail::kMetaTempo:
         if (p.size() >= 3) {

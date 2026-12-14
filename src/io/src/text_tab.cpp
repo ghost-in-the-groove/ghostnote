@@ -14,7 +14,6 @@
 #include "chord_pool.hpp"
 #include "import_budget.hpp"
 #include "import_finish.hpp"
-#include "utf8.hpp"
 #include "warnings.hpp"
 
 #include <algorithm>
@@ -340,7 +339,7 @@ bool readCredit(std::string_view line, core::SongInfo& info) {
     if (field == nullptr || !field->empty()) {
         return false;
     }
-    *field = detail::sanitizeUtf8(value);
+    *field = std::string(value);
     return true;
 }
 
@@ -1823,7 +1822,7 @@ void Reader::readBlock(std::size_t first, std::size_t count, const Annotations& 
                 continue;
             }
             voice.beats[chordBeat].chord =
-                chords_.share(core::ChordSymbol{detail::sanitizeUtf8(chord.text)});
+                chords_.share(core::ChordSymbol{std::string(chord.text)});
         }
         track.measures.push_back(std::move(measure));
     }
@@ -1896,7 +1895,7 @@ void Reader::sing(TrackData& track, std::span<const std::string_view> words,
                 }
                 if (!part.empty()) {
                     sung.push_back(Sung{token.column + at,
-                                        core::Syllable{.text = detail::sanitizeUtf8(part),
+                                        core::Syllable{.text = std::string(part),
                                                        .hyphen = dash != std::string_view::npos,
                                                        .extend = extend}});
                 } else if (!sung.empty()) {

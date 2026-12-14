@@ -82,6 +82,7 @@ void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QS
     // The headless test runner omits Material qtquickcontrols2.conf and system font dirs.
     const bool runnerEnvWarning =
         message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
+        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
         (message.contains(QStringLiteral("Scroll.qml")) &&
          message.contains(QStringLiteral("does not support customization")));
     if (!runnerEnvWarning &&

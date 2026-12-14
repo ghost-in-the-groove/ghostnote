@@ -1566,6 +1566,58 @@ std::size_t repeatSource(const Song& song, const Staff& staff, std::size_t measu
     }
 }
 
+ExpandedMeasureRepeat expandMeasureRepeat(const Measure& original, const Measure& sourceMeasure,
+                                          std::size_t targetMeasure, std::size_t sourceIndex,
+                                          const Tuning* sourceTuning, const Tuning* targetTuning,
+                                          int capo, RepeatFretPolicy policy, bool clearRepeat) {
+    ExpandedMeasureRepeat result{
+        .measure = original,
+        .source = sourceIndex,
+        .droppedFrets = false,
+    };
+    result.measure.voices = sourceMeasure.voices;
+    if (clearRepeat) {
+        result.measure.repeat = MeasureRepeat::None;
+    }
+    if (targetTuning != nullptr && (sourceTuning == nullptr || *targetTuning != *sourceTuning)) {
+        try {
+            placeWrittenFrets(result.measure, *targetTuning, capo, targetMeasure);
+        } catch (const std::invalid_argument&) {
+            if (policy == RepeatFretPolicy::RequirePlayable) {
+                throw;
+            }
+            result.measure.voices = sourceMeasure.voices;
+            const auto drop = [&](Note& note) {
+                if (const auto& pos = note.position;
+                    pos && (pos->string < 1 || pos->string > targetTuning->stringCount() ||
+                            pos->fret < 0 || capo + pos->fret > Tuning::kMaxFret ||
+                            targetTuning->openString(pos->string).midiNumber() + capo + pos->fret !=
+                                note.pitch.midiNumber())) {
+                    note.position.reset();
+                }
+            };
+            for (Voice& voice : result.measure.voices) {
+                for (Beat& beat : voice.beats) {
+                    std::ranges::for_each(beat.notes, drop);
+                    for (Grace& grace : beat.graces) {
+                        std::ranges::for_each(grace.notes, drop);
+                    }
+                }
+            }
+            result.droppedFrets = true;
+        }
+    }
+    return result;
+}
+
+ExpandedMeasureRepeat expandMeasureRepeat(const Song& song, const Staff& staff, std::size_t measure,
+                                          RepeatFretPolicy policy, bool clearRepeat) {
+    const std::size_t source = repeatSource(song, staff, measure);
+    return expandMeasureRepeat(staff.measure(measure), staff.measure(source), measure, source,
+                               staff.tuningAt(source), staff.tuningAt(measure), staff.capo(),
+                               policy, clearRepeat);
+}
+
 const std::string& creditOf(const SongInfo& info, Credit credit) {
     return creditIn(info, credit);
 }

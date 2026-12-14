@@ -840,4 +840,32 @@ private:
 /// Throws std::out_of_range for a missing measure.
 [[nodiscard]] std::size_t repeatSource(const Song& song, const Staff& staff, std::size_t measure);
 
+/// Policy for written fret positions when expanding a measure repeat across
+/// a tuning change (`expandMeasureRepeat()`).
+enum class RepeatFretPolicy : std::uint8_t {
+    RequirePlayable, ///< throw std::invalid_argument if a repeated note has no string/fret
+    DropUnplayable,  ///< drop inconsistent fret positions and set `droppedFrets`
+};
+
+/// Result of expanding a measure repeat into its written voices.
+struct ExpandedMeasureRepeat {
+    Measure measure{};
+    std::size_t source = 0;
+    bool droppedFrets = false;
+};
+
+/// Expands repeated `sourceMeasure` into `original` (optionally clearing its
+/// `repeat` sign and re-fretting across `sourceTuning -> targetTuning`).
+[[nodiscard]] ExpandedMeasureRepeat expandMeasureRepeat(
+    const Measure& original, const Measure& sourceMeasure, std::size_t targetMeasure,
+    std::size_t sourceIndex, const Tuning* sourceTuning, const Tuning* targetTuning, int capo,
+    RepeatFretPolicy policy = RepeatFretPolicy::RequirePlayable, bool clearRepeat = true);
+
+/// Resolves `repeatSource()` and the effective tunings for `measure` of
+/// `staff` in `song`, then expands via the tuning-aware `expandMeasureRepeat()`.
+[[nodiscard]] ExpandedMeasureRepeat
+expandMeasureRepeat(const Song& song, const Staff& staff, std::size_t measure,
+                    RepeatFretPolicy policy = RepeatFretPolicy::RequirePlayable,
+                    bool clearRepeat = true);
+
 } // namespace ghostnote::core

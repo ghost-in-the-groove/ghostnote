@@ -71,6 +71,10 @@ writes songs.
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files, plus target-measure instrument resolution
   (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
+- Chord fingering validation in core (`chord_fingering.hpp`) and
+  `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
+  limits, recomputing sounding pitches and rejecting obstructed open strings
+  and reserved strings.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.

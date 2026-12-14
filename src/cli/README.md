@@ -40,6 +40,9 @@ ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|cu
                                    [--mute-string N]... [--require-string N]...
                                    [--min-sounding N] [--max-sounding N] [--no-require-bass]
                                    [--no-require-essential] [--inversion N] [--allow-omit N]...
+ghostnote-cli [--json] fingering <SHAPE> [--tuning guitar] [--capo 0] [--chord NAME]
+                               [--max-span 4] [--max-fingers 4] [--max-fret 24]
+                               [--forbid-barre] [--reserve-string N]... [--flats]
 ghostnote-cli [--json] new <FILE> [--title T] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model

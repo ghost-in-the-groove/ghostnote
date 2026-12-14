@@ -78,6 +78,10 @@ writes songs.
   `ghostnote-cli chord --identify`, reading sounding notes, ties and
   passages while preserving bass and written spellings and flagging ambiguity
   plus missing, extra and doubled tones.
+- Reverse chord search from fretboard shapes and keyboard keys in core
+  (`chord_reverse.hpp`) and `ghostnote-cli chord --shape` / `--keys`,
+  supporting tunings, capos, high frets, bass, silence and non-exact pitch
+  sets while preserving the entered shape.
 
 ### Playing
 

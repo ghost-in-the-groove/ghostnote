@@ -523,3 +523,159 @@ TEST_CASE("MusicXML: imported attack and release drive audio::Sequence onset and
     CHECK_THAT(dOn->time, WithinAbs(0.375, 1e-9));
     CHECK_THAT(dOff->time, WithinAbs(3.50, 1e-9));
 }
+
+TEST_CASE(
+    "MusicXML: export writes attack and release for single notes, ties, and multi-staff songs",
+    "[io][musicxml][timing]") {
+    using ghostnote::io::exportMusicXml;
+    using ghostnote::io::ExportResult;
+
+    auto roundTrip = [](const core::Song& song, bool compressed = false) {
+        const ExportResult exported =
+            exportMusicXml(song, {.compressed = compressed, .threads = 1});
+        CHECK(exported.warnings.empty());
+        const auto imported = importMusicXmlBytes(std::span<const std::uint8_t>{
+            reinterpret_cast<const std::uint8_t*>(exported.data.data()), exported.data.size()});
+        REQUIRE(imported.has_value());
+        CHECK(imported->warnings.empty());
+        return std::make_pair(exported.data, std::move(imported->song));
+    };
+
+    // 1. Default NoteTiming emits neither attack nor release; single-note combinations round-trip.
+    {
+        core::Song song;
+        song.addTrack(core::Track(
+            "Lead", core::Instrument{.name = "Lead", .kind = core::InstrumentKind::Pitched},
+            {core::Staff(core::Clef::Treble)}));
+        song.appendMeasures(2);
+        auto& staff = song.track(0).staff(0);
+        auto makeNote = [](core::Step step, int octave, NoteTiming timing) {
+            core::Note n{.pitch = {step, 0, octave}};
+            n.effects.timing = timing;
+            return n;
+        };
+        // Measure 0: default (0,0), startOffset only (+90,0) -> shifts whole duration, playedLength
+        // only (0,200), both (-17,481) -> fractional divisions=1 in XML.
+        staff.measure(0).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Quarter),
+                       .notes = {makeNote(core::Step::C, 4, {})}},
+            core::Beat{.duration = core::Duration(core::NoteValue::Quarter),
+                       .notes = {makeNote(core::Step::D, 4, {.startOffset = 90})}},
+            core::Beat{.duration = core::Duration(core::NoteValue::Quarter),
+                       .notes = {makeNote(core::Step::E, 4, {.playedLength = 200})}},
+            core::Beat{
+                .duration = core::Duration(core::NoteValue::Quarter),
+                .notes = {makeNote(core::Step::F, 4, {.startOffset = -17, .playedLength = 481})}},
+        };
+        // Measure 1: combined earlier start & shorter release, plus equal start & written-matching
+        // release (playedLength = 420 -> release == 0 so omitted).
+        staff.measure(1).voices[0].beats = {
+            core::Beat{
+                .duration = core::Duration(core::NoteValue::Quarter),
+                .notes = {makeNote(core::Step::G, 4, {.startOffset = 60, .playedLength = 420})}},
+            core::Beat{
+                .duration = core::Duration(core::NoteValue::Quarter),
+                .notes = {makeNote(core::Step::A, 4, {.startOffset = -45, .playedLength = 525})}},
+            core::Beat{
+                .duration = core::Duration(core::NoteValue::Half),
+                .notes = {makeNote(core::Step::B, 4, {.startOffset = 30, .playedLength = 870})}},
+        };
+
+        const auto [xml, back] = roundTrip(song);
+        // Plain C4 first note should not emit attack= or release=.
+        const auto firstNoteEnd = xml.find("</note>");
+        REQUIRE(firstNoteEnd != std::string::npos);
+        CHECK(xml.substr(0, firstNoteEnd).find("attack=") == std::string::npos);
+        CHECK(xml.substr(0, firstNoteEnd).find("release=") == std::string::npos);
+
+        CHECK(noteOf(back, 0, 0).effects.timing == NoteTiming{});
+        CHECK(noteOf(back, 0, 1).effects.timing ==
+              NoteTiming{.startOffset = 90, .playedLength = 0});
+        CHECK(noteOf(back, 0, 2).effects.timing ==
+              NoteTiming{.startOffset = 0, .playedLength = 200});
+        CHECK(noteOf(back, 0, 3).effects.timing ==
+              NoteTiming{.startOffset = -17, .playedLength = 481});
+        CHECK(noteOf(back, 1, 0).effects.timing ==
+              NoteTiming{.startOffset = 60, .playedLength = 420});
+        CHECK(noteOf(back, 1, 1).effects.timing ==
+              NoteTiming{.startOffset = -45, .playedLength = 525});
+        CHECK(noteOf(back, 1, 2).effects.timing ==
+              NoteTiming{.startOffset = 30, .playedLength = 870});
+    }
+
+    // 2. Tied chain across a barline + guitar TAB + MXL archive.
+    {
+        core::Song song;
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+        song.appendMeasures(2);
+        auto& staff = song.track(0).staff(0);
+        const auto tuning = staff.tuning();
+        REQUIRE(tuning.has_value());
+
+        core::Note head{.pitch = {core::Step::E, 0, 4},
+                        .position = core::FretPosition{.string = 1, .fret = 0}};
+        head.effects.timing = {.startOffset = 25, .playedLength = 900};
+
+        core::Note mid{.pitch = {core::Step::E, 0, 4},
+                       .position = core::FretPosition{.string = 1, .fret = 0}};
+        mid.effects.tiedFromPrevious = true;
+
+        core::Note tail{.pitch = {core::Step::E, 0, 4},
+                        .position = core::FretPosition{.string = 1, .fret = 0}};
+        tail.effects.tiedFromPrevious = true;
+
+        staff.measure(0).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Half), .notes = {head}},
+            core::Beat{.duration = core::Duration(core::NoteValue::Half), .notes = {mid}},
+        };
+        staff.measure(1).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Half), .notes = {tail}},
+            core::Beat{.duration = core::Duration(core::NoteValue::Half), .notes = {}},
+        };
+
+        const auto [mxlData, back] = roundTrip(song, true);
+        (void)mxlData;
+        // Total written length = 3/2 whole = 2880 ticks -> playedLength 900 survives on head only.
+        CHECK(noteOf(back, 0, 0).effects.timing ==
+              NoteTiming{.startOffset = 25, .playedLength = 900});
+        CHECK(noteOf(back, 0, 1).effects.tiedFromPrevious);
+        CHECK(noteOf(back, 0, 1).effects.timing == NoteTiming{});
+        CHECK(noteOf(back, 1, 0).effects.tiedFromPrevious);
+        CHECK(noteOf(back, 1, 0).effects.timing == NoteTiming{});
+    }
+
+    // 3. Percussion + multi-staff piano round-trip exact NoteTiming.
+    {
+        core::Song song;
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("drum-kit")));
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("piano")));
+        song.appendMeasures(1);
+
+        core::Note kick{.pitch = {core::Step::C, 0, 2}}; // MIDI 36
+        kick.effects.timing = {.startOffset = 18, .playedLength = 342};
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Quarter), .notes = {kick}},
+            core::Beat{.duration = core::Duration(core::NoteValue::Half, 1), .notes = {}},
+        };
+
+        core::Note rh{.pitch = {core::Step::C, 0, 5}};
+        rh.effects.timing = {.startOffset = 20, .playedLength = 1940};
+        core::Note lh{.pitch = {core::Step::C, 0, 3}};
+        lh.effects.timing = {.startOffset = -30, .playedLength = 1890};
+        song.track(1).staff(0).measure(0).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {rh}},
+        };
+        song.track(1).staff(1).measure(0).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {lh}},
+        };
+
+        const auto [xml, back] = roundTrip(song);
+        (void)xml;
+        CHECK(voiceOf(back, 0, 0, 0).beats[0].notes[0].effects.timing ==
+              NoteTiming{.startOffset = 18, .playedLength = 342});
+        CHECK(voiceOf(back, 1, 0, 0).beats[0].notes[0].effects.timing ==
+              NoteTiming{.startOffset = 20, .playedLength = 1940});
+        CHECK(voiceOf(back, 1, 1, 0).beats[0].notes[0].effects.timing ==
+              NoteTiming{.startOffset = -30, .playedLength = 1890});
+    }
+}

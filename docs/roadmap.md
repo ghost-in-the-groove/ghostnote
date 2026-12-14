@@ -1161,7 +1161,7 @@ limits.
             `backend_juce/src/microphone_input.cpp` to
             `ghostnote_source_warnings()`; extract a shared JUCE device helper
             only when a third JUCE audio adapter arrives (candidate 36)
-      - [ ] When measure repeats or cross-barline ties are next touched, unify
+      - [x] When measure repeats or cross-barline ties are next touched, unify
             barline-adjacent previous-beat lookup across `entry.cpp`,
             `validation.cpp` and `performance.cpp` (resolving the current
             `MeasureRepeat` tie divergence) and share tuning-aware repeat
@@ -2039,12 +2039,12 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
 - [x] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
 - [x] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
-- [ ] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
+- [x] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage
 - [ ] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
 - [x] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
-- [ ] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
+- [x] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [ ] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
 - [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
 - [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio

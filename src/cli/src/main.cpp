@@ -179,6 +179,7 @@ int main(int argc, char** argv) {
     addTheoryCommands(app, context);
     registerChordCommands(app, context);
     registerChordFilterCommands(app, context);
+    registerChordFingeringCommands(app, context);
     addEditCommands(app, context);
     addEffectCommands(app, context);
     addMeterCommands(app, context);

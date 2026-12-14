@@ -2435,28 +2435,6 @@ std::string lowercase(std::string text) {
     return text;
 }
 
-// A repeat whose pitches cannot all be placed still exports as written music.
-// Drop only the positions that would contradict its sounding pitches.
-void dropInconsistentFrets(Measure& measure, const Tuning& tuning, int capo) {
-    const auto drop = [&](Note& note) {
-        if (const auto& pos = note.position;
-            pos && (pos->string < 1 || pos->string > tuning.stringCount() || pos->fret < 0 ||
-                    capo + pos->fret > Tuning::kMaxFret ||
-                    tuning.openString(pos->string).midiNumber() + capo + pos->fret !=
-                        note.pitch.midiNumber())) {
-            note.position.reset();
-        }
-    };
-    for (Voice& voice : measure.voices) {
-        for (Beat& beat : voice.beats) {
-            std::ranges::for_each(beat.notes, drop);
-            for (Grace& grace : beat.graces) {
-                std::ranges::for_each(grace.notes, drop);
-            }
-        }
-    }
-}
-
 } // namespace
 
 /// The song as MusicXML writes it (ADR-0102): each measure repeat that
@@ -2488,25 +2466,24 @@ std::optional<Song> writtenOut(const Song& song, Warnings& warnings) {
                     warnings.add(track.name(), "measure repeats that do not count dropped", m);
                     continue;
                 }
-                measure.voices = staff.measure(source).voices;
-                if (tuningChanges.empty() || tuningChanges.back().first <= source) {
-                    continue;
+                const Tuning* fromTuning = nullptr;
+                const Tuning* toTuning = nullptr;
+                if (staff.isFretted() && !tuningChanges.empty() &&
+                    tuningChanges.back().first > source) {
+                    const auto afterSource =
+                        std::ranges::upper_bound(tuningChanges, source, {}, &TuningMark::first);
+                    fromTuning = afterSource == tuningChanges.begin()
+                                     ? &*staff.tuning()
+                                     : std::prev(afterSource)->second;
+                    toTuning = tuningChanges.back().second;
                 }
-                const auto afterSource =
-                    std::ranges::upper_bound(tuningChanges, source, {}, &TuningMark::first);
-                const Tuning& from = afterSource == tuningChanges.begin()
-                                         ? *staff.tuning()
-                                         : *std::prev(afterSource)->second;
-                const Tuning& to = *tuningChanges.back().second;
-                if (from != to) {
-                    try {
-                        placeWrittenFrets(measure, to, staff.capo(), m);
-                    } catch (const std::invalid_argument&) {
-                        measure.voices = staff.measure(source).voices;
-                        dropInconsistentFrets(measure, to, staff.capo());
-                        warnings.add(track.name(),
-                                     "unplayable fret positions in measure repeats dropped", m);
-                    }
+                ExpandedMeasureRepeat expanded = expandMeasureRepeat(
+                    original, staff.measure(source), m, source, fromTuning, toTuning, staff.capo(),
+                    RepeatFretPolicy::DropUnplayable, false);
+                measure = std::move(expanded.measure);
+                if (expanded.droppedFrets) {
+                    warnings.add(track.name(),
+                                 "unplayable fret positions in measure repeats dropped", m);
                 }
             }
         }

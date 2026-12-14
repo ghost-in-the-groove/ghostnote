@@ -156,3 +156,34 @@ json_has = [
 name = 'chord_identify_song_passage'
 run = '--json chord --identify --song {corpus}/gp/piano.gp5 --track 1 --staff 1 --measure 1 --to-measure 1'
 stdout = '"moments":\['
+
+[[case]]
+name = 'chord_reverse_c_major'
+run = '--json chord --shape x32010'
+json = '{"mode":"reverse-shape","shape":"x32010","capo":0,"silent":false,"hasExactMatch":true}'
+json_has = [
+  '{"name":"C","exact":true}',
+  '{"string":5,"relativeFret":3,"physicalFret":3,"pitch":"C3"}'
+]
+
+[[case]]
+name = 'chord_reverse_capo_d_major'
+run = '--json chord --shape x32010 --capo 2'
+json = '{"mode":"reverse-shape","shape":"x32010","capo":2,"hasExactMatch":true}'
+json_has = [
+  '{"name":"D","exact":true}',
+  '{"string":5,"relativeFret":3,"physicalFret":5,"pitch":"D3"}'
+]
+
+[[case]]
+name = 'chord_reverse_bass_and_silence'
+run = '--json chord --shape xxxx --tuning bass'
+json = '{"mode":"reverse-shape","shape":"xxxx","silent":true,"hasExactMatch":false,"candidates":[]}'
+
+[[case]]
+name = 'chord_reverse_keyboard_keys'
+run = '--json chord --keys C4 E4 G4 B4'
+json = '{"mode":"reverse-keyboard","shape":"C4 E4 G4 B4","silent":false,"hasExactMatch":true}'
+json_has = [
+  '{"name":"Cmaj7","exact":true}'
+]

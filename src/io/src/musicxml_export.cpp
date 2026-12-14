@@ -491,6 +491,8 @@ struct BeatPlace {
     const Beat* previous = nullptr;
     const Beat* next = nullptr;
     const Beat* tieNext = nullptr; // the beat a tie from this one reaches (TieChains, ADR-0394)
+    const TieChains* ties = nullptr;
+    std::size_t beatIndex = 0;
     int voice = 1;
     int staff = 1;
     std::size_t measure = 0;
@@ -1585,6 +1587,8 @@ private:
                                      .previous = previous,
                                      .next = next,
                                      .tieNext = ties.beatAfter(m, i),
+                                     .ties = &ties,
+                                     .beatIndex = i,
                                      .voice = voiceNumber,
                                      .staff = s + 1,
                                      .measure = m,
@@ -1848,6 +1852,30 @@ private:
         return clampVelocity(clampVelocity(velocity) + fx.velocity.value);
     }
 
+    static std::int64_t timingTicksOf(const Fraction& wholes) noexcept {
+        return static_cast<std::int64_t>(
+            std::llround((static_cast<double>(wholes.numerator()) *
+                          static_cast<double>(NoteTiming::kTicksPerWhole)) /
+                         static_cast<double>(wholes.denominator())));
+    }
+
+    void writeTimingAttribute(XmlWriter& xml, std::string_view name, std::int64_t ticks) const {
+        const std::int64_t num = ticks * grid_.divisions();
+        if (num % NoteTiming::kTicksPerQuarter == 0) {
+            xml.attribute(name, num / NoteTiming::kTicksPerQuarter);
+            return;
+        }
+        std::string text = std::format(
+            "{:.9f}", static_cast<double>(num) / static_cast<double>(NoteTiming::kTicksPerQuarter));
+        while (!text.empty() && text.back() == '0') {
+            text.pop_back();
+        }
+        if (!text.empty() && text.back() == '.') {
+            text.pop_back();
+        }
+        xml.attribute(name, text);
+    }
+
     void writeNote(XmlWriter& xml, const BeatPlace& place, std::size_t n) {
         const Beat& beat = *place.beat;
         const Note& note = beat.notes[n];
@@ -1888,17 +1916,50 @@ private:
         if (fx.letRing) {
             warn("let ring dropped", place.measure);
         }
-        if (fx.timing.isCustom()) {
-            warn("played timing dropped", place.measure);
-        }
         if (fx.slideOut == SlideOut::Shift) {
             warn("shift slides written as legato slides", place.measure);
         }
 
-        if (fx.velocity.isCustom()) {
+        std::optional<std::int64_t> attackTicks;
+        std::optional<std::int64_t> releaseTicks;
+        if (place.grace == 0 && place.ties != nullptr) {
+            const TiePlace here{.measure = place.measure, .beat = place.beatIndex, .note = n};
+            const bool continues = place.ties->previous(here).has_value();
+            if (!continues && !fx.tiedFromPrevious && fx.timing.startOffset != 0) {
+                attackTicks = fx.timing.startOffset;
+            }
+            if (!tieStart) {
+                const TiePlace headPlace = place.ties->head(here);
+                const Note* headNote = place.ties->noteAt(headPlace);
+                if (headNote != nullptr && !headNote->effects.tiedFromPrevious &&
+                    headNote->effects.timing.isCustom()) {
+                    const NoteTiming& timing = headNote->effects.timing;
+                    const std::int64_t writtenTicks =
+                        timingTicksOf(place.ties->lengthFrom(headPlace));
+                    const std::int64_t effectivePlayed =
+                        timing.playedLength != 0 ? static_cast<std::int64_t>(timing.playedLength)
+                                                 : writtenTicks;
+                    const std::int64_t rel = static_cast<std::int64_t>(timing.startOffset) +
+                                             effectivePlayed - writtenTicks;
+                    if (rel != 0) {
+                        releaseTicks = rel;
+                    }
+                }
+            }
+        }
+
+        if (fx.velocity.isCustom() || attackTicks.has_value() || releaseTicks.has_value()) {
             xml.start("note");
-            xml.attribute("dynamics", static_cast<std::int64_t>(
-                                          std::lround(effectiveVelocity(fx) * 100.0 / 90.0)));
+            if (fx.velocity.isCustom()) {
+                xml.attribute("dynamics", static_cast<std::int64_t>(
+                                              std::lround(effectiveVelocity(fx) * 100.0 / 90.0)));
+            }
+            if (attackTicks) {
+                writeTimingAttribute(xml, "attack", *attackTicks);
+            }
+            if (releaseTicks) {
+                writeTimingAttribute(xml, "release", *releaseTicks);
+            }
             xml.endOpen();
         } else {
             xml.open("note");

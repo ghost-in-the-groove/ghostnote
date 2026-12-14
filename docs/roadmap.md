@@ -850,7 +850,7 @@ limits.
   - [x] Read from and written to MIDI (each note's velocity kept beside the
         measure's dynamic, ADR-0045) and MusicXML (a note's `dynamics`), and
         read from Guitar Pro 7-8 (a note's `Velocity`, ADR-0277)
-- [ ] A played start and length apart from the written ones, as Dorico keeps
+- [x] A played start and length apart from the written ones, as Dorico keeps
       them: the score stays as written, playback follows what is played
   - [x] In the model and kept by the native format (ADR-0139), heard in
         playback, shown by `ghostnote-cli sequence --notes`, set by `ghostnote-cli edit`;
@@ -859,7 +859,7 @@ limits.
         the bar; which of them is edited always in view; the notes played other
         than written marked; a command that puts the selected notes back to
         their notation
-  - [ ] Read from and written to MusicXML (a note's `attack` and `release`) and
+  - [x] Read from and written to MusicXML (a note's `attack` and `release`) and
         MIDI: a MIDI file's notes keep where they were played while the score
         shows them on the grid
 - [x] Deep on demand (`docs/depth-study.md`): the face is the notes, the grid

@@ -2,6 +2,7 @@
 #include "note_edits.hpp"
 
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/song.hpp>
@@ -81,8 +82,8 @@ void keepStringOrder(std::vector<Note>& notes, std::size_t index) {
 } // namespace
 
 std::string_view undoName(const NoteEdit& edit) noexcept {
-    return std::holds_alternative<NoteVelocity>(edit) ? "Change note velocity"
-                                                      : "Change note timing";
+    return std::holds_alternative<NoteVelocity>(edit) ? edit_names::kChangeNoteVelocity
+                                                      : edit_names::kChangeNoteTiming;
 }
 
 Entry editChains(const Song& song, NoteVoice where, std::span<const TiePlace> notes,

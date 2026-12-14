@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_name.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
@@ -253,7 +254,7 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             }
         }
     }
-    return std::make_unique<CommandGroup>("Transpose", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kTranspose), std::move(commands));
 }
 
 } // namespace ghostnote::core

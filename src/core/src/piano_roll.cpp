@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
@@ -876,7 +877,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
     if (targetLength == oldLen) {
         if (chain.size() == 1) {
             ws.edit(ref.measure).voices[ref.voice].beats[ref.beat].duration = newDuration.value;
-            return makeResultEntry(ws, baseCaret, "Resize note");
+            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
         }
         if (!hasOtherNotes && chain.back().measure == ref.measure) {
             Measure& m = ws.edit(ref.measure);
@@ -886,7 +887,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
             beats.erase(beats.begin() + static_cast<std::ptrdiff_t>(ref.beat) + 1,
                         beats.begin() + static_cast<std::ptrdiff_t>(ref.beat + chain.size()));
             beats[ref.beat] = std::move(merged);
-            return makeResultEntry(ws, baseCaret, "Resize note");
+            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
         }
         return unchanged(baseCaret);
     }
@@ -963,7 +964,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
                              std::make_move_iterator(replacement.end()));
                 idx = endIdx;
             }
-            return makeResultEntry(ws, baseCaret, "Resize note");
+            return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
         }
 
         // Chord shortening: keep other chord notes intact via split ties where needed.
@@ -1040,7 +1041,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
                 b.graces.clear();
             }
         }
-        return makeResultEntry(ws, baseCaret, "Resize note");
+        return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
     }
 
     // Lengthening (targetLength > oldLen).
@@ -1265,7 +1266,7 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
     // Handle any extra length past `last` when `forwardSpans` started on `last.measure`
     // without covering `last.measure` because `last.measure` had no room at all,
     // which already fell into `last.measure + 1` in `forwardSpans` above.
-    return makeResultEntry(ws, baseCaret, "Resize note");
+    return makeResultEntry(ws, baseCaret, edit_names::kResizeNote);
 }
 
 } // namespace
@@ -1308,7 +1309,7 @@ Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duratio
     if (outcome.alreadyPresent) {
         return unchanged(outcome.caret);
     }
-    return makeResultEntry(ws, outcome.caret, "Add note");
+    return makeResultEntry(ws, outcome.caret, edit_names::kAddNote);
 }
 
 Entry removeRollNote(const Song& song, const RollNoteRef& ref) {
@@ -1334,7 +1335,7 @@ Entry removeRollNote(const Song& song, const RollNoteRef& ref) {
 
     MeasureWorkspace ws(song, ref.track, ref.staff);
     removeChainFromWorkspace(ws, ref.voice, chain);
-    return makeResultEntry(ws, baseCaret, "Delete note");
+    return makeResultEntry(ws, baseCaret, edit_names::kDeleteNote);
 }
 
 Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasure,
@@ -1402,7 +1403,7 @@ Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasu
     if (outcome.refused) {
         return refuse(baseCaret, *outcome.refused);
     }
-    return makeResultEntry(ws, outcome.caret, "Move note");
+    return makeResultEntry(ws, outcome.caret, edit_names::kMoveNote);
 }
 
 Entry resizeRollNote(const Song& song, const RollNoteRef& ref, Duration newDuration) {
@@ -1426,7 +1427,8 @@ Entry shiftNoteString(const Song& song, const Caret& at, int deltaString) {
         at.beat >= staff.measure(caret.measure).voices[caret.voice].beats.size()) {
         return refuse(caret, Refusal::NothingAtCaret);
     }
-    return detail::moveChainToString(song, caret, deltaString, "Move note to another string");
+    return detail::moveChainToString(song, caret, deltaString,
+                                     edit_names::kMoveNoteToAnotherString);
 }
 
 namespace {
@@ -1702,7 +1704,8 @@ Entry quantizePlayedStarts(const Song& song, std::span<const RollNoteRef> refs,
         }
     }
 
-    return Entry{.command = ws.buildCommand("Quantize played starts"), .caret = baseCaret};
+    return Entry{.command = ws.buildCommand(std::string(edit_names::kQuantizePlayedStarts)),
+                 .caret = baseCaret};
 }
 
 Entry humanizeRollNotes(const Song& song, std::span<const RollNoteRef> refs,
@@ -1783,7 +1786,8 @@ Entry humanizeRollNotes(const Song& song, std::span<const RollNoteRef> refs,
         }
     }
 
-    return Entry{.command = ws.buildCommand("Humanize notes"), .caret = baseCaret};
+    return Entry{.command = ws.buildCommand(std::string(edit_names::kHumanizeNotes)),
+                 .caret = baseCaret};
 }
 
 } // namespace ghostnote::core

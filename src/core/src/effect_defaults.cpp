@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An effect's parameters at their defaults, and put back to them (ADR-0413).
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -67,7 +68,8 @@ std::unique_ptr<Command> resetEffect(const Song& song, ChainPlace place, std::si
         return true;
     });
     checkEffects(chain);
-    return std::make_unique<SetEffects>(place, std::move(chain), "Reset effect");
+    return std::make_unique<SetEffects>(place, std::move(chain),
+                                        std::string(edit_names::kResetEffect));
 }
 
 } // namespace ghostnote::core

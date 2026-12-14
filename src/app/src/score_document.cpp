@@ -4,6 +4,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -40,6 +41,7 @@
 #include "mix_changes.hpp"
 #include "mix_lane.hpp"
 #include "score_common.hpp"
+#include "translations.hpp"
 #include "when_done.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
@@ -333,183 +335,6 @@ ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, boo
         return result;
     }
 }
-
-constexpr char kContext[] = "ghostnote::app::ScoreDocument";
-
-// The names of the edits, translated in the context of this class. Unknown ones
-// are shown as the core writes them.
-constexpr std::array kEditNames{
-    Translation{"Reading options",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reading options")},
-    Translation{"Insert measures",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Insert measures")},
-    Translation{"Remove measures",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove measures")},
-    Translation{"Add track", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add track")},
-    Translation{"Remove track", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove track")},
-    Translation{"Edit measure", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Edit measure")},
-    Translation{"Edit song info",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Edit song info")},
-    Translation{"Change tempo", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change tempo")},
-    Translation{"Change mix", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change mix")},
-    Translation{"Change mix changes", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument",
-                                                        "Change the mix during the song")},
-    Translation{"Rename track", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Rename track")},
-    Translation{"Change sound", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change sound")},
-    Translation{"Change navigation marks",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change navigation marks")},
-    Translation{"Change repeats",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change repeats")},
-    Translation{"Change barline",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change barline")},
-    Translation{"Change section",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change section")},
-    Translation{"Change triplet feel",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change triplet feel")},
-    Translation{"Change time signature",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change time signature")},
-    Translation{"Change key signature",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change key signature")},
-    Translation{"Enter note", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Enter note")},
-    Translation{"Change duration",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change duration")},
-    Translation{"Delete", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Delete")},
-    Translation{"Delete beat", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Delete beat")},
-    Translation{"Insert rest", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Insert rest")},
-    Translation{"Change pitch", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change pitch")},
-    Translation{"Change tuning",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change tuning")},
-    Translation{"Paste", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Paste")},
-    Translation{"Transpose", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Transpose")},
-    Translation{"Change effect",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect")},
-    Translation{"Change effect changes",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change effect changes")},
-    Translation{"Add band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add band")},
-    Translation{"Change band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change band")},
-    Translation{"Remove band", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove band")},
-    Translation{"Add effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add effect")},
-    Translation{"Remove effect",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove effect")},
-    Translation{"Move effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move effect")},
-    Translation{"Bypass effect",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect off")},
-    Translation{"Turn effect on",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Turn effect on")},
-    Translation{"Reset effect", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset effect")},
-    Translation{"Change bend", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change bend")},
-    Translation{"Change beat effects",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change beat effects")},
-    Translation{"Change dynamic",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change dynamic")},
-    Translation{"Change slide", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change slide")},
-    Translation{"Change vibrato",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change vibrato")},
-    Translation{"Change accent",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change accent")},
-    Translation{"Change trill", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change trill")},
-    Translation{"Change ornament",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change ornament")},
-    Translation{"Change fingering",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change fingering")},
-    Translation{"Change plucking finger",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change plucking finger")},
-    Translation{"Change harmonic",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change harmonic")},
-    Translation{"Add grace note",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add grace note")},
-    Translation{"Remove grace notes",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove grace notes")},
-    Translation{"Set chord symbol",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set chord symbol")},
-    Translation{"Remove chord symbol",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove chord symbol")},
-    Translation{"Set beat text",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set beat text")},
-    Translation{"Remove beat text",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove beat text")},
-    Translation{"Set lyrics", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set lyrics")},
-    Translation{"Remove lyrics",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove lyrics")},
-    Translation{"Change clef", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change clef")},
-    Translation{"Repeat measure",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Repeat measure")},
-    Translation{"Repeat two measures",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Repeat two measures")},
-    Translation{"Write out measure repeat",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Write out measure repeat")},
-    Translation{"Add note", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add note")},
-    Translation{"Delete note", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Delete note")},
-    Translation{"Move note", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note")},
-    Translation{"Resize note", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Resize note")},
-    Translation{"Move note to another string",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move note to another string")},
-    Translation{"Choose strings and frets",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Choose strings and frets")},
-    Translation{"Change note velocity",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change note velocity")},
-    Translation{"Scale velocities",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Scale velocities")},
-    Translation{"Offset velocities",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Offset velocities")},
-    Translation{"Draw velocity line",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Draw velocity line")},
-    Translation{"Change note timing",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change note timing")},
-    Translation{
-        "Reset played timing to notation",
-        QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset played timing to notation")},
-    Translation{"Quantize played starts",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Quantize played starts")},
-    Translation{"Humanize notes",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Humanize notes")},
-    Translation{"Attach recording",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Attach recording")},
-    Translation{"Remove recording",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording")},
-    Translation{"Set first downbeat",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set first downbeat")},
-    Translation{"Move recording sync point",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Move recording sync point")},
-    Translation{"Remove recording sync point",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove recording sync point")},
-    Translation{"Change recording volume",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording volume")},
-    Translation{"Mute recording",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Mute recording")},
-    Translation{"Unmute recording",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Unmute recording")},
-    Translation{"Change recording tuning",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording tuning")},
-    Translation{"Change recording",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording")},
-};
-
-// The names of Tuning::presetNames().
-constexpr std::array kTuningNames{
-    Translation{"guitar", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, standard")},
-    Translation{"guitar-drop-d",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, drop D")},
-    Translation{"guitar-half-step-down",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, half a step down")},
-    Translation{"guitar-dadgad",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, DADGAD")},
-    Translation{"guitar-open-g",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, open G")},
-    Translation{"guitar-open-d",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Guitar, open D")},
-    Translation{"guitar-7",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Seven-string guitar")},
-    Translation{"guitar-8",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Eight-string guitar")},
-    Translation{"bass", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Bass, standard")},
-    Translation{"bass-drop-d", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Bass, drop D")},
-    Translation{"bass-5", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Five-string bass")},
-    Translation{"bass-6", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Six-string bass")},
-    Translation{"ukulele", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Ukulele")},
-    Translation{"mandolin", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Mandolin")},
-    Translation{"banjo", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Banjo")},
-};
 
 // The instrument icon key matching Icons.instrument() in QML.
 QString tuningFamily(const core::Track& track) {
@@ -2229,7 +2054,7 @@ QVariantList ScoreDocument::tuningPresets() {
         const std::optional<core::Tuning> tuning = core::Tuning::preset(id);
         list.append(QVariantMap{
             {QStringLiteral("id"), qstring(id)},
-            {QStringLiteral("name"), translated(kContext, kTuningNames, id, id)},
+            {QStringLiteral("name"), translateTuningPreset(id)},
             {QStringLiteral("notes"), tuning ? qstring(tuning->toString()) : QString()}});
     }
     return list;
@@ -2441,15 +2266,11 @@ QVariantMap ScoreDocument::caretTuning() const {
 }
 
 QString ScoreDocument::undoName() const {
-    return canUndo()
-               ? translated(kContext, kEditNames, document_->undoName(), document_->undoName())
-               : QString();
+    return canUndo() ? translateEditName(document_->undoName()) : QString();
 }
 
 QString ScoreDocument::redoName() const {
-    return canRedo()
-               ? translated(kContext, kEditNames, document_->redoName(), document_->redoName())
-               : QString();
+    return canRedo() ? translateEditName(document_->redoName()) : QString();
 }
 
 bool ScoreDocument::savesInPlace() const {
@@ -2884,7 +2705,7 @@ void ScoreDocument::lockBreaks() {
     const auto breaks = notation::lockedBreaks(*pages_, first, last,
                                                current ? std::span(*current)
                                                        : std::span<const core::MeasureLayout>{});
-    execute(core::changeBreaks(song, scope, breaks, "Lock system breaks"));
+    execute(core::changeBreaks(song, scope, breaks, core::edit_names::kLockSystemBreaks));
 }
 
 void ScoreDocument::unlockBreaks() {

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <array>
@@ -131,10 +132,10 @@ struct FaceMacros {
 /// as one edit, named `name` ("Change effect" for a knob): each value is
 /// held to what its parameter allows. Null when they are already so. Throws
 /// std::out_of_range for a missing effect or a parameter its kind lacks.
-[[nodiscard]] std::unique_ptr<Command> setEffectParameters(const Song& song, ChainPlace place,
-                                                           std::size_t index,
-                                                           std::span<const ParameterValue> values,
-                                                           std::string_view name = "Change effect");
+[[nodiscard]] std::unique_ptr<Command>
+setEffectParameters(const Song& song, ChainPlace place, std::size_t index,
+                    std::span<const ParameterValue> values,
+                    std::string_view name = edit_names::kChangeEffect);
 
 /// Moves macro `macro` (its place in effectMacros(kind)) of effect `index`
 /// to `position`: one "Change effect". Null when nothing changes or the macro

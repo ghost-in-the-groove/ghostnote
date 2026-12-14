@@ -1181,7 +1181,7 @@ limits.
             PDF, with the saving and recovery work (candidate 40)
       - [ ] A worker job's failure told one way for each kind of job, after
             #504 and the dynamics lane (candidate 41)
-      - [ ] Edit names declared in core, each with a translation a test
+      - [x] Edit names declared in core, each with a translation a test
             requires, after the translations in progress (candidate 42)
       - [x] The chain of sound banks stacked by one rule for the CLI and the
             app, when their loading is next changed (candidate 43)

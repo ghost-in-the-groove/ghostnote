@@ -8,6 +8,7 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include "score_common.hpp"
+#include "translations.hpp"
 #include "when_done.hpp"
 #include <QCoreApplication>
 #include <QSettings>
@@ -29,38 +30,6 @@
 namespace {
 
 using ghostnote::core::Tuning;
-
-struct TuningLabel {
-    std::string_view preset;
-    const char* label;
-};
-
-constexpr std::array kTuningLabels{
-    TuningLabel{"guitar", QT_TRANSLATE_NOOP("TunerController", "Guitar, standard")},
-    TuningLabel{"guitar-drop-d", QT_TRANSLATE_NOOP("TunerController", "Guitar, drop D")},
-    TuningLabel{"guitar-half-step-down",
-                QT_TRANSLATE_NOOP("TunerController", "Guitar, half step down")},
-    TuningLabel{"guitar-dadgad", QT_TRANSLATE_NOOP("TunerController", "Guitar, DADGAD")},
-    TuningLabel{"guitar-open-g", QT_TRANSLATE_NOOP("TunerController", "Guitar, open G")},
-    TuningLabel{"guitar-open-d", QT_TRANSLATE_NOOP("TunerController", "Guitar, open D")},
-    TuningLabel{"guitar-7", QT_TRANSLATE_NOOP("TunerController", "7-string guitar")},
-    TuningLabel{"guitar-8", QT_TRANSLATE_NOOP("TunerController", "8-string guitar")},
-    TuningLabel{"bass", QT_TRANSLATE_NOOP("TunerController", "Bass")},
-    TuningLabel{"bass-drop-d", QT_TRANSLATE_NOOP("TunerController", "Bass, drop D")},
-    TuningLabel{"bass-5", QT_TRANSLATE_NOOP("TunerController", "5-string bass")},
-    TuningLabel{"bass-6", QT_TRANSLATE_NOOP("TunerController", "6-string bass")},
-    TuningLabel{"ukulele", QT_TRANSLATE_NOOP("TunerController", "Ukulele")},
-    TuningLabel{"mandolin", QT_TRANSLATE_NOOP("TunerController", "Mandolin")},
-    TuningLabel{"banjo", QT_TRANSLATE_NOOP("TunerController", "Banjo")},
-};
-
-QString label(std::string_view preset) {
-    const auto found = std::ranges::find(kTuningLabels, preset, &TuningLabel::preset);
-    if (found == kTuningLabels.end()) {
-        return QString::fromUtf8(preset.data(), static_cast<qsizetype>(preset.size()));
-    }
-    return QCoreApplication::translate("TunerController", found->label);
-}
 
 // A pitch's letter and accidentals with music signs: "C♯", "E♭".
 QString spelled(const ghostnote::core::Pitch& pitch) {
@@ -159,7 +128,7 @@ void TunerController::setInputMaker(InputMaker makeInput) {
 QStringList TunerController::tuningLabels() const {
     QStringList labels{tr("Chromatic")};
     for (const std::string_view preset : Tuning::presetNames()) {
-        labels << label(preset);
+        labels << ghostnote::app::translateTuningPreset(preset);
     }
     if (trackTuning_) {
         labels << tr("Track: %1").arg(trackName_);

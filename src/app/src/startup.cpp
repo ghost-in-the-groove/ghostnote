@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/block_timer.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
@@ -31,6 +32,7 @@
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
+#include "translations.hpp"
 #include "tuner_controller.hpp"
 #include "updates.hpp"
 #include "window_state.hpp"
@@ -925,7 +927,7 @@ void Startup::queueLayoutMenu() {
             return true;
         });
         steps_.emplace_back([this, check, command] {
-            check(score_->undoName() == QLatin1StringView(command.edit) && command.done(*score_),
+            check(score_->undoName() == translateEditName(command.edit) && command.done(*score_),
                   QStringLiteral("%1 made \"%2\"").arg(command.item, score_->undoName()));
             return false;
         });
@@ -1038,8 +1040,8 @@ void Startup::queueLayoutMenu() {
     });
     steps_.emplace_back([this, check, drag] {
         const LaneWork work = score_->layoutWork();
-        check(score_->undoName() == QLatin1StringView("Set room") && score_->caretRoom() == 8 &&
-                  !score_->previewing(),
+        check(score_->undoName() == translateEditName(core::edit_names::kSetRoom) &&
+                  score_->caretRoom() == 8 && !score_->previewing(),
               QStringLiteral("the drag made \"%1\", room %2")
                   .arg(score_->undoName())
                   .arg(score_->caretRoom()));
@@ -1052,7 +1054,8 @@ void Startup::queueLayoutMenu() {
         return true;
     });
     steps_.emplace_back([this, check, press] {
-        check(score_->song() == gripSong_ && score_->undoName() == QLatin1StringView("Set room") &&
+        check(score_->song() == gripSong_ &&
+                  score_->undoName() == translateEditName(core::edit_names::kSetRoom) &&
                   !score_->previewing(),
               QStringLiteral("Escape left room %1").arg(score_->caretRoom()));
         // Off the grips the pointer drags the pages, never a grip.
@@ -1103,7 +1106,7 @@ void Startup::queueLayoutMenu() {
         return true;
     });
     steps_.emplace_back([this, check] {
-        check(score_->undoName() == QLatin1StringView("Clear layout adjustments") &&
+        check(score_->undoName() == translateEditName(core::edit_names::kClearLayoutAdjustments) &&
                   score_->layoutAdjustmentCount(false).value(QStringLiteral("total")).toInt() == 0,
               QStringLiteral("OK did not clear the layout adjustments"));
         return false;

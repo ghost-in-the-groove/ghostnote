@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The macros of each kind of effect and what moving one sets (ADR-0413,
 // ADR-0417).
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/song.hpp>
@@ -977,7 +978,8 @@ std::unique_ptr<Command> setEffectPreset(const Song& song, ChainPlace place, std
         throw std::out_of_range(
             std::format("a {} has no preset {}", nameOf(now[index].kind), preset));
     }
-    return setEffectParameters(song, place, index, presets[preset].values, "Apply preset");
+    return setEffectParameters(song, place, index, presets[preset].values,
+                               edit_names::kApplyPreset);
 }
 
 std::unique_ptr<Command> setEffectMacro(const Song& song, ChainPlace place, std::size_t index,

@@ -44,6 +44,8 @@ add_library(ghostnote_app_view STATIC
   src/themes.cpp
   src/track_colours.cpp
   src/track_list.cpp
+  src/translations.cpp
+  src/translations.hpp
   src/updates.cpp
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)

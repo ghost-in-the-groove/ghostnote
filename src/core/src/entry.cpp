@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
@@ -365,12 +366,12 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
     std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
     if (caret.beat == beats.size()) {
         beats.push_back(Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), "Enter note");
+        return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (typing == TypingMode::Insert) {
         beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
                      Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), "Insert note");
+        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
     }
     std::vector<Note>& notes = beats[caret.beat].notes;
     const auto same = std::ranges::find_if(
@@ -388,7 +389,7 @@ Entry enterFret(const Song& song, const Caret& at, int fret, Duration duration, 
         });
         notes.insert(lower, std::move(note));
     }
-    return replace(caret, std::move(content), "Enter note");
+    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
 namespace {
@@ -467,12 +468,12 @@ Entry enterStepIndex(const Song& song, Caret caret, int index, int octaves, Dura
 
     if (!onBeat) {
         beats.push_back(Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), "Enter note");
+        return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     if (!chord && typing == TypingMode::Insert) {
         beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
                      Beat{.duration = duration, .notes = {std::move(note)}});
-        return replace(caret, std::move(content), "Insert note");
+        return replace(caret, std::move(content), std::string(edit_names::kInsertNote));
     }
     std::vector<Note>& notes = beats[caret.beat].notes;
     if (!chord) {
@@ -494,7 +495,7 @@ Entry enterStepIndex(const Song& song, Caret caret, int index, int octaves, Dura
             notes, [&](const Note& existing) { return existing.pitch.midiNumber() < pitch; });
         notes.insert(lower, std::move(note));
     }
-    return replace(caret, std::move(content), "Enter note");
+    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
 } // namespace
@@ -578,7 +579,7 @@ Entry shiftPitch(const Song& song, const Caret& at, int semitones) {
     if (!changed) {
         return unchanged(caret);
     }
-    return replace(caret, std::move(content), "Change pitch");
+    return replace(caret, std::move(content), std::string(edit_names::kChangePitch));
 }
 
 Entry moveToString(const Song& song, const Caret& at, CaretMove side) {
@@ -586,7 +587,8 @@ Entry moveToString(const Song& song, const Caret& at, CaretMove side) {
         throw std::invalid_argument("moveToString: side must be StringUp or StringDown");
     }
     return detail::moveChainToString(song, clampCaret(song, at),
-                                     side == CaretMove::StringUp ? -1 : 1, "Change string");
+                                     side == CaretMove::StringUp ? -1 : 1,
+                                     edit_names::kChangeString);
 }
 
 Entry setBeatDuration(const Song& song, const Caret& at, Duration duration) {
@@ -600,7 +602,7 @@ Entry setBeatDuration(const Song& song, const Caret& at, Duration duration) {
         return unchanged(caret);
     }
     beat.duration = duration;
-    return replace(caret, std::move(content), "Change duration");
+    return replace(caret, std::move(content), std::string(edit_names::kChangeDuration));
 }
 
 Entry deleteAtCaret(const Song& song, const Caret& at) {
@@ -613,7 +615,7 @@ Entry deleteAtCaret(const Song& song, const Caret& at) {
     const auto beat = beats.begin() + static_cast<std::ptrdiff_t>(caret.beat);
     if (beat->isRest()) {
         beats.erase(beat);
-        return replace(caret, std::move(content), "Delete");
+        return replace(caret, std::move(content), std::string(edit_names::kDelete));
     }
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     const bool drums = isDrumStaff(staff);
@@ -628,7 +630,7 @@ Entry deleteAtCaret(const Song& song, const Caret& at) {
         return unchanged(caret);
     }
     beat->notes.erase(removed.begin(), removed.end());
-    return replace(caret, std::move(content), "Delete");
+    return replace(caret, std::move(content), std::string(edit_names::kDelete));
 }
 
 Entry deleteBeat(const Song& song, const Caret& at) {
@@ -639,7 +641,7 @@ Entry deleteBeat(const Song& song, const Caret& at) {
     Measure content = measureAt(song, caret);
     std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
     beats.erase(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat));
-    return replace(caret, std::move(content), "Delete beat");
+    return replace(caret, std::move(content), std::string(edit_names::kDeleteBeat));
 }
 
 Entry insertRest(const Song& song, const Caret& at, Duration duration) {
@@ -648,7 +650,7 @@ Entry insertRest(const Song& song, const Caret& at, Duration duration) {
     std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
     beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
                  Beat{.duration = duration});
-    return replace(caret, std::move(content), "Insert rest");
+    return replace(caret, std::move(content), std::string(edit_names::kInsertRest));
 }
 
 Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {
@@ -663,20 +665,20 @@ Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {
     std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
     if (caret.beat == beats.size()) {
         beats.push_back(Beat{.duration = duration, .notes = {std::move(hit)}});
-        return replace(caret, std::move(content), "Enter note");
+        return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
     }
     std::vector<Note>& notes = beats[caret.beat].notes;
     const auto same = std::ranges::find_if(
         notes, [key](const Note& note) { return note.pitch.midiNumber() == key; });
     if (same != notes.end()) {
         notes.erase(same);
-        return replace(caret, std::move(content), "Delete");
+        return replace(caret, std::move(content), std::string(edit_names::kDelete));
     }
     const std::size_t lane = laneOf(hit);
     const auto below =
         std::ranges::find_if(notes, [lane](const Note& note) { return laneOf(note) > lane; });
     notes.insert(below, std::move(hit));
-    return replace(caret, std::move(content), "Enter note");
+    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
 Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
@@ -786,7 +788,7 @@ Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
             break;
         }
     }
-    return replace(caret, std::move(content), "Change effect");
+    return replace(caret, std::move(content), std::string(edit_names::kChangeEffect));
 }
 
 namespace {
@@ -821,7 +823,7 @@ Entry changeEffects(const Song& song, const Caret& at, std::string name, Change 
 } // namespace
 
 Entry setBend(const Song& song, const Caret& at, const BendCurve& curve) {
-    return changeEffects(song, at, "Change bend",
+    return changeEffects(song, at, std::string(edit_names::kChangeBend),
                          [&curve](Note& note) { note.effects.bend = curve; });
 }
 
@@ -844,28 +846,29 @@ NoteEffects noteEffectsAt(const Song& song, const Caret& at) {
 }
 
 Entry setSlides(const Song& song, const Caret& at, SlideIn in, SlideOut out) {
-    return changeEffects(song, at, "Change slide", [in, out](Note& note) {
+    return changeEffects(song, at, std::string(edit_names::kChangeSlide), [in, out](Note& note) {
         note.effects.slideIn = in;
         note.effects.slideOut = out;
     });
 }
 
 Entry setSlideIn(const Song& song, const Caret& at, SlideIn in) {
-    return changeEffects(song, at, "Change slide", [in](Note& note) { note.effects.slideIn = in; });
+    return changeEffects(song, at, std::string(edit_names::kChangeSlide),
+                         [in](Note& note) { note.effects.slideIn = in; });
 }
 
 Entry setSlideOut(const Song& song, const Caret& at, SlideOut out) {
-    return changeEffects(song, at, "Change slide",
+    return changeEffects(song, at, std::string(edit_names::kChangeSlide),
                          [out](Note& note) { note.effects.slideOut = out; });
 }
 
 Entry setVibrato(const Song& song, const Caret& at, Vibrato vibrato) {
-    return changeEffects(song, at, "Change vibrato",
+    return changeEffects(song, at, std::string(edit_names::kChangeVibrato),
                          [vibrato](Note& note) { note.effects.vibrato = vibrato; });
 }
 
 Entry setAccent(const Song& song, const Caret& at, Accent accent) {
-    return changeEffects(song, at, "Change accent",
+    return changeEffects(song, at, std::string(edit_names::kChangeAccent),
                          [accent](Note& note) { note.effects.accent = accent; });
 }
 
@@ -873,22 +876,23 @@ Entry setTrill(const Song& song, const Caret& at, Trill trill) {
     if (!Trill::inRange(trill.semitones)) {
         return refuse(clampCaret(song, at), Refusal::TrillTooWide);
     }
-    return changeEffects(song, at, "Change trill",
+    return changeEffects(song, at, std::string(edit_names::kChangeTrill),
                          [trill](Note& note) { note.effects.trill = trill; });
 }
 
 Entry setTrillToNextStep(const Song& song, const Caret& at, NoteValue speed) {
     const Caret caret = clampCaret(song, at);
     const KeySignature& key = song.measureHeader(caret.measure).keySignature;
-    return changeEffects(song, caret, "Change trill", [&key, speed](Note& note) {
-        note.effects.trill =
-            Trill{.semitones = static_cast<std::int8_t>(semitonesToNextStep(note.pitch, key)),
-                  .speed = speed};
-    });
+    return changeEffects(
+        song, caret, std::string(edit_names::kChangeTrill), [&key, speed](Note& note) {
+            note.effects.trill =
+                Trill{.semitones = static_cast<std::int8_t>(semitonesToNextStep(note.pitch, key)),
+                      .speed = speed};
+        });
 }
 
 Entry setOrnament(const Song& song, const Caret& at, Ornament ornament) {
-    return changeEffects(song, at, "Change ornament",
+    return changeEffects(song, at, std::string(edit_names::kChangeOrnament),
                          [ornament](Note& note) { note.effects.ornament = ornament; });
 }
 
@@ -919,7 +923,7 @@ Entry setFingering(const Song& song, const Caret& at, std::span<const Finger> fi
     if (!changed) {
         return targets.empty() ? missed(caret) : unchanged(caret);
     }
-    return replace(caret, std::move(content), "Change fingering");
+    return replace(caret, std::move(content), std::string(edit_names::kChangeFingering));
 }
 
 Entry setPluck(const Song& song, const Caret& at, Finger finger) {
@@ -927,7 +931,7 @@ Entry setPluck(const Song& song, const Caret& at, Finger finger) {
     if (!song.track(caret.track).staff(caret.staff).isFretted()) {
         return refuse(caret, Refusal::NeedsStrings);
     }
-    return changeEffects(song, caret, "Change plucking finger",
+    return changeEffects(song, caret, std::string(edit_names::kChangePluckingFinger),
                          [finger](Note& note) { note.effects.pluck = finger; });
 }
 
@@ -950,15 +954,16 @@ Entry setHarmonic(const Song& song, const Caret& at, HarmonicKind kind) {
             }
         }
     }
-    return changeEffects(song, caret, "Change harmonic", [kind, &fretOf](Note& note) {
-        Harmonic harmonic{.kind = kind,
-                          .fretTenths =
-                              static_cast<std::int16_t>(kind == HarmonicKind::None ? 0 : kOctave)};
-        if (kind == HarmonicKind::Natural) {
-            harmonic.fretTenths = static_cast<std::int16_t>(fretOf(note) * kTenths);
-        }
-        note.effects.harmonic = harmonic;
-    });
+    return changeEffects(
+        song, caret, std::string(edit_names::kChangeHarmonic), [kind, &fretOf](Note& note) {
+            Harmonic harmonic{
+                .kind = kind,
+                .fretTenths = static_cast<std::int16_t>(kind == HarmonicKind::None ? 0 : kOctave)};
+            if (kind == HarmonicKind::Natural) {
+                harmonic.fretTenths = static_cast<std::int16_t>(fretOf(note) * kTenths);
+            }
+            note.effects.harmonic = harmonic;
+        });
 }
 
 Entry setBeatEffects(const Song& song, const Caret& at, const BeatEffects& effects) {
@@ -986,7 +991,7 @@ Entry setBeatEffects(const Song& song, const Caret& at, const BeatEffects& effec
         return rest && restEffects(effects) != effects ? missed(caret) : unchanged(caret);
     }
     beat.effects = changed;
-    return replace(caret, std::move(content), "Change beat effects");
+    return replace(caret, std::move(content), std::string(edit_names::kChangeBeatEffects));
 }
 
 BeatEffects beatEffectsAt(const Song& song, const Caret& at) {
@@ -1036,7 +1041,7 @@ Entry addGraceNote(const Song& song, const Caret& at, int semitones, Duration du
     }
     beat.graces.push_back(
         Grace{.duration = duration, .notes = {std::move(grace)}, .onBeat = onBeat});
-    return replace(caret, std::move(content), "Add grace note");
+    return replace(caret, std::move(content), std::string(edit_names::kAddGraceNote));
 }
 
 Entry removeGraceNotes(const Song& song, const Caret& at) {
@@ -1050,7 +1055,7 @@ Entry removeGraceNotes(const Song& song, const Caret& at) {
         return unchanged(caret);
     }
     beat.graces.clear();
-    return replace(caret, std::move(content), "Remove grace notes");
+    return replace(caret, std::move(content), std::string(edit_names::kRemoveGraceNotes));
 }
 
 std::size_t graceNotesAt(const Song& song, const Caret& at) {
@@ -1110,7 +1115,7 @@ Entry setChordSymbol(const Song& song, const Caret& at, std::string_view name) {
             return unchanged(caret);
         }
         beat.chord.reset();
-        return replace(caret, std::move(content), "Remove chord symbol");
+        return replace(caret, std::move(content), std::string(edit_names::kRemoveChordSymbol));
     }
     std::optional<ChordDiagram> diagram =
         diagramOf(song.track(caret.track).staff(caret.staff), beat);
@@ -1122,7 +1127,7 @@ Entry setChordSymbol(const Song& song, const Caret& at, std::string_view name) {
         return unchanged(caret);
     }
     beat.chord = std::move(symbol);
-    return replace(caret, std::move(content), "Set chord symbol");
+    return replace(caret, std::move(content), std::string(edit_names::kSetChordSymbol));
 }
 
 std::string chordNameAt(const Song& song, const Caret& at) {
@@ -1147,13 +1152,13 @@ Entry setBeatText(const Song& song, const Caret& at, std::string_view text) {
             return unchanged(caret);
         }
         beat.text.reset();
-        return replace(caret, std::move(content), "Remove beat text");
+        return replace(caret, std::move(content), std::string(edit_names::kRemoveBeatText));
     }
     if (beat.text && *beat.text == text) {
         return unchanged(caret);
     }
     beat.text = SharedOptional(std::string(text));
-    return replace(caret, std::move(content), "Set beat text");
+    return replace(caret, std::move(content), std::string(edit_names::kSetBeatText));
 }
 
 Entry setRoom(const Song& song, const Caret& at, int quarters) {
@@ -1168,7 +1173,8 @@ Entry setRoom(const Song& song, const Caret& at, int quarters) {
     }
     Measure content = measureAt(song, caret);
     content.voices.at(caret.voice).beats[caret.beat].room = static_cast<std::int8_t>(quarters);
-    return replace(caret, std::move(content), quarters == 0 ? "Remove room" : "Set room");
+    return replace(caret, std::move(content),
+                   std::string(quarters == 0 ? edit_names::kRemoveRoom : edit_names::kSetRoom));
 }
 
 int roomAt(const Song& song, const Caret& at) {
@@ -1263,7 +1269,7 @@ Entry setColumnRoom(const Song& song, const Caret& at, const Fraction& start,
     };
     // A measure for each staff whose beats change, in the column's order.
     std::vector<std::unique_ptr<Command>> commands;
-    const std::string name = quarters == 0 ? "Remove room" : "Set room";
+    const std::string name(quarters == 0 ? edit_names::kRemoveRoom : edit_names::kSetRoom);
     for (std::size_t i = 0; i < column.size(); ++i) {
         const ColumnBeat& first = column[i];
         const bool seen = std::ranges::any_of(std::span(column).first(i), [&](const ColumnBeat& b) {
@@ -1341,7 +1347,7 @@ Entry setClef(const Song& song, const Caret& at, Clef clef) {
         return unchanged(caret);
     }
     content.clef = wanted;
-    return replace(caret, std::move(content), "Change clef");
+    return replace(caret, std::move(content), std::string(edit_names::kChangeClef));
 }
 
 namespace {
@@ -1376,7 +1382,7 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         if (staff.measure(m).repeat == MeasureRepeat::None) {
             return unchanged(caret);
         }
-        name = "Write out measure repeat";
+        name = edit_names::kWriteOutMeasureRepeat;
         writeOut.push_back(m);
         if (const std::optional<std::size_t> partner = repeatPartner(staff, m)) {
             writeOut.push_back(*partner);
@@ -1403,7 +1409,7 @@ Entry setMeasureRepeat(const Song& song, const Caret& at, std::size_t measures) 
         if (there) {
             return unchanged(caret);
         }
-        name = measures == 1 ? "Repeat measure" : "Repeat two measures";
+        name = measures == 1 ? edit_names::kRepeatMeasure : edit_names::kRepeatTwoMeasures;
     }
     std::vector<std::unique_ptr<Command>> commands;
     for (const std::size_t measure : writeOut) {
@@ -1481,16 +1487,18 @@ VerseEntry setVerse(const Song& song, const Caret& at, std::size_t verse, std::s
                           !(*beat.lyrics)[verse].text.empty();
                });
         if (now != staff.measure(m)) {
-            steps.push_back(
-                std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m, now, "Set lyrics"));
+            steps.push_back(std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m, now,
+                                                             std::string(edit_names::kSetLyrics)));
         }
     }
     if (steps.empty()) {
         return {.entry = unchanged(caret), .leftover = leftover};
     }
-    return {.entry = Entry{.command = std::make_unique<CommandGroup>(
-                               sung ? "Set lyrics" : "Remove lyrics", std::move(steps)),
-                           .caret = caret},
+    return {.entry =
+                Entry{.command = std::make_unique<CommandGroup>(
+                          std::string(sung ? edit_names::kSetLyrics : edit_names::kRemoveLyrics),
+                          std::move(steps)),
+                      .caret = caret},
             .leftover = leftover};
 }
 
@@ -1568,8 +1576,9 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
             changed[v] = std::move(next);
         }
         if (content != staff.measure(m)) {
-            commands.push_back(std::make_unique<ReplaceMeasure>(
-                caret.track, caret.staff, m, std::move(content), "Change dynamic"));
+            commands.push_back(
+                std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m, std::move(content),
+                                                 std::string(edit_names::kChangeDynamic)));
         }
     }
     if (commands.empty()) {
@@ -1578,7 +1587,8 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     if (commands.size() == 1) {
         return Entry{.command = std::move(commands.front()), .caret = caret};
     }
-    return Entry{.command = std::make_unique<CommandGroup>("Change dynamic", std::move(commands)),
+    return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeDynamic),
+                                                           std::move(commands)),
                  .caret = caret};
 }
 
@@ -1670,8 +1680,7 @@ Entry swapVoices(const Song& song, const Caret& at, std::size_t voiceA, std::siz
     if (next.voice == voiceA || next.voice == voiceB) {
         next.beat = std::min(next.beat, content.voices[next.voice].beats.size());
     }
-    return replace(next, std::move(content),
-                   std::format("Swap voices {} and {}", voiceA + 1, voiceB + 1));
+    return replace(next, std::move(content), std::string(edit_names::kSwapVoices));
 }
 
 Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::size_t toVoice) {
@@ -1694,8 +1703,7 @@ Entry moveVoice(const Song& song, const Caret& at, std::size_t fromVoice, std::s
     } else if (next.voice == toVoice) {
         next.beat = std::min(next.beat, content.voices[toVoice].beats.size());
     }
-    return replace(next, std::move(content),
-                   std::format("Move voice {} to voice {}", fromVoice + 1, toVoice + 1));
+    return replace(next, std::move(content), std::string(edit_names::kMoveVoice));
 }
 
 Entry clearVoice(const Song& song, const Caret& at) {
@@ -1707,7 +1715,7 @@ Entry clearVoice(const Song& song, const Caret& at) {
     content.voices[caret.voice].beats.clear();
     Caret next = caret;
     next.beat = 0;
-    return replace(next, std::move(content), std::format("Clear voice {}", caret.voice + 1));
+    return replace(next, std::move(content), std::string(edit_names::kClearVoice));
 }
 
 } // namespace ghostnote::core

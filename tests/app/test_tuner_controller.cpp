@@ -675,7 +675,8 @@ TEST_CASE(
     // and short-wide (detached) dimensions.
     const auto labels = tuner->tuningLabels();
     for (int i = 0; i < labels.size(); ++i) {
-        if (labels.at(i).contains(QStringLiteral("8"))) {
+        if (labels.at(i).contains(QStringLiteral("Eight"), Qt::CaseInsensitive) ||
+            labels.at(i).contains(QStringLiteral("8"))) {
             tuner->setTuning(i);
             break;
         }

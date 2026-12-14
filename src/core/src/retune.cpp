@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/retune.hpp>
@@ -143,7 +144,8 @@ std::unique_ptr<Command> makeRetune(const Song& song, const Retuning& what, int*
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }
     }
-    return std::make_unique<CommandGroup>("Change tuning", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning),
+                                          std::move(commands));
 }
 
 std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& what,
@@ -216,7 +218,8 @@ std::unique_ptr<Command> makeTuningChange(const Song& song, const TuningChange& 
                 std::make_unique<ReplaceMeasure>(what.track, what.staff, m, std::move(content)));
         }
     }
-    return std::make_unique<CommandGroup>("Change tuning", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTuning),
+                                          std::move(commands));
 }
 
 std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t track, std::size_t s,
@@ -238,7 +241,8 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
         return nullptr;
     }
     if (!initial && (content.tuning == prior.tuning || !staff.tuning())) {
-        return std::make_unique<ReplaceMeasure>(track, s, m, std::move(content), "Write measure");
+        return std::make_unique<ReplaceMeasure>(track, s, m, std::move(content),
+                                                std::string(edit_names::kWriteMeasure));
     }
 
     const Tuning& oldTuning = *staff.tuningAt(m);
@@ -250,8 +254,8 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
     if (initial) {
         commands.push_back(std::make_unique<SetStaffTuning>(track, s, tuning, staff.capo()));
     }
-    commands.push_back(
-        std::make_unique<ReplaceMeasure>(track, s, m, std::move(content), "Write measure"));
+    commands.push_back(std::make_unique<ReplaceMeasure>(track, s, m, std::move(content),
+                                                        std::string(edit_names::kWriteMeasure)));
     if (oldTuning != tuning) {
         detail::FollowedByVoice followed{};
         for (std::size_t next = m + 1; next < staff.measureCount(); ++next) {
@@ -270,7 +274,8 @@ std::unique_ptr<Command> replaceWrittenMeasure(const Song& song, std::size_t tra
             }
         }
     }
-    return std::make_unique<CommandGroup>("Write measure", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kWriteMeasure),
+                                          std::move(commands));
 }
 
 } // namespace ghostnote::core

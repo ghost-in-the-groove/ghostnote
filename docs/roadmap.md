@@ -2017,7 +2017,7 @@ Let a player edit what they see and hear the selected passage. See the
 Start a song from an instrument, an ensemble or a personal setup. See the
 [instrument and template plan](editor-plan.md#9d-instruments-and-templates).
 
-- [ ] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
+- [x] [IT-01](editor-plan.md#it-01-group-the-instrument-catalogue-by-family) Group the instrument catalogue by family
 - [ ] [IT-02](editor-plan.md#it-02-open-add-track-from-the-track-list) Open Add track from the track list
 - [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel

@@ -35,6 +35,7 @@
 
 #include "dynamics_lane.hpp"
 #include "general_midi.hpp"
+#include "instrument_catalogue.hpp"
 #include "lower_panel.hpp"
 #include "mix_changes.hpp"
 #include "mix_lane.hpp"
@@ -335,38 +336,8 @@ ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, boo
 
 constexpr char kContext[] = "ghostnote::app::ScoreDocument";
 
-// The names of the instrument presets and of the edits, translated in the
-// context of this class. Unknown ones are shown as the core writes them.
-constexpr std::array kPresetNames{
-    Translation{"electric-guitar",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Electric guitar")},
-    Translation{"distortion-guitar",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Distortion guitar")},
-    Translation{"acoustic-guitar",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Acoustic guitar")},
-    Translation{"classical-guitar",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Classical guitar")},
-    Translation{"seven-string-guitar",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "7-string guitar")},
-    Translation{"electric-bass",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Electric bass")},
-    Translation{"five-string-bass",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "5-string bass")},
-    Translation{"fretless-bass",
-                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Fretless bass")},
-    Translation{"ukulele", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Ukulele")},
-    Translation{"mandolin", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Mandolin")},
-    Translation{"banjo", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Banjo")},
-    Translation{"drum-kit", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Drums")},
-    Translation{"piano", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Piano")},
-    Translation{"voice", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Voice")},
-    Translation{"violin", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Violin")},
-    Translation{"flute", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Flute")},
-    Translation{"trumpet", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Trumpet in B-flat")},
-    Translation{"alto-sax", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Alto saxophone")},
-    Translation{"tenor-sax", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Tenor saxophone")},
-};
-
+// The names of the edits, translated in the context of this class. Unknown ones
+// are shown as the core writes them.
 constexpr std::array kEditNames{
     Translation{"Reading options",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reading options")},
@@ -540,16 +511,6 @@ constexpr std::array kTuningNames{
     Translation{"banjo", QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Banjo")},
 };
 
-// The preset menu groups guitars, basses (whose tuning presets start with
-// "bass") and the other instruments.
-QString presetGroup(const core::InstrumentPreset& preset) {
-    if (preset.kind != core::InstrumentKind::Fretted) {
-        return QStringLiteral("other");
-    }
-    return preset.tuningPreset.starts_with("bass") ? QStringLiteral("bass")
-                                                   : QStringLiteral("guitar");
-}
-
 // The instrument icon key matching Icons.instrument() in QML.
 QString tuningFamily(const core::Track& track) {
     const auto& instrument = track.instrument();
@@ -577,16 +538,6 @@ QString trackIcon(const core::Track& track) {
     const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
     return instrumentIcon(track.instrument().kind, track.instrument().midiProgram, staff.clef(),
                           strings);
-}
-
-QString presetIcon(const core::InstrumentPreset& preset) {
-    int strings = 0;
-    if (!preset.tuningPreset.empty()) {
-        if (const auto tuning = core::Tuning::preset(preset.tuningPreset)) {
-            strings = tuning->stringCount();
-        }
-    }
-    return instrumentIcon(preset.kind, preset.midiProgram, preset.clefs[0], strings);
 }
 
 // "6 strings · E A D G B E", "Percussion", "2 staves".
@@ -2253,15 +2204,11 @@ QVariantList ScoreDocument::generalMidiSounds() {
 }
 
 QVariantList ScoreDocument::instrumentPresets() {
-    QVariantList list;
-    for (const core::InstrumentPreset& preset : core::instrumentPresets()) {
-        list.append(QVariantMap{
-            {QStringLiteral("id"), qstring(preset.id)},
-            {QStringLiteral("name"), translated(kContext, kPresetNames, preset.id, preset.name)},
-            {QStringLiteral("icon"), presetIcon(preset)},
-            {QStringLiteral("group"), presetGroup(preset)}});
-    }
-    return list;
+    return instrumentCataloguePresets();
+}
+
+QVariantList ScoreDocument::instrumentFamilies() {
+    return instrumentCatalogueFamilies();
 }
 
 QVariantList ScoreDocument::tuningPresets() {
@@ -2506,7 +2453,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     }
     core::Song song;
     core::Track track = core::Track::fromPreset(*preset);
-    track.setName(translated(kContext, kPresetNames, preset->id, preset->name).toStdString());
+    track.setName(instrumentPresetName(preset->id).toStdString());
     song.addTrack(std::move(track));
     song.appendMeasures(8);
     layouts_->drop();   // a file still opening must not replace the new song
@@ -3618,7 +3565,7 @@ void ScoreDocument::addTrack(const QString& presetId) {
         return;
     }
     core::Track track = core::Track::fromPreset(*preset);
-    track.setName(translated(kContext, kPresetNames, preset->id, preset->name).toStdString());
+    track.setName(instrumentPresetName(preset->id).toStdString());
     const std::size_t at = document_->song().trackCount();
     if (execute(core::insertTrack(document_->song(), at, std::move(track)))) {
         if (track_ == kAllTracks) {

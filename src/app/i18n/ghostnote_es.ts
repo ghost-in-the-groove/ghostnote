@@ -2,17 +2,6 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
-    <name>AddTrackMenu</name>
-    <message>
-        <source>Guitars</source>
-        <translation>Guitarras</translation>
-    </message>
-    <message>
-        <source>Basses</source>
-        <translation>Bajos</translation>
-    </message>
-</context>
-<context>
     <name>AudioController</name>
     <message>
         <source>The audio devices could not be listed: %1</source>
@@ -6380,6 +6369,324 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::InstrumentCatalogue</name>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Keyboards</source>
+        <translation>Teclados</translation>
+    </message>
+    <message>
+        <source>Percussion</source>
+        <translation>Percusión</translation>
+    </message>
+    <message>
+        <source>Strings</source>
+        <translation>Cuerdas</translation>
+    </message>
+    <message>
+        <source>Winds</source>
+        <translation>Vientos</translation>
+    </message>
+    <message>
+        <source>Brass</source>
+        <translation>Metales</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation>Voces</translation>
+    </message>
+    <message>
+        <source>Other instruments</source>
+        <translation>Otros instrumentos</translation>
+    </message>
+    <message>
+        <source>Electric guitar</source>
+        <translation>Guitarra eléctrica</translation>
+    </message>
+    <message>
+        <source>Distortion guitar</source>
+        <translation>Guitarra con distorsión</translation>
+    </message>
+    <message>
+        <source>Acoustic guitar</source>
+        <translation>Guitarra acústica</translation>
+    </message>
+    <message>
+        <source>Classical guitar</source>
+        <translation>Guitarra clásica</translation>
+    </message>
+    <message>
+        <source>7-string guitar</source>
+        <translation>Guitarra de 7 cuerdas</translation>
+    </message>
+    <message>
+        <source>8-string guitar</source>
+        <translation>Guitarra de 8 cuerdas</translation>
+    </message>
+    <message>
+        <source>Electric bass</source>
+        <translation>Bajo eléctrico</translation>
+    </message>
+    <message>
+        <source>5-string bass</source>
+        <translation>Bajo de 5 cuerdas</translation>
+    </message>
+    <message>
+        <source>6-string bass</source>
+        <translation>Bajo de 6 cuerdas</translation>
+    </message>
+    <message>
+        <source>Fretless bass</source>
+        <translation>Bajo sin trastes</translation>
+    </message>
+    <message>
+        <source>Piano</source>
+        <translation>Piano</translation>
+    </message>
+    <message>
+        <source>Electric piano</source>
+        <translation>Piano eléctrico</translation>
+    </message>
+    <message>
+        <source>Organ</source>
+        <translation>Órgano</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Violin</source>
+        <translation>Violín</translation>
+    </message>
+    <message>
+        <source>Viola</source>
+        <translation>Viola</translation>
+    </message>
+    <message>
+        <source>Cello</source>
+        <translation>Violonchelo</translation>
+    </message>
+    <message>
+        <source>Contrabass</source>
+        <translation>Contrabajo</translation>
+    </message>
+    <message>
+        <source>Flute</source>
+        <translation>Flauta</translation>
+    </message>
+    <message>
+        <source>Clarinet in B-flat</source>
+        <translation>Clarinete en si bemol</translation>
+    </message>
+    <message>
+        <source>Alto saxophone</source>
+        <translation>Saxofón alto</translation>
+    </message>
+    <message>
+        <source>Tenor saxophone</source>
+        <translation>Saxofón tenor</translation>
+    </message>
+    <message>
+        <source>Trumpet in B-flat</source>
+        <translation>Trompeta en si bemol</translation>
+    </message>
+    <message>
+        <source>Horn in F</source>
+        <translation>Trompa en fa</translation>
+    </message>
+    <message>
+        <source>Trombone</source>
+        <translation>Trombón</translation>
+    </message>
+    <message>
+        <source>Tuba</source>
+        <translation>Tuba</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Choir</source>
+        <translation>Coro</translation>
+    </message>
+    <message>
+        <source>Ukulele</source>
+        <translation>Ukelele</translation>
+    </message>
+    <message>
+        <source>Mandolin</source>
+        <translation>Mandolina</translation>
+    </message>
+    <message>
+        <source>Banjo</source>
+        <translation>Banjo</translation>
+    </message>
+    <message>
+        <source>guitar, clean guitar, lead guitar, rhythm guitar, 6-string guitar</source>
+        <comment>search aliases</comment>
+        <translation>guitarra, guitarra limpia, guitarra solista, guitarra rítmica, guitarra de 6 cuerdas</translation>
+    </message>
+    <message>
+        <source>overdrive guitar, overdriven guitar, rock guitar, metal guitar, distorted guitar</source>
+        <comment>search aliases</comment>
+        <translation>guitarra saturada, guitarra rock, guitarra metal, distorsión, overdrive</translation>
+    </message>
+    <message>
+        <source>acoustic, steel guitar, steel-string guitar, folk guitar</source>
+        <comment>search aliases</comment>
+        <translation>acústica, cuerdas de acero, guitarra folk</translation>
+    </message>
+    <message>
+        <source>nylon guitar, nylon-string guitar, spanish guitar, nylon</source>
+        <comment>search aliases</comment>
+        <translation>guitarra española, guitarra de nailon, nailon, criolla</translation>
+    </message>
+    <message>
+        <source>7 string guitar, seven string guitar, 7-string, extended range guitar</source>
+        <comment>search aliases</comment>
+        <translation>guitarra 7 cuerdas, siete cuerdas, 7 cuerdas, rango extendido</translation>
+    </message>
+    <message>
+        <source>8 string guitar, eight string guitar, 8-string, extended range guitar</source>
+        <comment>search aliases</comment>
+        <translation>guitarra 8 cuerdas, ocho cuerdas, 8 cuerdas, rango extendido</translation>
+    </message>
+    <message>
+        <source>bass, bass guitar, 4-string bass, finger bass</source>
+        <comment>search aliases</comment>
+        <translation>bajo, bajo de 4 cuerdas, bajo con dedos</translation>
+    </message>
+    <message>
+        <source>5 string bass, five string bass, 5-string</source>
+        <comment>search aliases</comment>
+        <translation>bajo 5 cuerdas, cinco cuerdas, 5 cuerdas</translation>
+    </message>
+    <message>
+        <source>6 string bass, six string bass, 6-string</source>
+        <comment>search aliases</comment>
+        <translation>bajo 6 cuerdas, seis cuerdas, 6 cuerdas</translation>
+    </message>
+    <message>
+        <source>fretless, fretless electric bass</source>
+        <comment>search aliases</comment>
+        <translation>sin trastes, bajo eléctrico sin trastes, fretless</translation>
+    </message>
+    <message>
+        <source>grand piano, acoustic piano, keyboard, keys</source>
+        <comment>search aliases</comment>
+        <translation>piano de cola, piano acústico, teclado, teclas</translation>
+    </message>
+    <message>
+        <source>e-piano, ep, rhodes, wurlitzer, keys</source>
+        <comment>search aliases</comment>
+        <translation>teclado eléctrico, rhodes, wurlitzer, teclas</translation>
+    </message>
+    <message>
+        <source>hammond, drawbar organ, rock organ, keys</source>
+        <comment>search aliases</comment>
+        <translation>hammond, órgano de tubos, órgano rock, teclas</translation>
+    </message>
+    <message>
+        <source>drum kit, drum set, kit, percussion</source>
+        <comment>search aliases</comment>
+        <translation>kit de batería, set de batería, percusión, tambores</translation>
+    </message>
+    <message>
+        <source>fiddle, bowed strings</source>
+        <comment>search aliases</comment>
+        <translation>cuerda frotada, cuerdas frotadas</translation>
+    </message>
+    <message>
+        <source>alto strings, bowed strings</source>
+        <comment>search aliases</comment>
+        <translation>cuerda frotada, cuerdas frotadas</translation>
+    </message>
+    <message>
+        <source>violoncello, bowed strings</source>
+        <comment>search aliases</comment>
+        <translation>chelo, cello, cuerda frotada, cuerdas frotadas</translation>
+    </message>
+    <message>
+        <source>double bass, upright bass, string bass</source>
+        <comment>search aliases</comment>
+        <translation>bajo acústico, contrabajo acústico, cuerda frotada</translation>
+    </message>
+    <message>
+        <source>concert flute, woodwind</source>
+        <comment>search aliases</comment>
+        <translation>flauta travesera, viento madera</translation>
+    </message>
+    <message>
+        <source>clarinet, bb clarinet, b-flat clarinet, woodwind</source>
+        <comment>search aliases</comment>
+        <translation>clarinete, clarinete en sib, viento madera</translation>
+    </message>
+    <message>
+        <source>alto sax, eb sax, e-flat sax, saxophone, sax</source>
+        <comment>search aliases</comment>
+        <translation>saxo alto, saxo en mib, saxofón, saxo</translation>
+    </message>
+    <message>
+        <source>tenor sax, bb sax, b-flat sax, saxophone, sax</source>
+        <comment>search aliases</comment>
+        <translation>saxo tenor, saxo en sib, saxofón, saxo</translation>
+    </message>
+    <message>
+        <source>trumpet, bb trumpet, b-flat trumpet, horn</source>
+        <comment>search aliases</comment>
+        <translation>trompeta, trompeta en sib, metal</translation>
+    </message>
+    <message>
+        <source>french horn, f horn, horn</source>
+        <comment>search aliases</comment>
+        <translation>corno francés, trompa, corno en fa</translation>
+    </message>
+    <message>
+        <source>tenor trombone, slide trombone</source>
+        <comment>search aliases</comment>
+        <translation>trombón tenor, trombón de varas</translation>
+    </message>
+    <message>
+        <source>bass tuba, sousaphone</source>
+        <comment>search aliases</comment>
+        <translation>tuba baja, helicón, sousafón</translation>
+    </message>
+    <message>
+        <source>vocal, vocals, lead vocal, singer, singing</source>
+        <comment>search aliases</comment>
+        <translation>vocal, voz principal, cantante, canto</translation>
+    </message>
+    <message>
+        <source>chorus, vocal ensemble, backing vocals</source>
+        <comment>search aliases</comment>
+        <translation>coros, conjunto vocal, voces de acompañamiento</translation>
+    </message>
+    <message>
+        <source>uke, soprano ukulele</source>
+        <comment>search aliases</comment>
+        <translation>uke, ukelele soprano</translation>
+    </message>
+    <message>
+        <source>mando</source>
+        <comment>search aliases</comment>
+        <translation>mandolina, bandurria</translation>
+    </message>
+    <message>
+        <source>5-string banjo, five-string banjo</source>
+        <comment>search aliases</comment>
+        <translation>banjo de 5 cuerdas, banyo</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::InstrumentView</name>
     <message>
         <source>Open a score to view instrument</source>
@@ -7333,38 +7640,6 @@
 <context>
     <name>ghostnote::app::ScoreDocument</name>
     <message>
-        <source>Electric guitar</source>
-        <translation>Guitarra eléctrica</translation>
-    </message>
-    <message>
-        <source>Distortion guitar</source>
-        <translation>Guitarra con distorsión</translation>
-    </message>
-    <message>
-        <source>Acoustic guitar</source>
-        <translation>Guitarra acústica</translation>
-    </message>
-    <message>
-        <source>Classical guitar</source>
-        <translation>Guitarra clásica</translation>
-    </message>
-    <message>
-        <source>7-string guitar</source>
-        <translation>Guitarra de 7 cuerdas</translation>
-    </message>
-    <message>
-        <source>Electric bass</source>
-        <translation>Bajo eléctrico</translation>
-    </message>
-    <message>
-        <source>5-string bass</source>
-        <translation>Bajo de 5 cuerdas</translation>
-    </message>
-    <message>
-        <source>Fretless bass</source>
-        <translation>Bajo sin trastes</translation>
-    </message>
-    <message>
         <source>Ukulele</source>
         <translation>Ukelele</translation>
     </message>
@@ -7375,38 +7650,6 @@
     <message>
         <source>Banjo</source>
         <translation>Banjo</translation>
-    </message>
-    <message>
-        <source>Drums</source>
-        <translation>Batería</translation>
-    </message>
-    <message>
-        <source>Piano</source>
-        <translation>Piano</translation>
-    </message>
-    <message>
-        <source>Voice</source>
-        <translation>Voz</translation>
-    </message>
-    <message>
-        <source>Violin</source>
-        <translation>Violín</translation>
-    </message>
-    <message>
-        <source>Flute</source>
-        <translation>Flauta</translation>
-    </message>
-    <message>
-        <source>Trumpet in B-flat</source>
-        <translation>Trompeta en si bemol</translation>
-    </message>
-    <message>
-        <source>Alto saxophone</source>
-        <translation>Saxofón alto</translation>
-    </message>
-    <message>
-        <source>Tenor saxophone</source>
-        <translation>Saxofón tenor</translation>
     </message>
     <message>
         <source>Insert measures</source>

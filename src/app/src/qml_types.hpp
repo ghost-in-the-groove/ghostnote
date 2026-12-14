@@ -7,6 +7,7 @@
 #include <QtQml/qqmlengine.h>
 #include <QtQml/qqmlregistration.h>
 #include <command_search.hpp>
+#include <instrument_choices.hpp>
 #include <key_map.hpp>
 #include <lower_panel.hpp>
 #include <panel_layout.hpp>
@@ -56,6 +57,14 @@ struct RecentScoresForeign {
     Q_GADGET
     QML_FOREIGN(RecentScores)
     QML_NAMED_ELEMENT(RecentScores)
+};
+
+/// InstrumentChoices, as `InstrumentChoices` in Ghostnote.App: user favourites
+/// and recent instrument choices, separate from the read-only catalogue.
+struct InstrumentChoicesForeign {
+    Q_GADGET
+    QML_FOREIGN(InstrumentChoices)
+    QML_NAMED_ELEMENT(InstrumentChoices)
 };
 
 /// Themes, as the singleton `Themes` in Ghostnote.App (ADR-0288): the theme

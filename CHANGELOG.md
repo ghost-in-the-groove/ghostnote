@@ -65,6 +65,9 @@ writes songs.
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
   and turns, octave lines, the sustain pedal, breath marks, fingerings, chord
   symbols with diagrams, texts and lyrics.
+- `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
+  versioned template metadata and view hints (ensemble, score setup, structure,
+  optional sound and music) from document identity and dangling references.
 - Chord description and harmony vocabulary in core (`chord_description.hpp`),
   describing root spelling, quality, sevenths, added tones, extensions,
   alterations, omissions, doubled tones, slash bass and inversions with

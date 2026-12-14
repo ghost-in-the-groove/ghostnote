@@ -924,97 +924,108 @@ void addRenderCommands(CLI::App& app, Context& context) {
         "render", "Lay out staves of a song in standard notation, tablature or both, on one line "
                   "or on pages: print the display list (glyphs, lines, beams, text and curves in "
                   "staff spaces) or write it as SVG or PDF");
-    addSongFile(*render, options->file);
-    auto* track = render->add_option("--track", options->track, "Track index (0 = first)")
-                      ->capture_default_str();
-    auto* staff = render->add_option("--staff", options->staff, "Staff index in the track")
-                      ->capture_default_str();
-    render
-        ->add_option("--tracks", options->tracks,
-                     "Whole tracks instead of one staff: indices (0,2) or all")
-        ->delimiter(',')
-        ->excludes(track)
-        ->excludes(staff);
-    render->add_option("--first", options->first, "First measure index")->capture_default_str();
-    render->add_option("--count", options->count, "Number of measures (default: to the end)");
-    render
-        ->add_option("--view", options->view,
-                     "standard, tab (fretted staves only) or both, notation above tab")
-        ->check(CLI::IsMember({"standard", "tab", "both"}))
-        ->capture_default_str();
-    render
-        ->add_option("--track-view", options->trackViews,
-                     "TRACK=VIEW: a track of --tracks shown another way than --view")
-        ->delimiter(',');
-    render
-        ->add_option("--layout", options->layout,
-                     "line (one line, natural spacing), page (systems on pages), scroll (systems "
-                     "on one endless page) or strips (that page cut between systems)")
-        ->check(CLI::IsMember({"line", "page", "scroll", "strips"}))
-        ->capture_default_str();
-    render
-        ->add_option("--paper", options->paper,
-                     "Page size: a4 or letter (default: the song's layout settings, A4 unless set)")
-        ->check(CLI::IsMember({"a4", "letter"}));
-    render
-        ->add_option("--staff-space", options->staffSpace,
-                     "Staff space in mm (default: the song's, 1.75 unless set)")
-        ->check(CLI::Range(0.5, 10.0));
-    render->add_flag("--fit-staves", options->fitStaves,
-                     "Shrink the staff space, as the app does, to fit two systems a page and "
-                     "each measure in the page's width");
-    render
-        ->add_option("--margin", options->margin,
-                     "Page margins in mm (default: the song's, 15 unless set)")
-        ->check(CLI::Range(0.0, 100.0));
-    render
-        ->add_option("--width", options->width,
-                     "Width of the scroll and strips layouts in staff spaces (default: the "
-                     "paper's)")
-        ->check(CLI::PositiveNumber);
-    render
-        ->add_option("--strip-height", options->stripHeight,
-                     "Height of the strips layout's strips in staff spaces (default: the paper's)")
-        ->check(CLI::PositiveNumber);
-    render->add_option("--measures-per-system", options->measuresPerSystem,
-                       "Measures in every system (default: as many as space evenly)");
-    render
-        ->add_option("--cursor-at", options->cursorAt,
-                     "Report where the playback cursor stands this many seconds in")
-        ->check(CLI::NonNegativeNumber);
-    render
-        ->add_option("--time-at", options->timeAt,
-                     "Report when playback would start for a click at PAGE X Y (the page from 0, "
-                     "x and y in staff spaces, as the cursor reports them)")
-        ->expected(3);
-    render
-        ->add_option("--symbol-at", options->symbolAt,
-                     "Report the symbol at PAGE X Y that is edited where it is drawn (a clef, "
-                     "key, time, tempo, section, chord or beat's text)")
-        ->expected(3);
-    render
-        ->add_option("--note-at", options->noteAt,
-                     "Report the note a click at PAGE X Y puts on a standard staff: its place, "
-                     "measure, beat and notehead")
-        ->expected(3);
-    render->add_flag("--no-credits", options->noCredits,
-                     "Leave out the title, credits and page numbers");
-    render->add_flag("--issues", options->issues,
-                     "Report what the layout could not keep: ink that overlaps, measures wider "
-                     "than the page");
-    render->add_flag("--marks", options->marks,
-                     "Report where the layout is adjusted (room, spacing, breaks, measures "
-                     "kept together), as an editor marks it");
-    render->add_flag("--gaps", options->gaps,
-                     "Report the gaps short voices leave after their last beat");
-    render->add_option("--svg", options->svg,
-                       "Also write SVG; with --layout page or strips and several pages or "
-                       "strips, one file each (name-1.svg, ...)");
-    render->add_option("--pdf", options->pdf,
-                       "Also write a PDF of every page (or of the line), in the music font next "
-                       "to the metadata (Bravura.otf)");
-    render->add_option("--metadata", options->metadata,
-                       "SMuFL metadata file (default: fonts/Bravura.json next to ghostnote-cli)");
+    render->preparse_callback([render, options,
+                               attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        addSongFile(*render, options->file);
+        auto* track = render->add_option("--track", options->track, "Track index (0 = first)")
+                          ->capture_default_str();
+        auto* staff = render->add_option("--staff", options->staff, "Staff index in the track")
+                          ->capture_default_str();
+        render
+            ->add_option("--tracks", options->tracks,
+                         "Whole tracks instead of one staff: indices (0,2) or all")
+            ->delimiter(',')
+            ->excludes(track)
+            ->excludes(staff);
+        render->add_option("--first", options->first, "First measure index")->capture_default_str();
+        render->add_option("--count", options->count, "Number of measures (default: to the end)");
+        render
+            ->add_option("--view", options->view,
+                         "standard, tab (fretted staves only) or both, notation above tab")
+            ->check(CLI::IsMember({"standard", "tab", "both"}))
+            ->capture_default_str();
+        render
+            ->add_option("--track-view", options->trackViews,
+                         "TRACK=VIEW: a track of --tracks shown another way than --view")
+            ->delimiter(',');
+        render
+            ->add_option("--layout", options->layout,
+                         "line (one line, natural spacing), page (systems on pages), scroll "
+                         "(systems on one endless page) or strips (that page cut between systems)")
+            ->check(CLI::IsMember({"line", "page", "scroll", "strips"}))
+            ->capture_default_str();
+        render
+            ->add_option("--paper", options->paper,
+                         "Page size: a4 or letter (default: the song's layout settings, A4 unless "
+                         "set)")
+            ->check(CLI::IsMember({"a4", "letter"}));
+        render
+            ->add_option("--staff-space", options->staffSpace,
+                         "Staff space in mm (default: the song's, 1.75 unless set)")
+            ->check(CLI::Range(0.5, 10.0));
+        render->add_flag("--fit-staves", options->fitStaves,
+                         "Shrink the staff space, as the app does, to fit two systems a page and "
+                         "each measure in the page's width");
+        render
+            ->add_option("--margin", options->margin,
+                         "Page margins in mm (default: the song's, 15 unless set)")
+            ->check(CLI::Range(0.0, 100.0));
+        render
+            ->add_option("--width", options->width,
+                         "Width of the scroll and strips layouts in staff spaces (default: the "
+                         "paper's)")
+            ->check(CLI::PositiveNumber);
+        render
+            ->add_option("--strip-height", options->stripHeight,
+                         "Height of the strips layout's strips in staff spaces (default: the "
+                         "paper's)")
+            ->check(CLI::PositiveNumber);
+        render->add_option("--measures-per-system", options->measuresPerSystem,
+                           "Measures in every system (default: as many as space evenly)");
+        render
+            ->add_option("--cursor-at", options->cursorAt,
+                         "Report where the playback cursor stands this many seconds in")
+            ->check(CLI::NonNegativeNumber);
+        render
+            ->add_option("--time-at", options->timeAt,
+                         "Report when playback would start for a click at PAGE X Y (the page from "
+                         "0, x and y in staff spaces, as the cursor reports them)")
+            ->expected(3);
+        render
+            ->add_option("--symbol-at", options->symbolAt,
+                         "Report the symbol at PAGE X Y that is edited where it is drawn (a clef, "
+                         "key, time, tempo, section, chord or beat's text)")
+            ->expected(3);
+        render
+            ->add_option("--note-at", options->noteAt,
+                         "Report the note a click at PAGE X Y puts on a standard staff: its place, "
+                         "measure, beat and notehead")
+            ->expected(3);
+        render->add_flag("--no-credits", options->noCredits,
+                         "Leave out the title, credits and page numbers");
+        render->add_flag("--issues", options->issues,
+                         "Report what the layout could not keep: ink that overlaps, measures wider "
+                         "than the page");
+        render->add_flag("--marks", options->marks,
+                         "Report where the layout is adjusted (room, spacing, breaks, measures "
+                         "kept together), as an editor marks it");
+        render->add_flag("--gaps", options->gaps,
+                         "Report the gaps short voices leave after their last beat");
+        render->add_option("--svg", options->svg,
+                           "Also write SVG; with --layout page or strips and several pages or "
+                           "strips, one file each (name-1.svg, ...)");
+        render->add_option(
+            "--pdf", options->pdf,
+            "Also write a PDF of every page (or of the line), in the music font next "
+            "to the metadata (Bravura.otf)");
+        render->add_option(
+            "--metadata", options->metadata,
+            "SMuFL metadata file (default: fonts/Bravura.json next to ghostnote-cli)");
+    });
     render->callback([&context, options] { context.exitCode = runRender(context.json, *options); });
 }
 

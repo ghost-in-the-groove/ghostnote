@@ -32,7 +32,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N])   # chord analysis, vocabulary, or target instrument resolution
+ghostnote-cli [--json] chord (<NAME> | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]))   # chord analysis, vocabulary, instrument resolution, or identification
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]
@@ -99,8 +99,9 @@ native projects are resolved from the project's folder.
 `pitch` accepts text (`F#3`, `Bb2`, `Cx4`) or a MIDI number and prints the
 spelling, MIDI number and equal-tempered frequency. `chord` analyses a chord
 symbol (root, quality, seventh, extensions, added tones, alterations, omissions,
-slash bass, inversion, and spelled tones) or lists the built-in chord
-vocabulary with `--vocabulary`. `--tuning` takes a preset
+slash bass, inversion, and spelled tones), lists the built-in chord
+vocabulary with `--vocabulary`, or identifies chords from `--notes` or a
+`--song` beat or passage with `--identify`. `--tuning` takes a preset
 name from `tunings` or open strings from the lowest tab line, e.g.
 `"D2 A2 D3 G3 B3 E4"`. Durations are written as in `rests`: `4` quarter, `8.`
 dotted eighth, `8*3:2` triplet eighth, `breve` double whole note.

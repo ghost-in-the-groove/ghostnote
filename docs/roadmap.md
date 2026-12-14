@@ -1183,7 +1183,7 @@ limits.
             #504 and the dynamics lane (candidate 41)
       - [ ] Edit names declared in core, each with a translation a test
             requires, after the translations in progress (candidate 42)
-      - [ ] The chain of sound banks stacked by one rule for the CLI and the
+      - [x] The chain of sound banks stacked by one rule for the CLI and the
             app, when their loading is next changed (candidate 43)
     - [x] Guitar Pro files opened with nothing lost: every symbol and datum a
           `.gp3` to `.gp` file holds compared with what Ghostnote holds after

@@ -390,21 +390,30 @@ int runChord(bool json, const ChordOptions& options) {
 
 void registerChordCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<ChordOptions>();
+    auto nameOption = std::make_shared<CLI::Option*>(nullptr);
     auto* chordCommand =
         app.add_subcommand("chord", "Describe a chord symbol or list the chord vocabulary");
-    auto* nameOption = chordCommand->add_option(
-        "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
-    chordCommand->add_flag("--vocabulary", options->vocabulary,
-                           "List the built-in chord vocabulary");
-    chordCommand->add_option("--song", options->songFile,
-                             "Resolve the instrument at a measure of a song file");
-    chordCommand->add_option("--track", options->track, "1-based track index (default 1)");
-    chordCommand->add_option("--staff", options->staff, "1-based staff index (default 1)");
-    chordCommand->add_option("--measure", options->measure, "1-based measure index (default 1)");
-    chordCommand->add_option("--max-fret", options->maxFret,
-                             "Highest physical fret on the neck (default 24)");
+    chordCommand->preparse_callback(
+        [chordCommand, options, nameOption, attached = std::make_shared<bool>(false)](std::size_t) {
+            if (*attached) {
+                return;
+            }
+            *attached = true;
+            *nameOption = chordCommand->add_option(
+                "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
+            chordCommand->add_flag("--vocabulary", options->vocabulary,
+                                   "List the built-in chord vocabulary");
+            chordCommand->add_option("--song", options->songFile,
+                                     "Resolve the instrument at a measure of a song file");
+            chordCommand->add_option("--track", options->track, "1-based track index (default 1)");
+            chordCommand->add_option("--staff", options->staff, "1-based staff index (default 1)");
+            chordCommand->add_option("--measure", options->measure,
+                                     "1-based measure index (default 1)");
+            chordCommand->add_option("--max-fret", options->maxFret,
+                                     "Highest physical fret on the neck (default 24)");
+        });
     chordCommand->callback([&context, options, nameOption] {
-        options->hasName = nameOption->count() > 0;
+        options->hasName = *nameOption != nullptr && (*nameOption)->count() > 0;
         context.exitCode = runChord(context.json, *options);
     });
 }

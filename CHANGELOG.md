@@ -71,6 +71,9 @@ writes songs.
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files, plus target-measure instrument resolution
   (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
+- Playable chord shape filter presets, neck clipping, pre-search validation
+  and active-restriction summaries in core (`chord_filters.hpp`) and
+  `ghostnote-cli chord-filters`.
 
 ### Playing
 

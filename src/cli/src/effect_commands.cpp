@@ -1447,7 +1447,14 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto* command = app.add_subcommand(
         "effects", "List the kinds of mixing effects and their parameters, or a song's effects "
                    "and sends");
-    command->add_option("file", *file, "A .ghost file or any file import reads");
+    command->preparse_callback(
+        [command, file, attached = std::make_shared<bool>(false)](std::size_t) {
+            if (*attached) {
+                return;
+            }
+            *attached = true;
+            command->add_option("file", *file, "A .ghost file or any file import reads");
+        });
     command->callback([&context, file] {
         context.exitCode = file->empty() ? runKinds(context.json) : runSong(context.json, *file);
     });
@@ -1474,26 +1481,48 @@ void addEffectCommands(CLI::App& app, Context& context) {
     };
     auto rigsOptions = std::make_shared<RigsOptions>();
     auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
-    addRigCosts(*rigs, *rigsOptions, true);
+    rigs->preparse_callback(
+        [rigs, rigsOptions, addRigCosts, attached = std::make_shared<bool>(false)](std::size_t) {
+            if (*attached) {
+                return;
+            }
+            *attached = true;
+            addRigCosts(*rigs, *rigsOptions, true);
+        });
     rigs->callback(
         [&context, rigsOptions] { context.exitCode = runRigs(context.json, *rigsOptions); });
 
     auto probeOptions = std::make_shared<RigsOptions>();
     auto* rigProbe =
         app.add_subcommand("rig-probe", "Time the heavy blocks of a song's rigs on this machine");
-    addRigCosts(*rigProbe, *probeOptions, false);
-    rigProbe->add_flag("--again", probeOptions->again, "Time again what the file already holds");
+    rigProbe->preparse_callback([rigProbe, probeOptions, addRigCosts,
+                                 attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        addRigCosts(*rigProbe, *probeOptions, false);
+        rigProbe->add_flag("--again", probeOptions->again,
+                           "Time again what the file already holds");
+    });
     rigProbe->callback(
         [&context, probeOptions] { context.exitCode = runRigProbe(context.json, *probeOptions); });
 
     auto curve = std::make_shared<EqCurveOptions>();
     auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response, as its view draws it");
-    addSongFile(*eqCurve, curve->file);
-    eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
-        ->required();
-    eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
-    eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
-        ->check(CLI::Range(2, 2000));
+    eqCurve->preparse_callback([eqCurve, curve,
+                                attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        addSongFile(*eqCurve, curve->file);
+        eqCurve->add_option("at", curve->at, "Its chain: master, reverb, delay or a track's number")
+            ->required();
+        eqCurve->add_option("effect", curve->id, "Its identifier, as effects lists it")->required();
+        eqCurve->add_option("--points", curve->points, "Frequencies from 20 Hz to 20 kHz (31)")
+            ->check(CLI::Range(2, 2000));
+    });
     eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
 
     struct RigSave {
@@ -1505,10 +1534,18 @@ void addEffectCommands(CLI::App& app, Context& context) {
     auto save = std::make_shared<RigSave>();
     auto* rigSave = app.add_subcommand(
         "rig-save", "Save one of a track's rigs, with the files it plays, as a rig file");
-    rigSave->add_option("file", save->file, "A .ghost file or any file import reads")->required();
-    rigSave->add_option("track", save->track, "The track, counted from 0")->required();
-    rigSave->add_option("rig", save->rig, "The rig's identifier, as rigs lists it")->required();
-    rigSave->add_option("out", save->out, "The rig file to write (.ghostrig)")->required();
+    rigSave->preparse_callback([rigSave, save,
+                                attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        rigSave->add_option("file", save->file, "A .ghost file or any file import reads")
+            ->required();
+        rigSave->add_option("track", save->track, "The track, counted from 0")->required();
+        rigSave->add_option("rig", save->rig, "The rig's identifier, as rigs lists it")->required();
+        rigSave->add_option("out", save->out, "The rig file to write (.ghostrig)")->required();
+    });
     rigSave->callback([&context, save] {
         context.exitCode = runRigSave(context.json, save->file, save->track, save->rig, save->out);
     });

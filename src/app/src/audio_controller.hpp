@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,7 @@ class PreparedSong;
 class RecordingStream;
 class RecordingSyncMap;
 struct ExportRequest;
+class SfzBank;
 class SoundBank;
 class Sequence;
 } // namespace ghostnote::audio
@@ -370,16 +372,20 @@ private:
 
     // A sound the tracks can play through: the SoundFont, or an SFZ
     // instrument, with the file it came from.
+    template <typename Bank>
     struct SoundPart {
-        std::shared_ptr<const ghostnote::audio::SoundBank> bank; // null for none
+        std::shared_ptr<const Bank> bank; // null for none
         QString file;
         int request = 0; // the last file asked for wins
     };
-    SoundPart* sfzPart(const QString& tracks);
+    using SfzPart = SoundPart<ghostnote::audio::SfzBank>;
+    SfzPart* sfzPart(const QString& tracks);
     void setLoading(int change);
-    void useSoundPart(SoundPart& part, std::shared_ptr<const ghostnote::audio::SoundBank> bank,
+    template <typename Bank>
+    void useSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
-    void setSoundPart(SoundPart& part, std::shared_ptr<const ghostnote::audio::SoundBank> bank,
+    template <typename Bank>
+    void setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     void useSoundBank();
     void recordingAttachmentChanged();
@@ -431,9 +437,9 @@ private:
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>>
         nextPassLane_{this};
     std::shared_ptr<const ghostnote::audio::SoundBank> bank_; // null for the built-in synthesizer
-    SoundPart soundFont_;
-    SoundPart guitars_;
-    SoundPart basses_;
+    SoundPart<ghostnote::audio::SoundBank> soundFont_;
+    SfzPart guitars_;
+    SfzPart basses_;
     QString includedSoundFont_;
     QString includedGuitarSfz_;
     int loading_ = 0; // SoundFonts and SFZ instruments opening

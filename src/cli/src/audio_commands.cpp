@@ -16,6 +16,7 @@
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/system_audio.hpp>
@@ -968,9 +969,8 @@ void writeSfz(JsonWriter& json, const std::vector<SfzChoice>& choices) {
 }
 
 // The sound bank of --soundfont and --sfz: the built-in synthesizer when both
-// are empty. Each SFZ instrument plays its tracks and leaves the others to the
-// banks before it, down to the SoundFont or the built-in synthesizer, which
-// play the percussion tracks. A file named twice is read once.
+// are empty, then any SoundFont, then each SFZ instrument stacked through one
+// chain rule (with duplicate SFZ paths read once).
 std::expected<std::shared_ptr<const audio::SoundBank>, std::string>
 soundBankFrom(const std::string& soundFont, const std::vector<SfzChoice>& sfz = {}) {
     std::shared_ptr<const audio::SoundBank> bank = audio::builtinBank();
@@ -981,25 +981,12 @@ soundBankFrom(const std::string& soundFont, const std::vector<SfzChoice>& sfz = 
         }
         bank = *std::move(opened);
     }
-    std::vector<std::shared_ptr<const audio::SfzBank>> read;
-    for (std::size_t i = 0; i < sfz.size(); ++i) {
-        std::shared_ptr<const audio::SfzBank> instrument;
-        for (std::size_t j = 0; j < i && !instrument; ++j) {
-            if (sfz[j].file == sfz[i].file) {
-                instrument = read[j]->with(bank, sfz[i].tracks);
-            }
-        }
-        if (!instrument) {
-            auto opened = audio::SfzBank::open(sfz[i].file, bank, sfz[i].tracks);
-            if (!opened) {
-                return std::unexpected(opened.error());
-            }
-            instrument = *std::move(opened);
-        }
-        read.push_back(instrument);
-        bank = std::move(instrument);
+    std::vector<audio::SfzLayerSpec> layers;
+    layers.reserve(sfz.size());
+    for (const SfzChoice& choice : sfz) {
+        layers.push_back({.path = choice.file, .tracks = choice.tracks});
     }
-    return bank;
+    return audio::openSoundBankChain(std::move(bank), layers);
 }
 
 // A path as a JSON string, or null when it is empty.

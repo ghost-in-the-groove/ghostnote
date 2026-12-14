@@ -17,8 +17,6 @@
 
 #include <CLI/CLI.hpp>
 
-#include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -151,12 +149,8 @@ CLI::Option* addSongFile(CLI::App& command, std::string& file) {
 
 std::expected<core::Song, Failure> openSong(const std::string& file) {
     const std::filesystem::path path(file);
-    const std::u8string extension = path.extension().u8string();
-    std::string lower(extension.begin(), extension.end());
-    std::ranges::transform(lower, lower.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const auto read = io::openExtensions();
-    if (std::ranges::find(read, lower) == read.end()) {
+    if (!io::songFormatFor(path)) {
+        const auto read = io::openExtensions();
         return std::unexpected(
             Failure{.message = std::format("{}: unsupported file type", file),
                     .hint = "a song file is a .ghost file or one import reads",

@@ -8,6 +8,7 @@
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/io/open.hpp>
 #include <ghostnote/io/text_tab.hpp>
 
 #include "common.hpp"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <format>
@@ -24,6 +26,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -151,70 +154,35 @@ std::string lowercase(std::string text) {
     return text;
 }
 
-enum class Foreign { MusicXml, Midi, GuitarPro, TextTab };
-
-// The foreign format a path names by its extension.
-std::optional<Foreign> foreignFormat(const std::filesystem::path& path) {
-    const std::string extension = lowercase(files::utf8(path.extension()));
-    if (extension == ".musicxml" || extension == ".xml" || extension == ".mxl") {
-        return Foreign::MusicXml;
+std::string importExtensionList() {
+    std::vector<std::string_view> extensions;
+    for (const io::SongFormatInfo& info : io::songFormats()) {
+        if (info.format != io::SongFormat::Native) {
+            extensions.insert(extensions.end(), info.extensions.begin(), info.extensions.end());
+        }
     }
-    if (extension == ".mid" || extension == ".midi" || extension == ".smf" || extension == ".kar") {
-        return Foreign::Midi;
+    std::string joined;
+    for (std::size_t i = 0; i < extensions.size(); ++i) {
+        if (i > 0) {
+            joined += (i + 1 == extensions.size()) ? " and " : ", ";
+        }
+        joined += extensions[i];
     }
-    if (extension == ".gp" || extension == ".gpx" || extension == ".gp5" || extension == ".gp4" ||
-        extension == ".gp3") {
-        return Foreign::GuitarPro;
-    }
-    if (extension == ".txt") {
-        return Foreign::TextTab;
-    }
-    return std::nullopt;
+    return joined;
 }
 
-constexpr std::string_view kImportTypes =
-    ".musicxml, .xml, .mxl, .mid, .midi, .smf, .kar, .gp, .gpx, .gp5, .gp4, .gp3 and .txt";
 constexpr std::string_view kExportTypes = ".musicxml, .xml, .mxl, .mid, .midi and .smf";
-
-// How the JSON output and the text output name a format.
-std::string_view formatId(Foreign format) {
-    switch (format) {
-    case Foreign::Midi:
-        return "midi";
-    case Foreign::GuitarPro:
-        return "guitarpro";
-    case Foreign::TextTab:
-        return "text";
-    case Foreign::MusicXml:
-        break;
-    }
-    return "musicxml";
-}
-
-std::string_view formatName(Foreign format) {
-    switch (format) {
-    case Foreign::Midi:
-        return "MIDI";
-    case Foreign::GuitarPro:
-        return "Guitar Pro";
-    case Foreign::TextTab:
-        return "text tablature";
-    case Foreign::MusicXml:
-        break;
-    }
-    return "MusicXML";
-}
 
 int runImport(bool json, const ImportOptions& options) {
     const std::filesystem::path path(options.file);
-    const auto format = foreignFormat(path);
-    if (!format) {
-        return usageError(
-            std::format("cannot import {}: supported files are {}", options.file, kImportTypes));
+    const auto format = io::songFormatFor(path);
+    if (!format || format->format == io::SongFormat::Native) {
+        return usageError(std::format("cannot import {}: supported files are {}", options.file,
+                                      importExtensionList()));
     }
     const bool reading =
         !options.tunings.empty() || !options.time.empty() || options.beatColumns > 0;
-    if (reading && *format != Foreign::TextTab) {
+    if (reading && format->format != io::SongFormat::TextTab) {
         return usageError(
             Failure{.message = std::format("cannot read {} with --tuning, --time or --beat-columns",
                                            options.file),
@@ -235,10 +203,7 @@ int runImport(bool json, const ImportOptions& options) {
         }
         chosen.time = *time;
     }
-    const auto imported = *format == Foreign::Midi        ? io::importMidiFile(path)
-                          : *format == Foreign::GuitarPro ? io::importGuitarProFile(path)
-                          : *format == Foreign::TextTab   ? io::importTextTabFile(path, chosen)
-                                                          : io::importMusicXmlFile(path);
+    const auto imported = io::openFile(path, io::OpenOptions{.textTab = chosen});
     if (!imported) {
         return fail(std::format("{}: {}", options.file, imported.error().message));
     }
@@ -255,7 +220,7 @@ int runImport(bool json, const ImportOptions& options) {
     }
     if (json) {
         JsonWriter out;
-        out.beginObject().field("file", options.file).field("format", formatId(*format)).key("out");
+        out.beginObject().field("file", options.file).field("format", format->id).key("out");
         if (options.out.empty()) {
             out.null();
         } else {
@@ -266,7 +231,9 @@ int runImport(bool json, const ImportOptions& options) {
         out.endObject();
         std::cout << out.text() << '\n';
     } else {
-        std::cout << std::format("imported {} ({})\n", options.file, formatName(*format));
+        const std::string_view label =
+            format->format == io::SongFormat::TextTab ? "text tablature" : format->name;
+        std::cout << std::format("imported {} ({})\n", options.file, label);
         printSongText(song);
         for (const std::string& warning : imported->warnings) {
             std::cout << "warning: " << warning << '\n';
@@ -287,14 +254,15 @@ struct ExportOptions {
 
 int runExport(bool json, const ExportOptions& options) {
     const std::filesystem::path out(options.out);
-    const auto format = foreignFormat(out);
+    const auto format = io::songFormatFor(out);
     // Karaoke files are read for their words; Ghostnote writes lyrics as plain MIDI.
-    if (!format || *format == Foreign::GuitarPro || *format == Foreign::TextTab ||
+    if (!format ||
+        (format->format != io::SongFormat::MusicXml && format->format != io::SongFormat::Midi) ||
         lowercase(files::utf8(out.extension())) == ".kar") {
         return usageError(
             std::format("cannot export to {}: supported files are {}", options.out, kExportTypes));
     }
-    const bool midi = *format == Foreign::Midi;
+    const bool midi = format->format == io::SongFormat::Midi;
     if (options.stringChannels && !midi) {
         return usageError(std::format("cannot export {} a channel a string: --string-channels "
                                       "writes MIDI (.mid, .midi)",

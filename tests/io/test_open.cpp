@@ -16,6 +16,7 @@
 #include <ios>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -113,13 +114,55 @@ TEST_CASE("Open: unsupported and broken files are errors with a reason", "[io]")
 }
 
 TEST_CASE("Open: the extensions it reads", "[io]") {
+    const auto formats = ghostnote::io::songFormats();
+    REQUIRE(formats.size() == 5);
+    std::vector<std::string_view> flattened;
+    for (const auto& info : formats) {
+        CHECK_FALSE(info.id.empty());
+        CHECK_FALSE(info.name.empty());
+        CHECK_FALSE(info.extensions.empty());
+        flattened.insert(flattened.end(), info.extensions.begin(), info.extensions.end());
+    }
     const auto extensions = ghostnote::io::openExtensions();
+    CHECK(std::ranges::equal(extensions, flattened));
     for (const std::string_view extension :
          {".ghost", ".gp", ".gpx", ".gp5", ".gp4", ".gp3", ".musicxml", ".xml", ".mxl", ".mid",
-          ".midi", ".txt"}) {
+          ".midi", ".smf", ".kar", ".txt"}) {
         INFO(extension);
         CHECK(std::ranges::find(extensions, extension) != extensions.end());
+        CHECK(ghostnote::io::songFormatFor(std::filesystem::path("song") /
+                                           std::format("piece{}", extension))
+                  .has_value());
     }
+
+    const auto gp = ghostnote::io::songFormatFor("DIR/SONG.GP5");
+    REQUIRE(gp.has_value());
+    CHECK(gp->format == ghostnote::io::SongFormat::GuitarPro);
+    CHECK(gp->id == "guitarpro");
+    CHECK(ghostnote::io::songFormatFor("notes.MusicXML")->format ==
+          ghostnote::io::SongFormat::MusicXml);
+    CHECK(ghostnote::io::songFormatFor("track.MiD")->format == ghostnote::io::SongFormat::Midi);
+    CHECK(ghostnote::io::songFormatFor("tab.TXT")->format == ghostnote::io::SongFormat::TextTab);
+    CHECK_FALSE(ghostnote::io::songFormatFor("README.md").has_value());
+    CHECK_FALSE(ghostnote::io::songFormatFor("noext").has_value());
+}
+
+TEST_CASE("Open: openFile forwards text-tab options", "[io]") {
+    const auto tab = ghostnote::testing::temporaryPath("ghostnote-open-options-test.txt");
+    const ghostnote::testing::RemovedAfter removed(tab);
+    std::ofstream(tab) << "e|---0---1---|\n"
+                          "B|-----------|\n"
+                          "G|-----------|\n"
+                          "D|-----------|\n"
+                          "A|-----------|\n"
+                          "E|-----------|\n";
+    ghostnote::io::OpenOptions options{};
+    options.textTab.time = ghostnote::core::TimeSignature(3, 4);
+    const auto opened = ghostnote::io::openFile(tab, options);
+    REQUIRE(opened.has_value());
+    REQUIRE(opened->song.measureCount() == 1);
+    CHECK(opened->song.measureHeader(0).timeSignature == *options.textTab.time);
+    std::filesystem::remove(tab);
 }
 
 TEST_CASE("Open: no importer gives a beat room", "[io][room]") {

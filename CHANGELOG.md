@@ -75,6 +75,9 @@ writes songs.
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings
   and reserved strings.
+- Playable chord shape filter presets, neck clipping, pre-search validation
+  and active-restriction summaries in core (`chord_filters.hpp`) and
+  `ghostnote-cli chord-filters`.
 
 ### Playing
 

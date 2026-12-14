@@ -2038,7 +2038,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
 - [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
 - [x] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
-- [ ] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
+- [x] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
 - [x] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage

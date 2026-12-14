@@ -38,6 +38,7 @@ class TunerController : public QObject {
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
     Q_PROPERTY(bool opening READ opening NOTIFY openingChanged)
     Q_PROPERTY(bool hasReading READ hasReading NOTIFY readingChanged)
+    Q_PROPERTY(bool stable READ stable NOTIFY readingChanged)
     Q_PROPERTY(QString noteName READ noteName NOTIFY readingChanged)
     Q_PROPERTY(int octave READ octave NOTIFY readingChanged)
     Q_PROPERTY(double cents READ cents NOTIFY readingChanged)
@@ -83,8 +84,11 @@ public:
     void setRemember(bool remember);
     /// Keeps the settings in this INI file instead of the app's (tests).
     void setSettingsFile(const QString& file);
+    /// Replaces the input factory while closed and idle (tests).
+    void setInputMaker(InputMaker makeInput);
 
     [[nodiscard]] bool hasReading() const { return hasReading_; }
+    [[nodiscard]] bool stable() const { return stable_; }
     /// The note's letter and accidental ("A", "C♯"), and its octave.
     [[nodiscard]] QString noteName() const { return noteName_; }
     [[nodiscard]] int octave() const { return octave_; }
@@ -169,6 +173,7 @@ private:
     QTimer pollTimer_;
     bool active_ = false;
     bool hasReading_ = false;
+    bool stable_ = false;
     QString noteName_;
     int octave_ = 0;
     double cents_ = 0.0;

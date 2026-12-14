@@ -65,6 +65,15 @@ writes songs.
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
   and turns, octave lines, the sustain pedal, breath marks, fingerings, chord
   symbols with diagrams, texts and lyrics.
+- Chord description and harmony vocabulary in core (`chord_description.hpp`),
+  describing root spelling, quality, sevenths, added tones, extensions,
+  alterations, omissions, doubled tones, slash bass and inversions with
+  required vs optional tones, while keeping unparsed chord names verbatim in
+  `.ghost` files, plus target-measure instrument resolution
+  (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
+- Playable chord shape filter presets, neck clipping, pre-search validation
+  and active-restriction summaries in core (`chord_filters.hpp`) and
+  `ghostnote-cli chord-filters`.
 
 ### Playing
 
@@ -226,6 +235,8 @@ writes songs.
   icons, compact the rows or switch to the table. Click a volume slider to
   enter a percentage and double-click a pan dial to centre it. Track and
   stereo master meters hold peaks until cleared.
+  Choose a pan dial, a bar or dots and combined or stereo track levels
+  independently in View > Mixer appearance or by right-clicking a control.
 - Interactive dynamics lane in the lower panel showing velocity stalks,
   written dynamic marks, and hairpin wedges from the score: click a stalk to
   place the caret and update piano roll selection, drag stalks vertically for
@@ -288,7 +299,10 @@ writes songs.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before
-  the controls are ready cancels the microphone request.
+  the controls are ready cancels the microphone request. Its reading stage now
+  scales with both width and height, pairs a directional offset arc with an
+  explicit state pill (`In tune`, `Flat · Tune up`, `Sharp · Tune down`, or
+  `Unsteady`), and places controls beside the dial in wide windows.
 - Submenus keep their parent row in view and open on the side with room in short windows.
 - The Tracks timeline stays fitted as a side panel opens or closes. Manual zoom still scrolls.
 - The staves stay visible when you add, change or remove the title, artist

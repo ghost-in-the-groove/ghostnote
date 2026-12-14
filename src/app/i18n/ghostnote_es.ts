@@ -221,12 +221,12 @@
         <translation>Tiempo transcurrido</translation>
     </message>
     <message>
-        <source>Tempo</source>
-        <translation>Tempo</translation>
+        <source>Tempo — Open written tempo map</source>
+        <translation>Tempo — Abrir el mapa de tempo escrito</translation>
     </message>
     <message>
-        <source>Tempo at %1 % of the speed written</source>
-        <translation>Tempo al %1 % de la velocidad escrita</translation>
+        <source>Tempo at %1 % of the speed written — Open written tempo map</source>
+        <translation>Tempo al %1 % de la velocidad escrita — Abrir el mapa de tempo escrito</translation>
     </message>
     <message>
         <source>Find a command</source>
@@ -2484,6 +2484,10 @@
         <translation>Todas las pistas en notación y tablatura</translation>
     </message>
     <message>
+        <source>Mixer appearance…</source>
+        <translation>Aspecto del mezclador…</translation>
+    </message>
+    <message>
         <source>Preferred light theme</source>
         <translation>Tema claro preferido</translation>
     </message>
@@ -3322,6 +3326,60 @@
     <message>
         <source>This beat starts past the end of its measure: put the caret on an earlier one.</source>
         <translation>Este tiempo empieza pasado el final de su compás: pon el cursor en uno anterior.</translation>
+    </message>
+</context>
+<context>
+    <name>MixerDialog</name>
+    <message>
+        <source>Mixer appearance</source>
+        <translation>Aspecto del mezclador</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Track meter</source>
+        <translation>Medidor de pista</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Canales</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Restaurar valores predeterminados</translation>
+    </message>
+</context>
+<context>
+    <name>MixerStyle</name>
+    <message>
+        <source>Arc</source>
+        <translation>Arco</translation>
+    </message>
+    <message>
+        <source>Disc</source>
+        <translation>Disco</translation>
+    </message>
+    <message>
+        <source>Dots</source>
+        <translation>Puntos</translation>
+    </message>
+    <message>
+        <source>Continuous bar</source>
+        <translation>Barra continua</translation>
+    </message>
+    <message>
+        <source>Luminous dots</source>
+        <translation>Puntos luminosos</translation>
+    </message>
+    <message>
+        <source>Combined</source>
+        <translation>Combinado</translation>
+    </message>
+    <message>
+        <source>Stereo L/R</source>
+        <translation>Estéreo I/D</translation>
     </message>
 </context>
 <context>
@@ -4241,6 +4299,84 @@
     </message>
 </context>
 <context>
+    <name>TempoMapPopover</name>
+    <message>
+        <source>Written tempo map</source>
+        <translation>Mapa de tempo escrito</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Written tempo: %1, %2 beats per minute</source>
+        <translation>Tempo escrito: %1, %2 pulsos por minuto</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Escrito</translation>
+    </message>
+    <message>
+        <source>Practice speed: %1 percent</source>
+        <translation>Velocidad de práctica: %1 por ciento</translation>
+    </message>
+    <message>
+        <source>Practice speed</source>
+        <translation>Velocidad de práctica</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Effective playback tempo: %1 beats per minute</source>
+        <translation>Tempo efectivo de reproducción: %1 pulsos por minuto</translation>
+    </message>
+    <message>
+        <source>Playback</source>
+        <translation>Reproducción</translation>
+    </message>
+    <message>
+        <source>%1 BPM</source>
+        <translation>%1 BPM</translation>
+    </message>
+    <message numerus="yes">
+        <source>Written tempo map graph, %n measures</source>
+        <translation>
+            <numerusform>Gráfica del mapa de tempo escrito, %n compás</numerusform>
+            <numerusform>Gráfica del mapa de tempo escrito, %n compases</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Measure</source>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Beat</source>
+        <translation>Pulso</translation>
+    </message>
+    <message>
+        <source>Written BPM</source>
+        <translation>BPM escritos</translation>
+    </message>
+    <message>
+        <source>Transition</source>
+        <translation>Transición</translation>
+    </message>
+    <message>
+        <source>Measure %1, %2, %3 BPM, %4, current</source>
+        <translation>Compás %1, %2, %3 BPM, %4, actual</translation>
+    </message>
+    <message>
+        <source>Measure %1, %2, %3 BPM, %4</source>
+        <translation>Compás %1, %2, %3 BPM, %4</translation>
+    </message>
+    <message>
+        <source>Written measures shown once; playback follows repeats.</source>
+        <translation>Los compases escritos se muestran una vez; la reproducción sigue las repeticiones.</translation>
+    </message>
+</context>
+<context>
     <name>TrackColourPopup</name>
     <message>
         <source>%1 · %2</source>
@@ -4540,12 +4676,44 @@
         <translation>Abriendo la entrada…</translation>
     </message>
     <message>
+        <source>%1, %2 cents, in tune</source>
+        <translation>%1, %2 cents, afinado</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, flat, tune up</source>
+        <translation>%1, %2 cents, bajo, sube</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, sharp, tune down</source>
+        <translation>%1, %2 cents, alto, baja</translation>
+    </message>
+    <message>
+        <source>%1, %2 cents, unsteady</source>
+        <translation>%1, %2 cents, inestable</translation>
+    </message>
+    <message>
         <source>cents</source>
         <translation>cents</translation>
     </message>
     <message>
         <source>In tune</source>
         <translation>Afinado</translation>
+    </message>
+    <message>
+        <source>Flat · Tune up</source>
+        <translation>Bajo · Sube</translation>
+    </message>
+    <message>
+        <source>Sharp · Tune down</source>
+        <translation>Alto · Baja</translation>
+    </message>
+    <message>
+        <source>Unsteady</source>
+        <translation>Inestable</translation>
+    </message>
+    <message>
+        <source>Hold the note steady</source>
+        <translation>Mantén la nota estable</translation>
     </message>
     <message>
         <source>Heard %1%2 · %3 Hz</source>
@@ -4590,14 +4758,6 @@
     <message>
         <source>Listening to %1</source>
         <translation>Escuchando %1</translation>
-    </message>
-    <message>
-        <source>Tune up</source>
-        <translation>Sube</translation>
-    </message>
-    <message>
-        <source>Tune down</source>
-        <translation>Baja</translation>
     </message>
     <message>
         <source>Reference pitch of A4</source>
@@ -8227,6 +8387,81 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::TempoMap</name>
+    <message>
+        <source>Whole note</source>
+        <translation>Redonda</translation>
+    </message>
+    <message>
+        <source>Half note</source>
+        <translation>Blanca</translation>
+    </message>
+    <message>
+        <source>Quarter note</source>
+        <translation>Negra</translation>
+    </message>
+    <message>
+        <source>Eighth note</source>
+        <translation>Corchea</translation>
+    </message>
+    <message>
+        <source>Sixteenth note</source>
+        <translation>Semicorchea</translation>
+    </message>
+    <message>
+        <source>Thirty-second note</source>
+        <translation>Fusa</translation>
+    </message>
+    <message>
+        <source>Sixty-fourth note</source>
+        <translation>Semifusa</translation>
+    </message>
+    <message>
+        <source>Dotted whole note</source>
+        <translation>Redonda con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted half note</source>
+        <translation>Blanca con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted quarter note</source>
+        <translation>Negra con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted eighth note</source>
+        <translation>Corchea con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted sixteenth note</source>
+        <translation>Semicorchea con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted thirty-second note</source>
+        <translation>Fusa con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted sixty-fourth note</source>
+        <translation>Semifusa con puntillo</translation>
+    </message>
+    <message>
+        <source>Dotted 1/%1</source>
+        <translation>1/%1 con puntillo</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Mantener</translation>
+    </message>
+    <message>
+        <source>Accelerando</source>
+        <translation>Accelerando</translation>
+    </message>
+    <message>
+        <source>Ritardando</source>
+        <translation>Ritardando</translation>
     </message>
 </context>
 <context>

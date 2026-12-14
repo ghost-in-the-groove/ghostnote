@@ -208,4 +208,37 @@ TEST_CASE("The tuner smooths what it hears", "[audio][tuner]") {
         CHECK(tuner.reading()->note == pitch("A4"));
         CHECK_THAT(tuner.reading()->cents, WithinAbs(0.0, 1e-9));
     }
+    SECTION("stability requires at least two steady estimates") {
+        CHECK_FALSE(tuner.stable());
+
+        // First observation: reading exists, but not yet steady.
+        REQUIRE(tuner.observe(440.0, hop));
+        REQUIRE(tuner.reading());
+        CHECK_FALSE(tuner.stable());
+
+        // Second steady observation: within spread threshold.
+        REQUIRE(tuner.observe(440.2, hop));
+        CHECK(tuner.stable());
+
+        // Oscillating/wavering around 440 Hz: median is near 440, but spread > 10 cents.
+        tuner.reset();
+        tuner.observe(434.0, hop);
+        tuner.observe(446.0, hop);
+        tuner.observe(435.0, hop);
+        tuner.observe(445.0, hop);
+        tuner.observe(440.0, hop);
+        REQUIRE(tuner.reading());
+        CHECK(tuner.reading()->note == pitch("A4"));
+        CHECK(std::abs(tuner.reading()->cents) < 5.0);
+        CHECK_FALSE(tuner.stable());
+
+        // Silence clears stability when the hold expires.
+        tuner.reset();
+        tuner.observe(440.0, hop);
+        tuner.observe(440.1, hop);
+        REQUIRE(tuner.stable());
+        CHECK(tuner.observe(std::nullopt, static_cast<std::size_t>(0.6 * kRate)));
+        CHECK_FALSE(tuner.reading());
+        CHECK_FALSE(tuner.stable());
+    }
 }

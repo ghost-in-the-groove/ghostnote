@@ -17,11 +17,42 @@ Item {
     property string iconPath
     property string symbol
     property string tip
+    /// When true, acts as a button in the command bar while keeping the exact
+    /// fixed cell size.
+    property bool interactive: false
+    property bool active: false
+    property bool wasActiveOnPress: false
+
+    signal clicked
 
     implicitWidth: Math.ceil(metrics.advanceWidth) + lead.width + (lead.width > 0 ? 6 : 0) + 14
     implicitHeight: Theme.toolSmall
-    Accessible.role: Accessible.StaticText
+    activeFocusOnTab: interactive
+    Accessible.role: interactive ? Accessible.Button : Accessible.StaticText
     Accessible.name: tip + ": " + value + rest
+    Keys.onReturnPressed: {
+        if (interactive) {
+            wasActiveOnPress = false;
+            clicked();
+        }
+    }
+    Keys.onSpacePressed: {
+        if (interactive) {
+            wasActiveOnPress = false;
+            clicked();
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: Theme.radiusSmall - 1
+        visible: root.interactive && (hover.hovered || root.active || root.activeFocus)
+        color: root.active ? Theme.nightPressed
+                           : hover.hovered ? Theme.nightHover : "transparent"
+        border.width: root.activeFocus ? 1 : 0
+        border.color: Theme.lilac
+    }
 
     TextMetrics {
         id: metrics
@@ -82,9 +113,20 @@ Item {
 
     HoverHandler {
         id: hover
+
+        cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 
-    ToolTip.visible: hover.hovered && tip.length > 0
+    TapHandler {
+        enabled: root.interactive
+        onPressedChanged: {
+            if (pressed)
+                root.wasActiveOnPress = root.active;
+        }
+        onTapped: root.clicked()
+    }
+
+    ToolTip.visible: hover.hovered && tip.length > 0 && !active
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: tip
 }

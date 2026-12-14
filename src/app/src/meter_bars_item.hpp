@@ -209,17 +209,29 @@ private:
 class TrackPeakItem : public MeterItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(TrackPeak)
+    Q_PROPERTY(bool stereo MEMBER stereo_ NOTIFY paletteChanged)
+    Q_PROPERTY(bool dots MEMBER dots_ NOTIFY paletteChanged)
+    Q_PROPERTY(double leftLevel READ leftLevel NOTIFY sampleChanged)
+    Q_PROPERTY(double rightLevel READ rightLevel NOTIFY sampleChanged)
+    Q_PROPERTY(double heldLeft READ heldLeft NOTIFY sampleChanged)
+    Q_PROPERTY(double heldRight READ heldRight NOTIFY sampleChanged)
     Q_PROPERTY(QColor warning MEMBER warning_ NOTIFY paletteChanged)
     Q_PROPERTY(QColor marker MEMBER marker_ NOTIFY paletteChanged)
     Q_PROPERTY(double peak READ peak NOTIFY numbersChanged)
     Q_PROPERTY(double level READ level NOTIFY numbersChanged)
 public:
+    [[nodiscard]] double leftLevel() const noexcept { return left_.level; }
+    [[nodiscard]] double rightLevel() const noexcept { return right_.level; }
+    [[nodiscard]] double heldLeft() const noexcept { return left_.held; }
+    [[nodiscard]] double heldRight() const noexcept { return right_.held; }
     explicit TrackPeakItem(QQuickItem* parent = nullptr);
     Q_INVOKABLE void clearPeak();
+    Q_INVOKABLE void preview();
     [[nodiscard]] double peak() const noexcept { return peak_; }
     [[nodiscard]] double level() const noexcept { return level_; }
 signals:
     void paletteChanged();
+    void sampleChanged();
 
 protected:
     void take(const MeterLevels* levels, bool numbers) override;
@@ -233,6 +245,7 @@ private:
     ChannelPeak right_;
     double peak_ = LevelValues::kNothing;
     double level_ = LevelValues::kNothing;
+    bool dots_ = false;
     bool stereo_ = false;
 };
 

@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// QML list model and graph item for the written tempo map popover (SE-22).
+#pragma once
+
+#include "score_document.hpp"
+#include "tempo_map_model.hpp"
+#include <QAbstractListModel>
+#include <QColor>
+#include <QPointer>
+#include <QQuickPaintedItem>
+#include <QString>
+#include <QtQml/qqmlregistration.h>
+
+namespace ghostnote::app {
+
+/// Exposes a song's written tempo points, beat units, transitions and
+/// effective playback tempo to QML. Stays idle while `active` is false so
+/// closed popovers add no per-edit work.
+class TempoMapModel : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
+                   documentChanged)
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(
+        int currentMeasure READ currentMeasure WRITE setCurrentMeasure NOTIFY currentMeasureChanged)
+    Q_PROPERTY(int practiceSpeed READ practiceSpeed NOTIFY practiceChanged)
+    Q_PROPERTY(double currentWrittenBpm READ currentWrittenBpm NOTIFY currentChanged)
+    Q_PROPERTY(QString currentWrittenBpmText READ currentWrittenBpmText NOTIFY currentChanged)
+    Q_PROPERTY(double currentEffectiveBpm READ currentEffectiveBpm NOTIFY currentChanged)
+    Q_PROPERTY(QString currentEffectiveBpmText READ currentEffectiveBpmText NOTIFY currentChanged)
+    Q_PROPERTY(int currentBeatDenominator READ currentBeatDenominator NOTIFY currentChanged)
+    Q_PROPERTY(bool currentBeatDotted READ currentBeatDotted NOTIFY currentChanged)
+    Q_PROPERTY(QString currentBeatSymbol READ currentBeatSymbol NOTIFY currentChanged)
+    Q_PROPERTY(QString currentBeatLabel READ currentBeatLabel NOTIFY currentChanged)
+    Q_PROPERTY(int activePointIndex READ activePointIndex NOTIFY currentChanged)
+    Q_PROPERTY(int measureCount READ measureCount NOTIFY mapChanged)
+    Q_PROPERTY(bool hasRepeats READ hasRepeats NOTIFY mapChanged)
+    Q_PROPERTY(int count READ count NOTIFY mapChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY mapChanged)
+
+public:
+    enum Roles {
+        MeasureNumberRole = Qt::UserRole + 1,
+        MeasureIndexRole,
+        PositionLabelRole,
+        BeatDenominatorRole,
+        BeatDottedRole,
+        BeatSymbolRole,
+        BeatLabelRole,
+        WrittenBpmRole,
+        WrittenBpmTextRole,
+        EffectiveBpmRole,
+        EffectiveBpmTextRole,
+        GradualRole,
+        TransitionRole,
+        TransitionLabelRole,
+        FirstRole,
+        PlayCountRole,
+        IsCurrentRole,
+    };
+    Q_ENUM(Roles)
+
+    explicit TempoMapModel(QObject* parent = nullptr);
+
+    [[nodiscard]] ScoreDocument* document() const { return document_; }
+    void setDocument(ScoreDocument* document);
+
+    [[nodiscard]] bool active() const noexcept { return active_; }
+    void setActive(bool active);
+
+    [[nodiscard]] int currentMeasure() const noexcept { return currentMeasure_; }
+    void setCurrentMeasure(int measure);
+
+    [[nodiscard]] int practiceSpeed() const noexcept;
+    [[nodiscard]] double currentWrittenBpm() const noexcept;
+    [[nodiscard]] QString currentWrittenBpmText() const;
+    [[nodiscard]] double currentEffectiveBpm() const noexcept;
+    [[nodiscard]] QString currentEffectiveBpmText() const;
+    [[nodiscard]] int currentBeatDenominator() const noexcept;
+    [[nodiscard]] bool currentBeatDotted() const noexcept;
+    [[nodiscard]] QString currentBeatSymbol() const;
+    [[nodiscard]] QString currentBeatLabel() const;
+    [[nodiscard]] int activePointIndex() const noexcept { return activePointIndex_; }
+    [[nodiscard]] int measureCount() const noexcept { return snapshot_.measureCount; }
+    [[nodiscard]] bool hasRepeats() const noexcept { return snapshot_.hasRepeats; }
+    [[nodiscard]] int count() const noexcept { return rowCount(); }
+    [[nodiscard]] int revision() const noexcept { return revision_; }
+
+    [[nodiscard]] const TempoMapSnapshot& snapshot() const noexcept { return snapshot_; }
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index,
+                                int role = Qt::DisplayRole) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
+
+signals:
+    void documentChanged();
+    void activeChanged();
+    void currentMeasureChanged();
+    void practiceChanged();
+    void currentChanged();
+    void mapChanged();
+
+private:
+    void markDirtyOrRefresh();
+    void refresh();
+    void onPracticeChanged();
+    [[nodiscard]] const TempoMapPoint* activePoint() const noexcept;
+
+    QPointer<ScoreDocument> document_;
+    TempoMapSnapshot snapshot_;
+    int currentMeasure_ = 0;
+    int activePointIndex_ = -1;
+    int revision_ = 0;
+    bool active_ = false;
+    bool dirty_ = true;
+};
+
+/// Draws the written tempo curve across the whole song with a current-position
+/// marker and maps horizontal clicks back to 0-based measures.
+class TempoMapGraph : public QQuickPaintedItem {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(ghostnote::app::TempoMapModel* model READ model WRITE setModel NOTIFY modelChanged)
+    Q_PROPERTY(QColor lineColor MEMBER lineColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor areaColor MEMBER areaColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor gridColor MEMBER gridColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor cursorColor MEMBER cursorColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor textColor MEMBER textColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor activePointColor MEMBER activePointColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor surfaceColor MEMBER surfaceColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor borderColor MEMBER borderColor_ NOTIFY appearanceChanged)
+
+public:
+    explicit TempoMapGraph(QQuickItem* parent = nullptr);
+
+    [[nodiscard]] TempoMapModel* model() const { return model_; }
+    void setModel(TempoMapModel* model);
+
+    void paint(QPainter* painter) override;
+
+    /// Returns the 0-based written measure at horizontal pixel `x`, or -1.
+    Q_INVOKABLE [[nodiscard]] int measureAtX(double x) const;
+
+signals:
+    void modelChanged();
+    void appearanceChanged();
+
+private:
+    [[nodiscard]] QRectF plotRect() const;
+
+    QPointer<TempoMapModel> model_;
+    QColor lineColor_{QStringLiteral("#4C7AF0")};
+    QColor areaColor_{QStringLiteral("#334C7AF0")};
+    QColor gridColor_{QStringLiteral("#33888888")};
+    QColor cursorColor_{QStringLiteral("#00A392")};
+    QColor textColor_{QStringLiteral("#888888")};
+    QColor activePointColor_{QStringLiteral("#4C7AF0")};
+    QColor surfaceColor_{QStringLiteral("#FFFFFF")};
+    QColor borderColor_{QStringLiteral("#44888888")};
+};
+
+} // namespace ghostnote::app

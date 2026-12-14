@@ -39,6 +39,7 @@ add_library(ghostnote_app_view STATIC
   src/score_key_rules.cpp
   src/score_painter.cpp
   src/song_states.cpp
+  src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp
   src/track_colours.cpp
@@ -86,7 +87,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/PanelNames.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/PanelNames.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -162,6 +163,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TracksPane.qml
     qml/TrackFader.qml
     qml/PanDial.qml
+    qml/MixerStyle.qml
+    qml/MixerDialog.qml
+    qml/MixerMenu.qml
     qml/TrackMeter.qml
     qml/TrackTimeline.qml
     qml/EffectChain.qml
@@ -179,6 +183,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PlainLabel.qml
     qml/SongTabs.qml
     qml/ProgramMenu.qml
+    qml/TempoMapPopover.qml
   SOURCES
     src/accessible_controls.hpp
     src/accessible_controls.cpp
@@ -244,7 +249,9 @@ qt_add_qml_module(ghostnote_app_qml
     src/tuner_controller.hpp
     src/tuner_controller.cpp
     src/pedal_controller.hpp
-    src/pedal_controller.cpp)
+    src/pedal_controller.cpp
+    src/tempo_map_view.hpp
+    src/tempo_map_view.cpp)
 
 # The generated QML type registration includes each QML_ELEMENT header by its
 # bare file name, so the directory holding those headers must be on the path.

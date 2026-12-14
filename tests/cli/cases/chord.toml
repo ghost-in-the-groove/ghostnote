@@ -1,0 +1,130 @@
+# End-to-end cases of ghostnote-cli: chord symbol analysis and vocabulary.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'chord_cmaj7'
+run = '--json chord Cmaj7'
+json = '{"writtenName":"Cmaj7","root":"C","hasSixth":false,"bass":null,"bassPitch":"C","bassOutsideChord":false}'
+json_has = [
+  '{"pitch":"C","step":"C","alter":0,"pitchClass":0,"outsideChord":false}',
+  '{"pitch":"E","step":"E","alter":0,"pitchClass":4,"outsideChord":false}',
+  '{"pitch":"G","step":"G","alter":0,"pitchClass":7,"outsideChord":false}',
+  '{"pitch":"B","step":"B","alter":0,"pitchClass":11,"outsideChord":false}'
+]
+
+[[case]]
+name = 'chord_cmaj7_text'
+run = 'chord Cmaj7'
+stdout = ['Cmaj7', 'quality', 'bass C', 'tones:']
+
+[[case]]
+name = 'chord_slash_inversion'
+run = '--json chord C/E'
+json = '{"writtenName":"C/E","root":"C","bass":"E","bassPitch":"E","inversion":1,"bassOutsideChord":false}'
+json_has = [
+  '{"pitch":"C","step":"C","alter":0,"pitchClass":0,"bass":false,"outsideChord":false}',
+  '{"pitch":"E","step":"E","alter":0,"pitchClass":4,"bass":true,"outsideChord":false}',
+  '{"pitch":"G","step":"G","alter":0,"pitchClass":7,"bass":false,"outsideChord":false}'
+]
+
+[[case]]
+name = 'chord_slash_outside_bass'
+run = '--json chord C/D'
+json = '{"writtenName":"C/D","root":"C","bass":"D","bassPitch":"D","inversion":null,"bassOutsideChord":true}'
+json_has = [
+  '{"pitch":"D","step":"D","alter":0,"pitchClass":2,"bass":true,"outsideChord":true}'
+]
+
+[[case]]
+name = 'chord_cadd9'
+run = '--json chord Cadd9'
+json = '{"writtenName":"Cadd9","root":"C","bass":null,"bassPitch":"C","bassOutsideChord":false}'
+json_has = [
+  '{"pitch":"C","step":"C","alter":0,"pitchClass":0}',
+  '{"pitch":"E","step":"E","alter":0,"pitchClass":4}',
+  '{"pitch":"G","step":"G","alter":0,"pitchClass":7}',
+  '{"pitch":"D","step":"D","alter":0,"pitchClass":2}'
+]
+
+[[case]]
+name = 'chord_g7b9'
+run = '--json chord G7b9'
+json = '{"writtenName":"G7b9","root":"G","bass":null,"bassPitch":"G","bassOutsideChord":false}'
+json_has = [
+  '{"pitch":"G","step":"G","alter":0,"pitchClass":7}',
+  '{"pitch":"B","step":"B","alter":0,"pitchClass":11}',
+  '{"pitch":"D","step":"D","alter":0,"pitchClass":2}',
+  '{"pitch":"F","step":"F","alter":0,"pitchClass":5}',
+  '{"pitch":"Ab","step":"A","alter":-1,"pitchClass":8}'
+]
+
+[[case]]
+name = 'chord_c5_power'
+run = '--json chord C5'
+json = '{"writtenName":"C5","root":"C","bass":null,"bassPitch":"C","bassOutsideChord":false}'
+json_has = [
+  '{"pitch":"C","step":"C","alter":0,"pitchClass":0}',
+  '{"pitch":"G","step":"G","alter":0,"pitchClass":7}'
+]
+
+[[case]]
+name = 'chord_vocabulary'
+run = '--json chord --vocabulary'
+stdout = '"vocabulary":\['
+json_has = [
+  '{"example":"Cmaj7"}',
+  '{"example":"C5"}'
+]
+
+[[case]]
+name = 'chord_rejects_invalid_symbol'
+run = 'chord Hmaj7'
+exit = 2
+stderr = 'unrecognised chord symbol: Hmaj7'
+
+[[case]]
+name = 'chord_rejects_invalid_symbol_json'
+run = '--json chord Hmaj7'
+exit = 2
+json_has = '{"error":{"message":"unrecognised chord symbol: Hmaj7"}}'
+
+[[case]]
+name = 'chord_rejects_missing_input'
+run = 'chord'
+exit = 2
+
+[[case]]
+name = 'chord_rejects_both_name_and_vocabulary'
+run = 'chord Cmaj7 --vocabulary'
+exit = 2
+
+[[case]]
+name = 'chord_song_bass'
+run = '--json chord --song {corpus}/gp/band.gp --track 1 --measure 1'
+json = '{"instrument":{"track":1,"staff":1,"measure":1,"kind":"fretted","showFrettingControls":true,"supportsHarmony":true,"reentrant":false,"lowestSoundingMidi":28,"lowestSoundingPitch":"E1"}}'
+
+[[case]]
+name = 'chord_song_guitar_with_chord'
+run = '--json chord C --song {corpus}/gp/guitar-techniques.gp --track 1 --measure 1 --max-fret 12'
+json = '{"instrument":{"kind":"fretted","showFrettingControls":true,"supportsHarmony":true,"capo":2,"maxPhysicalFret":12,"availableFrets":10,"lowestSoundingMidi":40,"lowestSoundingPitch":"E2"},"chord":{"canonicalName":"C"}}'
+json_has = [
+  '{"string":2,"relativeFret":3,"physicalFret":5,"midi":64,"pitch":"E4","pitchClass":4}'
+]
+
+[[case]]
+name = 'chord_song_piano'
+run = '--json chord C --song {corpus}/gp/piano.gp5 --track 1 --measure 1'
+json = '{"instrument":{"kind":"keyboard","showFrettingControls":false,"supportsHarmony":true,"keyboardKeyCount":88}}'
+json_has = [
+  '{"midi":60,"pitch":"C4","pitchClass":0,"blackKey":false}'
+]
+
+[[case]]
+name = 'chord_song_drums'
+run = '--json chord --song {corpus}/musicxml/drums.musicxml --track 1 --measure 1'
+json = '{"instrument":{"kind":"percussion","showFrettingControls":false,"supportsHarmony":false}}'
+
+[[case]]
+name = 'chord_song_rejects_bad_track'
+run = '--json chord --song {corpus}/gp/band.gp --track 99'
+exit = 2

@@ -785,6 +785,7 @@ limits.
       short window it gives way to the score (ADR-0265)
 - [x] Tracks timeline and table, with a resizable mixer, compact rows,
       editable volume, pan dials, track levels and stereo master peaks
+- [x] Independent pan, meter and channel display preferences for Tracks
 - [x] Volume and pan in the lower panel: the caret's track's changes (ADR-0191)
       as lines over the measures; a click adds a point, a drag moves it, a key
       or the context menu removes it, a gradual change is drawn as a ramp; each
@@ -1977,7 +1978,7 @@ Give the score more room and make the controls easy to find. See the
 - [ ] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
 - [ ] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
 - [ ] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
-- [ ] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
+- [x] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
 - [ ] [UX-17](editor-plan.md#ux-17-clarify-labels-and-help-throughout-the-window) Clarify labels and help throughout the window
 - [ ] [UX-18](editor-plan.md#ux-18-make-messages-actionable) Make messages actionable
 
@@ -2007,7 +2008,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
-- [ ] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
+- [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
 - [ ] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
 - [ ] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
 
@@ -2034,10 +2035,10 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 Build a chord, find playable shapes, recognise notes and write the result.
 See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 
-- [ ] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
+- [x] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
 - [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
-- [ ] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
-- [ ] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
+- [x] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
+- [x] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
 - [ ] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage

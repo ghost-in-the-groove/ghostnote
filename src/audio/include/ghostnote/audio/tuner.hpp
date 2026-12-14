@@ -29,8 +29,10 @@ struct TunerOptions {
 /// copies and detects, which takes up to about a millisecond.
 class Tuner {
 public:
-    static constexpr double kSameNoteCents = 50.0; ///< further apart: another note
-    static constexpr std::size_t kSmoothing = 5;   ///< estimates the median is taken over
+    static constexpr double kSameNoteCents = 50.0;     ///< further apart: another note
+    static constexpr std::size_t kSmoothing = 5;       ///< estimates the median is taken over
+    static constexpr double kStableSpreadCents = 10.0; ///< max peak-to-peak spread for steady
+    static constexpr std::size_t kStableSamples = 2;   ///< estimates needed before steady
 
     explicit Tuner(double sampleRate, TunerOptions options = {});
 
@@ -53,6 +55,10 @@ public:
 
     /// What to show; none before a note is heard and after the hold time.
     [[nodiscard]] const std::optional<TunerReading>& reading() const noexcept { return reading_; }
+
+    /// True once at least kStableSamples recent estimates agree within
+    /// kStableSpreadCents.
+    [[nodiscard]] bool stable() const noexcept;
 
     /// Forgets the samples, estimates and reading.
     void reset() noexcept;

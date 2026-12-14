@@ -128,3 +128,31 @@ json = '{"instrument":{"kind":"percussion","showFrettingControls":false,"support
 name = 'chord_song_rejects_bad_track'
 run = '--json chord --song {corpus}/gp/band.gp --track 99'
 exit = 2
+
+[[case]]
+name = 'chord_identify_ambiguous_c6_am7'
+run = '--json chord --identify --notes C4 E4 G4 A4'
+json = '{"ambiguous":true}'
+json_has = [
+  '{"name":"C6"}',
+  '{"name":"Am7/C"}'
+]
+
+[[case]]
+name = 'chord_identify_inversion_doubled'
+run = '--json chord --identify --notes E3 G3 C4 C5'
+json_has = [
+  '{"name":"C/E","bass":"E","inversion":1,"bassOutsideChord":false,"exact":true,"doubledTones":["C"]}'
+]
+
+[[case]]
+name = 'chord_identify_incomplete_c7'
+run = '--json chord --identify --notes C3 E3 Bb3'
+json_has = [
+  '{"name":"C7","exact":false,"missingTones":["5"]}'
+]
+
+[[case]]
+name = 'chord_identify_song_passage'
+run = '--json chord --identify --song {corpus}/gp/piano.gp5 --track 1 --staff 1 --measure 1 --to-measure 1'
+stdout = '"moments":\['

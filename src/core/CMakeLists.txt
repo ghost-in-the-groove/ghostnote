@@ -30,6 +30,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 add_library(ghostnote_core STATIC
   src/chord_description.cpp
   src/chord_filters.cpp
+  src/chord_identify.cpp
   src/chord_instrument.cpp
   src/chord_name.cpp
   src/asset.cpp

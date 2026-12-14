@@ -2043,7 +2043,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [ ] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [ ] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage
 - [ ] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
-- [ ] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
+- [x] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
 - [ ] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [ ] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
 - [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes

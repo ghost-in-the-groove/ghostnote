@@ -108,6 +108,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

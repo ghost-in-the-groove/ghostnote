@@ -99,6 +99,11 @@ writes songs.
   fingers, barres, skipped strings, open strings, neck position and ADR-0196
   hand shifts from neighbouring shapes with deterministic tie-breaks and
   first-choice explanations.
+- Chord name finder, structured chord builder and explorer session
+  (`chord_builder.hpp`, `ChordExplorerModel`) supporting aliases, accidentals,
+  spoken queries, explicit partial/unsupported/invalid-root diagnostics with
+  suggestions, equivalent structured controls, constituent notes/intervals and
+  free-text symbol preservation on unresolved queries.
 
 ### Playing
 

@@ -6,6 +6,7 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch_line.hpp>
+#include <ghostnote/core/tempo_map.hpp>
 #include <ghostnote/io/midi.hpp>
 
 #include "archive.hpp"
@@ -554,8 +555,9 @@ MidiTrack conductorTrack(const Song& song, const PlayedMeasures& played, const T
 // Notation MIDI cannot carry, reported once per kind and track. Written a
 // channel a string (`strung`, ADR-0258), a track keeps its notes' strings and
 // frets, its capo, and their bends, slides, vibrato and whammy bar as pitch
-// bend.
-void reportDropped(const Track& track, Warnings& warnings, bool strung) {
+// bend. `played` is the export as it sounds (ADR-0440): what playback applies to
+// the notes is in the file, so it is not reported as dropped.
+void reportDropped(const Track& track, Warnings& warnings, bool strung, bool played) {
     const std::string& who = track.name();
     // The reverb send is controller 91; MIDI holds no other effect (ADR-0347).
     if (track.sends().delay > 0.0) {
@@ -582,8 +584,8 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung) {
                     if (!beat.notes.empty()) {
                         drop(!be.whammyBar.isEmpty() && !strung, "whammy bar dropped");
                         drop(be.pickStroke != core::PickStroke::None, "pick strokes dropped");
-                        drop(be.strum != core::Strum::None, "strums dropped");
-                        drop(be.tremoloPicking.has_value(), "tremolo picking dropped");
+                        drop(be.strum != core::Strum::None && !played, "strums dropped");
+                        drop(be.tremoloPicking.has_value() && !played, "tremolo picking dropped");
                         drop(be.bassTechnique != core::BassTechnique::None,
                              "bass techniques (tap, slap, pop) dropped");
                     }
@@ -595,19 +597,22 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung) {
                         drop(!strung && (e.slideIn != core::SlideIn::None ||
                                          e.slideOut != core::SlideOut::None),
                              "slides dropped");
-                        drop(e.legatoFromPrevious, "hammer-ons and pull-offs dropped");
+                        drop(e.legatoFromPrevious && !played, "hammer-ons and pull-offs dropped");
+                        drop(e.legatoFromPrevious && played,
+                             "hammer-ons and pull-offs struck again");
                         drop(e.vibrato != core::Vibrato::None && !strung, "vibrato dropped");
                         drop(e.harmonic.kind != core::HarmonicKind::None, "harmonics dropped");
                         drop(e.palmMute, "palm mutes dropped");
                         drop(e.deadNote, "dead notes dropped");
-                        drop(e.ghost, "ghost notes dropped");
-                        drop(e.letRing, "let ring dropped");
-                        drop(e.staccato, "staccato dropped");
-                        drop(e.staccatissimo, "staccatissimo dropped");
-                        drop(e.tenuto, "tenuto dropped");
-                        drop(e.trill.isTrill(), "trills dropped");
-                        drop(e.ornament != core::Ornament::None, "mordents and turns dropped");
-                        drop(e.accent != core::Accent::None, "accents dropped");
+                        drop(e.ghost && !played, "ghost notes dropped");
+                        drop(e.letRing && !played, "let ring dropped");
+                        drop(e.staccato && !played, "staccato dropped");
+                        drop(e.staccatissimo && !played, "staccatissimo dropped");
+                        drop(e.tenuto && !played, "tenuto dropped");
+                        drop(e.trill.isTrill() && !played, "trills dropped");
+                        drop(e.ornament != core::Ornament::None && !played,
+                             "mordents and turns dropped");
+                        drop(e.accent != core::Accent::None && !played, "accents dropped");
                     };
                     std::ranges::for_each(beat.notes, dropFrom);
                     for (const core::Grace& grace : beat.graces) {
@@ -747,18 +752,53 @@ NoteTicks noteTicksOf(const NoteOccurrence& occurrence, const core::NoteTiming& 
     return {.start = start, .end = std::max(timing.ticks(times.end), start + 1)};
 }
 
-// Note events of one track. A note struck again while the same key still
-// sounds on the channel is retriggered; the key is released when the last of
-// its notes ends.
+// A note's attack or release on one key.
+struct Edge {
+    std::int64_t tick = 0;
+    bool on = false;
+    int key = 0;
+    int velocity = 0;
+};
+
+// The note events of one track from its edges. A note struck again while the
+// same key still sounds on the channel is retriggered; the key is released when
+// the last of its notes ends. With `mergeAtOnce`, a key struck again at the very
+// tick it was struck is not struck twice, as playback does (ADR-0440).
+void emitEdges(MidiTrack& track, int channelNumber, std::vector<Edge>& edges,
+               std::int64_t maxEndTick, bool mergeAtOnce) {
+    std::ranges::stable_sort(edges, [](const Edge& a, const Edge& b) {
+        return std::tie(a.tick, a.on, a.key) < std::tie(b.tick, b.on, b.key);
+    });
+    std::array<int, core::kMidiValues> sounding{};
+    std::array<std::int64_t, core::kMidiValues> struckAt{};
+    for (const Edge& edge : edges) {
+        const auto key = static_cast<std::size_t>(edge.key);
+        int& count = sounding[key];
+        if (edge.on) {
+            if (count > 0 && mergeAtOnce && struckAt[key] == edge.tick) {
+                ++count;
+                continue;
+            }
+            if (count > 0) {
+                track.events.push_back(
+                    channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
+            }
+            track.events.push_back(channel(edge.tick, detail::kNoteOn, channelNumber, edge.key,
+                                           core::clampVelocity(edge.velocity)));
+            struckAt[key] = edge.tick;
+            ++count;
+        } else if (--count == 0) {
+            track.events.push_back(
+                channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
+        }
+    }
+    track.end = std::max(track.end, maxEndTick);
+}
+
+// Note events of one track, as written.
 void addNotes(MidiTrack& track, int channelNumber, const Song& song,
               const std::vector<NoteOccurrence>& notes, const PlayedMeasures& played,
               const Timing& timing) {
-    struct Edge {
-        std::int64_t tick = 0;
-        bool on = false;
-        int key = 0;
-        int velocity = 0;
-    };
     std::vector<Edge> edges;
     edges.reserve(notes.size() * 2);
     std::int64_t maxEndTick = 0;
@@ -772,26 +812,64 @@ void addNotes(MidiTrack& track, int channelNumber, const Song& song,
         edges.push_back({span.start, true, note->key, velocity});
         edges.push_back({span.end, false, note->key, 0});
     }
-    std::ranges::stable_sort(edges, [](const Edge& a, const Edge& b) {
-        return std::tie(a.tick, a.on, a.key) < std::tie(b.tick, b.on, b.key);
-    });
-    std::array<int, core::kMidiValues> sounding{};
-    for (const Edge& edge : edges) {
-        int& count = sounding[static_cast<std::size_t>(edge.key)];
-        if (edge.on) {
-            if (count > 0) {
-                track.events.push_back(
-                    channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
-            }
-            track.events.push_back(channel(edge.tick, detail::kNoteOn, channelNumber, edge.key,
-                                           core::clampVelocity(edge.velocity)));
-            ++count;
-        } else if (--count == 0) {
-            track.events.push_back(
-                channel(edge.tick, detail::kNoteOff, channelNumber, edge.key, 64));
+    emitEdges(track, channelNumber, edges, maxEndTick, false);
+}
+
+// Where the played times, in seconds, fall in the file (ADR-0440): in the
+// measure played then, by the song's own tempo, which the conductor track
+// writes as tempo events. The notes' musical places are exact; a gradual tempo
+// change is written in steps (kRampStep), so its seconds in a player may differ
+// a little from playback's.
+class PlayedClock {
+public:
+    PlayedClock(const Song& song, const PlayedMeasures& played, const Timing& timing)
+        : tempo_(song), order_(played.order) {
+        starts_.reserve(order_.size());
+        startTicks_.reserve(order_.size());
+        tempo_.forEachPlayedMeasure(
+            song, order_, [&](std::size_t, double start, double) { starts_.push_back(start); });
+        for (std::size_t k = 0; k < order_.size(); ++k) {
+            startTicks_.push_back(timing.ticks(played.start[k]));
         }
+        ticksPerWhole_ = 4.0 * timing.division;
     }
-    track.end = std::max(track.end, maxEndTick);
+
+    [[nodiscard]] std::int64_t tickAt(double seconds) const noexcept {
+        if (starts_.empty()) {
+            return 0;
+        }
+        const auto after = std::ranges::upper_bound(starts_, seconds);
+        const auto k = static_cast<std::size_t>(
+            after == starts_.begin() ? 0 : std::distance(starts_.begin(), after) - 1);
+        const double wholes = tempo_.wholesInto(order_[k], seconds - starts_[k]);
+        return std::max<std::int64_t>(0, startTicks_[k] +
+                                             std::llround(std::max(0.0, wholes) * ticksPerWhole_));
+    }
+
+private:
+    core::TempoMap tempo_;
+    const std::vector<std::size_t>& order_;
+    std::vector<double> starts_;
+    std::vector<std::int64_t> startTicks_;
+    double ticksPerWhole_ = 0.0;
+};
+
+// Note events of one track as it sounds: `notes` are indices into `performance`.
+void addPlayedNotes(MidiTrack& track, int channelNumber,
+                    std::span<const core::PerformedNote> performance,
+                    std::span<const std::uint32_t> notes, const PlayedClock& clock) {
+    std::vector<Edge> edges;
+    edges.reserve(notes.size() * 2);
+    std::int64_t maxEndTick = 0;
+    for (const std::uint32_t index : notes) {
+        const core::PerformedNote& note = performance[index];
+        const std::int64_t start = clock.tickAt(note.start);
+        const std::int64_t end = std::max(clock.tickAt(note.end), start + 1);
+        maxEndTick = std::max(maxEndTick, end);
+        edges.push_back({start, true, note.key, note.velocity});
+        edges.push_back({end, false, note.key, 0});
+    }
+    emitEdges(track, channelNumber, edges, maxEndTick, true);
 }
 
 // The sustain pedal of track t as controller 64 (ADR-0092): 127 where it goes
@@ -1229,17 +1307,44 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
     }
 }
 
-} // namespace
-
-ExportResult exportMidi(const Song& song, const MidiOptions& options) {
-    const std::vector<SoundingNote> written = core::soundingNotes(song);
+// The export as written, or as it sounds when `performance` is given.
+ExportResult writeMidi(const Song& song, const MidiOptions& options,
+                       const std::span<const core::PerformedNote>* performance) {
+    const bool sounds = performance != nullptr;
+    const std::vector<SoundingNote> written =
+        sounds ? std::vector<SoundingNote>{} : core::soundingNotes(song);
     const PlayedMeasures played = playedMeasures(song);
     const std::size_t trackCount = song.trackCount();
-    const NotesByTrack byTrack = notesByTrack(written, played, trackCount);
+    const NotesByTrack byTrack =
+        sounds ? NotesByTrack(trackCount) : notesByTrack(written, played, trackCount);
     const Timing timing = chooseTiming(song, played, written, byTrack);
     Warnings warnings;
     if (!played.straight) {
         warnings.add("", "repeats and jumps written as played");
+    }
+    if (sounds && options.stringChannels) {
+        warnings.add("", "a channel a string is not written as it sounds: one channel a track");
+    }
+    // The notes of the performance by track, as indices in their order, and
+    // where each track's start (a counting sort: one pass, 4 bytes a note).
+    std::vector<std::uint32_t> performedBy;
+    std::vector<std::size_t> performedFirst(trackCount + 1, 0);
+    std::optional<PlayedClock> clock;
+    if (sounds) {
+        for (const core::PerformedNote& note : *performance) {
+            if (note.track < trackCount) {
+                ++performedFirst[note.track + 1];
+            }
+        }
+        std::partial_sum(performedFirst.begin(), performedFirst.end(), performedFirst.begin());
+        performedBy.resize(performedFirst.back());
+        std::vector<std::size_t> next(performedFirst.begin(), performedFirst.end() - 1);
+        for (std::size_t i = 0; i < performance->size(); ++i) {
+            if (const auto track = (*performance)[i].track; track < trackCount) {
+                performedBy[next[track]++] = static_cast<std::uint32_t>(i);
+            }
+        }
+        clock.emplace(song, played, timing);
     }
     if (!timing.exact) {
         warnings.add("",
@@ -1267,7 +1372,7 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
     }
     std::vector<bool> strung(trackCount, false);
     std::vector<bool> crowded(trackCount, false); // its strings did not fit
-    if (options.stringChannels) {
+    if (options.stringChannels && !sounds) {
         std::size_t spare =
             pitchedTracks < kPitchedChannels.size() ? kPitchedChannels.size() - pitchedTracks : 0;
         for (std::size_t t = 0; t < trackCount; ++t) {
@@ -1384,7 +1489,13 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
         }
         merge(programsFrom, oneChannel);
         const auto notesFrom = static_cast<std::ptrdiff_t>(out.events.size());
-        if (strung[t]) {
+        if (sounds) {
+            addPlayedNotes(
+                out, channelNumber, *performance,
+                std::span(performedBy)
+                    .subspan(performedFirst[t], performedFirst[t + 1] - performedFirst[t]),
+                *clock);
+        } else if (strung[t]) {
             addStringNotes(out, mine, song, t, byTrack[t], played, timing, tempos,
                            trackWarnings[t]);
         } else {
@@ -1403,13 +1514,15 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
             addMixChanges(out, c, song, t, played, timing);
         }
         merge(mixFrom, false);
-        reportDropped(track, trackWarnings[t], strung[t]);
+        reportDropped(track, trackWarnings[t], strung[t], sounds);
         out.end = std::max(out.end, end);
         bodies[t + 1] = detail::encodeTrack(out);
     };
     const std::size_t noteCount =
-        std::accumulate(byTrack.begin(), byTrack.end(), std::size_t{0},
-                        [](std::size_t count, const auto& track) { return count + track.size(); });
+        sounds ? performedBy.size()
+               : std::accumulate(
+                     byTrack.begin(), byTrack.end(), std::size_t{0},
+                     [](std::size_t count, const auto& track) { return count + track.size(); });
     constexpr std::size_t kParallelNotes = 20'000; // measured on the benchmark song
     detail::forEachIndex(0, trackCount,
                          detail::threadsFor(options.threads, noteCount, kParallelNotes, trackCount),
@@ -1438,9 +1551,29 @@ ExportResult exportMidi(const Song& song, const MidiOptions& options) {
                         .warnings = warnings.lines()};
 }
 
+} // namespace
+
+ExportResult exportMidi(const Song& song, const MidiOptions& options) {
+    return writeMidi(song, options, nullptr);
+}
+
+ExportResult exportMidiAsPlayed(const Song& song, std::span<const core::PerformedNote> performance,
+                                const MidiOptions& options) {
+    return writeMidi(song, options, &performance);
+}
+
 std::vector<std::string> exportMidiFile(const Song& song, const std::filesystem::path& path,
                                         const MidiOptions& options) {
     ExportResult result = exportMidi(song, options);
+    detail::writeFileAtomically(path, result.data);
+    return std::move(result.warnings);
+}
+
+std::vector<std::string> exportMidiAsPlayedFile(const Song& song,
+                                                std::span<const core::PerformedNote> performance,
+                                                const std::filesystem::path& path,
+                                                const MidiOptions& options) {
+    ExportResult result = exportMidiAsPlayed(song, performance, options);
     detail::writeFileAtomically(path, result.data);
     return std::move(result.warnings);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Benchmarks for ghostnote_io: the native format, MusicXML, MIDI and Guitar Pro.
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
@@ -265,6 +266,25 @@ TEST_CASE("MIDI benchmarks", "[benchmark][io]") {
     // keeps one channel (ADR-0258).
     BENCHMARK("export the large song as MIDI, a channel a string") {
         return ghostnote::io::exportMidi(song, {.stringChannels = true}).data.size();
+    };
+    // As it sounds (ADR-0440): the notes playback plays, beside the same file as
+    // written. The sequence is made by playback and the render too; the
+    // export's own part is the time between the first and the second two.
+    const std::vector<ghostnote::core::PerformedNote> performance =
+        ghostnote::audio::Sequence(song).performance();
+    BENCHMARK("make the large song's performance (sequence it, copy its notes)") {
+        return ghostnote::audio::Sequence(song).performance().size();
+    };
+    BENCHMARK("export the large song as MIDI as it sounds, its performance made") {
+        return ghostnote::io::exportMidiAsPlayed(song, performance).data.size();
+    };
+    BENCHMARK("export the large song as MIDI as it sounds, its performance made, on one thread") {
+        return ghostnote::io::exportMidiAsPlayed(song, performance, {.threads = 1}).data.size();
+    };
+    BENCHMARK("export the large song as MIDI as it sounds, sequence included") {
+        return ghostnote::io::exportMidiAsPlayed(song,
+                                                 ghostnote::audio::Sequence(song).performance())
+            .data.size();
     };
     BENCHMARK("import the large song from MIDI") {
         return ghostnote::io::importMidi(bytes)->song.measureCount();

@@ -106,4 +106,14 @@ static_assert(namesEnd(TripletFeel::ScottishSixteenth));
     return std::log1p(slope * distance / speed) / slope;
 }
 
+/// The inverse of rampSeconds(): the whole notes `seconds` cover from where the
+/// speed is `speed` whole notes a second and changes by `slope` per whole note.
+[[nodiscard]] inline double rampDistance(double speed, double slope, double seconds) {
+    constexpr double kSteady = 1e-12;
+    if (slope == 0.0 || std::abs(slope * seconds) <= kSteady) {
+        return speed * seconds;
+    }
+    return speed * std::expm1(slope * seconds) / slope;
+}
+
 } // namespace ghostnote::core

@@ -36,6 +36,13 @@ writes songs.
   leaves out. A save never leaves half a file, even when two windows or two
   command lines save the same file at once: they take turns. The MusicXML
   export says when it leaves out effects and sends, as the MIDI export does.
+- Exports MIDI as it sounds, for a DAW (File ▸ Export as MIDI, as it sounds…;
+  `ghostnote-cli export --as-it-sounds`): the notes playback plays, with let
+  ring, staccato and tenuto in their lengths, tremolo picking, trills,
+  mordents, turns and strums as the notes they make, accents, ghost notes,
+  hairpins and each note's own velocity in the velocities, and each note's own
+  played start and length. The export as written, the one that reads back as
+  the score, is unchanged.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).

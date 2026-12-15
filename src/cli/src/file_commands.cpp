@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // File subcommands: new (create a .ghost song), dump (print one), import (read a
 // foreign format, optionally saving it as .ghost) and export (write one).
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
@@ -250,6 +251,7 @@ struct ExportOptions {
     std::string out;
     bool force = false;
     bool stringChannels = false; // MIDI: a channel a string (ADR-0258)
+    bool asItSounds = false;     // MIDI: the notes as playback plays them (ADR-0440)
 };
 
 int runExport(bool json, const ExportOptions& options) {
@@ -268,6 +270,11 @@ int runExport(bool json, const ExportOptions& options) {
                                       "writes MIDI (.mid, .midi)",
                                       options.out));
     }
+    if (options.asItSounds && !midi) {
+        return usageError(std::format("cannot export {} as it sounds: --as-it-sounds writes MIDI "
+                                      "(.mid, .midi)",
+                                      options.out));
+    }
     const auto song = io::loadNative(options.file);
     if (!song) {
         return fail(std::format("{}: {}", options.file, song.error().message));
@@ -277,9 +284,17 @@ int runExport(bool json, const ExportOptions& options) {
     }
     std::vector<std::string> warnings;
     try {
-        warnings = midi ? io::exportMidiFile(
-                              *song, out, io::MidiOptions{.stringChannels = options.stringChannels})
-                        : io::exportMusicXmlFile(*song, out);
+        const io::MidiOptions midiOptions{.stringChannels = options.stringChannels};
+        if (!midi) {
+            warnings = io::exportMusicXmlFile(*song, out);
+        } else if (options.asItSounds) {
+            // The sequence is let go before the file is made.
+            const std::vector<core::PerformedNote> performance =
+                audio::Sequence(*song).performance();
+            warnings = io::exportMidiAsPlayedFile(*song, performance, out, midiOptions);
+        } else {
+            warnings = io::exportMidiFile(*song, out, midiOptions);
+        }
     } catch (const std::exception& error) {
         return fail(error.what());
     }
@@ -374,6 +389,10 @@ void addFileCommands(CLI::App& app, Context& context) {
     exportCommand->add_flag("--string-channels", exported->stringChannels,
                             "MIDI: each guitar's strings on a channel of their own, with their "
                             "frets, tuning and capo, and bends, slides and vibrato as pitch bend");
+    exportCommand->add_flag("--as-it-sounds", exported->asItSounds,
+                            "MIDI: the notes as playback plays them, for a DAW: let ring, "
+                            "staccato, tremolo, trills, strums, accents and each note's own "
+                            "velocity, start and length applied; not read back as the score");
     exportCommand->callback(
         [&context, exported] { context.exitCode = runExport(context.json, *exported); });
 }

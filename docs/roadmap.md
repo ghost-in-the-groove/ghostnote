@@ -170,7 +170,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       stays the one read back the same, ADR-0009), in the app and
       `ghostnote-cli export`: what playback plays, for a DAW; its time and memory
       measured beside the export as written (`docs/performance.md`)
-  - [ ] The notes as they play: let ring, staccato and tenuto in their lengths;
+  - [x] The notes as they play (ADR-0440): let ring, staccato and tenuto in their lengths;
         tremolo picking, trills, mordents, turns, strums and arpeggios as the
         notes they make; accents, ghost notes and hairpins in the velocities
   - [ ] With one channel per string: bends, slides, vibrato and the whammy bar as

@@ -62,6 +62,9 @@ struct ChordOptions {
     std::size_t maxNodes = 250'000;
     std::size_t maxCandidates = 2'048;
     bool flats = false;
+    std::string rankPreference;
+    std::string prevShape;
+    std::string nextShape;
 };
 
 std::string_view stepName(core::Step step) noexcept {
@@ -781,6 +784,9 @@ int runChord(bool json, const ChordOptions& options) {
             .maxNodes = options.maxNodes,
             .maxCandidates = options.maxCandidates,
             .flats = options.flats,
+            .rankPreference = options.rankPreference,
+            .prevShape = options.prevShape,
+            .nextShape = options.nextShape,
         };
         return runChordSearch(json, searchOptions);
     }
@@ -891,6 +897,12 @@ void registerChordCommands(CLI::App& app, Context& context) {
         chordCommand->add_option("--max-candidates", options->maxCandidates,
                                  "Maximum candidates to retain for --search");
         chordCommand->add_flag("--flats", options->flats, "Spell sounded pitches using flats");
+        chordCommand->add_option("--rank", options->rankPreference,
+                                 "Rank search results (easy, minimal-movement, balanced)");
+        chordCommand->add_option("--prev-shape", options->prevShape,
+                                 "Preceding chord shape for passage movement ranking");
+        chordCommand->add_option("--next-shape", options->nextShape,
+                                 "Following chord shape for passage movement ranking");
     });
     chordCommand->callback([&context, options, nameOption] {
         options->hasName = *nameOption != nullptr && (*nameOption)->count() > 0;

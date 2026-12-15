@@ -65,6 +65,10 @@ writes songs.
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
   and turns, octave lines, the sustain pedal, breath marks, fingerings, chord
   symbols with diagrams, texts and lyrics.
+- End-of-song Write extension (`song_extend.hpp`, `SongExtendModel`) with opt-in
+  advance preference, provisional "Add measure" target, single-measure
+  continuation inheriting meter/key/tempo without repeats or section labels,
+  and guards for held keys, Select mode, playback, empty bars and dismissal.
 - `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
   versioned template metadata and view hints (ensemble, score setup, structure,
   optional sound and music) from document identity and dangling references.
@@ -108,10 +112,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
-- End-of-song Write extension (`song_extend.hpp`, `SongExtendModel`) with opt-in
-  advance preference, provisional "Add measure" target, single-measure
-  continuation inheriting meter/key/tempo without repeats or section labels,
-  and guards for held keys, Select mode, playback, empty bars and dismissal.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

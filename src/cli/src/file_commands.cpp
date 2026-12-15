@@ -2,6 +2,7 @@
 // File subcommands: new (create a .ghost song), dump (print one), import (read a
 // foreign format, optionally saving it as .ghost) and export (write one).
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/song_templates.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -37,6 +38,7 @@ namespace {
 struct NewOptions {
     std::string file;
     std::string title;
+    std::string templateId;
     std::vector<std::string> tracks;
     std::size_t measures = 4;
     std::string time = "4/4";
@@ -45,32 +47,103 @@ struct NewOptions {
     bool force = false;
 };
 
-int runNew(bool json, const NewOptions& options) {
-    const auto time = readTimeSignature(options.time);
-    if (!time) {
-        return usageError(time.error());
+std::vector<std::string> builtInTemplateIdStrings() {
+    std::vector<std::string> ids;
+    for (const std::string_view id : core::builtInSongTemplateIds()) {
+        ids.emplace_back(id);
     }
-    const auto key = readKey(options.key);
-    if (!key) {
-        return usageError(key.error());
-    }
-    core::Song song;
-    song.info().title = options.title;
-    song.setStartTempo(core::Tempo(options.tempo));
-    for (const auto& id : options.tracks) {
-        const auto* preset = core::findInstrumentPreset(id);
-        if (preset == nullptr) {
-            return usageError(Failure{.message = std::format("unknown instrument preset: {}", id),
-                                      .hint = "--track takes an instrument preset; "
-                                              "ghostnote-cli instruments lists them",
-                                      .valid = instrumentPresetIds()});
+    return ids;
+}
+
+int runTemplates(bool json) {
+    const auto summaries = core::builtInSongTemplateSummaries();
+    if (json) {
+        JsonWriter out;
+        out.beginObject().key("templates").beginArray();
+        for (const auto& tmpl : summaries) {
+            out.beginObject()
+                .field("id", tmpl.id)
+                .field("name", tmpl.name)
+                .field("description", tmpl.description)
+                .key("tracks")
+                .beginArray();
+            for (const std::string& trackName : tmpl.trackNames) {
+                out.value(trackName);
+            }
+            out.endArray()
+                .field("trackCount", tmpl.trackCount)
+                .field("measures", tmpl.measureCount)
+                .field("time", tmpl.timeSignature)
+                .field("key", tmpl.keySignature)
+                .field("tempo", tmpl.tempoBpm)
+                .key("sections")
+                .beginArray();
+            for (const auto& sec : tmpl.sections) {
+                out.beginObject()
+                    .field("name", sec.name)
+                    .field("startMeasure", sec.startMeasure)
+                    .field("measures", sec.measureCount)
+                    .endObject();
+            }
+            out.endArray().endObject();
         }
-        song.addTrack(core::Track::fromPreset(*preset));
+        out.endArray().endObject();
+        std::cout << out.text() << '\n';
+        return kExitOk;
     }
-    song.appendMeasures(options.measures);
-    for (std::size_t m = 0; m < song.measureCount(); ++m) {
-        song.measureHeader(m).timeSignature = *time;
-        song.measureHeader(m).keySignature = *key;
+
+    for (const auto& tmpl : summaries) {
+        std::cout << std::format("{} ({}): {} track(s), {} measure(s), {} {}, {} BPM\n", tmpl.id,
+                                 tmpl.name, tmpl.trackCount, tmpl.measureCount, tmpl.timeSignature,
+                                 tmpl.keySignature, tmpl.tempoBpm);
+    }
+    return kExitOk;
+}
+
+int runNew(bool json, const NewOptions& options) {
+    core::Song song;
+    if (!options.templateId.empty()) {
+        if (!options.tracks.empty()) {
+            return usageError("--template cannot be combined with --track");
+        }
+        const std::optional<core::Song> created =
+            core::createSongFromBuiltInTemplate(options.templateId);
+        if (!created) {
+            return usageError(
+                Failure{.message = std::format("unknown song template: {}", options.templateId),
+                        .hint = "--template takes a built-in template id; "
+                                "ghostnote-cli templates lists them",
+                        .valid = builtInTemplateIdStrings()});
+        }
+        song = *created;
+        song.info().title = options.title;
+    } else {
+        const auto time = readTimeSignature(options.time);
+        if (!time) {
+            return usageError(time.error());
+        }
+        const auto key = readKey(options.key);
+        if (!key) {
+            return usageError(key.error());
+        }
+        song.info().title = options.title;
+        song.setStartTempo(core::Tempo(options.tempo));
+        for (const auto& id : options.tracks) {
+            const auto* preset = core::findInstrumentPreset(id);
+            if (preset == nullptr) {
+                return usageError(
+                    Failure{.message = std::format("unknown instrument preset: {}", id),
+                            .hint = "--track takes an instrument preset; "
+                                    "ghostnote-cli instruments lists them",
+                            .valid = instrumentPresetIds()});
+            }
+            song.addTrack(core::Track::fromPreset(*preset));
+        }
+        song.appendMeasures(options.measures);
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            song.measureHeader(m).timeSignature = *time;
+            song.measureHeader(m).keySignature = *key;
+        }
     }
 
     if (!options.force && std::filesystem::exists(options.file)) {
@@ -83,12 +156,11 @@ int runNew(bool json, const NewOptions& options) {
     }
     if (json) {
         JsonWriter out;
-        out.beginObject()
-            .field("file", options.file)
-            .field("title", song.info().title)
-            .field("tracks", song.trackCount())
-            .field("measures", song.measureCount())
-            .endObject();
+        out.beginObject().field("file", options.file).field("title", song.info().title);
+        if (!options.templateId.empty()) {
+            out.field("template", options.templateId);
+        }
+        out.field("tracks", song.trackCount()).field("measures", song.measureCount()).endObject();
         std::cout << out.text() << '\n';
     } else {
         std::cout << std::format("created {}: {} track(s), {} measure(s)\n", options.file,
@@ -317,6 +389,8 @@ void addFileCommands(CLI::App& app, Context& context) {
     auto* newCommand = app.add_subcommand("new", "Create a .ghost song");
     newCommand->add_option("file", created->file, "File to create, e.g. song.ghost")->required();
     newCommand->add_option("--title", created->title, "Song title");
+    newCommand->add_option("--template", created->templateId,
+                           "Built-in template id, e.g. rock-band");
     newCommand->add_option("--track", created->tracks,
                            "Instrument preset for a new track (repeatable), e.g. electric-guitar");
     newCommand->add_option("--measures", created->measures, "Number of measures")
@@ -376,6 +450,10 @@ void addFileCommands(CLI::App& app, Context& context) {
                             "frets, tuning and capo, and bends, slides and vibrato as pitch bend");
     exportCommand->callback(
         [&context, exported] { context.exitCode = runExport(context.json, *exported); });
+
+    app.add_subcommand("templates",
+                       "List built-in song templates with ensemble and structure preview")
+        ->callback([&context] { context.exitCode = runTemplates(context.json); });
 }
 
 } // namespace ghostnote::cli

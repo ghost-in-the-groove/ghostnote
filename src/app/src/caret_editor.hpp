@@ -210,6 +210,16 @@ public:
     /// Names the caret's beat with a chord symbol, its diagram from the beat's
     /// frets on a fretted staff; an empty name takes it away (ADR-0080).
     Q_INVOKABLE void setChordSymbol(const QString& name);
+    /// Inspects inserting an explicit chord symbol or symbol+diagram at the
+    /// caret without modifying the score (CH-11).
+    Q_INVOKABLE [[nodiscard]] QVariantMap
+    previewChordSymbolInsert(const QString& name, bool withDiagram, const QString& shapeText = {},
+                             int baseFret = 0, bool allowReplaceExisting = false) const;
+    /// Inserts or deliberately replaces a chord symbol or symbol+diagram at
+    /// the caret while leaving notes, text, and lyrics intact (CH-11).
+    Q_INVOKABLE QVariantMap insertChordSymbol(const QString& name, bool withDiagram,
+                                              const QString& shapeText = {}, int baseFret = 0,
+                                              bool allowReplaceExisting = false);
     /// The names of the song's chord symbols in the order they first appear,
     /// at most 12: what the chord popup offers.
     Q_INVOKABLE QStringList songChords() const;

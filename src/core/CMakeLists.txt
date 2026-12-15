@@ -33,6 +33,7 @@ add_library(ghostnote_core STATIC
   src/chord_filters.cpp
   src/chord_fingering.cpp
   src/chord_identify.cpp
+  src/chord_insert.cpp
   src/chord_instrument.cpp
   src/chord_name.cpp
   src/chord_rank.cpp

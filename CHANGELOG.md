@@ -89,6 +89,11 @@ writes songs.
   (`chord_reverse.hpp`) and `ghostnote-cli chord --shape` / `--keys`,
   supporting tunings, capos, high frets, bass, silence and non-exact pitch
   sets while preserving the entered shape.
+- Bounded, deduplicated chord-shape search (`chord_search.hpp`) and
+  `ghostnote-cli chord --search`, pruning impossible subtrees by missing tones,
+  bass, span and string count, assigning consistent fingerings, paging cleanly
+  without repeats, and capping work (`maxVisitedNodes = 250000`), retained
+  candidates (`maxRetainedCandidates = 2048`) and LRU cache memory (`4 MiB`).
 
 ### Playing
 

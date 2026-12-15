@@ -187,3 +187,26 @@ json = '{"mode":"reverse-keyboard","shape":"C4 E4 G4 B4","silent":false,"hasExac
 json_has = [
   '{"name":"Cmaj7","exact":true}'
 ]
+
+[[case]]
+name = 'chord_search_c_major'
+run = '--json chord C --search --tuning guitar --max-fret 3 --page-size 64'
+json = '{"mode":"search","chord":"C","status":"complete","pageOffset":0,"pageSize":64,"hasMore":false}'
+json_has = [
+  '{"shape":"x32010"}'
+]
+
+[[case]]
+name = 'chord_search_paging'
+run = '--json chord C --search --tuning guitar --max-fret 5 --from 5 --page-size 5'
+json = '{"mode":"search","chord":"C","status":"complete","pageOffset":5,"pageSize":5}'
+
+[[case]]
+name = 'chord_search_no_valid_shape'
+run = '--json chord Cmaj7 --search --tuning "E2 A2" --max-fret 4'
+json = '{"mode":"search","chord":"Cmaj7","status":"no-valid-shape","totalRetained":0,"hasMore":false,"candidates":[]}'
+
+[[case]]
+name = 'chord_search_limit_reached'
+run = '--json chord C --search --tuning guitar --max-fret 12 --max-nodes 30'
+json = '{"mode":"search","chord":"C","status":"search-limit-reached","stats":{"workLimitHit":true}}'

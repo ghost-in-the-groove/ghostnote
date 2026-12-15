@@ -35,6 +35,7 @@ add_library(ghostnote_core STATIC
   src/chord_instrument.cpp
   src/chord_library.cpp
   src/chord_name.cpp
+  src/chord_rank.cpp
   src/chord_reverse.cpp
   src/chord_search.cpp
   src/asset.cpp

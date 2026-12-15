@@ -94,6 +94,11 @@ writes songs.
   bass, span and string count, assigning consistent fingerings, paging cleanly
   without repeats, and capping work (`maxVisitedNodes = 250000`), retained
   candidates (`maxRetainedCandidates = 2048`) and LRU cache memory (`4 MiB`).
+- Favourite chords and personal chord libraries across core (`chord_library.hpp`),
+  versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
+  (`chord_library_model.hpp`), keeping starter presets read-only behind editable
+  duplicates and distinguishing physical-shape preservation from sounding-harmony
+  recall across tunings and instruments.
 
 ### Playing
 

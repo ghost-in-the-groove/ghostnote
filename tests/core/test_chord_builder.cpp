@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/chord_builder.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace {
+
+using ghostnote::core::buildChord;
+using ghostnote::core::builderStateFromDescription;
+using ghostnote::core::ChordAnalysis;
+using ghostnote::core::ChordBuilderState;
+using ghostnote::core::ChordExplorerSession;
+using ghostnote::core::ChordInterval;
+using ghostnote::core::ChordPitch;
+using ghostnote::core::ChordQuality;
+using ghostnote::core::ChordQueryResult;
+using ghostnote::core::ChordQueryStatus;
+using ghostnote::core::ChordSeventh;
+using ghostnote::core::nameOf;
+using ghostnote::core::normalizeChordQuery;
+using ghostnote::core::queryChordByName;
+using ghostnote::core::Step;
+
+std::vector<std::string> pitchNames(const ChordAnalysis& analysis) {
+    std::vector<std::string> out;
+    for (const auto& tone : analysis.tones) {
+        out.push_back(tone.pitch.toString());
+    }
+    return out;
+}
+
+std::vector<std::string> intervalNames(const ChordAnalysis& analysis) {
+    std::vector<std::string> out;
+    for (const auto& tone : analysis.tones) {
+        out.push_back(tone.interval.toString());
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Chord builder query normalization handles casing, symbols and spoken words",
+          "[chord_builder][core]") {
+    REQUIRE(normalizeChordQuery("  am7  ") == "Am7");
+    REQUIRE(normalizeChordQuery("f# minor 7") == "F#m7");
+    REQUIRE(normalizeChordQuery("b flat major 7 / f") == "Bbmaj7/F");
+    REQUIRE(normalizeChordQuery("c\xCE\x94"
+                                "7") == "Cmaj7");
+    REQUIRE(normalizeChordQuery("b\xC3\xB8"
+                                "7") == "Bm7b5");
+    REQUIRE(normalizeChordQuery("c6/9") == "C6/9");
+    REQUIRE(normalizeChordQuery("c / e") == "C/E");
+}
+
+TEST_CASE("Chord name lookup and structured builder controls yield identical tones",
+          "[chord_builder][core]") {
+    SECTION("Dominant seventh flat-9 with slash bass") {
+        const ChordQueryResult queried = queryChordByName("G7b9/D");
+        REQUIRE(queried.status == ChordQueryStatus::Resolved);
+        REQUIRE(queried.analysis.has_value());
+        REQUIRE(queried.builderState.has_value());
+
+        ChordBuilderState built;
+        built.root = ChordPitch{Step::G, 0};
+        built.quality = ChordQuality::Major;
+        built.seventh = ChordSeventh::Minor7;
+        built.alterations = {ChordInterval{9, -1}};
+        built.bass = ChordPitch{Step::D, 0};
+
+        const ChordAnalysis builtAnalysis = buildChord(built);
+        REQUIRE(queried.analysis->canonicalName == builtAnalysis.canonicalName);
+        REQUIRE(pitchNames(*queried.analysis) == pitchNames(builtAnalysis));
+        REQUIRE(intervalNames(*queried.analysis) == intervalNames(builtAnalysis));
+        REQUIRE(builderStateFromDescription(queried.analysis->description) == built);
+    }
+
+    SECTION("Aliases and alternate accidentals resolve consistently") {
+        const ChordQueryResult minAlias = queryChordByName("A-7");
+        const ChordQueryResult minWord = queryChordByName("a minor 7");
+        REQUIRE(minAlias.status == ChordQueryStatus::Resolved);
+        REQUIRE(minWord.status == ChordQueryStatus::Resolved);
+        REQUIRE(minAlias.analysis->canonicalName == "Am7");
+        REQUIRE(minWord.analysis->canonicalName == "Am7");
+        REQUIRE(pitchNames(*minAlias.analysis) == pitchNames(*minWord.analysis));
+
+        const ChordQueryResult sharpSpelling = queryChordByName("C#m7");
+        const ChordQueryResult flatSpelling = queryChordByName("Dbm7");
+        REQUIRE(sharpSpelling.status == ChordQueryStatus::Resolved);
+        REQUIRE(flatSpelling.status == ChordQueryStatus::Resolved);
+        REQUIRE(pitchNames(*sharpSpelling.analysis) != pitchNames(*flatSpelling.analysis));
+        REQUIRE(intervalNames(*sharpSpelling.analysis) == intervalNames(*flatSpelling.analysis));
+    }
+}
+
+TEST_CASE("Chord query distinguishes empty, partial, unsupported suffix and invalid root",
+          "[chord_builder][core]") {
+    REQUIRE(nameOf(ChordQueryStatus::Empty) == "empty");
+    REQUIRE(nameOf(ChordQueryStatus::UnsupportedSuffix) == "unsupported-suffix");
+
+    const ChordQueryResult empty = queryChordByName("   ");
+    REQUIRE(empty.status == ChordQueryStatus::Empty);
+    REQUIRE(!empty.message.empty());
+    REQUIRE(!empty.suggestions.empty());
+
+    const ChordQueryResult partialMaj = queryChordByName("Cma");
+    REQUIRE(partialMaj.status == ChordQueryStatus::Partial);
+    REQUIRE(!partialMaj.message.empty());
+    REQUIRE(!partialMaj.suggestions.empty());
+    REQUIRE(std::ranges::any_of(partialMaj.suggestions,
+                                [](const auto& item) { return item.symbol == "Cmaj7"; }));
+
+    const ChordQueryResult partialSlash = queryChordByName("C/");
+    REQUIRE(partialSlash.status == ChordQueryStatus::Partial);
+    REQUIRE(std::ranges::any_of(partialSlash.suggestions,
+                                [](const auto& item) { return item.symbol == "C/E"; }));
+
+    const ChordQueryResult partialAlt = queryChordByName("Cm7b");
+    REQUIRE(partialAlt.status == ChordQueryStatus::Partial);
+
+    const ChordQueryResult badSuffix = queryChordByName("Cblarg");
+    REQUIRE(badSuffix.status == ChordQueryStatus::UnsupportedSuffix);
+    REQUIRE(!badSuffix.message.empty());
+
+    const ChordQueryResult badBass = queryChordByName("C/H");
+    REQUIRE(badBass.status == ChordQueryStatus::UnsupportedSuffix);
+    REQUIRE(!badBass.message.empty());
+
+    const ChordQueryResult badRoot = queryChordByName("H7");
+    REQUIRE(badRoot.status == ChordQueryStatus::InvalidRoot);
+    REQUIRE(!badRoot.message.empty());
+
+    const ChordQueryResult mixedAcc = queryChordByName("C#b7");
+    REQUIRE(mixedAcc.status == ChordQueryStatus::InvalidRoot);
+}
+
+TEST_CASE(
+    "ChordExplorerSession preserves original symbol on unresolved queries and supports cancel",
+    "[chord_builder][core]") {
+    ChordExplorerSession session;
+    session.openForSymbol("Dm7");
+    REQUIRE(session.originalSymbol() == "Dm7");
+    REQUIRE(session.activeSymbol() == "Dm7");
+
+    session.setQuery("Dma");
+    REQUIRE(session.queryResult().status == ChordQueryStatus::Partial);
+    REQUIRE(session.activeSymbol() == "Dm7");
+    REQUIRE(session.originalSymbol() == "Dm7");
+
+    session.setQuery("Dxyz");
+    REQUIRE(session.queryResult().status == ChordQueryStatus::UnsupportedSuffix);
+    REQUIRE(session.activeSymbol() == "Dm7");
+
+    session.setQuery("Hmaj7");
+    REQUIRE(session.queryResult().status == ChordQueryStatus::InvalidRoot);
+    REQUIRE(session.activeSymbol() == "Dm7");
+
+    session.setQuery("");
+    REQUIRE(session.queryResult().status == ChordQueryStatus::Empty);
+    REQUIRE(session.activeSymbol() == "Dm7");
+
+    ChordBuilderState edited = session.builderState();
+    edited.bass = ChordPitch{Step::A, 0};
+    session.setBuilderState(edited);
+    REQUIRE(session.activeSymbol() == "Dm7/A");
+    REQUIRE(session.originalSymbol() == "Dm7");
+
+    REQUIRE(session.applyFreeTextSymbol("N.C."));
+    REQUIRE(session.isFreeTextMode());
+    REQUIRE(session.activeSymbol() == "N.C.");
+
+    session.cancel();
+    REQUIRE(session.activeSymbol() == "Dm7");
+    REQUIRE(!session.isFreeTextMode());
+}

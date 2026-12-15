@@ -58,13 +58,25 @@ writes songs.
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
+- Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
+  storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
+  keeping built-ins read-only behind editable copies, open strings separate
+  from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
+  gap markers and opt-in Write advance, previewing added rests and optional
+  trailing-measure append as one undo step without altering other voices or
+  plain navigation.
 - Effects of strings (bends, slides, hammer-ons and pull-offs, palm mutes,
   harmonics, vibrato, whammy bar, tapping, slap and pop), articulations,
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
   and turns, octave lines, the sustain pedal, breath marks, fingerings, chord
   symbols with diagrams, texts and lyrics.
+- End-of-song Write extension (`song_extend.hpp`, `SongExtendModel`) with opt-in
+  advance preference, provisional "Add measure" target, single-measure
+  continuation inheriting meter/key/tempo without repeats or section labels,
+  and guards for held keys, Select mode, playback, empty bars and dismissal.
 - `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
   versioned template metadata and view hints (ensemble, score setup, structure,
   optional sound and music) from document identity and dangling references.
@@ -78,6 +90,11 @@ writes songs.
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files, plus target-measure instrument resolution
   (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
+- Chord name finder, structured chord builder and explorer session
+  (`chord_builder.hpp`, `ChordExplorerModel`) supporting aliases, accidentals,
+  spoken queries, explicit partial/unsupported/invalid-root diagnostics with
+  suggestions, equivalent structured controls, constituent notes/intervals and
+  free-text symbol preservation on unresolved queries.
 - Chord fingering validation in core (`chord_fingering.hpp`) and
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings
@@ -85,6 +102,11 @@ writes songs.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.
+- Individual open-string tuning editor (`open_string_editor.hpp`,
+  `OpenStringEditorModel`) with numbered physical rows, note/accidental/octave
+  and semitone controls, keyboard row navigation, string audition, staged
+  Apply/Cancel, and all-or-nothing validated paste across lowest-first and
+  highest-first string orders.
 - Chord identification in core (`chord_identify.hpp`) and
   `ghostnote-cli chord --identify`, reading sounding notes, ties and
   passages while preserving bass and written spellings and flagging ambiguity
@@ -107,6 +129,10 @@ writes songs.
   `CaretEditor`) with preview, deliberate replacement of existing labels,
   preserved spellings, muted strings and base frets, leaving notes and audio
   events unchanged.
+- Checked chord writing as sounding notes with optional symbols or diagrams
+  (`chord_write.hpp`), enforcing measure capacity, voice and held-note
+  string collisions and target revalidation across guitar, bass and pitched
+  staves while preserving unrelated beat metadata.
 - Favourite chords and personal chord libraries across core (`chord_library.hpp`),
   versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable

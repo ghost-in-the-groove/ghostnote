@@ -1999,9 +1999,9 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-10](editor-plan.md#se-10-drag-a-barline-to-change-measure-width) Drag a barline to change measure width
 - [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
 - [ ] [SE-12](editor-plan.md#se-12-edit-metadata-where-it-is-printed) Edit metadata where it is printed
-- [ ] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
+- [x] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
 - [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
-- [ ] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
+- [x] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
 - [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
@@ -2022,10 +2022,10 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
 - [x] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
-- [ ] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
+- [x] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
 - [ ] [IT-07](editor-plan.md#it-07-handle-string-count-and-tuning-scope) Handle string count and tuning scope
 - [x] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
-- [ ] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
+- [x] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
 - [x] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
 - [x] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
 - [ ] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates
@@ -2036,7 +2036,7 @@ Build a chord, find playable shapes, recognise notes and write the result.
 See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 
 - [x] [CH-01](editor-plan.md#ch-01-describe-a-chord-independently-of-a-fingering) Describe a chord independently of a fingering
-- [ ] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
+- [x] [CH-02](editor-plan.md#ch-02-find-and-build-a-chord-by-name) Find and build a chord by name
 - [x] [CH-03](editor-plan.md#ch-03-resolve-the-instrument-at-the-target-measure) Resolve the instrument at the target measure
 - [x] [CH-04](editor-plan.md#ch-04-define-the-filters-for-playable-shapes) Define the filters for playable shapes
 - [x] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
@@ -2046,7 +2046,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
 - [x] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [x] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
-- [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
+- [x] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
 - [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
 - [x] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
 - [ ] [CH-15](editor-plan.md#ch-15-verify-the-complete-writing-workflow) Verify the complete writing workflow

@@ -7,6 +7,8 @@ qt_standard_project_setup(REQUIRES 6.12
 # Painting of display lists and the list models the views show, in a library
 # of their own so that tests link them without the QML application.
 add_library(ghostnote_app_view STATIC
+  src/chord_explorer_model.cpp
+  src/chord_explorer_model.hpp
   src/chord_library_model.cpp
   src/chord_library_model.hpp
   src/command_line.cpp
@@ -32,9 +34,13 @@ add_library(ghostnote_app_view STATIC
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
+  src/open_string_editor_model.cpp
+  src/open_string_editor_model.hpp
   src/output_device_session.cpp
   src/page_bands.cpp
   src/panel_layout.cpp
+  src/personal_tunings_model.cpp
+  src/personal_tunings_model.hpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
@@ -42,6 +48,8 @@ add_library(ghostnote_app_view STATIC
   src/score_painter.cpp
   src/section_passage_model.cpp
   src/section_passage_model.hpp
+  src/song_extend_model.cpp
+  src/song_extend_model.hpp
   src/song_states.cpp
   src/song_template_chooser.cpp
   src/song_template_chooser.hpp
@@ -53,6 +61,8 @@ add_library(ghostnote_app_view STATIC
   src/translations.cpp
   src/translations.hpp
   src/updates.cpp
+  src/voice_gap_fill_model.cpp
+  src/voice_gap_fill_model.hpp
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).

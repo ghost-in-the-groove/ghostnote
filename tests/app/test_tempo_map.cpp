@@ -99,6 +99,7 @@ void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QS
     const bool runnerEnvWarning =
         message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
         message.startsWith(QStringLiteral("Populating font family aliases took")) ||
+        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
         ((message.contains(QStringLiteral("Scroll.qml")) ||
           message.contains(QStringLiteral("Picker.qml"))) &&
          message.contains(QStringLiteral("does not support customization")));

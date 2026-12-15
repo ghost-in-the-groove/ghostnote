@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/chord_insert.hpp>
+#include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/tuning.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ghostnote::core {
+
+namespace {
+
+std::string trimOuterAscii(std::string_view text) {
+    std::size_t begin = 0;
+    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
+        ++begin;
+    }
+    std::size_t end = text.size();
+    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
+        --end;
+    }
+    return std::string(text.substr(begin, end - begin));
+}
+
+bool isDrumStaffAt(const Staff& staff, std::size_t measure) {
+    return staff.clefAt(measure) == Clef::Percussion;
+}
+
+std::optional<ChordDiagram> deriveDiagramFromBeat(const Staff& staff, std::size_t measure,
+                                                  const Beat& beat) {
+    const Tuning* tuning = staff.tuningAt(measure);
+    if (tuning == nullptr || isDrumStaffAt(staff, measure)) {
+        return std::nullopt;
+    }
+    const int stringCount = tuning->stringCount();
+    std::vector<std::int8_t> frets(static_cast<std::size_t>(stringCount), ChordDiagram::kMuted);
+    int frettedNotes = 0;
+    for (const Note& note : beat.notes) {
+        if (!note.position || note.position->string < 1 || note.position->string > stringCount) {
+            continue;
+        }
+        frets[static_cast<std::size_t>(note.position->string - 1)] = note.position->fret;
+        ++frettedNotes;
+    }
+    if (frettedNotes < 2) {
+        return std::nullopt;
+    }
+    return ChordDiagram::ofFrets(std::move(frets));
+}
+
+} // namespace
+
+ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret& caret,
+                                                  const ChordSymbolInsertRequest& request) {
+    ChordSymbolInsertPreview preview;
+    preview.target = caret;
+
+    if (caret.track >= song.trackCount()) {
+        preview.code = "no-target-beat";
+        preview.message = "Target track is out of range.";
+        return preview;
+    }
+    const Track& track = song.track(caret.track);
+    if (caret.staff >= track.staffCount()) {
+        preview.code = "no-target-beat";
+        preview.message = "Target staff is out of range.";
+        return preview;
+    }
+    const Staff& staff = track.staff(caret.staff);
+    if (caret.measure >= staff.measureCount() || caret.voice >= Measure::kMaxVoices) {
+        preview.code = "no-target-beat";
+        preview.message = "Target measure or voice is out of range.";
+        return preview;
+    }
+
+    const Voice& voice = staff.measure(caret.measure).voices[caret.voice];
+    const Beat* beatPtr = nullptr;
+    if (voice.beats.empty()) {
+        if (caret.beat != 0) {
+            preview.code = "no-target-beat";
+            preview.message = "Target beat does not exist in empty voice.";
+            return preview;
+        }
+        preview.targetExists = true;
+        preview.isEmptyBeat = true;
+        preview.createsRestBeat = true;
+    } else if (caret.beat < voice.beats.size()) {
+        beatPtr = &voice.beats[caret.beat];
+        preview.targetExists = true;
+        preview.isEmptyBeat = beatPtr->notes.empty();
+    } else {
+        preview.code = "no-target-beat";
+        preview.message = "Target beat is past the end of the voice.";
+        return preview;
+    }
+
+    if (beatPtr != nullptr && beatPtr->chord.hasValue()) {
+        preview.hasExistingSymbol = true;
+        preview.existingLabel = beatPtr->chord->name;
+        preview.hasExistingDiagram = beatPtr->chord->diagram.has_value();
+    }
+
+    // Preserve user/imported spelling after outer whitespace trim.
+    const std::string trimmedName = trimOuterAscii(request.name);
+    if (trimmedName.empty()) {
+        preview.code = "empty-symbol";
+        preview.message = "Chord symbol name cannot be empty.";
+        return preview;
+    }
+
+    std::optional<ChordDiagram> diagram;
+    if (request.mode == ChordSymbolInsertMode::SymbolWithDiagram) {
+        if (isDrumStaffAt(staff, caret.measure)) {
+            preview.code = "drum-staff-no-diagram";
+            preview.message = "Percussion staves support chord symbol names only (ADR-0080).";
+            return preview;
+        }
+
+        if (request.relativeFrets) {
+            if (request.relativeFrets->empty() ||
+                request.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
+                preview.code = "shape-string-mismatch";
+                preview.message = "Chord diagram must have 1 to 12 strings.";
+                return preview;
+            }
+            if (const Tuning* tuning = staff.tuningAt(caret.measure);
+                tuning != nullptr &&
+                request.relativeFrets->size() != static_cast<std::size_t>(tuning->stringCount())) {
+                preview.code = "shape-string-mismatch";
+                preview.message =
+                    std::format("Chord diagram has {} strings, expected {} for the target staff.",
+                                request.relativeFrets->size(), tuning->stringCount());
+                return preview;
+            }
+
+            std::vector<std::int8_t> frets;
+            frets.reserve(request.relativeFrets->size());
+            bool anySounding = false;
+            for (const int fret : *request.relativeFrets) {
+                if (fret < -1 || fret > Tuning::kMaxFret) {
+                    preview.code = "invalid-fret";
+                    preview.message = "Diagram frets must lie in -1..30.";
+                    return preview;
+                }
+                if (fret >= 0) {
+                    anySounding = true;
+                }
+                frets.push_back(static_cast<std::int8_t>(fret));
+            }
+            if (!anySounding) {
+                preview.code = "invalid-fret";
+                preview.message = "Chord diagram must include at least one non-muted string.";
+                return preview;
+            }
+            diagram = ChordDiagram::ofFrets(std::move(frets));
+        } else {
+            if (beatPtr == nullptr) {
+                preview.code = "missing-shape";
+                preview.message = "No fretted shape provided for symbol with diagram.";
+                return preview;
+            }
+            diagram = deriveDiagramFromBeat(staff, caret.measure, *beatPtr);
+            if (!diagram) {
+                preview.code = "missing-shape";
+                preview.message =
+                    "Provide a fret shape to attach a diagram to an empty or unfretted beat.";
+                return preview;
+            }
+        }
+
+        if (request.baseFret) {
+            if (*request.baseFret < 1 || *request.baseFret > Tuning::kMaxFret) {
+                preview.code = "invalid-base-fret";
+                preview.message = "Diagram base fret must lie in 1..30.";
+                return preview;
+            }
+            for (const std::int8_t fret : diagram->frets) {
+                if (fret > 0 && fret < *request.baseFret) {
+                    preview.code = "invalid-base-fret";
+                    preview.message =
+                        std::format("Stopped fret {} sits below requested base fret {}.", fret,
+                                    *request.baseFret);
+                    return preview;
+                }
+            }
+            diagram->firstFret = static_cast<std::uint8_t>(*request.baseFret);
+        }
+    }
+
+    preview.resultingSymbol = ChordSymbol{.name = trimmedName, .diagram = std::move(diagram)};
+
+    if (preview.hasExistingSymbol && !request.allowReplaceExisting) {
+        preview.valid = false;
+        preview.requiresReplaceConfirmation = true;
+        preview.code = "existing-symbol-requires-confirmation";
+        preview.message =
+            std::format("Target beat already has chord symbol '{}'; confirm replacement.",
+                        preview.existingLabel);
+        return preview;
+    }
+
+    if (beatPtr != nullptr && beatPtr->chord.hasValue() &&
+        *beatPtr->chord == *preview.resultingSymbol) {
+        preview.valid = true;
+        preview.code = "unchanged";
+        preview.message = "Target beat already holds the requested chord symbol and diagram.";
+        return preview;
+    }
+
+    preview.valid = true;
+    preview.code = "ok";
+    preview.message = preview.resultingSymbol->diagram
+                          ? std::format("Insert '{}' with diagram at base fret {}.", trimmedName,
+                                        preview.resultingSymbol->diagram->firstFret)
+                          : std::format("Insert '{}' symbol.", trimmedName);
+    return preview;
+}
+
+ChordSymbolInsertResult insertChordSymbol(const Song& song, const Caret& caret,
+                                          const ChordSymbolInsertRequest& request) {
+    ChordSymbolInsertResult result;
+    result.preview = previewChordSymbolInsert(song, caret, request);
+    result.entry.caret = result.preview.target;
+    if (!result.preview.valid || !result.preview.resultingSymbol ||
+        result.preview.code == "unchanged") {
+        return result;
+    }
+
+    Measure content = song.track(caret.track).staff(caret.staff).measure(caret.measure);
+    Voice& voice = content.voices[caret.voice];
+    if (result.preview.createsRestBeat) {
+        Beat restBeat;
+        restBeat.chord = SharedOptional<ChordSymbol>(*result.preview.resultingSymbol);
+        voice.beats.push_back(std::move(restBeat));
+    } else {
+        voice.beats[caret.beat].chord =
+            SharedOptional<ChordSymbol>(*result.preview.resultingSymbol);
+    }
+
+    result.entry.command = std::make_unique<ReplaceMeasure>(
+        caret.track, caret.staff, caret.measure, std::move(content),
+        std::string(edit_names::kSetChordSymbol));
+    return result;
+}
+
+} // namespace ghostnote::core

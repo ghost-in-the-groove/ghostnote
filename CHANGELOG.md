@@ -103,6 +103,11 @@ writes songs.
   `CaretEditor`) with preview, deliberate replacement of existing labels,
   preserved spellings, muted strings and base frets, leaving notes and audio
   events unchanged.
+- Favourite chords and personal chord libraries across core (`chord_library.hpp`),
+  versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
+  (`chord_library_model.hpp`), keeping starter presets read-only behind editable
+  duplicates and distinguishing physical-shape preservation from sounding-harmony
+  recall across tunings and instruments.
 - Checked chord writing as sounding notes with optional symbols or diagrams
   (`chord_write.hpp`), enforcing measure capacity, voice and held-note
   string collisions and target revalidation across guitar, bass and pitched

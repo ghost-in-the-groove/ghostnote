@@ -2042,7 +2042,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-05](editor-plan.md#ch-05-reject-impossible-fingerings) Reject impossible fingerings
 - [x] [CH-06](editor-plan.md#ch-06-bound-the-search-and-remove-duplicates) Bound the search and remove duplicates
 - [x] [CH-07](editor-plan.md#ch-07-rank-shapes-for-the-player-and-the-passage) Rank shapes for the player and the passage
-- [ ] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
+- [x] [CH-08](editor-plan.md#ch-08-browse-and-audition-several-positions) Browse and audition several positions
 - [x] [CH-09](editor-plan.md#ch-09-identify-chords-in-selected-notes) Identify chords in selected notes
 - [x] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [x] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram

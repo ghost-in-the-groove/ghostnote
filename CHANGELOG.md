@@ -99,6 +99,11 @@ writes songs.
   bass, span and string count, assigning consistent fingerings, paging cleanly
   without repeats, and capping work (`maxVisitedNodes = 250000`), retained
   candidates (`maxRetainedCandidates = 2048`) and LRU cache memory (`4 MiB`).
+- Ranked multi-position chord browser (`chord_browser.hpp`,
+  `ChordPositionsModel`) showing fingered diagrams (string numbers, muted/open
+  strings, fingers, barres, base fret, sounding notes, difficulty), paged
+  results, synchronised staff/tablature/fretboard/keyboard previews, track-sound
+  audition and obsolete-search cancellation.
 - Playability and passage-movement ranking for valid chord shapes
   (`chord_rank.hpp`) and `ghostnote-cli chord --search --rank`, weighing span,
   fingers, barres, skipped strings, open strings, neck position and ADR-0196

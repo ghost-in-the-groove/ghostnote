@@ -258,6 +258,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/tuner_controller.cpp
     src/pedal_controller.hpp
     src/pedal_controller.cpp
+    src/chord_positions_model.hpp
+    src/chord_positions_model.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp)
 

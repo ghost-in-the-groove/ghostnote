@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tempo_map_model.hpp"
 
+#include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/tempo.hpp>
 
 #include "score_common.hpp"
@@ -88,22 +89,21 @@ TempoMapSnapshot buildTempoMapSnapshot(const core::Song& song) {
     snapshot.totalLength = songOffset;
 
     constexpr double kSpeedEpsilon = 1e-9;
+    Q_UNUSED(kSpeedEpsilon);
     double minBpm = snapshot.points.front().bpm;
     double maxBpm = snapshot.points.front().bpm;
     for (std::size_t i = 0; i < snapshot.points.size(); ++i) {
         TempoMapPoint& point = snapshot.points[i];
         minBpm = std::min(minBpm, point.bpm);
         maxBpm = std::max(maxBpm, point.bpm);
-        if (point.gradual && i + 1 < snapshot.points.size()) {
+        if (i + 1 < snapshot.points.size()) {
             const TempoMapPoint& next = snapshot.points[i + 1];
             if (next.position > point.position) {
-                const double diff = next.wholesPerSecond - point.wholesPerSecond;
-                if (diff > kSpeedEpsilon) {
-                    point.transition = TempoTransition::Accelerando;
-                } else if (diff < -kSpeedEpsilon) {
-                    point.transition = TempoTransition::Ritardando;
-                }
+                point.transition = classifyTempoTransition(point.gradual, point.wholesPerSecond,
+                                                           next.wholesPerSecond);
             }
+        } else {
+            point.transition = TempoTransition::Hold;
         }
     }
     snapshot.minBpm = minBpm;
@@ -255,6 +255,151 @@ QString transitionLabel(TempoTransition transition) {
         return QCoreApplication::translate("ghostnote::app::TempoMap", "Ritardando");
     }
     return QCoreApplication::translate("ghostnote::app::TempoMap", "Hold");
+}
+
+QString transitionShortLabel(TempoTransition transition) {
+    switch (transition) {
+    case TempoTransition::Hold:
+        return {};
+    case TempoTransition::Accelerando:
+        return QStringLiteral("accel.");
+    case TempoTransition::Ritardando:
+        return QStringLiteral("rit.");
+    }
+    return {};
+}
+
+TempoTransition classifyTempoTransition(bool gradual, double fromWholesPerSecond,
+                                        double toWholesPerSecond) noexcept {
+    if (!gradual) {
+        return TempoTransition::Hold;
+    }
+    constexpr double kSpeedEpsilon = 1e-9;
+    const double diff = toWholesPerSecond - fromWholesPerSecond;
+    if (diff > kSpeedEpsilon) {
+        return TempoTransition::Accelerando;
+    }
+    if (diff < -kSpeedEpsilon) {
+        return TempoTransition::Ritardando;
+    }
+    return TempoTransition::Hold;
+}
+
+TempoPointDragBounds tempoPointDragBounds(const TempoMapSnapshot& snapshot,
+                                          int pointIndex) noexcept {
+    if (snapshot.measureCount <= 0 || pointIndex <= 0 ||
+        static_cast<std::size_t>(pointIndex) >= snapshot.points.size()) {
+        return TempoPointDragBounds{};
+    }
+    const auto idx = static_cast<std::size_t>(pointIndex);
+    const TempoMapPoint& cur = snapshot.points[idx];
+    const TempoMapPoint& prev = snapshot.points[idx - 1];
+    const int minMeasure = std::max(1, prev.measure + 1);
+    const int maxMeasure = (idx + 1 < snapshot.points.size())
+                               ? (snapshot.points[idx + 1].measure - 1)
+                               : (snapshot.measureCount - 1);
+    if (minMeasure > maxMeasure) {
+        return TempoPointDragBounds{.minMeasure = cur.measure, .maxMeasure = cur.measure};
+    }
+    return TempoPointDragBounds{.minMeasure = minMeasure, .maxMeasure = maxMeasure};
+}
+
+namespace {
+
+[[nodiscard]] core::Duration durationForBeatDenominator(int denominator, bool dotted) noexcept {
+    const int dots = dotted ? 1 : 0;
+    switch (denominator) {
+    case 1:
+        return core::Duration{core::NoteValue::Whole, dots};
+    case 2:
+        return core::Duration{core::NoteValue::Half, dots};
+    case 4:
+        return core::Duration{core::NoteValue::Quarter, dots};
+    case 8:
+        return core::Duration{core::NoteValue::Eighth, dots};
+    case 16:
+        return core::Duration{core::NoteValue::Sixteenth, dots};
+    case 32:
+        return core::Duration{core::NoteValue::ThirtySecond, dots};
+    case 64:
+        return core::Duration{core::NoteValue::SixtyFourth, dots};
+    default:
+        return core::Duration{core::NoteValue::Quarter, 0};
+    }
+}
+
+} // namespace
+
+TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
+                                       const TempoDragPreview& preview) {
+    if (!preview.active || preview.pointIndex < 0 ||
+        static_cast<std::size_t>(preview.pointIndex) >= snapshot.points.size() ||
+        snapshot.measureCount <= 0 || snapshot.measureStarts.empty()) {
+        return snapshot;
+    }
+
+    TempoMapSnapshot out = snapshot;
+    const auto idx = static_cast<std::size_t>(preview.pointIndex);
+    TempoMapPoint& pt = out.points[idx];
+    const int originalMeasure = pt.measure;
+    const core::Fraction originalOffset = pt.offset;
+
+    const int maxMeasure = std::max(0, out.measureCount - 1);
+    const int clampedMeasure = (idx == 0) ? 0 : std::clamp(preview.measure, 1, maxMeasure);
+    pt.measure = clampedMeasure;
+    pt.offset = (clampedMeasure == originalMeasure) ? originalOffset : core::Fraction{};
+    const double baseStart = static_cast<std::size_t>(clampedMeasure) < out.measureStarts.size()
+                                 ? out.measureStarts[static_cast<std::size_t>(clampedMeasure)]
+                                 : 0.0;
+    pt.position = baseStart + pt.offset.toDouble();
+    pt.bpm = std::clamp(preview.bpm, core::Tempo::kMinBpm, core::Tempo::kMaxBpm);
+    pt.wholesPerSecond =
+        core::Tempo(pt.bpm, durationForBeatDenominator(pt.beatDenominator, pt.dotted))
+            .wholesPerSecond();
+
+    double minBpm = out.points.front().bpm;
+    double maxBpm = out.points.front().bpm;
+    for (std::size_t i = 0; i < out.points.size(); ++i) {
+        TempoMapPoint& cur = out.points[i];
+        minBpm = std::min(minBpm, cur.bpm);
+        maxBpm = std::max(maxBpm, cur.bpm);
+        if (i + 1 < out.points.size() && out.points[i + 1].position > cur.position) {
+            cur.transition = classifyTempoTransition(cur.gradual, cur.wholesPerSecond,
+                                                     out.points[i + 1].wholesPerSecond);
+        } else {
+            cur.transition = TempoTransition::Hold;
+        }
+    }
+    out.minBpm = minBpm;
+    out.maxBpm = maxBpm;
+    return out;
+}
+
+std::vector<TempoCurveSegment> buildTempoCurveSegments(const TempoMapSnapshot& snapshot,
+                                                       const TempoDragPreview& preview) {
+    const TempoMapSnapshot effective =
+        preview.active ? applyTempoDragPreview(snapshot, preview) : snapshot;
+    std::vector<TempoCurveSegment> segments;
+    segments.reserve(effective.points.size());
+    for (std::size_t i = 0; i < effective.points.size(); ++i) {
+        const TempoMapPoint& cur = effective.points[i];
+        const bool hasNext = i + 1 < effective.points.size();
+        const double endPos = hasNext ? effective.points[i + 1].position : effective.totalLength;
+        const bool isRamp = hasNext && cur.transition != TempoTransition::Hold;
+        const double endBpm = isRamp ? effective.points[i + 1].bpm : cur.bpm;
+        const bool isPreviewSeg = preview.active && (static_cast<int>(i) == preview.pointIndex ||
+                                                     static_cast<int>(i + 1) == preview.pointIndex);
+        segments.push_back(TempoCurveSegment{
+            .startPosition = cur.position,
+            .endPosition = endPos,
+            .startBpm = cur.bpm,
+            .endBpm = endBpm,
+            .transition = isRamp ? cur.transition : TempoTransition::Hold,
+            .gradual = isRamp,
+            .preview = isPreviewSeg,
+        });
+    }
+    return segments;
 }
 
 const std::vector<TempoBeatUnitOption>& standardTempoBeatUnits() {

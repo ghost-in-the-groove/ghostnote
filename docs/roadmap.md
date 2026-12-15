@@ -1607,12 +1607,13 @@ and changed during the song (`docs/effects-study.md`). Picked by name in a quick
 view, opened as a board of pedals and cables as MOD Desktop's pedalboards are
 (`docs/depth-study.md`). Built on Milestone 8's chain and saturation core, every
 task keeps to the limits of its first two. What a rig is, where it runs and the order of
-the pull requests: ADR-0410.
+the pull requests: ADR-0410, whose pull requests have merged. The interface, what
+it still needs headless and its pull requests in order: ADR-0441.
 
 - [ ] As light as a rig can be, on top of Milestone 8's limits
-  - [ ] Only the tracks whose rig has an amp or a pedal run one; a rig asleep
+  - [x] Only the tracks whose rig has an amp or a pedal run one; a rig asleep
         once its input is silent and its pedals' and amp's memory of it has run
-        out
+        out (ADR-0410, section 4)
   - [ ] Each pedal's and amp's share of the processor shown on it, and the
         rig's on the track; light models chosen by default, heavy ones on
         request
@@ -1623,9 +1624,9 @@ the pull requests: ADR-0410.
         bar; a block that will not fit greyed out with the reason
   - [ ] The board drawn only while it is open, and not at all while playback
         runs with it closed
-  - [ ] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
-        sharing one oversampled section: up once and down once for all of
-        them, not for each
+  - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
+        sharing one oversampled section, measured and left out: it costs more
+        or aliases more than a section for each (ADR-0410, section 4)
 - [ ] One rig, two faces (`docs/depth-study.md`): the quick view and the board
       edit the same rig, kept with the song; switching changes nothing
 - [ ] The quick view, the default: a rig chosen by name from a short list
@@ -1681,22 +1682,26 @@ the pull requests: ADR-0410.
         saved into the snapshot or reverted by command; a sound change in the
         score names a rig and a snapshot, the heavier change of rig shown as
         such (the model, the format, the score, playback and `ghostnote-cli`,
-        ADR-0434; the marks on a changed knob, the commands to save or revert
-        it and the caret's command wait for the interface)
-  - [ ] Stable identifiers for blocks, parameters, macros and snapshots, so a
+        ADR-0434; the marks on a changed knob, written into the snapshot as it
+        is turned (ADR-0441, section 5), the commands to revert it or give it
+        to the rig and the caret's command wait for the interface)
+  - [x] Stable identifiers for blocks, parameters, macros and snapshots, so a
         rig edited or updated keeps the song's sound changes and lanes pointing
-        at the right thing
+        at the right thing (ADR-0410, section 2)
   - [ ] The level into the rig matched to what its amp and captures were made
         for, whatever the instrument's loudness; a clip or a mismatch said
+        (matched, and clips counted, in playback and `ghostnote-cli`, ADR-0410,
+        section 12; saying so in the window waits for the interface)
   - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
         has the same, into the same rig the board shows, the rest told (ADR-0433;
         the sounds a Sound automation switches to wait for the rig changes)
 - [ ] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
       hold and release, a trigger filtered to the pick's attack; or opened by
-      the score's own notes, which no noise can fool
-- [ ] Drives on the saturation core: overdrive and distortion (the drive,
-      ADR-0203), fuzz
-- [ ] Wahs: one filter swept by the pedal's position
+      the score's own notes, which no noise can fool (both done, ADR-0427, but
+      for the filter on the trigger)
+- [x] Drives on the saturation core: overdrive and distortion (the drive,
+      ADR-0203), fuzz (ADR-0411)
+- [x] Wahs: one filter swept by the pedal's position
   - [x] Wah marks, open and closed, in the model and kept by the native format,
         drawn, set at the caret, read from Guitar Pro files and MusicXML, and
         a lane for a rig's parameters (ADR-0429)
@@ -1707,13 +1712,13 @@ the pull requests: ADR-0410.
       section 7)
 - [x] A volume pedal moved during the song, and a compressor pedal among the
       compressor's settings (ADR-0430)
-- [ ] Modulation: chorus, tremolo, phaser (a vibe among its settings) and
+- [x] Modulation: chorus, tremolo, phaser (a vibe among its settings) and
       flanger, their rates in note values from the tempo map; a rotary speaker
-      for organ parts
-- [ ] An amp of Ghostnote's own: the saturation core in two or three stages with
+      for organ parts (ADR-0426, ADR-0428)
+- [x] An amp of Ghostnote's own: the saturation core in two or three stages with
       filters between them and a tone stack (gain, bass, middle, treble,
       presence, master); light enough for every track, the choice when the
-      processor is short
+      processor is short (ADR-0416)
 - [ ] Captures of real amps and pedals (Neural Amp Modeler): `.nam` files, a
       neural network that copies what an amp at fixed settings does to the
       guitar's signal, played by NeuralAmpModelerCore (MIT licence, recorded in
@@ -1725,7 +1730,8 @@ the pull requests: ADR-0410.
         and an A2-Full together in one file
   - [ ] Measured again on an idle machine and on the reference machine (the
         first figures were taken under other builds' load, good to about
-        20 %), then inside Ghostnote's chain on its own songs
+        20 %), then inside Ghostnote's chain on its own songs (done idle and
+        inside the chain, on a guitar note; its own songs are left)
   - [x] Light first (ADR-0212): A2-Lite by default; one door deeper a single
         "Quality" control (Automatic, Light, Full), Automatic playing Full on
         as many tracks as a processor budget timed once on the player's

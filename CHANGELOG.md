@@ -60,6 +60,10 @@ writes songs.
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
+  gap markers and opt-in Write advance, previewing added rests and optional
+  trailing-measure append as one undo step without altering other voices or
+  plain navigation.
 - Effects of strings (bends, slides, hammer-ons and pull-offs, palm mutes,
   harmonics, vibrato, whammy bar, tapping, slap and pop), articulations,
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
@@ -108,10 +112,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
-- Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
-  gap markers and opt-in Write advance, previewing added rests and optional
-  trailing-measure append as one undo step without altering other voices or
-  plain navigation.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

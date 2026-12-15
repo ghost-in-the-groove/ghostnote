@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The written tempo map opened from the transport BPM readout (SE-22):
+// The written tempo map opened from the transport BPM readout (SE-22, SE-23):
 // distinguishes written tempo, practice speed and effective playback BPM, draws
-// the song's written tempo curve and lists every point in an accessible table.
+// the song's written tempo curve and supports precise adding, editing and
+// removing of tempo points in an accessible table.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,6 +15,18 @@ Sheet {
     required property AudioController playback
     required property int currentMeasure
 
+    property string editorMode: "" // "", "add", "edit"
+    property int editingRow: -1
+    property bool editingInitial: false
+    property string editorMeasureText: ""
+    property string editorBpmText: ""
+    property int editorBeatDenom: 4
+    property bool editorBeatDotted: false
+    property bool editorGradual: false
+    property string errorMessage: ""
+    property string conflictMessage: ""
+    property bool _syncingEditor: false
+
     /// Moves both the caret and playback to the start of 0-based `measureIndex`.
     function jumpToMeasure(measureIndex: int) {
         if (!document || measureIndex < 0 || measureIndex >= document.measureCount)
@@ -24,9 +37,102 @@ Sheet {
             playback.seek(seconds);
     }
 
-    width: Math.min(460, (parent ? parent.width : 460) - 16)
+    function clearFeedback() {
+        errorMessage = "";
+        conflictMessage = "";
+    }
+
+    function clearEditor() {
+        _syncingEditor = true;
+        editorMode = "";
+        editingRow = -1;
+        editingInitial = false;
+        editorMeasureText = "";
+        editorBpmText = "";
+        editorBeatDenom = 4;
+        editorBeatDotted = false;
+        editorGradual = false;
+        measureField.text = "";
+        bpmField.text = "";
+        beatPicker.currentIndex = -1;
+        _syncingEditor = false;
+        clearFeedback();
+    }
+
+    function openAddEditor() {
+        _syncingEditor = true;
+        editorMode = "add";
+        editingRow = -1;
+        editingInitial = false;
+        editorMeasureText = String(tempoModel.defaultNewMeasureNumber());
+        editorBpmText = tempoModel.currentWrittenBpmText;
+        editorBeatDenom = tempoModel.currentBeatDenominator;
+        editorBeatDotted = tempoModel.currentBeatDotted;
+        editorGradual = false;
+        measureField.text = editorMeasureText;
+        bpmField.text = editorBpmText;
+        beatPicker.currentIndex = tempoModel.beatUnitOptionIndex(editorBeatDenom, editorBeatDotted);
+        _syncingEditor = false;
+        clearFeedback();
+        bpmField.forceActiveFocus();
+        bpmField.selectAll();
+    }
+
+    function openEditRow(row: int, measureNumber: int, beatDenominator: int, beatDotted: bool,
+                         writtenBpmText: string, gradual: bool, isFirst: bool) {
+        _syncingEditor = true;
+        editorMode = "edit";
+        editingRow = row;
+        editingInitial = isFirst;
+        editorMeasureText = String(measureNumber);
+        editorBpmText = writtenBpmText;
+        editorBeatDenom = beatDenominator;
+        editorBeatDotted = beatDotted;
+        editorGradual = gradual;
+        measureField.text = editorMeasureText;
+        bpmField.text = editorBpmText;
+        beatPicker.currentIndex = tempoModel.beatUnitOptionIndex(beatDenominator, beatDotted);
+        _syncingEditor = false;
+        clearFeedback();
+    }
+
+    function submitEditor(replaceExisting: bool) {
+        if (editorMode === "")
+            return;
+        const reply = editorMode === "add"
+                      ? tempoModel.addPoint(measureField.text, bpmField.text, editorBeatDenom,
+                                            editorBeatDotted, editorGradual, replaceExisting)
+                      : tempoModel.updatePoint(editingRow, measureField.text, bpmField.text,
+                                               editorBeatDenom, editorBeatDotted, editorGradual,
+                                               replaceExisting);
+        if (reply.ok === true) {
+            clearEditor();
+            return;
+        }
+        if (reply.occupied === true) {
+            errorMessage = "";
+            conflictMessage = reply.message ?? "";
+            return;
+        }
+        conflictMessage = "";
+        errorMessage = reply.message ?? "";
+    }
+
+    function removeRow(row: int) {
+        const reply = tempoModel.removePoint(row);
+        if (reply.ok === true) {
+            clearEditor();
+        } else if (reply.message && reply.message.length > 0) {
+            errorMessage = reply.message;
+        }
+    }
+
+    width: Math.min(520, (parent ? parent.width : 520) - 16)
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    onDocumentChanged: clearEditor()
+    onClosed: clearEditor()
 
     TempoMapModel {
         id: tempoModel
@@ -42,6 +148,7 @@ Sheet {
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 8
 
             Label {
                 Layout.fillWidth: true
@@ -50,6 +157,12 @@ Sheet {
                 font.weight: Font.DemiBold
                 color: Theme.ink
                 elide: Text.ElideRight
+            }
+            TextButton {
+                objectName: "tempoMapAddButton"
+                iconPath: Icons.plus
+                text: qsTr("Add point")
+                onClicked: root.openAddEditor()
             }
             IconButton {
                 objectName: "tempoMapClose"
@@ -227,6 +340,233 @@ Sheet {
             }
         }
 
+        // Inline point editor for adding or updating a single tempo point cleanly.
+        Rectangle {
+            id: editorCard
+
+            objectName: "tempoMapEditor"
+            Layout.fillWidth: true
+            visible: root.editorMode.length > 0
+            implicitHeight: editorLayout.implicitHeight + 16
+            radius: Theme.radiusSmall
+            color: Theme.bar
+            border.color: Theme.line
+
+            ColumnLayout {
+                id: editorLayout
+
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        objectName: "tempoMapEditorTitle"
+                        Layout.fillWidth: true
+                        text: root.editorMode === "add"
+                              ? qsTr("Add tempo point")
+                              : root.editingInitial
+                                ? qsTr("Edit initial tempo (measure 1)")
+                                : qsTr("Edit tempo point")
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.ink
+                        elide: Text.ElideRight
+                    }
+                    Chip {
+                        objectName: "tempoMapGradualChip"
+                        visible: !root.editingInitial && root.editorMeasureText.trim() !== "1"
+                        text: qsTr("Gradual")
+                        on: root.editorGradual
+                        tip: qsTr("Speed up or slow down to the next tempo change")
+                        onClicked: {
+                            root.editorGradual = !root.editorGradual;
+                            root.clearFeedback();
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    ColumnLayout {
+                        Layout.preferredWidth: 74
+                        spacing: 3
+
+                        Label {
+                            text: qsTr("Measure")
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.inkSoft
+                        }
+                        Field {
+                            id: measureField
+
+                            objectName: "tempoMapMeasureField"
+                            Layout.fillWidth: true
+                            readOnly: root.editingInitial
+                            enabled: !root.editingInitial
+                            placeholderText: "1"
+                            Accessible.name: qsTr("Measure number")
+                            onTextChanged: {
+                                if (root._syncingEditor)
+                                    return;
+                                root.editorMeasureText = text;
+                                root.clearFeedback();
+                            }
+                            onAccepted: root.submitEditor(false)
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        Label {
+                            text: qsTr("Beat unit")
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.inkSoft
+                        }
+                        Picker {
+                            id: beatPicker
+
+                            objectName: "tempoMapBeatPicker"
+                            Layout.fillWidth: true
+                            filled: true
+                            model: tempoModel.beatUnitOptions
+                            textRole: "label"
+                            Accessible.name: qsTr("Beat unit")
+                            onCurrentIndexChanged: {
+                                if (root._syncingEditor || currentIndex < 0)
+                                    return;
+                                const opts = tempoModel.beatUnitOptions;
+                                if (currentIndex < opts.length) {
+                                    root.editorBeatDenom = opts[currentIndex].denominator;
+                                    root.editorBeatDotted = opts[currentIndex].dotted;
+                                    root.clearFeedback();
+                                }
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.preferredWidth: 96
+                        spacing: 3
+
+                        Label {
+                            text: qsTr("BPM")
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.inkSoft
+                        }
+                        Field {
+                            id: bpmField
+
+                            objectName: "tempoMapBpmField"
+                            Layout.fillWidth: true
+                            placeholderText: "10–999"
+                            Accessible.name: qsTr("Written BPM")
+                            onTextChanged: {
+                                if (root._syncingEditor)
+                                    return;
+                                root.editorBpmText = text;
+                                root.clearFeedback();
+                            }
+                            onAccepted: root.submitEditor(false)
+                        }
+                    }
+                }
+
+                Label {
+                    objectName: "tempoMapError"
+                    Layout.fillWidth: true
+                    visible: root.errorMessage.length > 0
+                    text: root.errorMessage
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.dangerInk
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    objectName: "tempoMapConflict"
+                    Layout.fillWidth: true
+                    visible: root.conflictMessage.length > 0
+                    implicitHeight: conflictColumn.implicitHeight + 12
+                    radius: Theme.radiusSmall
+                    color: Theme.surface
+                    border.color: Theme.accentInk
+
+                    ColumnLayout {
+                        id: conflictColumn
+
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 6
+
+                        Label {
+                            objectName: "tempoMapConflictText"
+                            Layout.fillWidth: true
+                            text: root.conflictMessage
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.ink
+                            wrapMode: Text.WordWrap
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                            TextButton {
+                                objectName: "tempoMapConflictCancelButton"
+                                text: qsTr("Keep existing")
+                                onClicked: root.conflictMessage = ""
+                            }
+                            TextButton {
+                                objectName: "tempoMapReplaceButton"
+                                kind: "main"
+                                text: qsTr("Replace")
+                                onClicked: root.submitEditor(true)
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    TextButton {
+                        objectName: "tempoMapCancelButton"
+                        text: qsTr("Cancel")
+                        onClicked: root.clearEditor()
+                    }
+                    TextButton {
+                        objectName: "tempoMapApplyButton"
+                        kind: "main"
+                        text: root.editorMode === "add" ? qsTr("Add") : qsTr("Apply")
+                        onClicked: root.submitEditor(false)
+                    }
+                }
+            }
+        }
+
+        // Standalone error notice when triggered from a table action (e.g. row removal).
+        Label {
+            objectName: "tempoMapTableError"
+            Layout.fillWidth: true
+            visible: root.editorMode.length === 0 && root.errorMessage.length > 0
+            text: root.errorMessage
+            font.pixelSize: Theme.fontCaption
+            color: Theme.dangerInk
+            wrapMode: Text.WordWrap
+        }
+
         // Column headers for the accessible tempo-point table.
         RowLayout {
             Layout.fillWidth: true
@@ -259,6 +599,9 @@ Sheet {
                 font.pixelSize: Theme.fontCaption
                 color: Theme.inkSoft
             }
+            Item {
+                Layout.preferredWidth: 28
+            }
         }
 
         ListView {
@@ -277,14 +620,23 @@ Sheet {
                 id: rowButton
 
                 required property int index
+                required property int measureNumber
                 required property int measureIndex
                 required property string positionLabel
+                required property int beatDenominator
+                required property bool beatDotted
                 required property string beatSymbol
                 required property string beatLabel
                 required property string writtenBpmText
+                required property bool gradual
                 required property string transitionLabel
+                required property bool first
+                required property bool canRemove
                 required property int playCount
                 required property bool isCurrent
+
+                readonly property bool isEditingRow: root.editorMode === "edit"
+                                                     && root.editingRow === index
 
                 width: ListView.view.width
                 implicitHeight: 32
@@ -293,7 +645,11 @@ Sheet {
                 rightPadding: 10
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
-                onClicked: root.jumpToMeasure(measureIndex)
+                onClicked: {
+                    root.jumpToMeasure(measureIndex);
+                    root.openEditRow(index, measureNumber, beatDenominator, beatDotted,
+                                     writtenBpmText, gradual, first);
+                }
                 Accessible.role: Accessible.Button
                 Accessible.name: isCurrent
                                  ? qsTr("Measure %1, %2, %3 BPM, %4, current")
@@ -313,11 +669,13 @@ Sheet {
 
                 background: Rectangle {
                     radius: Theme.radiusSmall
-                    color: rowButton.isCurrent
-                           ? Theme.accentWash
-                           : rowButton.down ? Theme.pressed
-                                            : rowButton.hovered ? Theme.hover : "transparent"
-                    border.width: rowButton.visualFocus ? 1 : 0
+                    color: rowButton.isEditingRow
+                           ? Theme.hover
+                           : rowButton.isCurrent
+                             ? Theme.accentWash
+                             : rowButton.down ? Theme.pressed
+                                              : rowButton.hovered ? Theme.hover : "transparent"
+                    border.width: rowButton.visualFocus || rowButton.isEditingRow ? 1 : 0
                     border.color: Theme.accentInk
 
                     Rectangle {
@@ -393,6 +751,27 @@ Sheet {
                         font.pixelSize: Theme.fontSmall
                         color: rowButton.isCurrent ? Theme.accentInk : Theme.inkSoft
                         elide: Text.ElideRight
+                    }
+
+                    Item {
+                        Layout.preferredWidth: 28
+                        implicitHeight: 28
+
+                        IconButton {
+                            objectName: "tempoMapRemoveRow"
+                            anchors.centerIn: parent
+                            visible: rowButton.canRemove
+                            enabled: rowButton.canRemove
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            padding: 5
+                            danger: true
+                            iconPath: Icons.trash
+                            tip: qsTr("Remove tempo point")
+                            Accessible.name: qsTr("Remove tempo point at %1")
+                                             .arg(rowButton.positionLabel)
+                            onClicked: root.removeRow(rowButton.index)
+                        }
                     }
                 }
             }

@@ -60,6 +60,10 @@ writes songs.
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
+  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
+  points, beat units and gradual transitions with validation and initial-tempo
+  preservation.
 - Effects of strings (bends, slides, hammer-ons and pull-offs, palm mutes,
   harmonics, vibrato, whammy bar, tapping, slap and pop), articulations,
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents

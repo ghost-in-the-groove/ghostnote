@@ -2009,7 +2009,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
-- [ ] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
+- [x] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
 - [ ] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
 
 ## Milestone 9D - Instruments and templates

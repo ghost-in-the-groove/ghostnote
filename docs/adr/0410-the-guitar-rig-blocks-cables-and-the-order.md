@@ -852,8 +852,9 @@ touches the app until the interface.
 22. Blocks an edit leaves in place keep their state; measured costs.
 
 The interface (the quick view, the board, the browser, the assign dialog,
-the load in the status bar) follows the headless work, in the lower panel's
-order. The spring reverb waits for its patent check, after 1.0.
+the load in the status bar) follows the headless work: what it is, what it
+still needs headless and the order of its pull requests are ADR-0441. The
+spring reverb waits for its patent check, after 1.0.
 
 ## Consequences
 

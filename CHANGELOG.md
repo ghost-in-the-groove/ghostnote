@@ -99,6 +99,10 @@ writes songs.
   fingers, barres, skipped strings, open strings, neck position and ADR-0196
   hand shifts from neighbouring shapes with deterministic tie-breaks and
   first-choice explanations.
+- Checked chord writing as sounding notes with optional symbols or diagrams
+  (`chord_write.hpp`), enforcing measure capacity, voice and held-note
+  string collisions and target revalidation across guitar, bass and pitched
+  staves while preserving unrelated beat metadata.
 
 ### Playing
 

@@ -10,6 +10,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
 
+#include "chord_search_commands.hpp"
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
@@ -51,6 +52,16 @@ struct ChordOptions {
     std::size_t voice = 1;
     bool combineVoices = false;
     int maxFret = 24;
+    bool search = false;
+    std::string preset = "intermediate";
+    std::optional<int> minFret;
+    std::optional<int> maxSpan;
+    std::optional<int> maxFingers;
+    std::size_t pageOffset = 0;
+    std::size_t pageSize = 24;
+    std::size_t maxNodes = 250'000;
+    std::size_t maxCandidates = 2'048;
+    bool flats = false;
 };
 
 std::string_view stepName(core::Step step) noexcept {
@@ -741,6 +752,38 @@ int runChordReverseKeys(bool json, const ChordOptions& options) {
 }
 
 int runChord(bool json, const ChordOptions& options) {
+    if (options.search) {
+        if (options.vocabulary || options.identify || !options.shape.empty() ||
+            !options.keys.empty()) {
+            return usageError(Failure{
+                .message = "--search cannot be combined with --vocabulary, --identify, --shape, "
+                           "or --keys",
+                .hint = "pass `<chord> --search` with optional tuning/filter/page flags",
+            });
+        }
+        const ChordSearchCliOptions searchOptions{
+            .chordName = options.name,
+            .hasChordName = options.hasName,
+            .tuning = options.tuning,
+            .capo = options.capo,
+            .songFile = options.songFile,
+            .track = options.track,
+            .staff = options.staff,
+            .measure = options.measure,
+            .maxFret = options.maxFret,
+            .preset = options.preset,
+            .minFret = options.minFret,
+            .searchMaxFret = std::nullopt,
+            .maxSpan = options.maxSpan,
+            .maxFingers = options.maxFingers,
+            .pageOffset = options.pageOffset,
+            .pageSize = options.pageSize,
+            .maxNodes = options.maxNodes,
+            .maxCandidates = options.maxCandidates,
+            .flats = options.flats,
+        };
+        return runChordSearch(json, searchOptions);
+    }
     if (!options.shape.empty()) {
         return runChordReverseShape(json, options);
     }
@@ -829,6 +872,25 @@ void registerChordCommands(CLI::App& app, Context& context) {
                                "Combine all voices sounding at the beat or moment");
         chordCommand->add_option("--max-fret", options->maxFret,
                                  "Highest physical fret on the neck (default 24)");
+        chordCommand->add_flag("--search", options->search,
+                               "Search bounded deduplicated shapes for a chord symbol");
+        chordCommand->add_option("--preset", options->preset,
+                                 "Filter difficulty preset (beginner, intermediate, advanced)");
+        chordCommand->add_option("--min-fret", options->minFret,
+                                 "Inclusive minimum fret above capo for --search");
+        chordCommand->add_option("--max-span", options->maxSpan,
+                                 "Maximum stopped fret span for --search");
+        chordCommand->add_option("--max-fingers", options->maxFingers,
+                                 "Maximum independent fingers (1..4) for --search");
+        chordCommand->add_option("--from", options->pageOffset,
+                                 "Zero-based candidate offset for --search paging");
+        chordCommand->add_option("--page-size", options->pageSize,
+                                 "Number of candidates per page for --search");
+        chordCommand->add_option("--max-nodes", options->maxNodes,
+                                 "Maximum search nodes to visit for --search");
+        chordCommand->add_option("--max-candidates", options->maxCandidates,
+                                 "Maximum candidates to retain for --search");
+        chordCommand->add_flag("--flats", options->flats, "Spell sounded pitches using flats");
     });
     chordCommand->callback([&context, options, nameOption] {
         options->hasName = *nameOption != nullptr && (*nameOption)->count() > 0;

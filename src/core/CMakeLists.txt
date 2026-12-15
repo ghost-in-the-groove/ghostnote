@@ -86,6 +86,7 @@ add_library(ghostnote_core STATIC
   src/song_template.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
+  src/tempo_edit.cpp
   src/tempo_map.cpp
   src/tie_chain.cpp
   src/transpose.cpp

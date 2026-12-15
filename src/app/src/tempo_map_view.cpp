@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tempo_map_view.hpp"
 
+#include <ghostnote/core/tempo.hpp>
+#include <ghostnote/core/tempo_edit.hpp>
+
+#include "score_common.hpp"
+#include <QCoreApplication>
 #include <QFont>
 #include <QPainter>
 #include <QPainterPath>
@@ -164,6 +169,10 @@ QVariant TempoMapModel::data(const QModelIndex& index, int role) const {
         return point.measure + 1;
     case MeasureIndexRole:
         return point.measure;
+    case OffsetNumeratorRole:
+        return static_cast<int>(point.offset.numerator());
+    case OffsetDenominatorRole:
+        return static_cast<int>(point.offset.denominator());
     case PositionLabelRole:
         return measurePositionLabel(point.measure, point.offset);
     case BeatDenominatorRole:
@@ -190,6 +199,8 @@ QVariant TempoMapModel::data(const QModelIndex& index, int role) const {
         return transitionLabel(point.transition);
     case FirstRole:
         return point.first;
+    case CanRemoveRole:
+        return !point.first;
     case PlayCountRole:
         return point.playCount;
     case IsCurrentRole:
@@ -203,6 +214,8 @@ QHash<int, QByteArray> TempoMapModel::roleNames() const {
     return {
         {MeasureNumberRole, QByteArrayLiteral("measureNumber")},
         {MeasureIndexRole, QByteArrayLiteral("measureIndex")},
+        {OffsetNumeratorRole, QByteArrayLiteral("offsetNumerator")},
+        {OffsetDenominatorRole, QByteArrayLiteral("offsetDenominator")},
         {PositionLabelRole, QByteArrayLiteral("positionLabel")},
         {BeatDenominatorRole, QByteArrayLiteral("beatDenominator")},
         {BeatDottedRole, QByteArrayLiteral("beatDotted")},
@@ -216,6 +229,7 @@ QHash<int, QByteArray> TempoMapModel::roleNames() const {
         {TransitionRole, QByteArrayLiteral("transition")},
         {TransitionLabelRole, QByteArrayLiteral("transitionLabel")},
         {FirstRole, QByteArrayLiteral("first")},
+        {CanRemoveRole, QByteArrayLiteral("canRemove")},
         {PlayCountRole, QByteArrayLiteral("playCount")},
         {IsCurrentRole, QByteArrayLiteral("isCurrent")},
     };
@@ -256,6 +270,317 @@ void TempoMapModel::onPracticeChanged() {
         emit dataChanged(index(0), index(static_cast<int>(snapshot_.points.size()) - 1),
                          {EffectiveBpmRole, EffectiveBpmTextRole});
     }
+}
+
+namespace {
+
+QVariantMap makeEditReply(bool ok, bool changed, bool occupied, const QString& status,
+                          const QString& message) {
+    return QVariantMap{
+        {QStringLiteral("ok"), ok},
+        {QStringLiteral("changed"), changed},
+        {QStringLiteral("occupied"), occupied},
+        {QStringLiteral("status"), status},
+        {QStringLiteral("message"), message},
+    };
+}
+
+QVariantMap replyFromTempoEditStatus(const core::TempoEditResult& result, int measureCount) {
+    using Status = core::TempoEditStatus;
+    switch (result.status) {
+    case Status::Ok:
+        return makeEditReply(true, true, false, QStringLiteral("ok"), {});
+    case Status::NoChange:
+        return makeEditReply(true, false, false, QStringLiteral("no-change"), {});
+    case Status::PositionOccupied: {
+        QVariantMap reply = makeEditReply(false, false, true, QStringLiteral("occupied"), {});
+        if (result.existingAtTarget) {
+            const core::TempoPointSummary& existing = *result.existingAtTarget;
+            const int denom = denominatorOf(existing.tempo.beatUnit().value());
+            const bool dotted = existing.tempo.beatUnit().dots() > 0;
+            const QString pos =
+                measurePositionLabel(static_cast<int>(existing.at.measure), existing.at.offset);
+            const QString bpmText = formatTempoBpm(existing.tempo.bpm());
+            const QString beatText = beatUnitLabel(denom, dotted);
+            reply.insert(QStringLiteral("existingMeasure"),
+                         static_cast<int>(existing.at.measure) + 1);
+            reply.insert(QStringLiteral("existingPosition"), pos);
+            reply.insert(QStringLiteral("existingBpmText"), bpmText);
+            reply.insert(QStringLiteral("existingBeatLabel"), beatText);
+            reply.insert(QStringLiteral("message"),
+                         QCoreApplication::translate(
+                             "ghostnote::app::TempoMap",
+                             "Measure %1 already has a tempo point (%2 BPM, %3). Replace it or "
+                             "choose another position.")
+                             .arg(pos, bpmText, beatText));
+        }
+        return reply;
+    }
+    case Status::InvalidMeasure:
+        return makeEditReply(false, false, false, QStringLiteral("invalid-measure"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "Enter a measure number from 1 to %1.")
+                                 .arg(std::max(1, measureCount)));
+    case Status::InvalidOffset:
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-offset"),
+            QCoreApplication::translate("ghostnote::app::TempoMap",
+                                        "Tempo position must fall within the chosen measure."));
+    case Status::InvalidBpm:
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-bpm"),
+            QCoreApplication::translate("ghostnote::app::TempoMap",
+                                        "Enter a tempo between %1 and %2 BPM.")
+                .arg(formatTempoBpm(core::Tempo::kMinBpm), formatTempoBpm(core::Tempo::kMaxBpm)));
+    case Status::InvalidBeatUnit:
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-beat-unit"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "Choose a valid beat unit."));
+    case Status::CannotRemoveInitial:
+        return makeEditReply(
+            false, false, false, QStringLiteral("cannot-remove-initial"),
+            QCoreApplication::translate(
+                "ghostnote::app::TempoMap",
+                "Preserve the initial tempo on measure 1 instead of removing it."));
+    case Status::CannotMoveInitial:
+        return makeEditReply(false, false, false, QStringLiteral("cannot-move-initial"),
+                             QCoreApplication::translate(
+                                 "ghostnote::app::TempoMap",
+                                 "The initial tempo on measure 1 stays at the start of the song."));
+    case Status::PointNotFound:
+        return makeEditReply(false, false, false, QStringLiteral("point-not-found"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "That tempo point no longer exists."));
+    }
+    return makeEditReply(false, false, false, QStringLiteral("edit-failed"), {});
+}
+
+} // namespace
+
+double TempoMapModel::minBpm() const noexcept {
+    return core::Tempo::kMinBpm;
+}
+
+double TempoMapModel::maxBpm() const noexcept {
+    return core::Tempo::kMaxBpm;
+}
+
+QVariantList TempoMapModel::beatUnitOptions() const {
+    QVariantList options;
+    const auto& defs = standardTempoBeatUnits();
+    options.reserve(static_cast<int>(defs.size()));
+    for (const TempoBeatUnitOption& opt : defs) {
+        const QString symbol = beatUnitSymbol(opt.denominator, opt.dotted);
+        const QString label = beatUnitLabel(opt.denominator, opt.dotted);
+        options.append(QVariantMap{
+            {QStringLiteral("denominator"), opt.denominator},
+            {QStringLiteral("dotted"), opt.dotted},
+            {QStringLiteral("symbol"), symbol},
+            {QStringLiteral("label"), label},
+        });
+    }
+    return options;
+}
+
+int TempoMapModel::beatUnitOptionIndex(int denominator, bool dotted) const {
+    const auto& defs = standardTempoBeatUnits();
+    for (std::size_t i = 0; i < defs.size(); ++i) {
+        if (defs[i].denominator == denominator && defs[i].dotted == dotted) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+TempoMapSnapshot TempoMapModel::currentOrLiveSnapshot() const {
+    if (active_ && !dirty_) {
+        return snapshot_;
+    }
+    if (document_) {
+        if (const core::Song* song = document_->editedSong()) {
+            return buildTempoMapSnapshot(*song);
+        }
+    }
+    return {};
+}
+
+int TempoMapModel::defaultNewMeasureNumber() const {
+    const TempoMapSnapshot snap = currentOrLiveSnapshot();
+    if (snap.measureCount <= 0) {
+        return 1;
+    }
+    const auto occupiedAtStart = [&](int zeroBasedMeasure) {
+        for (const TempoMapPoint& pt : snap.points) {
+            if (pt.measure == zeroBasedMeasure && pt.offset == core::Fraction{}) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const int clampedCurrent = std::clamp(currentMeasure_, 0, snap.measureCount - 1);
+    if (!occupiedAtStart(clampedCurrent)) {
+        return clampedCurrent + 1;
+    }
+    for (int m = 1; m < snap.measureCount; ++m) {
+        if (!occupiedAtStart(m)) {
+            return m + 1;
+        }
+    }
+    return clampedCurrent + 1;
+}
+
+QVariantMap TempoMapModel::addPoint(const QString& measureText, const QString& bpmText,
+                                    int beatDenominator, bool dotted, bool gradual,
+                                    bool replaceExisting) {
+    if (!document_ || !document_->editedSong()) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("no-document"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "No score is open to edit."));
+    }
+    const core::Song& song = *document_->editedSong();
+    const int totalMeasures = static_cast<int>(song.measureCount());
+
+    const std::optional<int> oneBasedMeasure = parseMeasureNumberInput(measureText);
+    if (!oneBasedMeasure || *oneBasedMeasure > totalMeasures) {
+        return makeEditReply(false, false, false, QStringLiteral("invalid-measure"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "Enter a measure number from 1 to %1.")
+                                 .arg(std::max(1, totalMeasures)));
+    }
+    const std::optional<double> bpm = parseTempoBpmInput(bpmText);
+    if (!bpm) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-bpm"),
+            QCoreApplication::translate("ghostnote::app::TempoMap",
+                                        "Enter a tempo between %1 and %2 BPM.")
+                .arg(formatTempoBpm(core::Tempo::kMinBpm), formatTempoBpm(core::Tempo::kMaxBpm)));
+    }
+    const std::optional<core::Duration> beatUnit =
+        core::tempoBeatUnitFromDenominator(beatDenominator, dotted);
+    if (!beatUnit) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-beat-unit"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "Choose a valid beat unit."));
+    }
+
+    const core::TempoPointSpec spec{
+        .at = {.measure = static_cast<std::size_t>(*oneBasedMeasure - 1), .offset = {}},
+        .bpm = *bpm,
+        .beatUnit = *beatUnit,
+        .gradual = *oneBasedMeasure > 1 && gradual,
+    };
+    core::TempoEditResult result = core::planAddTempoPoint(song, spec, replaceExisting);
+    QVariantMap reply = replyFromTempoEditStatus(result, totalMeasures);
+    if (result.status == core::TempoEditStatus::Ok && result.command) {
+        if (!document_->executeEdit(std::move(result.command))) {
+            return makeEditReply(false, false, false, QStringLiteral("edit-failed"),
+                                 QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                             "Could not apply the tempo edit."));
+        }
+    }
+    return reply;
+}
+
+QVariantMap TempoMapModel::updatePoint(int row, const QString& measureText, const QString& bpmText,
+                                       int beatDenominator, bool dotted, bool gradual,
+                                       bool replaceExisting) {
+    if (!document_ || !document_->editedSong()) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("no-document"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "No score is open to edit."));
+    }
+    const TempoMapSnapshot snap = currentOrLiveSnapshot();
+    if (row < 0 || static_cast<std::size_t>(row) >= snap.points.size()) {
+        return makeEditReply(false, false, false, QStringLiteral("point-not-found"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "That tempo point no longer exists."));
+    }
+    const core::Song& song = *document_->editedSong();
+    const int totalMeasures = static_cast<int>(song.measureCount());
+    const TempoMapPoint& existing = snap.points[static_cast<std::size_t>(row)];
+
+    const std::optional<int> oneBasedMeasure = parseMeasureNumberInput(measureText);
+    if (!oneBasedMeasure || *oneBasedMeasure > totalMeasures) {
+        return makeEditReply(false, false, false, QStringLiteral("invalid-measure"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "Enter a measure number from 1 to %1.")
+                                 .arg(std::max(1, totalMeasures)));
+    }
+    const std::optional<double> bpm = parseTempoBpmInput(bpmText);
+    if (!bpm) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-bpm"),
+            QCoreApplication::translate("ghostnote::app::TempoMap",
+                                        "Enter a tempo between %1 and %2 BPM.")
+                .arg(formatTempoBpm(core::Tempo::kMinBpm), formatTempoBpm(core::Tempo::kMaxBpm)));
+    }
+    const std::optional<core::Duration> beatUnit =
+        core::tempoBeatUnitFromDenominator(beatDenominator, dotted);
+    if (!beatUnit) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("invalid-beat-unit"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "Choose a valid beat unit."));
+    }
+
+    const std::size_t targetMeasure = static_cast<std::size_t>(*oneBasedMeasure - 1);
+    const core::TempoPointKey originalKey{
+        .measure = static_cast<std::size_t>(existing.measure),
+        .offset = existing.offset,
+    };
+    const core::Fraction targetOffset =
+        targetMeasure == originalKey.measure ? originalKey.offset : core::Fraction{};
+    const bool keepInitialGradual =
+        core::isInitialTempoPoint(originalKey) ? existing.gradual : gradual;
+    const core::TempoPointSpec updatedSpec{
+        .at = {.measure = targetMeasure, .offset = targetOffset},
+        .bpm = *bpm,
+        .beatUnit = *beatUnit,
+        .gradual = keepInitialGradual,
+    };
+
+    core::TempoEditResult result =
+        core::planEditTempoPoint(song, originalKey, updatedSpec, replaceExisting);
+    QVariantMap reply = replyFromTempoEditStatus(result, totalMeasures);
+    if (result.status == core::TempoEditStatus::Ok && result.command) {
+        if (!document_->executeEdit(std::move(result.command))) {
+            return makeEditReply(false, false, false, QStringLiteral("edit-failed"),
+                                 QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                             "Could not apply the tempo edit."));
+        }
+    }
+    return reply;
+}
+
+QVariantMap TempoMapModel::removePoint(int row) {
+    if (!document_ || !document_->editedSong()) {
+        return makeEditReply(
+            false, false, false, QStringLiteral("no-document"),
+            QCoreApplication::translate("ghostnote::app::TempoMap", "No score is open to edit."));
+    }
+    const TempoMapSnapshot snap = currentOrLiveSnapshot();
+    if (row < 0 || static_cast<std::size_t>(row) >= snap.points.size()) {
+        return makeEditReply(false, false, false, QStringLiteral("point-not-found"),
+                             QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                         "That tempo point no longer exists."));
+    }
+    const core::Song& song = *document_->editedSong();
+    const int totalMeasures = static_cast<int>(song.measureCount());
+    const TempoMapPoint& target = snap.points[static_cast<std::size_t>(row)];
+    const core::TempoPointKey key{
+        .measure = static_cast<std::size_t>(target.measure),
+        .offset = target.offset,
+    };
+
+    core::TempoEditResult result = core::planRemoveTempoPoint(song, key);
+    QVariantMap reply = replyFromTempoEditStatus(result, totalMeasures);
+    if (result.status == core::TempoEditStatus::Ok && result.command) {
+        if (!document_->executeEdit(std::move(result.command))) {
+            return makeEditReply(false, false, false, QStringLiteral("edit-failed"),
+                                 QCoreApplication::translate("ghostnote::app::TempoMap",
+                                                             "Could not remove the tempo point."));
+        }
+    }
+    return reply;
 }
 
 // ---- TempoMapGraph -----------------------------------------------------------

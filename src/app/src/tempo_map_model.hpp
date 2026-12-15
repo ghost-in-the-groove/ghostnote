@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace ghostnote::app {
@@ -77,5 +78,20 @@ struct TempoMapSnapshot {
 
 /// Localised transition label ("Hold", "Accelerando", "Ritardando").
 [[nodiscard]] QString transitionLabel(TempoTransition transition);
+
+/// Standard metronome beat-unit choice for the tempo editor table.
+struct TempoBeatUnitOption {
+    int denominator = 4;
+    bool dotted = false;
+};
+
+/// Ordered list of standard beat-unit options presented by the tempo editor.
+[[nodiscard]] const std::vector<TempoBeatUnitOption>& standardTempoBeatUnits();
+
+/// Parses numeric BPM text ('.' or ',' decimal separator) within core::Tempo limits.
+[[nodiscard]] std::optional<double> parseTempoBpmInput(const QString& text);
+
+/// Parses a strict 1-based measure number (>= 1).
+[[nodiscard]] std::optional<int> parseMeasureNumberInput(const QString& text);
 
 } // namespace ghostnote::app

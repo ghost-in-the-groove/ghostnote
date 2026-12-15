@@ -4305,6 +4305,10 @@
         <translation>Mapa de tempo escrito</translation>
     </message>
     <message>
+        <source>Add point</source>
+        <translation>Añadir punto</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
@@ -4348,8 +4352,60 @@
         </translation>
     </message>
     <message>
+        <source>Add tempo point</source>
+        <translation>Añadir punto de tempo</translation>
+    </message>
+    <message>
+        <source>Edit initial tempo (measure 1)</source>
+        <translation>Editar tempo inicial (compás 1)</translation>
+    </message>
+    <message>
+        <source>Edit tempo point</source>
+        <translation>Editar punto de tempo</translation>
+    </message>
+    <message>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
+    </message>
+    <message>
+        <source>Speed up or slow down to the next tempo change</source>
+        <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
+    </message>
+    <message>
         <source>Measure</source>
         <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Measure number</source>
+        <translation>Número de compás</translation>
+    </message>
+    <message>
+        <source>Beat unit</source>
+        <translation>Unidad de pulso</translation>
+    </message>
+    <message>
+        <source>BPM</source>
+        <translation>BPM</translation>
+    </message>
+    <message>
+        <source>Keep existing</source>
+        <translation>Mantener existente</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Añadir</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
     <message>
         <source>Beat</source>
@@ -4370,6 +4426,14 @@
     <message>
         <source>Measure %1, %2, %3 BPM, %4</source>
         <translation>Compás %1, %2, %3 BPM, %4</translation>
+    </message>
+    <message>
+        <source>Remove tempo point</source>
+        <translation>Eliminar punto de tempo</translation>
+    </message>
+    <message>
+        <source>Remove tempo point at %1</source>
+        <translation>Eliminar punto de tempo en %1</translation>
     </message>
     <message>
         <source>Written measures shown once; playback follows repeats.</source>
@@ -8598,6 +8662,50 @@
     <message>
         <source>Ritardando</source>
         <translation>Ritardando</translation>
+    </message>
+    <message>
+        <source>Measure %1 already has a tempo point (%2 BPM, %3). Replace it or choose another position.</source>
+        <translation>El compás %1 ya tiene un punto de tempo (%2 BPM, %3). Sustitúyelo o elige otra posición.</translation>
+    </message>
+    <message>
+        <source>Enter a measure number from 1 to %1.</source>
+        <translation>Introduce un número de compás entre 1 y %1.</translation>
+    </message>
+    <message>
+        <source>Tempo position must fall within the chosen measure.</source>
+        <translation>La posición del tempo debe estar dentro del compás elegido.</translation>
+    </message>
+    <message>
+        <source>Enter a tempo between %1 and %2 BPM.</source>
+        <translation>Introduce un tempo entre %1 y %2 BPM.</translation>
+    </message>
+    <message>
+        <source>Choose a valid beat unit.</source>
+        <translation>Elige una unidad de pulso válida.</translation>
+    </message>
+    <message>
+        <source>Preserve the initial tempo on measure 1 instead of removing it.</source>
+        <translation>Conserva el tempo inicial del compás 1 en lugar de eliminarlo.</translation>
+    </message>
+    <message>
+        <source>The initial tempo on measure 1 stays at the start of the song.</source>
+        <translation>El tempo inicial del compás 1 permanece al inicio de la canción.</translation>
+    </message>
+    <message>
+        <source>That tempo point no longer exists.</source>
+        <translation>Ese punto de tempo ya no existe.</translation>
+    </message>
+    <message>
+        <source>No score is open to edit.</source>
+        <translation>No hay ninguna partitura abierta para editar.</translation>
+    </message>
+    <message>
+        <source>Could not apply the tempo edit.</source>
+        <translation>No se pudo aplicar el cambio de tempo.</translation>
+    </message>
+    <message>
+        <source>Could not remove the tempo point.</source>
+        <translation>No se pudo eliminar el punto de tempo.</translation>
     </message>
 </context>
 <context>

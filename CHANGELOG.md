@@ -64,6 +64,10 @@ writes songs.
   from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
+  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
+  points, beat units and gradual transitions with validation and initial-tempo
+  preservation.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or

@@ -9,6 +9,8 @@
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 namespace ghostnote::app {
@@ -38,11 +40,16 @@ class TempoMapModel : public QAbstractListModel {
     Q_PROPERTY(bool hasRepeats READ hasRepeats NOTIFY mapChanged)
     Q_PROPERTY(int count READ count NOTIFY mapChanged)
     Q_PROPERTY(int revision READ revision NOTIFY mapChanged)
+    Q_PROPERTY(double minBpm READ minBpm CONSTANT)
+    Q_PROPERTY(double maxBpm READ maxBpm CONSTANT)
+    Q_PROPERTY(QVariantList beatUnitOptions READ beatUnitOptions CONSTANT)
 
 public:
     enum Roles {
         MeasureNumberRole = Qt::UserRole + 1,
         MeasureIndexRole,
+        OffsetNumeratorRole,
+        OffsetDenominatorRole,
         PositionLabelRole,
         BeatDenominatorRole,
         BeatDottedRole,
@@ -56,6 +63,7 @@ public:
         TransitionRole,
         TransitionLabelRole,
         FirstRole,
+        CanRemoveRole,
         PlayCountRole,
         IsCurrentRole,
     };
@@ -86,8 +94,30 @@ public:
     [[nodiscard]] bool hasRepeats() const noexcept { return snapshot_.hasRepeats; }
     [[nodiscard]] int count() const noexcept { return rowCount(); }
     [[nodiscard]] int revision() const noexcept { return revision_; }
+    [[nodiscard]] double minBpm() const noexcept;
+    [[nodiscard]] double maxBpm() const noexcept;
+    [[nodiscard]] QVariantList beatUnitOptions() const;
 
     [[nodiscard]] const TempoMapSnapshot& snapshot() const noexcept { return snapshot_; }
+
+    /// Index in `beatUnitOptions` matching `(denominator, dotted)`, or -1.
+    Q_INVOKABLE [[nodiscard]] int beatUnitOptionIndex(int denominator, bool dotted) const;
+
+    /// Suggested 1-based measure number when adding a new tempo point.
+    Q_INVOKABLE [[nodiscard]] int defaultNewMeasureNumber() const;
+
+    /// Validates and commits adding a written tempo point.
+    Q_INVOKABLE QVariantMap addPoint(const QString& measureText, const QString& bpmText,
+                                     int beatDenominator, bool dotted, bool gradual = false,
+                                     bool replaceExisting = false);
+
+    /// Validates and commits editing (or moving) row `row` in the tempo table.
+    Q_INVOKABLE QVariantMap updatePoint(int row, const QString& measureText, const QString& bpmText,
+                                        int beatDenominator, bool dotted, bool gradual,
+                                        bool replaceExisting = false);
+
+    /// Removes the interior tempo point at `row`, preserving the initial tempo.
+    Q_INVOKABLE QVariantMap removePoint(int row);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index,
@@ -107,6 +137,7 @@ private:
     void refresh();
     void onPracticeChanged();
     [[nodiscard]] const TempoMapPoint* activePoint() const noexcept;
+    [[nodiscard]] TempoMapSnapshot currentOrLiveSnapshot() const;
 
     QPointer<ScoreDocument> document_;
     TempoMapSnapshot snapshot_;

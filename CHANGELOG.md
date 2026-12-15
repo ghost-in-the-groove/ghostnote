@@ -108,6 +108,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
+- Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
+  gap markers and opt-in Write advance, previewing added rests and optional
+  trailing-measure append as one undo step without altering other voices or
+  plain navigation.
 
 ### Playing
 

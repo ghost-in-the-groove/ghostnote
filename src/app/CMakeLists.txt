@@ -49,6 +49,8 @@ add_library(ghostnote_app_view STATIC
   src/translations.cpp
   src/translations.hpp
   src/updates.cpp
+  src/voice_gap_fill_model.cpp
+  src/voice_gap_fill_model.hpp
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).

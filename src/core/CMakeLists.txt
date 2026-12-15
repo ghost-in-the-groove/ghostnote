@@ -85,6 +85,7 @@ add_library(ghostnote_core STATIC
   src/tuning.cpp
   src/validation.cpp
   src/version.cpp
+  src/voice_gap_fill.cpp
   src/well_formed.cpp)
 add_library(ghostnote::core ALIAS ghostnote_core)
 

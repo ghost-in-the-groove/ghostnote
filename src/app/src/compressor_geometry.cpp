@@ -36,7 +36,7 @@ double xOf(std::size_t i, std::size_t n, double width) {
 }
 
 double levelY(float decibels, double height) {
-    const double share = std::isfinite(decibels) ? DecibelScale::share(decibels) : 0.0;
+    const double share = std::isfinite(decibels) ? DecibelScale::share(static_cast<double>(decibels)) : 0.0;
     return height * (1.0 - share);
 }
 

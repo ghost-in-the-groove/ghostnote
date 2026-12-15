@@ -108,6 +108,11 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
+- Individual open-string tuning editor (`open_string_editor.hpp`,
+  `OpenStringEditorModel`) with numbered physical rows, note/accidental/octave
+  and semitone controls, keyboard row navigation, string audition, staged
+  Apply/Cancel, and all-or-nothing validated paste across lowest-first and
+  highest-first string orders.
 
 ### Playing
 

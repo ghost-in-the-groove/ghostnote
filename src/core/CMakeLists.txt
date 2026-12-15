@@ -76,6 +76,7 @@ add_library(ghostnote_core STATIC
   src/signature.cpp
   src/song.cpp
   src/song_template.cpp
+  src/song_templates.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
   src/tempo_map.cpp

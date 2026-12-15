@@ -103,6 +103,10 @@ writes songs.
   `CaretEditor`) with preview, deliberate replacement of existing labels,
   preserved spellings, muted strings and base frets, leaving notes and audio
   events unchanged.
+- Eleven built-in song templates (`song_templates.hpp`, `SongTemplateChooser`,
+  `ghostnote-cli templates` and `new --template`) covering blank score, solo
+  and classical guitar, guitar and voice, bass, piano, guitar duo, rock band,
+  metal band, jazz trio and string quartet with ensemble and section previews.
 
 ### Playing
 

@@ -39,6 +39,8 @@ add_library(ghostnote_app_view STATIC
   src/score_key_rules.cpp
   src/score_painter.cpp
   src/song_states.cpp
+  src/song_template_chooser.cpp
+  src/song_template_chooser.hpp
   src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp

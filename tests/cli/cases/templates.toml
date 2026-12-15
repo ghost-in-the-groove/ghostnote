@@ -1,0 +1,37 @@
+# End-to-end cases for built-in song templates (IT-11).
+
+[[case]]
+name = 'list_built_in_templates'
+run = '--json templates'
+json_has = [
+  '{"id":"blank-score"}',
+  '{"id":"rock-band"}',
+  '{"id":"metal-band"}',
+  '{"id":"jazz-trio"}',
+  '{"id":"string-quartet"}',
+  '{"name":"Intro","measures":4}',
+]
+
+[[case]]
+name = 'new_from_rock_band_template'
+run = '--json new {out}/rock-template.ghost --force --template rock-band'
+json_has = '{"template":"rock-band","tracks":4,"measures":32}'
+makes = 'rock-template.ghost'
+
+[[case]]
+name = 'dump_rock_band_template'
+run = '--json dump {out}/rock-template.ghost'
+json_has = [
+  '{"name":"Lead Guitar"}',
+  '{"name":"Drums"}',
+  '{"section":"Intro"}',
+  '{"section":"Bridge"}',
+  '{"issues":[]}',
+]
+
+[[case]]
+name = 'new_from_unknown_template_fails'
+run = '--json new {out}/bad-template.ghost --template does-not-exist'
+exit = 2
+json_has = '{"error":{"message":"unknown song template: does-not-exist"}}'
+stdout = '"valid":\[[^]]*"blank-score"[^]]*"string-quartet"'

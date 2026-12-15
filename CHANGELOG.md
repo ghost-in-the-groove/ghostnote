@@ -108,6 +108,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
+- End-of-song Write extension (`song_extend.hpp`, `SongExtendModel`) with opt-in
+  advance preference, provisional "Add measure" target, single-measure
+  continuation inheriting meter/key/tempo without repeats or section labels,
+  and guards for held keys, Select mode, playback, empty bars and dismissal.
 
 ### Playing
 

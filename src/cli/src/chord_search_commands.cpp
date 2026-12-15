@@ -3,7 +3,9 @@
 
 #include <ghostnote/core/chord_description.hpp>
 #include <ghostnote/core/chord_filters.hpp>
+#include <ghostnote/core/chord_fingering.hpp>
 #include <ghostnote/core/chord_instrument.hpp>
+#include <ghostnote/core/chord_rank.hpp>
 #include <ghostnote/core/chord_search.hpp>
 #include <ghostnote/core/names.hpp>
 
@@ -19,90 +21,140 @@ namespace ghostnote::cli {
 
 namespace {
 
-void writeSearchJson(const std::string& chordName, const core::Tuning& tuning, int capo,
-                     const core::ChordSearchPage& page) {
-    JsonWriter out;
-    out.beginObject()
-        .field("mode", "search")
-        .field("chord", chordName)
-        .field("tuning", tuning.toString())
-        .field("capo", capo)
-        .field("status", core::nameOf(page.status))
-        .field("pageOffset", page.pageOffset)
-        .field("pageSize", page.pageSize)
-        .field("totalRetained", page.totalRetained)
-        .field("nextPageOffset", page.nextPageOffset)
-        .field("hasMore", page.hasMore)
-        .field("limitation", page.limitation)
-        .key("stats")
-        .beginObject()
-        .field("visitedNodes", page.stats.visitedNodes)
-        .field("prunedByMissingTones", page.stats.prunedByMissingTones)
-        .field("prunedByBass", page.stats.prunedByBass)
-        .field("prunedBySpan", page.stats.prunedBySpan)
-        .field("prunedByStringCount", page.stats.prunedByStringCount)
-        .field("rejectedByFingering", page.stats.rejectedByFingering)
-        .field("duplicatesSkipped", page.stats.duplicatesSkipped)
-        .field("totalRetained", page.stats.totalRetained)
-        .field("estimatedBytes", page.stats.estimatedBytes)
-        .field("workLimitHit", page.stats.workLimitHit)
-        .field("candidateLimitHit", page.stats.candidateLimitHit)
-        .endObject()
-        .key("filterIssues")
-        .beginArray();
-    for (const core::FilterValidationIssue& issue : page.filterIssues) {
-        out.beginObject().field("code", issue.code).field("message", issue.message).endObject();
+void writeCandidateBodyJson(JsonWriter& out, const core::ChordSearchCandidate& cand) {
+    out.field("shape", cand.shapeText)
+        .field("lowestFret", cand.lowestFret)
+        .field("highestFret", cand.highestFret)
+        .field("soundingStrings", cand.soundingStrings)
+        .field("openStrings", cand.openStrings)
+        .field("mutedStrings", cand.mutedStrings)
+        .key("lowestSoundingMidi");
+    if (cand.lowestSoundingMidi) {
+        out.integer(*cand.lowestSoundingMidi);
+    } else {
+        out.null();
     }
-    out.endArray().key("candidates").beginArray();
-    for (const core::ChordSearchCandidate& cand : page.candidates) {
+    out.field("fingersUsed", cand.fingering.fingersUsed)
+        .field("stoppedSpan", cand.fingering.stoppedSpan)
+        .key("relativeFrets")
+        .beginArray();
+    for (const int fret : cand.relativeFrets) {
+        out.integer(fret);
+    }
+    out.endArray().key("barres").beginArray();
+    for (const core::BarreSpan& barre : cand.fingering.barres) {
         out.beginObject()
-            .field("shape", cand.shapeText)
-            .field("lowestFret", cand.lowestFret)
-            .field("highestFret", cand.highestFret)
-            .field("soundingStrings", cand.soundingStrings)
-            .field("openStrings", cand.openStrings)
-            .field("mutedStrings", cand.mutedStrings)
-            .key("lowestSoundingMidi");
-        if (cand.lowestSoundingMidi) {
-            out.integer(*cand.lowestSoundingMidi);
+            .field("finger", barre.finger)
+            .field("fret", barre.fret)
+            .field("highString", barre.highString)
+            .field("lowString", barre.lowString)
+            .endObject();
+    }
+    out.endArray().key("strings").beginArray();
+    for (const core::StringFingering& str : cand.fingering.strings) {
+        out.beginObject()
+            .field("string", str.string)
+            .field("fret", str.fret)
+            .field("finger", str.finger)
+            .key("midi");
+        if (str.midi) {
+            out.integer(*str.midi);
         } else {
             out.null();
         }
-        out.field("fingersUsed", cand.fingering.fingersUsed)
-            .field("stoppedSpan", cand.fingering.stoppedSpan)
-            .key("relativeFrets")
+        out.key("pitch");
+        if (str.pitch) {
+            out.string(str.pitch->toString());
+        } else {
+            out.null();
+        }
+        out.endObject();
+    }
+    out.endArray();
+}
+
+void writeSearchHeaderJson(JsonWriter& out, const std::string& chordName,
+                           const core::Tuning& tuning, int capo, core::ChordSearchStatus status,
+                           std::size_t pageOffset, std::size_t pageSize, std::size_t totalRetained,
+                           std::size_t nextPageOffset, bool hasMore, const std::string& limitation,
+                           const core::ChordSearchStats& stats,
+                           const std::vector<core::FilterValidationIssue>& filterIssues) {
+    out.field("mode", "search")
+        .field("chord", chordName)
+        .field("tuning", tuning.toString())
+        .field("capo", capo)
+        .field("status", core::nameOf(status))
+        .field("pageOffset", pageOffset)
+        .field("pageSize", pageSize)
+        .field("totalRetained", totalRetained)
+        .field("nextPageOffset", nextPageOffset)
+        .field("hasMore", hasMore)
+        .field("limitation", limitation)
+        .key("stats")
+        .beginObject()
+        .field("visitedNodes", stats.visitedNodes)
+        .field("prunedByMissingTones", stats.prunedByMissingTones)
+        .field("prunedByBass", stats.prunedByBass)
+        .field("prunedBySpan", stats.prunedBySpan)
+        .field("prunedByStringCount", stats.prunedByStringCount)
+        .field("rejectedByFingering", stats.rejectedByFingering)
+        .field("duplicatesSkipped", stats.duplicatesSkipped)
+        .field("totalRetained", stats.totalRetained)
+        .field("estimatedBytes", stats.estimatedBytes)
+        .field("workLimitHit", stats.workLimitHit)
+        .field("candidateLimitHit", stats.candidateLimitHit)
+        .endObject()
+        .key("filterIssues")
+        .beginArray();
+    for (const core::FilterValidationIssue& issue : filterIssues) {
+        out.beginObject().field("code", issue.code).field("message", issue.message).endObject();
+    }
+    out.endArray();
+}
+
+void writeSearchJson(const std::string& chordName, const core::Tuning& tuning, int capo,
+                     const core::ChordSearchPage& page) {
+    JsonWriter out;
+    out.beginObject();
+    writeSearchHeaderJson(out, chordName, tuning, capo, page.status, page.pageOffset, page.pageSize,
+                          page.totalRetained, page.nextPageOffset, page.hasMore, page.limitation,
+                          page.stats, page.filterIssues);
+    out.key("candidates").beginArray();
+    for (const core::ChordSearchCandidate& cand : page.candidates) {
+        out.beginObject();
+        writeCandidateBodyJson(out, cand);
+        out.endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+}
+
+void writeRankedSearchJson(const std::string& chordName, const core::Tuning& tuning, int capo,
+                           const core::RankedChordSearchPage& page) {
+    JsonWriter out;
+    out.beginObject();
+    writeSearchHeaderJson(out, chordName, tuning, capo, page.status, page.pageOffset, page.pageSize,
+                          page.totalRetained, page.nextPageOffset, page.hasMore, page.limitation,
+                          page.stats, page.filterIssues);
+    out.field("rankingPreference", core::nameOf(page.preference))
+        .field("suggestionReason", page.suggestionReason)
+        .key("candidates")
+        .beginArray();
+    for (const core::RankedChordCandidate& ranked : page.candidates) {
+        out.beginObject();
+        out.field("rank", ranked.rank);
+        writeCandidateBodyJson(out, ranked.candidate);
+        out.field("totalPenalty", ranked.score.totalPenalty)
+            .field("playabilityPenalty", ranked.score.playabilityPenalty)
+            .field("movementPenalty", ranked.score.movementPenalty)
+            .field("skippedStrings", ranked.score.metrics.skippedStrings)
+            .field("handShiftFromPrevious", ranked.score.metrics.handShiftFromPrevious)
+            .field("handShiftToNext", ranked.score.metrics.handShiftToNext)
+            .field("summary", ranked.score.summary)
+            .key("reasons")
             .beginArray();
-        for (const int fret : cand.relativeFrets) {
-            out.integer(fret);
-        }
-        out.endArray().key("barres").beginArray();
-        for (const core::BarreSpan& barre : cand.fingering.barres) {
-            out.beginObject()
-                .field("finger", barre.finger)
-                .field("fret", barre.fret)
-                .field("highString", barre.highString)
-                .field("lowString", barre.lowString)
-                .endObject();
-        }
-        out.endArray().key("strings").beginArray();
-        for (const core::StringFingering& str : cand.fingering.strings) {
-            out.beginObject()
-                .field("string", str.string)
-                .field("fret", str.fret)
-                .field("finger", str.finger)
-                .key("midi");
-            if (str.midi) {
-                out.integer(*str.midi);
-            } else {
-                out.null();
-            }
-            out.key("pitch");
-            if (str.pitch) {
-                out.string(str.pitch->toString());
-            } else {
-                out.null();
-            }
-            out.endObject();
+        for (const std::string& reason : ranked.score.reasons) {
+            out.string(reason);
         }
         out.endArray().endObject();
     }
@@ -212,6 +264,64 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
                 .pageSize = options.pageSize,
             },
     };
+
+    const bool useRanking =
+        !options.rankPreference.empty() || !options.prevShape.empty() || !options.nextShape.empty();
+    if (useRanking) {
+        core::ChordRankContext rankContext;
+        if (!options.rankPreference.empty()) {
+            const std::optional<core::ChordRankingPreference> parsedPref =
+                core::parseName<core::ChordRankingPreference>(options.rankPreference);
+            if (!parsedPref) {
+                return usageError(
+                    std::format("unknown ranking preference: {}", options.rankPreference));
+            }
+            rankContext.preference = *parsedPref;
+        }
+        if (!options.prevShape.empty()) {
+            const std::optional<std::vector<int>> parsed =
+                core::parseFretShape(options.prevShape, tuning.stringCount());
+            if (!parsed) {
+                return usageError(std::format("invalid --prev-shape: {}", options.prevShape));
+            }
+            rankContext.previousFrets = *parsed;
+        }
+        if (!options.nextShape.empty()) {
+            const std::optional<std::vector<int>> parsed =
+                core::parseFretShape(options.nextShape, tuning.stringCount());
+            if (!parsed) {
+                return usageError(std::format("invalid --next-shape: {}", options.nextShape));
+            }
+            rankContext.nextFrets = *parsed;
+        }
+
+        const core::RankedChordSearchPage rankedPage =
+            core::searchAndRankChordShapes(request, rankContext, options.pageOffset);
+        if (json) {
+            writeRankedSearchJson(chord->canonicalName, tuning, capo, rankedPage);
+        } else {
+            std::cout << std::format(
+                "chord {}  status {}  rank {}  retained {}  page {}..{}  visited {}\n",
+                chord->canonicalName, core::nameOf(rankedPage.status),
+                core::nameOf(rankedPage.preference), rankedPage.totalRetained,
+                rankedPage.pageOffset, rankedPage.nextPageOffset, rankedPage.stats.visitedNodes);
+            if (!rankedPage.suggestionReason.empty()) {
+                std::cout << std::format("suggestion: {}\n", rankedPage.suggestionReason);
+            }
+            for (const core::RankedChordCandidate& ranked : rankedPage.candidates) {
+                std::cout << std::format("  #{} {}  fingers={}  span={}  penalty={}  {}\n",
+                                         ranked.rank, ranked.candidate.shapeText,
+                                         ranked.candidate.fingering.fingersUsed,
+                                         ranked.candidate.fingering.stoppedSpan,
+                                         ranked.score.totalPenalty, ranked.score.summary);
+            }
+            if (rankedPage.hasMore) {
+                std::cout << std::format("more available: --from {}\n", rankedPage.nextPageOffset);
+            }
+        }
+        return kExitOk;
+    }
+
     const core::ChordSearchPage page = core::searchChordShapes(request, options.pageOffset);
 
     if (json) {

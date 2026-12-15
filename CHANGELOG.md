@@ -94,6 +94,11 @@ writes songs.
   bass, span and string count, assigning consistent fingerings, paging cleanly
   without repeats, and capping work (`maxVisitedNodes = 250000`), retained
   candidates (`maxRetainedCandidates = 2048`) and LRU cache memory (`4 MiB`).
+- Playability and passage-movement ranking for valid chord shapes
+  (`chord_rank.hpp`) and `ghostnote-cli chord --search --rank`, weighing span,
+  fingers, barres, skipped strings, open strings, neck position and ADR-0196
+  hand shifts from neighbouring shapes with deterministic tie-breaks and
+  first-choice explanations.
 
 ### Playing
 

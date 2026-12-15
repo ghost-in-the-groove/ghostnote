@@ -60,6 +60,10 @@ writes songs.
   and single-staff instruments, up to four voices per staff.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
+  gap markers and opt-in Write advance, previewing added rests and optional
+  trailing-measure append as one undo step without altering other voices or
+  plain navigation.
 - Effects of strings (bends, slides, hammer-ons and pull-offs, palm mutes,
   harmonics, vibrato, whammy bar, tapping, slap and pop), articulations,
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents

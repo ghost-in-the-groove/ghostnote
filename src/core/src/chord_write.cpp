@@ -1,0 +1,425 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/chord_write.hpp>
+#include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/midi.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ghostnote::core {
+
+namespace {
+
+std::string trimOuterAscii(std::string_view text) {
+    std::size_t begin = 0;
+    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
+        ++begin;
+    }
+    std::size_t end = text.size();
+    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
+        --end;
+    }
+    return std::string(text.substr(begin, end - begin));
+}
+
+bool hasCollision(const std::vector<ChordWriteCollision>& collisions, std::string_view code,
+                  std::optional<int> string, std::optional<std::size_t> voice) {
+    return std::ranges::any_of(collisions, [&](const ChordWriteCollision& c) {
+        return c.code == code && c.string == string && c.voice == voice;
+    });
+}
+
+bool rangesOverlap(const Fraction& aStart, const Fraction& aEnd, const Fraction& bStart,
+                   const Fraction& bEnd) noexcept {
+    return aStart < bEnd && bStart < aEnd;
+}
+
+std::vector<Pitch> derivePitchesFromChord(const ChordAnalysis& analysis, int defaultOctave) {
+    const int baseOctave = std::clamp(defaultOctave, 1, 7);
+    const int bassRefMidi =
+        Pitch(analysis.bassPitch.step, analysis.bassPitch.alter, baseOctave).midiNumber();
+
+    std::vector<Pitch> result;
+    result.reserve(analysis.tones.size());
+    for (const ChordTone& tone : analysis.tones) {
+        int candidateOctave = baseOctave;
+        while (Pitch(tone.pitch.step, tone.pitch.alter, candidateOctave).midiNumber() <
+                   bassRefMidi &&
+               candidateOctave < 9) {
+            ++candidateOctave;
+        }
+        Pitch pitched(tone.pitch.step, tone.pitch.alter, candidateOctave);
+        while (pitched.midiNumber() > kMidiMax && candidateOctave > -1) {
+            --candidateOctave;
+            pitched = Pitch(tone.pitch.step, tone.pitch.alter, candidateOctave);
+        }
+        if (isMidi(pitched.midiNumber())) {
+            result.push_back(pitched);
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
+                                        const ChordWriteRequest& request) {
+    ChordWritePreview preview;
+    preview.target = caret;
+
+    if (caret.track >= song.trackCount()) {
+        preview.code = "invalid-target";
+        preview.message = "Target track is out of range.";
+        return preview;
+    }
+    const Track& track = song.track(caret.track);
+    if (caret.staff >= track.staffCount()) {
+        preview.code = "invalid-target";
+        preview.message = "Target staff is out of range.";
+        return preview;
+    }
+    const Staff& staff = track.staff(caret.staff);
+    if (caret.measure >= staff.measureCount() || caret.voice >= Measure::kMaxVoices) {
+        preview.code = "invalid-target";
+        preview.message = "Target measure or voice is out of range.";
+        return preview;
+    }
+    if (staff.clefAt(caret.measure) == Clef::Percussion) {
+        preview.code = "unsupported-instrument";
+        preview.message = "Percussion staves do not accept pitched chord note entry.";
+        return preview;
+    }
+
+    const Measure& measure = staff.measure(caret.measure);
+    const Voice& voice = measure.voices[caret.voice];
+    const bool replaceAppendEmpty =
+        request.placement == ChordWritePlacement::Replace && voice.beats.empty() && caret.beat == 0;
+    const bool replaceExisting =
+        request.placement == ChordWritePlacement::Replace && caret.beat < voice.beats.size();
+    const bool insertValid =
+        request.placement == ChordWritePlacement::Insert && caret.beat <= voice.beats.size();
+
+    if (!replaceAppendEmpty && !replaceExisting && !insertValid) {
+        preview.code = "invalid-target";
+        preview.message = "Target beat is out of range for the requested placement.";
+        return preview;
+    }
+
+    preview.targetOffset =
+        caret.beat < voice.beats.size() ? voice.startOf(caret.beat) : voice.length();
+
+    const Fraction measureCapacity =
+        song.measureHeader(caret.measure).timeSignature.measureLength();
+    const Fraction currentVoiceLen = voice.length();
+    if (request.placement == ChordWritePlacement::Insert) {
+        preview.remainingCapacity = measureCapacity - currentVoiceLen;
+    } else if (replaceExisting) {
+        preview.remainingCapacity =
+            measureCapacity - currentVoiceLen + voice.beats[caret.beat].duration.length();
+    } else {
+        preview.remainingCapacity = measureCapacity;
+    }
+
+    const Fraction writeLen = request.duration.length();
+    if (!request.allowMeasureOverflow && writeLen > preview.remainingCapacity) {
+        const std::string msg =
+            "Requested chord duration exceeds the remaining time in the measure.";
+        preview.collisions.push_back(
+            ChordWriteCollision{.code = "insufficient-time", .message = msg});
+        preview.code = "insufficient-time";
+        preview.message = msg;
+        return preview;
+    }
+
+    const std::string trimmedSymbol = trimOuterAscii(request.chordSymbol);
+    if (request.outputMode != ChordWriteOutputMode::NotesOnly) {
+        if (trimmedSymbol.empty()) {
+            preview.code = "empty-symbol";
+            preview.message = "Chord symbol name cannot be empty for symbol or diagram output.";
+            return preview;
+        }
+        std::optional<ChordDiagram> diagram;
+        if (request.outputMode == ChordWriteOutputMode::NotesWithDiagram) {
+            if (!request.relativeFrets || request.relativeFrets->empty()) {
+                preview.code = "missing-shape";
+                preview.message = "NotesWithDiagram requires a fret shape.";
+                return preview;
+            }
+            if (request.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
+                preview.code = "shape-string-mismatch";
+                preview.message = "Chord diagram must have 1 to 12 strings.";
+                return preview;
+            }
+            std::vector<std::int8_t> frets;
+            frets.reserve(request.relativeFrets->size());
+            bool anySounding = false;
+            for (const int fret : *request.relativeFrets) {
+                if (fret < -1 || fret > Tuning::kMaxFret) {
+                    preview.code = "invalid-fingering";
+                    preview.message = "Diagram fret lies outside -1..30.";
+                    return preview;
+                }
+                if (fret >= 0) {
+                    anySounding = true;
+                }
+                frets.push_back(static_cast<std::int8_t>(fret));
+            }
+            if (!anySounding) {
+                preview.code = "invalid-fingering";
+                preview.message = "Diagram must contain at least one sounding string.";
+                return preview;
+            }
+            diagram = ChordDiagram::ofFrets(std::move(frets));
+            if (request.baseFret) {
+                if (*request.baseFret < 1 || *request.baseFret > Tuning::kMaxFret) {
+                    preview.code = "invalid-base-fret";
+                    preview.message = "Base fret must lie in 1..30.";
+                    return preview;
+                }
+                for (const std::int8_t fret : diagram->frets) {
+                    if (fret > 0 && fret < *request.baseFret) {
+                        preview.code = "invalid-base-fret";
+                        preview.message = "Stopped fret lies below the requested base fret.";
+                        return preview;
+                    }
+                }
+                diagram->firstFret = static_cast<std::uint8_t>(*request.baseFret);
+            }
+        }
+        preview.symbol = ChordSymbol{.name = trimmedSymbol, .diagram = std::move(diagram)};
+    }
+
+    const Tuning* tuning = staff.tuningAt(caret.measure);
+    if (tuning != nullptr) {
+        if (!request.relativeFrets) {
+            preview.code = "missing-shape";
+            preview.message =
+                "A fretboard shape is required when writing notes on a fretted staff.";
+            return preview;
+        }
+        if (request.relativeFrets->size() != static_cast<std::size_t>(tuning->stringCount())) {
+            preview.code = "shape-string-mismatch";
+            preview.message = std::format("Expected {}-string shape for tuning {}, got {}.",
+                                          tuning->stringCount(), tuning->toString(),
+                                          request.relativeFrets->size());
+            return preview;
+        }
+
+        const auto stringSelected = [&](int oneBasedString) -> bool {
+            return oneBasedString >= 1 &&
+                   oneBasedString <= static_cast<int>(request.relativeFrets->size()) &&
+                   (*request.relativeFrets)[static_cast<std::size_t>(oneBasedString - 1)] >= 0;
+        };
+
+        // 1. Check held/tied notes on the target voice at `targetOffset`.
+        if (caret.beat < voice.beats.size()) {
+            const Beat& existingBeat = voice.beats[caret.beat];
+            for (const Note& note : existingBeat.notes) {
+                if (note.position && note.effects.tiedFromPrevious &&
+                    stringSelected(note.position->string)) {
+                    const int s = note.position->string;
+                    if (!hasCollision(preview.collisions, "held-note-collision", s, caret.voice)) {
+                        preview.collisions.push_back(ChordWriteCollision{
+                            .code = "held-note-collision",
+                            .message =
+                                std::format("String {} carries a tied held note in voice {}.", s,
+                                            caret.voice + 1),
+                            .string = s,
+                            .voice = caret.voice,
+                        });
+                    }
+                }
+            }
+        }
+
+        // 2. Check overlapping beats in every other voice of the same measure.
+        const Fraction targetStart = preview.targetOffset;
+        const Fraction targetEnd = targetStart + writeLen;
+        for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+            if (v == caret.voice) {
+                continue;
+            }
+            Fraction cursor(0);
+            for (const Beat& otherBeat : measure.voices[v].beats) {
+                const Fraction beatEnd = cursor + otherBeat.duration.length();
+                if (rangesOverlap(targetStart, targetEnd, cursor, beatEnd)) {
+                    for (const Note& note : otherBeat.notes) {
+                        if (note.position && stringSelected(note.position->string)) {
+                            const int s = note.position->string;
+                            if (!hasCollision(preview.collisions, "other-voice-string-collision", s,
+                                              v)) {
+                                preview.collisions.push_back(ChordWriteCollision{
+                                    .code = "other-voice-string-collision",
+                                    .message = std::format("String {} is already occupied by voice "
+                                                           "{} during this time.",
+                                                           s, v + 1),
+                                    .string = s,
+                                    .voice = v,
+                                });
+                            }
+                        }
+                    }
+                }
+                cursor = beatEnd;
+            }
+        }
+
+        const std::vector<int> reserved = reservedStringsAt(
+            song, caret.track, caret.staff, caret.measure, preview.targetOffset, caret.voice);
+        for (const int s : reserved) {
+            if (stringSelected(s) &&
+                !hasCollision(preview.collisions, "other-voice-string-collision", s,
+                              std::nullopt) &&
+                !hasCollision(preview.collisions, "held-note-collision", s, caret.voice)) {
+                const bool noneForString =
+                    std::ranges::none_of(preview.collisions, [s](const ChordWriteCollision& c) {
+                        return c.string == s;
+                    });
+                if (noneForString) {
+                    preview.collisions.push_back(ChordWriteCollision{
+                        .code = "held-note-collision",
+                        .message = std::format("String {} is reserved at this beat.", s),
+                        .string = s,
+                    });
+                }
+            }
+        }
+
+        if (!preview.collisions.empty()) {
+            preview.code = preview.collisions.front().code;
+            preview.message = preview.collisions.front().message;
+            return preview;
+        }
+
+        const FingeringValidation fingering =
+            validateChordFingering(*tuning, *request.relativeFrets, staff.capo(),
+                                   request.handLimits, reserved, nullptr, request.spelling);
+        if (!fingering.playable) {
+            preview.code = "invalid-fingering";
+            preview.message = fingering.rejections.empty()
+                                  ? std::string("Chord shape fails target fingering validation.")
+                                  : fingering.rejections.front().message;
+            return preview;
+        }
+
+        for (const StringFingering& sf : fingering.strings) {
+            if (sf.fret >= 0 && sf.pitch) {
+                preview.notes.push_back(Note{
+                    .pitch = *sf.pitch,
+                    .position = FretPosition{.string = static_cast<std::int8_t>(sf.string),
+                                             .fret = static_cast<std::int8_t>(sf.fret)},
+                });
+            }
+        }
+        std::ranges::sort(preview.notes, [](const Note& a, const Note& b) {
+            const int ma = a.pitch.midiNumber();
+            const int mb = b.pitch.midiNumber();
+            if (ma != mb) {
+                return ma < mb;
+            }
+            const int sa = a.position ? a.position->string : 0;
+            const int sb = b.position ? b.position->string : 0;
+            return sa > sb;
+        });
+
+        preview.valid = true;
+        preview.code = "ok";
+        preview.message = std::format("Ready to write {} fretted note(s).", preview.notes.size());
+        return preview;
+    }
+
+    // Non-fretted pitched staff path (e.g. piano, strings, winds).
+    std::vector<Pitch> candidatePitches = request.pitches;
+    if (candidatePitches.empty() && !trimmedSymbol.empty()) {
+        if (const std::optional<ChordAnalysis> analysis = describeChordName(trimmedSymbol)) {
+            candidatePitches = derivePitchesFromChord(*analysis, request.defaultOctave);
+        }
+    }
+    if (candidatePitches.empty()) {
+        preview.code = "missing-pitches";
+        preview.message = "Provide pitches or a recognisable chord symbol for non-fretted staves.";
+        return preview;
+    }
+
+    std::set<int> seenMidi;
+    for (const Pitch& pitch : candidatePitches) {
+        const int midi = pitch.midiNumber();
+        if (!isMidi(midi)) {
+            preview.code = "invalid-pitch";
+            preview.message =
+                std::format("Pitch {} lies outside the MIDI range 0..127.", pitch.toString());
+            return preview;
+        }
+        if (seenMidi.insert(midi).second) {
+            preview.notes.push_back(Note{.pitch = pitch, .position = std::nullopt});
+        }
+    }
+    std::ranges::sort(preview.notes, [](const Note& a, const Note& b) {
+        return a.pitch.midiNumber() < b.pitch.midiNumber();
+    });
+
+    preview.valid = true;
+    preview.code = "ok";
+    preview.message = std::format("Ready to write {} pitched note(s).", preview.notes.size());
+    return preview;
+}
+
+ChordWriteResult writeChordNotes(const Song& song, const Caret& caret,
+                                 const ChordWriteRequest& request) {
+    ChordWriteResult result;
+    result.preview = previewChordNoteWrite(song, caret, request);
+    result.entry.caret = result.preview.target;
+    if (!result.preview.valid) {
+        return result;
+    }
+
+    Measure content = song.track(caret.track).staff(caret.staff).measure(caret.measure);
+    Voice& voice = content.voices[caret.voice];
+
+    if (request.placement == ChordWritePlacement::Insert) {
+        Beat beat;
+        beat.duration = request.duration;
+        beat.notes = result.preview.notes;
+        if (result.preview.symbol) {
+            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+        }
+        voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
+                           std::move(beat));
+    } else if (voice.beats.empty()) {
+        Beat beat;
+        beat.duration = request.duration;
+        beat.notes = result.preview.notes;
+        if (result.preview.symbol) {
+            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+        }
+        voice.beats.push_back(std::move(beat));
+    } else {
+        Beat& beat = voice.beats[caret.beat];
+        beat.duration = request.duration;
+        beat.notes = result.preview.notes;
+        if (result.preview.symbol) {
+            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+        }
+        // NotesOnly leaves existing beat.chord untouched alongside lyrics, text, graces, and
+        // beat effects.
+    }
+
+    const std::string_view cmdName = request.placement == ChordWritePlacement::Insert
+                                         ? edit_names::kInsertNote
+                                         : edit_names::kEnterNote;
+    result.entry.command = std::make_unique<ReplaceMeasure>(
+        caret.track, caret.staff, caret.measure, std::move(content), std::string(cmdName));
+    return result;
+}
+
+} // namespace ghostnote::core

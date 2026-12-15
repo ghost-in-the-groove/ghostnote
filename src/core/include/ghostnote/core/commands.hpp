@@ -5,6 +5,7 @@
 
 #include <ghostnote/core/colour.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/tuning.hpp>
 
@@ -25,7 +26,9 @@ public:
     explicit InsertMeasures(std::size_t at, std::size_t count = 1) : at_(at), count_(count) {}
     void apply(Song& song) override;
     void revert(Song& song) override;
-    [[nodiscard]] std::string_view name() const noexcept override { return "Insert measures"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kInsertMeasures;
+    }
     [[nodiscard]] Changes changes() const noexcept override {
         return {.measures = IndexMove::inserted(at_, count_)};
     }
@@ -41,7 +44,9 @@ public:
     explicit RemoveMeasures(std::size_t at, std::size_t count = 1) : at_(at), count_(count) {}
     void apply(Song& song) override;
     void revert(Song& song) override;
-    [[nodiscard]] std::string_view name() const noexcept override { return "Remove measures"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kRemoveMeasures;
+    }
     [[nodiscard]] Changes changes() const noexcept override {
         return {.measures = IndexMove::removed(at_, count_)};
     }
@@ -59,7 +64,7 @@ public:
     InsertTrack(std::size_t at, Track track) : at_(at), track_(std::move(track)) {}
     void apply(Song& song) override;
     void revert(Song& song) override;
-    [[nodiscard]] std::string_view name() const noexcept override { return "Add track"; }
+    [[nodiscard]] std::string_view name() const noexcept override { return edit_names::kAddTrack; }
     [[nodiscard]] Changes changes() const noexcept override {
         return {.tracks = IndexMove::inserted(at_, 1)};
     }
@@ -76,7 +81,9 @@ public:
     explicit RemoveTrack(std::size_t index) : index_(index) {}
     void apply(Song& song) override;
     void revert(Song& song) override;
-    [[nodiscard]] std::string_view name() const noexcept override { return "Remove track"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kRemoveTrack;
+    }
     [[nodiscard]] Changes changes() const noexcept override {
         return {.tracks = IndexMove::removed(index_, 1)};
     }
@@ -92,13 +99,14 @@ private:
 class ReplaceMeasure final : public Command {
 public:
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure, Measure content,
-                   std::string name = "Edit measure")
+                   std::string name = std::string(edit_names::kEditMeasure))
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
           name_(std::move(name)) {}
     /// Puts in `content` as it is shared (ADR-0051), copying none of it: a
     /// pasted measure (ADR-0160).
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure,
-                   SharedValue<Measure> content, std::string name = "Edit measure")
+                   SharedValue<Measure> content,
+                   std::string name = std::string(edit_names::kEditMeasure))
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
           name_(std::move(name)) {}
     void apply(Song& song) override;
@@ -137,7 +145,7 @@ public:
 private:
     std::size_t measure_;
     MeasureHeader header_;
-    std::string_view name_ = "Change measure header";
+    std::string_view name_ = edit_names::kChangeMeasureHeader;
     Changes changes_;
 };
 
@@ -147,7 +155,9 @@ public:
     explicit SetSongInfo(SongInfo info) : info_(std::move(info)) {}
     void apply(Song& song) override { std::swap(song.info(), info_); }
     void revert(Song& song) override { std::swap(song.info(), info_); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Edit song info"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kEditSongInfo;
+    }
     /// The credits are drawn; none of it sounds.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -163,7 +173,9 @@ public:
     explicit SetStartTempo(Tempo tempo) : tempo_(tempo) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change tempo"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeTempo;
+    }
 
 private:
     void swapWith(Song& song) noexcept;
@@ -177,7 +189,7 @@ public:
     SetTrackMix(std::size_t track, TrackMix mix) : track_(track), mix_(mix) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change mix"; }
+    [[nodiscard]] std::string_view name() const noexcept override { return edit_names::kChangeMix; }
     /// The mix is neither drawn nor part of the sequence: the player applies it.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = false, .sound = false};
@@ -198,7 +210,9 @@ public:
         : track_(track), changes_(std::move(changes)) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change mix changes"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeMixChanges;
+    }
     /// Part of the sequence playback plays. Volume and pan are not drawn; the
     /// sound changes are, so changing them changes the pages.
     [[nodiscard]] Changes changes() const noexcept override {
@@ -269,7 +283,9 @@ public:
         : track_(track), changes_(std::move(changes)) {}
     void apply(Song& song) override { song.swapRigChanges(track_, changes_); }
     void revert(Song& song) override { song.swapRigChanges(track_, changes_); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change rig changes"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeRigChanges;
+    }
     /// Drawn above the track's first staff, and what playback plays.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = true};
@@ -287,7 +303,9 @@ public:
     SetTrackSends(std::size_t track, TrackSends sends) : track_(track), sends_(sends) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change sends"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeSends;
+    }
     /// Not drawn; what playback plays.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = false, .sound = true};
@@ -327,9 +345,9 @@ private:
 class SetRecording final : public Command {
 public:
     explicit SetRecording(std::optional<RecordingAttachment> recording,
-                          std::string name = "Change recording")
+                          std::string name = std::string(edit_names::kChangeRecording))
         : recording_(std::move(recording)),
-          name_(name.empty() ? std::string("Change recording") : std::move(name)) {}
+          name_(name.empty() ? std::string(edit_names::kChangeRecording) : std::move(name)) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
@@ -353,7 +371,9 @@ public:
     SetTrackName(std::size_t track, std::string name) : track_(track), name_(std::move(name)) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Rename track"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kRenameTrack;
+    }
     /// The name is drawn; it is not part of the sequence.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -372,7 +392,9 @@ public:
     SetTrackColour(std::size_t track, Colour colour) : track_(track), colour_(colour) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change track colour"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeTrackColour;
+    }
     /// The colour shows in the window only: not on the page, not in the sound.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = false, .sound = false};
@@ -392,7 +414,9 @@ public:
     SetTrackProgram(std::size_t track, int program) : track_(track), program_(program) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change sound"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeSound;
+    }
     /// The program is not drawn; playback plays the track with another sound.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = false, .sound = true};
@@ -413,7 +437,9 @@ public:
         : track_(track), staff_(staff), tuning_(std::move(tuning)), capo_(capo) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
-    [[nodiscard]] std::string_view name() const noexcept override { return "Change tuning"; }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeTuning;
+    }
 
 private:
     void swapWith(Song& song);
@@ -429,7 +455,7 @@ private:
 class SetMeasureLayouts final : public Command {
 public:
     SetMeasureLayouts(LayoutScope scope, MeasureLayouts layouts,
-                      std::string_view name = "Change breaks")
+                      std::string_view name = edit_names::kChangeBreaks)
         : scope_(scope), layouts_(std::move(layouts)), name_(name) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
@@ -455,7 +481,7 @@ public:
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override {
-        return "Change layout settings";
+        return edit_names::kChangeLayoutSettings;
     }
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -622,7 +648,7 @@ private:
 [[nodiscard]] std::unique_ptr<Command>
 changeBreaks(const Song& song, LayoutScope scope,
              std::span<const std::pair<std::size_t, Break>> breaks,
-             std::string_view name = "Change breaks");
+             std::string_view name = edit_names::kChangeBreaks);
 
 /// Sets the system breaks and keeps of measures [first, last) of `scope` back
 /// to Break::Auto, page breaks staying (ADR-0152), as one undo step, "Unlock

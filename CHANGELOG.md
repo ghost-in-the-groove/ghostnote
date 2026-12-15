@@ -311,6 +311,7 @@ writes songs.
 
 ### The app
 
+- Every undo step name from core is declared once (`edit_names.hpp`), tuning preset names share one translation table between the document and the tuner (`translations.hpp`), and the app's translation tests verify complete coverage in `ghostnote_es.ts`.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before

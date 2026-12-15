@@ -4581,66 +4581,6 @@
 <context>
     <name>TunerController</name>
     <message>
-        <source>Guitar, standard</source>
-        <translation>Guitarra, estándar</translation>
-    </message>
-    <message>
-        <source>Guitar, drop D</source>
-        <translation>Guitarra, drop D</translation>
-    </message>
-    <message>
-        <source>Guitar, half step down</source>
-        <translation>Guitarra, medio tono abajo</translation>
-    </message>
-    <message>
-        <source>Guitar, DADGAD</source>
-        <translation>Guitarra, DADGAD</translation>
-    </message>
-    <message>
-        <source>Guitar, open G</source>
-        <translation>Guitarra, open G</translation>
-    </message>
-    <message>
-        <source>Guitar, open D</source>
-        <translation>Guitarra, open D</translation>
-    </message>
-    <message>
-        <source>7-string guitar</source>
-        <translation>Guitarra de 7 cuerdas</translation>
-    </message>
-    <message>
-        <source>8-string guitar</source>
-        <translation>Guitarra de 8 cuerdas</translation>
-    </message>
-    <message>
-        <source>Bass</source>
-        <translation>Bajo</translation>
-    </message>
-    <message>
-        <source>Bass, drop D</source>
-        <translation>Bajo, drop D</translation>
-    </message>
-    <message>
-        <source>5-string bass</source>
-        <translation>Bajo de 5 cuerdas</translation>
-    </message>
-    <message>
-        <source>6-string bass</source>
-        <translation>Bajo de 6 cuerdas</translation>
-    </message>
-    <message>
-        <source>Ukulele</source>
-        <translation>Ukelele</translation>
-    </message>
-    <message>
-        <source>Mandolin</source>
-        <translation>Mandolina</translation>
-    </message>
-    <message>
-        <source>Banjo</source>
-        <translation>Banjo</translation>
-    </message>
-    <message>
         <source>Chromatic</source>
         <translation>Cromático</translation>
     </message>
@@ -7728,8 +7668,204 @@
         <translation>Cambiar altura</translation>
     </message>
     <message>
+        <source>Change measure header</source>
+        <translation>Cambiar cabecera del compás</translation>
+    </message>
+    <message>
+        <source>Change rig changes</source>
+        <translation>Cambiar cambios de rig</translation>
+    </message>
+    <message>
+        <source>Change sends</source>
+        <translation>Cambiar envíos</translation>
+    </message>
+    <message>
+        <source>Change track colour</source>
+        <translation>Cambiar color de pista</translation>
+    </message>
+    <message>
         <source>Change tuning</source>
         <translation>Cambiar afinación</translation>
+    </message>
+    <message>
+        <source>Change breaks</source>
+        <translation>Cambiar saltos</translation>
+    </message>
+    <message>
+        <source>Change layout settings</source>
+        <translation>Cambiar ajustes de maquetación</translation>
+    </message>
+    <message>
+        <source>Save loop</source>
+        <translation>Guardar bucle</translation>
+    </message>
+    <message>
+        <source>Remove loop</source>
+        <translation>Quitar bucle</translation>
+    </message>
+    <message>
+        <source>Lock system breaks</source>
+        <translation>Fijar saltos de sistema</translation>
+    </message>
+    <message>
+        <source>Unlock system breaks</source>
+        <translation>Soltar saltos de sistema</translation>
+    </message>
+    <message>
+        <source>Change measure spacing</source>
+        <translation>Cambiar espaciado del compás</translation>
+    </message>
+    <message>
+        <source>Clear layout adjustments</source>
+        <translation>Quitar los ajustes de maquetación</translation>
+    </message>
+    <message>
+        <source>Fill with rests</source>
+        <translation>Rellenar con silencios</translation>
+    </message>
+    <message>
+        <source>Insert note</source>
+        <translation>Insertar nota</translation>
+    </message>
+    <message>
+        <source>Change string</source>
+        <translation>Cambiar cuerda</translation>
+    </message>
+    <message>
+        <source>Set room</source>
+        <translation>Poner espacio</translation>
+    </message>
+    <message>
+        <source>Remove room</source>
+        <translation>Quitar espacio</translation>
+    </message>
+    <message>
+        <source>Swap voices</source>
+        <translation>Intercambiar voces</translation>
+    </message>
+    <message>
+        <source>Move voice</source>
+        <translation>Mover voz</translation>
+    </message>
+    <message>
+        <source>Clear voice</source>
+        <translation>Vaciar voz</translation>
+    </message>
+    <message>
+        <source>Apply preset</source>
+        <translation>Aplicar preajuste</translation>
+    </message>
+    <message>
+        <source>Add rig</source>
+        <translation>Añadir rig</translation>
+    </message>
+    <message>
+        <source>Copy rig</source>
+        <translation>Copiar rig</translation>
+    </message>
+    <message>
+        <source>Rename rig</source>
+        <translation>Renombrar rig</translation>
+    </message>
+    <message>
+        <source>Trim rig</source>
+        <translation>Ajustar nivel del rig</translation>
+    </message>
+    <message>
+        <source>Remove rig</source>
+        <translation>Quitar rig</translation>
+    </message>
+    <message>
+        <source>Add block</source>
+        <translation>Añadir bloque</translation>
+    </message>
+    <message>
+        <source>Remove block</source>
+        <translation>Quitar bloque</translation>
+    </message>
+    <message>
+        <source>Move block</source>
+        <translation>Mover bloque</translation>
+    </message>
+    <message>
+        <source>Change block</source>
+        <translation>Cambiar bloque</translation>
+    </message>
+    <message>
+        <source>Follow lane</source>
+        <translation>Seguir pista de automatización</translation>
+    </message>
+    <message>
+        <source>Stop following lane</source>
+        <translation>Dejar de seguir pista</translation>
+    </message>
+    <message>
+        <source>Turn block off</source>
+        <translation>Anular bloque</translation>
+    </message>
+    <message>
+        <source>Turn block on</source>
+        <translation>Activar bloque</translation>
+    </message>
+    <message>
+        <source>Set block file</source>
+        <translation>Asignar archivo de bloque</translation>
+    </message>
+    <message>
+        <source>Remove block file</source>
+        <translation>Quitar archivo de bloque</translation>
+    </message>
+    <message>
+        <source>Set macro</source>
+        <translation>Configurar macro</translation>
+    </message>
+    <message>
+        <source>Clear macro</source>
+        <translation>Borrar macro</translation>
+    </message>
+    <message>
+        <source>Assign macro</source>
+        <translation>Asignar macro</translation>
+    </message>
+    <message>
+        <source>Unassign macro</source>
+        <translation>Desasignar macro</translation>
+    </message>
+    <message>
+        <source>Change macro changes</source>
+        <translation>Cambiar automatización de macro</translation>
+    </message>
+    <message>
+        <source>Change block changes</source>
+        <translation>Cambiar automatización de bloque</translation>
+    </message>
+    <message>
+        <source>Store snapshot</source>
+        <translation>Guardar escena</translation>
+    </message>
+    <message>
+        <source>Change snapshot</source>
+        <translation>Cambiar escena</translation>
+    </message>
+    <message>
+        <source>Clear snapshot</source>
+        <translation>Borrar escena</translation>
+    </message>
+    <message>
+        <source>Load rig</source>
+        <translation>Cargar rig</translation>
+    </message>
+    <message>
+        <source>Add cable</source>
+        <translation>Añadir cable</translation>
+    </message>
+    <message>
+        <source>Remove cable</source>
+        <translation>Quitar cable</translation>
+    </message>
+    <message>
+        <source>Write measure</source>
+        <translation>Escribir compás</translation>
     </message>
     <message>
         <source>Guitar, standard</source>

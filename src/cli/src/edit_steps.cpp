@@ -10,6 +10,7 @@
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
@@ -2131,7 +2132,7 @@ std::unique_ptr<Command> lockBreaksStep(const Song& song, const Step& step, Step
     const MeasureLayouts& current = song.measureLayouts(scope);
     const auto breaks = notation::lockedBreaks(
         pages, first, last + 1, current ? std::span(*current) : std::span<const MeasureLayout>{});
-    return changeBreaks(song, scope, breaks, "Lock system breaks");
+    return changeBreaks(song, scope, breaks, edit_names::kLockSystemBreaks);
 }
 
 // reset-layout <first> <last> <room|spacing|breaks|all> [track <t>]

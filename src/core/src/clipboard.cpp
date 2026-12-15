@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/clipboard.hpp>
+#include <ghostnote/core/edit_names.hpp>
 
 #include "fret_placement.hpp"
 
@@ -157,7 +158,7 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
             }
         }
     }
-    return std::make_unique<CommandGroup>("Paste", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kPaste), std::move(commands));
 }
 
 } // namespace ghostnote::core

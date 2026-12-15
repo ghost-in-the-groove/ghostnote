@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
@@ -148,17 +149,17 @@ void SetMeasureHeader::apply(Song& song) {
     const bool barred = barline != target;
     const bool marked = navigation || repeated || barred;
     if (navigation && marks == header_) {
-        name_ = "Change navigation marks";
+        name_ = edit_names::kChangeNavigationMarks;
     } else if (repeated && repeats == header_) {
-        name_ = "Change repeats";
+        name_ = edit_names::kChangeRepeats;
     } else if (barred && barline == header_) {
-        name_ = "Change barline";
+        name_ = edit_names::kChangeBarline;
     } else if (!marked && time && !key && !tempo) {
-        name_ = "Change time signature";
+        name_ = edit_names::kChangeTimeSignature;
     } else if (!marked && key && !time && !tempo) {
-        name_ = "Change key signature";
+        name_ = edit_names::kChangeKeySignature;
     } else if (!marked && tempo && !time && !key) {
-        name_ = "Change tempo";
+        name_ = edit_names::kChangeTempo;
     }
     // The same with the new section name and double barline, which do not
     // sound.
@@ -448,7 +449,8 @@ std::vector<std::unique_ptr<Command>> fitToHeaders(const Song& song, NewHeaders&
             }
         }
         if (!fitted.empty()) {
-            steps.push_back(std::make_unique<SetRigs>(t, std::move(fitted), "Change rig changes"));
+            steps.push_back(std::make_unique<SetRigs>(t, std::move(fitted),
+                                                      std::string(edit_names::kChangeRigChanges)));
         }
     }
     // The effects' changes the same way (ADR-0342), each chain as one step.
@@ -467,8 +469,8 @@ std::vector<std::unique_ptr<Command>> fitToHeaders(const Song& song, NewHeaders&
             fitted[e].changes = std::move(*kept);
         }
         if (!fitted.empty()) {
-            steps.push_back(
-                std::make_unique<SetEffects>(place, std::move(fitted), "Change effect changes"));
+            steps.push_back(std::make_unique<SetEffects>(
+                place, std::move(fitted), std::string(edit_names::kChangeEffectChanges)));
         }
     };
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
@@ -494,9 +496,9 @@ std::unique_ptr<Command> setHeaders(const Song& song, NewHeaders headers, std::s
 // the value it had at `from`, each setting `field` to `value`.
 template <typename Value, typename Field>
 std::unique_ptr<Command> changeRun(const Song& song, std::size_t from, const Value& value,
-                                   Field field, std::string name) {
+                                   Field field, std::string_view name) {
     if (from >= song.measureCount()) {
-        throw std::out_of_range(name + ": no such measure");
+        throw std::out_of_range(std::string(name) + ": no such measure");
     }
     const Value old = song.measureHeader(from).*field;
     if (old == value) {
@@ -509,22 +511,24 @@ std::unique_ptr<Command> changeRun(const Song& song, std::size_t from, const Val
         header.*field = value;
         headers.emplace_back(m, std::move(header));
     }
-    return setHeaders(song, std::move(headers), std::move(name));
+    return setHeaders(song, std::move(headers), std::string(name));
 }
 
 } // namespace
 
 std::unique_ptr<Command> changeTimeSignature(const Song& song, std::size_t from,
                                              TimeSignature time) {
-    return changeRun(song, from, time, &MeasureHeader::timeSignature, "Change time signature");
+    return changeRun(song, from, time, &MeasureHeader::timeSignature,
+                     edit_names::kChangeTimeSignature);
 }
 
 std::unique_ptr<Command> changeKeySignature(const Song& song, std::size_t from, KeySignature key) {
-    return changeRun(song, from, key, &MeasureHeader::keySignature, "Change key signature");
+    return changeRun(song, from, key, &MeasureHeader::keySignature,
+                     edit_names::kChangeKeySignature);
 }
 
 std::unique_ptr<Command> changeTripletFeel(const Song& song, std::size_t from, TripletFeel feel) {
-    return changeRun(song, from, feel, &MeasureHeader::tripletFeel, "Change triplet feel");
+    return changeRun(song, from, feel, &MeasureHeader::tripletFeel, edit_names::kChangeTripletFeel);
 }
 
 // ---- Tempo -------------------------------------------------------------------
@@ -568,7 +572,7 @@ std::unique_ptr<Command> changeTempo(const Song& song, std::size_t measure,
     }
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>("Change tempo", std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
 }
 
 std::unique_ptr<Command> changeTempoGradual(const Song& song, std::size_t measure, bool gradual) {
@@ -593,7 +597,7 @@ std::unique_ptr<Command> changeTempoGradual(const Song& song, std::size_t measur
     }
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>("Change tempo", std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeTempo), std::move(steps));
 }
 
 std::unique_ptr<Command> changeCredit(const Song& song, Credit credit, std::string text) {
@@ -616,7 +620,8 @@ std::unique_ptr<Command> changeSection(const Song& song, std::size_t measure, st
     header.section = std::move(name);
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>("Change section", std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeSection),
+                                          std::move(steps));
 }
 
 // ---- Named loops (ADR-0197) --------------------------------------------------------
@@ -638,7 +643,7 @@ std::unique_ptr<Command> saveLoop(const Song& song, NamedLoop loop) {
     } else {
         loops.push_back(std::move(loop));
     }
-    return std::make_unique<SetLoops>(std::move(loops), "Save loop");
+    return std::make_unique<SetLoops>(std::move(loops), std::string(edit_names::kSaveLoop));
 }
 
 std::unique_ptr<Command> removeLoop(const Song& song, std::string_view name) {
@@ -646,7 +651,7 @@ std::unique_ptr<Command> removeLoop(const Song& song, std::string_view name) {
     if (std::erase_if(loops, [name](const NamedLoop& loop) { return loop.name == name; }) == 0) {
         return nullptr;
     }
-    return std::make_unique<SetLoops>(std::move(loops), "Remove loop");
+    return std::make_unique<SetLoops>(std::move(loops), std::string(edit_names::kRemoveLoop));
 }
 
 std::unique_ptr<Command>
@@ -658,7 +663,7 @@ changeRecording(const Song& song, std::optional<RecordingAttachment> recording, 
         return nullptr;
     }
     if (name.empty()) {
-        name = "Change recording";
+        name = edit_names::kChangeRecording;
     }
     return std::make_unique<SetRecording>(std::move(recording), std::move(name));
 }
@@ -689,13 +694,13 @@ namespace {
 // `header` as one undo step named `name` for measure `measure`, null when the
 // song has that header there already.
 std::unique_ptr<Command> changeHeader(const Song& song, std::size_t measure, MeasureHeader header,
-                                      std::string name) {
+                                      std::string_view name) {
     if (header == song.measureHeader(measure)) {
         return nullptr;
     }
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetMeasureHeader>(measure, std::move(header)));
-    return std::make_unique<CommandGroup>(std::move(name), std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(name), std::move(steps));
 }
 
 } // namespace
@@ -711,7 +716,8 @@ std::unique_ptr<Command> changeNavigation(const Song& song, std::size_t measure,
     if (wanted.jump == JumpTo::None) {
         wanted.jumpThen = JumpThen::End; // nothing to end the music after
     }
-    return changeHeader(song, measure, withNavigation(header, wanted), "Change navigation marks");
+    return changeHeader(song, measure, withNavigation(header, wanted),
+                        edit_names::kChangeNavigationMarks);
 }
 
 std::unique_ptr<Command> changeRepeats(const Song& song, std::size_t measure,
@@ -723,13 +729,13 @@ std::unique_ptr<Command> changeRepeats(const Song& song, std::size_t measure,
     header.repeatStart = marks.start;
     header.repeatTimes = static_cast<std::uint8_t>(marks.times);
     header.alternateEndings = marks.endings;
-    return changeHeader(song, measure, std::move(header), "Change repeats");
+    return changeHeader(song, measure, std::move(header), edit_names::kChangeRepeats);
 }
 
 std::unique_ptr<Command> changeBarline(const Song& song, std::size_t measure, bool doubleBar) {
     MeasureHeader header = song.measureHeader(measure); // throws first
     header.doubleBar = doubleBar;
-    return changeHeader(song, measure, std::move(header), "Change barline");
+    return changeHeader(song, measure, std::move(header), edit_names::kChangeBarline);
 }
 
 // ---- Layout adjustments ------------------------------------------------------
@@ -799,14 +805,14 @@ std::unique_ptr<Command> unlockBreaks(const Song& song, LayoutScope scope, std::
             }
         }
     }
-    return changeBreaks(song, scope, breaks, "Unlock system breaks");
+    return changeBreaks(song, scope, breaks, edit_names::kUnlockSystemBreaks);
 }
 
 std::unique_ptr<Command>
 changeMeasureSpacing(const Song& song, LayoutScope scope,
                      std::span<const std::pair<std::size_t, std::uint8_t>> spacings) {
     return changeLayouts(
-        song, scope, spacings, "Change measure spacing",
+        song, scope, spacings, edit_names::kChangeMeasureSpacing,
         [](MeasureLayout& layout, std::uint8_t spacing) {
             if (spacing < MeasureLayout::kMinSpacing || spacing > MeasureLayout::kMaxSpacing) {
                 throw std::invalid_argument("changeMeasureSpacing: spacing is 50 to 200 percent");
@@ -914,7 +920,7 @@ std::unique_ptr<Command> resetLayout(const Song& song, LayoutScope scope, std::s
         }
         auto layouts = changeLayouts(
             song, scope, std::span<const std::pair<std::size_t, LayoutParts>>(measures),
-            "Clear layout adjustments", [](MeasureLayout& layout, LayoutParts cleared) {
+            edit_names::kClearLayoutAdjustments, [](MeasureLayout& layout, LayoutParts cleared) {
                 if (cleared.spacing) {
                     layout.spacing = MeasureLayout::kDefaultSpacing;
                 }
@@ -929,7 +935,8 @@ std::unique_ptr<Command> resetLayout(const Song& song, LayoutScope scope, std::s
     if (commands.empty()) {
         return nullptr;
     }
-    return std::make_unique<CommandGroup>("Clear layout adjustments", std::move(commands));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kClearLayoutAdjustments),
+                                          std::move(commands));
 }
 
 RestFill fillRests(const Song& song, std::size_t track, std::size_t first, std::size_t last) {
@@ -963,12 +970,13 @@ RestFill fillRests(const Song& song, std::size_t track, std::size_t first, std::
                 ++fill.filled;
             }
             if (filled) {
-                commands.push_back(std::make_unique<ReplaceMeasure>(t, s, m, std::move(*filled),
-                                                                    "Fill with rests"));
+                commands.push_back(std::make_unique<ReplaceMeasure>(
+                    t, s, m, std::move(*filled), std::string(edit_names::kFillWithRests)));
             }
         });
     if (!commands.empty()) {
-        fill.command = std::make_unique<CommandGroup>("Fill with rests", std::move(commands));
+        fill.command = std::make_unique<CommandGroup>(std::string(edit_names::kFillWithRests),
+                                                      std::move(commands));
     }
     return fill;
 }

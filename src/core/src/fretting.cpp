@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/fretting.hpp>
@@ -730,7 +731,8 @@ private:
         const auto flush = [&] {
             if (content) {
                 commands.push_back(std::make_unique<ReplaceMeasure>(
-                    track_, staffIndex_, at, std::move(*content), "Choose strings and frets"));
+                    track_, staffIndex_, at, std::move(*content),
+                    std::string(edit_names::kChooseStringsAndFrets)));
                 content.reset();
             }
         };
@@ -823,8 +825,8 @@ FrettingResult chooseFrets(const Song& song, const Fretting& what) {
         }
     }
     if (!commands.empty()) {
-        result.command =
-            std::make_unique<CommandGroup>("Choose strings and frets", std::move(commands));
+        result.command = std::make_unique<CommandGroup>(
+            std::string(edit_names::kChooseStringsAndFrets), std::move(commands));
     }
     return result;
 }

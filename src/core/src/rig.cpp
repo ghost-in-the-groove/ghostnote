@@ -2,6 +2,7 @@
 // The guitar rig (ADR-0410): the checks a track's rigs pass, how cables run
 // and are joined, and the edits of a track's rigs.
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
@@ -772,7 +773,7 @@ std::unique_ptr<Command> addRig(const Song& song, std::size_t track, std::string
     }
     const RigId id = nextRigId(rigs);
     rigs.push_back(Rig{.id = id, .name = std::move(name)});
-    return edited(track, std::move(rigs), "Add rig");
+    return edited(track, std::move(rigs), std::string(edit_names::kAddRig));
 }
 
 std::unique_ptr<Command> copyRig(const Song& song, std::size_t track, RigId rig, std::string name) {
@@ -785,7 +786,7 @@ std::unique_ptr<Command> copyRig(const Song& song, std::size_t track, RigId rig,
     copy.name = std::move(name);
     found.rigs.insert(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at + 1),
                       std::move(copy));
-    return edited(track, std::move(found.rigs), "Copy rig");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kCopyRig));
 }
 
 std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId rig,
@@ -795,7 +796,7 @@ std::unique_ptr<Command> renameRig(const Song& song, std::size_t track, RigId ri
         return nullptr;
     }
     found.rig().name = std::move(name);
-    return edited(track, std::move(found.rigs), "Rename rig");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kRenameRig));
 }
 
 std::unique_ptr<Command> trimRig(const Song& song, std::size_t track, RigId rig, double decibels) {
@@ -808,13 +809,14 @@ std::unique_ptr<Command> trimRig(const Song& song, std::size_t track, RigId rig,
         return nullptr;
     }
     found.rig().trim = decibels;
-    return edited(track, std::move(found.rigs), "Trim rig");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kTrimRig));
 }
 
 std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId rig) {
     FoundRig found = rigsWith(song, track, rig);
     found.rigs.erase(found.rigs.begin() + static_cast<std::ptrdiff_t>(found.at));
-    std::unique_ptr<Command> rigs = edited(track, std::move(found.rigs), "Remove rig");
+    std::unique_ptr<Command> rigs =
+        edited(track, std::move(found.rigs), std::string(edit_names::kRemoveRig));
     const std::vector<RigChange>& changes = song.track(track).rigChanges();
     if (std::ranges::none_of(changes,
                              [rig](const RigChange& change) { return change.rig == rig; })) {
@@ -828,7 +830,7 @@ std::unique_ptr<Command> removeRig(const Song& song, std::size_t track, RigId ri
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetRigChanges>(track, std::move(kept)));
     steps.push_back(std::move(rigs));
-    return std::make_unique<CommandGroup>("Remove rig", std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kRemoveRig), std::move(steps));
 }
 
 std::unique_ptr<Command> changeRig(const Song& song, std::size_t track, std::size_t measure,
@@ -931,7 +933,7 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
         }
     }
     putRigBlock(target, std::move(block), before);
-    return edited(track, std::move(found.rigs), "Add block");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kAddBlock));
 }
 
 std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, RigId rig,
@@ -951,7 +953,7 @@ std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, Rig
         std::erase_if(snapshot.switches,
                       [block](const SnapshotSwitch& entry) { return entry.block == block; });
     }
-    return edited(track, std::move(found.rigs), "Remove block");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kRemoveBlock));
 }
 
 std::unique_ptr<Command> moveRigBlock(const Song& song, std::size_t track, RigId rig,
@@ -971,7 +973,7 @@ std::unique_ptr<Command> moveRigBlock(const Song& song, std::size_t track, RigId
     if (target == song.track(track).rigs()[found.at]) {
         return nullptr;
     }
-    return edited(track, std::move(found.rigs), "Move block");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kMoveBlock));
 }
 
 std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t track, RigId rig,
@@ -987,7 +989,7 @@ std::unique_ptr<Command> setRigBlockParameter(const Song& song, std::size_t trac
         return nullptr;
     }
     effect.values[parameter] = value;
-    return edited(track, std::move(found.rigs), "Change block");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlock));
 }
 
 std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track, RigId rig,
@@ -1016,7 +1018,7 @@ std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track,
             return nullptr;
         }
         follows.erase(at);
-        return edited(track, std::move(found.rigs), "Stop following lane");
+        return edited(track, std::move(found.rigs), std::string(edit_names::kStopFollowingLane));
     }
     if (at != follows.end()) {
         if (at->source == *source) {
@@ -1027,7 +1029,7 @@ std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track,
         follows.push_back({.parameter = parameter, .source = *source});
         std::ranges::sort(follows, {}, &RigFollow::parameter);
     }
-    return edited(track, std::move(found.rigs), "Follow lane");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kFollowLane));
 }
 
 std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track, RigId rig,
@@ -1038,7 +1040,8 @@ std::unique_ptr<Command> bypassRigBlock(const Song& song, std::size_t track, Rig
         return nullptr;
     }
     effect.bypassed = bypassed;
-    return edited(track, std::move(found.rigs), bypassed ? "Bypass block" : "Turn block on");
+    return edited(track, std::move(found.rigs),
+                  std::string(bypassed ? edit_names::kBypassBlock : edit_names::kTurnBlockOn));
 }
 
 std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, RigId rig,
@@ -1055,7 +1058,7 @@ std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, Ri
             return nullptr;
         }
         files.erase(files.begin() + static_cast<std::ptrdiff_t>(slot));
-        return edited(track, std::move(found.rigs), "Remove block file");
+        return edited(track, std::move(found.rigs), std::string(edit_names::kRemoveBlockFile));
     }
     const AssetRef ref(std::move(file));
     if (slot < files.size() && files[slot] == ref) {
@@ -1066,7 +1069,7 @@ std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, Ri
     } else {
         files[slot] = ref;
     }
-    return edited(track, std::move(found.rigs), "Set block file");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kSetBlockFile));
 }
 
 // ---- Macros, snapshots and lanes (ADR-0410, section 2) ----------------------
@@ -1135,7 +1138,7 @@ std::unique_ptr<Command> setRigMacro(const Song& song, std::size_t track, RigId 
     } else {
         macros.insert(place, RigMacro{.slot = at, .name = std::move(name), .value = value});
     }
-    return edited(track, std::move(found.rigs), "Set macro");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kSetMacro));
 }
 
 std::unique_ptr<Command> clearRigMacro(const Song& song, std::size_t track, RigId rig,
@@ -1151,7 +1154,7 @@ std::unique_ptr<Command> clearRigMacro(const Song& song, std::size_t track, RigI
         std::erase_if(snapshot.macros,
                       [&](const SnapshotMacro& held) { return held.macro == macro.slot; });
     }
-    return edited(track, std::move(found.rigs), "Clear macro");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kClearMacro));
 }
 
 std::unique_ptr<Command> assignRigMacro(const Song& song, std::size_t track, RigId rig,
@@ -1177,7 +1180,7 @@ std::unique_ptr<Command> assignRigMacro(const Song& song, std::size_t track, Rig
     } else {
         macro.targets.push_back({.block = block, .parameter = parameter, .from = from, .to = to});
     }
-    return edited(track, std::move(found.rigs), "Assign macro");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kAssignMacro));
 }
 
 std::unique_ptr<Command> unassignRigMacro(const Song& song, std::size_t track, RigId rig,
@@ -1195,7 +1198,7 @@ std::unique_ptr<Command> unassignRigMacro(const Song& song, std::size_t track, R
     const MacroTarget driven = *at;
     settleDriven(target, driven);
     macro.targets.erase(at);
-    return edited(track, std::move(found.rigs), "Unassign macro");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kUnassignMacro));
 }
 
 std::unique_ptr<Command> changeRigMacro(const Song& song, std::size_t track, RigId rig,
@@ -1217,7 +1220,7 @@ std::unique_ptr<Command> changeRigMacro(const Song& song, std::size_t track, Rig
         return nullptr;
     }
     macro.changes = std::move(*changes);
-    return edited(track, std::move(found.rigs), "Change macro changes");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeMacroChanges));
 }
 
 std::unique_ptr<Command> changeRigBlock(const Song& song, std::size_t track, RigId rig,
@@ -1243,7 +1246,7 @@ std::unique_ptr<Command> changeRigBlock(const Song& song, std::size_t track, Rig
         return nullptr;
     }
     effect.changes = std::move(*changes);
-    return edited(track, std::move(found.rigs), "Change block changes");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockChanges));
 }
 
 std::unique_ptr<Command> storeRigSnapshot(const Song& song, std::size_t track, RigId rig,
@@ -1260,7 +1263,7 @@ std::unique_ptr<Command> storeRigSnapshot(const Song& song, std::size_t track, R
     } else {
         snapshots.insert(place, RigSnapshot{.slot = at, .name = std::move(name)});
     }
-    return edited(track, std::move(found.rigs), "Store snapshot");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kStoreSnapshot));
 }
 
 std::unique_ptr<Command> setRigSnapshotValue(const Song& song, std::size_t track, RigId rig,
@@ -1285,7 +1288,7 @@ std::unique_ptr<Command> setRigSnapshotValue(const Song& song, std::size_t track
     } else {
         snapshot.values.push_back({.block = block, .parameter = parameter, .value = *value});
     }
-    return edited(track, std::move(found.rigs), "Change snapshot");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeSnapshot));
 }
 
 std::unique_ptr<Command> setRigSnapshotMacro(const Song& song, std::size_t track, RigId rig,
@@ -1308,7 +1311,7 @@ std::unique_ptr<Command> setRigSnapshotMacro(const Song& song, std::size_t track
     } else {
         snapshot.macros.push_back({.macro = which, .value = *value});
     }
-    return edited(track, std::move(found.rigs), "Change snapshot");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeSnapshot));
 }
 
 std::unique_ptr<Command> setRigSnapshotSwitch(const Song& song, std::size_t track, RigId rig,
@@ -1331,7 +1334,7 @@ std::unique_ptr<Command> setRigSnapshotSwitch(const Song& song, std::size_t trac
     } else {
         snapshot.switches.push_back({.block = block, .bypassed = *bypassed});
     }
-    return edited(track, std::move(found.rigs), "Change snapshot");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeSnapshot));
 }
 
 std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track, RigId rig,
@@ -1340,7 +1343,8 @@ std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track, R
     const RigSnapshot gone = snapshotAt(found.rig(), slot);
     std::erase_if(found.rig().snapshots,
                   [&](const RigSnapshot& held) { return held.slot == gone.slot; });
-    std::unique_ptr<Command> rigs = edited(track, std::move(found.rigs), "Clear snapshot");
+    std::unique_ptr<Command> rigs =
+        edited(track, std::move(found.rigs), std::string(edit_names::kClearSnapshot));
     const std::vector<RigChange>& changes = song.track(track).rigChanges();
     const auto names = [&](const RigChange& change) {
         return change.rig == rig && change.snapshot == gone.slot;
@@ -1359,7 +1363,8 @@ std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track, R
     std::vector<std::unique_ptr<Command>> steps;
     steps.push_back(std::make_unique<SetRigChanges>(track, std::move(kept)));
     steps.push_back(std::move(rigs));
-    return std::make_unique<CommandGroup>("Clear snapshot", std::move(steps));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kClearSnapshot),
+                                          std::move(steps));
 }
 
 std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {
@@ -1369,7 +1374,7 @@ std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {
     }
     rig.id = nextRigId(rigs);
     rigs.push_back(std::move(rig));
-    return edited(track, std::move(rigs), "Load rig");
+    return edited(track, std::move(rigs), std::string(edit_names::kLoadRig));
 }
 
 std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,
@@ -1387,7 +1392,7 @@ std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId 
     cables.push_back(cable);
     target.blocks[into].from = std::move(cables);
     tidyRigCables(target);
-    return edited(track, std::move(found.rigs), "Add cable");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kAddCable));
 }
 
 std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track, RigId rig,
@@ -1408,7 +1413,7 @@ std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track, Rig
     cables.erase(at);
     target.blocks[into].from = std::move(cables);
     tidyRigCables(target);
-    return edited(track, std::move(found.rigs), "Remove cable");
+    return edited(track, std::move(found.rigs), std::string(edit_names::kRemoveCable));
 }
 
 } // namespace ghostnote::core

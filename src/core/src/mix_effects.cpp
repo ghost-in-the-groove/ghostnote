@@ -2,6 +2,7 @@
 // Mixing effects (ADR-0340): each kind's parameters, the checks a chain and a
 // track's sends pass, and the edits of a chain.
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
@@ -1442,14 +1443,14 @@ std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKin
     Effect added = Effect::of(kind);
     added.id = nextEffectId(chain);
     chain.insert(chain.begin() + before, std::move(added));
-    return edited(place, std::move(chain), "Add effect");
+    return edited(place, std::move(chain), std::string(edit_names::kAddEffect));
 }
 
 std::unique_ptr<Command> removeEffect(const Song& song, ChainPlace place, std::size_t index) {
     std::vector<Effect> chain = song.effects(place);
     checkIndex(chain, index);
     chain.erase(chain.begin() + static_cast<std::ptrdiff_t>(index));
-    return edited(place, std::move(chain), "Remove effect");
+    return edited(place, std::move(chain), std::string(edit_names::kRemoveEffect));
 }
 
 std::unique_ptr<Command> moveEffect(const Song& song, ChainPlace place, std::size_t from,
@@ -1468,7 +1469,7 @@ std::unique_ptr<Command> moveEffect(const Song& song, ChainPlace place, std::siz
     } else {
         std::rotate(first + b, first + a, first + a + 1);
     }
-    return edited(place, std::move(chain), "Move effect");
+    return edited(place, std::move(chain), std::string(edit_names::kMoveEffect));
 }
 
 std::unique_ptr<Command> bypassEffect(const Song& song, ChainPlace place, std::size_t index,
@@ -1480,7 +1481,8 @@ std::unique_ptr<Command> bypassEffect(const Song& song, ChainPlace place, std::s
     }
     std::vector<Effect> chain = now;
     chain[index].bypassed = bypassed;
-    return edited(place, std::move(chain), bypassed ? "Bypass effect" : "Turn effect on");
+    return edited(place, std::move(chain),
+                  std::string(bypassed ? edit_names::kBypassEffect : edit_names::kTurnEffectOn));
 }
 
 std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place, std::size_t index,
@@ -1497,7 +1499,7 @@ std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place, 
     }
     std::vector<Effect> chain = now;
     chain[index].values[parameter] = value;
-    return edited(place, std::move(chain), "Change effect");
+    return edited(place, std::move(chain), std::string(edit_names::kChangeEffect));
 }
 
 std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place, std::size_t index,
@@ -1532,7 +1534,7 @@ std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place, std::s
     }
     std::vector<Effect> chain = now;
     chain[index].changes = std::move(*changes);
-    return edited(place, std::move(chain), "Change effect changes");
+    return edited(place, std::move(chain), std::string(edit_names::kChangeEffectChanges));
 }
 
 std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place, std::size_t index,
@@ -1545,7 +1547,7 @@ std::unique_ptr<Command> addEqBand(const Song& song, ChainPlace place, std::size
     if (const std::optional<std::size_t> free = firstFreeEqBand(now[index].values)) {
         std::vector<Effect> chain = now;
         setEqBand(chain[index].values, *free, band);
-        return edited(place, std::move(chain), "Add band");
+        return edited(place, std::move(chain), std::string(edit_names::kAddBand));
     }
     throw std::invalid_argument(std::format("an eq holds at most {} bands", EqP::kBands));
 }
@@ -1563,7 +1565,7 @@ std::unique_ptr<Command> changeEqBand(const Song& song, ChainPlace place, std::s
     }
     std::vector<Effect> chain = now;
     setEqBand(chain[index].values, band, value);
-    return edited(place, std::move(chain), "Change band");
+    return edited(place, std::move(chain), std::string(edit_names::kChangeBand));
 }
 
 std::unique_ptr<Command> removeEqBand(const Song& song, ChainPlace place, std::size_t index,
@@ -1576,7 +1578,7 @@ std::unique_ptr<Command> removeEqBand(const Song& song, ChainPlace place, std::s
     }
     std::vector<Effect> chain = now;
     setEqBand(chain[index].values, band, EqBand{});
-    return edited(place, std::move(chain), "Remove band");
+    return edited(place, std::move(chain), std::string(edit_names::kRemoveBand));
 }
 
 std::unique_ptr<Command> changeTrackSends(const Song& song, std::size_t track,

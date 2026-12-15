@@ -9,6 +9,7 @@ find_package(yyjson CONFIG REQUIRED)
 
 add_library(ghostnote_io STATIC
   src/archive.cpp
+  src/chord_library_io.cpp
   src/compression.cpp
   src/musicxml.cpp
   src/musicxml_parts.cpp

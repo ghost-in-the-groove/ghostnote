@@ -9,6 +9,8 @@ qt_standard_project_setup(REQUIRES 6.12
 add_library(ghostnote_app_view STATIC
   src/chord_explorer_model.cpp
   src/chord_explorer_model.hpp
+  src/chord_library_model.cpp
+  src/chord_library_model.hpp
   src/command_line.cpp
   src/command_search.cpp
   src/decibel_scale.cpp

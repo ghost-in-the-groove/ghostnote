@@ -2048,7 +2048,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
 - [ ] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
 - [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
-- [ ] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
+- [x] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
 - [ ] [CH-15](editor-plan.md#ch-15-verify-the-complete-writing-workflow) Verify the complete writing workflow
 
 ## Milestone 10 - VST3 and LV2 (after 1.0)

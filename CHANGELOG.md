@@ -74,6 +74,11 @@ writes songs.
   required vs optional tones, while keeping unparsed chord names verbatim in
   `.ghost` files, plus target-measure instrument resolution
   (`chord_instrument.hpp`, `ghostnote-cli chord --song`).
+- Chord name finder, structured chord builder and explorer session
+  (`chord_builder.hpp`, `ChordExplorerModel`) supporting aliases, accidentals,
+  spoken queries, explicit partial/unsupported/invalid-root diagnostics with
+  suggestions, equivalent structured controls, constituent notes/intervals and
+  free-text symbol preservation on unresolved queries.
 - Chord fingering validation in core (`chord_fingering.hpp`) and
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings

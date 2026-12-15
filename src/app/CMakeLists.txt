@@ -34,6 +34,8 @@ add_library(ghostnote_app_view STATIC
   src/mix_changes.cpp
   src/mix_lane.cpp
   src/notes_lane.cpp
+  src/open_string_editor_model.cpp
+  src/open_string_editor_model.hpp
   src/output_device_session.cpp
   src/page_bands.cpp
   src/panel_layout.cpp

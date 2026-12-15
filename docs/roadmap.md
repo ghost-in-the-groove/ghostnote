@@ -2022,7 +2022,7 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [ ] [IT-03](editor-plan.md#it-03-preview-and-configure-a-new-instrument) Preview and configure a new instrument
 - [ ] [IT-04](editor-plan.md#it-04-personalise-a-track-in-either-panel) Personalise a track in either panel
 - [x] [IT-05](editor-plan.md#it-05-filter-tuning-presets-by-instrument) Filter tuning presets by instrument
-- [ ] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
+- [x] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
 - [ ] [IT-07](editor-plan.md#it-07-handle-string-count-and-tuning-scope) Handle string count and tuning scope
 - [x] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
 - [x] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings

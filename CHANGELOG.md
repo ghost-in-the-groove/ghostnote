@@ -98,6 +98,11 @@ writes songs.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.
+- Individual open-string tuning editor (`open_string_editor.hpp`,
+  `OpenStringEditorModel`) with numbered physical rows, note/accidental/octave
+  and semitone controls, keyboard row navigation, string audition, staged
+  Apply/Cancel, and all-or-nothing validated paste across lowest-first and
+  highest-first string orders.
 - Chord identification in core (`chord_identify.hpp`) and
   `ghostnote-cli chord --identify`, reading sounding notes, ties and
   passages while preserving bass and written spellings and flagging ambiguity

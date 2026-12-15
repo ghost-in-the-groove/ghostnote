@@ -129,6 +129,10 @@ writes songs.
   (`chord_write.hpp`), enforcing measure capacity, voice and held-note
   string collisions and target revalidation across guitar, bass and pitched
   staves while preserving unrelated beat metadata.
+- Strum and arpeggio performance modes in chord note writing (`chord_write.hpp`,
+  `ChordPerformanceMode`), previewing note order, step values and total span
+  and applying down/up strums or single-undo multi-note arpeggio patterns with
+  duration, overflow and mid-pattern collision checks.
 - Favourite chords and personal chord libraries across core (`chord_library.hpp`),
   versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable

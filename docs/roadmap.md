@@ -1999,7 +1999,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-10](editor-plan.md#se-10-drag-a-barline-to-change-measure-width) Drag a barline to change measure width
 - [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
 - [ ] [SE-12](editor-plan.md#se-12-edit-metadata-where-it-is-printed) Edit metadata where it is printed
-- [ ] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
+- [x] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
 - [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
 - [x] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
 - [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures

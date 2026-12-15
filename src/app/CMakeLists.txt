@@ -46,6 +46,8 @@ add_library(ghostnote_app_view STATIC
   src/score_painter.cpp
   src/section_passage_model.cpp
   src/section_passage_model.hpp
+  src/song_extend_model.cpp
+  src/song_extend_model.hpp
   src/song_states.cpp
   src/tempo_map_model.cpp
   src/text_readings.cpp

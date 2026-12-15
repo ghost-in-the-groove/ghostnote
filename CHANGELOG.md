@@ -73,6 +73,10 @@ writes songs.
   dynamics and hairpins, slurs, ties, grace notes, fermatas, trills, mordents
   and turns, octave lines, the sustain pedal, breath marks, fingerings, chord
   symbols with diagrams, texts and lyrics.
+- End-of-song Write extension (`song_extend.hpp`, `SongExtendModel`) with opt-in
+  advance preference, provisional "Add measure" target, single-measure
+  continuation inheriting meter/key/tempo without repeats or section labels,
+  and guards for held keys, Select mode, playback, empty bars and dismissal.
 - `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
   versioned template metadata and view hints (ensemble, score setup, structure,
   optional sound and music) from document identity and dangling references.

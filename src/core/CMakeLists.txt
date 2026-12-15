@@ -80,6 +80,7 @@ add_library(ghostnote_core STATIC
   src/section_passage.cpp
   src/signature.cpp
   src/song.cpp
+  src/song_extend.cpp
   src/song_template.cpp
   src/tempo.cpp
   src/tempo_changes.cpp

@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QtQml/qqmlengine.h>
 #include <QtQml/qqmlregistration.h>
+#include <chord_library_model.hpp>
 #include <command_search.hpp>
 #include <instrument_choices.hpp>
 #include <key_map.hpp>
@@ -17,6 +18,14 @@
 #include <window_state.hpp>
 
 namespace ghostnote::app {
+
+/// ChordLibraryModel, as `ChordLibraryModel` in Ghostnote.App: personal
+/// chord libraries, favourites, filtering and target recall (CH-14).
+struct ChordLibraryModelForeign {
+    Q_GADGET
+    QML_FOREIGN(ChordLibraryModel)
+    QML_NAMED_ELEMENT(ChordLibraryModel)
+};
 
 /// CommandSearch, as `CommandSearch` in Ghostnote.App (ADR-0135).
 struct CommandSearchForeign {

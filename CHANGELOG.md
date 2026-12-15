@@ -103,6 +103,11 @@ writes songs.
   `CaretEditor`) with preview, deliberate replacement of existing labels,
   preserved spellings, muted strings and base frets, leaving notes and audio
   events unchanged.
+- Favourite chords and personal chord libraries across core (`chord_library.hpp`),
+  versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
+  (`chord_library_model.hpp`), keeping starter presets read-only behind editable
+  duplicates and distinguishing physical-shape preservation from sounding-harmony
+  recall across tunings and instruments.
 - Eleven built-in song templates (`song_templates.hpp`, `SongTemplateChooser`,
   `ghostnote-cli templates` and `new --template`) covering blank score, solo
   and classical guitar, guitar and voice, bass, piano, guitar duo, rock band,

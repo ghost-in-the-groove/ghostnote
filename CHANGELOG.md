@@ -58,6 +58,10 @@ writes songs.
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
+- Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
+  storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
+  keeping built-ins read-only behind editable copies, open strings separate
+  from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
 - Effects of strings (bends, slides, hammer-ons and pull-offs, palm mutes,
@@ -108,10 +112,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
-- Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
-  storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
-  keeping built-ins read-only behind editable copies, open strings separate
-  from capo, replacement confirmation, persistence and Add-track lookup.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

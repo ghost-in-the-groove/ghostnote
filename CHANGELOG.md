@@ -78,6 +78,10 @@ writes songs.
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings
   and reserved strings.
+- Batch measure insertion (`measure_batch.hpp`, `MeasureBatchModel`) with
+  before/after placement, final-measure duplication and physical selection
+  repeats across all tracks, tempo/tuning changes and shifted named loops in one
+  undo step, rejecting overflow before allocation.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.
@@ -108,10 +112,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
-- Batch measure insertion (`measure_batch.hpp`, `MeasureBatchModel`) with
-  before/after placement, final-measure duplication and physical selection
-  repeats across all tracks, tempo/tuning changes and shifted named loops in one
-  undo step, rejecting overflow before allocation.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

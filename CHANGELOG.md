@@ -68,6 +68,10 @@ writes songs.
 - `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
   versioned template metadata and view hints (ensemble, score setup, structure,
   optional sound and music) from document identity and dangling references.
+- Eleven built-in song templates (`song_templates.hpp`, `SongTemplateChooser`,
+  `ghostnote-cli templates` and `new --template`) covering blank score, solo
+  and classical guitar, guitar and voice, bass, piano, guitar duo, rock band,
+  metal band, jazz trio and string quartet with ensemble and section previews.
 - Chord description and harmony vocabulary in core (`chord_description.hpp`),
   describing root spelling, quality, sevenths, added tones, extensions,
   alterations, omissions, doubled tones, slash bass and inversions with
@@ -108,10 +112,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
-- Eleven built-in song templates (`song_templates.hpp`, `SongTemplateChooser`,
-  `ghostnote-cli templates` and `new --template`) covering blank score, solo
-  and classical guitar, guitar and voice, bass, piano, guitar duo, rock band,
-  metal band, jazz trio and string quartet with ensemble and section previews.
+- Passage-to-section builder (`section_passage.hpp`, `SectionPassageModel`) that
+  anchors section naming at the first selected measure, previews effective
+  section bounds and interior section boundaries, asks before overwriting an
+  existing section name, and shares canonical spans across navigation and views.
 
 ### Playing
 

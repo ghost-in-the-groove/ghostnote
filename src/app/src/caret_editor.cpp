@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "caret_editor.hpp"
 
+#include <ghostnote/core/chord_fingering.hpp>
+#include <ghostnote/core/chord_insert.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
@@ -722,6 +724,141 @@ void CaretEditor::setChordSymbol(const QString& name) {
     runEntry([this, text = name.toStdString()](const core::Song& song) {
         return core::setChordSymbol(song, where(), text);
     });
+}
+
+namespace {
+
+std::optional<core::ChordSymbolInsertRequest>
+buildChordInsertRequest(const core::Song& song, const core::Caret& caret, const QString& name,
+                        bool withDiagram, const QString& shapeText, int baseFret,
+                        bool allowReplaceExisting, QString& errorCode, QString& errorMessage) {
+    core::ChordSymbolInsertRequest req;
+    req.name = name.toStdString();
+    req.mode = withDiagram ? core::ChordSymbolInsertMode::SymbolWithDiagram
+                           : core::ChordSymbolInsertMode::SymbolOnly;
+    if (baseFret > 0) {
+        req.baseFret = baseFret;
+    }
+    req.allowReplaceExisting = allowReplaceExisting;
+
+    const std::string shapeUtf8 = shapeText.trimmed().toStdString();
+    if (!shapeUtf8.empty()) {
+        std::optional<std::vector<int>> parsed;
+        if (caret.track < song.trackCount() && caret.staff < song.track(caret.track).staffCount()) {
+            const core::Staff& staff = song.track(caret.track).staff(caret.staff);
+            const core::Tuning* tuning =
+                caret.measure < staff.measureCount() ? staff.tuningAt(caret.measure) : nullptr;
+            if (tuning != nullptr) {
+                parsed = core::parseFretShape(shapeUtf8, tuning->stringCount());
+            } else {
+                for (int strings = 1; strings <= core::Tuning::kMaxStrings; ++strings) {
+                    if (const auto attempt = core::parseFretShape(shapeUtf8, strings)) {
+                        parsed = *attempt;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!parsed) {
+            errorCode = QStringLiteral("invalid-shape");
+            errorMessage = QStringLiteral("Invalid fretboard shape text.");
+            return std::nullopt;
+        }
+        req.relativeFrets = std::move(parsed);
+    }
+    return req;
+}
+
+QVariantMap insertPreviewToMap(const core::ChordSymbolInsertPreview& preview, bool applied) {
+    QVariantMap out;
+    out.insert(QStringLiteral("valid"), preview.valid);
+    out.insert(QStringLiteral("applied"), applied);
+    out.insert(QStringLiteral("code"), QString::fromStdString(preview.code));
+    out.insert(QStringLiteral("message"), QString::fromStdString(preview.message));
+    out.insert(QStringLiteral("isEmptyBeat"), preview.isEmptyBeat);
+    out.insert(QStringLiteral("hasExistingSymbol"), preview.hasExistingSymbol);
+    out.insert(QStringLiteral("existingLabel"), QString::fromStdString(preview.existingLabel));
+    out.insert(QStringLiteral("hasExistingDiagram"), preview.hasExistingDiagram);
+    out.insert(QStringLiteral("requiresReplaceConfirmation"), preview.requiresReplaceConfirmation);
+    if (preview.resultingSymbol && preview.resultingSymbol->diagram) {
+        out.insert(QStringLiteral("hasDiagram"), true);
+        out.insert(QStringLiteral("baseFret"),
+                   static_cast<int>(preview.resultingSymbol->diagram->firstFret));
+    } else {
+        out.insert(QStringLiteral("hasDiagram"), false);
+        out.insert(QStringLiteral("baseFret"), 0);
+    }
+    return out;
+}
+
+} // namespace
+
+QVariantMap CaretEditor::previewChordSymbolInsert(const QString& name, bool withDiagram,
+                                                  const QString& shapeText, int baseFret,
+                                                  bool allowReplaceExisting) const {
+    if (!editing()) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("applied"), false},
+            {QStringLiteral("code"), QStringLiteral("no-document")},
+            {QStringLiteral("message"), QStringLiteral("No open score document.")},
+        };
+    }
+    QString errCode;
+    QString errMsg;
+    const auto req = buildChordInsertRequest(edited(), where(), name, withDiagram, shapeText,
+                                             baseFret, allowReplaceExisting, errCode, errMsg);
+    if (!req) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("applied"), false},
+            {QStringLiteral("code"), errCode},
+            {QStringLiteral("message"), errMsg},
+        };
+    }
+    return insertPreviewToMap(core::previewChordSymbolInsert(edited(), where(), *req), false);
+}
+
+QVariantMap CaretEditor::insertChordSymbol(const QString& name, bool withDiagram,
+                                           const QString& shapeText, int baseFret,
+                                           bool allowReplaceExisting) {
+    if (!editing()) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("applied"), false},
+            {QStringLiteral("code"), QStringLiteral("no-document")},
+            {QStringLiteral("message"), QStringLiteral("No open score document.")},
+        };
+    }
+    QString errCode;
+    QString errMsg;
+    const auto req = buildChordInsertRequest(edited(), where(), name, withDiagram, shapeText,
+                                             baseFret, allowReplaceExisting, errCode, errMsg);
+    if (!req) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("applied"), false},
+            {QStringLiteral("code"), errCode},
+            {QStringLiteral("message"), errMsg},
+        };
+    }
+    core::ChordSymbolInsertResult result = core::insertChordSymbol(edited(), where(), *req);
+    if (!result.preview.valid || result.entry.command == nullptr) {
+        return insertPreviewToMap(result.preview, false);
+    }
+    document_->endTyping();
+    try {
+        document_->enter(std::move(result.entry));
+        return insertPreviewToMap(result.preview, true);
+    } catch (const std::exception& error) {
+        document_->refuse(qstring(error.what()));
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("applied"), false},
+            {QStringLiteral("code"), QStringLiteral("edit-failed")},
+            {QStringLiteral("message"), QString::fromUtf8(error.what())},
+        };
+    }
 }
 
 namespace {

@@ -28,6 +28,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 
 # ghostnote_core: the musical model. Pure C++23 - no Qt, no JUCE (see README.md).
 add_library(ghostnote_core STATIC
+  src/chord_builder.cpp
   src/chord_description.cpp
   src/chord_filters.cpp
   src/chord_fingering.cpp
@@ -39,6 +40,7 @@ add_library(ghostnote_core STATIC
   src/chord_rank.cpp
   src/chord_reverse.cpp
   src/chord_search.cpp
+  src/chord_write.cpp
   src/asset.cpp
   src/builtin_cabinets.cpp
   src/builtin_rigs.cpp
@@ -64,12 +66,14 @@ add_library(ghostnote_core STATIC
   src/measure.cpp
   src/measure_batch.cpp
   src/note_edits.cpp
+  src/open_string_editor.cpp
   src/mix_changes.cpp
   src/mix_effects.cpp
   src/parallel.cpp
   src/parameter_scale.cpp
   src/parameter_text.cpp
   src/performance.cpp
+  src/personal_tuning.cpp
   src/piano_roll.cpp
   src/pitch.cpp
   src/pitch_line.cpp
@@ -78,6 +82,7 @@ add_library(ghostnote_core STATIC
   src/section_passage.cpp
   src/signature.cpp
   src/song.cpp
+  src/song_extend.cpp
   src/song_template.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
@@ -87,6 +92,7 @@ add_library(ghostnote_core STATIC
   src/tuning.cpp
   src/validation.cpp
   src/version.cpp
+  src/voice_gap_fill.cpp
   src/well_formed.cpp)
 add_library(ghostnote::core ALIAS ghostnote_core)
 

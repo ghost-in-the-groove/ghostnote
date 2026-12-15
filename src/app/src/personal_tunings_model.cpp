@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "personal_tunings_model.hpp"
+
+#include <ghostnote/io/personal_tuning_io.hpp>
+
+#include <QVariantMap>
+
+#include <filesystem>
+#include <optional>
+#include <span>
+
+namespace ghostnote::app {
+
+namespace {
+
+QString toQString(std::string_view text) {
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QVariantMap entryToMap(const core::TuningPresetEntry& entry) {
+    QVariantMap map;
+    map.insert(QStringLiteral("id"), QString::fromStdString(entry.id));
+    map.insert(QStringLiteral("name"), QString::fromStdString(entry.name));
+    map.insert(QStringLiteral("family"), toQString(core::nameOf(entry.family)));
+    map.insert(QStringLiteral("stringCount"), entry.stringCount());
+    map.insert(QStringLiteral("stringOrder"), toQString(core::nameOf(entry.stringOrder)));
+    map.insert(QStringLiteral("openStrings"), QString::fromStdString(entry.formattedOpenStrings()));
+    map.insert(QStringLiteral("canonicalStrings"), QString::fromStdString(entry.tuning.toString()));
+    map.insert(QStringLiteral("builtIn"), entry.builtIn);
+    return map;
+}
+
+QVariantList entriesToList(std::span<const core::TuningPresetEntry> entries) {
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(entries.size()));
+    for (const auto& entry : entries) {
+        list.append(entryToMap(entry));
+    }
+    return list;
+}
+
+} // namespace
+
+PersonalTuningsModel::PersonalTuningsModel(QObject* parent) : QObject(parent) {}
+
+void PersonalTuningsModel::setRemember(bool remember) {
+    if (remember_ == remember) {
+        return;
+    }
+    remember_ = remember;
+    emit rememberChanged();
+    if (remember_ && !storagePath_.isEmpty()) {
+        reload();
+    }
+}
+
+void PersonalTuningsModel::setStoragePath(const QString& path) {
+    if (storagePath_ == path) {
+        return;
+    }
+    storagePath_ = path;
+    emit storagePathChanged();
+    if (remember_ && !storagePath_.isEmpty()) {
+        reload();
+    }
+}
+
+QVariantList PersonalTuningsModel::allPresets() const {
+    const auto all = library_.allPresets();
+    return entriesToList(all);
+}
+
+QVariantList PersonalTuningsModel::personalPresets() const {
+    return entriesToList(library_.personalPresets());
+}
+
+bool PersonalTuningsModel::reload() {
+    if (storagePath_.isEmpty()) {
+        library_ = core::PersonalTuningLibrary{};
+        setFeedback({}, {});
+        emit presetsChanged();
+        return true;
+    }
+
+    const io::PersonalTuningLoadResult loaded =
+        io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
+    if (!loaded.ok) {
+        setFeedback(QString::fromStdString(loaded.error), {});
+        return false;
+    }
+
+    library_ = loaded.library;
+    setFeedback({}, {});
+    emit presetsChanged();
+    return true;
+}
+
+QVariantList PersonalTuningsModel::presetsForFamily(const QString& familyId) const {
+    const std::optional<core::InstrumentFamily> family =
+        core::parseName<core::InstrumentFamily>(familyId.toUtf8().toStdString());
+    if (!family) {
+        return {};
+    }
+    const auto filtered = library_.presetsForFamily(*family);
+    return entriesToList(filtered);
+}
+
+QVariantList PersonalTuningsModel::presetsForAddTrack(const QString& instrumentPresetId) const {
+    if (instrumentPresetId.isEmpty()) {
+        return allPresets();
+    }
+    const core::InstrumentPreset* preset =
+        core::findInstrumentPreset(instrumentPresetId.toUtf8().toStdString());
+    if (!preset) {
+        return {};
+    }
+    if (preset->kind != core::InstrumentKind::Fretted) {
+        return {};
+    }
+    const auto filtered = library_.presetsForFamily(preset->family);
+    return entriesToList(filtered);
+}
+
+bool PersonalTuningsModel::saveTuning(const QString& name, const QString& familyId,
+                                      const QString& openStringsText, const QString& stringOrder,
+                                      bool confirmReplace, int trackCapo) {
+    const std::optional<core::InstrumentFamily> family =
+        core::parseName<core::InstrumentFamily>(familyId.toUtf8().toStdString());
+    if (!family) {
+        setFeedback(QStringLiteral("Unknown instrument family '%1'.").arg(familyId), {});
+        return false;
+    }
+
+    const std::optional<core::TuningStringOrder> order =
+        core::parseName<core::TuningStringOrder>(stringOrder.toUtf8().toStdString());
+    if (!order) {
+        setFeedback(QStringLiteral("Unknown string order '%1'.").arg(stringOrder), {});
+        return false;
+    }
+
+    const std::optional<core::Tuning> parsedTuning =
+        core::parseTuningInOrder(openStringsText.toUtf8().toStdString(), *order);
+    if (!parsedTuning) {
+        setFeedback(QStringLiteral("Invalid open strings: '%1'.").arg(openStringsText), {});
+        return false;
+    }
+
+    const core::TuningPresetOperationResult op = library_.saveFromTrack(
+        name.toUtf8().toStdString(), *family, *parsedTuning, trackCapo, *order, confirmReplace);
+    applyMutationResult(op);
+    return op.ok;
+}
+
+bool PersonalTuningsModel::duplicatePreset(const QString& sourceId, const QString& newName) {
+    const core::TuningPresetOperationResult op =
+        library_.duplicate(sourceId.toUtf8().toStdString(), newName.toUtf8().toStdString());
+    applyMutationResult(op);
+    return op.ok;
+}
+
+bool PersonalTuningsModel::renamePreset(const QString& id, const QString& newName) {
+    const core::TuningPresetOperationResult op =
+        library_.rename(id.toUtf8().toStdString(), newName.toUtf8().toStdString());
+    applyMutationResult(op);
+    return op.ok;
+}
+
+bool PersonalTuningsModel::removePreset(const QString& id) {
+    const core::TuningPresetOperationResult op = library_.remove(id.toUtf8().toStdString());
+    applyMutationResult(op);
+    return op.ok;
+}
+
+bool PersonalTuningsModel::persistIfEnabled() {
+    if (!remember_ || storagePath_.isEmpty()) {
+        return true;
+    }
+    const io::PersonalTuningSaveResult saved =
+        io::savePersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()), library_);
+    if (!saved.ok) {
+        setFeedback(QString::fromStdString(saved.error), {});
+        return false;
+    }
+    return true;
+}
+
+void PersonalTuningsModel::applyMutationResult(const core::TuningPresetOperationResult& result) {
+    if (!result.ok) {
+        const QString replaceId =
+            result.conflictingId ? QString::fromStdString(*result.conflictingId) : QString{};
+        setFeedback(QString::fromStdString(result.message), {}, replaceId);
+        return;
+    }
+
+    if (!persistIfEnabled()) {
+        emit presetsChanged();
+        return;
+    }
+    setFeedback({}, QString::fromStdString(result.message));
+    emit presetsChanged();
+}
+
+void PersonalTuningsModel::setFeedback(const QString& error, const QString& message,
+                                       const QString& replaceId) {
+    lastError_ = error;
+    lastMessage_ = message;
+    pendingReplaceId_ = replaceId;
+    emit feedbackChanged();
+}
+
+} // namespace ghostnote::app

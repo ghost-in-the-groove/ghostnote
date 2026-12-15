@@ -25,6 +25,7 @@ add_library(ghostnote_io STATIC
   src/smf.cpp
   src/native_format.cpp
   src/open.cpp
+  src/personal_tuning_io.cpp
   src/text_tab.cpp)
 add_library(ghostnote::io ALIAS ghostnote_io)
 

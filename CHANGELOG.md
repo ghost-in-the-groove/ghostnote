@@ -103,6 +103,10 @@ writes songs.
   `CaretEditor`) with preview, deliberate replacement of existing labels,
   preserved spellings, muted strings and base frets, leaving notes and audio
   events unchanged.
+- Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
+  storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
+  keeping built-ins read-only behind editable copies, open strings separate
+  from capo, replacement confirmation, persistence and Add-track lookup.
 
 ### Playing
 

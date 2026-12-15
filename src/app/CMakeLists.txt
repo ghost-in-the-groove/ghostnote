@@ -33,6 +33,8 @@ add_library(ghostnote_app_view STATIC
   src/output_device_session.cpp
   src/page_bands.cpp
   src/panel_layout.cpp
+  src/personal_tunings_model.cpp
+  src/personal_tunings_model.hpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp

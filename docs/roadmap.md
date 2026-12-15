@@ -2025,7 +2025,7 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [ ] [IT-06](editor-plan.md#it-06-edit-open-strings-individually) Edit open strings individually
 - [ ] [IT-07](editor-plan.md#it-07-handle-string-count-and-tuning-scope) Handle string count and tuning scope
 - [x] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
-- [ ] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
+- [x] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
 - [x] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
 - [ ] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
 - [ ] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates

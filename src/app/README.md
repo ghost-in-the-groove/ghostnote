@@ -125,6 +125,7 @@ Qt Quick / QML user interface.
 | `qml/SymbolCard.qml` | A symbol of the score edited where it is drawn (ADR-0130): the card a click on it opens (ADR-0178), with the one thing that symbol is. A time or a key signature, a clef, a tempo (with its Gradual chip and the cross that removes a change) or the name of a section; each changes the song from the measure the symbol's value starts at, which the card names, and leaves the caret where it was. |
 | `qml/ProgramMenu.qml` | The sound of a track (ADR-0206): the 128 General MIDI programs in 16 submenus by family, the track's own marked; choosing one is one undo step, Change sound (`setTrackProgram`). With `atCaret`, the sound the caret's track plays from the caret's beat on, which choosing one changes there (`setCaretSound`, ADR-0208). Its submenus and items are made the first time it opens, not with the window. Off on a drum track. |
 | `qml/TuningFields.qml` | A track's tuning: a preset or open strings typed from the lowest, the capo, and whether a change keeps the sound or the frets (ADR-0046). |
+| `src/personal_tunings_model.hpp` | `PersonalTuningsModel`: manages personal tuning presets, replacement confirmation, read-only built-in duplication and Add-track filtering persisted through `personal_tuning_io.hpp` (IT-09). Built into `ghostnote_app_view`. |
 
 ## The tuner (ADR-0029)
 

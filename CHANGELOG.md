@@ -58,6 +58,10 @@ writes songs.
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
+- Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
+  storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
+  keeping built-ins read-only behind editable copies, open strings separate
+  from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on

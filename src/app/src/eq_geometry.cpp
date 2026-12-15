@@ -4,6 +4,7 @@
 #include <ghostnote/core/eq_response.hpp>
 
 #include "decibel_scale.hpp"
+#include "strip_geometry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,8 +17,6 @@ namespace ghostnote::app {
 
 namespace {
 
-// The feather each side of the curve's core, in pixels.
-constexpr double kFeather = 1.0;
 // How far past the display's edge a point far off it is held.
 constexpr double kOver = 4.0;
 
@@ -95,46 +94,13 @@ std::size_t appendEqCurve(std::vector<ArcVertex>& out, std::span<const float> de
                           std::span<const double> frequencies, const EqAxes& axes,
                           double thickness) {
     const std::size_t n = std::min(decibels.size(), frequencies.size());
-    if (n == 0) {
-        return 0;
-    }
-    const std::size_t start = out.size();
-    const double half = std::max(thickness, 0.5) / 2.0;
-    // Each point's normal: across the chord between its neighbours (its
-    // one segment's at the ends).
-    const auto normalAt = [&](std::size_t i) {
-        const Point before = pointOf(decibels, frequencies, axes, i == 0 ? 0 : i - 1);
-        const Point after = pointOf(decibels, frequencies, axes, i + 1 < n ? i + 1 : i);
-        const double dx = after.x - before.x;
-        const double dy = after.y - before.y;
-        const double length = std::hypot(dx, dy);
-        return length > 0.0 ? Point{.x = -dy / length, .y = dx / length}
-                            : Point{.x = 0.0, .y = 1.0};
-    };
-    // Three strips: the upper feather, the core, the lower feather, each
-    // pair of vertices a point; the next strip joined by repeating the last
-    // vertex of one and the first of the next.
-    const std::array<std::array<double, 2>, 3> offsets{
-        {{half + kFeather, half}, {half, -half}, {-half, -half - kFeather}}};
-    const std::array<std::array<float, 2>, 3> alphas{{{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}}};
-    for (std::size_t strip = 0; strip < 3; ++strip) {
-        for (std::size_t i = 0; i < n; ++i) {
+    return appendStrip(
+        out, n,
+        [&](std::size_t i) {
             const Point p = pointOf(decibels, frequencies, axes, i);
-            const Point normal = normalAt(i);
-            for (std::size_t side = 0; side < 2; ++side) {
-                const double d = offsets[strip][side];
-                if (strip > 0 && i == 0 && side == 0) {
-                    // The join: the first vertex twice.
-                    put(out, p.x + (normal.x * d), p.y + (normal.y * d), alphas[strip][side]);
-                }
-                put(out, p.x + (normal.x * d), p.y + (normal.y * d), alphas[strip][side]);
-            }
-        }
-        if (strip < 2) {
-            out.push_back(out.back()); // the join: the last vertex twice
-        }
-    }
-    return out.size() - start;
+            return StripPoint{.x = p.x, .y = p.y};
+        },
+        thickness);
 }
 
 std::size_t appendEqArea(std::vector<ArcVertex>& out, std::span<const float> decibels,

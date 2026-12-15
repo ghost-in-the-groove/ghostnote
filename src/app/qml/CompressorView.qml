@@ -1,0 +1,363 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A compressor's own view (ADR-0442): the level in, the level out and the gain
+// reduction scrolling past, and beside them its transfer curve with the live
+// level on it. The threshold and the ratio are handles on the curve, dragged
+// as the knobs are (heard at once, one undo step when let go); from the
+// keyboard Tab goes from one to the other, the arrows and the wheel move it.
+import QtQuick
+import Ghostnote.App
+
+Item {
+    id: root
+
+    required property EffectChainEditor editor
+    /// The window's meters; none, nothing scrolls.
+    property MeterHub meters: null
+    /// The point after the chain, as the meters name it ("track:2").
+    property string chainPoint
+    property color tint: Theme.accent
+
+    readonly property int levelRoom: 28
+    readonly property int captionRoom: 18
+    readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
+    /// The point inside the chain at the open compressor: "<chain>:before:<id>".
+    function pointAt(side) {
+        return root.chainPoint.length > 0 && root.editor.openId > 0
+            ? root.chainPoint + ":" + side + ":" + root.editor.openId : "";
+    }
+
+    implicitHeight: 200
+    Accessible.role: Accessible.Grouping
+    Accessible.name: qsTr("Compressor")
+
+    CompressorEditor {
+        id: comp
+
+        objectName: "compressorEditor"
+        editor: root.editor
+    }
+
+    // ---- The levels scrolling past ----------------------------------------------
+    Repeater {
+        model: [0, -12, -24, -36, -48]
+
+        delegate: Text {
+            required property var modelData
+
+            x: 0
+            width: root.levelRoom - 6
+            y: history.y + (1 - comp.levelShare(modelData)) * history.height - height / 2
+            horizontalAlignment: Text.AlignRight
+            text: String(modelData)
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontCaption
+            color: Theme.faint
+            Accessible.ignored: true
+        }
+    }
+
+    Rectangle {
+        x: history.x
+        y: history.y
+        width: history.width
+        height: history.height
+        radius: Theme.radiusSmall
+        color: Qt.alpha(Theme.ink, 0.035)
+        border.width: 1
+        border.color: Theme.line
+    }
+
+    // The points inside the chain, kept asked for while it shows.
+    MeterAsk {
+        hub: root.meters
+        point: root.pointAt("before")
+        active: root.meters !== null && comp.active
+    }
+    MeterAsk {
+        hub: root.meters
+        point: root.pointAt("after")
+        active: root.meters !== null && comp.active
+    }
+
+    CompressorHistory {
+        id: history
+
+        objectName: "compressorHistory"
+        x: root.levelRoom
+        y: 4
+        width: Math.max(0, root.width * 0.58 - root.levelRoom)
+        height: root.plotHeight
+        hub: root.meters
+        point: root.chainPoint
+        before: root.pointAt("before")
+        after: root.pointAt("after")
+        effectId: root.editor.openId
+        active: root.meters !== null && comp.active
+        threshold: comp.threshold
+        grid: Theme.line
+        input: Qt.alpha(Theme.inkSoft, 0.16)
+        output: Qt.alpha(root.tint, 0.26)
+        outputLine: root.editor.openBypassed ? Theme.faint : root.tint
+        reduction: Qt.alpha(Theme.warning, 0.5)
+        mark: Qt.alpha(Theme.inkSoft, 0.7)
+        Accessible.role: Accessible.Chart
+        Accessible.name: qsTr("Level in, level out and gain reduction")
+        Accessible.description: qsTr("The last eight seconds")
+    }
+
+    Text {
+        objectName: "compressorReduction"
+        x: history.x + history.width - width - 6
+        y: history.y + 4
+        text: qsTr("Reduction %1 dB").arg((-history.reductionNow).toFixed(1))
+        textFormat: Text.PlainText
+        font.pixelSize: Theme.fontCaption
+        color: Theme.inkSoft
+        Accessible.ignored: true
+    }
+
+    // The legend under the history.
+    Row {
+        x: history.x
+        y: history.y + history.height + 4
+        spacing: 12
+
+        Repeater {
+            model: [{ "name": qsTr("In"), "colour": Qt.alpha(Theme.inkSoft, 0.5) },
+                    { "name": qsTr("Out"), "colour": root.tint },
+                    { "name": qsTr("Reduction"), "colour": Theme.warning }]
+
+            delegate: Row {
+                required property var modelData
+
+                spacing: 4
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8
+                    height: 8
+                    radius: 2
+                    color: parent.modelData.colour
+                    Accessible.ignored: true
+                }
+                Text {
+                    text: parent.modelData.name
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.faint
+                    Accessible.ignored: true
+                }
+            }
+        }
+    }
+
+    // ---- The transfer curve ----------------------------------------------------------
+    Repeater {
+        model: {
+            comp.top;
+            return comp.gridLevels();
+        }
+
+        delegate: Text {
+            required property var modelData
+
+            x: transfer.x - width - 4
+            y: transfer.y + comp.yOf(modelData) * transfer.height - height / 2
+            horizontalAlignment: Text.AlignRight
+            text: modelData > 0 ? "+" + modelData : String(modelData)
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontCaption
+            color: Theme.faint
+            Accessible.ignored: true
+        }
+    }
+
+    Repeater {
+        model: [-48, -36, -24, -12, 0]
+
+        delegate: Text {
+            required property var modelData
+
+            x: transfer.x + comp.xOf(modelData) * transfer.width - width / 2
+            y: transfer.y + transfer.height + 1
+            text: String(modelData)
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontCaption
+            color: Theme.faint
+            Accessible.ignored: true
+        }
+    }
+
+    Rectangle {
+        x: transfer.x
+        y: transfer.y
+        width: transfer.width
+        height: transfer.height
+        radius: Theme.radiusSmall
+        color: Qt.alpha(Theme.ink, 0.035)
+        border.width: 1
+        border.color: Theme.line
+    }
+
+    CompressorTransfer {
+        id: transfer
+
+        objectName: "compressorTransfer"
+        x: history.x + history.width + 34
+        y: 4
+        height: Math.max(0, root.plotHeight - 12)
+        width: Math.max(0, Math.min(height, root.width - x - 14))
+        editor: comp
+        hub: root.meters
+        point: root.pointAt("before")
+        active: root.meters !== null && comp.active
+        grid: Theme.line
+        curve: root.editor.openBypassed ? Theme.faint : root.tint
+        dot: Theme.ink
+        thickness: 1.75
+        Accessible.role: Accessible.Chart
+        Accessible.name: qsTr("Compressor transfer curve")
+        Accessible.description: qsTr("Level in across, level out up, in dB")
+
+        Repeater {
+            model: [{ "handle": CompressorEditor.Threshold }, { "handle": CompressorEditor.Ratio }]
+
+            delegate: Rectangle {
+                id: handle
+
+                required property var modelData
+                readonly property bool isThreshold: modelData.handle === CompressorEditor.Threshold
+                readonly property bool shown: isThreshold || comp.ratioHandle
+                readonly property real shareX: isThreshold ? comp.thresholdX : comp.ratioX
+                readonly property real shareY: isThreshold ? comp.thresholdY : comp.ratioY
+                readonly property string valueText: isThreshold
+                    ? root.editor.formatValue(0, comp.threshold)
+                    : root.editor.formatValue(1, comp.ratio)
+
+                objectName: isThreshold ? "compressorThreshold" : "compressorRatio"
+                visible: shown
+                enabled: shown
+                x: shareX * transfer.width - width / 2
+                y: shareY * transfer.height - height / 2
+                width: 16
+                height: 16
+                radius: 8
+                z: 2
+                color: grip.pressed ? root.tint : Theme.surface
+                border.width: activeFocus ? 2 : 1.5
+                border.color: activeFocus ? Theme.accentInk : root.tint
+                activeFocusOnTab: shown
+                Accessible.role: Accessible.Slider
+                Accessible.name: isThreshold ? qsTr("Threshold, %1").arg(valueText)
+                                             : qsTr("Ratio, %1").arg(valueText)
+                Accessible.description: qsTr("Drag it on the curve, or use the arrows or the wheel")
+
+                Text {
+                    anchors.centerIn: parent
+                    text: handle.isThreshold ? "T" : "R"
+                    textFormat: Text.PlainText
+                    font.pixelSize: 9
+                    font.weight: Font.DemiBold
+                    color: grip.pressed ? Theme.accentText : root.tint
+                    Accessible.ignored: true
+                }
+
+                // Its value beside it while it is held or pointed at.
+                Rectangle {
+                    visible: grip.pressed || grip.containsMouse || handle.activeFocus
+                    x: handle.x + handle.width + width + 4 > transfer.width ? -width - 4
+                                                                              : handle.width + 4
+                    y: handle.y < height ? handle.height : -height
+                    width: readout.implicitWidth + 10
+                    height: readout.implicitHeight + 4
+                    radius: Theme.radiusSmall
+                    color: Theme.surface
+                    border.width: 1
+                    border.color: Theme.line
+                    Accessible.ignored: true
+
+                    Text {
+                        id: readout
+
+                        anchors.centerIn: parent
+                        text: handle.valueText
+                        textFormat: Text.PlainText
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.ink
+                    }
+                }
+
+                MouseArea {
+                    id: grip
+
+                    property point offset
+
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: handle.isThreshold ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                    onPressed: mouse => {
+                        handle.forceActiveFocus();
+                        comp.grab(handle.modelData.handle);
+                        const at = mapToItem(transfer, mouse.x, mouse.y);
+                        offset = Qt.point(handle.shareX * transfer.width - at.x,
+                                          handle.shareY * transfer.height - at.y);
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed)
+                            return;
+                        const at = mapToItem(transfer, mouse.x, mouse.y);
+                        comp.move(handle.modelData.handle, (at.x + offset.x) / transfer.width,
+                                  (at.y + offset.y) / transfer.height);
+                    }
+                    onReleased: comp.release(handle.modelData.handle)
+                    onCanceled: comp.cancel(handle.modelData.handle)
+                }
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: event => {
+                        comp.nudge(handle.modelData.handle, event.angleDelta.y / 120,
+                                   (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
+                        event.accepted = true;
+                    }
+                }
+
+                Keys.onPressed: event => {
+                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
+                    switch (event.key) {
+                    case Qt.Key_Left:
+                    case Qt.Key_Down:
+                        comp.nudge(handle.modelData.handle, -1, fine);
+                        break;
+                    case Qt.Key_Right:
+                    case Qt.Key_Up:
+                        comp.nudge(handle.modelData.handle, 1, fine);
+                        break;
+                    default:
+                        return;
+                    }
+                    event.accepted = true;
+                }
+            }
+        }
+    }
+
+    // The values and what they take off a full-scale level, in words.
+    Text {
+        objectName: "compressorCaption"
+        x: transfer.x
+        y: transfer.y + transfer.height + 14
+        width: Math.max(0, root.width - x - 8)
+        elide: Text.ElideRight
+        text: qsTr("Threshold %1   Ratio %2   Takes off %3 dB at 0")
+                  .arg(root.editor.formatValue(0, comp.threshold))
+                  .arg(root.editor.formatValue(1, comp.ratio))
+                  .arg(comp.reductionAtTop.toFixed(1))
+        textFormat: Text.PlainText
+        font.pixelSize: Theme.fontCaption
+        color: Theme.inkSoft
+        Accessible.ignored: true
+    }
+}

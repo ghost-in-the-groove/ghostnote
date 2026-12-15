@@ -6,6 +6,8 @@
 #include <ghostnote/audio/output_device.hpp>
 
 #include "audio_controller.hpp"
+#include "compressor_editor.hpp"
+#include "compressor_items.hpp"
 #include "effect_chain_editor.hpp"
 #include "eq_items.hpp"
 #include "meter_bars_item.hpp"
@@ -458,4 +460,77 @@ TEST_CASE("Meter hub: a spectrum is worked out only while a spectrum display sho
     CHECK(rig.hub.spectrumAskers(before) == 0);
     CHECK(rig.hub.spectrumAskers(after) == 0);
     CHECK(rig.hub.asked() == 0);
+}
+
+TEST_CASE("Meter hub: a compressor's history and curve read the points inside its chain",
+          "[app][meters][compressor]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("compressor")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    chain.setOpenId(chain.currentId());
+    const int id = chain.openId();
+    REQUIRE(id > 0);
+    ghostnote::app::CompressorEditor editor;
+    editor.setEditor(&chain);
+    REQUIRE(editor.active());
+
+    QQuickWindow window;
+    window.resize(400, 200);
+    QQuickItem panel(window.contentItem());
+    ghostnote::app::CompressorHistoryItem history(&panel);
+    history.setSize({300, 160});
+    history.setHub(&rig.hub);
+    history.setPoint(QStringLiteral("track:0"));
+    history.setBefore(QStringLiteral("track:0:before:%1").arg(id));
+    history.setAfter(QStringLiteral("track:0:after:%1").arg(id));
+    history.setEffectId(id);
+    ghostnote::app::MeterAskItem askBefore(&panel);
+    askBefore.setHub(&rig.hub);
+    askBefore.setPoint(QStringLiteral("track:0:before:%1").arg(id));
+    ghostnote::app::MeterAskItem askAfter(&panel);
+    askAfter.setHub(&rig.hub);
+    askAfter.setPoint(QStringLiteral("track:0:after:%1").arg(id));
+    ghostnote::app::CompressorTransferItem transfer(&panel);
+    transfer.setSize({160, 160});
+    transfer.setEditor(&editor);
+    transfer.setHub(&rig.hub);
+    transfer.setPoint(QStringLiteral("track:0:before:%1").arg(id));
+    const MeterPoint before = MeterPoint::before(ghostnote::core::ChainPlace::ofTrack(0),
+                                                 static_cast<ghostnote::core::EffectId>(id));
+    const MeterPoint after = MeterPoint::after(ghostnote::core::ChainPlace::ofTrack(0),
+                                               static_cast<ghostnote::core::EffectId>(id));
+
+    // Hidden: nothing asked for, nothing held.
+    CHECK(rig.hub.asked() == 0);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    // The points inside the chain and the chain's own, each asked once or
+    // twice, no spectrum.
+    CHECK(rig.hub.askers(before) == 2); // the history's ask and the transfer's
+    CHECK(rig.hub.askers(after) == 1);
+    CHECK(rig.hub.askers(MeterPoint::ofTrack(0)) == 1);
+    CHECK(rig.hub.spectrumAskers(before) == 0);
+    CHECK(history.history().size() == 0);
+
+    // Played, the history gathers a reading a tick and the dot finds a level.
+    REQUIRE(rig.plays());
+    for (int i = 0; i < 12; ++i) {
+        rig.tick();
+    }
+    CHECK(history.history().size() > 0);
+    bool in = false;
+    for (std::size_t i = 0; i < history.history().size(); ++i) {
+        in = in || history.history().at(i).input > -100.0f;
+    }
+    CHECK(in);
+    // Its panel hidden: every point let go, the history kept.
+    const std::size_t kept = history.history().size();
+    panel.setVisible(false);
+    CHECK(rig.hub.askers(before) == 0);
+    CHECK(rig.hub.askers(after) == 0);
+    CHECK(rig.hub.asked() == 0);
+    CHECK(history.history().size() == kept);
 }

@@ -11,6 +11,7 @@
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
+#include <ghostnote/core/compressor_curve.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -1442,6 +1443,81 @@ int runEqCurve(bool json, const EqCurveOptions& options) {
     return kExitOk;
 }
 
+// compressor-curve FILE AT ID: what compressor ID of chain AT does to a steady
+// level, at POINTS levels from -60 dB to 0 dB: the level out, what the curve
+// takes off, as the app's view draws it (core::compressorOutput()), and the
+// knee, makeup and the ratio's reading.
+int runCompressorCurve(bool json, const EqCurveOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return usageError(
+            Failure{.message = std::format("compressor-curve: not a chain: {}", options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}});
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found =
+        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
+    if (found == chain.end() || found->kind != core::EffectKind::Compressor) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == core::EffectKind::Compressor) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return fail(Failure{
+            .message = std::format("the chain of {} has no compressor {}", options.at, options.id),
+            .hint = "the identifiers are those effects lists",
+            .valid = std::move(ids)});
+    }
+    const std::span<const double> values = found->values;
+    const core::GainCurve curve = core::compressorGainCurve(values);
+    const double makeup = core::compressorMakeup(values);
+    const auto levelAt = [&](std::size_t i) {
+        return core::CompressorLevels::kLowest +
+               ((core::CompressorLevels::kHighest - core::CompressorLevels::kLowest) *
+                static_cast<double>(i) / static_cast<double>(options.points - 1));
+    };
+    if (!json) {
+        std::cout << std::format("compressor {} of {}: threshold {} dB, knee {} dB, makeup {} dB\n",
+                                 options.id, options.at, curve.threshold, curve.knee,
+                                 std::round(makeup * 10.0) / 10.0);
+        for (std::size_t i = 0; i < options.points; ++i) {
+            std::cout << std::format("  {:>6.1f} dB in {:>6.1f} dB out, {:>5.1f} dB off\n",
+                                     levelAt(i), core::compressorOutput(values, levelAt(i)),
+                                     curve.reduction(levelAt(i)));
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("threshold", curve.threshold)
+        .field("knee", curve.knee)
+        .field("range", curve.range)
+        .field("makeup", makeup)
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < options.points; ++i) {
+        out.beginObject()
+            .field("in", levelAt(i))
+            .field("out", core::compressorOutput(values, levelAt(i)))
+            .field("reduction", curve.reduction(levelAt(i)))
+            .endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
+
 void addEffectCommands(CLI::App& app, Context& context) {
     auto file = std::make_shared<std::string>();
     auto* command = app.add_subcommand(
@@ -1524,6 +1600,33 @@ void addEffectCommands(CLI::App& app, Context& context) {
             ->check(CLI::Range(2, 2000));
     });
     eqCurve->callback([&context, curve] { context.exitCode = runEqCurve(context.json, *curve); });
+
+    auto compressorCurve = std::make_shared<EqCurveOptions>();
+    compressorCurve->points = 13;
+    auto* compressorCurveCommand = app.add_subcommand(
+        "compressor-curve", "A compressor's transfer curve, as its view draws it");
+    compressorCurveCommand->preparse_callback(
+        [compressorCurveCommand, compressorCurve,
+         attached = std::make_shared<bool>(false)](std::size_t) {
+            if (*attached) {
+                return;
+            }
+            *attached = true;
+            addSongFile(*compressorCurveCommand, compressorCurve->file);
+            compressorCurveCommand
+                ->add_option("at", compressorCurve->at,
+                             "Its chain: master, reverb, delay or a track's number")
+                ->required();
+            compressorCurveCommand
+                ->add_option("effect", compressorCurve->id, "Its identifier, as effects lists it")
+                ->required();
+            compressorCurveCommand
+                ->add_option("--points", compressorCurve->points, "Levels from -60 dB to 0 dB (13)")
+                ->check(CLI::Range(2, 2000));
+        });
+    compressorCurveCommand->callback([&context, compressorCurve] {
+        context.exitCode = runCompressorCurve(context.json, *compressorCurve);
+    });
 
     struct RigSave {
         std::string file;

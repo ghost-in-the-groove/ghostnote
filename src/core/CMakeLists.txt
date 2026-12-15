@@ -49,6 +49,7 @@ add_library(ghostnote_core STATIC
   src/clipboard.cpp
   src/colour.cpp
   src/commands.cpp
+  src/compressor_curve.cpp
   src/document.cpp
   src/duration.cpp
   src/edit_session.cpp

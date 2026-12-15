@@ -28,6 +28,7 @@ ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
+ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -169,6 +170,13 @@ octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "integrated", "peak", "leftPeak", "rightPeak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
 `render-audio` reports for the same song (below the soft limiter's knee).
+
+`compressor-curve FILE AT ID` works out what the compressor `ID` of the chain
+`AT` does to a steady level, as the app's view draws it (ADR-0442): at `--points`
+levels from -60 dB to 0 dB (13, every 5 dB), the level out and what the curve
+takes off, with the knee its character gives and the makeup (auto makeup
+included), the mix blended in. With `--json`: `{"file", "at", "effect",
+"threshold", "knee", "range", "makeup", "curve": [{"in", "out", "reduction"}]}`.
 
 `eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
 chain `AT` (master, reverb, delay or a track's number) as the app's view draws

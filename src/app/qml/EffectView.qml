@@ -3,7 +3,8 @@
 // knobs in the groups of its kind (effectSections()). The expert sections
 // are folded until opened, and made only then; a section not at its
 // defaults shows a mark and a reset, one undo step. An equaliser shows its
-// curve over them (EqView, ADR-0424).
+// curve over them (EqView, ADR-0424), a compressor its levels and its transfer
+// curve (CompressorView, ADR-0442).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -52,11 +53,30 @@ Item {
         }
     }
 
+    // A compressor's levels and curve, made only while one is open.
+    Loader {
+        id: compressorLoader
+
+        objectName: "compressorViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        active: root.editor.openKind === "compressor"
+        visible: active
+        sourceComponent: CompressorView {
+            objectName: "compressorView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
-        y: header.height + curveLoader.height
+        y: header.height + curveLoader.height + compressorLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

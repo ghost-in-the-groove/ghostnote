@@ -14,6 +14,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "compressor_editor.hpp"
 #include "dynamics_lane_item.hpp"
 #include "effect_chain_editor.hpp"
 #include "eq_editor.hpp"
@@ -3330,6 +3331,50 @@ void Startup::queueLowerPanel() {
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the equaliser added was not undone, or its view stayed open");
+        // A compressor's own view next (ADR-0442).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("compressor")), "its Effects tab added no compressor");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* transfer = findItem(window_->contentItem(), QStringLiteral("compressorTransfer"));
+        auto* handle = findItem(window_->contentItem(), QStringLiteral("compressorThreshold"));
+        auto* comp = window_->findChild<ghostnote::app::CompressorEditor*>(
+            QStringLiteral("compressorEditor"));
+        if (transfer == nullptr || handle == nullptr || comp == nullptr || !transfer->isVisible() ||
+            transfer->width() <= 0.0 || transfer->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(comp->active(), "the compressor's view shows no compressor");
+        // Its levels before and after it ask while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the compressor's view asks for no level inside its chain");
+            }
+        }
+        // Its threshold handle reached by Tab; dragged, one "Change effect".
+        check(handle->activeFocusOnTab(), "a compressor's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        comp->grab(ghostnote::app::CompressorEditor::Threshold);
+        comp->move(ghostnote::app::CompressorEditor::Threshold, 0.5, 0.5);
+        comp->release(ghostnote::app::CompressorEditor::Threshold);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the compressor's threshold dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the compressor added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

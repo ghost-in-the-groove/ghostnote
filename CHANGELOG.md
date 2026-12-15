@@ -108,6 +108,10 @@ writes songs.
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
   duplicates and distinguishing physical-shape preservation from sounding-harmony
   recall across tunings and instruments.
+- Batch measure insertion (`measure_batch.hpp`, `MeasureBatchModel`) with
+  before/after placement, final-measure duplication and physical selection
+  repeats across all tracks, tempo/tuning changes and shifted named loops in one
+  undo step, rejecting overflow before allocation.
 
 ### Playing
 

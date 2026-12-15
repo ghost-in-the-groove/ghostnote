@@ -28,6 +28,8 @@ add_library(ghostnote_app_view STATIC
   src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/measure_batch_model.cpp
+  src/measure_batch_model.hpp
   src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp

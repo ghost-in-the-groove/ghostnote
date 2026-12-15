@@ -2002,7 +2002,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
 - [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
 - [ ] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
-- [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
+- [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [ ] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
 - [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands

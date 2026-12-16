@@ -411,6 +411,7 @@ ApplicationWindow {
             panelLayout.state = windowState.panels;
             lowerLanes.state = windowState.lowerLanes;
             effectChain.view = windowState.lowerEffect;
+            rigEditor.view = windowState.lowerRig;
             Themes.lightTheme = windowState.lightTheme;
             Themes.darkTheme = windowState.darkTheme;
             Themes.appearance = windowState.appearance;
@@ -423,6 +424,7 @@ ApplicationWindow {
         windowState.panels = Qt.binding(() => panelLayout.state);
         windowState.lowerLanes = Qt.binding(() => lowerLanes.state);
         windowState.lowerEffect = Qt.binding(() => effectChain.view);
+        windowState.lowerRig = Qt.binding(() => rigEditor.view);
         windowState.appearance = Qt.binding(() => Themes.appearance);
         windowState.lightTheme = Qt.binding(() => Themes.lightTheme);
         windowState.darkTheme = Qt.binding(() => Themes.darkTheme);
@@ -892,6 +894,21 @@ ApplicationWindow {
         function show() {
             if (!panelLayout.effects.open)
                 window.togglePanel("effects");
+        }
+    }
+
+    // The guitar rig the Rig tab and Sound > Rig edit (ADR-0441), kept with
+    // the window as the chain is.
+    RigEditor {
+        id: rigEditor
+
+        objectName: "rigEditor"
+        document: score
+
+        /// Shows the rig: the Rig panel, wherever it is.
+        function show() {
+            if (!panelLayout.rig.open)
+                window.togglePanel("rig");
         }
     }
 
@@ -2407,6 +2424,15 @@ ApplicationWindow {
                         onTriggered: window.togglePanel("instrument")
                     }
                     AppMenuItem {
+                        objectName: "rigTabMenuItem"
+                        command: "view.rig"
+                        text: qsTr("Rig")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        chosen: panelLayout.rig.open
+                        onTriggered: window.togglePanel("rig")
+                    }
+                    AppMenuItem {
                         objectName: "effectsTabMenuItem"
                         command: "view.effects"
                         text: qsTr("Effects")
@@ -2933,6 +2959,78 @@ ApplicationWindow {
                             }
                         }
                     }
+                    // The guitar rig the Rig tab shows (ADR-0441): its commands
+                    // act on the block chosen last.
+                    AppMenu {
+                        id: rigMenu
+
+                        objectName: "rigMenu"
+                        title: qsTr("Rig")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+
+                        AppMenu {
+                            id: loadRigMenu
+
+                            objectName: "loadRigMenu"
+                            title: qsTr("Choose a rig")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Choose a track.")
+                            enabled: rigEditor.ready
+
+                            Instantiator {
+                                model: rigEditor.builtins
+
+                                delegate: AppMenuItem {
+                                    required property var modelData
+
+                                    command: "rig.load." + modelData.name
+                                    text: modelData.title
+                                    onTriggered: {
+                                        if (rigEditor.loadBuiltin(modelData.name))
+                                            rigEditor.show();
+                                    }
+                                }
+                                onObjectAdded: (index, object) => loadRigMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => loadRigMenu.removeItem(object)
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "bypassRigBlockItem"
+                            command: "rig.bypass"
+                            text: rigEditor.current < 0
+                                  ? qsTr("Turn the block on or off")
+                                  : rigEditor.currentBypassed
+                                    ? qsTr("Turn %1 on").arg(rigEditor.currentName)
+                                    : qsTr("Turn %1 off").arg(rigEditor.currentName)
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
+                            enabled: rigEditor.current >= 0
+                            onTriggered: rigEditor.setBypassed(rigEditor.current,
+                                                               !rigEditor.currentBypassed)
+                        }
+                        AppMenuItem {
+                            command: "rig.moveEarlier"
+                            text: qsTr("Move the block earlier")
+                            disabledReason: !window.hasScore ? menuBar.songHint : rigEditor.current < 0 ? qsTr("Select a block of the rig first.") : qsTr("This block is already first.")
+                            enabled: rigEditor.current > 0
+                            onTriggered: rigEditor.move(rigEditor.current, rigEditor.current - 1)
+                        }
+                        AppMenuItem {
+                            command: "rig.moveLater"
+                            text: qsTr("Move the block later")
+                            disabledReason: !window.hasScore ? menuBar.songHint : rigEditor.current < 0 ? qsTr("Select a block of the rig first.") : qsTr("This block is already last.")
+                            enabled: rigEditor.current >= 0
+                                     && rigEditor.current < rigEditor.count - 1
+                            onTriggered: rigEditor.move(rigEditor.current, rigEditor.current + 1)
+                        }
+                        AppMenuItem {
+                            command: "rig.remove"
+                            text: rigEditor.current < 0 ? qsTr("Remove the block")
+                                                        : qsTr("Remove %1").arg(rigEditor.currentName)
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
+                            enabled: rigEditor.current >= 0
+                            onTriggered: rigEditor.remove(rigEditor.current)
+                        }
+                    }
                     AppMenu {
                         objectName: "soundbankMenu"
                         title: qsTr("Soundbank")
@@ -3455,7 +3553,7 @@ ApplicationWindow {
         }
 
         // The lower panel: the tabs docked under the score (tracks, piano
-        // roll, instrument, effects; ADR-0265), or the panel moved there. It
+        // roll, instrument, rig, effects; ADR-0265), or the panel moved there. It
         // takes the height the player gave it, leaving the score
         // Theme.scoreRoom.
         Item {
@@ -3715,6 +3813,7 @@ ApplicationWindow {
                 document: score
                 lanes: lowerLanes
                 effects: effectChain
+                rig: rigEditor
                 meters: meterHub
                 recordingController: recording
                 dimInactiveVoices: windowState.dimInactiveVoices

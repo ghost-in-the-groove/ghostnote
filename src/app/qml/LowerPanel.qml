@@ -13,10 +13,11 @@ import Ghostnote.App
 Rectangle {
     id: root
 
-    /// Which tab shows: "tracks", "piano-roll", "instrument" or "effects".
+    /// Which tab shows: "tracks", "piano-roll", "instrument", "rig" or
+    /// "effects".
     property string activeTab: "piano-roll"
     /// The tabs it holds: those docked where it is (ADR-0421).
-    property var tabs: ["tracks", "piano-roll", "instrument", "effects"]
+    property var tabs: ["tracks", "piano-roll", "instrument", "rig", "effects"]
     /// Under the score: it may span the window and takes its height from its
     /// top edge. Elsewhere its edge or its window sizes it.
     property bool atBottom: true
@@ -27,6 +28,8 @@ Rectangle {
     /// The chain of effects the Effects tab shows and edits (ADR-0413), which
     /// the window keeps for its menus.
     property EffectChainEditor effects: null
+    /// The guitar rig the Rig tab shows and edits (ADR-0441).
+    property RigEditor rig: null
     /// The window's meters, which the Effects tab reads (ADR-0413).
     property MeterHub meters: null
     /// The caret's track's name, as the Effects tab names its chain.
@@ -592,11 +595,52 @@ Rectangle {
                 onClicked: root.tabRequested("instrument")
             }
             TabPill {
+                objectName: "lowerTabRig"
+                panel: "rig"
+                text: qsTr("Rig")
+                active: root.activeTab === "rig"
+                onClicked: root.tabRequested("rig")
+            }
+            TabPill {
                 objectName: "lowerTabEffects"
                 panel: "effects"
                 text: qsTr("Effects")
                 active: root.activeTab === "effects"
                 onClicked: root.tabRequested("effects")
+            }
+
+            // Which rig the Rig tab shows when the track has several: one
+            // chip each, the one that plays at the caret marked; made only
+            // while the tab shows.
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.activeTab === "rig" && root.rig !== null && root.rig.rigs.length > 1
+                visible: active
+                sourceComponent: Row {
+                    spacing: 6
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 14
+                        color: Theme.line
+                    }
+                    Repeater {
+                        model: root.rig.rigs
+
+                        delegate: Chip {
+                            required property var modelData
+
+                            objectName: "lowerRigChip"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.name
+                            on: modelData.shown
+                            tip: modelData.note
+                            Accessible.name: qsTr("Rig %1, %2").arg(modelData.name).arg(modelData.note)
+                            onClicked: root.rig.showRig(modelData.id)
+                        }
+                    }
+                }
             }
 
             // Which chain the strip shows: the caret's track's, a bus's or
@@ -1113,7 +1157,7 @@ Rectangle {
             height: 1
             color: Theme.line
             visible: root.activeTab === "tracks" || root.activeTab === "instrument"
-                     || root.activeTab === "effects"
+                     || root.activeTab === "rig" || root.activeTab === "effects"
         }
 
         AppMenu {
@@ -1494,6 +1538,26 @@ Rectangle {
         }
     }
 
+    // The guitar rig of the caret's track, shown under the Rig tab
+    // (ADR-0441); made only while the tab shows.
+    Loader {
+        id: rigPaneLoader
+
+        objectName: "rigPaneLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "rig" && root.rig !== null
+        visible: active
+        sourceComponent: RigPane {
+            objectName: "rigPane"
+            editor: root.rig
+            trackName: root.effectsTrackName
+            meters: root.meters
+            onEffectsRequested: root.tabRequested("effects")
+        }
+    }
+
     // The chain of effects of the caret's track, a bus or the master, shown
     // under the Effects tab (ADR-0413); made only while the tab shows.
     Loader {
@@ -1510,6 +1574,9 @@ Rectangle {
             editor: root.effects
             trackName: root.effectsTrackName
             meters: root.meters
+            rigName: root.effects.chain === "track" && root.rig !== null && root.rig.hasRig
+                     ? root.rig.rigName : ""
+            onRigRequested: root.tabRequested("rig")
         }
     }
 

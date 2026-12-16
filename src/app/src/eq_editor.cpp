@@ -411,22 +411,22 @@ void EqEditor::commit() {
     const Gesture done = *gesture_;
     gesture_.reset();
     settle_.stop();
+    using Kind = EffectEditor::BandEdit::Kind;
     bool changed = false;
     if (done.adding) {
-        changed = editor_->editOpen(
-            [&](const core::Song& song, core::ChainPlace place, std::size_t index) {
-                return core::addEqBand(song, place, index, done.now);
-            });
+        changed = editor_->editBand({.kind = Kind::Add, .value = done.now});
     } else if (!(done.now == done.from)) {
-        changed = editor_->editOpen(
-            [&](const core::Song& song, core::ChainPlace place, std::size_t index) {
-                return core::changeEqBand(song, place, index, done.band, done.now);
-            });
+        changed = editor_->editBand({.kind = Kind::Change, .band = done.band, .value = done.now});
     }
     if (!changed) {
         // Nothing changed, or it was refused: the song's band heard again.
         unhear(done.band);
         sync();
+        return;
+    }
+    // The edit is made: what was heard of the band is over.
+    for (std::size_t field = 0; field < EqP::kPerBand; ++field) {
+        editor_->gestureDone(static_cast<int>(EqP::of(done.band, field)));
     }
 }
 
@@ -493,10 +493,7 @@ void EqEditor::remove(int band) {
     if (shown_[b].shape == core::EqShape::None) {
         return;
     }
-    static_cast<void>(
-        editor_->editOpen([b](const core::Song& song, core::ChainPlace place, std::size_t index) {
-            return core::removeEqBand(song, place, index, b);
-        }));
+    static_cast<void>(editor_->editBand({.kind = EffectEditor::BandEdit::Kind::Remove, .band = b}));
 }
 
 void EqEditor::solo(int band) {

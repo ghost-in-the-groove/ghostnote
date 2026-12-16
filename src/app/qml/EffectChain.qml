@@ -19,6 +19,11 @@ Item {
     property string trackName
     /// The window's meters; none, no meter shows.
     property MeterHub meters: null
+    /// The name of the guitar rig the shown chain's track has, for the door
+    /// to the Rig tab at the chain's end; empty for none (ADR-0441).
+    property string rigName
+    /// The player asks for the Rig tab.
+    signal rigRequested()
 
     /// The point after the shown chain, as the meters name it: "track:2",
     /// "reverb", "delay" or "master"; empty without a track.
@@ -149,6 +154,7 @@ Item {
         footer: Item {
             width: (root.editor.count > 0 ? root.gap : 0) + root.cardWidth
                    + (root.editor.count === 0 ? emptyLine.width + 16 : 0)
+                   + (rigDoor.visible ? rigDoor.width + (root.editor.count > 0 ? root.gap : 16) : 0)
             height: cards.height
 
             AbstractButton {
@@ -193,6 +199,55 @@ Item {
                             font.pixelSize: Theme.fontSmall
                             color: root.editor.full ? Theme.inkSoft : Theme.accentInk
                         }
+                    }
+                }
+            }
+
+            // The door to the guitar rig the track's sound goes through
+            // before this chain.
+            AbstractButton {
+                id: rigDoor
+
+                objectName: "effectsRigDoor"
+                visible: root.rigName.length > 0 && !root.viewing
+                x: root.editor.count === 0 ? emptyLine.x + emptyLine.width + 16
+                                           : addCard.x + addCard.width + root.gap
+                width: Math.max(120, doorLabel.implicitWidth + 40)
+                height: Math.min(root.cardHeight, 56)
+                focusPolicy: Qt.TabFocus
+                hoverEnabled: true
+                text: qsTr("Rig: %1").arg(root.rigName)
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Open the guitar rig %1").arg(root.rigName)
+                onClicked: root.rigRequested()
+
+                background: Rectangle {
+                    radius: Theme.radiusCard
+                    color: rigDoor.down ? Theme.pressed : rigDoor.hovered ? Theme.hover : "transparent"
+                    border.width: rigDoor.visualFocus ? 2 : 1
+                    border.color: rigDoor.visualFocus ? Theme.accentInk : Theme.line
+                }
+                contentItem: Row {
+                    spacing: 6
+
+                    Item {
+                        width: Math.max(0, (rigDoor.width - doorLabel.implicitWidth - 22) / 2)
+                        height: 1
+                    }
+                    PlainLabel {
+                        id: doorLabel
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: rigDoor.text
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.accentInk
+                    }
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        path: Icons.chevronRight
+                        color: Theme.accentInk
                     }
                 }
             }

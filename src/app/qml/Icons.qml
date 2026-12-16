@@ -35,6 +35,8 @@ QtObject {
     readonly property string pianoRoll: "M4.5 5.5 L19.5 5.5 L19.5 18.5 L4.5 18.5 Z M8.5 5.5 L8.5 18.5 M4.5 9.83 L8.5 9.83 M4.5 14.17 L8.5 14.17 M11 8.5 L14.5 8.5 M13 12 L17.5 12 M11.5 15.5 L15 15.5"
     readonly property string fretboard: "M3.5 7.5 L20.5 7.5 L20.5 16.5 L3.5 16.5 Z M3.5 10.5 L20.5 10.5 M3.5 13.5 L20.5 13.5 M9 7.5 L9 16.5 M14.5 7.5 L14.5 16.5"
     readonly property string knob: "M4.5 12 A7.5 7.5 0 1 1 19.5 12 A7.5 7.5 0 1 1 4.5 12 M12 12 L15.5 8.5"
+    /// The guitar rig: an amp, with its row of knobs above a speaker.
+    readonly property string rig: "M4 5.5 L20 5.5 L20 18.5 L4 18.5 Z M4 9 L20 9 M7.5 7.25 L7.5 7.25 M11 7.25 L11 7.25 M14.5 7.25 L14.5 7.25 M8.5 13.75 A3.5 3.5 0 1 1 15.5 13.75 A3.5 3.5 0 1 1 8.5 13.75"
     /// A panel taken into a window of its own, and put back in the main one.
     readonly property string popOut: "M13.5 4.5 L19.5 4.5 L19.5 10.5 M19.5 4.5 L11.5 12.5 M17.5 14 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L10 6.5"
     readonly property string popIn: "M19.5 4.5 L11.5 12.5 M11.5 7.5 L11.5 12.5 L16.5 12.5 M17.5 15 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L9 6.5"

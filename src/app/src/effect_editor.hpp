@@ -99,6 +99,7 @@ public:
         EffectIdRole,                ///< its identifier (ADR-0415)
         MacroCountRole,              ///< how many macros its card shows (ADR-0417)
         MacrosRole,                  ///< those macros, see macrosOf()
+        RowRole,                     ///< its place in the editor's own list
     };
 
     explicit EffectEditor(QObject* parent = nullptr);
@@ -144,8 +145,12 @@ public:
     /// parameter `parameter` at once, without an undo step and without
     /// touching the song (hearValue()). Returns whether it was handed over.
     Q_INVOKABLE bool preview(int parameter, double value);
-    /// The drag given up: playback hears the song's value again.
+    /// The drag given up: playback hears the song's value again (hearEnd()).
     Q_INVOKABLE void endPreview(int parameter);
+    /// A drag of the open effect's parameter ended in an edit the caller made
+    /// itself (editBand(), a gesture that wrote more than one value): what was
+    /// handed to playback is over (hearEnd()).
+    void gestureDone(int parameter);
     /// The knob let go, or a value typed: the open effect's parameter
     /// `parameter` is `value` (clamped into its range), one "Change effect".
     Q_INVOKABLE void commit(int parameter, double value);
@@ -195,6 +200,19 @@ public:
     /// changed. An editor whose effects sit outside a chain has no edit of
     /// that shape and changes nothing.
     virtual bool editOpen(const OpenEdit& make);
+    /// What a display of an equaliser changes in a band (ADR-0424).
+    struct BandEdit {
+        enum class Kind : std::uint8_t { Add, Change, Remove };
+        Kind kind = Kind::Change;
+        std::size_t band = 0; ///< the band; unused for Add, which takes the first free one
+        core::EqBand value{}; ///< the band's new values; unused for Remove
+    };
+    /// Runs `edit` on the open equaliser as one undo step ("Add band",
+    /// "Change band", "Remove band"); an edit the song refuses is told through
+    /// the document. Returns whether the song changed. A chain's is core's
+    /// edit of its band (editOpen()); an editor whose effects sit elsewhere
+    /// writes the band's values as it can.
+    virtual bool editBand(const BandEdit& edit);
     /// Part `part` of the open effect heard alone (an equaliser's band), or
     /// none (hearPart()).
     void soloOpen(std::optional<std::size_t> part);
@@ -255,6 +273,13 @@ protected:
     virtual bool hearValue(core::EffectId id, std::size_t parameter, double value) = 0;
     /// Hands playback part `part` of effect `id` to hear alone, or none.
     virtual void hearPart(core::EffectId id, std::optional<std::size_t> part);
+    /// The hearing of effect `id`'s parameter ends: `edited` when the edit
+    /// that keeps what was heard has been made, else the drag was given up or
+    /// nothing changed. By default playback hears the song's value again when
+    /// nothing was edited (a preview is one store that the edited song
+    /// replaces); an editor whose previews hold until they are let go lets this
+    /// one go in both cases, after the edit.
+    virtual void hearEnd(core::EffectId id, std::size_t parameter, bool edited);
     /// How a time typed into a knob is read: the tempo at the caret.
     [[nodiscard]] virtual core::ValueReading valueReading() const;
 
@@ -267,6 +292,9 @@ protected:
     /// and the open view stay on their effects (ADR-0415).
     void showRows(std::vector<Row> rows, bool placeMoved,
                   const std::function<void()>& placeShown = {});
+    /// The effect ends of every parameter macro `macro` of effect `id` moves or
+    /// sets (hearEnd()).
+    void endMacroHearing(core::EffectId id, const core::Macro& macro, bool edited);
     /// The row of the effect of identifier `id`; -1 for none.
     [[nodiscard]] int rowOfId(core::EffectId id) const noexcept;
     [[nodiscard]] core::EffectId openEffectId() const noexcept { return openId_; }

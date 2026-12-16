@@ -7,7 +7,7 @@ import QtQuick
 
 QtObject {
     /// The panels that show in the lower panel: their tabs are its tabs.
-    readonly property var lowerPanels: ["tracks", "piano-roll", "instrument", "effects"]
+    readonly property var lowerPanels: ["tracks", "piano-roll", "instrument", "rig", "effects"]
 
     function title(name: string): string {
         switch (name) {
@@ -23,6 +23,8 @@ QtObject {
             return qsTr("Piano roll");
         case "instrument":
             return qsTr("Instrument");
+        case "rig":
+            return qsTr("Rig");
         case "effects":
             return qsTr("Effects");
         }
@@ -43,6 +45,8 @@ QtObject {
             return Icons.pianoRoll;
         case "instrument":
             return Icons.fretboard;
+        case "rig":
+            return Icons.rig;
         case "effects":
             return Icons.knob;
         }
@@ -64,6 +68,8 @@ QtObject {
             return "view.pianoRoll";
         case "instrument":
             return "view.instrument";
+        case "rig":
+            return "view.rig";
         case "effects":
             return "view.effects";
         }

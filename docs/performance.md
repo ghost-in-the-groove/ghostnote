@@ -3208,3 +3208,35 @@ samples each.
 - **A hold costs no more than the lane it covers**: it is one atomic read at
   that step in place of the lane's value.
 - **Memory**: eight bytes a parameter of each block prepared.
+
+## The Rig tab
+
+**2026-12-16, the tab, its strip and an open block (ADR-0441, pull request
+13).** Reference machine, the `dev` preset (Debug, which slows QML and
+painting alike; a release build is several times faster), offscreen, in the
+smoke run's window: 15 runs of the smoke test on a new song, each timing the
+first opening in a fresh process, the median of the 15; memory is the change
+in private bytes over the same span, which a collector elsewhere in the
+process moves by a few MiB either way, so it is only an order of magnitude.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the tab opened with the Crunch rig chosen: the rig loaded, the strip made and a frame drawn | 302 ms (259 to 406) | about 0.7 MiB |
+| a block's full view opened under the strip (the cabinet's) | 60 ms (40 to 86) | about 0.8 MiB |
+
+- **The 302 ms are mostly the rig, not the tab**: choosing the rig loads
+  Crunch's cabinets and prepares the song again; the strip and its four cards
+  in view are made in the rest. A card costs what one of the Effects tab's
+  does (the same `EffectCard`).
+- **Nothing is paid while the tab is closed.** The panel's `Loader`, the
+  strip, its menus and the open view are made only when the tab shows or a
+  menu opens, and the five section models only when the strip first asks for
+  them. What the window keeps is the editor's rows, one per block of the rig in
+  force (kind, name and two flags, as the Effects tab keeps one per effect),
+  read again on an edit, a caret on another track or a measure of another rig;
+  with no strip made, the strip is not laid out.
+- **A knob dragged costs the document one call and the audio thread what the
+  hold costs** (the section above): the editor hands `previewRig()` a store
+  and keeps the knobs held in a vector of at most a few entries, which it lets
+  go of after the edit, on Escape, when the view closes, when the rig shown
+  changes and when it goes.

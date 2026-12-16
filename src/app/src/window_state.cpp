@@ -24,6 +24,7 @@ const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
 const QString kLowerPanelFullWidth = QStringLiteral("lowerPanelFullWidth");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
 const QString kLowerEffect = QStringLiteral("lowerEffect");
+const QString kLowerRig = QStringLiteral("lowerRig");
 const QString kInterfaceScale = QStringLiteral("interfaceScale");
 const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
@@ -162,6 +163,7 @@ void WindowState::read() {
     lowerPanelFullWidth_ = settings->value(kLowerPanelFullWidth, lowerPanelFullWidth_).toBool();
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
     lowerEffect_ = settings->value(kLowerEffect, lowerEffect_).toString();
+    lowerRig_ = settings->value(kLowerRig, lowerRig_).toString();
     const QString fit = settings->value(kZoomFit, zoomFit_).toString();
     zoomFit_ = knownFit(fit) ? fit : QStringLiteral("page");
     zoom_ = settings->value(kZoom, zoom_).toDouble();
@@ -207,6 +209,7 @@ void WindowState::save() const {
     settings->setValue(kLowerPanelFullWidth, lowerPanelFullWidth_);
     settings->setValue(kLowerLanes, lowerLanes_);
     settings->setValue(kLowerEffect, lowerEffect_);
+    settings->setValue(kLowerRig, lowerRig_);
     settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);
     settings->setValue(kInterfaceScale, interfaceScale_);

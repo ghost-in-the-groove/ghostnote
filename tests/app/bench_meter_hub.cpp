@@ -20,6 +20,7 @@
 #include "reverb_geometry.hpp"
 #include "saturation_geometry.hpp"
 #include "score_document.hpp"
+#include "transient_geometry.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
@@ -565,5 +566,115 @@ TEST_CASE("Reverb and delay view benchmarks", "[!benchmark][app][reverb][delay][
         " ticks %.1f us, the grid %.1f us\n",
         kFrames, repeats.repeats().size(), repeatsWorked, sameTake, barsFrame, ticksFrame,
         gridFrame);
+    delete node;
+}
+
+TEST_CASE("Meter hub benchmarks: a transient shaper's view and the limiter's numbers",
+          "[!benchmark][app][meters][transient-shaper][limiter][.]") {
+    auto made = std::make_unique<BenchDevice>();
+    BenchDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    AudioController audio([&made] { return std::move(made); });
+    score.newSong(QStringLiteral("electric-guitar"));
+    audio.setDocument(&score);
+    REQUIRE(settle([&score] { return !score.busy() && score.sequence() != nullptr; }));
+    for (int measure = 0; measure < 4; ++measure) {
+        score.caretToMeasure(measure);
+        score.typeDigit(5);
+        REQUIRE(settle([&score] { return !score.busy(); }));
+    }
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("transient-shaper")));
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    const auto id = static_cast<ghostnote::core::EffectId>(chain.currentId());
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    ghostnote::app::MeterHub hub;
+    hub.setTransport(&audio);
+    audio.togglePlayback();
+    REQUIRE(settle([&audio] { return audio.playingSong(); }));
+
+    constexpr int kTicks = 240;
+    std::printf("\nMeter hub: one tick with a transient shaper's view, %d ticks\n", kTicks);
+    const auto measure = [&](const char* what) {
+        std::vector<double> ticks;
+        for (int t = 0; t < kTicks; ++t) {
+            if (t % 60 == 0) {
+                audio.seek(0.0);
+                QCoreApplication::processEvents();
+            }
+            device.play(static_cast<double>(ghostnote::app::MeterHub::kInterval) / 1000.0);
+            hub.tick();
+            ticks.push_back(microseconds(hub.lastTick()));
+        }
+        std::ranges::sort(ticks);
+        const double mean =
+            std::accumulate(ticks.begin(), ticks.end(), 0.0) / static_cast<double>(ticks.size());
+        std::printf("  %s: median %.1f us, mean %.1f us, 95th %.1f us\n", what,
+                    ticks[ticks.size() / 2], mean, ticks[(ticks.size() * 95) / 100]);
+    };
+    hub.ask(MeterPoint::ofTrack(0));
+    hub.ask(MeterPoint::master());
+    measure("the chain's point and the master");
+    hub.ask(MeterPoint::before(place, id));
+    measure("the same and the point before the shaper");
+    hub.listen(MeterPoint::before(place, id),
+               ghostnote::audio::FollowerSettings{
+                   .speed = 100.0, .link = 100.0, .attack = 9.0, .sustain = -6.0});
+    measure("the same with the followers run over it");
+    hub.listen(MeterPoint::before(place, id), std::nullopt);
+    hub.letGo(MeterPoint::before(place, id));
+    hub.letGo(MeterPoint::ofTrack(0));
+    hub.letGo(MeterPoint::master());
+    CHECK(hub.meters() == 0);
+
+    std::vector<ghostnote::app::ArcVertex> vertices;
+    QSGGeometryNode* node = ghostnote::app::newGeometryNode(QSGGeometry::DrawTriangleStrip);
+    const QColor colour(0x40, 0x80, 0xc0, 0x80);
+    constexpr int kFrames = 2000;
+    const auto time = [&](auto&& work) {
+        std::vector<double> times;
+        for (int i = 0; i < kFrames; ++i) {
+            const auto start = std::chrono::steady_clock::now();
+            work();
+            times.push_back(microseconds(std::chrono::steady_clock::now() - start));
+        }
+        std::ranges::sort(times);
+        return times[times.size() / 2];
+    };
+    ghostnote::app::FollowerHistory history;
+    for (std::size_t i = 0; i < ghostnote::app::FollowerHistory::kSamples; ++i) {
+        const auto x = static_cast<float>(i % 40);
+        history.push({.peak = -6.0f - x, .fast = -10.0f - x, .slow = -20.0f, .gain = x - 20.0f});
+    }
+    const double historyFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendPeakArea(vertices, history, 360.0, 200.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        vertices.clear();
+        ghostnote::app::appendActingArea(vertices, history, true, 360.0, 200.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        vertices.clear();
+        ghostnote::app::appendActingArea(vertices, history, false, 360.0, 200.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        vertices.clear();
+        ghostnote::app::appendGainArea(vertices, history, 360.0, 200.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        for (const auto series :
+             {ghostnote::app::FollowerSeries::Slow, ghostnote::app::FollowerSeries::Fast}) {
+            vertices.clear();
+            ghostnote::app::appendFollowerLine(vertices, history, series, 360.0, 200.0, 1.5);
+            ghostnote::app::fillGeometryNode(node, vertices, colour);
+        }
+    });
+    const ghostnote::app::ResponseAxes axes{.width = 200.0, .height = 150.0};
+    const double responseFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendResponseCurve(vertices, 9.0, -6.0, axes, 1.75);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    std::printf("Transient shaper view, median of %d: the history's seven nodes %.1f us (240"
+                " samples), the response curve %.1f us (161 points)\n",
+                kFrames, historyFrame, responseFrame);
     delete node;
 }

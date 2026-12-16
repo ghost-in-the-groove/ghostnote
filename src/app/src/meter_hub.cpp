@@ -163,6 +163,13 @@ void MeterHub::ask(const audio::MeterPoint& point, bool spectrum) {
     follow();
 }
 
+void MeterHub::listen(const audio::MeterPoint& point,
+                      const std::optional<audio::FollowerSettings>& settings) {
+    if (Point* asked = find(point)) {
+        asked->followers = settings;
+    }
+}
+
 void MeterHub::letGo(const audio::MeterPoint& point, bool spectrum) {
     Point* asked = find(point);
     if (asked == nullptr) {
@@ -267,6 +274,7 @@ void MeterHub::tick() {
             continue;
         }
         MeterLevels& levels = point.levels;
+        point.meter->follow(point.followers); // a comparison, unless it changed
         levels.reading = point.meter->read();
         levels.ids.fill(0);
         if (point.point.insideRig()) {

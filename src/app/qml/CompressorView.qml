@@ -22,9 +22,12 @@ Item {
     readonly property real plotHeight: Math.max(0, height - 4 - captionRoom - 8)
     /// The point inside the chain at the open compressor: "<chain>:before:<id>".
     function pointAt(side) {
-        return root.chainPoint.length > 0 && root.editor.openId > 0
-            ? root.chainPoint + ":" + side + ":" + root.editor.openId : "";
+        return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
     }
+    /// The point whose reading carries the gain reduction: the chain's, or a
+    /// rig's output.
+    readonly property string reductionPoint: root.editor.openId > 0
+        ? root.editor.reductionPoint(root.chainPoint) : ""
 
     implicitHeight: 200
     Accessible.role: Accessible.Grouping
@@ -88,7 +91,7 @@ Item {
         width: Math.max(0, root.width * 0.58 - root.levelRoom)
         height: root.plotHeight
         hub: root.meters
-        point: root.chainPoint
+        point: root.reductionPoint
         before: root.pointAt("before")
         after: root.pointAt("after")
         effectId: root.editor.openId

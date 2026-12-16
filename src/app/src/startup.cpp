@@ -22,6 +22,7 @@
 #include "graphics_backend.hpp"
 #include "key_map.hpp"
 #include "keyboard_guide.hpp"
+#include "limiter_editor.hpp"
 #include "lower_panel.hpp"
 #include "measuring.hpp"
 #include "meter_hub.hpp"
@@ -38,9 +39,11 @@
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
+#include "transient_editor.hpp"
 #include "translations.hpp"
 #include "tuner_controller.hpp"
 #include "updates.hpp"
+#include "utility_editor.hpp"
 #include "window_state.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -3555,6 +3558,168 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the delay added was not undone, or its view stayed open");
+        // A limiter's own view next (ADR-0449).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("limiter")), "its Effects tab added no limiter");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* history = findItem(window_->contentItem(), QStringLiteral("limiterHistory"));
+        auto* handle = findItem(window_->contentItem(), QStringLiteral("limiterCeiling"));
+        auto* readouts = findItem(window_->contentItem(), QStringLiteral("limiterReadouts"));
+        auto* lim =
+            window_->findChild<ghostnote::app::LimiterEditor*>(QStringLiteral("limiterEditor"));
+        if (history == nullptr || handle == nullptr || readouts == nullptr || lim == nullptr ||
+            !history->isVisible() || history->width() <= 0.0 || history->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(lim->active(), "the limiter's view shows no limiter");
+        // Its levels before and after it ask while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the limiter's view asks for no level inside its chain");
+            }
+        }
+        // Its ceiling handle reached by Tab; Escape gives a drag back; let go,
+        // one "Change effect".
+        check(handle->activeFocusOnTab(), "a limiter's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        lim->grab(ghostnote::app::LimiterEditor::Ceiling);
+        lim->move(ghostnote::app::LimiterEditor::Ceiling, 0.0, 0.6);
+        lim->cancel(ghostnote::app::LimiterEditor::Ceiling);
+        check(score_->undoName() == lastStep, "a limiter's ceiling given up changed the song");
+        lim->grab(ghostnote::app::LimiterEditor::Ceiling);
+        lim->move(ghostnote::app::LimiterEditor::Ceiling, 0.0, 0.6);
+        lim->release(ghostnote::app::LimiterEditor::Ceiling);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the limiter's ceiling dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the limiter added was not undone, or its view stayed open");
+        // A transient shaper's own view next (ADR-0449).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("transient-shaper")),
+                  "its Effects tab added no transient shaper");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* history = findItem(window_->contentItem(), QStringLiteral("transientHistory"));
+        auto* response = findItem(window_->contentItem(), QStringLiteral("transientResponse"));
+        auto* attack = findItem(window_->contentItem(), QStringLiteral("transientAttack"));
+        auto* sustain = findItem(window_->contentItem(), QStringLiteral("transientSustain"));
+        auto* shaper =
+            window_->findChild<ghostnote::app::TransientEditor*>(QStringLiteral("transientEditor"));
+        if (history == nullptr || response == nullptr || attack == nullptr || sustain == nullptr ||
+            shaper == nullptr || !response->isVisible() || response->width() <= 0.0 ||
+            response->height() <= 0.0 || history->width() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(shaper->active(), "the transient shaper's view shows no shaper");
+        // The point before it asks while it shows (for the followers).
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            const auto inside = ghostnote::app::meterPointOf(
+                QStringLiteral("track:%1:before:%2").arg(chain->track()).arg(chain->openId()));
+            check(inside && hub->askers(*inside) >= 1,
+                  "the transient shaper's view asks for no level inside its chain");
+        }
+        check(attack->activeFocusOnTab() && sustain->activeFocusOnTab(),
+              "a transient shaper's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        shaper->grab(ghostnote::app::TransientEditor::Attack);
+        shaper->move(ghostnote::app::TransientEditor::Attack, 0.0, 0.2);
+        shaper->cancel(ghostnote::app::TransientEditor::Attack);
+        check(score_->undoName() == lastStep,
+              "a transient shaper's attack given up changed the song");
+        shaper->grab(ghostnote::app::TransientEditor::Attack);
+        shaper->move(ghostnote::app::TransientEditor::Attack, 0.0, 0.2);
+        shaper->release(ghostnote::app::TransientEditor::Attack);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the transient shaper's attack dragged changed nothing");
+        score_->undo();
+        shaper->grab(ghostnote::app::TransientEditor::Sustain);
+        shaper->move(ghostnote::app::TransientEditor::Sustain, 0.0, 0.8);
+        shaper->release(ghostnote::app::TransientEditor::Sustain);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the transient shaper's sustain dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the transient shaper added was not undone, or its view stayed open");
+        // A utility's own view next (ADR-0449).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("utility")), "its Effects tab added no utility");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* image = findItem(window_->contentItem(), QStringLiteral("utilityImage"));
+        auto* width = findItem(window_->contentItem(), QStringLiteral("utilityWidth"));
+        auto* lows = findItem(window_->contentItem(), QStringLiteral("utilityLowsHandle"));
+        auto* util =
+            window_->findChild<ghostnote::app::UtilityEditor*>(QStringLiteral("utilityEditor"));
+        if (image == nullptr || width == nullptr || lows == nullptr || util == nullptr ||
+            !image->isVisible() || image->width() <= 0.0 || image->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(util->active(), "the utility's view shows no utility");
+        // Its sound before and after it asks while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the utility's view asks for no level inside its chain");
+            }
+        }
+        check(width->activeFocusOnTab() && lows->activeFocusOnTab(),
+              "a utility's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        util->grab(ghostnote::app::UtilityEditor::Width);
+        util->move(ghostnote::app::UtilityEditor::Width, 0.9, 0.0);
+        util->cancel(ghostnote::app::UtilityEditor::Width);
+        check(score_->undoName() == lastStep, "a utility's width given up changed the song");
+        util->grab(ghostnote::app::UtilityEditor::Width);
+        util->move(ghostnote::app::UtilityEditor::Width, 0.9, 0.0);
+        util->release(ghostnote::app::UtilityEditor::Width);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the utility's width dragged changed nothing");
+        score_->undo();
+        util->grab(ghostnote::app::UtilityEditor::Lows);
+        util->move(ghostnote::app::UtilityEditor::Lows, 0.5, 0.0);
+        util->release(ghostnote::app::UtilityEditor::Lows);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the utility's lows dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the utility added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

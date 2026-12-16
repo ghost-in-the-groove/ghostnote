@@ -2865,6 +2865,38 @@ hidden `"Reverb and delay view benchmarks"` case in `tests/app/bench_meter_hub.c
   which is what `main` shows), and a screen of another density than the one pictured
   (1.5 times, in Spanish and the dark theme).
 
+**2026-12-16, the limiter's, the transient shaper's and the utility's own views (ADR-0449,
+ADR-0413 PR 9).** The figures are the `dev` preset's (Debug), median of 240 hub ticks and of
+2000 timed frames, from the hidden `"Meter hub benchmarks: a transient shaper's view and the
+limiter's numbers"` case in `tests/app/bench_meter_hub.cpp`, with other builds sharing the machine.
+
+| Measured | Figure |
+|---|---|
+| one hub tick, the chain's point and the master | 2.32 ms |
+| the same and the point before the shaper | 5.71 ms |
+| the same with the followers run over that point | 5.96 ms (0.25 ms more) |
+| the shaper's history, seven nodes (240 samples) | 782 us |
+| the shaper's response curve (161 points) | 145 us |
+
+- **The followers cost the interface thread, never the audio thread.** `MeterAnalysis::follow()`
+  runs core's two followers over the frames the meter already reads for the point before the
+  shaper, and only while a view has set it (`MeterHub::listen()`); with no view open nothing is
+  set and the meters do what they did. The audio thread publishes nothing new, so the real-time
+  tests are unchanged, and a block inside a rig reads the same way through its own point.
+- **A point read for a view costs about 3.4 ms a tick in Debug** (the second row against the
+  first), which is the meters' own analysis of one more stereo point (loudness, true peak,
+  correlation); the followers add about 0.25 ms to that. All of it ends when the view closes.
+- **The limiter and the utility add no analysis of their own**: the limiter reads the
+  points and the gain reduction the compressor's history reads, and its numbers are the
+  momentary, integrated and true-peak values of the reading already made; the utility reads
+  the correlation of the points before and after.
+- **The processor is the same arithmetic**: `audio.Transient shaper` holds the gain it
+  applies to core's within 0.05 dB for two speeds, and `audio.Meters` holds the followers
+  to core's run over the same frames.
+- **Not measured**: the first open of each view with and without it (time and private
+  bytes), the `release` preset, and a picture of each at a real window's size, which the
+  smoke run's offscreen window does not give.
+
 **2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
 12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the
 card, taken out of the strip. The figures are from the `dev` preset (Debug),

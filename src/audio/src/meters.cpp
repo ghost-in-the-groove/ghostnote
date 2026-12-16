@@ -3,10 +3,12 @@
 // meter works out from them on its own thread.
 #include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/meters.hpp>
+#include <ghostnote/core/transient_curve.hpp>
 
 #include "meter_taps.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <complex>
@@ -228,6 +230,52 @@ struct MeterAnalysis::Parts {
     std::uint64_t frames = 0;
     std::uint64_t dropped = 0;
     std::unique_ptr<SpectrumTables> tables;
+    // A transient shaper's followers, run over the frames while set: its
+    // values, one detector a side, and the extremes since the last reading.
+    std::optional<FollowerSettings> listening;
+    core::TransientSteps followSteps;
+    std::array<core::TransientFollowers, 2> followers{};
+    double fastest = 0.0; // power
+    double slowest = 0.0;
+    double deepest = 0.0; // the gain furthest from none, in dB
+    double apart = 0.0;   // the difference of the followers then, or last
+
+    // The followers moved on by one frame. The logarithm is only taken once a
+    // ratio is out of the dead zone, where there is a gain to find.
+    void follow(double l, double r) noexcept {
+        const double link = listening->link / 100.0;
+        const double pl = l * l;
+        const double pr = r * r;
+        const double both = std::max(pl, pr);
+        double asked = 0.0;
+        double apartNow = 0.0;
+        for (std::size_t side = 0; side < 2; ++side) {
+            const double own = side == 0 ? pl : pr;
+            core::TransientFollowers& f = followers[side];
+            core::advanceFollowers(f, followSteps, (link * both) + ((1.0 - link) * own));
+            fastest = std::max(fastest, f.fast);
+            slowest = std::max(slowest, f.slow);
+            const double ratio =
+                (f.fast + core::kTransientFloorPower) / (f.slow + core::kTransientFloorPower);
+            if (ratio <= quiet && ratio >= 1.0 / quiet) {
+                continue; // within the dead zone: no gain
+            }
+            const double difference = core::followersDifferenceDb(f);
+            const double gain =
+                core::transientGainDb(difference, listening->attack, listening->sustain);
+            if (std::abs(gain) > std::abs(asked)) {
+                asked = gain;
+                apartNow = difference;
+            }
+        }
+        if (std::abs(asked) > std::abs(deepest)) {
+            deepest = asked;
+            apart = apartNow;
+        }
+    }
+
+    // The ratio of the followers that is the dead zone's edge.
+    double quiet = std::pow(10.0, core::kTransientDeadDb / 10.0);
 
     [[nodiscard]] double correlation() const noexcept {
         Products sum{};
@@ -253,6 +301,18 @@ struct MeterAnalysis::Parts {
 
 MeterAnalysis::MeterAnalysis(double sampleRate) : parts_(std::make_unique<Parts>(sampleRate)) {}
 MeterAnalysis::~MeterAnalysis() = default;
+
+void MeterAnalysis::follow(const std::optional<FollowerSettings>& settings) {
+    Parts& p = *parts_;
+    if (settings == p.listening) {
+        return;
+    }
+    p.listening = settings;
+    if (settings) {
+        p.followSteps = core::TransientSteps::at(settings->speed, p.rate);
+    }
+    p.fastest = p.slowest = p.deepest = p.apart = 0.0;
+}
 MeterAnalysis::MeterAnalysis(MeterAnalysis&&) noexcept = default;
 MeterAnalysis& MeterAnalysis::operator=(MeterAnalysis&&) noexcept = default;
 
@@ -275,6 +335,9 @@ void MeterAnalysis::add(std::span<const float> interleaved) {
         step.ll += dl * dl;
         step.rr += dr * dr;
         step.lr += dl * dr;
+        if (p.listening) {
+            p.follow(dl, dr);
+        }
         if (++p.inStep == p.stepFrames) {
             p.steps[p.wholeSteps % kCorrelationSteps] = step;
             ++p.wholeSteps;
@@ -313,13 +376,23 @@ MeterReading MeterAnalysis::take() noexcept {
                          .frames = p.frames,
                          .dropped = p.dropped,
                          .gainReduction = {},
-                         .effects = 0};
+                         .effects = 0,
+                         .followers = {}};
     try {
         reading.integrated = p.loudness.integrated(); // it allocates its blocks
     } catch (...) {
         reading.integrated = -kInfinity;
     }
     p.leftPeak = p.rightPeak = 0.0f;
+    if (p.listening) {
+        reading.followers = {
+            .listening = true,
+            .fast = core::followerDb(p.fastest),
+            .slow = core::followerDb(p.slowest),
+            .gain = p.deepest,
+            .difference = p.deepest != 0.0 ? p.apart : core::followersDifferenceDb(p.followers[0])};
+        p.fastest = p.slowest = p.deepest = p.apart = 0.0;
+    }
     return reading;
 }
 
@@ -683,6 +756,10 @@ MeterReading Meter::read() {
 
 void Meter::spectrum(std::span<float, kSpectrumBands> bands) {
     analysis_->spectrum(bands);
+}
+
+void Meter::follow(const std::optional<FollowerSettings>& settings) {
+    analysis_->follow(settings);
 }
 
 } // namespace ghostnote::audio

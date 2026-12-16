@@ -1568,9 +1568,10 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         latency, the clicks delayed as long (ADR-0348)
   - [x] Every export measures its loudness (LUFS) and true peak (dBTP); a
         loudness's gain stops at a true-peak ceiling, `--ceiling` (ADR-0348)
-  - [ ] The gain reduction and the loudness shown while playing (read while
+  - [x] The gain reduction and the loudness shown while playing (read while
         playing by `Player::meter()` and `ghostnote-cli meters`, ADR-0386;
-        shown with the lower panel's meters)
+        shown with the lower panel's meters, and in the limiter's own view with
+        the ceiling dragged on them, ADR-0449)
 - [ ] A transient shaper for drums and picked guitars
   - [x] Attack and sustain with no threshold, from a fast and a slow follower
         of the level whose ratio in decibels sets the gain, the same at any
@@ -1580,6 +1581,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The lows left alone on demand (it shapes the whole band), and the
         clip taken from the saturation's core instead of a soft knee
         (ADR-0412)
+  - [x] Its two followers and the gain it asks for shown while playing, the
+        attack and the sustain dragged on its response (ADR-0449)
 - [ ] Utility and meters, on any track and the master: gain, phase, mono, swap,
       mid/side width and the lows kept mono below a frequency; loudness (LUFS,
       ITU BS.1770), stereo correlation and the spectrum
@@ -1591,7 +1594,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         in third octaves and each effect's gain reduction, from a ring the
         audio thread fills only while a meter reads it; `Player::meter()` and
         `ghostnote-cli meters` (ADR-0386)
-  - [ ] The meters shown in the lower panel
+  - [x] The meters shown in the lower panel (the strip at the end of the
+        Effects tab's chain, ADR-0413; the utility's own view too, ADR-0449)
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case

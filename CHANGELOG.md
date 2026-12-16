@@ -673,6 +673,20 @@ writes songs.
   Escape gives them back, and the wheel and the arrows move them. The numbers
   are the processors' own. `ghostnote-cli reverb-decay` and `delay-repeats`
   print them.
+- A limiter's full view draws the level coming out and the gain reduction
+  scrolling past the level before it, with the ceiling as a line across them
+  that is dragged up and down, and beside them the momentary and integrated
+  loudness and the true peak against the ceiling. A transient shaper's draws the
+  level with its two followers, the stretches where its attack and its sustain act
+  and the gain it asks for, and beside them its response with a dot where the
+  followers stand and the attack and the sustain as handles on it. A utility's
+  draws the stereo image with the width as its edge, where the correlation of the
+  sides stands before and after it, and the frequency below which the lows are
+  mono on a logarithmic axis, with gain, swap, phase and mono lit when they act.
+  The handles are heard as they move, one undo step when let go, Escape gives
+  them back, and the wheel and the arrows move them. The followers are the
+  processor's own, run on the interface thread: nothing is added to the audio
+  thread. `ghostnote-cli transient-curve` prints the shaper's response.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

@@ -2204,8 +2204,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
     auto rendering = std::make_shared<RenderAudioOptions>();
     auto* renderAudio = app.add_subcommand(
         "render-audio", "Play a song offline through the built-in synthesizer or a SoundFont, "
-                        "optionally into a stereo WAV file (or one per track), and report its "
-                        "level and the events dispatched");
+                        "optionally into a WAV file (or one per track), and report its level");
     renderAudio->add_option("file", rendering->file, "A .ghost file or any file import reads")
         ->required();
     renderAudio->add_option("--out", rendering->out,

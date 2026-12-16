@@ -211,6 +211,22 @@ public:
     /// value" and "Give it to the whole rig" act on.
     Q_INVOKABLE virtual void touchKnob(const QString& knob, int which);
 
+    // ---- Where the meters listen (ADR-0413, ADR-0448, ADR-0449) -----------------------
+    // A full view reads the sound around the open effect and the gain it takes off
+    // from the meters. Where those points are depends on what holds the effect:
+    // a chain's effect has them in its chain, a rig's block in its rig.
+
+    /// The meter point `side` ("before" or "after") the open effect, as the hub
+    /// names it, given `chainPoint`, the point after the chain the view was
+    /// handed ("track:2"); empty while none is open. A chain's is
+    /// "<chain>:before:<id>"; a rig's editor answers with its own.
+    Q_INVOKABLE [[nodiscard]] virtual QString meterPoint(const QString& chainPoint,
+                                                         const QString& side) const;
+    /// The point whose reading carries the gain the open effect takes off
+    /// (MeterLevels::reductionOf()): the chain's own point; a rig block's, the
+    /// rig's output.
+    Q_INVOKABLE [[nodiscard]] virtual QString reductionPoint(const QString& chainPoint) const;
+
     /// Turns the open effect off or on: one undo step.
     Q_INVOKABLE void setOpenBypassed(bool bypassed);
     /// Puts every value of the open effect back to its default: one "Reset

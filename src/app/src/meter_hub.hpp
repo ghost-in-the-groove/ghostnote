@@ -115,6 +115,14 @@ public:
     /// point is let go with the last, its spectrum with the last that asked
     /// for it.
     void letGo(const audio::MeterPoint& point, bool spectrum = false);
+    /// Has the readings of `point` carry a transient shaper's followers
+    /// worked out with `settings` (audio::FollowerSettings, ADR-0449), or no
+    /// longer for `std::nullopt`. One display sets it for a point: the last to
+    /// set it wins, and it goes when the point is let go. Worked out on this
+    /// thread from the frames the point already copies; nothing more runs on
+    /// the audio thread.
+    void listen(const audio::MeterPoint& point,
+                const std::optional<audio::FollowerSettings>& settings);
     /// How many displays ask for `point`, and for its spectrum.
     [[nodiscard]] int askers(const audio::MeterPoint& point) const noexcept;
     [[nodiscard]] int spectrumAskers(const audio::MeterPoint& point) const noexcept;
@@ -146,6 +154,7 @@ private:
         std::optional<audio::Meter> meter;
         MeterLevels levels;
         int reads = 0; // of the meter, while the audio thread has not served it
+        std::optional<audio::FollowerSettings> followers; // see listen()
     };
     // The ticks a new meter is given to be served before it counts as silent.
     static constexpr int kWaitTicks = 3;

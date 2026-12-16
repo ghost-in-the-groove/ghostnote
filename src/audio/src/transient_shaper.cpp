@@ -8,6 +8,8 @@
 // Linkwitz-Riley crossover splitting the sound; and the clip is the
 // saturation core's, at 2x, its few frames of latency reported, what its
 // filters ring past full scale held there.
+#include <ghostnote/core/transient_curve.hpp>
+
 #include "colour.hpp"
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
@@ -30,42 +32,12 @@ using TsP = core::TransientShaperParameter;
 // dB per unit of log2 of a power, and of a level, and their inverses.
 constexpr double kDbPerLog2Power = 3.010299956639812;
 constexpr double kLog2PerDb = 1.0 / 6.020599913279624;
-// The seconds, at a speed of 100 %, of the three followers: the sound's power
-// smoothed (the fast follower), which the slow follower chases up and lets go
-// of down. The fast one is slow enough that a low note's waves do not move
-// it much (a rectified wave of 41 Hz moves it by under 1 dB), the slow one
-// stays up long enough after a hit that what falls away from it is a tail.
-constexpr double kFastSeconds = 0.015;
-constexpr double kChaseSeconds = 0.025;
-constexpr double kLetGoSeconds = 0.300;
-// Followers that sit within this many dB of each other move nothing: a steady
-// sound, and the waves of a low note, keep their level.
-constexpr double kDeadDb = 0.8;
-// Past the dead zone, the dB at which the attack, and the sustain, are
-// all the way in: the shaping grows with how sharp the start or how fast the
-// fall is, up to what was asked.
-constexpr double kAttackRangeDb = 5.0;
-constexpr double kSustainRangeDb = 2.5;
-// A power added to both followers before their ratio: silence is not a start
-// (-120 dBFS).
-constexpr double kFloorPower = 1e-12;
-// The tail, in times the slow follower's: what it remembers of a sound has
-// then fallen by 17 dB, and a start after it is a start.
-constexpr double kTailTimes = 4.0;
 // Samples between two flushes of the followers, counted from the last reset,
 // so that the render and playback flush at the same frames.
 constexpr int kFlushEvery = 64;
 
-// A one-pole's step for a time constant of `seconds` at `rate`.
-double stepOf(double seconds, double rate) noexcept {
-    return 1.0 - std::exp(-1.0 / (seconds * rate));
-}
-
-// What the detector remembers of one signal.
-struct Followers {
-    double fast = 0.0;
-    double slow = 0.0;
-};
+using core::TransientFollowers;
+using Followers = TransientFollowers;
 
 class TransientShaper final : public EffectProcessor {
 public:
@@ -80,9 +52,7 @@ protected:
         const bool snap = snapping || !primed_;
         const bool was = changes();
         const double speed = values[TsP::kSpeed] / 100.0;
-        fast_ = stepOf(kFastSeconds / speed, rate_);
-        chase_ = stepOf(kChaseSeconds / speed, rate_);
-        letGo_ = stepOf(kLetGoSeconds / speed, rate_);
+        steps_ = core::TransientSteps::at(values[TsP::kSpeed], rate_);
         link_ = values[TsP::kLink] / 100.0;
         clip_ = values[TsP::kClip] != 0.0;
         // The saturation's clip, hard at full scale, undriven (ADR-0412).
@@ -95,10 +65,10 @@ protected:
         shapes_ = attack_.now != 0.0f || attack_.to != 0.0f || sustain_.now != 0.0f ||
                   sustain_.to != 0.0f;
         // What it remembers of a sound, only if it shapes: the values alone.
-        tail_ =
-            shapes_ || anyMoves()
-                ? static_cast<std::int64_t>(std::ceil(kTailTimes * kLetGoSeconds / speed * rate_))
-                : 0;
+        tail_ = shapes_ || anyMoves()
+                    ? static_cast<std::int64_t>(std::ceil(
+                          core::kTransientTailTimes * core::kTransientLetGoSeconds / speed * rate_))
+                    : 0;
         if (primed_ && !was && changes()) {
             clearState(); // back from passing the sound: from a reset state
         }
@@ -201,9 +171,7 @@ private:
     // would otherwise read every member again after each store to the frames.
     template <bool kStereo, bool kLinked, bool kLows>
     void run(float* left, float* right, std::size_t count) noexcept {
-        const double fast = fast_;
-        const double chase = chase_;
-        const double letGo = letGo_;
+        const core::TransientSteps steps = steps_;
         const double link = link_;
         Glide attack = attack_;
         Glide sustain = sustain_;
@@ -216,23 +184,21 @@ private:
         [[maybe_unused]] Glide amount = amount_;
         [[maybe_unused]] Cut tuning = Cut::at(static_cast<double>(g.now));
         // The ratios that start the dead zone.
-        const double up = std::pow(10.0, kDeadDb / 10.0);
+        const double up = std::pow(10.0, core::kTransientDeadDb / 10.0);
         const double down = 1.0 / up;
 
         // The gain in dB a signal of `power` gets: the followers move on, and
         // their ratio, in dB, past the dead zone, is how sharp a start (it
         // is above) or how fast a fall (below) the sound is.
         const auto shaping = [&](Followers& f, double power, double attackDb, double sustainDb) {
-            f.fast += fast * (power - f.fast);
-            f.slow += (f.fast > f.slow ? chase : letGo) * (f.fast - f.slow);
-            const double ratio = (f.fast + kFloorPower) / (f.slow + kFloorPower);
+            core::advanceFollowers(f, steps, power);
+            const double ratio =
+                (f.fast + core::kTransientFloorPower) / (f.slow + core::kTransientFloorPower);
             if (ratio > up) {
-                const double over = (kDbPerLog2Power * fastLog2(ratio)) - kDeadDb;
-                return attackDb * std::min(over / kAttackRangeDb, 1.0);
+                return core::transientAttackGainDb(kDbPerLog2Power * fastLog2(ratio), attackDb);
             }
             if (ratio < down) {
-                const double under = (-kDbPerLog2Power * fastLog2(ratio)) - kDeadDb;
-                return sustainDb * std::min(under / kSustainRangeDb, 1.0);
+                return core::transientSustainGainDb(kDbPerLog2Power * fastLog2(ratio), sustainDb);
             }
             return 0.0;
         };
@@ -327,9 +293,7 @@ private:
     double rate_;
     bool primed_ = false;
     // As its values stand.
-    double fast_ = 0.0;
-    double chase_ = 0.0;
-    double letGo_ = 0.0;
+    core::TransientSteps steps_{};
     double link_ = 1.0;
     bool clip_ = false;
     bool shapes_ = false;

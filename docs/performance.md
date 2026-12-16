@@ -3577,6 +3577,26 @@ process moves it by a fraction of a MiB either way).
   vertices are written over (allocated again only when their number changes).
   Nothing of the board exists while the tab is closed or the strip is shown.
 
+## Loading a capture and a response (ADR-0441, section 7)
+
+A file the player gives is read, hashed (SHA-256), checked and described on one
+worker; the interface thread receives the ready asset and makes the edit. Dev
+build (Debug, offscreen), the largest file each kind may be (8 MiB), five runs,
+`ghostnote_app_tests "[files]"`:
+
+| | On the worker | On the interface thread |
+|---|---|---|
+| An 8 MiB response (mono float WAV): read, hash, check | 0.85 to 1.2 s | 1.7 ms (the edit and the view's refresh) |
+| Describing it again for its curve (46 points) | 0.9 s | none |
+| An 8 MiB capture: read, hash, check it can play, describe | 2.2 to 3.0 s | 4.5 to 8 ms |
+
+These are Debug figures; the release preset was not measured. The size a
+capture plays costs a pass over the song's rigs, which reads a cabinet's
+response again when no player holds it (about 0.4 s in this build, with no
+player); the window works it out again only when what it reads changes, and
+the player's cache answers it in the app. Nothing is made, read or kept while
+no capture or cabinet block is open.
+
 ## The browser of rigs
 
 Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`

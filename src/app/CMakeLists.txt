@@ -249,6 +249,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chat_window.cpp
     src/chat_socket.hpp
     src/chat_socket.cpp
+    src/chat_process.hpp
+    src/chat_process.cpp
     src/rig_timings.hpp
     src/rig_timings.cpp
     src/key_names.hpp

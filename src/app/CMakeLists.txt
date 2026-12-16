@@ -14,6 +14,7 @@ add_library(ghostnote_app_view STATIC
   src/command_line.cpp
   src/command_search.cpp
   src/compressor_geometry.cpp
+  src/saturation_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
@@ -203,6 +204,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
+    qml/SaturationView.qml
     qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -242,6 +244,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/compressor_editor.cpp
     src/compressor_items.hpp
     src/compressor_items.cpp
+    src/saturation_editor.hpp
+    src/saturation_editor.cpp
+    src/saturation_items.hpp
+    src/saturation_items.cpp
     src/eq_editor.hpp
     src/eq_editor.cpp
     src/eq_items.hpp

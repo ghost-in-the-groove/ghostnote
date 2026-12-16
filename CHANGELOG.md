@@ -566,6 +566,16 @@ writes songs.
   moved with the arrows, heard as they move and one undo step when let go.
   The curve is the one the compressor runs, for every character, makeup and
   mix. `ghostnote-cli compressor-curve` prints it.
+- A saturation's full view shows its transfer curve, the sample going in
+  across and the sample coming out up, with the level of the sound on it, and
+  beside it the harmonics a sine at that level comes out with, as bars named
+  first to eighth. The curve is of one band, said above it, and chosen with
+  chips when the sound is split in two or three. Its knee is a handle on the
+  curve: dragged, turned with the wheel or moved with the arrows it sets the
+  drive, heard as it moves and one undo step when let go, and Escape gives it
+  back. The curve is made of the numbers the saturation runs, for every style,
+  drive, mix and output. `ghostnote-cli saturation-curve` prints it and its
+  harmonics.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

@@ -29,6 +29,7 @@ ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files 
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
+ghostnote-cli [--json] saturation-curve FILE AT ID [--band mid] [--points 13] [--level -12]  # a saturation's curve and harmonics as its view draws them
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -180,6 +181,20 @@ levels from -60 dB to 0 dB (13, every 5 dB), the level out and what the curve
 takes off, with the knee its character gives and the makeup (auto makeup
 included), the mix blended in. With `--json`: `{"file", "at", "effect",
 "threshold", "knee", "range", "makeup", "curve": [{"in", "out", "reduction"}]}`.
+
+`saturation-curve FILE AT ID` works out what the saturation `ID` of the chain
+`AT` does to a steady sample, as the app's view draws it (ADR-0444): the
+shaper's output at `--points` inputs from -1 to 1 (13), with the band's style,
+drive, knee (the input in dB where the gain into the curve is 1), makeup and
+mix, and the harmonics of a sine at `--level` dB (-12): the first eight, the
+fundamental first, in dB full scale. `--band low|mid|high` picks the band
+(`mid`, the default, is the whole sound while the saturation has one band);
+`heard` says whether the band is left out by a mute or a solo and `filtered`
+whether more than the curve shapes the sound (a tone, the cuts, the dynamics
+or a style's filters, which are not on the curve). With `--json`: `{"file",
+"at", "effect", "band", "bands", "heard", "filtered", "style", "drive",
+"knee", "makeup", "mix", "output", "curve": [{"in", "out"}], "level",
+"harmonics": [{"n", "level"}]}`.
 
 `eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
 chain `AT` (master, reverb, delay or a track's number) as the app's view draws

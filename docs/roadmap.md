@@ -1528,8 +1528,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         neutral, keep the highs) (ADR-0344)
   - [x] Low and high cuts; a dynamics control for a drive that follows the
         level (ADR-0425)
-  - [ ] The curve with the live input on it and the harmonics it adds; the curve
-        dragged to change the amount
+  - [x] The curve with the live input on it and the harmonics it adds; the curve
+        dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
   - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's

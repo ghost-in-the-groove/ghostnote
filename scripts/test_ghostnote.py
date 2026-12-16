@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -403,6 +404,38 @@ class ClangFormatChoice(unittest.TestCase):
             self.assertEqual(ghostnote.clang_format_version("cf"), "23.1.5")
         run.assert_called_once()
         ghostnote.clang_format_version.cache_clear()
+
+
+class Utf8Files(unittest.TestCase):
+    def _repository(self, temp: str, files: dict[str, bytes]) -> Path:
+        root = Path(temp)
+        for name, content in files.items():
+            (root / name).write_bytes(content)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
+        subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+        return root
+
+    def test_a_file_with_a_stray_byte_is_found_and_the_others_are_not(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = self._repository(temp, {
+                "good.md": "64 \u00b5s, caf\u00e9\n".encode("utf-8"),
+                "bad.md": b"64 \xb5s\n",
+                "bad.cpp": b"// \xe9\n",
+                "image.bin": b"\xb5\xff",
+                "notes.txt": b"\xb5",
+            })
+            self.assertEqual(sorted(ghostnote.not_utf8_files(root)), ["bad.cpp", "bad.md"])
+
+    def test_the_checkout_holds_only_utf8(self) -> None:
+        self.assertEqual(ghostnote.not_utf8_files(), [])
+
+    def test_the_format_check_refuses_one_that_is_not(self) -> None:
+        with mock.patch.object(ghostnote, "find_clang_format", return_value=("clang-format", "23.1.6")), \
+                mock.patch.object(ghostnote, "not_utf8_files", return_value=["docs/x.md"]), \
+                mock.patch.object(ghostnote.subprocess, "run") as run, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ghostnote.cmd_format(argparse.Namespace(check=True)), 1)
+        run.assert_not_called()
 
 
 class ClangStep(unittest.TestCase):

@@ -2744,12 +2744,12 @@ of its samples, taken while other builds shared the machine.
 | the saturation's full view opened (median of the five runs) | 81.5 ms, 1.4 MiB | 132.1 ms, 2.0 MiB |
 | a hub tick: the chain's point and the master | 3.86 ms | |
 | the same and the level before the saturation | | 3.51 ms |
-| the level dots and their guides moved | | 64 µs |
-| the transfer curve's strip written again (513 points) | | 893 µs |
-| the harmonics' eight bars written | | 10 µs |
-| the curve worked out again for one value moved | | 21.7 µs |
-| the harmonics worked out again (256 points of a sine) | | 29.3 µs |
-| a value the curve does not depend on | | 0.3 µs |
+| the level dots and their guides moved | | 64 Âµs |
+| the transfer curve's strip written again (513 points) | | 893 Âµs |
+| the harmonics' eight bars written | | 10 Âµs |
+| the curve worked out again for one value moved | | 21.7 Âµs |
+| the harmonics worked out again (256 points of a sine) | | 29.3 Âµs |
+| a value the curve does not depend on | | 0.3 Âµs |
 
 - **Opening the view costs about 50 ms and 0.6 MiB in Debug**, a first open that
   includes making the component and its two display items (runs went from 124 to
@@ -2761,10 +2761,10 @@ of its samples, taken while other builds shared the machine.
   views already read; it copies frames only while a meter asks. The tick's two medians
   are within the noise of the shared machine (the one with the extra point came out
   lower); no tick was measured above 6 ms.
-- **A frame is the nodes moved**: 64 µs for the dots and their guides on a tick and 10 µs
-  for the bars, and the 893 µs strip, the dearest, only when a value changed (a drag);
-  the curve itself is worked out in core in 22 µs, the harmonics in 29 µs and only
-  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 µs
+- **A frame is the nodes moved**: 64 Âµs for the dots and their guides on a tick and 10 Âµs
+  for the bars, and the 893 Âµs strip, the dearest, only when a value changed (a drag);
+  the curve itself is worked out in core in 22 Âµs, the harmonics in 29 Âµs and only
+  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 Âµs
   of comparisons) for a value neither depends on. The strip is 7 times the compressor's
   for 4 times the points, in Debug.
 - **The processor is the same**: `saturationSettings()` takes its numbers from core's

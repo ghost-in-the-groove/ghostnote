@@ -401,6 +401,28 @@ def cpp_sources() -> list[Path]:
     return files
 
 
+# The tracked files that are text: Markdown and the sources. They are read as
+# UTF-8 everywhere (the compilers are told so, the docs hold "µ" and "é").
+UTF8_SUFFIXES = (".md", ".cpp", ".hpp", ".qml", ".py", ".cmake")
+
+
+def not_utf8_files(root: Path | None = None) -> list[str]:
+    """The tracked Markdown and source files under `root` that are not valid
+    UTF-8, as paths from it (a "µ" saved as the one byte B5, for instance)."""
+    root = root or ROOT
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True,
+                            check=False).stdout.decode("utf-8", errors="replace")
+    bad = []
+    for name in listed.split("\0"):
+        path = root / name
+        if name.endswith(UTF8_SUFFIXES) and path.is_file():
+            try:
+                path.read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                bad.append(name)
+    return bad
+
+
 def changed_cpp_files() -> list[Path]:
     out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
                          cwd=ROOT, capture_output=True, text=True, check=False).stdout
@@ -663,6 +685,10 @@ def cmd_format(args: argparse.Namespace) -> int:
         log(f"no clang-format {CLANG_FORMAT_MAJOR}.x on PATH (run: python scripts/ghostnote.py doctor)")
         return 1
     clang_format = chosen[0]
+    if args.check and (bad := not_utf8_files()):
+        for name in bad:
+            log(f"{name} is not valid UTF-8 (a byte saved in another encoding)")
+        return 1
     log(f"formatting with clang-format {chosen[1]} ({clang_format})")
     files = [str(p) for p in cpp_sources()]
     mode = ["--dry-run", "--Werror"] if args.check else ["-i"]

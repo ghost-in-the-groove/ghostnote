@@ -41,6 +41,8 @@ namespace {
 using core::Fraction;
 
 constexpr int kKeys = core::kMidiMax + 1;
+// No note: a pitch event that joins none (ADR-0443).
+constexpr std::size_t kNoNote = std::numeric_limits<std::size_t>::max();
 constexpr std::size_t kParallelNotes = 20'000; // notes from which work goes on several threads
 constexpr std::size_t kNotesPerBlock = 8192;   // written notes timed together on one thread
 constexpr int kDynamicStep = 16;               // velocity between two dynamics (mf 80, f 96)
@@ -1391,6 +1393,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     };
     const core::BendCurve still;
     std::vector<std::vector<MixPoint>> barLanes(trackCount);
+    std::vector<std::vector<core::PerformedPitch>> pitchedBy(options.keepPitch ? trackCount : 0);
     core::forEachIndex(
         0, trackCount, core::threadsFor(0, notes_.size(), kParallelNotes, trackCount),
         [&](std::size_t t) {
@@ -1408,6 +1411,22 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             std::vector<PitchPoint> line;
             std::vector<PitchPoint> part;
             std::vector<BarSpan> bars;
+            std::vector<core::PerformedPitch>* kept = pitchedBy.empty() ? nullptr : &pitchedBy[t];
+            // What the export a channel a string writes (ADR-0443) takes from
+            // each pitch event: the note whose voice it moves, and the note
+            // it joins to it, if any.
+            const auto remember = [kept](const NoteEvent& event, std::size_t voice,
+                                         std::size_t joined) {
+                if (kept != nullptr) {
+                    kept->push_back({.time = event.time,
+                                     .glide = event.glide,
+                                     .note = static_cast<std::uint32_t>(voice),
+                                     .joined = joined == kNoNote
+                                                   ? core::PerformedPitch::kNone
+                                                   : static_cast<std::uint32_t>(joined),
+                                     .cents = event.cents});
+                }
+            };
             for (const std::size_t p : mine) {
                 const PlayedNote& note = notes_[p];
                 const int key = notes_[head[p]].key;
@@ -1438,16 +1457,22 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     events.push_back(legatoEvent(note.start, t, key,
                                                  base + (line.empty() ? 0.0 : line.front().cents),
                                                  note.velocity));
+                    remember(events.back(), head[p], p);
                 } else if (!line.empty() && line.front().cents != 0.0) {
                     events.push_back(pitchEvent(note.start, t, key, line.front().cents, 0.0));
+                    remember(events.back(), head[p], kNoNote);
                 }
                 for (std::size_t i = 1; i < line.size(); ++i) {
                     if (line[i].cents != line[i - 1].cents) {
                         events.push_back(pitchEvent(note.start + line[i - 1].time, t, key,
                                                     base + line[i].cents,
                                                     line[i].time - line[i - 1].time));
+                        remember(events.back(), head[p], kNoNote);
                     }
                 }
+            }
+            if (kept != nullptr) {
+                std::ranges::stable_sort(*kept, {}, &core::PerformedPitch::time);
             }
             if (events.size() > noteEvents) {
                 std::ranges::stable_sort(events, earlier);
@@ -1457,6 +1482,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 barLanes[t] = whammyBarLane(std::move(bars));
             }
         });
+    for (std::vector<core::PerformedPitch>& track : pitchedBy) {
+        pitched_.insert(pitched_.end(), track.begin(), track.end());
+    }
     if (metronome_) {
         tracks.push_back(metronomeEvents(song, measures_, tempo, metronomeTrack_));
     }
@@ -1590,6 +1618,42 @@ std::vector<core::PerformedNote> Sequence::performance() const {
                              .struck = note.struck});
     }
     return performed;
+}
+
+std::vector<core::PerformedPitch> Sequence::performedPitch() const {
+    // performance() leaves out the notes whose key is outside MIDI's range:
+    // the ones after them move up. None, nearly always.
+    std::vector<std::uint32_t> place;
+    for (std::size_t p = 0, kept = 0; p < notes_.size(); ++p) {
+        if (notes_[p].key < 0 || notes_[p].key >= kKeys) {
+            if (place.empty()) {
+                place.resize(notes_.size());
+                std::iota(place.begin(), place.begin() + static_cast<std::ptrdiff_t>(p),
+                          std::uint32_t{0});
+            }
+            place[p] = core::PerformedPitch::kNone;
+        } else {
+            if (!place.empty()) {
+                place[p] = static_cast<std::uint32_t>(kept);
+            }
+            ++kept;
+        }
+    }
+    std::vector<core::PerformedPitch> pitch;
+    pitch.reserve(pitched_.size());
+    for (core::PerformedPitch event : pitched_) {
+        if (!place.empty()) {
+            event.note = place[event.note];
+            if (event.joined != core::PerformedPitch::kNone) {
+                event.joined = place[event.joined];
+            }
+            if (event.note == core::PerformedPitch::kNone) {
+                continue;
+            }
+        }
+        pitch.push_back(event);
+    }
+    return pitch;
 }
 
 CountIn Sequence::countInAt(double seconds) const noexcept {

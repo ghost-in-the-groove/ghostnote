@@ -168,6 +168,15 @@ json_has = '{"format":"midi"}'
 absent = ['staccato dropped', 'strums dropped', 'tremolo picking dropped', 'accents dropped']
 makes = 'cli-sounds.mid'
 
+# With a channel a string (ADR-0443): the bends are each string's pitch bend,
+# and a hammer-on is no new attack, so neither is reported.
+[[case]]
+name = 'export_midi_as_it_sounds_strings'
+run = '--json export {out}/cli-imported.ghost {out}/cli-sounds-strings.mid --as-it-sounds --string-channels --force'
+json_has = '{"format":"midi"}'
+absent = ['staccato dropped', 'bends dropped', 'vibrato dropped', 'hammer-ons and pull-offs struck again', 'a channel a string is not written as it sounds']
+makes = 'cli-sounds-strings.mid'
+
 [[case]]
 name = 'export_as_it_sounds_only_to_midi'
 run = 'export {out}/cli-imported.ghost {out}/cli-sounds.musicxml --as-it-sounds'

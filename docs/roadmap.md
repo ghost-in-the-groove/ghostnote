@@ -173,7 +173,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] The notes as they play (ADR-0440): let ring, staccato and tenuto in their lengths;
         tremolo picking, trills, mordents, turns, strums and arpeggios as the
         notes they make; accents, ghost notes and hairpins in the velocities
-  - [ ] With one channel per string: bends, slides, vibrato and the whammy bar as
+  - [x] With one channel per string (ADR-0443): bends, slides, vibrato and the whammy bar as
         each string's pitch bend, its range wide enough for them; hammer-ons,
         pull-offs and legato slides without a new attack
   - [ ] Palm mutes, dead notes, harmonics, tapping, slap and pop as the

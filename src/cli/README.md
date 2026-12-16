@@ -319,7 +319,10 @@ let ring, staccato and tenuto in the lengths, tremolo picking, trills, mordents,
 turns and strums as the notes they make, accents, ghost notes, hairpins and each
 note's own velocity in the velocities, and each note's own played start and
 length; the file is not the one that reads back as the score, and what it does
-not carry yet is still in `warnings`. It is refused for MusicXML.
+not carry yet is still in `warnings`. It is refused for MusicXML. With
+`--string-channels` each string's bends, slides, vibrato and whammy bar are its
+channel's pitch bend, its range (RPN 0) as wide as the song needs, and a
+hammer-on, a pull-off or a legato slide has no new attack (ADR-0443).
 
 Every `issues` list of the song's validation (`edit`, `import`, `dump`) holds
 `{"kind", "track", "staff", "measure", "voice", "beat", "note"}`; a

@@ -3942,10 +3942,10 @@ void Startup::queueLowerPanel() {
         check(licence != nullptr && licence->activeFocusOnTab(),
               "a response's licence cannot be reached by Tab");
         // A capture block added, with no file yet: its view offers to choose one.
-        const int before = rig->count();
+        const int blocksBefore = rig->count();
         check(rig->add(QStringLiteral("capture"),
                        static_cast<int>(ghostnote::app::StripSection::Amp)) &&
-                  rig->count() == before + 1,
+                  rig->count() == blocksBefore + 1,
               "a capture block could not be added");
         for (int row = 0; row < rig->count(); ++row) {
             if (rig->data(rig->index(row), ghostnote::app::RigEditor::KindRole).toString() ==

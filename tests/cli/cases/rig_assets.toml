@@ -20,6 +20,25 @@ name = 'rig_assets_listed_text'
 run = 'rigs {out}/cli-rig-assets.ghost'
 stdout = '\n    1 cabinet[^\n]*; files pcm16_mono \([0-9a-f]{12}, 52 bytes\), pcm24_mono \([0-9a-f]{12}, 50 bytes\)\n'
 
+# What a file is called, who made it and its licence, as the player says: one
+# undo step each, the second file untouched (ADR-0441).
+[[case]]
+name = 'rig_assets_about'
+run = '--json edit --in {out}/cli-rig-assets.ghost --out {out}/cli-rig-about.ghost "file-about 0 1 1 1 name Garage kit" "file-about 0 1 1 1 author Ana" "file-about 0 1 1 1 licence CC0-1.0"'
+json_has = '{"undo":{"count":3,"next":"Set file licence"}}'
+makes = 'cli-rig-about.ghost'
+
+[[case]]
+name = 'rig_assets_about_listed'
+run = '--json rigs {out}/cli-rig-about.ghost'
+json_has = '{"blocks":[{"id":1,"files":[{"name":"Garage kit","author":"Ana","licence":"CC0-1.0","bytes":52},{"name":"pcm24_mono","author":"","licence":""}]}]}'
+
+[[case]]
+name = 'rig_assets_about_refused'
+run = 'edit --in {out}/cli-rig-assets.ghost "file-about 0 1 1 3 name x"'
+exit = 2
+stderr = 'file-about: the block has 2 files, not 3'
+
 # Taken away, the second file moves into the first place.
 [[case]]
 name = 'rig_assets_remove'

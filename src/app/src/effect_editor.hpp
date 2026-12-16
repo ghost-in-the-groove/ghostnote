@@ -224,6 +224,10 @@ public:
     // ---- For a kind's own display (C++, ADR-0424) ----------------------------
     /// The open effect as the song holds it now; none while none shows.
     [[nodiscard]] const core::Effect* openEffectNow() const { return openEffect(); }
+    /// The seconds a whole note lasts where the song is (the tempo at the
+    /// caret): what a time in note values is worked out at. A delay's or a
+    /// reverb's view that is open hears of a change through openValuesChanged().
+    [[nodiscard]] double secondsPerWhole() const { return valueReading().secondsPerWhole; }
     /// A core edit of the open effect of a chain: given the song, its chain's
     /// place and the effect's index there, the command.
     using OpenEdit = std::function<std::unique_ptr<core::Command>(const core::Song&,
@@ -373,6 +377,7 @@ private:
     QVariantList openSections_;
     QVariantList openValues_;
     bool openBypassed_ = false;
+    double openWhole_ = 0.0; // the seconds a whole note lasts, for a delay or a reverb
 };
 
 } // namespace ghostnote::app

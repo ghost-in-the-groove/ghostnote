@@ -1541,7 +1541,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         (ADR-0345; from `ghostnote-cli` until the chain's interface)
   - [x] Space, decay in seconds, pre-delay in ms or in note values, brightness,
         distance, width, a low and a high cut (ADR-0345)
-  - [ ] The decay drawn per frequency (`reverbDecay()` gives it, ADR-0345)
+  - [x] The decay drawn per frequency (`reverbDecay()` gives it, ADR-0345;
+        ADR-0446)
   - [x] Checked on clean picked notes, where ringing shows first (ADR-0345)
 - [ ] The delay, on the delay bus
   - [x] Its time in note values (straight, dotted, triplet) from the song's

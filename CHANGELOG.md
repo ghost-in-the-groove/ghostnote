@@ -13,6 +13,10 @@ writes songs.
 
 ### Files
 
+- A save waits up to two seconds, on Windows, for a file that something else
+  holds open for a moment (a virus scanner, an indexer, a sync client) instead
+  of failing with "Access is denied"; a read-only file or a folder that may
+  not be written still fails at once, and the old file is left whole.
 - Opens Guitar Pro 3, 4, 5, 6 (`.gpx`) and 7-8 (`.gp`) files, MusicXML
   (`.musicxml`, `.xml`, `.mxl`), MIDI and its own `.ghost` files, and says
   what an import approximated or left out. Every format's tempo changes are

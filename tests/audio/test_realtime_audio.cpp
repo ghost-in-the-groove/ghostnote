@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1022,4 +1024,136 @@ TEST_CASE("Rig realtime: its blocks timed while measured, without allocations or
     CHECK(costs.frames > 0);
     engine.measure(false);
     runFor(40);
+}
+
+TEST_CASE("Player realtime: a rig's knobs held and let go while playing, without allocations or "
+          "locks",
+          "[audio][realtime][player][rig][preview]") {
+    // ADR-0441, section 10: a block of each kind a rig holds without files,
+    // a macro and a snapshot moving some, every parameter held in turn.
+    namespace core = ghostnote::core;
+    using ghostnote::audio::RigKnob;
+    Song song = builtinSong();
+    core::Rig rig{.id = 1, .name = "Rig"};
+    for (const core::EffectKind kind :
+         {core::EffectKind::Octaver, core::EffectKind::Whammy, core::EffectKind::Gate,
+          core::EffectKind::Wah, core::EffectKind::Overdrive, core::EffectKind::Compressor,
+          core::EffectKind::Amp, core::EffectKind::Equalizer, core::EffectKind::Chorus,
+          core::EffectKind::Delay, core::EffectKind::Reverb, core::EffectKind::Utility}) {
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = core::Effect::of(kind)});
+    }
+    const core::RigBlockId drive = rig.blocks[4].id;
+    const core::RigBlockId room = rig.blocks[10].id;
+    rig.macros = {{.slot = 0,
+                   .name = "Push",
+                   .value = 0.2,
+                   .targets = {{.block = drive,
+                                .parameter = core::DrivePedalParameter::kDrive,
+                                .from = 6.0,
+                                .to = 30.0},
+                               {.block = rig.blocks[1].id,
+                                .parameter = core::WhammyParameter::kPosition,
+                                .from = 0.0,
+                                .to = 100.0}},
+                   .changes = {{.measure = 1, .parameter = 0, .value = 0.8, .gradual = true}}}};
+    rig.snapshots = {
+        {.slot = 0,
+         .name = "Roomy",
+         .values = {{.block = room, .parameter = core::ReverbParameter::kMix, .value = 50.0}}}};
+    song.setRigs(1, {rig});
+    song.setRigChanges(1, {{.measure = 1, .rig = 1, .snapshot = std::uint8_t{0}}});
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    float peak = renderBlocksRealtime(player, left, right, 4800, 256);
+    std::size_t held = 0;
+    for (const core::RigBlock& block : rig.blocks) {
+        const std::span<const core::EffectParameter> parameters =
+            core::effectParameters(block.effect.kind);
+        for (std::size_t p = 0; p < parameters.size(); ++p) {
+            const RigKnob knob = RigKnob::ofBlock(1, rig.id, block.id, p);
+            const double value = std::isinf(parameters[p].max)
+                                     ? parameters[p].max
+                                     : std::round((parameters[p].min + parameters[p].max) / 2.0);
+            held += player.previewRig(song, knob, value) ? std::size_t{1} : std::size_t{0};
+            if (p % 4 == 0) {
+                peak = std::max(peak, renderBlocksRealtime(player, left, right, 256, 128));
+            }
+            if (p % 2 == 0) {
+                player.endRigPreview(knob);
+            }
+        }
+    }
+    CHECK(held > 40);
+    CHECK(player.previewRig(song, RigKnob::ofMacro(1, rig.id, 0), 0.6));
+    CHECK(player.previewRig(song, RigKnob::ofTrim(1, rig.id), -3.0));
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 48000, 512));
+    // A load while they are held, then all let go.
+    player.load(song, sequence);
+    player.endRigPreviews();
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 4800, 256));
+    player.tidy();
+    peak = std::max(peak, renderBlocksRealtime(player, left, right, 24000, 256));
+    CHECK(peak > 0.001f);
+}
+
+TEST_CASE("Player realtime: a rig's knob dragged on one thread while another renders",
+          "[audio][realtime][player][rig][preview]") {
+    // For ThreadSanitizer: the hand, the edits under it and the songs handed
+    // over on the control thread, the rig running on another all along.
+    namespace core = ghostnote::core;
+    using ghostnote::audio::RigKnob;
+    using P = core::UtilityParameter;
+    Song song = builtinSong();
+    core::Rig rig{.id = 1, .name = "Rig"};
+    for (const core::EffectKind kind : {core::EffectKind::Utility, core::EffectKind::Delay}) {
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = core::Effect::of(kind)});
+    }
+    rig.snapshots = {{.slot = 0,
+                      .name = "Solo",
+                      .values = {{.block = 1, .parameter = P::kGain, .value = -12.0}}}};
+    song.setRigs(1, {rig});
+    song.setRigChanges(1, {{.measure = 0, .rig = 1, .snapshot = std::uint8_t{0}}});
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    player.setLoop(0.0, 1.0);
+    player.play();
+    std::atomic<bool> done{false};
+    std::atomic<bool> finite{true};
+    std::thread audio([&] {
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        while (!done.load()) {
+            renderRealtime(player, left, right);
+            if (!std::isfinite(left[0] + right[0])) {
+                finite.store(false);
+            }
+        }
+    });
+    const RigKnob knob = RigKnob::ofBlock(1, 1, 1, P::kGain);
+    bool heard = true;
+    for (int step = 0; step < 400; ++step) {
+        heard = player.previewRig(song, knob, -static_cast<double>(step % 24)) && heard;
+        static_cast<void>(player.previewRig(song, RigKnob::ofTrim(1, 1), (step % 12) - 6.0));
+        if (step % 10 == 4) {
+            heard = player.updateEffects(song) && heard;
+        }
+        if (step % 50 == 24) {
+            player.load(song, sequence);
+        }
+        if (step % 10 == 9) {
+            player.endRigPreview(knob);
+        }
+        player.tidy();
+        std::this_thread::yield();
+    }
+    player.endRigPreviews();
+    done.store(true);
+    audio.join();
+    CHECK(heard);
+    CHECK(finite.load());
 }

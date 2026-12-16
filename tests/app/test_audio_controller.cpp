@@ -1348,6 +1348,91 @@ TEST_CASE("A track's rig edited during playback is heard without stopping", "[ap
     CHECK(rig.audio.playingSong());
 }
 
+TEST_CASE("A rig's knob dragged during playback is heard over its snapshot, with no undo step",
+          "[app][rig]") {
+    // ADR-0441, section 10: the document hands the knob over, playback holds
+    // it whatever the song says, and gives it back or keeps the edit.
+    namespace core = ghostnote::core;
+    using ghostnote::audio::RigKnob;
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.1f;
+    };
+    const auto edit = [&rig](std::unique_ptr<core::Command> command) {
+        REQUIRE(command != nullptr);
+        REQUIRE(rig.score.executeEdit(std::move(command)));
+    };
+    const auto song = [&rig]() -> const core::Song& {
+        return *rig.score.song();
+    };
+    const auto idle = [&rig] {
+        return !rig.score.busy();
+    };
+    constexpr std::size_t kGain = core::UtilityParameter::kGain;
+    edit(core::addRig(song(), 0, "Test"));
+    const core::RigId rigId = song().track(0).rigs().front().id;
+    edit(core::addRigBlock(song(), 0, rigId, core::EffectKind::Utility));
+    const core::RigBlockId block = song().track(0).rigs().front().blocks.front().id;
+    // A snapshot that closes the gain, played from the start: a lane.
+    edit(core::storeRigSnapshot(song(), 0, rigId, 0, "Soft"));
+    edit(core::setRigSnapshotValue(song(), 0, rigId, 0, block, kGain, -48.0));
+    edit(core::changeRig(song(), 0, 0, core::Fraction{}, rigId, std::uint8_t{0}));
+    REQUIRE(settle(quiet));
+    REQUIRE(settle(idle));
+
+    const RigKnob knob = RigKnob::ofBlock(0, rigId, block, kGain);
+    const auto before = rig.score.song();
+    int told = 0;
+    QObject::connect(&rig.score, &ghostnote::app::ScoreDocument::rigPreviewed, [&told] { ++told; });
+    rig.score.previewRig({.knob = knob, .value = 0.0});
+    CHECK(loud()); // at once, over the snapshot
+    rig.score.previewRig({.knob = knob, .value = -48.0});
+    CHECK(settle(quiet));
+    rig.score.previewRig({.knob = knob, .value = 0.0});
+    CHECK(loud());
+    // Given up: the snapshot's value, the song untouched.
+    rig.score.previewRig({.knob = knob});
+    CHECK(settle(quiet));
+    CHECK(told == 4);
+    CHECK(rig.score.song() == before);
+
+    // An edit elsewhere loads the song again under the hand.
+    rig.score.previewRig({.knob = knob, .value = 0.0});
+    edit(core::setRigSnapshotValue(song(), 0, rigId, 0, block, kGain, -40.0));
+    for (int times = 0; times < 5; ++times) {
+        CHECK(loud());
+        QCoreApplication::processEvents();
+    }
+    REQUIRE(settle(idle));
+    CHECK(loud());
+    // Let go after its own edit: heard all along, while the song is prepared
+    // and after.
+    edit(core::setRigSnapshotValue(song(), 0, rigId, 0, block, kGain, -1.0));
+    rig.score.previewRig({.knob = knob});
+    for (int times = 0; times < 5; ++times) {
+        CHECK(loud());
+        QCoreApplication::processEvents();
+    }
+    REQUIRE(settle(idle));
+    CHECK(loud());
+    // Let go indeed: the undo is heard.
+    rig.score.undo();
+    REQUIRE(settle(quiet));
+    CHECK(rig.audio.playingSong());
+}
+
 TEST_CASE("AudioController::auditionMidi plays short tone when stopped without altering playing "
           "state",
           "[app]") {

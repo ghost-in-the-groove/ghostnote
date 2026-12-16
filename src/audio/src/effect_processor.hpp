@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -74,6 +75,17 @@ public:
     /// prepare(), as set() does (ADR-0413). Nothing for a parameter its kind
     /// lacks. Never allocates or waits.
     void setValue(std::size_t parameter, double value) noexcept;
+
+    /// Control thread: its parameter `parameter` is held at `value` by a hand
+    /// from its next block on (a rig's knob being dragged, ADR-0441), or let
+    /// go with none. Held, it wins over what set() hands over and over what
+    /// moves it during the song (move()); let go, it glides to whichever of
+    /// the two it has: at its next block, or for one that moves at the next
+    /// step of the grid. One atomic each, which says both whether it is held
+    /// and where, so the audio thread never reads half of a hold; two
+    /// parameters held together may be taken one block apart. Nothing for a
+    /// parameter its kind lacks. Never allocates or waits.
+    void hold(std::size_t parameter, std::optional<double> value) noexcept;
 
     /// No part of it heard alone (solo()).
     static constexpr std::size_t kNoSolo = SIZE_MAX;
@@ -183,8 +195,14 @@ public:
     void moveBypass(bool off, bool snap) noexcept;
 
     /// Audio thread: parameter `parameter` (one that moves()) is to be
-    /// `value`; taken by the next retake().
-    void move(std::size_t parameter, double value) noexcept { taken_[parameter] = value; }
+    /// `value`; taken by the next retake(). Nothing while a hand holds it
+    /// (hold()): read here too, so that one let go moves again at once.
+    void move(std::size_t parameter, double value) noexcept {
+        if (gripped_ && !std::isnan(held_[parameter].load(std::memory_order_acquire))) {
+            return;
+        }
+        taken_[parameter] = value;
+    }
 
     /// Audio thread: takes the values move() gave, gliding to them over
     /// kGlideFrames frames, or at once with `snap`.
@@ -228,6 +246,8 @@ private:
     std::atomic<bool> bypassed_;
     std::atomic<std::uint32_t> version_{0};
     std::atomic<std::size_t> solo_{kNoSolo};
+    // Where a hand holds each parameter (hold()): not a number for none.
+    std::unique_ptr<std::atomic<double>[]> held_;
     // Audio thread only.
     std::vector<double> taken_;
     // The values set() handed over, for the parameters that move during the
@@ -236,6 +256,8 @@ private:
     std::vector<std::uint8_t> moving_;
     std::uint32_t seen_ = 0;
     std::size_t soloTaken_ = kNoSolo;
+    bool gripped_ = false;     // a hand held a parameter, as last taken
+    bool ran_ = false;         // prepare() was called before
     bool off_;                 // bypassed, as last taken
     bool bypassMoves_ = false; // its bypass comes from moveBypass()
     bool resting_ = true;      // its chain is asleep (rest())

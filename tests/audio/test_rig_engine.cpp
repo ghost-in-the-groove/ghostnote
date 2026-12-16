@@ -20,8 +20,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -654,4 +657,409 @@ TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's dri
     player.load(rigged, Sequence(rigged));
     player.play();
     CHECK(near(played(player, clean.size() / 2, 1024), clean));
+}
+
+// ---- A knob of the rig held by a hand (ADR-0441, section 10) ------------------
+
+namespace {
+
+using ghostnote::audio::MixPoint;
+using ghostnote::audio::RigKnob;
+using ghostnote::audio::RigLanes;
+using ghostnote::audio::RigMotionLane;
+using ghostnote::core::RigId;
+using UtilityP = ghostnote::core::UtilityParameter;
+
+constexpr RigId kRig = 1;
+// A gain no lane of these tests goes to.
+constexpr double kHand = -9.0;
+
+double gainOf(double decibels) {
+    return std::pow(10.0, decibels / 20.0);
+}
+
+// The duo, its guitar through a rig of one utility at `gain`.
+Song throughUtility(double gain) {
+    Song s = duo();
+    s.setRigs(1, {rigOf({utility(gain)})});
+    return s;
+}
+
+// The same with a snapshot the second measure plays, which makes a lane of the
+// gain: 0 dB, then `second`.
+Song throughSnapshot(double second) {
+    Song s = duo();
+    CoreRig rig = rigOf({utility(0.0)});
+    rig.snapshots = {{.slot = 0,
+                      .name = "Solo",
+                      .values = {{.block = 1, .parameter = UtilityP::kGain, .value = second}}}};
+    s.setRigs(1, {rig});
+    s.setRigChanges(1, {{.measure = 1, .rig = kRig, .snapshot = std::uint8_t{0}}});
+    return s;
+}
+
+void start(Player& player, const Song& s) {
+    player.load(s, Sequence(s));
+    player.play();
+}
+
+// Runs `rig` over frames that stand at one, from the song's frame `frame` on
+// (or held there), and appends what it gives: its gain.
+void gains(AudioRig& rig, std::vector<float>& into, std::size_t count, std::size_t block,
+           std::int64_t& frame, bool held = false) {
+    for (std::size_t done = 0; done < count;) {
+        const std::size_t n = std::min(block, count - done);
+        std::vector<float> left(n, 1.0f);
+        rig.process(left, {}, frame, held);
+        into.insert(into.end(), left.begin(), left.end());
+        done += n;
+        frame += held ? 0 : static_cast<std::int64_t>(n);
+    }
+}
+
+// The largest step from one frame to the next.
+float largestStep(std::span<const float> frames) {
+    float step = 0.0f;
+    for (std::size_t i = 1; i < frames.size(); ++i) {
+        step = std::max(step, std::abs(frames[i] - frames[i - 1]));
+    }
+    return step;
+}
+
+} // namespace
+
+TEST_CASE("Rig preview: a held value wins over a lane, without a jump, and gives it back",
+          "[audio][rig][preview]") {
+    const std::vector<MixPoint> lane{{.time = 0.0, .value = 0.0}, {.time = 0.1, .value = -20.0}};
+    const std::vector<RigMotionLane> motion{
+        {.block = 1, .parameter = UtilityP::kGain, .points = lane}};
+    // Each glide goes over 256 frames at least, from one gain to another.
+    const float gentle = 1.01f / 256.0f;
+    for (const std::size_t block : {std::size_t{64}, std::size_t{100}, std::size_t{512}}) {
+        INFO("blocks of " << block);
+        AudioRig rig(rigOf({utility(0.0)}), kRate, false, {}, ghostnote::audio::kindWidth, false,
+                     nullptr, RigLanes{.motion = motion});
+        std::vector<float> out;
+        std::int64_t frame = 0;
+        gains(rig, out, 2400, block, frame);
+        CHECK(out.back() == 1.0f);
+
+        REQUIRE(rig.hold(1, UtilityP::kGain, kHand));
+        gains(rig, out, 800, block, frame); // heard at once
+        CHECK(out.back() == static_cast<float>(gainOf(kHand)));
+        gains(rig, out, 3200, block, frame); // the lane moves at frame 4800
+        CHECK(out.back() == static_cast<float>(gainOf(kHand)));
+        // What the song has changes under the hand.
+        REQUIRE(rig.update(rigOf({utility(-3.0)})));
+        gains(rig, out, 800, block, frame);
+        CHECK(out.back() == static_cast<float>(gainOf(kHand)));
+
+        REQUIRE(rig.hold(1, UtilityP::kGain, std::nullopt));
+        gains(rig, out, 1024, block, frame);
+        CHECK(out.back() == static_cast<float>(gainOf(-20.0)));
+        CHECK(largestStep(out) <= gentle);
+    }
+}
+
+TEST_CASE("Rig preview: a value held and let go while the song stands still glides too",
+          "[audio][rig][preview]") {
+    // Paused over a tail, or past the song's end, the frames are all at one.
+    const std::vector<RigMotionLane> motion{
+        {.block = 1, .parameter = UtilityP::kGain, .points = {{.time = 0.0, .value = -2.0}}}};
+    AudioRig rig(rigOf({utility(0.0)}), kRate, false, {}, ghostnote::audio::kindWidth, false,
+                 nullptr, RigLanes{.motion = motion});
+    std::vector<float> out;
+    std::int64_t frame = 9000;
+    gains(rig, out, 640, 64, frame, true);
+    CHECK(out.front() == static_cast<float>(gainOf(-2.0)));
+    REQUIRE(rig.hold(1, UtilityP::kGain, kHand));
+    gains(rig, out, 640, 64, frame, true);
+    CHECK(out.back() == static_cast<float>(gainOf(kHand)));
+    REQUIRE(rig.hold(1, UtilityP::kGain, std::nullopt));
+    gains(rig, out, 640, 64, frame, true);
+    CHECK(out.back() == static_cast<float>(gainOf(-2.0)));
+    CHECK(largestStep(out) <= 1.01f / 256.0f);
+}
+
+TEST_CASE("Rig preview: the trim, a split and a mix are held as any block",
+          "[audio][rig][preview]") {
+    namespace core = ghostnote::core;
+    CoreRig paths = rigOf(
+        {Effect::of(EffectKind::Split), utility(0.0), utility(0.0), Effect::of(EffectKind::Mix)});
+    paths.blocks[2].from = {{.from = 1, .fromPort = 1}};
+    paths.blocks[3].from = {{.from = 2}, {.from = 3, .toPort = 1}};
+    core::checkRig(paths);
+    const auto settled = [](AudioRig& rig) {
+        float last = 0.0f;
+        for (int blocks = 0; blocks < 2; ++blocks) { // what moved glides over the first
+            std::vector<float> left(1024, 0.5f);
+            std::vector<float> right(1024, 0.0f);
+            rig.process(left, right);
+            last = left.back();
+        }
+        return last;
+    };
+    const auto made = [&](const CoreRig& rig) {
+        AudioRig one(rig, kRate, false);
+        return settled(one);
+    };
+    AudioRig rig(paths, kRate, false);
+    const float open = settled(rig);
+
+    CoreRig set = paths;
+    set.blocks[0].effect.values[core::SplitParameter::kMode] =
+        static_cast<double>(core::SplitMode::Balance);
+    set.blocks[0].effect.values[core::SplitParameter::kBalance] = 40.0;
+    set.blocks[3].effect.values[core::MixBlockParameter::level(1)] = -12.0;
+    REQUIRE(
+        rig.hold(1, core::SplitParameter::kMode, static_cast<double>(core::SplitMode::Balance)));
+    REQUIRE(rig.hold(1, core::SplitParameter::kBalance, 40.0));
+    REQUIRE(rig.hold(4, core::MixBlockParameter::level(1), -12.0));
+    CHECK(settled(rig) == made(set));
+    CHECK(made(set) != open);
+    for (const std::size_t p : {core::SplitParameter::kMode, core::SplitParameter::kBalance}) {
+        REQUIRE(rig.hold(1, p, std::nullopt));
+    }
+    REQUIRE(rig.hold(4, core::MixBlockParameter::level(1), std::nullopt));
+    CHECK(settled(rig) == open);
+
+    CoreRig trimmed = paths;
+    trimmed.trim = -6.0;
+    rig.holdTrim(-6.0);
+    CHECK(settled(rig) == made(trimmed));
+    rig.holdTrim(std::nullopt);
+    CHECK(settled(rig) == open);
+    // The trim of an edited rig is one of its values: heard without a load.
+    REQUIRE(rig.update(trimmed));
+    CHECK(settled(rig) == made(trimmed));
+
+    // What it cannot hold.
+    CHECK_FALSE(rig.hold(9, 0, 0.0));
+    CHECK_FALSE(rig.hold(2, 99, 0.0));
+    CHECK_FALSE(rig.hold(2, UtilityP::kGain, 100.0));
+    CHECK_FALSE(rig.hold(2, UtilityP::kMono, 0.5));
+    CHECK_FALSE(AudioRig::holdable(EffectKind::Cabinet, core::CabinetParameter::kBlend));
+    CHECK_FALSE(AudioRig::holdable(EffectKind::Capture, core::CaptureParameter::kQuality));
+    CHECK_FALSE(AudioRig::holdable(EffectKind::Whammy, core::WhammyParameter::kPosition));
+}
+
+TEST_CASE("Rig preview: a knob held in the player sounds as a rig set so, over its snapshot",
+          "[audio][rig][preview][player]") {
+    const Song moving = throughSnapshot(-20.0);
+    const RigKnob knob = RigKnob::ofBlock(1, kRig, 1, UtilityP::kGain);
+    Player player(kRate, 512);
+    start(player, moving);
+    static_cast<void>(played(player, 10 * 480, 480));
+    REQUIRE(player.previewRig(moving, knob, kHand));
+    // Across the second measure, at frame 96000, where the snapshot moves it.
+    const std::vector<float> held = played(player, 250 * 480, 480);
+    const std::vector<float> file = rendered(throughUtility(kHand));
+    const std::span<const float> settled = std::span(held).subspan(2 * 480);
+    CHECK(std::ranges::equal(settled, std::span(file).subspan(2 * 11 * 480, settled.size())));
+
+    // Let go with no edit: the snapshot's value again, within two steps of
+    // its grid.
+    player.endRigPreview(knob);
+    const std::vector<float> after = played(player, 60 * 480, 480);
+    const std::vector<float> original = rendered(moving);
+    const std::span<const float> back = std::span(after).subspan(2 * 2 * 480);
+    CHECK(std::ranges::equal(back, std::span(original).subspan(2 * 262 * 480, back.size())));
+}
+
+TEST_CASE("Rig preview: the edit a drag ends in takes over without a difference",
+          "[audio][rig][preview][player]") {
+    const RigKnob knob = RigKnob::ofBlock(1, kRig, 1, UtilityP::kGain);
+    // A value of the rig, handed over live.
+    const Song plain = throughUtility(0.0);
+    const Song edited = throughUtility(kHand);
+    Player player(kRate, 512);
+    start(player, plain);
+    static_cast<void>(played(player, 10 * 480, 480));
+    REQUIRE(player.previewRig(plain, knob, kHand));
+    static_cast<void>(played(player, 480, 480));
+    REQUIRE(player.updateEffects(edited));
+    player.endRigPreview(knob);
+    const std::vector<float> after = played(player, 40 * 480, 480);
+    const std::vector<float> file = rendered(edited);
+    CHECK(std::ranges::equal(after, std::span(file).subspan(2 * 11 * 480, after.size())));
+
+    // A value of a snapshot: another lane, so another song to load. The knob,
+    // let go at once, is held until the audio thread has that song.
+    const auto acrossLoad = [](Player& playing, const Song& next) {
+        playing.load(next, Sequence(next));
+    };
+    const Song moving = throughSnapshot(-20.0);
+    const Song saved = throughSnapshot(kHand);
+    Player dragged(kRate, 512);
+    start(dragged, moving);
+    Player already(kRate, 512);
+    start(already, saved);
+    static_cast<void>(played(dragged, 210 * 480, 480)); // in the second measure
+    static_cast<void>(played(already, 210 * 480, 480));
+    REQUIRE(dragged.previewRig(moving, knob, kHand));
+    static_cast<void>(played(dragged, 2 * 480, 480));
+    static_cast<void>(played(already, 2 * 480, 480));
+    acrossLoad(dragged, saved);
+    acrossLoad(already, saved);
+    dragged.endRigPreview(knob);
+    for (int blocks = 0; blocks < 20; ++blocks) {
+        const std::vector<float> one = played(dragged, 480, 480);
+        dragged.tidy();
+        if (one != played(already, 480, 480)) {
+            FAIL("differs in block " << blocks);
+        }
+    }
+    // Let go indeed: the song's next value is heard.
+    const Song quieter = throughSnapshot(-30.0);
+    acrossLoad(dragged, quieter);
+    acrossLoad(already, quieter);
+    static_cast<void>(played(dragged, 4 * 480, 480));
+    static_cast<void>(played(already, 4 * 480, 480));
+    CHECK(played(dragged, 20 * 480, 480) == played(already, 20 * 480, 480));
+}
+
+TEST_CASE("Rig preview: a hold outlives a load, a block taken out and a stop",
+          "[audio][rig][preview][player]") {
+    const RigKnob knob = RigKnob::ofBlock(1, kRig, 1, UtilityP::kGain);
+    const auto withSecond = [](double gain) {
+        Song s = duo();
+        CoreRig rig = rigOf({utility(gain)});
+        rig.blocks.push_back({.id = rig.nextBlock++, .effect = utility(-1.0)});
+        s.setRigs(1, {rig});
+        return s;
+    };
+    const auto without = [] {
+        Song s = duo();
+        CoreRig rig = rigOf({utility(0.0), utility(-1.0)});
+        rig.blocks.erase(rig.blocks.begin());
+        s.setRigs(1, {rig});
+        return s;
+    };
+    Player player(kRate, 512);
+    start(player, throughUtility(0.0));
+    Player already(kRate, 512);
+    start(already, throughUtility(kHand));
+    static_cast<void>(played(player, 10 * 480, 480));
+    static_cast<void>(played(already, 10 * 480, 480));
+    REQUIRE(player.previewRig(throughUtility(0.0), knob, kHand));
+    static_cast<void>(played(player, 480, 480));
+    static_cast<void>(played(already, 480, 480));
+    const auto both = [&](const Song& held, const Song& set) {
+        player.load(held, Sequence(held));
+        already.load(set, Sequence(set));
+        return played(player, 20 * 480, 480) == played(already, 20 * 480, 480);
+    };
+    // Another block beside it, the block taken out, the block back: made
+    // anew, it stands where the hand is from its first frame.
+    CHECK(both(withSecond(0.0), withSecond(kHand)));
+    CHECK(both(without(), without()));
+    CHECK(both(withSecond(0.0), withSecond(kHand)));
+    // Stopped and played again from the start.
+    for (Player* one : {&player, &already}) {
+        one->pause();
+        static_cast<void>(played(*one, 100 * 480, 480));
+        one->seek(0.0);
+        one->play();
+    }
+    CHECK(played(player, 40 * 480, 480) == played(already, 40 * 480, 480));
+    // Taken over by another player, at its place.
+    Player next(kRate, 512);
+    next.load(withSecond(0.0), Sequence(withSecond(0.0)));
+    next.takeOver(player);
+    Player nextAlready(kRate, 512);
+    nextAlready.load(withSecond(kHand), Sequence(withSecond(kHand)));
+    nextAlready.takeOver(already);
+    CHECK(played(next, 20 * 480, 480) == played(nextAlready, 20 * 480, 480));
+
+    // Let go while stopped: the same as the song's value set then.
+    for (Player* one : {&player, &already}) {
+        one->pause();
+        static_cast<void>(played(*one, 100 * 480, 480));
+    }
+    player.endRigPreviews();
+    REQUIRE(already.updateEffects(withSecond(0.0)));
+    for (Player* one : {&player, &already}) {
+        one->seek(0.0);
+        one->play();
+    }
+    CHECK(played(player, 40 * 480, 480) == played(already, 40 * 480, 480));
+}
+
+TEST_CASE("Rig preview: a macro holds all it drives, a trim the level into the rig",
+          "[audio][rig][preview][player]") {
+    // The macro moved by a lane of its own, over two utilities.
+    const auto withMacro = [](double value, bool lane) {
+        Song s = duo();
+        CoreRig rig = rigOf({utility(0.0), utility(0.0)});
+        rig.macros = {
+            {.slot = 2,
+             .name = "Both",
+             .value = value,
+             .targets = {{.block = 1, .parameter = UtilityP::kGain, .from = 0.0, .to = -8.0},
+                         {.block = 2, .parameter = UtilityP::kGain, .from = 2.0, .to = -4.0}}}};
+        if (lane) {
+            rig.macros[0].changes = {{.measure = 0, .parameter = 0, .value = 0.0},
+                                     {.measure = 1, .parameter = 0, .value = 1.0}};
+        }
+        s.setRigs(1, {rig});
+        return s;
+    };
+    const auto settledAs = [](const Song& playing, const RigKnob& knob, double value,
+                              const Song& set) {
+        Player player(kRate, 512);
+        start(player, playing);
+        static_cast<void>(played(player, 10 * 480, 480));
+        REQUIRE(player.previewRig(playing, knob, value));
+        const std::vector<float> held = played(player, 250 * 480, 480);
+        const std::vector<float> file = rendered(set);
+        const std::span<const float> settled = std::span(held).subspan(2 * 480);
+        return std::ranges::equal(settled, std::span(file).subspan(2 * 11 * 480, settled.size()));
+    };
+    CHECK(settledAs(withMacro(0.0, true), RigKnob::ofMacro(1, kRig, 2), 0.375,
+                    withMacro(0.375, false)));
+
+    Song trimmed = throughUtility(0.0);
+    CoreRig rig = trimmed.track(1).rigs().front();
+    rig.trim = -5.0;
+    trimmed.setRigs(1, {rig});
+    CHECK(settledAs(throughUtility(0.0), RigKnob::ofTrim(1, kRig), -5.0, trimmed));
+    // The trim as an edit, live.
+    Player player(kRate, 512);
+    start(player, throughUtility(0.0));
+    static_cast<void>(played(player, 10 * 480, 480));
+    REQUIRE(player.updateEffects(trimmed));
+    const std::vector<float> after = played(player, 30 * 480, 480);
+    const std::vector<float> file = rendered(trimmed);
+    const std::span<const float> settled = std::span(after).subspan(2 * 480);
+    CHECK(std::ranges::equal(settled, std::span(file).subspan(2 * 11 * 480, settled.size())));
+}
+
+TEST_CASE("Rig preview: knobs, values and songs it does not know are refused",
+          "[audio][rig][preview][player]") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const Song s = throughUtility(0.0);
+    const RigKnob gain = RigKnob::ofBlock(1, kRig, 1, UtilityP::kGain);
+    Player player(kRate, 512);
+    CHECK_FALSE(player.previewRig(s, gain, -3.0)); // nothing loaded: held for what is
+    start(player, s);
+    const std::vector<float> file = rendered(throughUtility(-3.0));
+    const std::vector<float> first = played(player, 10 * 480, 480);
+    CHECK(std::ranges::equal(first, std::span(file).first(first.size())));
+    CHECK(player.previewRig(s, gain, -4.0));
+    CHECK_FALSE(player.previewRig(s, gain, nan));
+    CHECK_FALSE(player.previewRig(s, gain, 100.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(1, kRig, 1, 99), 0.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(1, kRig, 7, 0), 0.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(1, 3, 1, 0), 0.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(0, kRig, 1, 0), 0.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(5, kRig, 1, 0), 0.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofMacro(1, kRig, 0), 0.5));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofTrim(1, kRig), nan));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofTrim(1, kRig), 99.0));
+    player.endRigPreview(RigKnob::ofTrim(1, kRig)); // not held: nothing
+    player.endRigPreviews();
+    static_cast<void>(played(player, 480, 480));
+    const std::vector<float> after = played(player, 10 * 480, 480);
+    const std::vector<float> original = rendered(s);
+    CHECK(std::ranges::equal(after, std::span(original).subspan(2 * 11 * 480, after.size())));
 }

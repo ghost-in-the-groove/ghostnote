@@ -4111,6 +4111,14 @@ void ScoreDocument::previewEffect(const EffectPreview& preview) {
     emit effectPreviewed();
 }
 
+void ScoreDocument::previewRig(const RigPreview& preview) {
+    if (!states_.song() || (preview.value && std::isnan(*preview.value))) {
+        return;
+    }
+    rigPreview_ = preview;
+    emit rigPreviewed();
+}
+
 void ScoreDocument::soloEffect(const EffectSolo& solo) {
     if (!states_.song()) {
         return;

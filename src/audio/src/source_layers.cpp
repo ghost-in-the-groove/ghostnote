@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace ghostnote::audio::detail {
@@ -69,6 +70,9 @@ bool positionMoves(const core::Rig& rig, const core::RigBlock& block) noexcept {
                 });
             }));
 }
+
+// Where no hand holds a level or a pedal (LayeredSound::holdLevels()).
+constexpr double kNotHeld = std::numeric_limits<double>::quiet_NaN();
 
 bool validKey(int key) noexcept {
     return key >= 0 && key < kKeys;
@@ -267,16 +271,19 @@ TrackLayers trackLayersOf(const SourceLayers& layers) {
     return made;
 }
 
-TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence, std::size_t t) {
-    if (track.rigs().empty()) {
+namespace {
+
+TrackLayers layersOf(std::span<const core::Rig> rigs, std::span<const core::RigChange> changes,
+                     const Sequence* sequence, std::size_t t) {
+    if (rigs.empty()) {
         return {};
     }
     TrackLayers made{.members = {}, .pedals = {}, .rigs = {}};
     const std::span<const RigLane> lanes =
         sequence != nullptr ? sequence->rigLanes(t) : std::span<const RigLane>();
     std::vector<std::vector<std::pair<std::size_t, double>>> levels;
-    for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
-        const core::Rig& rig = track.rigs()[r];
+    for (const std::size_t r : core::usedRigs(rigs, changes)) {
+        const core::Rig& rig = rigs[r];
         const std::optional<std::vector<MixPoint>> pedalLane =
             sequence != nullptr ? sourceLane(*sequence, t, &rig) : std::nullopt;
         levels.push_back(addRig(
@@ -294,6 +301,17 @@ TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence, st
     return made;
 }
 
+} // namespace
+
+TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence, std::size_t t) {
+    return layersOf(track.rigs(), track.rigChanges(), sequence, t);
+}
+
+TrackLayers trackLayersOf(std::span<const core::Rig> rigs,
+                          std::span<const core::RigChange> changes) {
+    return layersOf(rigs, changes, nullptr, 0);
+}
+
 LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
                            const SourceLayers& layers, double sampleRate)
     : LayeredSound(std::move(sounds), trackLayersOf(layers), sampleRate) {}
@@ -301,11 +319,17 @@ LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
 LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
                            const TrackLayers& layers, double sampleRate)
     : levels_(layers.rigs.size() * layers.members.size()), hands_(layers.pedals.size()),
+      heldLevels_(layers.rigs.size() * layers.members.size()), heldHands_(layers.pedals.size()),
       gains_(layers.rigs.size() * layers.members.size()), bends_(kKeys), held_(kKeys, 0),
       velocities_(kKeys, 0), touches_(kKeys, Touch::Normal),
       scratchLeft_(static_cast<std::size_t>(kGrid), 0.0f),
       gainFrames_(static_cast<std::size_t>(kGrid), 0.0f), rate_(sampleRate) {
     const std::size_t count = layers.members.size();
+    for (std::vector<std::atomic<double>>* held : {&heldLevels_, &heldHands_}) {
+        for (std::atomic<double>& one : *held) {
+            one.store(kNotHeld, std::memory_order_relaxed);
+        }
+    }
     // A whammy's layers are struck where its pedal mostly stands: where it
     // is set by hand, or mid-way along a lane it follows, the rest glided.
     std::vector<double> homes;
@@ -425,8 +449,46 @@ void LayeredSound::take(const TrackLayers& layers) noexcept {
     }
 }
 
+bool LayeredSound::holdPosition(core::RigId rig, std::optional<double> position) noexcept {
+    const auto r = static_cast<std::size_t>(std::ranges::find(rigIds_, rig) - rigIds_.begin());
+    bool held = false;
+    for (const Member& m : members_) {
+        // A whammy's layers are its own rig's.
+        if (m.pedal != TrackLayers::kNoPedal && std::ranges::contains(m.rigs, r)) {
+            heldHands_[m.pedal].store(position.value_or(kNotHeld), std::memory_order_release);
+            held = true;
+        }
+    }
+    return held;
+}
+
+bool LayeredSound::holdLevels(core::RigId rig, const TrackLayers& layers) noexcept {
+    const auto r = static_cast<std::size_t>(std::ranges::find(rigIds_, rig) - rigIds_.begin());
+    if (r == rigIds_.size() || !fits(layers)) {
+        return false;
+    }
+    const std::vector<double>& levels = layers.rigs[r].levels;
+    const std::size_t count = members_.size();
+    for (std::size_t m = 0; m < count && m < levels.size(); ++m) {
+        heldLevels_[(r * count) + m].store(levels[m], std::memory_order_release);
+    }
+    return true;
+}
+
+void LayeredSound::letGoLevels(core::RigId rig) noexcept {
+    const auto r = static_cast<std::size_t>(std::ranges::find(rigIds_, rig) - rigIds_.begin());
+    const std::size_t count = members_.size();
+    for (std::size_t m = 0; r < rigIds_.size() && m < count; ++m) {
+        heldLevels_[(r * count) + m].store(kNotHeld, std::memory_order_release);
+    }
+}
+
 double LayeredSound::wetAt(std::size_t p, std::int64_t frame) const noexcept {
     const Pedal& pedal = pedals_[p];
+    // Read before the one by hand, as EffectProcessor::prepare() does.
+    if (const double held = heldHands_[p].load(std::memory_order_acquire); !std::isnan(held)) {
+        return pedal.heel + ((pedal.toe - pedal.heel) * held);
+    }
     const double hand = hands_[p].load(std::memory_order_relaxed);
     const double position =
         pedal.lane.empty()
@@ -682,7 +744,8 @@ void LayeredSound::step() noexcept {
     const std::int64_t frames = stepEnd_ - frame_;
     for (std::size_t i = 0; i < gains_.size(); ++i) {
         Gain& g = gains_[i];
-        const double level = levels_[i].load(std::memory_order_relaxed);
+        const double held = heldLevels_[i].load(std::memory_order_acquire);
+        const double level = std::isnan(held) ? levels_[i].load(std::memory_order_relaxed) : held;
         if (snap) {
             g = {.gain = level, .to = level};
         } else if (level != g.to) {

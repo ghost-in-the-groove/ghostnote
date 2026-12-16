@@ -733,6 +733,7 @@ bool Player::publish(PreparedSong song) {
     tidy();
     latest_ = parts.loaded.get();
     measureIn(*latest_);
+    holdAllIn(*latest_);
     // A song the audio thread has not taken yet is replaced. The release
     // publishes the levels stored in the song with it.
     delete pending_.exchange(parts.loaded.release(), std::memory_order_acq_rel);
@@ -750,6 +751,7 @@ bool Player::publishAtLoop(PreparedSong song, double from, double to) {
     }
     parts.loaded->loop = loop;
     measureIn(*parts.loaded);
+    holdAllIn(*parts.loaded);
     kept_ = std::move(parts.kept);
     tidy();
     Loaded* handed = parts.loaded.release();
@@ -878,7 +880,208 @@ MeasuredRig Player::rigCosts(std::size_t track, core::RigId rig) {
     return played != nullptr ? played->takeCosts() : MeasuredRig{};
 }
 
+bool Player::holdIn(Loaded& loaded, const HeldKnob& held, bool on) noexcept {
+    const RigKnob& knob = held.knob;
+    const auto found = std::ranges::find_if(loaded.tracks, [&](const Loaded::Track& track) {
+        return !track.engine.metronome && track.engine.index == knob.track;
+    });
+    Rig* rig = playedRigIn(&loaded, knob.track, knob.rig);
+    if (rig == nullptr || found == loaded.tracks.end()) {
+        return false;
+    }
+    if (knob.of == RigKnob::Of::Trim) {
+        rig->holdTrim(on ? std::optional(held.trim) : std::nullopt);
+        return true;
+    }
+    auto* layered = dynamic_cast<detail::LayeredSound*>(found->engine.sound.get());
+    bool heard = false;
+    for (const HeldKnob::Value& one : held.values) {
+        switch (one.where) {
+        case HeldKnob::Where::Rig:
+            heard =
+                rig->hold(one.block, one.parameter, on ? std::optional(one.value) : std::nullopt) ||
+                heard;
+            break;
+        case HeldKnob::Where::Pedal:
+            // In percent, as the parameter; the sound's pedal goes from 0 to 1.
+            heard = (layered != nullptr &&
+                     layered->holdPosition(knob.rig,
+                                           on ? std::optional(one.value / 100.0) : std::nullopt)) ||
+                    heard;
+            break;
+        case HeldKnob::Where::Level:
+            if (!on && layered != nullptr) {
+                layered->letGoLevels(knob.rig);
+            }
+            break;
+        }
+    }
+    return heard;
+}
+
+bool Player::holdLevelIn(Loaded& loaded, const RigKnob& knob,
+                         const detail::TrackLayers& layers) noexcept {
+    return std::ranges::any_of(loaded.tracks, [&](const Loaded::Track& track) {
+        if (track.engine.metronome || track.engine.index != knob.track) {
+            return false;
+        }
+        auto* layered = dynamic_cast<detail::LayeredSound*>(track.engine.sound.get());
+        return layered != nullptr && layered->holdLevels(knob.rig, layers);
+    });
+}
+
+void Player::holdAllIn(Loaded& loaded) const noexcept {
+    for (const HeldKnob& held : heldKnobs_) {
+        if (!held.ending) {
+            static_cast<void>(holdIn(loaded, held, true));
+        }
+    }
+}
+
+bool Player::previewRig(const core::Song& song, const RigKnob& knob, double value) {
+    if (knob.track >= song.trackCount()) {
+        return false;
+    }
+    const core::Track& track = song.track(knob.track);
+    const core::Rig* rig = core::findRig(track.rigs(), knob.rig);
+    if (rig == nullptr) {
+        return false;
+    }
+    HeldKnob made{.knob = knob};
+    const auto whereOf = [](core::EffectKind kind, std::size_t parameter) {
+        if (!core::madeAtSource(kind)) {
+            return HeldKnob::Where::Rig;
+        }
+        return kind == core::EffectKind::Whammy && parameter == core::WhammyParameter::kPosition
+                   ? HeldKnob::Where::Pedal
+                   : HeldKnob::Where::Level;
+    };
+    std::optional<detail::TrackLayers> layers; // what a level of them makes
+    switch (knob.of) {
+    case RigKnob::Of::Trim:
+        // Written so that NaN fails too.
+        if (!(std::abs(value) <= core::kMaxRigTrim)) {
+            return false;
+        }
+        made.trim = value;
+        break;
+    case RigKnob::Of::Macro: {
+        const auto macro = std::ranges::find_if(rig->macros, [&](const core::RigMacro& one) {
+            return std::size_t{one.slot} == knob.place;
+        });
+        if (macro == rig->macros.end() || !(value >= 0.0 && value <= 1.0)) {
+            return false;
+        }
+        // What core answers for a macro there, as its lane would say it.
+        const std::array<core::RigMacroLaneValue, 1> there{
+            {{.macro = macro->slot, .value = value}}};
+        for (const core::MacroTarget& target : macro->targets) {
+            if (const std::optional<std::size_t> b = rig->indexOf(target.block)) {
+                made.values.push_back(
+                    {.where = whereOf(rig->blocks[*b].effect.kind, target.parameter),
+                     .block = target.block,
+                     .parameter = target.parameter,
+                     .value = core::rigValue(*rig, *b, target.parameter, {.macroLanes = there})});
+            }
+        }
+        break;
+    }
+    case RigKnob::Of::Block: {
+        const std::optional<std::size_t> b = rig->indexOf(knob.block);
+        if (!b) {
+            return false;
+        }
+        const core::EffectKind kind = rig->blocks[*b].effect.kind;
+        const std::span<const core::EffectParameter> parameters = core::effectParameters(kind);
+        if (knob.place >= parameters.size() || !parameters[knob.place].allows(value)) {
+            return false;
+        }
+        const HeldKnob::Where where = whereOf(kind, knob.place);
+        if (where == HeldKnob::Where::Rig && !Rig::holdable(kind, knob.place)) {
+            return false;
+        }
+        if (where == HeldKnob::Where::Level) {
+            std::vector<core::Rig> rigs = track.rigs();
+            core::Rig& edited = *std::ranges::find(rigs, knob.rig, &core::Rig::id);
+            edited.blocks[*b].effect.values[knob.place] = value;
+            layers = detail::trackLayersOf(rigs, track.rigChanges());
+        }
+        made.values.push_back(
+            {.where = where, .block = knob.block, .parameter = knob.place, .value = value});
+        break;
+    }
+    }
+    bool heard = false;
+    // The song handed over for the loop's next pass hears it too.
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        if (loaded == nullptr) {
+            continue;
+        }
+        const bool here =
+            layers ? holdLevelIn(*loaded, knob, *layers) : holdIn(*loaded, made, true);
+        heard = heard || here;
+    }
+    if (layers && !heard) {
+        return false; // another shape of layers: a load's
+    }
+    const auto before = std::ranges::find(heldKnobs_, knob, &HeldKnob::knob);
+    if (before == heldKnobs_.end()) {
+        heldKnobs_.push_back(std::move(made));
+        return heard;
+    }
+    // What a macro edited while it is held no longer drives is let go.
+    std::erase_if(before->values, [&](const HeldKnob::Value& was) {
+        return std::ranges::any_of(made.values, [&](const HeldKnob::Value& now) {
+            return now.block == was.block && now.parameter == was.parameter;
+        });
+    });
+    letGo(*before);
+    *before = std::move(made);
+    return heard;
+}
+
+void Player::letGo(const HeldKnob& held) noexcept {
+    if (held.knob.of != RigKnob::Of::Trim && held.values.empty()) {
+        return;
+    }
+    for (Loaded* loaded : {latest_, atLoopLatest_}) {
+        if (loaded != nullptr) {
+            static_cast<void>(holdIn(*loaded, held, false));
+        }
+    }
+}
+
+void Player::endRigPreview(const RigKnob& knob) {
+    const auto held = std::ranges::find(heldKnobs_, knob, &HeldKnob::knob);
+    if (held != heldKnobs_.end()) {
+        held->ending = true;
+        settleHeld();
+    }
+}
+
+void Player::endRigPreviews() {
+    for (HeldKnob& held : heldKnobs_) {
+        held.ending = true;
+    }
+    settleHeld();
+}
+
+void Player::settleHeld() noexcept {
+    // The song playing still has the values from before the edit: what is
+    // held falls back once the audio thread runs the song with them.
+    if (heldKnobs_.empty() || pending_.load(std::memory_order_acquire) != nullptr) {
+        return;
+    }
+    std::erase_if(heldKnobs_, [this](const HeldKnob& held) {
+        if (held.ending) {
+            letGo(held);
+        }
+        return held.ending;
+    });
+}
+
 bool Player::updateEffects(const core::Song& song) noexcept {
+    settleHeld(); // a paused transport may not tidy()
     // The song handed over for the loop's next pass hears them too; neither
     // takes them unless both do.
     for (const Loaded* loaded : {latest_, atLoopLatest_}) {
@@ -1094,6 +1297,14 @@ void Player::takeOver(const Player& other) noexcept {
     } else {
         pause();
     }
+    // The knobs a hand holds stay held.
+    try {
+        heldKnobs_ = other.heldKnobs_;
+    } catch (...) { // NOLINT(bugprone-empty-catch): held again at their next preview
+    }
+    if (latest_ != nullptr) {
+        holdAllIn(*latest_);
+    }
 }
 
 bool Player::isPlaying() const noexcept {
@@ -1113,6 +1324,7 @@ void Player::tidy() noexcept {
         settleAtLoop(false);
         delete retired;
     }
+    settleHeld();
     if (RecordingSlot* retiredRec = retiredRecording_.exchange(nullptr, std::memory_order_acq_rel);
         retiredRec != nullptr && retiredRec != clearRecordingSentinel()) {
         delete retiredRec;

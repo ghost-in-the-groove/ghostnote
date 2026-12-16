@@ -3070,3 +3070,25 @@ the working set 27 MiB higher, the sequence's pages not yet given back.
 The export as written is unchanged: the hashes of sixteen files made before
 this change are held by a test, and the sequencer's code is as it was, so
 rendered audio and its benchmarks are the same.
+
+## A rig's knob held while it is dragged
+
+**2026-12-16, a hold over the lanes (ADR-0441, pull request 5).** Reference
+machine, `release` preset, `ghostnote_benchmarks "rig macro benchmarks"`,
+before and after the change run in turns: the median of eight runs of 30
+samples each.
+
+| What | Before | After |
+|---|---|---|
+| 1 s of 8 guitars through a standing rig each | 75.6 ms | 76.0 ms |
+| 1 s of them with macros and a snapshot change every 4 measures | 89.3 ms | 89.5 ms |
+| the same, the macro of one guitar held by a hand | | 87.2 ms |
+| the same, that macro dragged, a step every block of 512 frames | | 86.2 ms |
+| `Player::previewRig()`, a macro of two parameters (control thread) | | 140 ns |
+
+- **Nothing measurable while no hand is there**: the runs of one build differ
+  by more than the two builds do. A block reads the holds only when its
+  version moved, and a step of a lane asks one flag of the audio thread's own.
+- **A hold costs no more than the lane it covers**: it is one atomic read at
+  that step in place of the lane's value.
+- **Memory**: eight bytes a parameter of each block prepared.

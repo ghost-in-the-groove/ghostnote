@@ -177,5 +177,26 @@ TEST_CASE("rig macro benchmarks", "[benchmark][audio][rigmacros]") {
     BENCHMARK("1 s of 8 guitars with macros and a snapshot change every 4 measures") {
         return second(*movingPlayer, left, right);
     };
+
+    // A hand on the macro of the first guitar, over its lane (ADR-0441): held
+    // where it is, and dragged, a step each of the 94 blocks.
+    const audio::RigKnob push = audio::RigKnob::ofMacro(0, 1, 0);
+    CHECK(movingPlayer->previewRig(moving, push, 0.5));
+    BENCHMARK("1 s of them, the macro of one held by a hand") {
+        return second(*movingPlayer, left, right);
+    };
+    BENCHMARK("1 s of them, the macro of one dragged, a step a block") {
+        for (int b = 0; b < 94; ++b) {
+            static_cast<void>(movingPlayer->previewRig(moving, push, b / 94.0));
+            movingPlayer->render(left, right);
+        }
+        return left[0];
+    };
+    BENCHMARK("Player::previewRig(), a macro of two parameters") {
+        static double at = 0.0;
+        at = at >= 1.0 ? 0.0 : at + 0.01;
+        return movingPlayer->previewRig(moving, push, at);
+    };
+    movingPlayer->endRigPreviews();
     SUCCEED();
 }

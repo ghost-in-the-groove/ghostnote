@@ -6,6 +6,7 @@
 
 #include <ghostnote/audio/capture.hpp>
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/audio/rig_knob.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -15,6 +16,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -152,10 +154,33 @@ public:
     /// their values.
     [[nodiscard]] bool fits(const core::Rig& rig) const noexcept;
 
-    /// Control thread: hands every block's values and bypass flag of `rig`
-    /// to the audio thread, which takes them at its next block. Returns
-    /// false, handing nothing over, when it does not fit `rig`.
+    /// Control thread: hands every block's values and bypass flag of `rig`,
+    /// and its trim, to the audio thread, which takes them at its next block.
+    /// Returns false, handing nothing over, when it does not fit `rig`.
     bool update(const core::Rig& rig) noexcept;
+
+    /// Whether a block's parameter `parameter` is one of its values, which
+    /// hold() may move while it plays: not one it is made of (a cabinet's
+    /// blend, a capture's quality, what decides which parameters a wah
+    /// reads from the score) nor one of a block made at its source, which
+    /// the track's sound plays.
+    [[nodiscard]] static bool holdable(core::EffectKind kind, std::size_t parameter) noexcept;
+
+    /// Control thread: parameter `parameter` of the block whose identifier
+    /// is `block` is held at `value` by a hand from the audio thread's next
+    /// block on, over what update() hands it and over the lane a macro, a
+    /// snapshot, a change of its own or the score moves it along, until it is
+    /// let go with none (EffectProcessor::hold()). The hold belongs to the
+    /// block: it goes with it into a rig that keeps it (keep()). Returns
+    /// false, holding nothing, for a block it lacks, a parameter that is not
+    /// holdable() or a value its kind does not allow. Never allocates or
+    /// waits.
+    bool hold(core::RigBlockId block, std::size_t parameter, std::optional<double> value) noexcept;
+
+    /// Control thread: its trim is held at `trimDb` in place of its own
+    /// (setInputLevel()), gliding there over the next block, or let go with
+    /// none. Never allocates or waits.
+    void holdTrim(std::optional<double> trimDb) noexcept;
 
     /// Any thread: whether a rig made of `rig` over the same width of sound
     /// and `tempi` would be this one at other values, so that this one may
@@ -469,6 +494,11 @@ private:
     };
     Cell<float> gainTo_{1.0f};
     float gainNow_ = 1.0f;
+    // The probe's part of gainTo_, and the gain of a trim a hand holds
+    // (holdTrim()) in place of its own, not a number for none.
+    Cell<double> probeGain_{1.0};
+    Cell<double> heldTrim_{std::numeric_limits<double>::quiet_NaN()};
+    bool ran_ = false; // audio thread: it took its input before
     Cell<std::uint64_t> inputClips_{0};
     // Its blocks timed while it runs (measure()): the flag, and the ring of
     // readings, each the frames then every block's nanoseconds, made once.

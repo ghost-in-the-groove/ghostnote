@@ -204,8 +204,8 @@ public:
     struct BandEdit {
         enum class Kind : std::uint8_t { Add, Change, Remove };
         Kind kind = Kind::Change;
-        std::size_t band = 0;   ///< the band; unused for Add, which takes the first free one
-        core::EqBand value{};   ///< the band's new values; unused for Remove
+        std::size_t band = 0; ///< the band; unused for Add, which takes the first free one
+        core::EqBand value{}; ///< the band's new values; unused for Remove
     };
     /// Runs `edit` on the open equaliser as one undo step ("Add band",
     /// "Change band", "Remove band"); an edit the song refuses is told through

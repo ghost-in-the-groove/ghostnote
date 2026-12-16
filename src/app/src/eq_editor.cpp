@@ -493,8 +493,7 @@ void EqEditor::remove(int band) {
     if (shown_[b].shape == core::EqShape::None) {
         return;
     }
-    static_cast<void>(editor_->editBand(
-        {.kind = EffectEditor::BandEdit::Kind::Remove, .band = b}));
+    static_cast<void>(editor_->editBand({.kind = EffectEditor::BandEdit::Kind::Remove, .band = b}));
 }
 
 void EqEditor::solo(int band) {

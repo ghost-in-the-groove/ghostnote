@@ -17,9 +17,9 @@
 namespace {
 
 using ghostnote::app::RigStrip;
+using ghostnote::app::rigStrip;
 using ghostnote::app::StripEntry;
 using ghostnote::app::StripSection;
-using ghostnote::app::rigStrip;
 using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
 using ghostnote::core::Rig;
@@ -143,11 +143,11 @@ TEST_CASE("rig strip: a rig with no block, and one with no amp", "[app][rig]") {
     for (const auto& entries : none.sections) {
         CHECK(entries.empty());
     }
-    const RigStrip pedals = rigStrip(Rig{.id = 1,
-                                         .name = "Pedals",
-                                         .blocks = {blockOf(1, EffectKind::Overdrive),
-                                                    blockOf(2, EffectKind::Delay)},
-                                         .nextBlock = 3});
+    const RigStrip pedals =
+        rigStrip(Rig{.id = 1,
+                     .name = "Pedals",
+                     .blocks = {blockOf(1, EffectKind::Overdrive), blockOf(2, EffectKind::Delay)},
+                     .nextBlock = 3});
     CHECK_FALSE(pedals.hasAmp);
     CHECK(pedals.blocks() == 2);
     CHECK(placesOf(pedals) == upTo(2));

@@ -142,17 +142,16 @@ void put(RigStrip& strip, StripSection section, std::vector<StripEntry>::iterato
 
 constexpr std::array kInput{EffectKind::Octaver, EffectKind::Whammy, EffectKind::Gate};
 constexpr std::array kPedals{
-    EffectKind::Compressor, EffectKind::Overdrive, EffectKind::Distortion, EffectKind::Fuzz,
-    EffectKind::Wah,        EffectKind::Volume,    EffectKind::Equalizer,  EffectKind::Chorus,
-    EffectKind::Flanger,    EffectKind::Phaser,    EffectKind::Tremolo,    EffectKind::Rotary,
+    EffectKind::Compressor, EffectKind::Overdrive,       EffectKind::Distortion, EffectKind::Fuzz,
+    EffectKind::Wah,        EffectKind::Volume,          EffectKind::Equalizer,  EffectKind::Chorus,
+    EffectKind::Flanger,    EffectKind::Phaser,          EffectKind::Tremolo,    EffectKind::Rotary,
     EffectKind::Saturation, EffectKind::TransientShaper, EffectKind::Utility};
 constexpr std::array kAmp{EffectKind::Amp, EffectKind::Capture};
 constexpr std::array kCabinet{EffectKind::Cabinet};
 constexpr std::array kAfter{
-    EffectKind::Equalizer, EffectKind::Compressor, EffectKind::Saturation,
-    EffectKind::Chorus,    EffectKind::Flanger,    EffectKind::Phaser,
-    EffectKind::Tremolo,   EffectKind::Rotary,     EffectKind::Delay,
-    EffectKind::Reverb,    EffectKind::TransientShaper, EffectKind::Limiter,
+    EffectKind::Equalizer, EffectKind::Compressor, EffectKind::Saturation,      EffectKind::Chorus,
+    EffectKind::Flanger,   EffectKind::Phaser,     EffectKind::Tremolo,         EffectKind::Rotary,
+    EffectKind::Delay,     EffectKind::Reverb,     EffectKind::TransientShaper, EffectKind::Limiter,
     EffectKind::Multiband, EffectKind::Utility,    EffectKind::Volume};
 
 } // namespace

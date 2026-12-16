@@ -15,7 +15,9 @@ namespace {
 // Whether the entry holds a block whose place in the rig is between `first`
 // and `last`.
 bool touches(const StripEntry& entry, std::size_t first, std::size_t last) {
-    const auto within = [&](std::size_t place) { return place >= first && place <= last; };
+    const auto within = [&](std::size_t place) {
+        return place >= first && place <= last;
+    };
     if (!entry.parallel()) {
         return within(entry.block);
     }

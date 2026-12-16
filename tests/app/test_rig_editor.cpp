@@ -84,9 +84,8 @@ struct WithRig {
 
     WithRig() {
         editor.setDocument(&song.score);
-        QObject::connect(&song.score, &ScoreDocument::rigPreviewed, [this] {
-            held = song.score.rigPreview().value ? 1 : 0;
-        });
+        QObject::connect(&song.score, &ScoreDocument::rigPreviewed,
+                         [this] { held = song.score.rigPreview().value ? 1 : 0; });
         REQUIRE(editor.ready());
         REQUIRE_FALSE(editor.hasRig());
         REQUIRE(editor.loadBuiltin(QStringLiteral("crunch")));
@@ -261,10 +260,9 @@ TEST_CASE("rig editor: a knob is heard through the document and let go after its
     const double initial = amp.values[parameter];
     const auto song = score.song();
     const bool wasModified = score.modified();
-    const double wanted = editor.valueAt(static_cast<int>(parameter),
-                                         editor.share(static_cast<int>(parameter), initial) > 0.5
-                                             ? 0.25
-                                             : 0.75);
+    const double wanted =
+        editor.valueAt(static_cast<int>(parameter),
+                       editor.share(static_cast<int>(parameter), initial) > 0.5 ? 0.25 : 0.75);
 
     // Turned: heard at once; the song, the history and the file are not touched.
     CHECK(editor.preview(static_cast<int>(parameter), wanted));
@@ -357,7 +355,8 @@ TEST_CASE("rig editor: an equaliser's bands in a rig are written as values", "[a
     const std::optional<std::size_t> spare = core::firstFreeEqBand(before);
     REQUIRE(spare.has_value());
     const std::size_t at = *spare;
-    const core::EqBand band{.shape = core::EqShape::Bell, .frequency = 800.0, .gain = 4.0, .q = 1.0};
+    const core::EqBand band{
+        .shape = core::EqShape::Bell, .frequency = 800.0, .gain = 4.0, .q = 1.0};
     CHECK(editor.editBand({.kind = RigEditor::BandEdit::Kind::Add, .value = band}));
     CHECK(score.undoName() == ScoreDocument::tr("Add band"));
     CHECK(core::eqBand(bandsOf(), at).shape == core::EqShape::Bell);

@@ -101,10 +101,10 @@ QVariantList RigEditor::builtins() {
     QVariantList list;
     for (const core::BuiltinRig& each : core::builtinRigs()) {
         list.push_back(QVariantMap{
-            {QStringLiteral("name"), QString::fromUtf8(each.name.data(),
-                                                       static_cast<qsizetype>(each.name.size()))},
-            {QStringLiteral("title"), QString::fromUtf8(each.title.data(),
-                                                        static_cast<qsizetype>(each.title.size()))},
+            {QStringLiteral("name"),
+             QString::fromUtf8(each.name.data(), static_cast<qsizetype>(each.name.size()))},
+            {QStringLiteral("title"),
+             QString::fromUtf8(each.title.data(), static_cast<qsizetype>(each.title.size()))},
             {QStringLiteral("description"),
              QString::fromUtf8(each.description.data(),
                                static_cast<qsizetype>(each.description.size()))},
@@ -428,9 +428,10 @@ void RigEditor::showRig(int rig) {
         return;
     }
     const auto track = static_cast<std::size_t>(track_);
-    const core::Rig* wanted = core::findRig(song->track(track).rigs(), static_cast<core::RigId>(rig));
-    const core::Rig* playing =
-        inForceAt(song->track(track), static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
+    const core::Rig* wanted =
+        core::findRig(song->track(track).rigs(), static_cast<core::RigId>(rig));
+    const core::Rig* playing = inForceAt(
+        song->track(track), static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
     if (wanted == nullptr || playing == nullptr) {
         return;
     }
@@ -458,11 +459,10 @@ bool RigEditor::loadBuiltin(const QString& name) {
     }
     // The rig added is the track's last: shown, whatever plays at the caret.
     const core::Song* edited = document_->editedSong();
-    if (edited != nullptr && track < edited->trackCount() &&
-        !edited->track(track).rigs().empty()) {
+    if (edited != nullptr && track < edited->trackCount() && !edited->track(track).rigs().empty()) {
         const core::Track& held = edited->track(track);
-        const core::Rig* playing = inForceAt(
-            held, static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
+        const core::Rig* playing =
+            inForceAt(held, static_cast<std::size_t>(std::max(0, document_->caretMeasure())));
         pinned_ = Shown{.track = track, .rig = held.rigs().back().id};
         pinnedOver_ = playing != nullptr ? playing->id : 0;
         sync();
@@ -573,7 +573,8 @@ bool RigEditor::editBand(const BandEdit& wanted) {
             }
             const std::optional<std::size_t> spare = core::firstFreeEqBand(next);
             if (!spare) {
-                throw std::invalid_argument(std::format("an eq holds at most {} bands", EqP::kBands));
+                throw std::invalid_argument(
+                    std::format("an eq holds at most {} bands", EqP::kBands));
             }
             core::setEqBand(next, *spare, wanted.value);
             name = core::edit_names::kAddBand;

@@ -77,7 +77,8 @@ void EffectEditor::hearEnd(core::EffectId id, std::size_t parameter, bool edited
     }
     const std::span<const core::EffectParameter> parameters = core::effectParameters(effect->kind);
     if (parameter < parameters.size()) {
-        hearValue(id, parameter, effectLaneClampValue(parameters[parameter], effect->values[parameter]));
+        hearValue(id, parameter,
+                  effectLaneClampValue(parameters[parameter], effect->values[parameter]));
     }
 }
 
@@ -531,8 +532,8 @@ void EffectEditor::endMacroPreview(int effectId, int macro) {
         return;
     }
     // Every parameter the macro could have set goes back to the song's value.
-    endMacroHearing(static_cast<core::EffectId>(effectId),
-                    table[static_cast<std::size_t>(macro)], false);
+    endMacroHearing(static_cast<core::EffectId>(effectId), table[static_cast<std::size_t>(macro)],
+                    false);
 }
 
 void EffectEditor::endMacroHearing(core::EffectId id, const core::Macro& macro, bool edited) {

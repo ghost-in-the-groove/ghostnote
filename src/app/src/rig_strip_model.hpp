@@ -40,7 +40,8 @@ class RigStripModel : public QAbstractListModel {
 public:
     enum Role : int {
         TypeRole = EffectEditor::RowRole + 1, ///< "card" or "paths"
-        PathsRole,   ///< a stretch's paths: lists of maps of `row`, `kind`, `name`, `bypassed`, `effectId`
+        PathsRole,   ///< a stretch's paths: lists of maps of `row`, `kind`, `name`, `bypassed`,
+                     ///< `effectId`
         RoutersRole, ///< a stretch's routing blocks: maps as in `paths`
     };
 

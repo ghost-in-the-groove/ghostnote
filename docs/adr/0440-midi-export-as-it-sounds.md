@@ -92,7 +92,7 @@ and cannot call the sequencer.
   note's string channel by `addStringNotes()`, which already does that for the
   written export. Then `stringChannels` may stop being ignored, and unstruck notes
   need no new attack.
-- **Keyswitches.** The note's touch (palm mute, dead, harmonic) is in
+- **Keyswitches** (done, ADR-0445). The note's touch (palm mute, dead, harmonic) is in
   `PlayedNote::touch`; a `touch` byte in `PerformedNote` (24 bytes leave room)
   and the SFZ library's switches or General MIDI's programs of ADR-0068 and
   ADR-0070 written before the note.

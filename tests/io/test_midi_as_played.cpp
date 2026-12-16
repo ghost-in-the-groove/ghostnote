@@ -150,7 +150,7 @@ std::size_t checkAgainstPlayback(const Song& song, const char* what) {
         // there, the strikes are compared, and the file has those more.
         const auto unstruck = static_cast<std::size_t>(
             std::ranges::count_if(performance, [&](const core::PerformedNote& note) {
-                return note.track == t && !note.struck;
+                return note.track == t && !note.struck();
             }));
         compared += sequence.trackEvents(t).size();
         using Key = std::pair<bool, int>;
@@ -464,7 +464,7 @@ TEST_CASE("Export as it sounds: a channel a string without the pitch events has 
     const Sequence sequence(song);
     const std::vector<core::PerformedNote> performance = sequence.performance();
     REQUIRE(std::ranges::any_of(performance,
-                                [](const core::PerformedNote& note) { return !note.struck; }));
+                                [](const core::PerformedNote& note) { return !note.struck(); }));
     const auto result =
         ghostnote::io::exportMidiAsPlayed(song, performance, {.stringChannels = true});
     CHECK(std::ranges::contains(result.warnings,

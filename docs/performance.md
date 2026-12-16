@@ -2694,6 +2694,53 @@ in `tests/app/bench_meter_hub.cpp` (Debug as well), median of its samples.
   `main` (the first column is this branch with the view's loader off, which is
   what `main` shows), and a screen of a real density.
 
+**2026-12-16, the saturation's own view (ADR-0444, ADR-0413 PR 7).** The figures are
+from the `dev` preset (Debug), offscreen, in the smoke run's window, by the method
+of the compressor's view above: two builds of one tree, one with the view's `Loader`
+off (the saturation's full view as it was, knobs only) and one as it ships, each run
+five times; each run is the first open of a saturation's full view in that window,
+timed from the view opened to a frame of the whole window drawn, with the private
+bytes that open added. The hub and node figures are the hidden `"Meter hub benchmarks:
+a saturation's view"` case in `tests/app/bench_meter_hub.cpp` (Debug as well), median
+of its samples, taken while other builds shared the machine.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| the saturation's full view opened (median of the five runs) | 81.5 ms, 1.4 MiB | 132.1 ms, 2.0 MiB |
+| a hub tick: the chain's point and the master | 3.86 ms | |
+| the same and the level before the saturation | | 3.51 ms |
+| the level dots and their guides moved | | 64 탎 |
+| the transfer curve's strip written again (513 points) | | 893 탎 |
+| the harmonics' eight bars written | | 10 탎 |
+| the curve worked out again for one value moved | | 21.7 탎 |
+| the harmonics worked out again (256 points of a sine) | | 29.3 탎 |
+| a value the curve does not depend on | | 0.3 탎 |
+
+- **Opening the view costs about 50 ms and 0.6 MiB in Debug**, a first open that
+  includes making the component and its two display items (runs went from 124 to
+  167 ms with it, from 70 to 105 ms without, and the bytes from 0.8 to 2.2 MiB with
+  it: the figures are noisy to a MiB between runs). The grid, the curve and the
+  eight bars are built once; the nodes are made once and only rewritten.
+- **A tick costs the hub, not the audio thread**: the view asks one point more, the
+  level before the saturation, which is the tap the equaliser's and the compressor's
+  views already read; it copies frames only while a meter asks. The tick's two medians
+  are within the noise of the shared machine (the one with the extra point came out
+  lower); no tick was measured above 6 ms.
+- **A frame is the nodes moved**: 64 탎 for the dots and their guides on a tick and 10 탎
+  for the bars, and the 893 탎 strip, the dearest, only when a value changed (a drag);
+  the curve itself is worked out in core in 22 탎, the harmonics in 29 탎 and only
+  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 탎
+  of comparisons) for a value neither depends on. The strip is 7 times the compressor's
+  for 4 times the points, in Debug.
+- **The processor is the same**: `saturationSettings()` takes its numbers from core's
+  `saturationShape()` and the per-sample shaper is untouched, so the audio tests of
+  the saturation pass unchanged and `audio.saturation` holds the shaper's curve to
+  core's exactly and the harmonics of a processed sine to core's within 1 dB.
+- **Not measured**: the `release` preset (the nodes' and the hub's figures are
+  Debug's), against a separate build of `main` (the first column is this branch
+  with the view's loader off, which is what `main` shows), and a screen of a real
+  density.
+
 **2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
 12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the
 card, taken out of the strip. The figures are from the `dev` preset (Debug),
@@ -2991,6 +3038,25 @@ song's seconds, 17 ms against 7, is that tail landing in some seconds and not
 others), and the 64 frames in which both rigs are fed. The predicted cost
 counts a track's two dearest rigs, which bounds this.
 
+**2026-12-16, a rig heard before it is chosen (ADR-0441, slice 9).** Same
+machine, song and `release` preset, `rig audition benchmarks`, 100 samples, the
+mean: the song with a rig on one of the eight guitars, as `songWithRig()` makes
+it, then that song prepared as the controller does for an audition.
+
+| Per audition asked | Time | Where |
+|---|---|---|
+| `songWithRig()` of the song of 200 measures and eight guitars | 33 us | interface thread; a copy of the song's handles, the measures shared |
+| sequence that song | 6.7 ms (5.7 ms in the figures above, a run apart, with the load of the day) | the worker |
+| load it into a player | 1.5 ms (1.8 to 3.1 ms the figures above) | the worker, then published |
+
+The audition costs what one edit of the song costs, once, after the 120 ms a
+request waits for a newer one; requests that are replaced meanwhile cost
+nothing. The song made for an audition is kept for the next load of the same
+song (two are kept), so an edit made while it plays is sequenced and loaded,
+not copied again. With no audition on nothing is paid: each load, effect
+hand-over and knob hold looks at an empty pointer, and the audio thread is
+untouched.
+
 ### Rigs that come with Ghostnote
 
 **2026-12-12, the six built-in rigs (ADR-0437, ADR-0410 task 20).** Levels:
@@ -3139,6 +3205,54 @@ has, so the costs below are an upper bound.
   (26.3 ms, 33.8 ms with its sequence) are as in the section above, and the
   hashes of sixteen files made as written and fourteen made as it sounds
   before this change are held by tests.
+
+## MIDI export as it sounds, techniques
+
+**2026-12-16, palm mutes, dead notes and harmonics as the keyswitches of a
+library or General MIDI's programs (ADR-0445).** Reference machine, `release`
+preset, `ghostnote_benchmarks "MIDI benchmarks\, a channel a string"` (100
+samples, mean) on the two-guitar song of that section with, besides its bends,
+vibratos and slides, a palm mute on the second beat of every measure, a harmonic
+on the fifth and a dead note on the sixth: 60 000 of its 160 000 notes carry a
+technique, and every one of them changes the sound (an upper bound: songs have
+runs of the same technique, which write one switch). Each guitar played through
+a library with the four switches, or none (programs).
+
+| What (performance made) | Time | File |
+|---|---|---|
+| One channel, programs | 35.4 ms | 1 320 156 bytes |
+| One channel, keyswitches | 38.7 ms | 1 500 156 bytes |
+| A channel a string, programs | 132.9 ms | 7 670 320 bytes |
+| A channel a string, keyswitches | 137.8 ms | 8 130 320 bytes |
+| The same song with no technique, a channel a string | 112.4 ms | 7 430 320 bytes |
+
+- **A switch costs a note's two events and the walk past them**: against
+  programs, the 60 000 keyswitches add 180 000 bytes to the one-channel file and
+  460 000 to the string one (a chord's strings each on a channel of their own
+  each need the switch); against no technique at all, the programs add 240 000
+  bytes to the string file. A song with no technique does what it did: the hash
+  tests of the files written as written (16) and as it sounds (14) are held,
+  but for the three corpus files that have palm mutes, harmonics or dead notes,
+  whose as-it-sounds hashes were made again.
+- **The cost is the events, not the song**: a channel a string takes 20 ms more
+  than the same song with no technique (112.4 to 132.9 ms) with programs and 25
+  ms more with keyswitches, a technique on 3 notes in 8. A song with no
+  technique spends none of it: the articulator is made only for a track whose
+  notes carry one the file writes, and the walk over its edges gains one branch.
+- **Memory**: `PerformedNote` is 24 bytes as before (the technique takes the
+  byte the touch flag had), `PlayedNote` stays 64 bytes (`bass` fits its
+  padding), `StringEdge` stays 16 bytes. The extra memory is the switch events,
+  48 bytes each in `MidiEvent`: about 5.8 MB for the 120 000 events of the
+  one-channel file, let go with the file's buffers. Peak memory of the CLI and
+  the app was not measured apart.
+- **Nothing else moved**: the sequence made for it (71.1 ms against 66.7 ms
+  above, and the written export 93.8 ms against 89.1 ms, so the machine ran
+  about 5 % slower in this run) and the export with no technique (112.4 ms
+  against 110.6 ms) are within the run's noise.
+- **`MidiEvent` is left at 48 bytes** (32 of them a `std::string` that a
+  channel message never uses): the payload is read by the SMF reader and writer,
+  the importer and the tests, so a smaller event is a change of its own with its
+  own measurement, and is not part of this one.
 
 ## A rig's knob held while it is dragged
 

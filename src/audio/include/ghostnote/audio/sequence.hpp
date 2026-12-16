@@ -67,6 +67,9 @@ struct PlayedNote {
     bool struck = true;
     std::int8_t string = 0;
     core::NoteVelocity velocityOverride{};
+    /// The bass technique of the note's beat: no sound of ours plays it, the
+    /// MIDI export as it sounds writes it (ADR-0445).
+    core::BassTechnique bass = core::BassTechnique::None;
     friend bool operator==(const PlayedNote&, const PlayedNote&) = default;
 };
 

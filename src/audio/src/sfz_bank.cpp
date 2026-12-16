@@ -1036,8 +1036,16 @@ bool listensTo(const SfzProgram& program, int cc) {
 // controller named for muting that some region listens to.
 SfzTechniques findTechniques(const SfzProgram& program) {
     SfzTechniques found;
+    // The keyswitch plain notes play on: the one the library starts on.
+    int started = -1;
     for (const SfzRegion& region : program.regions) {
-        if (region.swLast < 0 || region.swLabel.empty()) {
+        if (region.swDefault >= 0) {
+            started = region.swDefault;
+            break;
+        }
+    }
+    for (const SfzRegion& region : program.regions) {
+        if (region.swLast < 0) {
             continue;
         }
         SfzTechnique* technique = nullptr;
@@ -1049,6 +1057,16 @@ SfzTechniques findTechniques(const SfzProgram& program) {
             technique = &found.palmMute;
         } else if (names(region.swLabel, {"legato", "hammer", "pull", "slur"})) {
             technique = &found.legato;
+        } else if (names(region.swLabel, {"slap"})) {
+            technique = &found.slap;
+        } else if (names(region.swLabel, {"pop"})) {
+            technique = &found.pop;
+        } else if (names(region.swLabel, {"tap"})) {
+            technique = &found.tapping;
+        } else if (region.swLast == started ||
+                   names(region.swLabel, {"sustain", "normal", "open", "plain"})) {
+            // The keyswitch of plain notes, which brings them back (ADR-0445).
+            technique = &found.plain;
         }
         if (technique != nullptr && !technique->found()) {
             *technique = {.keyswitch = region.swLast, .cc = -1, .label = region.swLabel};
@@ -1246,7 +1264,7 @@ loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std:
             data->samples[i] = SfzSample{};
         }
     }
-    data->techniques = findTechniques(kept);
+    data->techniques = sfzTechniques(kept);
     data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data), std::move(others), tracks);
 }
@@ -1271,10 +1289,26 @@ std::shared_ptr<const SfzBank> SfzBank::with(std::shared_ptr<const SoundBank> ot
 }
 
 bool SfzBank::plays(const core::Instrument& instrument) const noexcept {
+    return sfzPlays(tracks_, instrument);
+}
+
+SfzTechniques sfzTechniques(const SfzProgram& program) {
+    return findTechniques(program);
+}
+
+std::expected<SfzTechniques, std::string> readSfzTechniques(const std::filesystem::path& path) {
+    auto program = readSfz(path);
+    if (!program) {
+        return std::unexpected(program.error());
+    }
+    return sfzTechniques(*program);
+}
+
+bool sfzPlays(SfzTracks tracks, const core::Instrument& instrument) noexcept {
     if (instrument.kind == core::InstrumentKind::Percussion) {
         return false;
     }
-    switch (tracks_) {
+    switch (tracks) {
     case SfzTracks::Pitched:
         return true;
     case SfzTracks::Guitars:

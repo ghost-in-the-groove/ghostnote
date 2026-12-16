@@ -2,6 +2,7 @@
 // File subcommands: new (create a .ghost song), dump (print one), import (read a
 // foreign format, optionally saving it as .ghost) and export (write one).
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/song_templates.hpp>
 #include <ghostnote/core/validation.hpp>
@@ -22,6 +23,7 @@
 #include <cctype>
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -322,9 +324,33 @@ struct ExportOptions {
     std::string file;
     std::string out;
     bool force = false;
-    bool stringChannels = false; // MIDI: a channel a string (ADR-0258)
-    bool asItSounds = false;     // MIDI: the notes as playback plays them (ADR-0440)
+    bool stringChannels = false;  // MIDI: a channel a string (ADR-0258)
+    bool asItSounds = false;      // MIDI: the notes as playback plays them (ADR-0440)
+    std::vector<std::string> sfz; // MIDI as it sounds: the libraries whose keyswitches it writes
 };
+
+// The values of --sfz, each "[pitched=|guitars=|basses=]FILE", as the layers
+// `ghostnote-cli render-audio` stacks.
+std::expected<std::vector<audio::SfzLayerSpec>, std::string>
+sfzLayers(const std::vector<std::string>& values) {
+    std::vector<audio::SfzLayerSpec> layers;
+    for (const std::string& value : values) {
+        const auto equals = value.find('=');
+        const std::string_view family(value.data(), equals == std::string::npos ? 0 : equals);
+        if (family.empty() ||
+            !std::ranges::all_of(family, [](char c) { return c >= 'a' && c <= 'z'; })) {
+            layers.push_back({.path = value});
+            continue;
+        }
+        const auto tracks = audio::sfzTracksFromName(family);
+        if (!tracks) {
+            return std::unexpected(
+                std::format("--sfz plays pitched, guitars or basses tracks, not {}", family));
+        }
+        layers.push_back({.path = value.substr(equals + 1), .tracks = *tracks});
+    }
+    return layers;
+}
 
 int runExport(bool json, const ExportOptions& options) {
     const std::filesystem::path out(options.out);
@@ -347,6 +373,22 @@ int runExport(bool json, const ExportOptions& options) {
                                       "(.mid, .midi)",
                                       options.out));
     }
+    if (!options.sfz.empty() && !options.asItSounds) {
+        return usageError("--sfz writes the keyswitches of the library into a MIDI file as it "
+                          "sounds: add --as-it-sounds");
+    }
+    std::vector<audio::SfzLibrary> libraries;
+    if (!options.sfz.empty()) {
+        const auto layers = sfzLayers(options.sfz);
+        if (!layers) {
+            return usageError(layers.error());
+        }
+        auto read = audio::readSfzLibraries(*layers);
+        if (!read) {
+            return fail(read.error());
+        }
+        libraries = *std::move(read);
+    }
     const auto song = io::loadNative(options.file);
     if (!song) {
         return fail(std::format("{}: {}", options.file, song.error().message));
@@ -356,7 +398,10 @@ int runExport(bool json, const ExportOptions& options) {
     }
     std::vector<std::string> warnings;
     try {
-        const io::MidiOptions midiOptions{.stringChannels = options.stringChannels};
+        io::MidiOptions midiOptions{.stringChannels = options.stringChannels};
+        if (!libraries.empty()) {
+            midiOptions.techniques = audio::trackTechniques(*song, libraries);
+        }
         if (!midi) {
             warnings = io::exportMusicXmlFile(*song, out);
         } else if (options.asItSounds) {
@@ -473,6 +518,15 @@ void addFileCommands(CLI::App& app, Context& context) {
                             "MIDI: the notes as playback plays them, for a DAW: let ring, "
                             "staccato, tremolo, trills, strums, accents and each note's own "
                             "velocity, start and length applied; not read back as the score");
+    exportCommand
+        ->add_option("--sfz", exported->sfz,
+                     "With --as-it-sounds: write palm mutes, dead notes, harmonics, tapping, slap "
+                     "and pop as the keyswitches and controllers of this SFZ instrument, for "
+                     "every track but the percussion ones, or with guitars= or basses= only "
+                     "those. Repeatable; a later one takes its tracks from the earlier. "
+                     "Without one, General MIDI's muted guitar, guitar harmonics and slap "
+                     "bass programs")
+        ->type_name("[TRACKS=]FILE");
     exportCommand->callback(
         [&context, exported] { context.exitCode = runExport(context.json, *exported); });
 

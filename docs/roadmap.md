@@ -166,7 +166,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         `ghostnote-cli export`: the strings and frets kept, and bends, slides and
         vibrato written as each string's pitch bend instead of dropped; as many
         guitars as MIDI's sixteen channels hold, the rest told (ADR-0258)
-- [ ] Export as MIDI as it sounds, an option beside the export as written (which
+- [x] Export as MIDI as it sounds, an option beside the export as written (which
       stays the one read back the same, ADR-0009), in the app and
       `ghostnote-cli export`: what playback plays, for a DAW; its time and memory
       measured beside the export as written (`docs/performance.md`)
@@ -176,10 +176,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] With one channel per string (ADR-0443): bends, slides, vibrato and the whammy bar as
         each string's pitch bend, its range wide enough for them; hammer-ons,
         pull-offs and legato slides without a new attack
-  - [ ] Palm mutes, dead notes, harmonics, tapping, slap and pop as the
+  - [x] Palm mutes, dead notes, harmonics, tapping, slap and pop as the
         keyswitches of the SFZ library chosen for the track (ADR-0068, ADR-0070)
         or General MIDI's muted guitar and harmonics programs; what neither
-        carries told
+        carries told (ADR-0445)
 - [x] Text tablature (ASCII), as most tabs on the web are written: a `.txt`
       file opened or text pasted into the app (Edit ▸ Paste tablature) becomes
       a song; `ghostnote-cli import` reads it, with snapshot tests and a fuzz test
@@ -1528,8 +1528,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         neutral, keep the highs) (ADR-0344)
   - [x] Low and high cuts; a dynamics control for a drive that follows the
         level (ADR-0425)
-  - [ ] The curve with the live input on it and the harmonics it adds; the curve
-        dragged to change the amount
+  - [x] The curve with the live input on it and the harmonics it adds; the curve
+        dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
   - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's

@@ -5,6 +5,7 @@
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/trainer_session.hpp>
+#include <ghostnote/core/rig.hpp>
 
 #include "output_device_session.hpp"
 #include "score_document.hpp"
@@ -16,7 +17,10 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
 #include <atomic>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -55,6 +59,10 @@ class AudioController : public QObject {
     Q_PROPERTY(ghostnote::app::RecordingController* recordingController READ recordingController
                    WRITE setRecordingController NOTIFY recordingControllerChanged)
     Q_PROPERTY(bool playingSong READ playingSong NOTIFY playingSongChanged)
+    // A rig heard on a track before it is chosen (ADR-0441, section 4).
+    Q_PROPERTY(bool auditioning READ auditioning NOTIFY auditionChanged)
+    Q_PROPERTY(bool auditionHeard READ auditionHeard NOTIFY auditionChanged)
+    Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double positionSpeed READ positionSpeed NOTIFY positionChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
@@ -308,6 +316,54 @@ public:
     std::size_t effectIds(const ghostnote::core::ChainPlace& place,
                           std::span<ghostnote::core::EffectId> ids) const noexcept;
 
+    /// A rig heard on a track before it is chosen (ADR-0441, section 4): from
+    /// the request on, every song the transport hands the player is the
+    /// document's with `rig` on track `track` throughout (core::songWithRig(),
+    /// from snapshot slot `snapshot` when it names one), so an edit made
+    /// meanwhile is heard in it too. The document knows nothing of it: no
+    /// undo step, no mark of change, the song as it was. The request waits
+    /// kAuditionDelay for another, which replaces it, so running down a list
+    /// of rigs prepares one; the song is then prepared on the worker that
+    /// loads songs and published as an edit's is, keeping the place in the
+    /// music and what plays (ADR-0112). `rig.id` is the identifier it has on
+    /// the track, 0 for the one of the track's first rig. The track is
+    /// named by its place: one the song no longer has ends the audition, as
+    /// does another song opened, a rig that cannot be put on the track and a
+    /// song that cannot be prepared with it (auditionLost()). Knobs of the
+    /// track's rigs held by a hand (ScoreDocument::previewRig()) are let go
+    /// when it starts, and not held while it lasts: it sounds as written.
+    /// The speed trainer does not step its passes meanwhile.
+    /// A rig of the identifier and the blocks the player keeps for the track is
+    /// kept, as for an edit, and given its values while the song is prepared:
+    /// they are heard a moment before it is published.
+    void auditionRig(int track, ghostnote::core::Rig rig,
+                     std::optional<std::uint8_t> snapshot = std::nullopt);
+    /// Gives the song's rigs back: at once for a request waiting, else as an
+    /// edit is heard. Does nothing when no audition is asked for.
+    Q_INVOKABLE void endAudition();
+    /// How long a request waits for a newer one.
+    static constexpr std::chrono::milliseconds kAuditionDelay{120};
+    /// True from a request to its end, including while it waits and while it
+    /// is prepared.
+    [[nodiscard]] bool auditioning() const { return pendingAudition_ || audition_; }
+    /// True once the player plays the audition asked for last.
+    [[nodiscard]] bool auditionHeard() const { return audition_ && audition_ == auditionLoaded_; }
+    /// The track being auditioned, or -1.
+    [[nodiscard]] int auditionTrack() const;
+    /// Why track `track` cannot be listened to at the caret (listenToAudition()),
+    /// empty when it can: it plays no note in the caret's measure and the
+    /// three after it, or there is no song or caret.
+    Q_INVOKABLE [[nodiscard]] QString listenProblem(int track) const;
+    /// The Listen of ADR-0441: with the song stopped, plays the caret's
+    /// measure and the three after it through the audition, then stops and
+    /// puts the transport back where it was. False, doing nothing, while the
+    /// song plays, with no audition or when listenProblem() says why not.
+    Q_INVOKABLE bool listenToAudition();
+    /// True while that plays.
+    [[nodiscard]] bool listening() const { return listen_.has_value(); }
+    /// What the song's preparation lane did, for tests and measures.
+    [[nodiscard]] ghostnote::app::LaneWork preparationWork() const { return preparing_.work(); }
+
     Q_INVOKABLE void playTestTone(double frequencyHz = 440.0, double seconds = 1.5);
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
@@ -318,6 +374,11 @@ signals:
     void recordingControllerChanged();
     void playingSongChanged();
     void positionChanged();
+    /// An audition was asked for, took effect, was heard or ended.
+    void auditionChanged();
+    /// The audition ended by itself, and `why`.
+    void auditionLost(const QString& why);
+    void listeningChanged();
     void playingChanged();
     void deviceDescriptionChanged();
     void outputDeviceChanged();
@@ -339,19 +400,42 @@ signals:
     void playerChanged();
 
 private:
+    /// A rig on a track: what an audition is asked for.
+    struct Audition {
+        std::size_t track = 0;
+        ghostnote::core::Rig rig;
+        std::optional<std::uint8_t> snapshot;
+    };
     void deviceOpened(const QString& error);
     void deviceDisconnected();
     void makePlayer();
     void loadSong();
     void loadSequence();
     void publishSequence(const std::shared_ptr<const ghostnote::audio::Sequence>& sequence,
-                         ghostnote::audio::PreparedSong prepared);
+                         ghostnote::audio::PreparedSong prepared,
+                         const std::shared_ptr<const Audition>& audition);
     void playLoaded();
     void songEdited();
     [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void previewEffect();
     void previewRig();
+    /// What the player is to play for `song`: `song` itself, or its audition's
+    /// song (core::songWithRig(), kept for the last two songs asked about);
+    /// null, ending the audition, when it cannot be had.
+    [[nodiscard]] std::shared_ptr<const ghostnote::core::Song>
+    heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
+              const std::shared_ptr<const Audition>& audition);
+    void applyAudition();
+    /// Ends the audition and the one waiting; `why` is told when it is not
+    /// the caller's doing. Plays the songs again as written, with `reload`.
+    void dropAudition(const QString& why = {}, bool reload = true);
+    void releaseKnobsOf(std::size_t track);
+    /// Whether a Listen waits for the audition's song to be played.
+    [[nodiscard]] bool waitingForAudition() const {
+        return listen_ && !listen_->started && audition_ != auditionLoaded_;
+    }
+    void endListening(bool restore);
     /// Lets go of the rigs' knobs in lettingGo_, once playback has the song
     /// as edited, or at once with `now`.
     void letRigsGo(bool now = false);
@@ -421,6 +505,36 @@ private:
     /// The knobs of rigs let go (ScoreDocument::previewRig()) that playback
     /// still holds until it has the edit they ended in.
     std::vector<ghostnote::audio::RigKnob> lettingGo_;
+    /// The knobs of rigs a hand holds (ScoreDocument::previewRig()), so that an
+    /// audition can let go of its track's.
+    std::vector<ghostnote::audio::RigKnob> heldKnobs_;
+    /// A rig heard on a track (auditionRig()): what was asked for last, while
+    /// it waits for a newer request; what is asked of the songs now; and what
+    /// the song the player plays was made with. The last two change only in
+    /// applyAudition() and dropAudition(), which ask for the song again, so
+    /// that the lane that prepares songs, which publishes only the newest,
+    /// orders every load: audition, edit, other song or device alike.
+    std::shared_ptr<const Audition> pendingAudition_;
+    std::shared_ptr<const Audition> audition_;
+    std::shared_ptr<const Audition> auditionLoaded_;
+    QTimer auditionTimer_;
+    /// The songs with an audition's rig, for the last two songs asked about.
+    struct Auditioned {
+        std::shared_ptr<const ghostnote::core::Song> from;
+        std::shared_ptr<const Audition> by;
+        std::shared_ptr<const ghostnote::core::Song> song;
+    };
+    std::array<Auditioned, 2> auditioned_;
+    std::size_t auditionedNext_ = 0;
+    /// The Listen under way: the seconds it plays from and to, where the
+    /// transport was before it, and whether it plays yet.
+    struct Listen {
+        double from = 0.0;
+        double to = 0.0;
+        double before = 0.0;
+        bool started = false;
+    };
+    std::optional<Listen> listen_;
     std::vector<double> editedEffects_;
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;

@@ -81,24 +81,6 @@ double decay(double radius, double rate, double base) noexcept {
     return (std::log(kQuiet) / std::log(r)) * base / rate;
 }
 
-double softAt(double x) noexcept {
-    return x / std::sqrt(1.0 + (x * x));
-}
-
-double curveOf(Curve curve, double x) noexcept {
-    switch (curve) {
-    case Curve::Soft:
-        return softAt(x);
-    case Curve::Hard:
-        return std::clamp(x, -1.0, 1.0);
-    case Curve::Fold:
-        return std::sin(x);
-    case Curve::Steps:
-        return roundedStep(x);
-    }
-    return x;
-}
-
 template <class T>
 void flushed(T& value) noexcept {
     if (std::abs(value) < static_cast<T>(kTinyState)) {
@@ -108,41 +90,14 @@ void flushed(T& value) noexcept {
 
 } // namespace
 
-double matchedMakeup(Curve curve, double drive, double bias, int points) noexcept {
-    // The RMS of the curve's output, its mean taken off (as the DC blocker
-    // does), against the input's, for one period of a sine.
-    const double rest = curveOf(curve, bias);
-    const double count = static_cast<double>(points);
-    double sum = 0.0;
-    double squares = 0.0;
-    for (int i = 0; i < points; ++i) {
-        const double x = kMatchedLevel * std::sin(kTwoPi * static_cast<double>(i) / count);
-        const double y = curveOf(curve, (drive * x) + bias) - rest;
-        sum += y;
-        squares += y * y;
-    }
-    const double mean = sum / count;
-    const double out = std::sqrt(std::max(0.0, (squares / count) - (mean * mean)));
-    const double in = kMatchedLevel / std::numbers::sqrt2;
-    return out > 1e-9 ? in / out : 1.0;
-}
-
 double makeupAt(const SaturationSettings& settings, double drive, int points) noexcept {
-    double makeup = settings.makeup;
-    if (settings.matched) {
-        makeup = matchedMakeup(settings.curve, drive, settings.bias, points);
-    } else if (settings.perDrive) {
-        makeup = 1.0 / drive;
-    } else {
-        return makeup;
-    }
-    if (settings.mostMakeup > 0.0) {
-        makeup = std::min(makeup, settings.mostMakeup);
-    }
-    if (settings.mostLift > 0.0) {
-        makeup = std::min(makeup, settings.mostLift / drive);
-    }
-    return makeup;
+    return core::makeupFor(settings.curve, drive, settings.bias,
+                           {.matched = settings.matched,
+                            .perDrive = settings.perDrive,
+                            .fixed = settings.makeup,
+                            .mostMakeup = settings.mostMakeup,
+                            .mostLift = settings.mostLift},
+                           points);
 }
 
 void SaturationCore::Glide::go(double target, std::size_t frames) noexcept {
@@ -371,10 +326,8 @@ double SaturationCore::latency() const noexcept {
 }
 
 double SaturationCore::curve(const SaturationSettings& settings, double x) noexcept {
-    const double rest = curveOf(settings.curve, settings.bias);
-    const double wet =
-        settings.makeup * (curveOf(settings.curve, (settings.drive * x) + settings.bias) - rest);
-    return settings.output * ((settings.mix * wet) + ((1.0 - settings.mix) * x));
+    return core::saturationTransfer(settings.curve, settings.drive, settings.bias, settings.makeup,
+                                    settings.mix, settings.output, x);
 }
 
 template <bool kExtras>

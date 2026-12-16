@@ -28,73 +28,22 @@ using P = core::SaturationParameter;
 constexpr auto kGlide = static_cast<std::size_t>(kGlideFrames);
 constexpr std::size_t kFade = 64;
 
-double gainOf(double db) noexcept {
-    return std::pow(10.0, db / 20.0);
-}
-
-// How each style bends the sound: its curve, its bias and the filters around
-// the curve. The emphasis (a shelf before the curve, undone after) decides
-// which band drives it hardest.
-struct Voicing {
-    Curve curve = Curve::Soft;
-    double drive = 1.0; // on the drive set: how readily it saturates
-    double bias = 0.0;
-    double lowShelf = 1.0;
-    double highShelf = 1.0;
-    double highLoss = 0.0;
-    double bumpGain = 1.0;
-};
-
-constexpr std::array<Voicing, 7> kVoicings{{
-    // Tube: soft and biased, so that the second harmonic comes first.
-    {.curve = Curve::Soft, .bias = 0.6},
-    // Tape: gentler, the highs emphasised into the curve, then a tape's high
-    // loss and the head's bump in the lows.
-    {.curve = Curve::Soft, .drive = 0.5, .highShelf = 2.0, .highLoss = 16000.0, .bumpGain = 1.41},
-    // Warm: the lows driven most, a little bias, the top softened.
-    {.curve = Curve::Soft, .bias = 0.2, .lowShelf = 2.0, .highLoss = 12000.0},
-    // Clip: hard and symmetric, odd harmonics.
-    {.curve = Curve::Hard},
-    // Fuzz: the fuzz pedal's own settings (ADR-0411), taken from it.
-    {.curve = Curve::Hard},
-    // Fold: a sine, so that full scale at 0 dB reaches its top and anything
-    // driven past it folds back; symmetric, odd harmonics reaching far up.
-    {.curve = Curve::Fold, .drive = std::numbers::pi / 2.0},
-    // Crush: a staircase whose steps the drive sets (crushBits()).
-    {.curve = Curve::Steps},
-}};
-static_assert(kVoicings.size() == core::kEnumCount<core::SaturationStyle>);
-
 constexpr double kCleanShelf = 0.25; // -12 dB into the curve, for the band kept clean
 constexpr double kBumpFrequency = 70.0;
 
-// The crush's bits for a drive of `driveDb`: 16 at 0 dB down to 2 at 48 dB,
-// a bit fewer every 3.4 dB.
-constexpr double kMostBits = 16.0;
-constexpr double kFewestBits = 2.0;
-constexpr double kMostDriveDb = 48.0;
-double crushBits(double driveDb) noexcept {
-    const double share = std::clamp(driveDb / kMostDriveDb, 0.0, 1.0);
-    return kMostBits - ((kMostBits - kFewestBits) * share);
-}
-
-// The most a crush's level match raises it above what its steps alone give:
-// with few bits a quiet sound rounds to almost nothing, and matching that
-// would shout.
-constexpr double kMostCrushLift = 4.0;
-
-// The most a fuzz's level match raises it, as the pedal's (ADR-0411).
-constexpr double kFuzzMostMakeup = 16.0;
+constexpr double kMostBits = core::kCrushMostBits;
+constexpr double kFewestBits = core::kCrushFewestBits;
+constexpr double kMostDriveDb = core::kMostDriveDb;
 
 } // namespace
 
 SaturationSettings saturationSettings(std::span<const double> values, bool exporting) noexcept {
-    const auto style = static_cast<std::size_t>(values[P::kStyle]);
-    const auto named = static_cast<core::SaturationStyle>(std::min(style, kVoicings.size() - 1));
-    const Voicing& voicing = kVoicings[static_cast<std::size_t>(named)];
-    const bool match = values[P::kMatch] != 0.0;
+    // The curve, drive, bias and makeup are core's (ADR-0444): the very
+    // numbers the window's curve is drawn from.
+    const core::SaturationShape shape = core::saturationShape(values);
+    const core::SaturationVoicing& voicing = core::saturationVoicing(shape.style);
     SaturationSettings settings;
-    if (named == core::SaturationStyle::Fuzz) {
+    if (shape.style == core::SaturationStyle::Fuzz) {
         // The pedal's voicing: its curve, push, starved bias, cut and roll-off
         // (ADR-0411), at its default starve and tone, its level matched as
         // the pedal matches it.
@@ -102,28 +51,25 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
         pedal[core::DrivePedalParameter::kDrive] = values[P::kDrive];
         settings = drivePedalSettings(core::EffectKind::Fuzz, pedal, exporting);
     } else {
-        settings.curve = voicing.curve;
-        settings.drive = gainOf(values[P::kDrive]) * voicing.drive;
-        settings.bias = voicing.bias;
         settings.highLoss = voicing.highLoss;
         settings.bumpGain = voicing.bumpGain;
         settings.bumpFrequency = kBumpFrequency;
     }
-    const bool crush = named == core::SaturationStyle::Crush;
+    settings.curve = shape.curve;
+    settings.drive = shape.drive;
+    settings.bias = shape.bias;
+    const bool crush = shape.style == core::SaturationStyle::Crush;
     double dbPerDriveDb = 1.0; // how the gain into the curve follows the drive in dB
     if (crush) {
-        // The drive sets how many steps full scale holds, 2^(bits - 1) each
-        // way; the makeup brings a step back to its size, then matches, at
-        // most kMostCrushLift times that.
-        settings.drive = std::exp2(crushBits(values[P::kDrive]) - 1.0);
+        // The drive sets how many steps full scale holds (core's); the gain
+        // into the curve follows the drive down in dB as the bits do.
         dbPerDriveDb = -(kMostBits - kFewestBits) / kMostDriveDb * 20.0 * std::log10(2.0);
     }
-    settings.matched = match;
-    settings.perDrive = crush;
-    settings.mostLift = crush ? kMostCrushLift : 0.0;
-    settings.mostMakeup = named == core::SaturationStyle::Fuzz ? kFuzzMostMakeup : 0.0;
-    settings.makeup = 1.0;
-    settings.makeup = makeupAt(settings, settings.drive);
+    settings.matched = shape.rule.matched;
+    settings.perDrive = shape.rule.perDrive;
+    settings.mostLift = shape.rule.mostLift;
+    settings.mostMakeup = shape.rule.mostMakeup;
+    settings.makeup = shape.makeup;
     settings.lowShelf = voicing.lowShelf;
     settings.highShelf = voicing.highShelf;
     const auto clean = static_cast<core::SaturationClean>(static_cast<int>(values[P::kClean]));
@@ -133,8 +79,8 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
         settings.highShelf *= kCleanShelf;
     }
     settings.tone = values[P::kTone] / 100.0;
-    settings.mix = values[P::kMix] / 100.0;
-    settings.output = gainOf(values[P::kOutput]);
+    settings.mix = shape.mix;
+    settings.output = shape.output;
     // The cuts and the dynamics (ADR-0425), on the shaped sound only.
     settings.wetLowCut = values[P::kLowCut];
     settings.wetHighCut = values[P::kHighCut] < P::kNoHighCut ? values[P::kHighCut] : 0.0;

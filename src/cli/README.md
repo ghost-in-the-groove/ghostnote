@@ -29,6 +29,7 @@ ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files 
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
+ghostnote-cli [--json] saturation-curve FILE AT ID [--band mid] [--points 13] [--level -12]  # a saturation's curve and harmonics as its view draws them
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -56,6 +57,7 @@ ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]..
 ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .xml, .mxl, .mid, .midi
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
                        [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
+                       [--sfz [TRACKS=]FILE]...  # with --as-it-sounds: the library's keyswitches (ADR-0445)
 ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
                        <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
@@ -72,6 +74,7 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--quality 0.8] [--no-dither]
                                  [--measures FIRST LAST | --loop-named NAME] [--stems]
                                  [--no-master] [--normalize peak|loudness [--target T] [--ceiling C]]
+                                 [--audition TRACK builtin:NAME|FILE.ghostrig [--audition-snapshot SLOT]]
                                  [--recording FILE | --no-recording] [--recording-volume V]
                                  [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
@@ -179,6 +182,20 @@ levels from -60 dB to 0 dB (13, every 5 dB), the level out and what the curve
 takes off, with the knee its character gives and the makeup (auto makeup
 included), the mix blended in. With `--json`: `{"file", "at", "effect",
 "threshold", "knee", "range", "makeup", "curve": [{"in", "out", "reduction"}]}`.
+
+`saturation-curve FILE AT ID` works out what the saturation `ID` of the chain
+`AT` does to a steady sample, as the app's view draws it (ADR-0444): the
+shaper's output at `--points` inputs from -1 to 1 (13), with the band's style,
+drive, knee (the input in dB where the gain into the curve is 1), makeup and
+mix, and the harmonics of a sine at `--level` dB (-12): the first eight, the
+fundamental first, in dB full scale. `--band low|mid|high` picks the band
+(`mid`, the default, is the whole sound while the saturation has one band);
+`heard` says whether the band is left out by a mute or a solo and `filtered`
+whether more than the curve shapes the sound (a tone, the cuts, the dynamics
+or a style's filters, which are not on the curve). With `--json`: `{"file",
+"at", "effect", "band", "bands", "heard", "filtered", "style", "drive",
+"knee", "makeup", "mix", "output", "curve": [{"in", "out"}], "level",
+"harmonics": [{"n", "level"}]}`.
 
 `eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
 chain `AT` (master, reverb, delay or a track's number) as the app's view draws
@@ -307,7 +324,17 @@ length; the file is not the one that reads back as the score, and what it does
 not carry yet is still in `warnings`. It is refused for MusicXML. With
 `--string-channels` each string's bends, slides, vibrato and whammy bar are its
 channel's pitch bend, its range (RPN 0) as wide as the song needs, and a
-hammer-on, a pull-off or a legato slide has no new attack (ADR-0443).
+hammer-on, a pull-off or a legato slide has no new attack (ADR-0443). Palm
+mutes, dead notes, harmonics, tapping, slap and pop are written before their
+notes (ADR-0445): with `--sfz [guitars=|basses=]FILE` (repeatable, as in
+`render-audio`) as the keyswitches and muting controller of that SFZ library,
+read without its samples, for the tracks it plays, the notes after them taken
+back to plain by the library's default keyswitch; for the other tracks as
+General MIDI's programs (28 muted guitar and 31 guitar harmonics on a guitar,
+36 and 37 for slap and pop on a bass), the program in force put back after the
+note. What neither carries (a dead note or tapping without a library, a bass's
+palm mute, a library with no keyswitch back to plain) stays in `warnings`. A
+file made with no `--sfz` has no keyswitch notes.
 
 Every `issues` list of the song's validation (`edit`, `import`, `dump`) holds
 `{"kind", "track", "staff", "measure", "voice", "beat", "note"}`; a
@@ -471,6 +498,14 @@ undriven, then its chain (ADR-0410): blocks in a row in place, paths side
 by side each in a buffer of its own, put in step where they meet; at a rig
 change the sound moves to the next rig over 64 frames while the one before
 rings on.
+
+`render-audio --audition TRACK builtin:NAME|FILE` renders the song as the window
+hears a rig before it is chosen (ADR-0441): the track plays that rig, one that
+comes with the program or a rig file's, from the first note to the last, from
+the snapshot `--audition-snapshot` names when it does, and changes rig nowhere
+(`core::songWithRig()`). The song is not edited: the render is the one of the
+song after `rig-replace TRACK RIG` (or `rig-load` for a track with no rig) with
+no rig change and no lane in the track's rigs, byte for byte.
 
 `rigs FILE --clips` renders the song and counts the samples each played rig
 clips at its input and before its captures (ADR-0410, section 12); `rigs` shows

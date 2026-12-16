@@ -17,6 +17,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/saturation_curve.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -27,6 +28,7 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -1523,6 +1525,123 @@ int runCompressorCurve(bool json, const EqCurveOptions& options) {
     return kExitOk;
 }
 
+// saturation-curve's options.
+struct SaturationCurveOptions {
+    std::string file;
+    std::string at;
+    core::EffectId id = 0;
+    std::size_t points = 13;
+    std::string band = "mid";
+    double level = -12.0;
+};
+
+// saturation-curve FILE AT ID [--band low|mid|high] [--points N] [--level DB]:
+// what saturation ID of chain AT does to a steady sample, at POINTS inputs from
+// -1 to 1, and the harmonics of a sine at LEVEL dB, as the app's view draws
+// them (core::saturationShape() and core::saturationHarmonics()): the band's
+// style, drive, knee and makeup, and whether more than the curve shapes the
+// sound.
+int runSaturationCurve(bool json, const SaturationCurveOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return usageError(
+            Failure{.message = std::format("saturation-curve: not a chain: {}", options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}});
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found =
+        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
+    if (found == chain.end() || found->kind != core::EffectKind::Saturation) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == core::EffectKind::Saturation) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return fail(Failure{
+            .message = std::format("the chain of {} has no saturation {}", options.at, options.id),
+            .hint = "the identifiers are those effects lists",
+            .valid = std::move(ids)});
+    }
+    const std::span<const double> values = found->values;
+    const auto band = options.band == "low"    ? core::SaturationBand::Low
+                      : options.band == "high" ? core::SaturationBand::High
+                                               : core::SaturationBand::Mid;
+    const std::size_t bands = core::saturationBands(values);
+    const core::SaturationShape shape = core::saturationShape(values, band);
+    const double knee = core::saturationKnee(shape);
+    const bool heard = core::saturationBandHeard(values, band);
+    const bool filtered = core::saturationFiltered(values, band);
+    const auto style = std::string(core::nameOf(shape.style));
+    const double drive = values[core::saturationDriveParameter(band)];
+    const std::array<float, core::kSaturationHarmonics> harmonics =
+        core::saturationHarmonics(shape, options.level);
+    const auto inputAt = [&](std::size_t i) {
+        return core::SaturationInputs::kLowest +
+               ((core::SaturationInputs::kHighest - core::SaturationInputs::kLowest) *
+                static_cast<double>(i) / static_cast<double>(options.points - 1));
+    };
+    const auto shown = [](double value) {
+        return std::round(value * 100.0) / 100.0;
+    };
+    if (!json) {
+        std::cout << std::format(
+            "saturation {} of {}: {} band{}, {}, drive {} dB, knee {} dB, makeup {}, mix {} "
+            "%{}{}\n",
+            options.id, options.at, options.band, bands == 1 ? " (the whole sound)" : "", style,
+            drive, shown(knee), shown(shape.makeup), shown(shape.mix * 100.0),
+            heard ? "" : ", not heard", filtered ? ", more than the curve shapes it" : "");
+        for (std::size_t i = 0; i < options.points; ++i) {
+            std::cout << std::format("  {:>6.3f} in {:>7.3f} out\n", inputAt(i),
+                                     shape.at(inputAt(i)));
+        }
+        std::cout << std::format("harmonics of a sine at {} dB:", options.level);
+        for (std::size_t n = 0; n < harmonics.size(); ++n) {
+            std::cout << std::format("{} {} {:.1f}", n == 0 ? "" : ",", n + 1,
+                                     static_cast<double>(harmonics[n]));
+        }
+        std::cout << " dB\n";
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("band", options.band)
+        .field("bands", bands)
+        .field("heard", heard)
+        .field("filtered", filtered)
+        .field("style", style)
+        .field("drive", drive)
+        .field("knee", knee)
+        .field("makeup", shape.makeup)
+        .field("mix", shape.mix * 100.0)
+        .field("output", shape.output)
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < options.points; ++i) {
+        out.beginObject().field("in", inputAt(i)).field("out", shape.at(inputAt(i))).endObject();
+    }
+    out.endArray().field("level", options.level).key("harmonics").beginArray();
+    for (std::size_t n = 0; n < harmonics.size(); ++n) {
+        out.beginObject()
+            .field("n", n + 1)
+            .field("level", static_cast<double>(harmonics[n]))
+            .endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
+
 void addEffectCommands(CLI::App& app, Context& context) {
     auto file = std::make_shared<std::string>();
     auto* command = app.add_subcommand(
@@ -1603,7 +1722,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
         [&context, probeOptions] { context.exitCode = runRigProbe(context.json, *probeOptions); });
 
     auto curve = std::make_shared<EqCurveOptions>();
-    auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response, as its view draws it");
+    auto* eqCurve = app.add_subcommand("eq-curve", "An equaliser's response");
     eqCurve->preparse_callback([eqCurve, curve,
                                 attached = std::make_shared<bool>(false)](std::size_t) {
         if (*attached) {
@@ -1621,8 +1740,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
 
     auto compressorCurve = std::make_shared<EqCurveOptions>();
     compressorCurve->points = 13;
-    auto* compressorCurveCommand = app.add_subcommand(
-        "compressor-curve", "A compressor's transfer curve, as its view draws it");
+    auto* compressorCurveCommand = app.add_subcommand("compressor-curve", "A compressor's curve");
     compressorCurveCommand->preparse_callback(
         [compressorCurveCommand, compressorCurve,
          attached = std::make_shared<bool>(false)](std::size_t) {
@@ -1644,6 +1762,40 @@ void addEffectCommands(CLI::App& app, Context& context) {
         });
     compressorCurveCommand->callback([&context, compressorCurve] {
         context.exitCode = runCompressorCurve(context.json, *compressorCurve);
+    });
+
+    auto saturationCurve = std::make_shared<SaturationCurveOptions>();
+    auto* saturationCurveCommand =
+        app.add_subcommand("saturation-curve", "A saturation's curve and harmonics");
+    saturationCurveCommand->preparse_callback(
+        [saturationCurveCommand, saturationCurve,
+         attached = std::make_shared<bool>(false)](std::size_t) {
+            if (*attached) {
+                return;
+            }
+            *attached = true;
+            addSongFile(*saturationCurveCommand, saturationCurve->file);
+            saturationCurveCommand
+                ->add_option("at", saturationCurve->at,
+                             "Its chain: master, reverb, delay or a track's number")
+                ->required();
+            saturationCurveCommand
+                ->add_option("effect", saturationCurve->id, "Its identifier, as effects lists it")
+                ->required();
+            saturationCurveCommand
+                ->add_option("--points", saturationCurve->points, "Inputs from -1 to 1 (13)")
+                ->check(CLI::Range(2, 2000));
+            saturationCurveCommand
+                ->add_option("--band", saturationCurve->band,
+                             "The band whose curve to print (mid: the whole sound with one band)")
+                ->check(CLI::IsMember({"low", "mid", "high"}));
+            saturationCurveCommand
+                ->add_option("--level", saturationCurve->level,
+                             "The level of the sine whose harmonics to print, in dB (-12)")
+                ->check(CLI::Range(-60.0, 12.0));
+        });
+    saturationCurveCommand->callback([&context, saturationCurve] {
+        context.exitCode = runSaturationCurve(context.json, *saturationCurve);
     });
 
     struct RigSave {

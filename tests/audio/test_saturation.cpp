@@ -697,3 +697,68 @@ TEST_CASE("saturation: splits, mutes and solos move while it plays, smoothly",
     INFO(std::format("steepest {:.4f}, before any change {:.4f}", most, settled));
     CHECK(most < 1.5 * settled);
 }
+
+TEST_CASE("saturation: the curve the window draws is made of the numbers the processor runs",
+          "[audio][saturation]") {
+    using ghostnote::audio::detail::SaturationCore;
+    using ghostnote::audio::detail::saturationSettings;
+    using ghostnote::core::saturationShape;
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Tape, SaturationStyle::Warm,
+          SaturationStyle::Clip, SaturationStyle::Fuzz, SaturationStyle::Fold,
+          SaturationStyle::Crush}) {
+        for (const double drive : {0.0, 9.0, 30.0, 48.0}) {
+            for (const double match : {0.0, 1.0}) {
+                Effect effect = saturation(style, drive);
+                effect.values[P::kMatch] = match;
+                effect.values[P::kMix] = 80.0;
+                effect.values[P::kOutput] = -3.0;
+                const auto settings = saturationSettings(effect.values, false);
+                const auto shape = saturationShape(effect.values);
+                INFO(std::format("style {} drive {} match {}", static_cast<int>(style), drive,
+                                 match));
+                CHECK(settings.curve == shape.curve);
+                CHECK(settings.drive == shape.drive);
+                CHECK(settings.bias == shape.bias);
+                CHECK(settings.makeup == shape.makeup);
+                CHECK(settings.mix == shape.mix);
+                CHECK(settings.output == shape.output);
+                for (const double x : {-0.9, -0.2, 0.05, 0.4, 1.0}) {
+                    CHECK(SaturationCore::curve(settings, x) == shape.at(x));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("saturation: the harmonics the window shows are those the processor makes",
+          "[audio][saturation]") {
+    using ghostnote::core::saturationHarmonics;
+    using ghostnote::core::saturationShape;
+    constexpr std::size_t bin = 186; // about 1 kHz
+    constexpr std::size_t n = 8192;
+    constexpr double amplitude = 0.5;
+    for (const SaturationStyle style :
+         {SaturationStyle::Tube, SaturationStyle::Clip, SaturationStyle::Fold}) {
+        Effect effect = saturation(style, 18.0);
+        effect.values[P::kOversampling] = 1.0; // 4x
+        std::vector<float> frames = ghostnote::test::binSine(bin, n, 2 * n, amplitude);
+        run(effect, frames);
+        const std::vector<double> power =
+            ghostnote::test::powers(std::span<const float>(frames).subspan(n));
+        const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
+        const auto expected =
+            saturationHarmonics(saturationShape(effect.values), 20.0 * std::log10(amplitude));
+        for (std::size_t k = 1; k < 6; ++k) {
+            const double wanted = static_cast<double>(expected[k] - expected[0]);
+            if (wanted < -60.0) {
+                continue; // a harmonic the shape has not, or nearly
+            }
+            const double heard =
+                ghostnote::test::powerDb(spectrum.harmonics[k] / spectrum.harmonics[0]);
+            INFO(std::format("style {} harmonic {}: window {:.2f} dB, processor {:.2f} dB",
+                             static_cast<int>(style), k + 1, wanted, heard));
+            CHECK(heard == Catch::Approx(wanted).margin(1.0));
+        }
+    }
+}

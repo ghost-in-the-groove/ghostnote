@@ -15,6 +15,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
 
 #include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
@@ -31,6 +32,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QtConcurrent/QtConcurrentRun>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -301,6 +303,56 @@ struct Paused {
                }) &&
                song.score.layoutWork().asked == layouts;
     }
+};
+
+// A rig of one utility block whose gain is `gain` dB: -48 closes the sound,
+// 0 lets it through. Its identifier is the track's first rig's.
+ghostnote::core::Rig gainRig(const char* name, double gain) {
+    namespace core = ghostnote::core;
+    core::Rig rig;
+    rig.name = name;
+    core::RigBlock block;
+    block.id = 1;
+    block.effect = core::Effect::of(core::EffectKind::Utility);
+    block.effect.values[core::UtilityParameter::kGain] = gain;
+    rig.blocks.push_back(std::move(block));
+    rig.nextBlock = 2;
+    return rig;
+}
+
+// The one thread of the global pool is busy: a job asked of a lane waits to
+// start, as when a worker is slow, until let() (or the end of the scope).
+class PoolHeld {
+public:
+    PoolHeld() : pool_(QThreadPool::globalInstance()), was_(pool_->maxThreadCount()) {
+        pool_->setMaxThreadCount(1);
+        job_ = QtConcurrent::run(pool_, [this] {
+            running_ = true;
+            while (!release_.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+        QElapsedTimer clock;
+        clock.start();
+        while (!running_.load() && clock.elapsed() < 5000) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    PoolHeld(const PoolHeld&) = delete;
+    PoolHeld& operator=(const PoolHeld&) = delete;
+    ~PoolHeld() { let(); }
+    void let() {
+        release_ = true;
+        job_.waitForFinished();
+        pool_->setMaxThreadCount(was_);
+    }
+
+private:
+    QThreadPool* pool_;
+    int was_;
+    std::atomic<bool> running_{false};
+    std::atomic<bool> release_{false};
+    QFuture<void> job_;
 };
 
 bool samePlace(double a, double b) {
@@ -1431,6 +1483,428 @@ TEST_CASE("A rig's knob dragged during playback is heard over its snapshot, with
     rig.score.undo();
     REQUIRE(settle(quiet));
     CHECK(rig.audio.playingSong());
+}
+
+// ---- A rig heard before it is chosen (ADR-0441, section 4) ------------------
+
+namespace {
+
+// A song with a note, playing through `rig`, with what the audition tests
+// measure: the sound of the track with nothing in the way, and how loud it is
+// through whatever plays now (`peak()`, which goes back to the start).
+struct Auditioning {
+    Rig rig;
+    float open = 0.0f;
+
+    Auditioning() {
+        REQUIRE(rig.typeANote());
+        rig.audio.togglePlayback();
+        REQUIRE(rig.startsPlaying());
+        peak(); // the first block of a song just started is not yet at its level
+        open = peak();
+        REQUIRE(open > 0.01f);
+    }
+    float peak() {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    }
+    [[nodiscard]] bool quiet() { return peak() < open * 0.05f; }
+    [[nodiscard]] bool loud() { return peak() > open * 0.8f; }
+    // A rig brings the track's sound to the level an amp expects, so through
+    // a rig that lets it by it is louder than through none: `rigged` is that
+    // level, measureRigged() reads it.
+    float rigged = 0.0f;
+    void measureRigged() {
+        rig.audio.auditionRig(0, gainRig("Open", 0.0));
+        REQUIRE(settle([this] { return heard(); }));
+        peak();
+        rigged = peak();
+        REQUIRE(rigged > open);
+        rig.audio.endAudition();
+        REQUIRE(settle([this] { return about(open) && !heard(); })); // plain again
+    }
+    // The level `peak()` reads is `expected`, give or take a fifth.
+    [[nodiscard]] bool about(float expected) {
+        return std::abs(peak() - expected) < 0.2f * expected;
+    }
+    // Louder than the track through no rig can be: one that lets it by is on.
+    [[nodiscard]] bool throughARig() { return peak() > open * 1.7f; }
+    [[nodiscard]] bool heard() const { return rig.audio.auditionHeard(); }
+    [[nodiscard]] bool idle() const { return !rig.score.busy(); }
+    [[nodiscard]] std::uint64_t asked() const { return rig.audio.preparationWork().asked; }
+    void edit(std::unique_ptr<ghostnote::core::Command> command) {
+        REQUIRE(command != nullptr);
+        REQUIRE(rig.score.executeEdit(std::move(command)));
+    }
+};
+
+} // namespace
+
+TEST_CASE("An audition plays a rig on the track while the song plays, and leaves the song alone",
+          "[app][rig][audition]") {
+    Auditioning a;
+    REQUIRE(settle([&a] { return a.idle(); }));
+    const auto before = a.rig.score.song();
+    const bool modified = a.rig.score.modified();
+    const bool undoable = a.rig.score.canUndo();
+    int told = 0;
+    QObject::connect(&a.rig.score, &ScoreDocument::songChanged, [&told] { ++told; });
+    QObject::connect(&a.rig.score, &ScoreDocument::historyChanged, [&told] { ++told; });
+
+    a.rig.audio.seek(0.1);
+    a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    CHECK(a.rig.audio.auditioning());
+    CHECK(a.rig.audio.auditionTrack() == 0);
+    // It waits for a newer request: nothing prepared, the song as it was.
+    CHECK_FALSE(a.heard());
+    CHECK(a.loud());
+    a.rig.audio.seek(0.1);
+    REQUIRE(settle([&a] { return a.heard(); }));
+    // Playback kept its place, playing.
+    CHECK(a.rig.audio.position() == Catch::Approx(0.1).margin(0.02));
+    CHECK(a.rig.audio.playingSong());
+    REQUIRE(settle([&a] { return a.quiet(); }));
+
+    // Nothing in the document: the song itself, no step, no mark of change.
+    CHECK(a.rig.score.song() == before);
+    CHECK(a.rig.score.modified() == modified);
+    CHECK(a.rig.score.canUndo() == undoable);
+    CHECK(told == 0);
+
+    a.rig.audio.endAudition();
+    CHECK_FALSE(a.rig.audio.auditioning());
+    CHECK_FALSE(a.heard());
+    REQUIRE(settle([&a] { return a.loud(); }));
+    CHECK(a.rig.audio.playingSong());
+    CHECK(a.rig.score.song() == before);
+    CHECK(told == 0);
+}
+
+TEST_CASE("An audition replaces the track's own rigs, and ends when the song's rig goes",
+          "[app][rig][audition]") {
+    Auditioning a;
+    a.measureRigged();
+    a.edit(ghostnote::core::addRig(*a.rig.score.song(), 0, "Test"));
+    const ghostnote::core::RigId id = a.rig.score.song()->track(0).rigs().front().id;
+    a.edit(ghostnote::core::addRigBlock(*a.rig.score.song(), 0, id,
+                                        ghostnote::core::EffectKind::Utility));
+    const ghostnote::core::RigBlockId block =
+        a.rig.score.song()->track(0).rigs().front().blocks.front().id;
+    a.edit(ghostnote::core::setRigBlockParameter(*a.rig.score.song(), 0, id, block,
+                                                 ghostnote::core::UtilityParameter::kGain, -48.0));
+    REQUIRE(settle([&a] { return a.quiet(); }));
+
+    // The song's rig closes the sound; the one heard in its place lets it by.
+    a.rig.audio.auditionRig(0, gainRig("Open", 0.0));
+    // The track's rig and this one have the same identifier and the same
+    // blocks: the worker that prepares the song writes the values of the rig
+    // the player keeps (as it does for an edit), so they are heard a moment
+    // before the song is published.
+    REQUIRE(settle([&a] { return a.throughARig(); }));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    // The song's rig taken out meanwhile: the audition goes on.
+    a.edit(ghostnote::core::removeRig(*a.rig.score.song(), 0, id));
+    REQUIRE(settle([&a] { return a.idle(); }));
+    pump(100);
+    CHECK(a.throughARig());
+    CHECK(a.rig.audio.auditioning());
+    // Ended: the track has no rig now, and plays as it comes.
+    a.rig.audio.endAudition();
+    REQUIRE(settle([&a] { return a.about(a.open); }));
+}
+
+TEST_CASE("An audition asked for many times prepares only the last", "[app][rig][audition]") {
+    Auditioning a;
+    const std::uint64_t before = a.asked();
+    for (int rig = 0; rig < 8; ++rig) {
+        a.rig.audio.auditionRig(0, gainRig("Down the list", -6.0 * (rig + 1)));
+        pump(10);
+    }
+    // The last one is -48 dB: closed. Not before the wait is over.
+    CHECK(a.asked() == before);
+    CHECK_FALSE(a.heard());
+    REQUIRE(settle([&a] { return a.heard(); }));
+    CHECK(a.asked() == before + 1);
+    CHECK(a.quiet());
+    // The one that plays again is no news.
+    a.rig.audio.auditionRig(0, gainRig("Down the list", -48.0));
+    pump(200);
+    CHECK(a.asked() == before + 1);
+    // A request back to the one that plays, before another is applied, cancels it.
+    a.rig.audio.auditionRig(0, gainRig("Another", -6.0));
+    a.rig.audio.auditionRig(0, gainRig("Down the list", -48.0));
+    pump(250);
+    CHECK(a.asked() == before + 1);
+    CHECK(a.quiet());
+}
+
+TEST_CASE("A second audition asked for while the first is prepared is the one heard",
+          "[app][rig][audition]") {
+    Auditioning a;
+    REQUIRE(settle([&a] { return a.idle(); }));
+    const std::uint64_t before = a.asked();
+    const std::uint64_t stale = a.rig.audio.preparationWork().stale;
+    {
+        PoolHeld pool; // the worker is slow
+        a.rig.audio.auditionRig(0, gainRig("Open", 0.0));
+        REQUIRE(settle([&a, before] { return a.asked() > before; })); // prepared: waiting its turn
+        CHECK_FALSE(a.heard());
+        a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+        REQUIRE(settle([&a, before] { return a.asked() > before + 1; }));
+        CHECK(a.loud()); // the song as written plays meanwhile
+        pool.let();
+    }
+    // The older result never replaces the newer one, not even for a moment.
+    bool older = false;
+    REQUIRE(settle([&a, &older] {
+        older = older || a.throughARig();
+        return a.quiet();
+    }));
+    CHECK_FALSE(older);
+    CHECK(a.heard());
+    CHECK(a.rig.audio.preparationWork().stale > stale);
+    pump(100);
+    CHECK(a.quiet());
+}
+
+TEST_CASE("An edit made while an audition is prepared is heard in it", "[app][rig][audition]") {
+    namespace core = ghostnote::core;
+    Auditioning a;
+    a.measureRigged();
+    REQUIRE(settle([&a] { return a.idle(); }));
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&a.rig.score);
+    const std::uint64_t before = a.asked();
+    {
+        PoolHeld pool;
+        a.rig.audio.auditionRig(0, gainRig("Half", -6.0));
+        REQUIRE(settle([&a, before] { return a.asked() > before; }));
+        // The edit asks for the song again: it is what the audition is heard with.
+        REQUIRE(chain.add(QStringLiteral("utility")));
+        chain.setValue(0, QStringLiteral("gain"), -6.0);
+        pool.let();
+    }
+    REQUIRE(settle([&a] { return a.idle() && a.heard(); }));
+    // The track's rig and the utility, one after the other: a quarter.
+    REQUIRE(settle([&a] { return a.about(a.rigged * 0.25f); }));
+    // The audition ends: the edit stays, as the song's, a rig no longer.
+    a.rig.audio.endAudition();
+    REQUIRE(settle([&a] { return a.about(a.open * 0.5f); }));
+    chain.setValue(0, QStringLiteral("gain"), 0.0);
+    REQUIRE(settle([&a] { return a.about(a.open); }));
+}
+
+TEST_CASE("An audition ended before its song is ready never plays", "[app][rig][audition]") {
+    Auditioning a;
+    REQUIRE(settle([&a] { return a.idle(); }));
+    const std::uint64_t before = a.asked();
+    const std::uint64_t stale = a.rig.audio.preparationWork().stale;
+    {
+        PoolHeld pool;
+        a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+        REQUIRE(settle([&a, before] { return a.asked() > before; }));
+        a.rig.audio.endAudition(); // the song is asked for again, as written
+        CHECK_FALSE(a.rig.audio.auditioning());
+        pool.let();
+    }
+    bool closed = false;
+    REQUIRE(settle([&a, &closed] {
+        closed = closed || a.quiet();
+        return a.rig.audio.preparationWork().stale > 0 && a.loud();
+    }));
+    pump(150);
+    CHECK_FALSE(closed);
+    CHECK(a.loud());
+    CHECK_FALSE(a.heard());
+    CHECK(a.rig.audio.preparationWork().stale > stale);
+
+    // One that waited still for a newer request is simply not asked.
+    const std::uint64_t asked = a.asked();
+    a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    a.rig.audio.endAudition();
+    pump(250);
+    CHECK(a.asked() == asked);
+    CHECK(a.loud());
+}
+
+TEST_CASE("Another song opened ends the audition", "[app][rig][audition]") {
+    Auditioning a;
+    a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    REQUIRE(settle([&a] { return a.quiet(); }));
+    a.rig.score.newSong(QStringLiteral("electric-guitar"));
+    CHECK_FALSE(a.rig.audio.auditioning());
+    CHECK_FALSE(a.heard());
+    REQUIRE(a.rig.typeANote());
+    a.rig.audio.togglePlayback();
+    REQUIRE(a.rig.startsPlaying());
+    REQUIRE(settle([&a] { return a.loud(); }));
+
+    // A request that waited when the song went is not heard in the new one.
+    a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    a.rig.score.newSong(QStringLiteral("electric-guitar"));
+    pump(250);
+    CHECK_FALSE(a.rig.audio.auditioning());
+}
+
+TEST_CASE("An audition ends when its track goes, and says why", "[app][rig][audition]") {
+    Auditioning a;
+    a.rig.score.addTrack(QStringLiteral("electric-bass"));
+    REQUIRE(settle([&a] { return a.idle() && a.rig.score.song()->trackCount() == 2; }));
+    QStringList lost;
+    QObject::connect(&a.rig.audio, &AudioController::auditionLost,
+                     [&lost](const QString& why) { lost.append(why); });
+    a.rig.audio.auditionRig(1, gainRig("Closed", -48.0));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    a.rig.score.removeTrack(1);
+    REQUIRE(settle([&a] { return !a.rig.audio.auditioning(); }));
+    CHECK(lost.size() == 1);
+    REQUIRE(settle([&a] { return a.idle(); }));
+    CHECK(a.loud());
+    CHECK(a.rig.audio.playingSong());
+
+    // A track the song does not have is no audition, and nothing to lose.
+    a.rig.audio.auditionRig(5, gainRig("Closed", -48.0));
+    CHECK_FALSE(a.rig.audio.auditioning());
+    CHECK(lost.size() == 1);
+    // A rig a track cannot hold ends it when it is to be heard, the song as it was.
+    ghostnote::core::Rig broken = gainRig("Broken", -48.0);
+    broken.blocks.front().id = 0;
+    a.rig.audio.auditionRig(0, broken);
+    CHECK(a.rig.audio.auditioning());
+    REQUIRE(settle([&lost] { return lost.size() == 2; }));
+    CHECK_FALSE(a.rig.audio.auditioning());
+    CHECK(a.loud());
+}
+
+TEST_CASE("A knob held while an audition starts is let go, and the rig sounds as written",
+          "[app][rig][audition]") {
+    // The rig heard has the identifiers of the song's rig and its block: a
+    // hand on the song's knob must not close the audition's.
+    namespace core = ghostnote::core;
+    using ghostnote::audio::RigKnob;
+    Auditioning a;
+    a.edit(core::addRig(*a.rig.score.song(), 0, "Test"));
+    const core::RigId id = a.rig.score.song()->track(0).rigs().front().id;
+    a.edit(core::addRigBlock(*a.rig.score.song(), 0, id, core::EffectKind::Utility));
+    const core::RigBlockId block = a.rig.score.song()->track(0).rigs().front().blocks.front().id;
+    REQUIRE(block == 1);
+    // The player has the rig once the sound it makes is heard.
+    a.edit(core::setRigBlockParameter(*a.rig.score.song(), 0, id, block,
+                                      core::UtilityParameter::kGain, -48.0));
+    REQUIRE(settle([&a] { return a.quiet(); }));
+    a.edit(core::setRigBlockParameter(*a.rig.score.song(), 0, id, block,
+                                      core::UtilityParameter::kGain, 0.0));
+    REQUIRE(settle([&a] { return a.idle() && a.loud(); }));
+    const RigKnob knob = RigKnob::ofBlock(0, id, block, core::UtilityParameter::kGain);
+
+    a.rig.score.previewRig({.knob = knob, .value = -48.0});
+    CHECK(settle([&a] { return a.quiet(); }));
+    a.rig.audio.auditionRig(0, gainRig("Open", 0.0));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    CHECK(a.throughARig());
+    // The hand goes on, or lets go: the audition is as written.
+    a.rig.score.previewRig({.knob = knob, .value = -48.0});
+    pump(50);
+    CHECK(a.throughARig());
+    a.rig.score.previewRig({.knob = knob});
+    pump(50);
+    CHECK(a.throughARig());
+    // The knobs of the song's rig close the sound again once it is back.
+    a.rig.audio.endAudition();
+    REQUIRE(settle([&a] { return a.loud() && a.idle(); }));
+    a.rig.score.previewRig({.knob = knob, .value = -48.0});
+    CHECK(settle([&a] { return a.quiet(); }));
+    a.rig.score.previewRig({.knob = knob});
+    CHECK(settle([&a] { return a.loud(); }));
+}
+
+TEST_CASE("A device that restarts at another rate keeps the audition", "[app][rig][audition]") {
+    Auditioning a;
+    a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    const auto* before = a.rig.device.source();
+    a.rig.device.restartAt(96000.0);
+    a.rig.device.play(0.1);
+    REQUIRE(a.rig.switchedFrom(before)); // a player made at 96 kHz, with the audition's song
+    CHECK(a.heard());
+    CHECK(a.rig.audio.playingSong());
+    REQUIRE(settle([&a] { return a.quiet(); }));
+    // And the song as written when it ends, in the new player.
+    a.rig.audio.endAudition();
+    REQUIRE(settle([&a] { return a.loud(); }));
+}
+
+TEST_CASE("Listen plays the caret's measure and the three after it through the audition",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(settle([&rig] { return !rig.score.busy() && rig.score.sequence() != nullptr; }));
+    // A song of rests has nothing to hear, and says so.
+    CHECK_FALSE(rig.audio.listenProblem(0).isEmpty());
+    CHECK(rig.audio.listenProblem(0).contains(QStringLiteral("no note")));
+    CHECK_FALSE(rig.audio.listenProblem(4).isEmpty());
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    CHECK_FALSE(rig.audio.listenToAudition());
+    rig.audio.endAudition();
+
+    REQUIRE(rig.typeANote());
+    CHECK(rig.audio.listenProblem(0).isEmpty());
+    // How loud the track is, through no rig.
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.device.play(0.15);
+    rig.audio.seek(0.0);
+    const float open = rig.device.play(0.15);
+    REQUIRE(open > 0.01f);
+    rig.audio.togglePlayback(); // paused
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    CHECK_FALSE(rig.audio.listenToAudition()); // no audition asked for
+    rig.audio.seek(0.0);
+
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(rig.audio.listenToAudition());
+    CHECK(rig.audio.listening());
+    CHECK_FALSE(rig.audio.listenToAudition()); // one at a time
+    REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
+    CHECK(rig.audio.auditionHeard()); // it plays only once the audition's song does
+    CHECK(rig.device.play(0.15) < open * 0.05f);
+    // It stops by itself at the end of the passage, the transport where it was.
+    for (int steps = 0; steps < 200 && rig.audio.listening(); ++steps) {
+        rig.device.play(0.25);
+        pump(20);
+    }
+    CHECK_FALSE(rig.audio.listening());
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    CHECK(rig.audio.position() == Catch::Approx(0.0).margin(0.02));
+    // The audition goes on for the next Listen, and the song plays as written
+    // once it is ended.
+    CHECK(rig.audio.auditioning());
+    rig.audio.endAudition();
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    REQUIRE(settle([&rig, open] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15) > open * 0.8f;
+    }));
+}
+
+TEST_CASE("Listen stops when the audition ends or the transport is touched",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(rig.audio.listenToAudition());
+    REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
+    rig.audio.endAudition();
+    CHECK_FALSE(rig.audio.listening());
+    CHECK_FALSE(rig.audio.playingSong());
+
+    rig.audio.auditionRig(0, gainRig("Closed", -48.0));
+    REQUIRE(rig.audio.listenToAudition());
+    REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
+    rig.audio.stopPlayback();
+    CHECK_FALSE(rig.audio.listening());
+    CHECK(rig.audio.auditioning());
 }
 
 TEST_CASE("AudioController::auditionMidi plays short tone when stopped without altering playing "

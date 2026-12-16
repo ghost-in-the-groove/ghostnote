@@ -50,7 +50,12 @@ writes songs.
   it sounds, a channel a string…; `--as-it-sounds --string-channels`) each
   string's bends, slides, vibrato and whammy bar are its channel's pitch bend,
   with a range as wide as the song needs, and a hammer-on, a pull-off or a
-  legato slide has no new attack.
+  legato slide has no new attack. Palm mutes, dead notes, harmonics, tapping,
+  slap and pop are written as the keyswitches and controllers of the SFZ
+  library a track plays through (`--sfz`; in the app, the instruments chosen),
+  each before its note and the notes after it back to plain, or, for a track
+  with no such library, as General MIDI's muted guitar, guitar harmonics and
+  slap bass programs; what neither carries is in the warnings, counted.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
@@ -412,6 +417,13 @@ writes songs.
   a style and a gain tag, which travel with it; favourites and recents are the
   player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
   lists, filters and edits them.
+- A guitar rig can be heard on a track before it is chosen: the transport plays
+  the song with that rig on the track while it plays, with the song unchanged
+  and nothing to undo, and an edit made meanwhile is heard in it too. A request
+  waits 120 ms for a newer one, so running down a list prepares one rig, and
+  with the song stopped Listen plays the caret's measure and the three after it
+  and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
+  same, as the song after `rig-replace` renders.
 
 ### The app
 
@@ -567,6 +579,16 @@ writes songs.
   moved with the arrows, heard as they move and one undo step when let go.
   The curve is the one the compressor runs, for every character, makeup and
   mix. `ghostnote-cli compressor-curve` prints it.
+- A saturation's full view shows its transfer curve, the sample going in
+  across and the sample coming out up, with the level of the sound on it, and
+  beside it the harmonics a sine at that level comes out with, as bars named
+  first to eighth. The curve is of one band, said above it, and chosen with
+  chips when the sound is split in two or three. Its knee is a handle on the
+  curve: dragged, turned with the wheel or moved with the arrows it sets the
+  drive, heard as it moves and one undo step when let go, and Escape gives it
+  back. The curve is made of the numbers the saturation runs, for every style,
+  drive, mix and output. `ghostnote-cli saturation-curve` prints it and its
+  harmonics.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

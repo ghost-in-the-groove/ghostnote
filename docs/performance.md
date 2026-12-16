@@ -3672,3 +3672,21 @@ again with that cable lit.
   frame. The bar's chips are made for what it holds (about 40 kinds at most,
   fewer for a category) and its tab is kept as a string of kinds with the
   settings.
+
+## Chat requests (ADR-0452)
+
+Measured on 2026-12-16 by the six offline replays in
+`tests/chat/tasks/reply_bytes.json`. Count the UTF-8 bytes of the context
+tool's header and song summary once, then the compact replies to the
+listed calls. Exclude fixture setup, player text, the fixed instructions
+and definitions, transport framing and provider-specific history.
+The test rejects a larger reply budget or a different number of calls.
+
+| Task | Calls | Bytes |
+|---|---:|---:|
+| Write four measures | 1 | 248 |
+| Drum fill | 1 | 226 |
+| Transpose a section | 2 | 335 |
+| Change a tuning | 1 | 256 |
+| Explain a passage | 1 | 213 |
+| Clear a validation issue | 2 | 424 |

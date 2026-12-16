@@ -93,9 +93,13 @@ void ChatLog::append(QString role, QString text, QString details) {
     endInsertRows();
     saveLine(lines_.back());
 }
-void ChatLog::stream(const QString& piece) {
+void ChatLog::stream(const QString& piece, bool thought) {
     if (piece.isEmpty()) {
         return;
+    }
+    if (thought_ != thought) {
+        flush();
+        thought_ = thought;
     }
     pending_ += piece;
     if (!frame_.isActive()) {
@@ -108,13 +112,14 @@ void ChatLog::publish() {
     }
     if (!streaming_) {
         beginInsertRows({}, rowCount(), rowCount());
-        lines_.append(Line{QStringLiteral("answer"), std::move(pending_), {}});
+        lines_.append(thought_ ? Line{QStringLiteral("thought"), {}, std::move(pending_)}
+                               : Line{QStringLiteral("answer"), std::move(pending_), {}});
         streaming_ = true;
         endInsertRows();
     } else {
-        lines_.back().body += pending_;
+        (thought_ ? lines_.back().details : lines_.back().body) += pending_;
         const auto last = index(rowCount() - 1);
-        emit dataChanged(last, last, {Body});
+        emit dataChanged(last, last, {thought_ ? Details : Body});
     }
     pending_.clear();
 }

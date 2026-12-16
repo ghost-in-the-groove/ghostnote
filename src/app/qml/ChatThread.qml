@@ -33,7 +33,7 @@ ListView {
             Label {
                 Layout.fillWidth: true
                 text: line.speaker === "player" ? qsTr("You") : line.speaker === "answer" ? qsTr("Reply")
-                        : line.speaker === "tool" ? qsTr("Action") : qsTr("Ghostnote")
+                        : line.speaker === "thought" ? qsTr("Thinking") : line.speaker === "tool" ? qsTr("Action") : qsTr("Ghostnote")
                 color: line.speaker === "player" ? Theme.accentText : Theme.inkSoft
                 font.pixelSize: Theme.fontSmall
                 font.bold: true
@@ -48,6 +48,7 @@ ListView {
         Label {
             Layout.fillWidth: true
             textFormat: Text.PlainText
+            visible: line.bodyText.length > 0
             text: line.bodyText
             wrapMode: Text.Wrap
             color: Theme.ink

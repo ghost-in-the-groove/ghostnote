@@ -5392,7 +5392,7 @@ static QTcpServer* recordedTurn(QObject* parent) {
 bool Startup::measureChat() {
     const auto& mode = options_.chatCheck;
     auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("chatPane"));
-    auto* controller = window_->findChild<ChatController*>();
+    auto* controller = window_->findChild<ChatController*>(QStringLiteral("chatController"));
     if (!chatClock_.isValid()) {
         if (panel || controller) {
             finish(false, QStringLiteral("the conversation was loaded before use"));

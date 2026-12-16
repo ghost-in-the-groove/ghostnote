@@ -39,6 +39,7 @@ public:
     /// False when some of the turn's work had to stay to preserve another edit.
     [[nodiscard]] bool failTurn();
     [[nodiscard]] bool turnEdited() const noexcept { return run_.revision != 0; }
+    void forgetUndo() { undoTarget_.clear(); }
     [[nodiscard]] bool canUndoTurn() const;
     [[nodiscard]] bool undoTurn();
     [[nodiscard]] std::span<const steps::MeasureSpan> lastMeasures() const {

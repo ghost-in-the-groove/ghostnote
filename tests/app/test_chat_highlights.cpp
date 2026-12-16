@@ -67,6 +67,12 @@ TEST_CASE("chat: the changed measures stay lit without changing the selection") 
         CHECK(score.hasSelection());
         CHECK(score.layoutWork().asked == asked);
     }
+    SECTION("A new conversation cannot undo the previous one") {
+        REQUIRE(host.canUndoTurn());
+        host.forgetUndo();
+        CHECK_FALSE(host.undoTurn());
+        CHECK(score.canUndo());
+    }
     SECTION("The player's edit takes precedence") {
         score.setSongTitle(QStringLiteral("A new song"));
         CHECK_FALSE(score.hasHighlights());

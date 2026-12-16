@@ -15,7 +15,7 @@ public:
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
     void append(QString role, QString text, QString details = {});
-    void stream(const QString& piece);
+    void stream(const QString& piece, bool thought = false);
     void flush();
     void clear();
     /// Redirect a measurement to a temporary directory before the first turn.
@@ -42,6 +42,7 @@ private:
     QVector<Line> lines_;
     QTimer frame_;
     QString pending_;
+    bool thought_ = false;
     bool streaming_ = false;
 };
 } // namespace ghostnote::app

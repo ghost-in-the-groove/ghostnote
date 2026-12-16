@@ -438,7 +438,7 @@ TEST_CASE("rig library: a rig that misses a file is edited, one that lost someth
     SECTION("its file stays named through a new name and new tags") {
         REQUIRE(io::renameRigInLibrary(folder, index, *file, "Renamed").has_value());
         REQUIRE(io::setRigLibraryTags(folder, index, *file, {.style = RigStyle::Lead}).has_value());
-        const auto opened = io::openRigFromLibrary(folder, *file);
+        const auto opened = io::openRigFromLibrary(folder, index, *file);
         REQUIRE(opened.has_value());
         rig.name = "Renamed";
         CHECK(opened->rig == rig);

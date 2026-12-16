@@ -1676,8 +1676,13 @@ it still needs headless and its pull requests in order: ADR-0441.
         copied with a click; presets for each pedal, the amp and the cabinet too
         (the presets, the designed cabinets and the six rigs with their macros
         and snapshots are in the model, the format and `ghostnote-cli`, ADR-0436,
-        ADR-0437; their list, the copy with a click and saving a copy by name
-        wait for the interface)
+        ADR-0437; their list and the copy with a click wait for the interface)
+  - [x] The player's own rigs as files in a library: a `rigs` folder beside an
+        index of names, tags, favourites, recents and each file's size and date,
+        so that listing opens none that did not change; saving a rig, or a
+        built-in one as a copy, with its files, rename, remove, tags
+        (`rigs --library`, ADR-0441); the browser that shows them waits for the
+        interface
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

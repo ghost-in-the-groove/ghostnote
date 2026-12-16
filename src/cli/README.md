@@ -411,6 +411,20 @@ measures and pages from 1, or `gaps: none`.
 history, saves the result to `--out FILE` if given, and prints the song, its
 validation issues and the undo/redo state:
 
+`rigs --library FOLDER` lists instead the player's own rigs: the `.ghostrig`
+files of FOLDER beside their `index.json` (ADR-0441), each with the name it is
+shown by (rigs of one name told apart as `Name (2)`), its file, style, gain,
+favourite mark, recent number and size, or why it cannot be read; the files
+that did not change since the index was written are not opened. `--search
+WORDS`, `--style S`, `--gain G`, `--favourites` and `--recent` filter, and the
+edits `--add RIGFILE` (saved into the library under its rig's name, keeping the
+tags it carries), `--rename FILE NAME`, `--tags FILE STYLE GAIN` (`-` for
+none), `--favourite FILE`, `--unfavourite FILE`, `--use FILE` and `--remove
+FILE` are done, in that order, before the list is made. With `--json`:
+`{"folder", "total", "shown", "opened", "rebuilt", "problem"?, "rigs":
+[{"name", "rigName", "file", "style", "gain", "favourite", "recent", "bytes",
+"error"?}]}`.
+
 `rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
 rigs by identifier and name (the first is its sound from the start), each
 block by identifier with its kind and the values not at their defaults, the

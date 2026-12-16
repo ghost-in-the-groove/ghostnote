@@ -415,3 +415,59 @@ TEST_CASE("Rig: a missing file that comes in takes the bytes the song has", "[co
     coming.blocks[0].files = {missed(a)};
     CHECK(replaceRig(doc.song(), 1, 1, coming) == nullptr);
 }
+
+TEST_CASE("Rig: a block added with its file, and a file's words edited, are one step each",
+          "[core][asset][rig]") {
+    Document doc(songWithCabinet());
+    const auto capture = Asset::make(bytesOf("amp"), {.kind = AssetKind::Capture,
+                                                      .extension = "nam",
+                                                      .name = "Plexi",
+                                                      .author = {},
+                                                      .licence = {}});
+    const auto room = response("room");
+
+    // A capture comes with its block, in one step; a file the kind does not
+    // play is refused.
+    CHECK_THROWS_AS(addRigBlock(doc.song(), 0, 1, EffectKind::Capture, std::nullopt, room),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(addRigBlock(doc.song(), 0, 1, EffectKind::Compressor, std::nullopt, room),
+                    std::invalid_argument);
+    doc.execute(addRigBlock(doc.song(), 0, 1, EffectKind::Capture, std::nullopt, capture));
+    CHECK(doc.undoName() == "Add block");
+    const Rig& rig = doc.song().track(0).rigs().front();
+    REQUIRE(rig.blocks.size() == 2);
+    REQUIRE(rig.blocks.back().files.size() == 1);
+    CHECK(rig.blocks.back().files.front()->about().name == "Plexi");
+    doc.undo();
+    CHECK(doc.song().track(0).rigs().front().blocks.size() == 1);
+
+    // Its words, one step each, the file's own place alone.
+    doc.execute(setRigBlockFile(doc.song(), 0, 1, 1, 0, room));
+    AssetAbout about = blockAt(doc.song(), 0, 0).files[0]->about();
+    about.name = "Garage";
+    doc.execute(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about));
+    CHECK(doc.undoName() == "Name file");
+    about.author = "Me";
+    doc.execute(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about));
+    CHECK(doc.undoName() == "Credit file");
+    about.licence = "CC0-1.0 ";
+    about.author = "Me too";
+    doc.execute(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about));
+    CHECK(doc.undoName() == "Describe file");
+    CHECK(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about) == nullptr);
+    about.licence = "MIT";
+    doc.execute(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about));
+    CHECK(doc.undoName() == "Set file licence");
+    const AssetRef& file = blockAt(doc.song(), 0, 0).files[0];
+    CHECK(file->about().name == "Garage");
+    CHECK(file->hash() == room->hash());
+    CHECK(file->bytes().data() == room->bytes().data());
+
+    // Not its kind, its type or a slot it does not have; a text too long.
+    about.extension = "flac";
+    CHECK_THROWS_AS(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about), std::invalid_argument);
+    about.extension = "wav";
+    CHECK_THROWS_AS(describeRigBlockFile(doc.song(), 0, 1, 1, 1, about), std::invalid_argument);
+    about.name = std::string(kMaxAssetText + 1, 'x');
+    CHECK_THROWS_AS(describeRigBlockFile(doc.song(), 0, 1, 1, 0, about), std::invalid_argument);
+}

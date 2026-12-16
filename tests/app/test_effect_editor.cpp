@@ -123,8 +123,9 @@ protected:
             return false;
         }
         const auto table = ghostnote::core::effectMacros(effect->kind);
-        for (const ghostnote::core::ParameterValue& one :
-             ghostnote::core::macroValues(*effect, table[macro], position).span()) {
+        const ghostnote::core::MacroValues set =
+            ghostnote::core::macroValues(*effect, table[macro], position);
+        for (const ghostnote::core::ParameterValue& one : set.span()) {
             effect->values[one.parameter] = one.value;
         }
         ++writes;

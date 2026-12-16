@@ -9,7 +9,7 @@ Rectangle {
 
     readonly property alias chatSession: controller
     property list<string> initialAskTools: []
-    signal rulesChangedByPlayer(list<string> tools)
+    signal rulesChangedByPlayer(var tools)
     property ChatController outside: null
     property bool external: false
     property bool showOutside: false
@@ -184,7 +184,7 @@ Rectangle {
             font.pixelSize: Theme.fontSmall
             textFormat: Text.PlainText
             visible: !pane.showOutside
-            text: controller.destination ? qsTr("Messages go to %1").arg(controller.destination)
+            text: controller.destination ? qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination)
                                          : qsTr("Choose a service before sending a message.")
         }
         Button {

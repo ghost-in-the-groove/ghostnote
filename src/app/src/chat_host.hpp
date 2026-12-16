@@ -16,9 +16,10 @@
 #include <utility>
 #include <vector>
 
+class AudioController;
+
 namespace ghostnote::app {
 
-class AudioController;
 class DocumentSet;
 
 /// One conversation on the window thread. A turn belongs to the score

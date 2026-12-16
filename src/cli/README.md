@@ -1153,9 +1153,8 @@ Run it with `python scripts/ghostnote.py cli -- <args>`. Conventions:
   to run, the exit code and the output it must give, as data (ADR-0213).
 - Subcommands are grouped in `src/*_commands.cpp` (audio, theory); each registers
   itself with a callback that stores its exit code in the shared `Context`.
-- The steps of `edit` are parsed and run in `src/edit_steps.cpp`, the
-  `ghostnote_cli_steps` library, which uses core and notation only so that the app
-  can link it (ADR-0218): `runStep()` throws `StepSyntaxError` for a step that
+- The steps of `edit` are parsed and run in `../steps/src/edit_steps.cpp`, in the
+  shared `ghostnote_steps` library (ADR-0218, ADR-0452): `runStep()` throws `StepSyntaxError` for a step that
   is not well formed (exit 2) and lets what the song refuses through (exit 1).
   The caret and the input duration of a run of steps are a `core::EditSession`,
   the one the app's keys use (ADR-0127).

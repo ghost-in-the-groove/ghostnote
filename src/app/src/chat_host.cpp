@@ -2,6 +2,7 @@
 #include "chat_host.hpp"
 
 #include "audio_controller.hpp"
+#include "chat_window.hpp"
 #include "document_set.hpp"
 #include "score_common.hpp"
 #include <QByteArray>
@@ -155,10 +156,7 @@ std::string ChatHost::viewName() const {
 }
 
 bool ChatHost::allow(const chat::ToolRequest& request) const {
-    if (request.kind == chat::Kind::Read) {
-        return true;
-    }
-    return permission_ && permission_(request);
+    return permission_ ? permission_(request) : chat::Host::allow(request);
 }
 
 void ChatHost::apply(std::unique_ptr<core::Command> change,
@@ -178,6 +176,12 @@ chat::Reply ChatHost::window(std::string_view tool, std::string_view arguments) 
         return {"Expected an object", true};
     }
     const auto args = json.object();
+    if (tool == "render") {
+        return renderPassage(score, args);
+    }
+    if (tool == "file") {
+        return requestFile(score, args, fileDialog_);
+    }
     if (tool == "view") {
         return show(score, args);
     }

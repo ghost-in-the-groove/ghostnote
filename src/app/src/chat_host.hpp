@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::app {
@@ -25,6 +26,9 @@ class DocumentSet;
 class ChatHost : public QObject, public chat::Host {
 public:
     using Permission = std::function<bool(const chat::ToolRequest&)>;
+    using FileDialog = std::function<bool(const QString& action, const QString& format)>;
+    /// Ask the player for a file in the existing window dialogs.
+    void setFileDialog(FileDialog dialog) { fileDialog_ = std::move(dialog); }
     explicit ChatHost(DocumentSet& documents, AudioController* audio = nullptr,
                       Permission allow = {});
 
@@ -53,6 +57,7 @@ private:
     DocumentSet& documents_;
     QPointer<AudioController> audio_;
     Permission permission_;
+    FileDialog fileDialog_;
     QPointer<ScoreDocument> target_;
     std::uint64_t documentNumber_ = 0;
     ScoreDocument::EditRun run_;

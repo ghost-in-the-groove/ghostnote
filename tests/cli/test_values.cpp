@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The values ghostnote-cli reads from words, the same for a command's options
 // and an edit step's words: what each takes, and what a failure says.
-#include "names.hpp"
-#include "values.hpp"
+#include <ghostnote/steps/names.hpp>
+#include <ghostnote/steps/values.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
 #include <cstddef>
 
-using namespace ghostnote::cli;
+using namespace ghostnote::steps;
 
 TEST_CASE("values: a time signature, a tuning, a key and a duration read from words") {
     const auto time = readTimeSignature("6/8");

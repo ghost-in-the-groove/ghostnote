@@ -68,6 +68,12 @@ writes songs.
   `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
   points, beat units and gradual transitions with validation and initial-tempo
   preservation.
+- Interactive tempo curve drawing and passage audition in `TempoMapGraph` and
+  `TempoMapPopover.qml`: double-click to add points, drag points horizontally
+  between neighbors or vertically in BPM with zero-rebuild live preview and
+  single-undo commit, choose `Hold` or `Gradual to next` (`accel.` / `rit.`,
+  final point holding until a later point exists), and audition directly from
+  the popover.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or

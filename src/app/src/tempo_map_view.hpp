@@ -6,6 +6,7 @@
 #include "tempo_map_model.hpp"
 #include <QAbstractListModel>
 #include <QColor>
+#include <QPointF>
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QString>
@@ -116,6 +117,25 @@ public:
                                         int beatDenominator, bool dotted, bool gradual,
                                         bool replaceExisting = false);
 
+    /// Validates and commits adding a written tempo point at 0-based `measureIndex`.
+    Q_INVOKABLE QVariantMap addPointAt(int measureIndex, double bpm, bool gradual = false);
+
+    /// Validates and commits moving/retuning `row` to 0-based `measureIndex` and `bpm` in one undo
+    /// step.
+    Q_INVOKABLE QVariantMap movePoint(int row, int measureIndex, double bpm);
+
+    /// Sets only the gradual flag on `row` in one undo step.
+    Q_INVOKABLE QVariantMap setPointGradual(int row, bool gradual);
+
+    /// True when `row` is the final written point in the song (always holds until another point
+    /// exists).
+    Q_INVOKABLE [[nodiscard]] bool isFinalPoint(int row) const noexcept;
+
+    /// Transition label an added/edited point would produce against the next point.
+    Q_INVOKABLE [[nodiscard]] QString previewTransitionLabel(int row, int measureNumber, double bpm,
+                                                             int beatDenominator, bool dotted,
+                                                             bool gradual) const;
+
     /// Removes the interior tempo point at `row`, preserving the initial tempo.
     Q_INVOKABLE QVariantMap removePoint(int row);
 
@@ -149,7 +169,7 @@ private:
 };
 
 /// Draws the written tempo curve across the whole song with a current-position
-/// marker and maps horizontal clicks back to 0-based measures.
+/// marker, gradual transition labels, double-click adding, and live drag preview.
 class TempoMapGraph : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
@@ -162,6 +182,13 @@ class TempoMapGraph : public QQuickPaintedItem {
     Q_PROPERTY(QColor activePointColor MEMBER activePointColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor surfaceColor MEMBER surfaceColor_ NOTIFY appearanceChanged)
     Q_PROPERTY(QColor borderColor MEMBER borderColor_ NOTIFY appearanceChanged)
+    Q_PROPERTY(bool previewActive READ previewActive NOTIFY previewChanged)
+    Q_PROPERTY(int dragPointIndex READ dragPointIndex NOTIFY previewChanged)
+    Q_PROPERTY(int previewMeasure READ previewMeasure NOTIFY previewChanged)
+    Q_PROPERTY(double previewBpm READ previewBpm NOTIFY previewChanged)
+    Q_PROPERTY(QString previewTransition READ previewTransition NOTIFY previewChanged)
+    Q_PROPERTY(QString previewLabel READ previewLabel NOTIFY previewChanged)
+    Q_PROPERTY(int selectedRow READ selectedRow WRITE setSelectedRow NOTIFY selectedRowChanged)
 
 public:
     explicit TempoMapGraph(QQuickItem* parent = nullptr);
@@ -169,19 +196,66 @@ public:
     [[nodiscard]] TempoMapModel* model() const { return model_; }
     void setModel(TempoMapModel* model);
 
+    [[nodiscard]] bool previewActive() const noexcept { return preview_.active; }
+    [[nodiscard]] int dragPointIndex() const noexcept { return preview_.pointIndex; }
+    [[nodiscard]] int previewMeasure() const noexcept { return preview_.measure; }
+    [[nodiscard]] double previewBpm() const noexcept { return preview_.bpm; }
+    [[nodiscard]] QString previewTransition() const;
+    [[nodiscard]] QString previewLabel() const;
+
+    [[nodiscard]] int selectedRow() const noexcept { return selectedRow_; }
+    void setSelectedRow(int row);
+
     void paint(QPainter* painter) override;
 
     /// Returns the 0-based written measure at horizontal pixel `x`, or -1.
     Q_INVOKABLE [[nodiscard]] int measureAtX(double x) const;
 
+    /// Maps vertical pixel `y` to a clamped integer BPM in `core::Tempo` range.
+    Q_INVOKABLE [[nodiscard]] double bpmAtY(double y) const;
+
+    /// Returns the point index closest to `(x, y)` within `radius` px, or -1.
+    Q_INVOKABLE [[nodiscard]] int pointIndexAt(double x, double y, double radius = 10.0) const;
+
+    /// Returns the pixel center of point `row` on the plot, or `QPointF(-1, -1)`.
+    Q_INVOKABLE [[nodiscard]] QPointF pointPosition(int row) const;
+
+    /// Starts a lightweight visual drag preview for `row` without modifying `core::Song`.
+    Q_INVOKABLE bool beginDrag(int row);
+
+    /// Updates the drag preview horizontally and vertically within valid neighbor bounds.
+    Q_INVOKABLE void updateDrag(double x, double y);
+
+    /// Commits the current drag preview as a single undoable edit.
+    Q_INVOKABLE QVariantMap commitDrag();
+
+    /// Cancels an active drag preview without altering the song.
+    Q_INVOKABLE void cancelDrag();
+
+    /// Adds a tempo point at the measure and BPM under pixel `(x, y)` as one undo step.
+    Q_INVOKABLE QVariantMap addPointAtPosition(double x, double y);
+
 signals:
     void modelChanged();
     void appearanceChanged();
+    void previewChanged();
+    void selectedRowChanged();
 
 private:
+    struct AxisRange {
+        double minBpm = 100.0;
+        double maxBpm = 140.0;
+    };
+
     [[nodiscard]] QRectF plotRect() const;
+    [[nodiscard]] AxisRange currentAxisRange(const TempoMapSnapshot& snapshot) const noexcept;
+    void handleModelReset();
 
     QPointer<TempoMapModel> model_;
+    TempoDragPreview preview_;
+    TempoPointDragBounds dragBounds_;
+    AxisRange dragRange_{};
+    int selectedRow_ = -1;
     QColor lineColor_{QStringLiteral("#4C7AF0")};
     QColor areaColor_{QStringLiteral("#334C7AF0")};
     QColor gridColor_{QStringLiteral("#33888888")};

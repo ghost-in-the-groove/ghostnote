@@ -4305,6 +4305,14 @@
         <translation>Mapa de tempo escrito</translation>
     </message>
     <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Audition</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
         <source>Add point</source>
         <translation>Añadir punto</translation>
     </message>
@@ -4352,6 +4360,10 @@
         </translation>
     </message>
     <message>
+        <source>Double-click graph to add a point. Drag a point to move or adjust BPM.</source>
+        <translation>Haz doble clic en el gráfico para añadir un punto. Arrastra un punto para moverlo o ajustar el BPM.</translation>
+    </message>
+    <message>
         <source>Add tempo point</source>
         <translation>Añadir punto de tempo</translation>
     </message>
@@ -4362,14 +4374,6 @@
     <message>
         <source>Edit tempo point</source>
         <translation>Editar punto de tempo</translation>
-    </message>
-    <message>
-        <source>Gradual</source>
-        <translation>Gradual</translation>
-    </message>
-    <message>
-        <source>Speed up or slow down to the next tempo change</source>
-        <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
     <message>
         <source>Measure</source>
@@ -4414,6 +4418,26 @@
     <message>
         <source>Written BPM</source>
         <translation>BPM escritos</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Mantener</translation>
+    </message>
+    <message>
+        <source>Keep this tempo steady until the next point</source>
+        <translation>Mantener este tempo estable hasta el siguiente punto</translation>
+    </message>
+    <message>
+        <source>Gradual to next</source>
+        <translation>Gradual al siguiente</translation>
+    </message>
+    <message>
+        <source>Speed up (accelerando) or slow down (ritardando) to the next point</source>
+        <translation>Acelerar (accelerando) o frenar (ritardando) hasta el siguiente punto</translation>
+    </message>
+    <message>
+        <source>Final point holds until another point exists.</source>
+        <translation>El último punto se mantiene hasta que exista otro punto.</translation>
     </message>
     <message>
         <source>Transition</source>
@@ -8706,6 +8730,10 @@
     <message>
         <source>Could not remove the tempo point.</source>
         <translation>No se pudo eliminar el punto de tempo.</translation>
+    </message>
+    <message>
+        <source>Measure %1: %2 BPM (%3)</source>
+        <translation>Compás %1: %2 BPM (%3)</translation>
     </message>
 </context>
 <context>

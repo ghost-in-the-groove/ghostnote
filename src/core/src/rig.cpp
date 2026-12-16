@@ -1424,10 +1424,14 @@ std::size_t lanesLostByReplacing(const Song& song, std::size_t track, RigId rig,
     const Rig& was = found.rigs[found.at];
     std::size_t lost = 0;
     for (const RigBlock& block : was.blocks) {
-        lost += block.effect.changes.empty() ? 0 : 1;
+        if (!block.effect.changes.empty()) {
+            ++lost;
+        }
     }
     for (const RigMacro& macro : was.macros) {
-        lost += !macro.changes.empty() && with.macro(macro.slot) == nullptr ? 1 : 0;
+        if (!macro.changes.empty() && with.macro(macro.slot) == nullptr) {
+            ++lost;
+        }
     }
     return lost;
 }

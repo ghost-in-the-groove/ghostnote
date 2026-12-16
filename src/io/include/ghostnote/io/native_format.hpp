@@ -39,8 +39,9 @@ inline constexpr std::string_view kRigExtension = ".ghostrig";
 /// The bytes of a native file: a zip archive with "mimetype", "song.json" and
 /// each asset a block plays, once, as "assets/<hash>.<type>" (ADR-0414).
 /// Reading checks each asset against its hash and the reader's budgets: one
-/// that is missing, damaged, too large or does not match leaves its block
-/// switched off, with a warning.
+/// that is missing, damaged, too large or does not match stays in its block
+/// without its bytes (core::Asset::missing(), ADR-0447), with a warning, and
+/// is written again as it was listed.
 [[nodiscard]] std::vector<std::uint8_t> encodeNative(const core::Song& song);
 [[nodiscard]] std::expected<core::Song, FormatError>
 decodeNative(std::span<const std::uint8_t> bytes);

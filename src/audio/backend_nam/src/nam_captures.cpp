@@ -6,6 +6,7 @@
 #include "NAM/dsp.h"
 #include "NAM/get_dsp.h"
 #include "NAM/slimmable.h"
+#include "nam_about.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,6 +19,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -127,23 +129,30 @@ Design designFor(double songRate) {
     return best;
 }
 
-// Whether `json` holds a SlimmableWavenet anywhere (a WaveNet whose layers
-// say how to slim them), which swaps its network inside process() and frees
-// the old one there (ADR-0212): not played.
-bool holdsSlimmableWavenet(const nlohmann::json& json) {
+// Why the file `json` holds is not played; empty when nothing here says so.
+// A SlimmableWavenet anywhere (a WaveNet whose layers say how to slim them)
+// swaps its network inside process() and frees the old one there (ADR-0212);
+// a version too long is one the library would not survive matching. Recurses
+// as deep as the file nests, which nestsDeeperThan() bounds before.
+std::string_view refusalOf(const nlohmann::json& json) {
     if (json.is_object()) {
-        const auto found = json.find("slimmable");
-        if (found != json.end() && found->is_object()) {
-            return true;
+        if (const auto found = json.find("slimmable"); found != json.end() && found->is_object()) {
+            return detail::kSlimmableRefusal;
         }
-        return std::ranges::any_of(
-            json.items(), [](const auto& item) { return holdsSlimmableWavenet(item.value()); });
+        if (const auto found = json.find("version");
+            found != json.end() && found->is_string() &&
+            found->get_ref<const std::string&>().size() > detail::kMaxVersionText) {
+            return detail::kVersionRefusal;
+        }
     }
-    if (json.is_array()) {
-        return std::ranges::any_of(
-            json, [](const nlohmann::json& j) { return holdsSlimmableWavenet(j); });
+    if (json.is_structured()) {
+        for (const nlohmann::json& inside : json) {
+            if (const std::string_view why = refusalOf(inside); !why.empty()) {
+                return why;
+            }
+        }
     }
-    return false;
+    return {};
 }
 
 std::string textOf(const nlohmann::json& metadata, const char* key) {
@@ -151,8 +160,9 @@ std::string textOf(const nlohmann::json& metadata, const char* key) {
         return {};
     }
     const auto found = metadata.find(key);
-    return found != metadata.end() && found->is_string() ? found->get<std::string>()
-                                                         : std::string();
+    return found != metadata.end() && found->is_string()
+               ? std::string(core::assetText(found->get_ref<const std::string&>()))
+               : std::string();
 }
 
 // A capture NeuralAmpModelerCore plays: at 48 kHz in steps of kStep, through
@@ -161,8 +171,8 @@ std::string textOf(const nlohmann::json& metadata, const char* key) {
 // through ever falls behind.
 class NamCapture final : public Capture {
 public:
-    NamCapture(std::unique_ptr<nam::DSP> model, const nam::dspData& data, double songRate,
-               std::size_t maxFrames, const Design& design)
+    NamCapture(std::unique_ptr<nam::DSP> model, const nam::dspData& data, bool twoSizes,
+               double songRate, std::size_t maxFrames, const Design& design)
         : model_(std::move(model)), maxFrames_(maxFrames), resampled_(songRate != kCaptureRate),
           latency_(design.latency) {
         about_ = {.name = textOf(data.metadata, "name"),
@@ -171,9 +181,10 @@ public:
                   .gearModel = textOf(data.metadata, "gear_model"),
                   .gearType = textOf(data.metadata, "gear_type"),
                   .toneType = textOf(data.metadata, "tone_type"),
-                  .architecture = data.architecture,
-                  .rate =
-                      data.expected_sample_rate > 0.0 ? data.expected_sample_rate : kCaptureRate};
+                  .architecture = std::string(core::assetText(data.architecture)),
+                  .rate = data.expected_sample_rate > 0.0 ? data.expected_sample_rate
+                                                          : kCaptureRate,
+                  .twoSizes = twoSizes};
         if (model_->HasLoudness()) {
             loudness_ = model_->GetLoudness();
         }
@@ -335,18 +346,24 @@ public:
         if (file.about().kind != core::AssetKind::Capture) {
             return std::unexpected(std::format("{} is not a capture", file.about().name));
         }
+        if (file.missing()) {
+            return std::unexpected(std::format("the file {} is missing", file.about().name));
+        }
         if (maxFrames == 0 || !(sampleRate > 0.0)) {
             return std::unexpected(
                 std::format("{} cannot be prepared for no frames", file.about().name));
         }
         try {
             const std::span<const std::uint8_t> bytes = file.bytes();
+            if (detail::nestsDeeperThan(bytes, kMaxCaptureDepth)) {
+                return std::unexpected(
+                    std::format("{} {}", file.about().name, detail::kDeepRefusal));
+            }
             // NeuralAmpModelerCore reads a capture from memory as well as
             // from a path: the bytes the rig carries are never written out.
             const nlohmann::json json = nlohmann::json::parse(bytes.begin(), bytes.end());
-            if (holdsSlimmableWavenet(json)) {
-                return std::unexpected(std::format(
-                    "{} is a slimmable WaveNet, which is not played yet", file.about().name));
+            if (const std::string_view why = refusalOf(json); !why.empty()) {
+                return std::unexpected(std::format("{} {}", file.about().name, why));
             }
             nam::dspData data;
             std::unique_ptr<nam::DSP> model = nam::get_dsp(json, data, {.prewarm = false});
@@ -354,11 +371,13 @@ public:
                 return std::unexpected(
                     std::format("{} is not a capture of one channel", file.about().name));
             }
+            bool twoSizes = false;
             if (auto* slimmable = dynamic_cast<nam::SlimmableModel*>(model.get())) {
                 slimmable->SetSlimmableSize(size == CaptureSize::Full ? 1.0 : 0.0);
+                twoSizes = !slimmable->GetSlimmableSizeBreakpoints().empty();
             }
-            return std::make_unique<NamCapture>(std::move(model), data, sampleRate, maxFrames,
-                                                designAt(sampleRate));
+            return std::make_unique<NamCapture>(std::move(model), data, twoSizes, sampleRate,
+                                                maxFrames, designAt(sampleRate));
         } catch (const std::exception& e) {
             return std::unexpected(std::format("{} is not a capture that can be played: {}",
                                                file.about().name, e.what()));

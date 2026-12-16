@@ -447,14 +447,20 @@ made two sides before it, and its place on the board when it has them. With
 "nextId", "blocks": [{"id", "kind", "bypassed", "values": {name: value},
 "from": ["input" | block | {"block", "port", "into"}], "stereo", "summed",
 "widened", "at": {"x", "y"}, "files": [{"hash", "kind", "type", "name",
-"author", "licence", "bytes"}]}]}]}]}`, where `from` holds the cables as they
+"author", "licence", "missing", "bytes", ...}]}]}]}]}`, where `from` holds the cables as they
 run, a block with none written taking the one before it, a cable from or
 into a port other than 0 written as an object (`port` the output it comes
 from, `into` the input it goes into; a split's outputs 0 and 1, a mix's
 inputs 0 to 3); `stereo`, `summed` and `widened` give the width over a mono
 sound, as a guitar's: what the block gives has two sides, two sides reaching
 a kind that runs in mono are summed into it, or a mono sound is made two
-sides before it. A track that changes rig (ADR-0432) lists its changes
+sides before it. A file that could not be read is `missing` (ADR-0447): it
+stays by name and hash, and a block none of whose files is here passes the
+sound through. Each other file says what it is, read without playing it: a
+capture as `"capture": {"name", "modeledBy", "gearType", "gearMake",
+"gearModel", "toneType", "architecture", "rate", "sizes": ["light", "full"]}`,
+an impulse response as `"response": {"rate", "channels", "bits", "frames",
+"seconds"}`, or `"unreadable"`, why it is neither. A track that changes rig (ADR-0432) lists its changes
 (`measure M[ at O]: rig ID NAME`); with `--json` its entry holds
 `"changes": [{"measure", "offset", "rig", "name", "snapshot"}]` and
 `"plays"`, the identifiers of the rigs it plays, which are all it prepares.
@@ -651,6 +657,9 @@ naming the reason, when the rig would not hold),
 plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of the
 cabinets that come with the program, which `effects` lists and a song names without
 carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
+`file-find <path>` (a file the song misses, known by its hash, into every block that
+misses it as one undo step; any other file is refused with the names of those missing, and
+only `block-file` puts one in, ADR-0447),
 `rig-load <track> <path>|builtin:<name>` (a rig file's rig, or one of the rigs that
 come with the program, which `effects` lists with their style (clean, crunch, lead, metal, bass,
 acoustic) and gain (low, medium, high) tags; last of the track's, ADR-0437),

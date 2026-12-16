@@ -8361,6 +8361,10 @@
         <translation>Quitar archivo de bloque</translation>
     </message>
     <message>
+        <source>Find file</source>
+        <translation>Buscar archivo</translation>
+    </message>
+    <message>
         <source>Set macro</source>
         <translation>Configurar macro</translation>
     </message>

@@ -121,6 +121,7 @@ inline constexpr std::string_view kBypassBlock = "Bypass block";
 inline constexpr std::string_view kTurnBlockOn = "Turn block on";
 inline constexpr std::string_view kSetBlockFile = "Set block file";
 inline constexpr std::string_view kRemoveBlockFile = "Remove block file";
+inline constexpr std::string_view kFindFile = "Find file";
 inline constexpr std::string_view kSetMacro = "Set macro";
 inline constexpr std::string_view kClearMacro = "Clear macro";
 inline constexpr std::string_view kAssignMacro = "Assign macro";
@@ -255,6 +256,7 @@ inline constexpr std::array kCoreEditNames{
     kTurnBlockOn,
     kSetBlockFile,
     kRemoveBlockFile,
+    kFindFile,
     kSetMacro,
     kClearMacro,
     kAssignMacro,

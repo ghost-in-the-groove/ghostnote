@@ -635,11 +635,13 @@ Rig::CabinetKey Rig::cabinetKey(const core::RigBlock& block) {
     if (block.effect.kind != core::EffectKind::Cabinet) {
         return key;
     }
-    for (const core::AssetRef& file : block.files) {
+    // Those it plays: a file found again changes them, though its hash is the
+    // one the block had.
+    for (const core::AssetRef& file : core::playedFiles(block)) {
         key.files.push_back(file->hash());
     }
     // The blend matters only between two responses.
-    key.blend = block.files.size() > 1 ? block.effect.values[core::CabinetParameter::kBlend] : 0.0;
+    key.blend = key.files.size() > 1 ? block.effect.values[core::CabinetParameter::kBlend] : 0.0;
     return key;
 }
 
@@ -648,7 +650,7 @@ Rig::CaptureKey Rig::captureKey(const core::RigBlock& block, CaptureSize chosen)
     if (block.effect.kind != core::EffectKind::Capture) {
         return key;
     }
-    if (!block.files.empty()) {
+    if (core::playsAFile(block)) {
         key.file = block.files.front()->hash();
     }
     key.quality =
@@ -680,7 +682,7 @@ void Rig::prepareCaptures(const core::Rig& rig, const CaptureSource* captures,
             continue;
         }
         captured_[b] = captureKey(block, b < sizes.size() ? sizes[b] : CaptureSize::Light);
-        if (block.files.empty()) {
+        if (!core::playsAFile(block)) {
             continue; // passes the sound through, as every block with no file
         }
         if (captures == nullptr) {
@@ -796,7 +798,7 @@ void Rig::offerResponses(const core::Rig& given) {
             continue;
         }
         std::shared_ptr<const detail::ConvolutionResponse> response;
-        if (!block.files.empty()) {
+        if (core::playsAFile(block)) {
             auto made = detail::cabinetResponse(
                 block.files, block.effect.values[core::CabinetParameter::kBlend], sampleRate_);
             if (made) {
@@ -1495,7 +1497,7 @@ std::int64_t Rig::latencyOf(const core::Rig& given, double sampleRate, bool expo
         // A capture is late by its source's way through, known without its
         // file.
         if (block.effect.kind == core::EffectKind::Capture && !block.effect.bypassed &&
-            !block.files.empty() && captures != nullptr) {
+            core::playsAFile(block) && captures != nullptr) {
             late += captures->latencyAt(sampleRate);
         }
         latencies.push_back(late);

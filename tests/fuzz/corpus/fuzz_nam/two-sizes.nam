@@ -1,0 +1,1 @@
+{"version":"0.7.0","architecture":"SlimmableContainer","metadata":{"name":"S\u00e9ed"},"config":{"submodels":[{"max_value":0.5,"model":{"version":"0.5.0","architecture":"LSTM","config":{"input_size":1},"weights":[1]}},{"max_value":1.0,"model":{"version":"0.5.0","architecture":"LSTM","config":{"input_size":1},"weights":[2]}}]},"weights":[],"sample_rate":48000.0}

@@ -85,7 +85,7 @@ std::string suffixOf(double sampleRate) {
 // A cabinet's response length in frames, bucketed; none when its files do
 // not make a response.
 std::optional<std::size_t> cabinetBucket(const core::RigBlock& block, double sampleRate) {
-    if (block.files.empty()) {
+    if (!core::playsAFile(block)) {
         return std::nullopt;
     }
     const auto response = detail::cabinetResponse(
@@ -255,7 +255,7 @@ std::string costKey(const core::RigBlock& block, double sampleRate, CaptureSize 
     case core::EffectKind::Mix:
         return {}; // routers: a copy or a sum
     case core::EffectKind::Capture:
-        if (block.files.empty()) {
+        if (!core::playsAFile(block)) {
             return {};
         }
         return std::format("capture:{}:{}{}",
@@ -377,7 +377,7 @@ CaptureChoices chooseCaptureSizes(const core::Song& song, double sampleRate, con
             for (std::size_t b = 0; b < rig.blocks.size(); ++b) {
                 const core::RigBlock& block = rig.blocks[b];
                 const bool capture = block.effect.kind == core::EffectKind::Capture &&
-                                     !block.effect.bypassed && !block.files.empty();
+                                     !block.effect.bypassed && core::playsAFile(block);
                 if (!capture) {
                     if (const auto share = cost(block, CaptureSize::Light)) {
                         played.back().fixed += *share;

@@ -18,6 +18,7 @@ and `kMaxDecodedSamples`).
 | `fuzz_sfz` | SFZ instrument text (in-memory includes) | `parseSfz()` | `corpus/fuzz_sfz/` |
 | `fuzz_wav` | RIFF/WAVE audio decoder | `decodeWav()` | `corpus/fuzz_wav/` |
 | `fuzz_flac` | RFC 9639 FLAC audio decoder | `decodeFlac()` | `corpus/fuzz_flac/` |
+| `fuzz_nam` | What a capture (`.nam`) says of itself | `describeCapture()` | `corpus/fuzz_nam/` |
 
 ## Building and running
 

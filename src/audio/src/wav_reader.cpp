@@ -104,10 +104,19 @@ std::vector<float> WavAudio::intoMono() && {
     return out;
 }
 
-namespace detail {
+namespace {
 
-std::expected<WavAudio, std::string> decodeWavBounded(std::span<const std::byte> bytes,
-                                                      std::size_t maxSamples) {
+// Where a file's samples are, and how they are stored.
+struct Found {
+    WavInfo info{};
+    std::uint16_t encoding = 0;
+    std::size_t body = 0; // of the data chunk
+};
+
+// The samples of `bytes`, at most `maxSamples` of them, every size checked
+// against the bytes there are.
+std::expected<Found, std::string> findSamples(std::span<const std::byte> bytes,
+                                              std::size_t maxSamples) {
     if (bytes.size() < 12 || !idIs(bytes, 0, "RIFF") || !idIs(bytes, 8, "WAVE")) {
         return std::unexpected(std::string("not a RIFF/WAVE file"));
     }
@@ -152,34 +161,63 @@ std::expected<WavAudio, std::string> decodeWavBounded(std::span<const std::byte>
             if (channels == 0) {
                 return std::unexpected(std::string("no channels"));
             }
-            if (sampleRate < kMinAudioSampleRate || sampleRate > kMaxAudioSampleRate) {
-                return std::unexpected(
-                    std::format("sample rate {} Hz is out of range ({} to {} Hz)", sampleRate,
-                                kMinAudioSampleRate, kMaxAudioSampleRate));
+            if (sampleRate < detail::kMinAudioSampleRate ||
+                sampleRate > detail::kMaxAudioSampleRate) {
+                return std::unexpected(std::format(
+                    "sample rate {} Hz is out of range ({} to {} Hz)", sampleRate,
+                    detail::kMinAudioSampleRate, detail::kMaxAudioSampleRate));
             }
             const std::size_t width = bits / 8U;
-            const std::size_t count = size / width / channels * channels;
-            if (count > maxSamples) {
+            const std::size_t frames = size / width / channels;
+            if (frames * channels > maxSamples) {
                 return std::unexpected(
                     std::format("WAV audio exceeds the {} sample limit", maxSamples));
             }
-            WavAudio audio{.format = {.sampleRate = sampleRate, .channels = channels}};
-            audio.samples.resize(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const float sample = sampleAt(bytes, body + (i * width), encoding, bits);
-                if (!std::isfinite(sample)) {
-                    return std::unexpected(std::string("WAV file contains non-finite sample"));
-                }
-                audio.samples[i] = sample;
-            }
-            return audio;
+            return Found{.info = {.sampleRate = sampleRate,
+                                  .channels = channels,
+                                  .bits = bits,
+                                  .frames = frames,
+                                  .floating = floating},
+                         .encoding = encoding,
+                         .body = body};
         }
         at = body + size + (size % 2); // chunks are padded to an even length
     }
     return std::unexpected(std::string(haveFormat ? "no data chunk" : "no format chunk"));
 }
 
+} // namespace
+
+namespace detail {
+
+std::expected<WavAudio, std::string> decodeWavBounded(std::span<const std::byte> bytes,
+                                                      std::size_t maxSamples) {
+    const auto found = findSamples(bytes, maxSamples);
+    if (!found) {
+        return std::unexpected(found.error());
+    }
+    const WavInfo& info = found->info;
+    const std::size_t width = info.bits / 8U;
+    const std::size_t count = info.frames * info.channels;
+    WavAudio audio{.format = {.sampleRate = info.sampleRate, .channels = info.channels}};
+    audio.samples.resize(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const float sample = sampleAt(bytes, found->body + (i * width), found->encoding, info.bits);
+        if (!std::isfinite(sample)) {
+            return std::unexpected(std::string("WAV file contains non-finite sample"));
+        }
+        audio.samples[i] = sample;
+    }
+    return audio;
+}
+
 } // namespace detail
+
+std::expected<WavInfo, std::string> wavInfo(std::span<const std::byte> bytes) {
+    return findSamples(bytes, detail::kMaxDecodedSamples).transform([](const Found& found) {
+        return found.info;
+    });
+}
 
 std::expected<WavAudio, std::string> decodeWav(std::span<const std::byte> bytes) {
     return detail::decodeWavBounded(bytes, detail::kMaxDecodedSamples);

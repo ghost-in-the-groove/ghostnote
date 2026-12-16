@@ -1,0 +1,1 @@
+{"version":"0.7.0","architecture":"WaveNet","config":{"layers":[{"slimmable":{"method":"channels"}}]},"weights":[0]}

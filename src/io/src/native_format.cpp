@@ -26,6 +26,7 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -252,12 +253,13 @@ public:
     }
 
     /// The assets the blocks written play, each once, in the order first
-    /// played, but those that come with the program (ADR-0436), which are
-    /// named in song.json and not carried: the archive's entries beside it.
-    [[nodiscard]] std::vector<const Asset*> assets() const {
-        std::vector<const Asset*> carried;
-        for (const Asset* asset : assets_) {
-            if (!builtinCabinetOf(*asset)) {
+    /// played: the archive's entries beside song.json. But not those that come
+    /// with the program (ADR-0436), which are named there and not carried, nor
+    /// those missing, which are only described there (ADR-0447).
+    [[nodiscard]] std::vector<AssetRef> assets() const {
+        std::vector<AssetRef> carried;
+        for (const AssetRef& asset : assets_) {
+            if (!asset->missing() && !builtinCabinetOf(*asset)) {
                 carried.push_back(asset);
             }
         }
@@ -572,14 +574,15 @@ private:
     // The song's assets (ADR-0414) as "assets", each by its hash with its
     // kind, its file's type, and its name, author and licence when it has
     // them; nothing when no block plays one. Two assets of one hash are one
-    // entry: the first written says what it is.
+    // entry: the first written says what it is. A missing file is listed as
+    // any other: that the archive has no entry for it is what says so.
     void assetList() {
         if (assets_.empty()) {
             return;
         }
         out_.key("assets");
         out_.beginArray();
-        for (const Asset* asset : assets_) {
+        for (const AssetRef& asset : assets_) {
             const AssetAbout& about = asset->about();
             out_.beginObject();
             text("hash", hexOf(asset->hash()));
@@ -658,10 +661,14 @@ private:
             out_.beginArray();
             for (const AssetRef& file : block.files) {
                 out_.string(hexOf(file->hash()));
-                if (std::ranges::none_of(assets_, [&](const Asset* listed) {
-                        return listed->hash() == file->hash();
-                    })) {
-                    assets_.push_back(file.get());
+                const auto listed = std::ranges::find_if(assets_, [&](const AssetRef& one) {
+                    return one->hash() == file->hash();
+                });
+                if (listed == assets_.end()) {
+                    assets_.push_back(file);
+                } else if ((*listed)->missing() && !file->missing()) {
+                    // One block misses what another has: the archive has it.
+                    *listed = file->withAbout((*listed)->about());
                 }
             }
             out_.endArray();
@@ -1239,7 +1246,7 @@ private:
     }
 
     JsonOut out_;
-    std::vector<const Asset*> assets_;
+    std::vector<AssetRef> assets_;
 };
 
 // ============================================================================
@@ -1283,6 +1290,8 @@ constexpr auto kBlockKeys = std::to_array<std::string_view>(
     {"kind", "bypassed", "changes", "id", "from", "at", "follows", "assets"});
 // The highest identifier of a rig or a block song.json holds.
 constexpr std::int64_t kMaxRigIdentifier = std::numeric_limits<std::int32_t>::max();
+// The most problems of the list of files told one by one.
+constexpr std::size_t kMostListWarnings = 8;
 
 // The archive's entries a reader takes assets from, by their names: nothing
 // for one missing; throws FormatError for one damaged or too large.
@@ -1886,7 +1895,6 @@ private:
                 std::optional<Effect> effect = readEffect(blockJson, kBlockKeys, "a block");
                 block.from = readCables(blockJson);
                 block.at = readBoardCell(blockJson);
-                const bool lost = readBlockFiles(blockJson, block);
                 if (effect) {
                     block.effect = std::move(*effect);
                     if (song != nullptr) {
@@ -1896,9 +1904,7 @@ private:
                         warnings_.push_back("a block's changes during the song left out");
                     }
                     block.follows = readFollows(blockJson, block.effect.kind);
-                    if (lost) {
-                        block.effect.bypassed = true;
-                    }
+                    block.files = readBlockFiles(blockJson, block.effect.kind);
                 } else {
                     unknown.push_back(rig.blocks.size());
                 }
@@ -2108,125 +2114,196 @@ private:
     }
 
     // The song's or the rig file's "assets" (ADR-0414): what each says it is,
-    // by its hash. Their bytes are read when a block plays them.
+    // by its hash. Their bytes are read when a block plays them. The list says
+    // what the files are and the archive holds them, so nothing wrong in it
+    // keeps the song from opening nor a file from being read (ADR-0447): of
+    // two entries for one file the first counts, one whose hash is not one is
+    // left out, a text too long is cut, and a type that is not one is read as
+    // the usual one of its kind; each with a warning, up to kMostListWarnings.
     void readAssetList(yyjson_val* root) {
         yyjson_val* entries = optionalArray(root, "assets");
         if (entries == nullptr) {
             return;
         }
         Scope scope(*this, "assets");
+        std::size_t wrong = 0;
+        const auto warn = [&](std::string_view what) {
+            if (++wrong <= kMostListWarnings) {
+                warnings_.push_back(std::format("{}: {}", path_.toString(), what));
+            }
+        };
         forEach(entries, [&](std::size_t, yyjson_val* entry) {
-            if (!yyjson_is_obj(entry)) {
-                fail("expected an object");
-            }
-            const std::optional<Sha256> hash = sha256OfHex(requiredText(entry, "hash"));
-            if (!hash) {
-                fail("an asset's hash is 64 hexadecimal digits");
-            }
-            AssetAbout about{
-                .kind = enumValueOf<AssetKind>(yyjson_obj_get(entry, "kind"), "kind"),
-                .extension = std::string(requiredText(entry, "type")),
-                .name = std::string(optionalText(entry, "name").value_or("")),
-                .author = std::string(optionalText(entry, "author").value_or("")),
-                .licence = std::string(optionalText(entry, "licence").value_or("")),
+            const auto text = [entry](const char* key) -> std::optional<std::string_view> {
+                yyjson_val* value = yyjson_obj_get(entry, key);
+                if (!yyjson_is_str(value)) {
+                    return std::nullopt;
+                }
+                return std::string_view(yyjson_get_str(value), yyjson_get_len(value));
             };
-            // What Asset::make() would refuse, refused here with its place.
-            guarded([&] { static_cast<void>(Asset::make({}, about)); });
-            if (const std::optional<std::string_view> builtin = optionalText(entry, "builtin")) {
-                builtin_.emplace_back(*hash, std::string(*builtin));
+            const std::optional<Sha256> hash = sha256OfHex(text("hash").value_or(""));
+            if (!hash) {
+                warn("the description of a file whose hash is not 64 hexadecimal digits left out");
+                return;
             }
-            if (std::ranges::any_of(listed_, [&](const auto& e) { return e.first == *hash; })) {
-                fail("an asset listed twice");
+            const auto [place, fresh] = files_.try_emplace(*hash);
+            if (!fresh) {
+                warn("a file listed twice: the first description is kept");
+                return;
             }
-            listed_.emplace_back(*hash, std::move(about));
+            ListedFile& file = place->second;
+            file.listed = true;
+            const auto kind = parseName<AssetKind>(text("kind").value_or(""));
+            if (!kind) {
+                warn("a kind of file this Ghostnote does not know: read as its block's");
+            }
+            file.kindKnown = kind.has_value();
+            file.about.kind = kind.value_or(AssetKind::ImpulseResponse);
+            file.about.extension = text("type").value_or("");
+            if (!isAssetExtension(file.about.extension)) {
+                warn("a file's type is not 1 to 8 lowercase letters and digits: read as the usual "
+                     "one of its kind");
+                file.about.extension.clear();
+            }
+            const auto described = [&](const char* key) {
+                const std::string_view whole = text(key).value_or("");
+                const std::string_view kept = assetText(whole);
+                if (kept.size() != whole.size()) {
+                    warn(std::format("a file's {} longer than {} bytes cut", key, kMaxAssetText));
+                }
+                return std::string(kept);
+            };
+            file.about.name = described("name");
+            file.about.author = described("author");
+            file.about.licence = described("licence");
+            file.builtin = assetText(text("builtin").value_or(""));
         });
+        if (wrong > kMostListWarnings) {
+            warnings_.push_back(std::format("{}: {} more problems like these", path_.toString(),
+                                            wrong - kMostListWarnings));
+        }
     }
 
-    // A block's files from its "assets", by their hashes. Those that cannot
-    // be read (not listed, missing from the archive, damaged, too large or
-    // not matching their hash) are left out with a warning; the result says
-    // whether one was, which switches the block off.
-    bool readBlockFiles(yyjson_val* block, RigBlock& into) {
+    // The files of a block of `kind` from its "assets", by their hashes. One
+    // whose bytes cannot be read (missing from the archive, damaged, too large
+    // or not matching their hash) stays in its place without them, with a
+    // warning: the block keeps its own switch and the sound goes past the file
+    // (ADR-0447). The kind is the block's, whatever the list says, so that the
+    // same bytes played by two kinds of block read back as they were.
+    std::vector<AssetRef> readBlockFiles(yyjson_val* block, EffectKind kind) {
         yyjson_val* hashes = optionalArray(block, "assets");
         if (hashes == nullptr) {
-            return false;
+            return {};
         }
         Scope scope(*this, "assets");
         if (yyjson_arr_size(hashes) > kMaxBlockFiles) {
             fail(std::format("a block plays at most {} files", kMaxBlockFiles));
         }
-        bool lost = false;
+        std::vector<AssetRef> files;
+        files.reserve(yyjson_arr_size(hashes));
         forEach(hashes, [&](std::size_t, yyjson_val* value) {
             if (!yyjson_is_str(value)) {
                 fail("expected a hash");
             }
-            const std::string_view hex(yyjson_get_str(value), yyjson_get_len(value));
-            const std::optional<Sha256> hash = sha256OfHex(hex);
+            const std::optional<Sha256> hash =
+                sha256OfHex(std::string_view(yyjson_get_str(value), yyjson_get_len(value)));
             if (!hash) {
                 fail("an asset's hash is 64 hexadecimal digits");
             }
-            std::string why;
-            if (std::shared_ptr<const Asset> asset = assetOf(*hash, why)) {
-                into.files.emplace_back(std::move(asset));
-                return;
+            const ListedFile& file = fileOf(*hash, blockFiles(kind).kind);
+            if (file.asset->missing()) {
+                const std::string& name = file.about.name;
+                warnKept(std::format("{}: the file {} could not be read ({}): it is kept in the "
+                                     "song by its name and hash, and the sound goes past it",
+                                     path_.toString(),
+                                     name.empty() ? hexOf(*hash).substr(0, 12)
+                                                  : std::format("{} ({})", name,
+                                                                hexOf(*hash).substr(0, 12)),
+                                     file.why));
             }
-            lost = true;
-            warnings_.push_back(std::format("{}: the file {} could not be read ({}); its block is "
-                                            "switched off",
-                                            path_.toString(), hex.substr(0, 12), why));
+            if (file.asset->kind() == blockFiles(kind).kind) {
+                files.emplace_back(file.asset);
+            } else {
+                AssetAbout about = file.asset->about();
+                about.kind = blockFiles(kind).kind;
+                files.emplace_back(file.asset->withAbout(std::move(about)));
+            }
         });
-        return lost;
+        return files;
     }
 
-    // The asset of `hash`, read once from the archive and checked against
-    // its hash; null with the reason in `why` when it cannot be.
-    std::shared_ptr<const Asset> assetOf(const Sha256& hash, std::string& why) {
-        for (const auto& [made, asset] : made_) {
-            if (made == hash) {
-                return asset;
+    // A file of the song: what the list says of it, and once a block has asked
+    // for it (fileOf()) its asset, missing when its bytes could not be read,
+    // with why.
+    struct ListedFile {
+        bool listed = false;
+        bool kindKnown = false; // else its block's
+        AssetAbout about{};
+        std::string builtin; // the name it comes with the program by (ADR-0436)
+        std::shared_ptr<const Asset> asset;
+        std::string why;
+    };
+
+    // The file of `hash`, its bytes read and hashed the first time a block (of
+    // a kind that plays files of `kind`) asks for it.
+    const ListedFile& fileOf(const Sha256& hash, AssetKind kind) {
+        ListedFile& file = files_[hash];
+        if (file.asset) {
+            return file;
+        }
+        if (!file.kindKnown) {
+            file.about.kind = kind;
+        }
+        if (file.about.extension.empty()) {
+            file.about.extension = file.about.kind == AssetKind::Capture ? "nam" : "wav";
+        }
+        file.asset = readFile(hash, file);
+        if (!file.asset) {
+            // A cabinet that comes with the program is known by its hash
+            // whatever the list says of it.
+            file.asset = builtinCabinetWithHash(hash);
+            if (file.asset && file.listed && file.builtin.empty()) {
+                file.asset = file.asset->withAbout(file.about);
             }
         }
-        for (const auto& [failed, reason] : failed_) {
-            if (failed == hash) {
-                why = reason;
-                return nullptr;
-            }
+        if (!file.asset) {
+            file.asset = Asset::withoutBytes(hash, file.about);
+        } else if (!file.listed) {
+            warnKept(std::format("{}: the file {} is not listed in \"assets\": read without its "
+                                 "name, author and licence",
+                                 path_.toString(), hexOf(hash).substr(0, 12)));
         }
-        const auto listed =
-            std::ranges::find_if(listed_, [&](const auto& e) { return e.first == hash; });
-        const auto failure = [&](std::string reason) -> std::shared_ptr<const Asset> {
-            why = reason;
-            failed_.emplace_back(hash, std::move(reason));
+        return file;
+    }
+
+    // The asset of `hash`, its bytes the program's own or the archive's and
+    // checked against it; null with the reason in `file.why` when they are not
+    // there or not it.
+    std::shared_ptr<const Asset> readFile(const Sha256& hash, ListedFile& file) const {
+        const auto failure = [&file](std::string reason) {
+            file.why = std::move(reason);
             return nullptr;
         };
-        if (listed == listed_.end()) {
-            return failure("not listed in \"assets\"");
-        }
         // A cabinet that comes with the program is not in the archive: this
         // version's own copy, if it has one by that name and those bytes.
-        if (const auto named =
-                std::ranges::find_if(builtin_, [&](const auto& e) { return e.first == hash; });
-            named != builtin_.end()) {
-            const std::optional<std::size_t> place = core::findBuiltinCabinet(named->second);
+        if (!file.builtin.empty()) {
+            const std::optional<std::size_t> place = findBuiltinCabinet(file.builtin);
             if (!place) {
                 return failure(
-                    std::format("the built-in cabinet {} is not in this version", named->second));
+                    std::format("the built-in cabinet {} is not in this version", file.builtin));
             }
-            std::shared_ptr<const Asset> own = core::builtinCabinetAsset(*place);
+            std::shared_ptr<const Asset> own = builtinCabinetAsset(*place);
             if (own->hash() != hash) {
                 return failure(
-                    std::format("the built-in cabinet {} is not the one it was", named->second));
+                    std::format("the built-in cabinet {} is not the one it was", file.builtin));
             }
-            made_.emplace_back(hash, own);
             return own;
         }
         if (entries_ == nullptr) {
             return failure("missing");
         }
-        const AssetAbout& about = listed->second;
         std::optional<std::string> entry;
         try {
-            entry = (*entries_)(std::format("assets/{}.{}", hexOf(hash), about.extension));
+            entry = (*entries_)(std::format("assets/{}.{}", hexOf(hash), file.about.extension));
         } catch (const FormatError& error) {
             return failure(error.message);
         }
@@ -2238,12 +2315,17 @@ private:
         }
         std::vector<std::uint8_t> bytes(entry->begin(), entry->end());
         entry.reset();
-        if (sha256(bytes) != hash) {
-            return failure("its bytes do not match its hash");
+        std::shared_ptr<const Asset> asset = Asset::ofHash(hash, std::move(bytes), file.about);
+        if (!asset) {
+            return failure("damaged: its bytes do not match its hash");
         }
-        std::shared_ptr<const Asset> asset = Asset::make(std::move(bytes), about);
-        made_.emplace_back(hash, asset);
         return asset;
+    }
+
+    // A warning of something that saving keeps all the same.
+    void warnKept(std::string warning) {
+        warnings_.push_back(std::move(warning));
+        ++kept_;
     }
 
     // The cables written into a block, from its "from": a block by its
@@ -3243,14 +3325,10 @@ private:
     std::vector<std::string> warnings_;
     detail::ChordPool chords_;
     std::string generator_;
-    // Assets (ADR-0414): the archive's entries, what the list says of each,
-    // those made and those that could not be, with why. A song has few, so
-    // they are kept in lists.
+    std::size_t kept_ = 0; // the warnings of warnKept()
+    // Assets (ADR-0414): the archive's entries, and each file by its hash.
     const AssetEntries* entries_ = nullptr;
-    std::vector<std::pair<Sha256, AssetAbout>> listed_;
-    std::vector<std::pair<Sha256, std::string>> builtin_; // by hash, the name it comes by
-    std::vector<std::pair<Sha256, std::shared_ptr<const Asset>>> made_;
-    std::vector<std::pair<Sha256, std::string>> failed_;
+    std::map<Sha256, ListedFile> files_;
 };
 
 using Version = std::array<int, 3>;
@@ -3351,8 +3429,8 @@ constexpr yyjson_alc kAllocator{
 // Reads `length` bytes of song.json at `text`. Without YYJSON_READ_INSITU in
 // `flags` yyjson copies them and never modifies them; with it, it parses them
 // where they are, which needs YYJSON_PADDING_SIZE zero bytes after them.
-// `entries` gives the assets its blocks play; with none, a block that plays
-// one is switched off with a warning.
+// `entries` gives the assets its blocks play; with none, those that do not
+// come with the program are missing (ADR-0447).
 std::expected<ImportResult, FormatError> readJson(char* text, std::size_t length,
                                                   yyjson_read_flag flags,
                                                   const yyjson_alc* allocator = nullptr,
@@ -3470,12 +3548,11 @@ std::expected<ImportResult, FormatError> readNativeBytes(std::span<const std::ui
 
 // The entries of an archive: its mimetype, its JSON and each asset, stored
 // at deflate level 1 (an impulse response gains little from more).
-template <class Assets>
 std::vector<std::uint8_t> archiveOf(std::string_view mimeType, std::string_view jsonName,
-                                    const std::string& json, const Assets& assets) {
+                                    const std::string& json, const std::vector<AssetRef>& assets) {
     std::vector<std::string> names;
     names.reserve(assets.size());
-    for (const Asset* asset : assets) {
+    for (const AssetRef& asset : assets) {
         names.push_back(asset->entryName());
     }
     std::vector<detail::ZipEntry> entries;

@@ -104,3 +104,75 @@ makes = 'cli-rig-assets-none.ghost'
 name = 'rig_assets_cabinet_without_file_json'
 run = '--json rigs {out}/cli-rig-assets-none.ghost'
 json_has = '{"blocks":[{"id":1,"kind":"cabinet","files":[]}]}'
+
+# A song whose files are not in it (song.json by itself, whose archive would
+# have them): they stay by name and hash, the block as it was (ADR-0447).
+[[case]]
+name = 'rig_assets_unpack'
+script = 'without_files.py {out}/cli-rig-assets.ghost {out}/cli-rig-missing.ghost'
+makes = 'cli-rig-missing.ghost'
+
+[[case]]
+name = 'rig_assets_missing'
+run = '--json rigs {out}/cli-rig-missing.ghost'
+json_has = '{"blocks":[{"id":1,"kind":"cabinet","bypassed":false,"files":[{"name":"pcm16_mono","type":"wav","missing":true,"bytes":0},{"name":"pcm24_mono","missing":true}]}]}'
+stderr = 'the file pcm16_mono \([0-9a-f]{12}\) could not be read \(missing\): it is kept'
+
+[[case]]
+name = 'rig_assets_missing_text'
+run = 'rigs {out}/cli-rig-missing.ghost'
+stdout = '\n    1 cabinet[^\n]*; files pcm16_mono \([0-9a-f]{12}, missing\), pcm24_mono \([0-9a-f]{12}, missing\), passes the sound through\n'
+
+# Saved again by an edit of something else, they are still there.
+[[case]]
+name = 'rig_assets_missing_edited'
+run = '--json edit --in {out}/cli-rig-missing.ghost --out {out}/cli-rig-missing-edited.ghost "rig-copy 0 1 Again"'
+json_has = '{"undo":{"count":1}}'
+makes = 'cli-rig-missing-edited.ghost'
+
+[[case]]
+name = 'rig_assets_missing_kept'
+run = '--json rigs {out}/cli-rig-missing-edited.ghost'
+json_has = '{"id":2,"blocks":[{"files":[{"name":"pcm16_mono","missing":true},{"name":"pcm24_mono","missing":true}]}]}'
+
+# Found: into both rigs that miss it, and only that file.
+[[case]]
+name = 'rig_assets_find'
+run = '--json edit --in {out}/cli-rig-missing-edited.ghost --out {out}/cli-rig-found.ghost "file-find {src}/../fuzz/corpus/fuzz_wav/pcm16_mono.wav"'
+json_has = '{"undo":{"count":1,"next":"Find file"}}'
+makes = 'cli-rig-found.ghost'
+
+[[case]]
+name = 'rig_assets_found'
+run = '--json rigs {out}/cli-rig-found.ghost'
+json_has = [
+  '{"id":1,"blocks":[{"files":[{"name":"pcm16_mono","missing":false,"bytes":52},{"name":"pcm24_mono","missing":true}]}]}',
+  '{"id":2,"blocks":[{"files":[{"name":"pcm16_mono","missing":false,"bytes":52},{"name":"pcm24_mono","missing":true}]}]}'
+]
+
+[[case]]
+name = 'rig_assets_find_another'
+run = 'edit --in {out}/cli-rig-missing.ghost "file-find {src}/../fuzz/corpus/fuzz_wav/pcm8_stereo_list.wav"'
+exit = 2
+stderr = 'file-find: pcm8_stereo_list.wav \([0-9a-f]{12}\) is not a file the song misses'
+
+# What an impulse response is, without playing it.
+[[case]]
+name = 'rig_assets_response_described'
+run = '--json rigs {out}/cli-rig-assets.ghost'
+json_has = '{"name":"pcm16_mono","missing":false,"response":{"rate":44100,"channels":1,"frames":4}}'
+
+# What captures say of themselves: one size or two, and a file that is none.
+[[case]]
+name = 'rig_assets_captures_make'
+run = '--json edit --out {out}/cli-rig-captures.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Amp" "block-add 0 1 capture" "block-file 0 1 1 1 {src}/fixtures/two-size.nam" "block-add 0 1 capture" "block-file 0 1 2 1 {src}/fixtures/not-a-capture.nam"'
+json_has = '{"undo":{"count":7}}'
+makes = 'cli-rig-captures.ghost'
+
+[[case]]
+name = 'rig_assets_captures_described'
+run = '--json rigs {out}/cli-rig-captures.ghost'
+json_has = [
+  '{"name":"two-size","missing":false,"capture":{"sizes":["light","full"]}}',
+  '{"name":"not-a-capture","missing":false,"unreadable":"is not JSON"}'
+]

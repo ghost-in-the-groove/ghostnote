@@ -39,6 +39,7 @@ FUZZER_TARGETS: tuple[str, ...] = (
     "fuzz_sfz",
     "fuzz_wav",
     "fuzz_flac",
+    "fuzz_nam",
 )
 
 DEFAULT_SECONDS = 15

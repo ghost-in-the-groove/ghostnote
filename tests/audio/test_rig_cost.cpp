@@ -479,3 +479,35 @@ TEST_CASE("Rig cost: of a track's rigs, the two that can sound at once count",
     CHECK(three.of(0, 3).empty());
     CHECK(three.of(0, 2).size() == 1);
 }
+
+TEST_CASE("Rig cost: a block whose file is missing costs nothing and chooses nothing",
+          "[audio][rig-cost][missing]") {
+    core::Song song = songOf({"A", "B"});
+    const audio::MemoryCostStore store = storeFor(song, 0.1, 0.4);
+    std::vector<core::Rig> rigs = song.track(0).rigs();
+    core::RigBlock& block = rigs[0].blocks[0];
+    block.files = {core::Asset::withoutBytes(block.files[0]->hash(), block.files[0]->about())};
+    CHECK(audio::costKey(block, kRate, Size::Light).empty());
+    const audio::RigCost cost = audio::predictedCost(rigs[0], kRate, store);
+    CHECK(cost.share == 0.0);
+    CHECK(cost.unmeasured == 0);
+    song.setRigs(0, rigs);
+    const audio::CaptureChoices choices = audio::chooseCaptureSizes(song, kRate, &store, 0.5, false);
+    REQUIRE(choices.choices.size() == 1);
+    CHECK(choices.choices[0].track == 1);
+    CHECK(choices.choices[0].size == Size::Full); // all the room is its own
+
+    // A cabinet counts the response it plays, none when it has none.
+    const core::AssetRef one = responseFile(5000);
+    const core::AssetRef two = responseFile(20000);
+    const auto missed = [](const core::AssetRef& file) {
+        return core::AssetRef(core::Asset::withoutBytes(file->hash(), file->about()));
+    };
+    core::RigBlock cabinet{.id = 7, .effect = core::Effect::of(core::EffectKind::Cabinet)};
+    cabinet.files = {one};
+    const std::string shortOne = audio::costKey(cabinet, kRate);
+    cabinet.files = {one, missed(two)};
+    CHECK(audio::costKey(cabinet, kRate) == shortOne);
+    cabinet.files = {missed(one), missed(two)};
+    CHECK(audio::costKey(cabinet, kRate).empty());
+}

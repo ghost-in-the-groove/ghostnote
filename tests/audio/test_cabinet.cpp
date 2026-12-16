@@ -423,3 +423,75 @@ TEST_CASE("Cabinet: each cabinet that comes with the program loads and renders",
         }
     }
 }
+
+namespace {
+
+core::AssetRef missed(const core::AssetRef& file) {
+    return core::Asset::withoutBytes(file->hash(), file->about());
+}
+
+} // namespace
+
+TEST_CASE("Cabinet in a rig: with its files missing the sound passes as if it were off",
+          "[audio][cabinet][rig][missing]") {
+    const core::AssetRef close = fileOf(response(2400, 24, 600.0, 41), kRate);
+    const core::AssetRef far = fileOf(response(2400, 60, 600.0, 42), kRate);
+    // Its level, which would be heard if it played, and two sides into it.
+    core::Rig rig = cabinetRig({missed(close), missed(far)}, 30.0);
+    rig.blocks[0].effect.values[core::CabinetParameter::kLevel] = -12.0;
+    core::Rig off = cabinetRig({close, far}, 30.0);
+    off.blocks[0].effect.bypassed = true;
+    for (const bool stereo : {false, true}) {
+        INFO("in stereo: " << stereo);
+        audio::Rig engine(rig, kRate, stereo);
+        audio::Rig bypassed(off, kRate, stereo);
+        CHECK(engine.problems().empty());
+        CHECK(engine.latency() == bypassed.latency());
+        std::vector<float> left = noise(2000, 43);
+        std::vector<float> right = stereo ? noise(2000, 44) : std::vector<float>();
+        std::vector<float> offLeft = left;
+        std::vector<float> offRight = right;
+        engine.process(left, right);
+        bypassed.process(offLeft, offRight);
+        CHECK(left == offLeft);
+        CHECK(right == offRight);
+        if (!stereo) {
+            CHECK(left == noise(2000, 43));
+        }
+    }
+}
+
+TEST_CASE("Cabinet in a rig: with one of its two files missing it plays the other alone",
+          "[audio][cabinet][rig][missing]") {
+    const core::AssetRef close = fileOf(response(2400, 24, 600.0, 45), kRate);
+    const core::AssetRef far = fileOf(response(2400, 60, 600.0, 46), kRate);
+    const auto played = [](const std::vector<core::AssetRef>& files) {
+        audio::Rig engine(cabinetRig(files, 80.0), kRate, false);
+        std::vector<float> frames = noise(2000, 47);
+        runRig(engine, frames);
+        return frames;
+    };
+    CHECK(played({missed(close), far}) == played({far}));
+    CHECK(played({close, missed(far)}) == played({close}));
+}
+
+TEST_CASE("Cabinet in a rig: a file found is heard, its hash being the one it had",
+          "[audio][cabinet][rig][missing]") {
+    const core::AssetRef file = fileOf(response(1200, 0, 300.0, 48), kRate);
+    const core::Rig missing = cabinetRig({missed(file)});
+    const core::Rig found = cabinetRig({file});
+    audio::Rig engine(missing, kRate, false);
+    std::vector<float> before = noise(2000, 49);
+    runRig(engine, before);
+    CHECK(engine.fits(missing));
+    CHECK_FALSE(engine.fits(found));
+    CHECK(engine.carries(found, false, {}));
+    engine.offerResponses(found);
+    CHECK(engine.update(found));
+    std::vector<float> frames = noise(2000, 50);
+    const auto h = cabinetSamples(std::vector{file}, 50.0, kRate);
+    REQUIRE(h.has_value());
+    const std::vector<float> wanted = convolved(frames, *h);
+    runRig(engine, frames);
+    CHECK(largestDifference(std::span(frames).subspan(64), std::span(wanted).subspan(64)) < 1e-4);
+}

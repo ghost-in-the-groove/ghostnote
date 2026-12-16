@@ -80,17 +80,18 @@ void compress(std::array<std::uint32_t, 8>& state, const std::uint8_t* block) no
     state[7] += h;
 }
 
-[[nodiscard]] bool plainExtension(std::string_view extension) noexcept {
-    return !extension.empty() && extension.size() <= kMaxAssetExtension &&
-           std::ranges::all_of(
-               extension, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); });
+void checkSize(std::span<const std::uint8_t> bytes) {
+    if (bytes.size() > kMaxAssetBytes) {
+        throw std::invalid_argument(std::format("an asset is at most {} MiB, not {} bytes",
+                                                kMaxAssetBytes >> 20U, bytes.size()));
+    }
 }
 
 void checkAbout(const AssetAbout& about) {
     if (static_cast<std::size_t>(about.kind) >= kEnumCount<AssetKind>) {
         throw std::invalid_argument("not a kind of asset");
     }
-    if (!plainExtension(about.extension)) {
+    if (!isAssetExtension(about.extension)) {
         throw std::invalid_argument(
             std::format("an asset's extension is 1 to {} lowercase letters and digits, not '{}'",
                         kMaxAssetExtension, about.extension));
@@ -171,15 +172,46 @@ std::optional<Sha256> sha256OfHex(std::string_view hex) noexcept {
     return digest;
 }
 
-std::shared_ptr<const Asset> Asset::make(std::vector<std::uint8_t> bytes, AssetAbout about) {
-    if (bytes.size() > kMaxAssetBytes) {
-        throw std::invalid_argument(std::format("an asset is at most {} MiB, not {} bytes",
-                                                kMaxAssetBytes >> 20U, bytes.size()));
+bool isAssetExtension(std::string_view text) noexcept {
+    return !text.empty() && text.size() <= kMaxAssetExtension &&
+           std::ranges::all_of(
+               text, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); });
+}
+
+std::string_view assetText(std::string_view text) noexcept {
+    if (text.size() <= kMaxAssetText) {
+        return text;
     }
+    std::size_t end = kMaxAssetText;
+    // Back to the start of the character the limit falls in.
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
+        --end;
+    }
+    return text.substr(0, end);
+}
+
+std::shared_ptr<const Asset> Asset::make(std::vector<std::uint8_t> bytes, AssetAbout about) {
+    checkSize(bytes);
     checkAbout(about);
     const Sha256 hash = sha256(bytes);
     auto shared = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
     return std::shared_ptr<const Asset>(new Asset(std::move(shared), hash, std::move(about)));
+}
+
+std::shared_ptr<const Asset> Asset::ofHash(const Sha256& hash, std::vector<std::uint8_t> bytes,
+                                           AssetAbout about) {
+    checkSize(bytes);
+    checkAbout(about);
+    if (sha256(bytes) != hash) {
+        return nullptr;
+    }
+    auto shared = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
+    return std::shared_ptr<const Asset>(new Asset(std::move(shared), hash, std::move(about)));
+}
+
+std::shared_ptr<const Asset> Asset::withoutBytes(const Sha256& hash, AssetAbout about) {
+    checkAbout(about);
+    return std::shared_ptr<const Asset>(new Asset(nullptr, hash, std::move(about)));
 }
 
 std::shared_ptr<const Asset> Asset::withAbout(AssetAbout about) const {

@@ -409,6 +409,12 @@ writes songs.
   it stay (`rig-replace`); a track's rigs can be put in another order, the first
   being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
   style and a gain tag, which `ghostnote-cli effects` lists.
+- A song that lost a capture or an impulse response of its rig remembers which:
+  the file stays in its block by name, author and licence, the sound goes past
+  it, and the block's own switch is left as it was. Saving keeps it, and
+  finding the file puts it back everywhere it is missed, in one undo step
+  (`file-find`). `ghostnote-cli rigs --json` says what each capture and
+  response is.
 - A guitar rig can be heard on a track before it is chosen: the transport plays
   the song with that rig on the track while it plays, with the song unchanged
   and nothing to undo, and an edit made meanwhile is heard in it too. A request

@@ -892,6 +892,61 @@ TEST_CASE("Sequence: palm mutes, dead notes and harmonics strike the string thei
     CHECK(sizeof(NoteEvent) == 32); // the touch fits in padding
 }
 
+TEST_CASE("Sequence: the performance says how each note is touched, for the MIDI export",
+          "[audio][sequence][articulation]") {
+    using ghostnote::core::BassTechnique;
+    using ghostnote::core::Technique;
+    Song song = guitarSong(1);
+    const auto played = [&](bool palmMute, bool dead, HarmonicKind harmonic) {
+        Note result = fretted(song, 6, 12);
+        result.effects.palmMute = palmMute;
+        result.effects.deadNote = dead;
+        result.effects.harmonic = {.kind = harmonic, .fretTenths = 120};
+        return result;
+    };
+    const auto bass = [&](BassTechnique technique) {
+        Beat result = beat(NoteValue::Eighth, {played(false, false, HarmonicKind::None)});
+        result.effects.bassTechnique = technique;
+        return result;
+    };
+    voice(song, 0) = {
+        beat(NoteValue::Eighth, {played(true, false, HarmonicKind::None)}),
+        beat(NoteValue::Eighth, {played(false, true, HarmonicKind::None)}),
+        beat(NoteValue::Eighth, {played(false, false, HarmonicKind::Natural)}),
+        beat(NoteValue::Eighth, {played(true, true, HarmonicKind::Natural)}),
+        beat(NoteValue::Eighth, {played(true, false, HarmonicKind::Natural)}),
+        beat(NoteValue::Eighth, {played(false, false, HarmonicKind::None)}),
+        bass(BassTechnique::Tap),
+        bass(BassTechnique::Slap),
+    };
+    voice(song, 0).push_back(bass(BassTechnique::Pop));
+    const Sequence sequence(song);
+    std::vector<Technique> techniques;
+    for (const ghostnote::core::PerformedNote& note : sequence.performance()) {
+        techniques.push_back(note.touch());
+    }
+    CHECK(techniques == std::vector<Technique>{Technique::PalmMute, Technique::Dead,
+                                               Technique::Harmonic, Technique::Dead,
+                                               Technique::Harmonic, Technique::Plain,
+                                               Technique::Tap, Technique::Slap, Technique::Pop});
+    // What playback applies is what the performance says; the bass techniques
+    // are the export's alone.
+    const auto notes = sequence.notes();
+    REQUIRE(notes.size() == 9);
+    for (std::size_t i = 0; i < 6; ++i) {
+        const Touch touch = notes[i].touch;
+        CHECK(techniques[i] == (touch == Touch::PalmMute   ? Technique::PalmMute
+                                : touch == Touch::Dead     ? Technique::Dead
+                                : touch == Touch::Harmonic ? Technique::Harmonic
+                                                           : Technique::Plain));
+    }
+    for (std::size_t i = 6; i < 9; ++i) {
+        CHECK(notes[i].touch == Touch::Normal);
+    }
+    STATIC_REQUIRE(sizeof(PlayedNote) == 64);
+    STATIC_REQUIRE(sizeof(ghostnote::core::PerformedNote) == 24);
+}
+
 TEST_CASE("Sequence: a harmonic sounds the partial of its node",
           "[audio][sequence][articulation]") {
     Song song = guitarSong(1);

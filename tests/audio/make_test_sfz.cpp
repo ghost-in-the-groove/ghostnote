@@ -110,6 +110,25 @@ lfo01_pitch_oncc1=50 // vibrato: not played by Ghostnote
 <group> sw_last=25 sw_label=Hammer-ons and pull-offs
 <region> sample=*sine transpose=12
 )");
+    ok = ok && writeText(folder / "test-techniques.sfz",
+                         R"(// A guitar with a keyswitch for each technique
+// below its range, as the MIDI export as it sounds writes them (ADR-0445).
+<global> sw_lokey=24 sw_hikey=30 sw_default=24 lokey=40 hikey=88
+<group> sw_last=24 sw_label=Sustain
+<region> sample=*sine
+<group> sw_last=25 sw_label=Palm Mute
+<region> sample=*sine
+<group> sw_last=26 sw_label=Dead Notes
+<region> sample=*sine
+<group> sw_last=27 sw_label=Harmonics
+<region> sample=*sine
+<group> sw_last=28 sw_label=Tapping
+<region> sample=*sine
+<group> sw_last=29 sw_label=Slap
+<region> sample=*sine
+<group> sw_last=30 sw_label=Pop
+<region> sample=*sine
+)");
     ok = ok && writeText(folder / "test-takes.sfz", R"(// A guitar of two takes of each note,
 // one picked at random for every note, as many free libraries do.
 <group> pitch_keycenter=57

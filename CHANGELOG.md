@@ -50,7 +50,12 @@ writes songs.
   it sounds, a channel a string…; `--as-it-sounds --string-channels`) each
   string's bends, slides, vibrato and whammy bar are its channel's pitch bend,
   with a range as wide as the song needs, and a hammer-on, a pull-off or a
-  legato slide has no new attack.
+  legato slide has no new attack. Palm mutes, dead notes, harmonics, tapping,
+  slap and pop are written as the keyswitches and controllers of the SFZ
+  library a track plays through (`--sfz`; in the app, the instruments chosen),
+  each before its note and the notes after it back to plain, or, for a track
+  with no such library, as General MIDI's muted guitar, guitar harmonics and
+  slap bass programs; what neither carries is in the warnings, counted.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
@@ -404,6 +409,14 @@ writes songs.
   it stay (`rig-replace`); a track's rigs can be put in another order, the first
   being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
   style and a gain tag, which `ghostnote-cli effects` lists.
+- The player's own rigs are `.ghostrig` files in a `rigs` folder, beside an
+  index that holds each file's name, tags, size and date, so that listing them
+  opens only a file that is new or changed; a damaged or missing index is
+  built again, a file that cannot be read stays in the list with its reason,
+  and two rigs of one name are both kept and told apart. A rig file may carry
+  a style and a gain tag, which travel with it; favourites and recents are the
+  player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
+  lists, filters and edits them.
 - A guitar rig can be heard on a track before it is chosen: the transport plays
   the song with that rig on the track while it plays, with the song unchanged
   and nothing to undo, and an edit made meanwhile is heard in it too. A request

@@ -201,6 +201,29 @@ ghostnote::core::Song twoGuitars() {
     return song;
 }
 
+// twoGuitars() with a technique on three beats of every measure: the second
+// beat palm muted, the fifth a harmonic, the sixth dead (ADR-0445). Each change
+// of technique is a keyswitch or a program change in the file.
+ghostnote::core::Song twoGuitarsWithTechniques() {
+    ghostnote::core::Song song = twoGuitars();
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            auto& beats = song.track(t).staff(0).measure(m).voices[0].beats;
+            for (auto& note : beats[1].notes) {
+                note.effects.palmMute = true;
+            }
+            for (auto& note : beats[4].notes) {
+                note.effects.harmonic = {.kind = ghostnote::core::HarmonicKind::Natural,
+                                         .fretTenths = 120};
+            }
+            for (auto& note : beats[5].notes) {
+                note.effects.deadNote = true;
+            }
+        }
+    }
+    return song;
+}
+
 // (track, start, length, key, velocity) of every note, sorted: what a song plays.
 std::vector<std::tuple<std::size_t, ghostnote::core::Fraction, ghostnote::core::Fraction, int, int>>
 playedNotes(const ghostnote::core::Song& song) {
@@ -262,6 +285,46 @@ TEST_CASE("MIDI benchmarks, a channel a string", "[benchmark][io]") {
         const ghostnote::audio::Sequence sequence(song, {.keepPitch = true});
         return ghostnote::io::exportMidiAsPlayed(song, sequence.performance(),
                                                  sequence.performedPitch(), strings)
+            .data.size();
+    };
+    // Techniques (ADR-0445), written as the keyswitches of a library each guitar
+    // plays through, or as General MIDI's programs without one, beside the same
+    // song with none of them.
+    const ghostnote::core::Song marked = twoGuitarsWithTechniques();
+    const ghostnote::audio::Sequence markedSequence(marked, {.keepPitch = true});
+    const std::vector<ghostnote::core::PerformedNote> markedNotes = markedSequence.performance();
+    const std::vector<ghostnote::core::PerformedPitch> markedPitch =
+        markedSequence.performedPitch();
+    ghostnote::core::TrackTechniques library;
+    library.of(ghostnote::core::Technique::Plain) = {.keyswitch = 24};
+    library.of(ghostnote::core::Technique::PalmMute) = {.keyswitch = 25};
+    library.of(ghostnote::core::Technique::Dead) = {.keyswitch = 26};
+    library.of(ghostnote::core::Technique::Harmonic) = {.keyswitch = 27};
+    const ghostnote::io::MidiOptions keyed{.techniques = {library, library}};
+    const ghostnote::io::MidiOptions keyedStrings{.stringChannels = true,
+                                                  .techniques = {library, library}};
+    std::printf(
+        "two guitars with techniques as it sounds: %zu bytes with no library, %zu with "
+        "keyswitches; a channel a string: %zu bytes with no library, %zu with keyswitches\n",
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, keyed).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, strings).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, keyedStrings)
+            .data.size());
+    BENCHMARK("export two guitars with techniques as MIDI as it sounds, programs") {
+        return ghostnote::io::exportMidiAsPlayed(marked, markedNotes).data.size();
+    };
+    BENCHMARK("export two guitars with techniques as MIDI as it sounds, keyswitches") {
+        return ghostnote::io::exportMidiAsPlayed(marked, markedNotes, keyed).data.size();
+    };
+    BENCHMARK("export two guitars with techniques as MIDI as it sounds, a channel a string, "
+              "programs") {
+        return ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, strings)
+            .data.size();
+    };
+    BENCHMARK("export two guitars with techniques as MIDI as it sounds, a channel a string, "
+              "keyswitches") {
+        return ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, keyedStrings)
             .data.size();
     };
     BENCHMARK("import two guitars from MIDI") {

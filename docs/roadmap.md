@@ -166,7 +166,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         `ghostnote-cli export`: the strings and frets kept, and bends, slides and
         vibrato written as each string's pitch bend instead of dropped; as many
         guitars as MIDI's sixteen channels hold, the rest told (ADR-0258)
-- [ ] Export as MIDI as it sounds, an option beside the export as written (which
+- [x] Export as MIDI as it sounds, an option beside the export as written (which
       stays the one read back the same, ADR-0009), in the app and
       `ghostnote-cli export`: what playback plays, for a DAW; its time and memory
       measured beside the export as written (`docs/performance.md`)
@@ -176,10 +176,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
   - [x] With one channel per string (ADR-0443): bends, slides, vibrato and the whammy bar as
         each string's pitch bend, its range wide enough for them; hammer-ons,
         pull-offs and legato slides without a new attack
-  - [ ] Palm mutes, dead notes, harmonics, tapping, slap and pop as the
+  - [x] Palm mutes, dead notes, harmonics, tapping, slap and pop as the
         keyswitches of the SFZ library chosen for the track (ADR-0068, ADR-0070)
         or General MIDI's muted guitar and harmonics programs; what neither
-        carries told
+        carries told (ADR-0445)
 - [x] Text tablature (ASCII), as most tabs on the web are written: a `.txt`
       file opened or text pasted into the app (Edit ▸ Paste tablature) becomes
       a song; `ghostnote-cli import` reads it, with snapshot tests and a fuzz test
@@ -1682,8 +1682,13 @@ it still needs headless and its pull requests in order: ADR-0441.
         copied with a click; presets for each pedal, the amp and the cabinet too
         (the presets, the designed cabinets and the six rigs with their macros
         and snapshots are in the model, the format and `ghostnote-cli`, ADR-0436,
-        ADR-0437; their list, the copy with a click and saving a copy by name
-        wait for the interface)
+        ADR-0437; their list and the copy with a click wait for the interface)
+  - [x] The player's own rigs as files in a library: a `rigs` folder beside an
+        index of names, tags, favourites, recents and each file's size and date,
+        so that listing opens none that did not change; saving a rig, or a
+        built-in one as a copy, with its files, rename, remove, tags
+        (`rigs --library`, ADR-0441); the browser that shows them waits for the
+        interface
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

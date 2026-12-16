@@ -198,6 +198,26 @@ It is what the tab opens with, and all a player needs for a chain in a row.
   rig with the files it carries; a rig of Ghostnote's is saved as a copy. A
   `.ghostrig` dropped on the tab is chosen; one sent by someone else is
   opened by Open rig… and added to the list by Save.
+  *Settled by its pull request (8):*
+  - The folder is `rigs` in the app's data folder; the index is `index.json`
+    in it, read through `listRigLibrary()`. A file whose size and date are as
+    the index has them is not opened; one that is new or changed is read for its
+    name and tags only (its `rig.json`, not its files). A missing or damaged
+    index is built again, losing favourites and recents; a file that cannot be
+    read stays in the list with its reason. Rigs of one name are both kept,
+    each in a file of its own (`Name.ghostrig`, `Name 2.ghostrig`) and shown as
+    `Name`, `Name (2)`.
+  - **The tags are in the rig file**, as `"tags": {"style", "gain"}` beside
+    `"rig"` in `rig.json`, so that a rig sent to someone arrives tagged; the
+    index only caches them. Favourites and recents are the player's, not the
+    rig's, and live only in the index. The format changed outright, with no
+    migration: a file without `"tags"` has none.
+  - A rig's name may hold what a file name cannot: those characters become `_`,
+    a name Windows keeps for a device (`CON`, `NUL`, `COM1`...) gets a `_` after
+    it, and a long name is cut at a character. The rig keeps the name it was
+    given; the file's name is only where it lies. Renaming and tagging write the
+    file again with the files it carries, and are refused for a rig that opens
+    with warnings, since writing it would lose what they say.
 
 ### 5. Macros, snapshots and assigning
 

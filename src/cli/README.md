@@ -24,6 +24,9 @@ ghostnote-cli [--json] instruments                     # presets a track starts 
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT] [--clips] [--measure]  # a song's rigs: blocks, cables, costs, captures' sizes
+ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gain G] [--favourites] [--recent]
+                 [--add RIGFILE] [--rename FILE NAME] [--tags FILE STYLE GAIN] [--favourite FILE]
+                 [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
@@ -57,6 +60,7 @@ ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]..
 ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .xml, .mxl, .mid, .midi
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
                        [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
+                       [--sfz [TRACKS=]FILE]...  # with --as-it-sounds: the library's keyswitches (ADR-0445)
 ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
                        <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
@@ -323,7 +327,17 @@ length; the file is not the one that reads back as the score, and what it does
 not carry yet is still in `warnings`. It is refused for MusicXML. With
 `--string-channels` each string's bends, slides, vibrato and whammy bar are its
 channel's pitch bend, its range (RPN 0) as wide as the song needs, and a
-hammer-on, a pull-off or a legato slide has no new attack (ADR-0443).
+hammer-on, a pull-off or a legato slide has no new attack (ADR-0443). Palm
+mutes, dead notes, harmonics, tapping, slap and pop are written before their
+notes (ADR-0445): with `--sfz [guitars=|basses=]FILE` (repeatable, as in
+`render-audio`) as the keyswitches and muting controller of that SFZ library,
+read without its samples, for the tracks it plays, the notes after them taken
+back to plain by the library's default keyswitch; for the other tracks as
+General MIDI's programs (28 muted guitar and 31 guitar harmonics on a guitar,
+36 and 37 for slap and pop on a bass), the program in force put back after the
+note. What neither carries (a dead note or tapping without a library, a bass's
+palm mute, a library with no keyswitch back to plain) stays in `warnings`. A
+file made with no `--sfz` has no keyswitch notes.
 
 Every `issues` list of the song's validation (`edit`, `import`, `dump`) holds
 `{"kind", "track", "staff", "measure", "voice", "beat", "note"}`; a
@@ -426,6 +440,20 @@ measures and pages from 1, or `gaps: none`.
 `edit` applies quoted steps to a new song, or to `--in FILE`, through the undo
 history, saves the result to `--out FILE` if given, and prints the song, its
 validation issues and the undo/redo state:
+
+`rigs --library FOLDER` lists instead the player's own rigs: the `.ghostrig`
+files of FOLDER beside their `index.json` (ADR-0441), each with the name it is
+shown by (rigs of one name told apart as `Name (2)`), its file, style, gain,
+favourite mark, recent number and size, or why it cannot be read; the files
+that did not change since the index was written are not opened. `--search
+WORDS`, `--style S`, `--gain G`, `--favourites` and `--recent` filter, and the
+edits `--add RIGFILE` (saved into the library under its rig's name, keeping the
+tags it carries), `--rename FILE NAME`, `--tags FILE STYLE GAIN` (`-` for
+none), `--favourite FILE`, `--unfavourite FILE`, `--use FILE` and `--remove
+FILE` are done, in that order, before the list is made. With `--json`:
+`{"folder", "total", "shown", "opened", "rebuilt", "problem"?, "rigs":
+[{"name", "rigName", "file", "style", "gain", "favourite", "recent", "bytes",
+"error"?}]}`.
 
 `rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
 rigs by identifier and name (the first is its sound from the start), each

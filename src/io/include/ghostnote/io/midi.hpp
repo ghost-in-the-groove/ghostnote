@@ -27,6 +27,14 @@ struct MidiOptions {
     /// whose strings do not fit in MIDI's channels keep one channel, and the
     /// warnings say so.
     bool stringChannels = false;
+    /// Export as it sounds only (ADR-0445): by track, the controls of the sampler
+    /// library each plays through (audio::trackTechniques()). A palm mute, a dead
+    /// note, a harmonic, tapping, slap or pop of a track whose entry has a control
+    /// for it is written as that keyswitch or controller before the note, and the
+    /// notes after it are taken back to plain; a track without an entry, or whose
+    /// library has none of them, is written with General MIDI's programs where
+    /// the technique has one. What neither carries is in the warnings.
+    std::vector<core::TrackTechniques> techniques{};
 };
 
 /// Reads a Standard MIDI File (format 0 or 1; format 2 is read as format 1).

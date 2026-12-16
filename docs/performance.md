@@ -3206,6 +3206,54 @@ has, so the costs below are an upper bound.
   hashes of sixteen files made as written and fourteen made as it sounds
   before this change are held by tests.
 
+## MIDI export as it sounds, techniques
+
+**2026-12-16, palm mutes, dead notes and harmonics as the keyswitches of a
+library or General MIDI's programs (ADR-0445).** Reference machine, `release`
+preset, `ghostnote_benchmarks "MIDI benchmarks\, a channel a string"` (100
+samples, mean) on the two-guitar song of that section with, besides its bends,
+vibratos and slides, a palm mute on the second beat of every measure, a harmonic
+on the fifth and a dead note on the sixth: 60 000 of its 160 000 notes carry a
+technique, and every one of them changes the sound (an upper bound: songs have
+runs of the same technique, which write one switch). Each guitar played through
+a library with the four switches, or none (programs).
+
+| What (performance made) | Time | File |
+|---|---|---|
+| One channel, programs | 35.4 ms | 1 320 156 bytes |
+| One channel, keyswitches | 38.7 ms | 1 500 156 bytes |
+| A channel a string, programs | 132.9 ms | 7 670 320 bytes |
+| A channel a string, keyswitches | 137.8 ms | 8 130 320 bytes |
+| The same song with no technique, a channel a string | 112.4 ms | 7 430 320 bytes |
+
+- **A switch costs a note's two events and the walk past them**: against
+  programs, the 60 000 keyswitches add 180 000 bytes to the one-channel file and
+  460 000 to the string one (a chord's strings each on a channel of their own
+  each need the switch); against no technique at all, the programs add 240 000
+  bytes to the string file. A song with no technique does what it did: the hash
+  tests of the files written as written (16) and as it sounds (14) are held,
+  but for the three corpus files that have palm mutes, harmonics or dead notes,
+  whose as-it-sounds hashes were made again.
+- **The cost is the events, not the song**: a channel a string takes 20 ms more
+  than the same song with no technique (112.4 to 132.9 ms) with programs and 25
+  ms more with keyswitches, a technique on 3 notes in 8. A song with no
+  technique spends none of it: the articulator is made only for a track whose
+  notes carry one the file writes, and the walk over its edges gains one branch.
+- **Memory**: `PerformedNote` is 24 bytes as before (the technique takes the
+  byte the touch flag had), `PlayedNote` stays 64 bytes (`bass` fits its
+  padding), `StringEdge` stays 16 bytes. The extra memory is the switch events,
+  48 bytes each in `MidiEvent`: about 5.8 MB for the 120 000 events of the
+  one-channel file, let go with the file's buffers. Peak memory of the CLI and
+  the app was not measured apart.
+- **Nothing else moved**: the sequence made for it (71.1 ms against 66.7 ms
+  above, and the written export 93.8 ms against 89.1 ms, so the machine ran
+  about 5 % slower in this run) and the export with no technique (112.4 ms
+  against 110.6 ms) are within the run's noise.
+- **`MidiEvent` is left at 48 bytes** (32 of them a `std::string` that a
+  channel message never uses): the payload is read by the SMF reader and writer,
+  the importer and the tests, so a smaller event is a change of its own with its
+  own measurement, and is not part of this one.
+
 ## A rig's knob held while it is dragged
 
 **2026-12-16, a hold over the lanes (ADR-0441, pull request 5).** Reference
@@ -3289,3 +3337,33 @@ it), and the change in private bytes over the same span.
   snapshot is heard in place asks the audio for a rig again at most every 120 ms
   (the audition's own wait), and a rig that is the one already heard asks for
   nothing.
+
+**2026-12-16, the board's layout and cables (ADR-0441, pull request 19).**
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigview]"`
+(`tests/app/bench_rig_board.cpp`; Catch2, 100 samples, mean): a rig of 8
+blocks (a split into two paths and their mix, a gate, a drive, the amp and
+a cabinet; 10 cables) and the largest the model allows, 24 blocks in four
+paths (28 cables), over a mono sound so that some cables are stereo and one
+narrows.
+
+| Measured | 8 blocks | 24 blocks | Budget (24) |
+|---|---|---|---|
+| lay out and route the cables (`rigBoardLayout()`, `routeCables()`) | 3.4 µs | 11.4 µs | 50 µs |
+| write the cables' vertices (`writeCableVertices()`) | 5.8 µs | 10.8 µs | |
+| a frame of a drag: the same vertices again, one cable following the pointer | 6.3 µs | 11.2 µs | 2 ms with the frame |
+| what is under a point (`boardHit()`) | 0.5 µs | 1.4 µs | |
+| the cables' vertices | 496, 5.8 KiB | 1480, 17.3 KiB | |
+
+- **The layout and the routes fit a fifth of the budget**: a handful of small
+  vectors (nodes, cables, neighbours, links, widths from `rigWidths()`), no
+  search over the song, a cell compared by a linear scan of at most 26 nodes.
+- **A drag allocates nothing once the buffer has its size**: the vertices are
+  written into the caller's vector, cleared and refilled in place; the test
+  `a drag changes the vertices and allocates nothing` checks that its data
+  pointer and capacity stand through 50 frames. A cable that is level is two
+  points, one that changes row 10 to 18; a line is 6 vertices a point and 4
+  to join its three strips, stereo cables two lines, `cableVertexBound()` is
+  the most for a buffer to reserve (5040 for the largest rig, 59 KiB).
+- **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
+  links (counted from the sizes of the structures, not measured), the routes
+  1 KiB and the vertices 17 KiB, all freed with the tab.

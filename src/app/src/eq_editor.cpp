@@ -93,8 +93,7 @@ void EqEditor::setEditor(EffectEditor* editor) {
     }
     editor_ = editor;
     if (editor_) {
-        connections_.push_back(
-            connect(editor_, &EffectEditor::openChanged, this, &EqEditor::sync));
+        connections_.push_back(connect(editor_, &EffectEditor::openChanged, this, &EqEditor::sync));
         connections_.push_back(
             connect(editor_, &EffectEditor::openValuesChanged, this, &EqEditor::sync));
     }

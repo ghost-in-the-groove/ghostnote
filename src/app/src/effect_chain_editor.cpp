@@ -223,8 +223,8 @@ const core::Effect* EffectChainEditor::effectWithId(core::EffectId id) const {
 bool EffectChainEditor::writeValue(core::EffectId id, std::size_t parameter, double value) {
     const int at = rowOfId(id);
     return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::setEffectParameter(song, place, static_cast<std::size_t>(at),
-                                               parameter, value);
+               return core::setEffectParameter(song, place, static_cast<std::size_t>(at), parameter,
+                                               value);
            });
 }
 
@@ -257,8 +257,7 @@ bool EffectChainEditor::hearValue(core::EffectId id, std::size_t parameter, doub
     if (!place_ || !document_) {
         return false;
     }
-    document_->previewEffect(
-        {.place = *place_, .id = id, .parameter = parameter, .value = value});
+    document_->previewEffect({.place = *place_, .id = id, .parameter = parameter, .value = value});
     return true;
 }
 

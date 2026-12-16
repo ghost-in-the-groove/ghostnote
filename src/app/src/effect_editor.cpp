@@ -229,7 +229,8 @@ void EffectEditor::setValue(int index, const QString& parameter, double value) {
         return;
     }
     const Row& row = rows_[static_cast<std::size_t>(index)];
-    const std::optional<std::size_t> found = core::parameterIndex(row.kind, parameter.toStdString());
+    const std::optional<std::size_t> found =
+        core::parameterIndex(row.kind, parameter.toStdString());
     if (!found) {
         return;
     }
@@ -453,8 +454,8 @@ QVariantList EffectEditor::macrosOf(const Row& row) {
 }
 
 QString EffectEditor::macroText(int effectId, int macro, double position) const {
-    const core::Effect* effect = effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId))
-                                              : nullptr;
+    const core::Effect* effect =
+        effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId)) : nullptr;
     if (effect == nullptr) {
         return {};
     }
@@ -468,8 +469,8 @@ QString EffectEditor::macroText(int effectId, int macro, double position) const 
 }
 
 bool EffectEditor::previewMacro(int effectId, int macro, double position) {
-    const core::Effect* effect = effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId))
-                                              : nullptr;
+    const core::Effect* effect =
+        effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId)) : nullptr;
     if (effect == nullptr || macro < 0) {
         return false;
     }
@@ -481,15 +482,14 @@ bool EffectEditor::previewMacro(int effectId, int macro, double position) {
         core::macroValues(*effect, table[static_cast<std::size_t>(macro)], position);
     bool heard = false;
     for (const core::ParameterValue& one : set.span()) {
-        heard = hearValue(static_cast<core::EffectId>(effectId), one.parameter, one.value) ||
-                heard;
+        heard = hearValue(static_cast<core::EffectId>(effectId), one.parameter, one.value) || heard;
     }
     return heard && set.count > 0;
 }
 
 void EffectEditor::endMacroPreview(int effectId, int macro) {
-    const core::Effect* effect = effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId))
-                                              : nullptr;
+    const core::Effect* effect =
+        effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId)) : nullptr;
     if (effect == nullptr || macro < 0) {
         return;
     }
@@ -513,8 +513,8 @@ void EffectEditor::endMacroPreview(int effectId, int macro) {
 }
 
 void EffectEditor::commitMacro(int effectId, int macro, double position) {
-    const core::Effect* effect = effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId))
-                                              : nullptr;
+    const core::Effect* effect =
+        effectId > 0 ? effectWithId(static_cast<core::EffectId>(effectId)) : nullptr;
     if (effect == nullptr || macro < 0 || std::isnan(position)) {
         return;
     }

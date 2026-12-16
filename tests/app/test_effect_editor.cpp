@@ -165,7 +165,8 @@ TEST_CASE("Effect editor: rows follow the effects and the current card stays on 
     list.put(EffectKind::Equalizer, 10);
     list.put(EffectKind::Compressor, 11);
     REQUIRE(list.count() == 2);
-    CHECK(list.data(list.index(1), EffectEditor::KindRole).toString() == QStringLiteral("compressor"));
+    CHECK(list.data(list.index(1), EffectEditor::KindRole).toString() ==
+          QStringLiteral("compressor"));
     CHECK(list.data(list.index(1), EffectEditor::EffectIdRole).toInt() == 11);
 
     list.setCurrent(1);
@@ -261,8 +262,7 @@ TEST_CASE("Effect editor: a knob is heard while it turns and written once let go
     CHECK_FALSE(list.preview(threshold, -10.0));
 }
 
-TEST_CASE("Effect editor: a value is written, read and placed along its knob",
-          "[effect-editor]") {
+TEST_CASE("Effect editor: a value is written, read and placed along its knob", "[effect-editor]") {
     ListOfEffects list;
     list.put(EffectKind::Compressor, 7);
     list.setOpenId(7);
@@ -356,8 +356,7 @@ TEST_CASE("Effect editor: a reset puts back every value, or those of a section",
     CHECK(list.openAtDefaults());
 }
 
-TEST_CASE("Effect editor: the switch, a value by name and a part heard alone",
-          "[effect-editor]") {
+TEST_CASE("Effect editor: the switch, a value by name and a part heard alone", "[effect-editor]") {
     ListOfEffects list;
     list.put(EffectKind::Compressor, 7);
     list.setOpenId(7);

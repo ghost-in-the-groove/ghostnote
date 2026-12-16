@@ -176,3 +176,9 @@ json_has = [
   '{"name":"two-size","missing":false,"capture":{"sizes":["light","full"]}}',
   '{"name":"not-a-capture","missing":false,"unreadable":"is not JSON"}'
 ]
+
+# Its sound: as with the blocks off, the same saved again, and whole once found.
+[[case]]
+name = 'rig_assets_missing_render'
+script = 'check_missing_render.py {build} {out} {src}/..'
+stdout = 'sounds as with those blocks off'

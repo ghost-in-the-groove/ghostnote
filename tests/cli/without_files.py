@@ -6,18 +6,19 @@
 Copies SONG to OUT but for its archive's entries under assets/, as a song whose
 files were lost (ADR-0447)."""
 
+from __future__ import annotations
+
+import pathlib
 import sys
 import zipfile
 
 
-def main() -> int:
-    source, target = sys.argv[1:]
+def copy_without_files(source: pathlib.Path, target: pathlib.Path) -> None:
     with zipfile.ZipFile(source) as song, zipfile.ZipFile(target, "w") as out:
         for entry in song.infolist():
             if not entry.filename.startswith("assets/"):
                 out.writestr(entry, song.read(entry))
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    copy_without_files(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))

@@ -2,6 +2,7 @@
 // Replays every fuzz corpus seed and regression case without libFuzzer so all
 // 11 reader fuzz targets run under CTest on every platform and sanitizer preset.
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -147,7 +148,7 @@ TEST_CASE("Curated fuzz seeds parse as valid inputs for their readers", "[fuzz][
         const auto bytes = readBytes(fuzzCorpusDir / "fuzz_musicxml" / name);
         CHECK(ghostnote::io::importMusicXmlBytes(bytes, {.threads = 1}).has_value());
     }
-    for (const char* stem : {"minimal", "rich"}) {
+    for (const char* stem : {"minimal", "rich", "rig-files"}) {
         CAPTURE(stem);
         const auto jsonBytes =
             readBytes(fuzzCorpusDir / "fuzz_ghost" / (std::string(stem) + ".json"));
@@ -155,6 +156,22 @@ TEST_CASE("Curated fuzz seeds parse as valid inputs for their readers", "[fuzz][
         const auto ghostBytes =
             readBytes(fuzzCorpusDir / "fuzz_ghost" / (std::string(stem) + ".ghost"));
         CHECK(ghostnote::io::readNative(ghostBytes).has_value());
+    }
+    {
+        const auto whole = readBytes(fuzzCorpusDir / "fuzz_ghost" / "rig-files.ghostrig");
+        const auto rig = ghostnote::io::readRigFile(whole);
+        REQUIRE(rig.has_value());
+        CHECK(rig->warnings.empty());
+        // A capture gone and a response damaged: both said, the song kept.
+        const auto lost =
+            ghostnote::io::readNative(readBytes(fuzzCorpusDir / "fuzz_ghost" / "rig-files-lost.ghost"));
+        REQUIRE(lost.has_value());
+        CHECK(lost->warnings.size() == 2);
+    }
+    for (const char* name : {"one-size.nam", "two-sizes.nam"}) {
+        CAPTURE(name);
+        CHECK(ghostnote::audio::describeCapture(readBytes(fuzzCorpusDir / "fuzz_nam" / name))
+                  .has_value());
     }
     for (const char* name : {"basic.sfz", "macros_includes.sfz"}) {
         CAPTURE(name);

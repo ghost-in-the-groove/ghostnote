@@ -1460,11 +1460,11 @@ std::shared_ptr<const Asset> assetAt(const std::filesystem::path& path, AssetKin
 // song that misses it, known by its hash. Another file is refused, with what
 // the song misses: block-file gives it to a block on purpose.
 std::unique_ptr<Command> fileFindStep(const Song& song, const Step& step) {
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(1));
     const std::vector<core::MissingFile> missing = core::missingFiles(song);
     if (missing.empty()) {
         return nullptr;
     }
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(1));
     const std::shared_ptr<const Asset> found = assetAt(path, missing.front().file->kind());
     if (auto command = core::findRigFile(song, *found)) {
         return command;

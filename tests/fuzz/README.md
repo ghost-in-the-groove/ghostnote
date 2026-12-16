@@ -14,9 +14,9 @@ and `kMaxDecodedSamples`).
 | `fuzz_musicxml` | MusicXML and `.mxl` archives | `importMusicXmlBytes()` | `corpus/fuzz_musicxml/` |
 | `fuzz_midi` | Standard MIDI File / Karaoke | `importMidi()` | `corpus/fuzz_midi/` |
 | `fuzz_text_tab` | Text tablature | `importTextTab()` | `corpus/fuzz_text_tab/` |
-| `fuzz_ghost` | Native `.ghost` zip and `song.json` | `readNative()`, `readSongJson()` | `corpus/fuzz_ghost/` |
+| `fuzz_ghost` | Native `.ghost` and `.ghostrig` zips and `song.json` | `readNative()`, `readRigFile()`, `readSongJson()` | `corpus/fuzz_ghost/` |
 | `fuzz_sfz` | SFZ instrument text (in-memory includes) | `parseSfz()` | `corpus/fuzz_sfz/` |
-| `fuzz_wav` | RIFF/WAVE audio decoder | `decodeWav()` | `corpus/fuzz_wav/` |
+| `fuzz_wav` | RIFF/WAVE audio decoder | `decodeWav()`, `wavInfo()` | `corpus/fuzz_wav/` |
 | `fuzz_flac` | RFC 9639 FLAC audio decoder | `decodeFlac()` | `corpus/fuzz_flac/` |
 | `fuzz_nam` | What a capture (`.nam`) says of itself | `describeCapture()` | `corpus/fuzz_nam/` |
 

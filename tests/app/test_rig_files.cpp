@@ -257,10 +257,10 @@ TEST_CASE("rig files: a file that is damaged, too large, of another kind or not 
     const int cabinet = with.addAndOpen("cabinet", StripSection::Cabinet);
     const QString silent = writeFile(with.dir, QStringLiteral("silent.wav"), [] {
         std::vector<float> none(480, 0.0f);
-        const auto wav = audio::encodeWav(
+        const auto encoded = audio::encodeWav(
             none, {.sampleRate = 48000, .channels = 1, .encoding = audio::WavEncoding::Float32});
-        std::vector<std::uint8_t> bytes(wav.size());
-        std::memcpy(bytes.data(), wav.data(), wav.size());
+        std::vector<std::uint8_t> bytes(encoded.size());
+        std::memcpy(bytes.data(), encoded.data(), encoded.size());
         return bytes;
     }());
     REQUIRE(with.files.choose(0, urlOf(silent)));

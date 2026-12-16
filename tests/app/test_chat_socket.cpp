@@ -88,7 +88,12 @@ TEST_CASE("chat: the real relay keeps a connection for repeated calls and stops 
     const auto average = clock.nsecsElapsed() / kCalls;
     CAPTURE(average);
     CHECK(average < 1000000);
-    server.stop();
+    SECTION("The window closes while the relay is reading stdin") {
+        server.stop();
+    }
+    SECTION("The caller closes stdin while the relay is reading the pipe") {
+        relay.closeWriteChannel();
+    }
     REQUIRE(waitFor([&] { return relay.state() == QProcess::NotRunning; }));
     CHECK(relay.exitCode() == 0);
 }

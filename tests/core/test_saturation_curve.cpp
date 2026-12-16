@@ -130,7 +130,8 @@ TEST_CASE("Saturation curve: the bands each have their drive and style, and whic
     CHECK(saturationBandHeard(effect.values, SaturationBand::Mid));
     CHECK_FALSE(saturationBandHeard(effect.values, SaturationBand::High));
     CHECK(saturationBandHeard(Effect::of(EffectKind::Saturation).values, SaturationBand::Mid));
-    CHECK_FALSE(saturationBandHeard(Effect::of(EffectKind::Saturation).values, SaturationBand::Low));
+    CHECK_FALSE(
+        saturationBandHeard(Effect::of(EffectKind::Saturation).values, SaturationBand::Low));
     const Effect muted = saturation({{P::kBands, 1.0}, {P::kLowMute, 1.0}});
     CHECK_FALSE(saturationBandHeard(muted.values, SaturationBand::Low));
     CHECK(saturationBandHeard(muted.values, SaturationBand::Mid));
@@ -151,8 +152,8 @@ TEST_CASE("Saturation curve: what else shapes the sound beside the curve",
     };
     CHECK_FALSE(filtered({}));
     CHECK_FALSE(filtered({{P::kStyle, 3.0}, {P::kDrive, 30.0}}));
-    CHECK(filtered({{P::kStyle, 1.0}}));  // tape: emphasis, loss, bump
-    CHECK(filtered({{P::kStyle, 4.0}}));  // fuzz
+    CHECK(filtered({{P::kStyle, 1.0}})); // tape: emphasis, loss, bump
+    CHECK(filtered({{P::kStyle, 4.0}})); // fuzz
     CHECK(filtered({{P::kClean, 1.0}}));
     CHECK(filtered({{P::kTone, 10.0}}));
     CHECK(filtered({{P::kLowCut, 80.0}}));
@@ -169,12 +170,13 @@ TEST_CASE("Saturation curve: the knee a drive gives and the drive a knee asks fo
         for (const double drive : {0.0, 7.5, 12.0, 30.0, 48.0}) {
             const auto shape = saturationShape(
                 saturation({{P::kStyle, static_cast<double>(style)}, {P::kDrive, drive}}).values);
-            CHECK(saturationDriveForKnee(style, saturationKnee(shape)) == Approx(drive).margin(1e-9));
+            CHECK(saturationDriveForKnee(style, saturationKnee(shape)) ==
+                  Approx(drive).margin(1e-9));
         }
     }
     // A clean 12 dB drive reaches the curve's bend 12 dB under full scale.
-    CHECK(saturationKnee(saturationShape(saturation({{P::kStyle, 3.0}, {P::kDrive, 12.0}}).values)) ==
-          Approx(-12.0));
+    CHECK(saturationKnee(saturationShape(
+              saturation({{P::kStyle, 3.0}, {P::kDrive, 12.0}}).values)) == Approx(-12.0));
 }
 
 TEST_CASE("Saturation curve: it is worked out again only when a value it depends on moves",

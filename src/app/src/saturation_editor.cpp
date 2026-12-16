@@ -303,9 +303,9 @@ void SaturationEditor::nudge(double steps, bool fine) {
     if (!gesture_) {
         return;
     }
-    const double value = std::clamp(
-        std::round((gesture_->now + (steps * (fine ? 0.1 : 1.0))) * 10.0) / 10.0, 0.0,
-        core::kMostDriveDb);
+    const double value =
+        std::clamp(std::round((gesture_->now + (steps * (fine ? 0.1 : 1.0))) * 10.0) / 10.0, 0.0,
+                   core::kMostDriveDb);
     gesture_->settling = true;
     show(value);
     settle_.start();

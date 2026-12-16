@@ -3400,9 +3400,8 @@ void Startup::queueLowerPanel() {
         // Its level before it asks while it shows.
         const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
         if (chain != nullptr && hub != nullptr) {
-            const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:before:%2")
-                                                                 .arg(chain->track())
-                                                                 .arg(chain->openId()));
+            const auto inside = ghostnote::app::meterPointOf(
+                QStringLiteral("track:%1:before:%2").arg(chain->track()).arg(chain->openId()));
             check(inside && hub->askers(*inside) >= 1,
                   "the saturation's view asks for no level inside its chain");
         }

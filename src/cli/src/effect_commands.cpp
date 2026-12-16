@@ -1587,10 +1587,13 @@ int runSaturationCurve(bool json, const SaturationCurveOptions& options) {
                ((core::SaturationInputs::kHighest - core::SaturationInputs::kLowest) *
                 static_cast<double>(i) / static_cast<double>(options.points - 1));
     };
-    const auto shown = [](double value) { return std::round(value * 100.0) / 100.0; };
+    const auto shown = [](double value) {
+        return std::round(value * 100.0) / 100.0;
+    };
     if (!json) {
         std::cout << std::format(
-            "saturation {} of {}: {} band{}, {}, drive {} dB, knee {} dB, makeup {}, mix {} %{}{}\n",
+            "saturation {} of {}: {} band{}, {}, drive {} dB, knee {} dB, makeup {}, mix {} "
+            "%{}{}\n",
             options.id, options.at, options.band, bands == 1 ? " (the whole sound)" : "", style,
             drive, shown(knee), shown(shape.makeup), shown(shape.mix * 100.0),
             heard ? "" : ", not heard", filtered ? ", more than the curve shapes it" : "");
@@ -1723,8 +1726,7 @@ void addEffectCommands(CLI::App& app, Context& context) {
 
     auto compressorCurve = std::make_shared<EqCurveOptions>();
     compressorCurve->points = 13;
-    auto* compressorCurveCommand = app.add_subcommand(
-        "compressor-curve", "A compressor's curve");
+    auto* compressorCurveCommand = app.add_subcommand("compressor-curve", "A compressor's curve");
     compressorCurveCommand->preparse_callback(
         [compressorCurveCommand, compressorCurve,
          attached = std::make_shared<bool>(false)](std::size_t) {
@@ -1749,8 +1751,8 @@ void addEffectCommands(CLI::App& app, Context& context) {
     });
 
     auto saturationCurve = std::make_shared<SaturationCurveOptions>();
-    auto* saturationCurveCommand = app.add_subcommand(
-        "saturation-curve", "A saturation's curve and harmonics");
+    auto* saturationCurveCommand =
+        app.add_subcommand("saturation-curve", "A saturation's curve and harmonics");
     saturationCurveCommand->preparse_callback(
         [saturationCurveCommand, saturationCurve,
          attached = std::make_shared<bool>(false)](std::size_t) {

@@ -89,8 +89,7 @@ void SaturationTransferItem::setThickness(double thickness) {
     }
 }
 
-void SaturationTransferItem::geometryChange(const QRectF& newGeometry,
-                                            const QRectF& oldGeometry) {
+void SaturationTransferItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
     MeterItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         staticDirty_ = true;
@@ -219,8 +218,7 @@ void SaturationHarmonicsItem::setFundamental(const QColor& colour) {
     }
 }
 
-void SaturationHarmonicsItem::geometryChange(const QRectF& newGeometry,
-                                             const QRectF& oldGeometry) {
+void SaturationHarmonicsItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
         staticDirty_ = true;

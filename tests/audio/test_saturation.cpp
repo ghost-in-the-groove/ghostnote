@@ -747,8 +747,8 @@ TEST_CASE("saturation: the harmonics the window shows are those the processor ma
         const std::vector<double> power =
             ghostnote::test::powers(std::span<const float>(frames).subspan(n));
         const ghostnote::test::SineSpectrum spectrum = ghostnote::test::sineSpectrum(power, bin);
-        const auto expected = saturationHarmonics(saturationShape(effect.values),
-                                                  20.0 * std::log10(amplitude));
+        const auto expected =
+            saturationHarmonics(saturationShape(effect.values), 20.0 * std::log10(amplitude));
         for (std::size_t k = 1; k < 6; ++k) {
             const double wanted = static_cast<double>(expected[k] - expected[0]);
             if (wanted < -60.0) {

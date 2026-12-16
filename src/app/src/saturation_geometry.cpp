@@ -123,7 +123,8 @@ std::size_t appendHarmonicBars(std::vector<ArcVertex>& out, std::span<const floa
     for (std::size_t i = from; i < std::min(to, count); ++i) {
         const double left = (static_cast<double>(i) * slot) + ((slot - bar) / 2.0);
         const double right = left + bar;
-        const double topEdge = height * (1.0 - HarmonicScale::share(static_cast<double>(levels[i])));
+        const double topEdge =
+            height * (1.0 - HarmonicScale::share(static_cast<double>(levels[i])));
         put(out, left, topEdge, 1.0f);
         put(out, left, height, 1.0f);
         put(out, right, topEdge, 1.0f);

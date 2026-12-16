@@ -169,7 +169,8 @@ TEST_CASE("Saturation geometry: the harmonics are bars on a scale of dB full sca
     CHECK(appendHarmonicBars(vertices, {}, 0, 1, 160.0, 100.0) == 0);
 }
 
-TEST_CASE("Saturation geometry: the harmonics' grid marks every 24 dB", "[app][effects][saturation]") {
+TEST_CASE("Saturation geometry: the harmonics' grid marks every 24 dB",
+          "[app][effects][saturation]") {
     std::vector<ArcVertex> vertices;
     CHECK(appendHarmonicGrid(vertices, 100.0, 90.0, 1.0) == 2 * HarmonicScale::kTicks.size());
     CHECK(vertices[0].y == Approx(0.5)); // 0 dB at the top, on a pixel

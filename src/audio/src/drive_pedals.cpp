@@ -71,8 +71,8 @@ SaturationSettings drivePedalSettings(core::EffectKind kind, std::span<const dou
     }
     settings.drive = gainOf(values[P::kDrive]) * extra;
     if (kind == core::EffectKind::Fuzz) {
-        settings.bias =
-            settings.drive * (core::kFuzzBias + (core::kFuzzBiasStarve * values[P::kStarve] / 100.0));
+        settings.bias = settings.drive *
+                        (core::kFuzzBias + (core::kFuzzBiasStarve * values[P::kStarve] / 100.0));
     }
     settings.tone = values[P::kTone] / 100.0;
     settings.output = gainOf(values[P::kLevel]);

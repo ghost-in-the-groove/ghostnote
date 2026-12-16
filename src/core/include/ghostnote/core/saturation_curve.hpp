@@ -164,8 +164,7 @@ struct SaturationShape {
 /// Whether the sound that comes out is shaped by more than `shape`: the
 /// emphasis, a tone, a cut, the dynamics or a style's roll-off, so that the
 /// curve is the shaper's part alone.
-[[nodiscard]] bool saturationFiltered(std::span<const double> values,
-                                      SaturationBand band) noexcept;
+[[nodiscard]] bool saturationFiltered(std::span<const double> values, SaturationBand band) noexcept;
 
 /// Where the curve reaches its knee, in dB: the input at which the gain into
 /// it is 1 (a crush's, one step), the level above which the style begins to
@@ -247,7 +246,7 @@ private:
 
 /// The harmonics of `shape` for a sine of peak `levelDb`, as SaturationHarmonics
 /// keeps them.
-[[nodiscard]] std::array<float, kSaturationHarmonics> saturationHarmonics(
-    const SaturationShape& shape, double levelDb) noexcept;
+[[nodiscard]] std::array<float, kSaturationHarmonics>
+saturationHarmonics(const SaturationShape& shape, double levelDb) noexcept;
 
 } // namespace ghostnote::core

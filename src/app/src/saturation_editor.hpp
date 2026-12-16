@@ -146,9 +146,7 @@ public:
     /// The sample out at each of core::SaturationInputs.
     [[nodiscard]] std::span<const float> output() const noexcept { return curve_.output(); }
     /// The level of each harmonic, in dB, the first the fundamental.
-    [[nodiscard]] std::span<const float> harmonics() const noexcept {
-        return harmonics_.levels();
-    }
+    [[nodiscard]] std::span<const float> harmonics() const noexcept { return harmonics_.levels(); }
     /// Bumped each time what the curve draws changes, and the harmonics.
     [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
     [[nodiscard]] std::uint64_t harmonicsVersion() const noexcept { return harmonicsVersion_; }

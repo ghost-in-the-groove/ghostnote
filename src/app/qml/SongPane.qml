@@ -25,6 +25,15 @@ Rectangle {
     /// The Effects button of the Track tab asked for the track's effects,
     /// which the lower panel shows.
     signal effectsRequested(int track)
+    /// A door of the track's card was chosen: the effect with identifier
+    /// `effectId` of the track's chain, or the control of the track's send to
+    /// `bus` ("reverb" or "delay"); the lower panel shows it.
+    signal effectOpenRequested(int track, int effectId)
+    signal sendRequested(int track, string bus)
+
+    /// The window's meters, which the card's gain reduction reads while it
+    /// shows; none, it reads none.
+    property MeterHub meters: null
 
     /// Its width while it shows.
     readonly property real fullWidth: 320
@@ -974,6 +983,19 @@ Rectangle {
                     // Its effects, in the lower panel.
                     Section {
                         text: qsTr("Effects")
+                    }
+                    // Its equalisers' curve, its gain reduction and its sends,
+                    // each a door to the Effects tab (ADR-0413).
+                    TrackCard {
+                        objectName: "trackCard"
+                        Layout.fillWidth: true
+                        document: root.document
+                        track: trackPanel.index
+                        hue: trackPanel.hue
+                        meters: root.meters
+                        open: root.visible && root.tab === 1
+                        onEffectRequested: effectId => root.effectOpenRequested(trackPanel.index, effectId)
+                        onSendRequested: bus => root.sendRequested(trackPanel.index, bus)
                     }
                     TextButton {
                         objectName: "trackEffectsButton"

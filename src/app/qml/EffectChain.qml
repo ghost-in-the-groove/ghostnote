@@ -38,9 +38,12 @@ Item {
     readonly property bool viewing: editor.open >= 0
     /// The track's hue, or the accent on a bus.
     readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
+    /// The row at the strip's top that sets how much of the caret's track goes
+    /// to a bus whose chain shows: its height, 0 on any other chain.
+    readonly property int sendRow: sends.onBus ? 30 : 0
     /// The strip's room for a card, from its own height, not the list's, which
     /// follows it.
-    readonly property int cardRoom: height - 10 - 12
+    readonly property int cardRoom: height - 10 - 12 - sendRow
     /// The card with its macros: four knobs along it and a row under them.
     readonly property int faceWidth: 232
     readonly property int faceHeight: 128
@@ -109,12 +112,76 @@ Item {
         }
     }
 
+    // How much of the caret's track the bus shown receives: its send, a door
+    // of the track's card in the song panel opens it (ADR-0451).
+    TrackCardReader {
+        id: reader
+
+        objectName: "effectsSendReader"
+        document: root.editor.document
+        track: root.editor.document ? root.editor.document.caretTrack : -1
+        active: sends.onBus && root.visible
+    }
+    Row {
+        id: sends
+
+        readonly property bool onBus: root.editor.ready
+                                      && (root.editor.chain === "reverb" || root.editor.chain === "delay")
+        readonly property real sent: root.editor.chain === "reverb" ? reader.reverbSend : reader.delaySend
+
+        objectName: "effectsSend"
+        x: 10
+        y: 4
+        width: parent.width - 20 - root.meterRoom
+        height: 24
+        visible: onBus
+        spacing: 8
+
+        PlainLabel {
+            id: sendLabel
+
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, Math.max(0, sends.width - sendFader.width - sendValue.width - 2 * sends.spacing))
+            text: root.editor.chain === "reverb" ? qsTr("%1 sends to the reverb").arg(root.trackName)
+                                                 : qsTr("%1 sends to the delay").arg(root.trackName)
+            font.pixelSize: Theme.fontSmall
+            color: Theme.inkSoft
+            elide: Text.ElideRight
+            Accessible.ignored: true
+        }
+        Fader {
+            id: sendFader
+
+            objectName: "effectsSendFader"
+            anchors.verticalCenter: parent.verticalCenter
+            width: 140
+            tint: root.tint
+            from: 0
+            to: 1
+            value: sends.sent
+            tip: (root.editor.chain === "reverb" ? qsTr("Reverb send of %1: %2 %")
+                                                 : qsTr("Delay send of %1: %2 %"))
+                 .arg(root.trackName).arg(Math.round(value * 100))
+            onReleased: reader.setSend(root.editor.chain, value)
+        }
+        PlainLabel {
+            id: sendValue
+
+            anchors.verticalCenter: parent.verticalCenter
+            width: 40
+            text: qsTr("%1 %").arg(Math.round(sends.sent * 100))
+            font: Theme.figuresSmall
+            color: Theme.inkSoft
+            Accessible.ignored: true
+        }
+    }
+
     ListView {
         id: cards
 
         objectName: "effectCards"
         x: 10
-        y: root.viewing ? 6 : 10
+        y: (root.viewing ? 6 : 10) + root.sendRow
         width: parent.width - 20 - root.meterRoom
         height: root.viewing ? root.cardHeight + 6 : parent.height - y
         orientation: ListView.Horizontal

@@ -7,6 +7,7 @@
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/reverb.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/compressor_curve.hpp>
 #include <ghostnote/core/delay_repeats.hpp>
 #include <ghostnote/core/saturation_curve.hpp>
@@ -21,6 +22,7 @@
 #include "reverb_geometry.hpp"
 #include "saturation_geometry.hpp"
 #include "score_document.hpp"
+#include "track_card.hpp"
 #include "transient_geometry.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -764,4 +766,112 @@ TEST_CASE("Meter hub benchmarks: a multiband's view", "[!benchmark][app][meters]
     std::printf("Multiband view, median of %d: the display's geometry nodes %.1f us\n", kFrames,
                 times[times.size() / 2]);
     delete node;
+}
+
+TEST_CASE("Track card benchmarks: the hub with the card in sight and a knob held",
+          "[!benchmark][app][meters][eq][card][.]") {
+    auto made = std::make_unique<BenchDevice>();
+    BenchDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    AudioController audio([&made] { return std::move(made); });
+    score.newSong(QStringLiteral("electric-guitar"));
+    audio.setDocument(&score);
+    REQUIRE(settle([&score] { return !score.busy() && score.sequence() != nullptr; }));
+    for (int measure = 0; measure < 4; ++measure) {
+        score.caretToMeasure(measure);
+        score.typeDigit(5);
+        REQUIRE(settle([&score] { return !score.busy(); }));
+    }
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&score);
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    for (const char* kind : {"eq", "eq", "compressor"}) {
+        REQUIRE(chain.add(QString::fromLatin1(kind)));
+    }
+    for (std::size_t at = 0; at < 2; ++at) {
+        auto change = ghostnote::core::addEqBand(
+            *score.song(), place, at,
+            ghostnote::core::EqBand{.shape = ghostnote::core::EqShape::Bell,
+                                    .frequency = 800.0 * static_cast<double>(at + 1),
+                                    .gain = 4.0,
+                                    .q = 1.0});
+        REQUIRE(score.executeEdit(std::move(change)));
+    }
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    ghostnote::app::MeterHub hub;
+    hub.setTransport(&audio);
+    audio.togglePlayback();
+    REQUIRE(settle([&audio] { return audio.playingSong(); }));
+
+    constexpr int kTicks = 240;
+    std::printf("\nTrack card: one hub tick, %d ticks\n", kTicks);
+    const auto measure = [&](const char* what) {
+        std::vector<double> ticks;
+        for (int t = 0; t < kTicks; ++t) {
+            if (t % 60 == 0) {
+                audio.seek(0.0);
+                QCoreApplication::processEvents();
+            }
+            device.play(static_cast<double>(ghostnote::app::MeterHub::kInterval) / 1000.0);
+            hub.tick();
+            ticks.push_back(microseconds(hub.lastTick()));
+        }
+        std::ranges::sort(ticks);
+        const double mean =
+            std::accumulate(ticks.begin(), ticks.end(), 0.0) / static_cast<double>(ticks.size());
+        std::printf("  %s: median %.1f us, mean %.1f us, 95th %.1f us\n", what,
+                    ticks[ticks.size() / 2], mean, ticks[(ticks.size() * 95) / 100]);
+    };
+    hub.ask(MeterPoint::master());
+    measure("the master alone");
+    hub.ask(MeterPoint::ofTrack(0));
+    measure("the master and the card's point");
+    hub.letGo(MeterPoint::ofTrack(0));
+    hub.letGo(MeterPoint::master());
+    CHECK(hub.meters() == 0);
+
+    // A knob held on an equaliser: the card's curve moves with each value.
+    ghostnote::app::TrackCard card;
+    card.setDocument(&score);
+    card.setTrack(0);
+    card.setActive(true);
+    REQUIRE(card.hasCurve());
+    const auto& effect = score.song()->effects(place)[0];
+    std::size_t gain = 0;
+    for (std::size_t p = 0; p < effect.values.size(); ++p) {
+        if (effect.values[p] == 4.0) {
+            gain = p;
+        }
+    }
+    constexpr int kMoves = 4000;
+    std::vector<double> times;
+    for (int i = 0; i < kMoves; ++i) {
+        const double value = -12.0 + (24.0 * static_cast<double>(i % 97) / 96.0);
+        const auto start = std::chrono::steady_clock::now();
+        score.previewEffect({.place = place, .id = effect.id, .parameter = gain, .value = value});
+        times.push_back(microseconds(std::chrono::steady_clock::now() - start));
+    }
+    std::ranges::sort(times);
+    std::printf("Track card: a knob held on one of two equalisers, %d moves\n"
+                "  median %.1f us, 95th %.1f us, worked out %llu, added up %llu\n",
+                kMoves, times[times.size() / 2], times[(times.size() * 95) / 100],
+                static_cast<unsigned long long>(card.works()),
+                static_cast<unsigned long long>(card.sums()));
+    // The same without the card: what the preview costs by itself.
+    card.setActive(false);
+    times.clear();
+    for (int i = 0; i < kMoves; ++i) {
+        const double value = -12.0 + (24.0 * static_cast<double>(i % 97) / 96.0);
+        const auto start = std::chrono::steady_clock::now();
+        score.previewEffect({.place = place, .id = effect.id, .parameter = gain, .value = value});
+        times.push_back(microseconds(std::chrono::steady_clock::now() - start));
+    }
+    std::ranges::sort(times);
+    std::printf("  the preview alone, the card out of sight: median %.1f us\n",
+                times[times.size() / 2]);
+    std::printf("  sizeof the card %zu bytes; a curve of 24 bands at %zu points holds %zu bytes\n",
+                sizeof(ghostnote::app::TrackCard), ghostnote::app::TrackCard::kPoints,
+                (24 + 1) * ghostnote::app::TrackCard::kPoints * sizeof(float) +
+                    ghostnote::app::TrackCard::kPoints * sizeof(double));
+    CHECK(card.curve().size() == ghostnote::app::TrackCard::kPoints);
 }

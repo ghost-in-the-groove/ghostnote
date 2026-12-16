@@ -11,9 +11,13 @@ AbstractButton {
 
     property bool on: false
     property string tip
+    /// The text's size and the room each side of it, for a row of chips that
+    /// has little room.
+    property int fontSize: Theme.fontBody
+    property int sidePadding: 10
 
     implicitHeight: 26
-    implicitWidth: Math.ceil(label.implicitWidth) + 20
+    implicitWidth: Math.ceil(label.implicitWidth) + 2 * sidePadding
     // Tab reaches it (ADR-0235); a click leaves the keyboard where it was.
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
@@ -26,7 +30,8 @@ AbstractButton {
         id: label
 
         text: root.text
-        font.pixelSize: Theme.fontBody
+        font.pixelSize: root.fontSize
+        elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         color: root.on ? Theme.accentInk : Theme.ink

@@ -122,6 +122,10 @@ constexpr qint64 kStepTimeoutMilliseconds = 30000;
 // How long a screenshot waits for animations once the window is ready.
 constexpr qint64 kSettleMilliseconds = 900;
 constexpr int kTickMilliseconds = 30;
+// How long a step waits for what it expects to be drawn before the check draws a
+// frame itself, and how often it does while the wait goes on.
+constexpr qint64 kDrawAfterMilliseconds = 400;
+constexpr qint64 kDrawEveryMilliseconds = 400;
 // How often `--type-notes` types a note: a quick hand on the digits.
 constexpr int kNotePaceMilliseconds = 200;
 // The title of the song app.smoke_recovery_crash leaves a copy of.
@@ -2912,6 +2916,7 @@ void Startup::queueLowerPanel() {
         check(popup != nullptr, "the recording options did not open");
         if (popup != nullptr) {
             if (!popup->property("opened").toBool()) {
+                againWhy_ = QStringLiteral("the recording options' popup is not open");
                 again_ = true;
                 return false;
             }
@@ -2934,6 +2939,12 @@ void Startup::queueLowerPanel() {
             MixLaneView::paints() <= before->mixPaints ||
             NotesLaneView::paints() <= before->notesPaints ||
             DynamicsLaneView::paints() <= before->dynamicsPaints) {
+            againWhy_ = QStringLiteral("painted since the panel opened: ruler %1, mix lane %2, "
+                                       "notes lane %3, dynamics lane %4")
+                            .arg(TimeRuler::paints() - before->rulerPaints)
+                            .arg(MixLaneView::paints() - before->mixPaints)
+                            .arg(NotesLaneView::paints() - before->notesPaints)
+                            .arg(DynamicsLaneView::paints() - before->dynamicsPaints);
             again_ = true;
             return false;
         }
@@ -4845,6 +4856,25 @@ void Startup::queueCommands() {
     });
 }
 
+// A window the system does not present (behind another, covered, on a locked
+// screen) gets no frames from Qt Quick's vsync-driven updates, though the steps
+// wait for pages, lanes and popups to be drawn: a step that has waited a moment
+// has a frame drawn here, synchronously, as a screenshot does. A window that is
+// shown gets its frames as always and this does nothing.
+void Startup::drawAFrameIfWaiting(qint64 since) {
+    if (!options_.checking() || window_ == nullptr || since < 0) {
+        return;
+    }
+    const qint64 now = clock_.elapsed();
+    if (now - since < kDrawAfterMilliseconds ||
+        (drawnAt_ >= 0 && now - drawnAt_ < kDrawEveryMilliseconds)) {
+        return;
+    }
+    drawnAt_ = now;
+    ++framesDrawn_;
+    static_cast<void>(window_->grabWindow());
+}
+
 void Startup::tick() {
     // The panel closes again once the smoke test clicks the score; it must
     // have opened at some point.
@@ -4902,9 +4932,20 @@ void Startup::tick() {
         const bool settled =
             laidOut && !score_->busy() && score_->status() == ScoreDocument::Status::Ready;
         if (!settled) {
+            drawAFrameIfWaiting(stepStarted_);
             if (clock_.elapsed() - stepStarted_ > kStepTimeoutMilliseconds) {
-                finish(false,
-                       QStringLiteral("timed out waiting for layout at step %1").arg(stepsRun_));
+                finish(false, QStringLiteral("timed out waiting for layout at step %1 (layouts asked "
+                                             "%2 of %3, laid out %4, busy %5, pages %6, painted "
+                                             "%7 of %8 needed, bands painting %9)")
+                                  .arg(stepsRun_)
+                                  .arg(score_ != nullptr ? score_->layoutWork().asked : 0)
+                                  .arg(layoutsAskedBefore_)
+                                  .arg(laidOut_ ? 1 : 0)
+                                  .arg(score_ != nullptr && score_->busy() ? 1 : 0)
+                                  .arg(score_ != nullptr ? score_->pageCount() : 0)
+                                  .arg(pagesUpdated())
+                                  .arg(paintsBefore_ + 1)
+                                  .arg(ScorePage::paintingCount()));
             }
             return;
         }
@@ -4944,7 +4985,10 @@ void Startup::tick() {
             again_ = false;
             if (againSince_ < 0) {
                 againSince_ = clock_.elapsed();
-            } else if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
+            } else {
+                drawAFrameIfWaiting(againSince_);
+            }
+            if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
                 finish(false, againWhy_.isEmpty()
                                   ? QStringLiteral("timed out retrying step %1").arg(stepsRun_)
                                   : QStringLiteral("timed out retrying step %1: %2")
@@ -6216,6 +6260,10 @@ void Startup::finish(bool ok, const QString& detail) {
     // the count of layouts they expect is off on one platform, this says where.
     if (!layoutSteps_.isEmpty()) {
         std::printf("layouts after steps:%s\n", qPrintable(layoutSteps_));
+    }
+    // The frames the check drew itself, because the system presented none.
+    if (framesDrawn_ > 0) {
+        std::printf("frames drawn by the check: %d\n", framesDrawn_);
     }
     // Which TLS backend a package carries, for its smoke test's log.
     if (options_.smokeTest) {

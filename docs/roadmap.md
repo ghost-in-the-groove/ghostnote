@@ -1605,7 +1605,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         crossovers, depth and bands change during the song without a click;
         each band's gain reduction in the meters (ADR-0389; from
         `ghostnote-cli` until the chain's interface)
-  - [ ] Its interface in the app
+  - [x] Its interface in the app: the bands split by crossovers dragged on the
+        spectrum before and after it, each band's gain a handle and its gain
+        reduction drawn live, the picked band's knobs and the depth (ADR-0450)
 
 ## Milestone 9 - The guitar rig
 

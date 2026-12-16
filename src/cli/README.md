@@ -55,6 +55,7 @@ ghostnote-cli [--json] find <FILE> [--notes N] [--technique T] [--section NAME] 
 ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]... [--time N/D] [--beat-columns N]  # .musicxml, .xml, .mxl, .mid, .midi, .smf, .kar, .gp, .gpx, .gp5, .gp4, .gp3, .txt
 ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .xml, .mxl, .mid, .midi
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
+                       [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
 ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
                        <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
@@ -298,6 +299,12 @@ MusicXML (compressed for `.mxl`) or MIDI and prints `{"file", "out", "format",
 could not hold (ADR-0008, ADR-0009). `--string-channels` writes each guitar's
 strings on a MIDI channel of its own, with their frets, tuning and capo, and
 bends, slides and vibrato as pitch bend; it is refused for MusicXML (ADR-0258).
+`--as-it-sounds` writes the notes as playback plays them, for a DAW (ADR-0440):
+let ring, staccato and tenuto in the lengths, tremolo picking, trills, mordents,
+turns and strums as the notes they make, accents, ghost notes, hairpins and each
+note's own velocity in the velocities, and each note's own played start and
+length; the file is not the one that reads back as the score, and what it does
+not carry yet is still in `warnings`. It is refused for MusicXML.
 
 Every `issues` list of the song's validation (`edit`, `import`, `dump`) holds
 `{"kind", "track", "staff", "measure", "voice", "beat", "note"}`; a

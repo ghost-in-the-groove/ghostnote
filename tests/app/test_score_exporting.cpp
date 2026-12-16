@@ -360,6 +360,19 @@ TEST_CASE("exporting: MusicXML and MIDI hold the song as it was asked for, while
                                ghostnote::io::exportMidi(asked, {.stringChannels = true}).data));
     CHECK(read(strings) != read(mid));
     score.undo();
+
+    // As it sounds (ADR-0440): the notes playback plays.
+    const QString sounds = folder.filePath(QStringLiteral("band-sounds.mid"));
+    const Finished soundsDone = exported(score, [&] {
+        score.exportMidi(QUrl::fromLocalFile(sounds), false, true);
+        score.setTempoFrom(0, 77);
+    });
+    REQUIRE(soundsDone.written == true);
+    CHECK(read(sounds) ==
+          QByteArray::fromStdString(ghostnote::io::exportMidiAsPlayed(
+                                        asked, ghostnote::audio::Sequence(asked).performance())
+                                        .data));
+    score.undo();
     REQUIRE(song.laidOut());
     CHECK(*score.song() == asked);
 }

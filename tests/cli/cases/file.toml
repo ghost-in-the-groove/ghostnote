@@ -159,6 +159,21 @@ stdout = 'staccato dropped'
 absent = ['fret positions dropped', 'capo dropped']
 makes = 'cli-strings.mid'
 
+# As it sounds (ADR-0440): what playback applies is in the notes, not reported
+# as dropped; what it does not carry yet still is.
+[[case]]
+name = 'export_midi_as_it_sounds'
+run = '--json export {out}/cli-imported.ghost {out}/cli-sounds.mid --as-it-sounds --force'
+json_has = '{"format":"midi"}'
+absent = ['staccato dropped', 'strums dropped', 'tremolo picking dropped', 'accents dropped']
+makes = 'cli-sounds.mid'
+
+[[case]]
+name = 'export_as_it_sounds_only_to_midi'
+run = 'export {out}/cli-imported.ghost {out}/cli-sounds.musicxml --as-it-sounds'
+exit = 2
+stderr = '--as-it-sounds writes MIDI'
+
 [[case]]
 name = 'import_reads_string_channels'
 run = '--json import {out}/cli-strings.mid'

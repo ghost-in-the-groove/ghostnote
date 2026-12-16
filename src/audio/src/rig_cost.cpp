@@ -11,6 +11,7 @@
 #include "track_engine.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -33,6 +34,8 @@ constexpr int kProbeRuns = 3;
 // Blocks run before the timed ones, so that every buffer and every filter is
 // in its place.
 constexpr int kWarmBlocks = 8;
+// How many blocks pass between two looks at the flag that gives a run up.
+constexpr int kStopEvery = 8;
 // The amp's oversampling when playing (an export raises it, AmpCoreOptions).
 constexpr std::size_t kAmpFactor = 4;
 
@@ -138,7 +141,8 @@ core::AssetRef responseOf(std::size_t frames, double sampleRate) {
 // kCostBlockFrames-frame blocks of a guitar-like sound.
 std::optional<double> timeBlock(const core::RigBlock& block, double sampleRate,
                                 const CaptureSource* captures, CaptureSize size,
-                                std::optional<std::size_t> cabinetFrames) {
+                                std::optional<std::size_t> cabinetFrames,
+                                const std::atomic<bool>* stop) {
     core::RigBlock probe{.id = 1, .effect = core::Effect::of(block.effect.kind)};
     // What changes the cost, from the block: its parameters apart from
     // these stay at their defaults, so that a figure does not depend on
@@ -181,6 +185,9 @@ std::optional<double> timeBlock(const core::RigBlock& block, double sampleRate,
     for (int attempt = 0; attempt < kProbeRuns; ++attempt) {
         std::chrono::nanoseconds spent{0};
         for (int i = 0; i < blocks; ++i) {
+            if (stop != nullptr && (i % kStopEvery) == 0 && stop->load(std::memory_order_relaxed)) {
+                return std::nullopt;
+            }
             guitarLike(sound, sampleRate, at);
             const auto begin = std::chrono::steady_clock::now();
             engine.process(sound, right);
@@ -238,11 +245,12 @@ void MemoryCostStore::read(std::string_view text) {
 }
 
 std::optional<double> measureBlock(const core::RigBlock& block, double sampleRate,
-                                   const CaptureSource* captures, CaptureSize size) {
+                                   const CaptureSource* captures, CaptureSize size,
+                                   const std::atomic<bool>* stop) {
     const std::optional<std::size_t> bucket = block.effect.kind == core::EffectKind::Cabinet
                                                   ? cabinetBucket(block, sampleRate)
                                                   : std::nullopt;
-    return timeBlock(block, sampleRate, captures, size, bucket);
+    return timeBlock(block, sampleRate, captures, size, bucket, stop);
 }
 
 std::string costKey(const core::RigBlock& block, double sampleRate, CaptureSize size) {

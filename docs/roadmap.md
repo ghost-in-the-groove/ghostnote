@@ -1752,8 +1752,9 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [x] Light first (ADR-0212): A2-Lite by default; one door deeper a single
         "Quality" control (Automatic, Light, Full), Automatic playing Full on
         as many tracks as a processor budget timed once on the player's
-        machine allows (headless: `rig-probe`, `rigs --costs`; the app's door
-        and its idle timing are the interface's); Full when exporting; a
+        machine allows (headless: `rig-probe`, `rigs --costs`; the app times
+        the blocks of the song's rigs when nothing plays and keeps them with
+        its settings, `RigTimings`, ADR-0441); Full when exporting; a
         choice the player makes kept with the song; a capture asleep in
         silence; run only on the tracks whose rig has one
   - [x] Off the audio thread: a capture loaded, prepared for the largest

@@ -172,6 +172,7 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     transportTimer_.setInterval(16ms);
     transportTimer_.setTimerType(Qt::PreciseTimer);
     connect(&transportTimer_, &QTimer::timeout, this, &AudioController::pollTransport);
+    setRigTimings(std::make_unique<ghostnote::app::RigTimings>());
 }
 
 AudioController::~AudioController() {
@@ -412,6 +413,7 @@ void AudioController::deviceDisconnected() {
     playWhenOpen_ = false;
     playWhenLoaded_ = false;
     endListening(false);
+    followTimings();
     if (player_) {
         player_->pause();
     }
@@ -434,8 +436,10 @@ void AudioController::deviceOpened(const QString& error) {
             player_->pause();
             pollTransport();
         }
+        followTimings();
         return;
     }
+    followTimings();
     if (player_) {
         followDeviceRate(); // the new device may run at another rate
     }
@@ -464,6 +468,7 @@ void AudioController::makePlayer() {
     player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
     player_->setSoundBank(bank_);
     player_->setCaptureSource(ghostnote::audio::namCaptures());
+    player_->setCostStore(timings_->store());
     attachRecordingToPlayer(player_.get());
     preparing_.drop();
     if (training_ && loop_ == Loop::Looping) {
@@ -471,6 +476,7 @@ void AudioController::makePlayer() {
     }
     device_.setSource(player_.get());
     loadSequence();
+    followTimings();
     emit playerChanged();
 }
 
@@ -490,6 +496,7 @@ std::size_t AudioController::effectIds(const ghostnote::core::ChainPlace& place,
 // is, playing or paused as it was. Only another song goes back to the start
 // (loadSong()).
 void AudioController::songEdited() {
+    followTimings();
     if (!document_ || !document_->song() || !document_->sequence()) {
         return;
     }
@@ -589,6 +596,47 @@ AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& s
         dropAudition(
             tr("The rig cannot be heard on this track: %1").arg(QString::fromUtf8(error.what())));
         return nullptr;
+    }
+}
+
+// ---- The timings of the rigs' blocks (ADR-0441, sections 8 and 10) ---------------
+
+void AudioController::setRigTimings(std::unique_ptr<ghostnote::app::RigTimings> timings) {
+    if (timings_) {
+        disconnect(timings_.get(), nullptr, this, nullptr);
+    }
+    timings_ = std::move(timings);
+    if (timings_) {
+        connect(timings_.get(), &ghostnote::app::RigTimings::changed, this,
+                &AudioController::handTimings);
+    }
+    handTimings();
+    followTimings();
+}
+
+// What the timings need to know of the transport. Cheap: three comparisons.
+// Nothing plays, or is about to, while a block may be timed.
+void AudioController::followTimings() {
+    if (!timings_) {
+        return;
+    }
+    timings_->setSampleRate(device_.sampleRate());
+    timings_->setSong(document_ ? document_->song() : nullptr);
+    timings_->setBusy(playingSong_ || playing_ || playWhenOpen_ || playWhenLoaded_ ||
+                      listen_.has_value());
+}
+
+// The players choose the size of their automatic captures with them, when the
+// next song is prepared; a rig they keep keeps its sizes.
+void AudioController::handTimings() {
+    if (!timings_) {
+        return;
+    }
+    const std::shared_ptr<const ghostnote::audio::CostStore> store = timings_->store();
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            player->setCostStore(store);
+        }
     }
 }
 
@@ -826,12 +874,16 @@ void AudioController::loadSong() {
         position_ = 0.0;
         emit positionChanged();
     }
+    followTimings();
 }
 
 void AudioController::togglePlayback() {
     if (!document_ || !document_->song() || !document_->sequence()) {
         return;
     }
+    // Whatever is timed gives way, whether the press starts or stops playback:
+    // followTimings() says which once the transport has moved.
+    timings_->setBusy(true);
     device_.checkDisconnected();
     // A player whose device is changing plays or pauses at once; without a
     // device ready, playback starts once it is, and a second press while it
@@ -841,6 +893,7 @@ void AudioController::togglePlayback() {
         if (playWhenOpen_) {
             device_.open();
         }
+        followTimings();
         return;
     }
     if (!player_) {
@@ -860,6 +913,7 @@ void AudioController::togglePlayback() {
         if (playWhenLoaded_ && !preparing_.busy()) {
             loadSequence();
         }
+        followTimings();
         return;
     }
     if (player_->isPlaying()) {
@@ -898,6 +952,7 @@ void AudioController::stopPlayback() {
         position_ = 0.0;
         emit positionChanged();
     }
+    followTimings();
 }
 
 void AudioController::seek(double seconds) {
@@ -957,6 +1012,7 @@ void AudioController::pollTransport() {
     if (playing != playingSong_) {
         playingSong_ = playing;
         emit playingSongChanged();
+        followTimings();
     }
     if (const bool counting = playing && player_->isCountingIn(); counting != countingIn_) {
         countingIn_ = counting;
@@ -998,6 +1054,7 @@ void AudioController::followDeviceRate() {
     next_ = std::make_unique<ghostnote::audio::Player>(rate);
     next_->setSoundBank(bank_);
     next_->setCaptureSource(ghostnote::audio::namCaptures());
+    next_->setCostStore(timings_->store());
     switching_.request(
         [prepare = next_->preparer(), song = document_->sequenceSong(), sequence = loaded_,
          heard = std::move(withRig)] {

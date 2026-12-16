@@ -3,6 +3,7 @@
 
 #include "command_line.hpp"
 #include "qml_network.hpp"
+#include "rig_timings.hpp"
 #include "start_times.hpp"
 #include "startup.hpp"
 #include "themes.hpp"
@@ -126,6 +127,12 @@ int main(int argc, char* argv[]) {
     if (checking && ownSettings) {
         // A check never asks the network for a newer Ghostnote.
         QSettings().setValue(ghostnote::app::Updates::checkAtStartKey(), false);
+    }
+
+    if (!checking) {
+        // The app times the blocks of the song's rigs when it can (ADR-0441);
+        // a check never does.
+        ghostnote::app::RigTimings::allow();
     }
 
     // The music font for the UI's music symbols.

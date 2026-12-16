@@ -10,6 +10,7 @@
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -70,10 +71,14 @@ private:
 /// kCostBlockFrames, timed now on the calling thread (the shortest of three
 /// runs over a quarter of a second of a guitar-like sound); a capture at
 /// `size`, played from `captures`. None when it cannot be played (a capture
-/// with no source, or one the source refuses). Not real-time safe.
+/// with no source, or one the source refuses). Not real-time safe. Looks at
+/// `stop`, when given, every few blocks and gives up, returning none, once it
+/// is set: a run that takes a quarter of a second of sound stops within a
+/// millisecond of it.
 [[nodiscard]] std::optional<double> measureBlock(const core::RigBlock& block, double sampleRate,
                                                  const CaptureSource* captures = nullptr,
-                                                 CaptureSize size = CaptureSize::Light);
+                                                 CaptureSize size = CaptureSize::Light,
+                                                 const std::atomic<bool>* stop = nullptr);
 
 /// What decides how much a block costs, as a key: its kind and what changes
 /// its cost (a capture's file and size, a cabinet's response length in

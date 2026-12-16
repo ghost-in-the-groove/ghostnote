@@ -103,6 +103,10 @@ writes songs.
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings
   and reserved strings.
+- Batch measure insertion (`measure_batch.hpp`, `MeasureBatchModel`) with
+  before/after placement, final-measure duplication and physical selection
+  repeats across all tracks, tempo/tuning changes and shifted named loops in one
+  undo step, rejecting overflow before allocation.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.

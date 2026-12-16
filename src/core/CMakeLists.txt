@@ -65,6 +65,7 @@ add_library(ghostnote_core STATIC
   src/instrument.cpp
   src/lyrics.cpp
   src/measure.cpp
+  src/measure_batch.cpp
   src/note_edits.cpp
   src/open_string_editor.cpp
   src/mix_changes.cpp

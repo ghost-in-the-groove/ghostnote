@@ -47,7 +47,7 @@ private:
     void retire(const QStringList& ids);
     void accept();
     void read(QLocalSocket& socket);
-    static void send(QLocalSocket& socket, const std::string& answer);
+    static void send(QLocalSocket& socket, std::string answer);
 
     chat::Host& host_;
     QLocalServer server_;

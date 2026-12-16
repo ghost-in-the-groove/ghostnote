@@ -1060,6 +1060,29 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
                                                      RigBlockId block,
                                                      std::optional<BoardCell> cell);
 
+/// Makes block `block` a block of `kind` in the place it holds: its place in
+/// the list, its cables, its switch, its place on the board and its identifier
+/// stay, its parameters are the kind's defaults, and what named the old kind's
+/// parameters goes (the macros' targets, the snapshots' values, the parameters
+/// that follow a lane, its changes during the song and its files):
+/// "Change block kind". Null when it is of that kind. Throws
+/// std::out_of_range for a missing block and std::invalid_argument, naming
+/// the reason, when the rig would not hold (a port the new kind lacks, a block
+/// made at the source that does not stand there).
+[[nodiscard]] std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
+                                                          RigId rig, RigBlockId block,
+                                                          EffectKind kind);
+
+/// Gives snapshot `slot`'s value of `block`'s `parameter` to the whole rig: the
+/// rig's own value becomes it and the snapshot, now like the rig, no longer
+/// holds one, as a snapshot holds only what differs: "Give to the whole rig".
+/// Null when the snapshot holds no value of it. Throws std::out_of_range for
+/// a missing rig, snapshot or block.
+[[nodiscard]] std::unique_ptr<Command> giveRigSnapshotValueToRig(const Song& song,
+                                                                 std::size_t track, RigId rig,
+                                                                 std::size_t slot, RigBlockId block,
+                                                                 std::size_t parameter);
+
 /// Forgets where every block of the rig was put, for the board to lay them out
 /// again: "Lay out rig"; null when none was put.
 [[nodiscard]] std::unique_ptr<Command> layOutRig(const Song& song, std::size_t track, RigId rig);

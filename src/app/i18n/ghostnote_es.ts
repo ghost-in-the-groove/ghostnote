@@ -8035,6 +8035,18 @@
         <translation>Ordenar rig</translation>
     </message>
     <message>
+        <source>Reset block</source>
+        <translation>Restablecer bloque</translation>
+    </message>
+    <message>
+        <source>Change block kind</source>
+        <translation>Cambiar el tipo de bloque</translation>
+    </message>
+    <message>
+        <source>Give to the whole rig</source>
+        <translation>Dar a todo el rig</translation>
+    </message>
+    <message>
         <source>Write measure</source>
         <translation>Escribir compás</translation>
     </message>

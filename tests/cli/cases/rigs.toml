@@ -110,3 +110,60 @@ run = 'edit --help rigs'
 stdout = ['^rigs: a track.s rigs: their blocks and the cables between them',
           '\n  block-add <track> <rig> <kind> \[before <block>\|last\]\n',
           '\n  cable-remove <track> <rig> input\|<block>\[:<port>\] <block>\[:<port>\]\n']
+
+# What the cards of a rig's blocks need (ADR-0441): several values of a block
+# as one step, a macro, a preset, a reset, the kind changed in place and a
+# snapshot's value given to the whole rig. A cabinet (1), a gate (2) that is
+# made a capture, an amp (3).
+[[case]]
+name = 'rig_block_values_song'
+run = '--json edit --out {out}/cli-rig-values.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Cards" "block-add 0 1 cabinet" "block-add 0 1 gate" "block-add 0 1 amp" "block-values 0 1 1 blend 40 level -3" "block-macro 0 1 2 release 50%" "block-preset 0 1 3 edge" "block-kind 0 1 2 capture" "block-reset 0 1 1 level" "snapshot-store 0 1 0 Lead" "snapshot-set 0 1 0 1 level 6" "snapshot-give 0 1 0 1 level"'
+json_has = '{"undo":{"count":14}}'
+makes = 'cli-rig-values.ghost'
+
+[[case]]
+name = 'rig_block_values_rigs'
+run = '--json rigs {out}/cli-rig-values.ghost'
+json_has = '{"id":1,"blocks":[{"id":1,"kind":"cabinet","values":{"blend":40,"level":6}},{"id":2,"kind":"capture"},{"id":3,"kind":"amp"}]}'
+
+[[case]]
+name = 'rig_block_values_out_of_range'
+run = 'edit --in {out}/cli-rig-values.ghost "block-values 0 1 1 blend 10 level 99"'
+exit = 1
+stderr = 'must be from -24 to 24'
+
+[[case]]
+name = 'rig_block_values_odd_word'
+run = 'edit --in {out}/cli-rig-values.ghost "block-values 0 1 1 blend 10 level"'
+exit = 2
+stderr = 'missing argument'
+
+[[case]]
+name = 'rig_block_macro_unknown'
+run = 'edit --in {out}/cli-rig-values.ghost "block-macro 0 1 1 depth 50%"'
+exit = 2
+stderr = 'not a macro of this cabinet: depth'
+
+[[case]]
+name = 'rig_block_macro_position'
+run = 'edit --in {out}/cli-rig-values.ghost "block-macro 0 1 1 blend 2"'
+exit = 2
+stderr = 'a position is from 0 to 1'
+
+[[case]]
+name = 'rig_block_preset_unknown'
+run = 'edit --in {out}/cli-rig-values.ghost "block-preset 0 1 3 gentle"'
+exit = 2
+stderr = 'not a preset of a amp: gentle'
+
+[[case]]
+name = 'rig_block_kind_refused'
+run = 'edit --in {out}/cli-rig-values.ghost "block-kind 0 1 3 octaver"'
+exit = 1
+stderr = "stands at the rig's input"
+
+[[case]]
+name = 'rig_block_kind_unknown'
+run = 'edit --in {out}/cli-rig-values.ghost "block-kind 0 1 3 banjo"'
+exit = 2
+stderr = 'banjo'

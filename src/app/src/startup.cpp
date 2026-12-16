@@ -27,6 +27,7 @@
 #include "measuring.hpp"
 #include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
+#include "multiband_editor.hpp"
 #include "notes_lane_item.hpp"
 #include "panel_layout.hpp"
 #include "qml_network.hpp"
@@ -3720,6 +3721,71 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the utility added was not undone, or its view stayed open");
+        // A multiband's own view next (ADR-0450).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("multiband")), "its Effects tab added no multiband");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* display = findItem(window_->contentItem(), QStringLiteral("multibandDisplay"));
+        auto* low = findItem(window_->contentItem(), QStringLiteral("multibandLowCrossover"));
+        auto* high = findItem(window_->contentItem(), QStringLiteral("multibandHighCrossover"));
+        auto* gain = findItem(window_->contentItem(), QStringLiteral("multibandGain"));
+        auto* knob = findItem(window_->contentItem(), QStringLiteral("multibandKnob"));
+        auto* band =
+            window_->findChild<ghostnote::app::MultibandEditor*>(QStringLiteral("multibandEditor"));
+        if (display == nullptr || low == nullptr || high == nullptr || gain == nullptr ||
+            knob == nullptr || band == nullptr || !display->isVisible() ||
+            display->width() <= 0.0 || display->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(band->active() && band->bands() == 3, "the multiband's view shows no multiband");
+        // Its sound before and after it, and its reduction, ask while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the multiband's view asks for no spectrum inside its chain");
+            }
+            check(hub->askers(ghostnote::audio::MeterPoint::ofTrack(chain->track())) >= 1,
+                  "the multiband's view asks for no gain reduction");
+        }
+        check(low->activeFocusOnTab() && high->activeFocusOnTab() && gain->activeFocusOnTab(),
+              "a multiband's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        using Band = ghostnote::app::MultibandEditor;
+        band->grab(Band::LowCrossover);
+        band->move(Band::LowCrossover, 0.3, 0.0);
+        band->cancel(Band::LowCrossover);
+        check(score_->undoName() == lastStep, "a multiband's crossover given up changed the song");
+        band->grab(Band::LowCrossover);
+        band->move(Band::LowCrossover, 0.3, 0.0);
+        band->release(Band::LowCrossover);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the multiband's crossover dragged changed nothing");
+        score_->undo();
+        band->grab(Band::MidGain);
+        band->move(Band::MidGain, 0.0, 0.3);
+        band->release(Band::MidGain);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the multiband's gain dragged changed nothing");
+        score_->undo();
+        // A band picked shows its own knobs.
+        band->setSelected(2);
+        check(band->selected() == 2, "a multiband's band was not picked");
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the multiband added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

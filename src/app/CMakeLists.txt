@@ -18,6 +18,7 @@ add_library(ghostnote_app_view STATIC
   src/reverb_geometry.cpp
   src/delay_geometry.cpp
   src/transient_geometry.cpp
+  src/multiband_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
@@ -218,6 +219,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ReverbView.qml
     qml/DelayView.qml
     qml/LimiterView.qml
+    qml/MultibandView.qml
     qml/TransientView.qml
     qml/UtilityView.qml
     qml/EqView.qml
@@ -283,6 +285,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/limiter_editor.cpp
     src/limiter_items.hpp
     src/limiter_items.cpp
+    src/multiband_editor.hpp
+    src/multiband_editor.cpp
+    src/multiband_items.hpp
+    src/multiband_items.cpp
     src/transient_editor.hpp
     src/transient_editor.cpp
     src/transient_items.hpp

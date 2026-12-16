@@ -336,3 +336,91 @@ TEST_CASE("rig block values: a snapshot's value given to the whole rig", "[core]
         core::giveRigSnapshotValueToRig(doc.song(), 0, 1, 0, 9, core::UtilityParameter::kGain),
         std::out_of_range);
 }
+
+TEST_CASE("rig block values: several values go into a snapshot as one step", "[core][rig]") {
+    Document doc = documentWith({blockOf(1, EffectKind::Utility)});
+    doc.execute(core::storeRigSnapshot(doc.song(), 0, 1, 0, "Lead"));
+    const std::vector<ParameterValue> turned{{.parameter = core::UtilityParameter::kGain,
+                                              .value = -6.0},
+                                             {.parameter = core::UtilityParameter::kWidth,
+                                              .value = 150.0}};
+    runAsOneStep(doc, core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, turned),
+                 "Change snapshot");
+    // The snapshot holds both, the rig is as it was.
+    CHECK(rigOf(doc).snapshot(0)->values.size() == 2);
+    CHECK(valueOf(doc, 1, core::UtilityParameter::kGain) == Approx(0.0));
+    // Turned again to the rig's own value, the snapshot holds none of it, as
+    // it holds only what differs.
+    const std::vector<ParameterValue> back{{.parameter = core::UtilityParameter::kGain,
+                                            .value = 0.0}};
+    runAsOneStep(doc, core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, back),
+                 "Change snapshot");
+    REQUIRE(rigOf(doc).snapshot(0)->values.size() == 1);
+    CHECK(rigOf(doc).snapshot(0)->values[0].parameter == core::UtilityParameter::kWidth);
+    // Nothing to change: no step. An out-of-range value is held to its range.
+    CHECK(core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, back) == nullptr);
+    const std::vector<ParameterValue> loud{{.parameter = core::UtilityParameter::kGain,
+                                            .value = 99.0}};
+    doc.execute(core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, loud));
+    CHECK(rigOf(doc).snapshot(0)->values.size() == 2);
+    for (const core::SnapshotValue& held : rigOf(doc).snapshot(0)->values) {
+        if (held.parameter == core::UtilityParameter::kGain) {
+            CHECK(held.value == Approx(24.0));
+        }
+    }
+    CHECK_THROWS_AS(core::setRigSnapshotValues(doc.song(), 0, 1, 3, 1, back), std::out_of_range);
+    CHECK_THROWS_AS(core::setRigSnapshotValues(doc.song(), 0, 1, 0, 9, back), std::out_of_range);
+    const std::vector<ParameterValue> nowhere{{.parameter = 99, .value = 1.0}};
+    CHECK_THROWS_AS(core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, nowhere),
+                    std::out_of_range);
+}
+
+TEST_CASE("rig block values: what a snapshot cannot hold is written to the rig", "[core][rig]") {
+    // A whammy pedal's level is the layer's: a snapshot holds its position only.
+    Document doc = documentWith({blockOf(1, EffectKind::Whammy)});
+    doc.execute(core::storeRigSnapshot(doc.song(), 0, 1, 0, "Lead"));
+    REQUIRE_FALSE(core::rigParameterMoves(EffectKind::Whammy, core::WhammyParameter::kLevel));
+    const std::vector<ParameterValue> level{{.parameter = core::WhammyParameter::kLevel,
+                                             .value = 40.0}};
+    runAsOneStep(doc, core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, level),
+                 "Change snapshot");
+    CHECK(valueOf(doc, 1, core::WhammyParameter::kLevel) == Approx(40.0));
+    CHECK(rigOf(doc).snapshot(0)->values.empty());
+}
+
+TEST_CASE("rig block values: a parameter a macro drives is not a snapshot's", "[core][rig]") {
+    Document doc = documentWith({blockOf(1, EffectKind::Utility)});
+    doc.execute(core::storeRigSnapshot(doc.song(), 0, 1, 0, "Lead"));
+    doc.execute(core::setRigMacro(doc.song(), 0, 1, 0, "Level", 0.5));
+    doc.execute(
+        core::assignRigMacro(doc.song(), 0, 1, 0, 1, core::UtilityParameter::kGain, -12.0, 0.0));
+    const std::vector<ParameterValue> driven{{.parameter = core::UtilityParameter::kGain,
+                                              .value = -3.0}};
+    refused(
+        doc, [&] { (void)core::setRigSnapshotValues(doc.song(), 0, 1, 0, 1, driven); },
+        "turn the macro");
+}
+
+TEST_CASE("rig block values: a snapshot stored over holds nothing of its own", "[core][rig]") {
+    Document doc = documentWith({blockOf(1, EffectKind::Utility)});
+    doc.execute(core::setRigMacro(doc.song(), 0, 1, 0, "Level", 0.5));
+    doc.execute(core::storeRigSnapshot(doc.song(), 0, 1, 0, "Lead"));
+    // Nothing of its own yet: nothing to do.
+    CHECK(core::resetRigSnapshot(doc.song(), 0, 1, 0) == nullptr);
+    doc.execute(
+        core::setRigSnapshotValue(doc.song(), 0, 1, 0, 1, core::UtilityParameter::kGain, -6.0));
+    doc.execute(core::setRigSnapshotMacro(doc.song(), 0, 1, 0, 0, 0.9));
+    doc.execute(core::setRigSnapshotSwitch(doc.song(), 0, 1, 0, 1, true));
+    // A change that plays it goes on playing it.
+    doc.execute(core::changeRig(doc.song(), 0, 0, core::Fraction(0), 1, std::uint8_t{0}));
+    runAsOneStep(doc, core::resetRigSnapshot(doc.song(), 0, 1, 0), "Store snapshot");
+    const core::RigSnapshot* snapshot = rigOf(doc).snapshot(0);
+    REQUIRE(snapshot != nullptr);
+    CHECK(snapshot->name == "Lead");
+    CHECK(snapshot->values.empty());
+    CHECK(snapshot->macros.empty());
+    CHECK(snapshot->switches.empty());
+    REQUIRE(doc.song().track(0).rigChanges().size() == 1);
+    CHECK(doc.song().track(0).rigChanges()[0].snapshot == std::optional<std::uint8_t>(0));
+    CHECK_THROWS_AS(core::resetRigSnapshot(doc.song(), 0, 1, 4), std::out_of_range);
+}

@@ -1257,6 +1257,15 @@ int AudioController::auditionTrack() const {
     return audition_ ? static_cast<int>(audition_->track) : -1;
 }
 
+std::optional<AudioController::AuditionAsked> AudioController::auditionAsked() const {
+    const std::shared_ptr<const Audition>& asked = pendingAudition_ ? pendingAudition_ : audition_;
+    if (!asked) {
+        return std::nullopt;
+    }
+    return AuditionAsked{
+        .track = static_cast<int>(asked->track), .rig = asked->rig, .snapshot = asked->snapshot};
+}
+
 QString AudioController::listenProblem(int track) const {
     if (!document_ || !document_->song() || !document_->sequence()) {
         return tr("Open a song to listen to it.");

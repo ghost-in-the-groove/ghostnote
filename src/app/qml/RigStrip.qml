@@ -207,35 +207,16 @@ Item {
                         }
 
                         // The trim, which the rig adds to the level coming
-                        // into it.
-                        Rectangle {
+                        // into it: a knob, whole-rig whatever snapshot shows.
+                        Knob {
+                            objectName: "rigTrim"
                             visible: section.index === 0
-                            width: visible ? 96 : 0
-                            height: Math.min(root.cardHeight, 56)
-                            radius: Theme.radiusCard
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Theme.line
-                            Accessible.role: Accessible.StaticText
-                            Accessible.name: qsTr("Trim, %1 dB").arg(root.editor.trim.toFixed(1))
-
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-
-                                PlainLabel {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: qsTr("Trim")
-                                    font.pixelSize: Theme.fontSmall
-                                    color: Theme.inkSoft
-                                }
-                                PlainLabel {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: qsTr("%1 dB").arg(root.editor.trim.toFixed(1))
-                                    font: Theme.figuresSmall
-                                    color: Theme.ink
-                                }
-                            }
+                            width: visible ? implicitWidth : 0
+                            compact: root.viewing
+                            editor: root.editor
+                            parameter: root.editor.trimKnob
+                            value: root.editor.trimKnob.position ?? 0
+                            tint: root.tint
                         }
 
                         Repeater {

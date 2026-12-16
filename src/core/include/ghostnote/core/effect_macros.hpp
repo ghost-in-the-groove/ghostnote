@@ -180,6 +180,16 @@ setRigBlockParameters(const Song& song, std::size_t track, RigId rig, RigBlockId
                       std::span<const ParameterValue> values,
                       std::string_view name = edit_names::kChangeBlock);
 
+/// Sets what snapshot `slot` holds for several parameters of block `block` as
+/// one step: "Change snapshot". Each value is held to what its parameter
+/// allows. A value that is the rig's own is taken out of the snapshot, which
+/// holds only what differs; the value of a parameter a snapshot cannot hold
+/// (rigParameterMoves()) is the rig's own, written there for the whole rig. A
+/// parameter a macro drives is refused. Null when nothing would change.
+[[nodiscard]] std::unique_ptr<Command>
+setRigSnapshotValues(const Song& song, std::size_t track, RigId rig, std::size_t slot,
+                     RigBlockId block, std::span<const ParameterValue> values);
+
 /// Moves macro `macro` (its place in effectMacros(kind)) of a block to
 /// `position`: one "Change block". Null when it does not apply.
 [[nodiscard]] std::unique_ptr<Command> setRigBlockMacro(const Song& song, std::size_t track,

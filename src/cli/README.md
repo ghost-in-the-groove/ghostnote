@@ -449,6 +449,11 @@ followed lane or snapshot value of its own),
 `snapshot-set <track> <rig> <slot> <block> <parameter> <value|none>`,
 `snapshot-set <track> <rig> <slot> macro <macro> <0..1|none>`,
 `snapshot-set <track> <rig> <slot> switch <block> bypass|play|none`,
+`snapshot-values <track> <rig> <slot> <block> <parameter> <value> ...` (several values of a
+block as one step; one that is the rig's own is taken out, as a snapshot holds only what differs,
+and one a snapshot cannot hold is written to the rig),
+`snapshot-reset <track> <rig> <slot>` (the snapshot keeps its name and holds nothing of its own:
+"Store the rig as it stands"),
 `snapshot-give <track> <rig> <slot> <block> <parameter>` (the snapshot's value becomes the rig's
 own and the snapshot, now as the rig, holds none: "Give it to the whole rig", ADR-0441),
 `snapshot-clear <track> <rig> <slot>` and

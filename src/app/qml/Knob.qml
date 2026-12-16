@@ -6,7 +6,18 @@
 // letting go, or a pause in the wheel or the keys, is one "Change effect".
 // It also turns a macro of an effect's card (ADR-0417), whose parameter is the
 // macro's own map: it moves several parameters from 0 to 1 at once, and a
-// compact one fits four on a card.
+// compact one fits four on a card. A rig's macro and its trim (ADR-0441) are
+// knobs too: their map names the kind (`rigKnob`) and the slot, and the editor
+// reads, hears and writes them (rigKnobText(), previewRigKnob(), ...).
+//
+// A knob says who moves it besides the hand (ADR-0441, section 2), from the
+// `mark` of its parameter: the number of the macro that drives it and, in a thin
+// arc inside the ring, the range the macro takes it through (turning it turns
+// nothing; the editor says which macro); a filled dot when the snapshot shown
+// holds its own value (its menu takes it back or gives it to the whole rig);
+// a wave when it changes during the song; a note or "wah" when it follows the
+// notes or the wah marks; and "for the whole rig" when a snapshot is shown that
+// cannot hold it. Each is also in its accessible description.
 //
 // Views hold many of them, so it is kept light: its dial is one item that
 // draws itself and takes the pointer (KnobDial), its words are plain Text,
@@ -27,6 +38,21 @@ FocusScope {
     property color tint: Theme.accent
     /// A macro's knob: its parameter's `macroPlace` and `effectId` say which.
     readonly property bool isMacro: parameter.macroPlace !== undefined && parameter.macroPlace >= 0
+    /// A knob of a rig that is not a parameter of a block: its macro ("macro")
+    /// or its trim ("trim"), with the `slot` of the macro.
+    readonly property string rigKnob: parameter.rigKnob ?? ""
+    readonly property bool isRigKnob: rigKnob.length > 0
+    /// What moves it besides the hand: the knob's own `mark`, or the editor's
+    /// mark of the open effect's parameter.
+    readonly property var mark: parameter.mark !== undefined ? parameter.mark
+                                                             : (editor.openMarks[parameter.place] ?? ({}))
+    /// A macro drives it: it turns nothing.
+    readonly property bool locked: (mark.macro ?? 0) > 0
+    readonly property bool heldBySnapshot: mark.snapshot === true
+    readonly property string markText: mark.text ?? ""
+    /// The knob the editor names in what it says of it: a parameter's place,
+    /// or the slot of a rig's macro.
+    readonly property int which: isRigKnob ? (parameter.slot ?? 0) : place
     /// Smaller, with its name (and its value while turned) under the dial.
     property bool compact: false
     /// A macro under the pointer moves this parameter: it is lit.
@@ -48,9 +74,10 @@ FocusScope {
     property real reach: 0
     /// The field a value is typed in, while it is open.
     property Item field: null
-    readonly property string valueText: isMacro ? editor.macroText(parameter.effectId,
-                                                                   parameter.macroPlace, shown)
-                                                : editor.formatValue(place, shown)
+    readonly property string valueText: isRigKnob ? editor.rigKnobText(rigKnob, which, shown)
+                                        : isMacro ? editor.macroText(parameter.effectId,
+                                                                     parameter.macroPlace, shown)
+                                                  : editor.formatValue(place, shown)
     /// The pixels of a drag that turn it from end to end; Shift ten times as
     /// many.
     readonly property real travel: 200
@@ -59,11 +86,17 @@ FocusScope {
     /// Where `v` stands along its travel, from 0 to 1: a macro's is its own
     /// position.
     function shareOf(v: real): real {
+        if (isRigKnob)
+            return rigKnob === "trim" ? (v - parameter.min) / (parameter.max - parameter.min) : v;
         return isMacro ? v : editor.share(place, v);
     }
     /// The value at `share` of its travel, whole for a choice.
     function valueAtShare(share: real): real {
         const held = Math.max(0, Math.min(1, share));
+        if (isRigKnob) {
+            return rigKnob === "trim" ? Math.round((parameter.min + held * (parameter.max - parameter.min)) * 10) / 10
+                                      : held;
+        }
         if (isMacro)
             return held;
         const v = editor.valueAt(place, held);
@@ -71,10 +104,14 @@ FocusScope {
     }
     /// Heard at once, kept in the song only once the gesture ends.
     function hear(v: real) {
-        if (cancelled || v === shown)
+        // A parameter a macro drives turns nothing: the editor says so when
+        // the gesture ends.
+        if (cancelled || v === shown || locked)
             return;
         shown = v;
-        if (isMacro)
+        if (isRigKnob)
+            editor.previewRigKnob(rigKnob, which, v);
+        else if (isMacro)
             editor.previewMacro(parameter.effectId, parameter.macroPlace, v);
         else
             editor.preview(place, v);
@@ -104,7 +141,9 @@ FocusScope {
         if (!held)
             return;
         held = false;
-        if (isMacro)
+        if (isRigKnob)
+            editor.commitRigKnob(rigKnob, which, shown);
+        else if (isMacro)
             editor.commitMacro(parameter.effectId, parameter.macroPlace, shown);
         else
             editor.commit(place, shown);
@@ -118,7 +157,9 @@ FocusScope {
         settle.stop();
         held = false;
         cancelled = dial.dragging;
-        if (isMacro)
+        if (isRigKnob)
+            editor.endRigKnob(rigKnob, which);
+        else if (isMacro)
             editor.endMacroPreview(parameter.effectId, parameter.macroPlace);
         else
             editor.endPreview(place);
@@ -126,7 +167,7 @@ FocusScope {
     }
     function openTyping() {
         // A macro has no unit to type in.
-        if (isMacro || field !== null)
+        if (isMacro || isRigKnob || field !== null)
             return;
         // Made only now: most knobs are never typed in.
         field = Qt.createComponent("Ghostnote.App", "KnobField").createObject(root, {
@@ -153,17 +194,31 @@ FocusScope {
     }
 
     implicitWidth: compact ? 52 : 76
+    /// A line under the readout when what is turned is the whole rig's.
+    readonly property int wholeHeight: mark.whole === true && !compact ? whole.implicitHeight : 0
     implicitHeight: compact ? dial.height + label.height + 2
-                            : label.height + dial.height + readout.height + 4
+                            : label.height + dial.height + readout.height + 4 + wholeHeight
     activeFocusOnTab: true
     onValueChanged: {
         if (!held)
             shown = value;
     }
+    // The commands "Back to the rig's value" and "Give it to the whole rig" act
+    // on the knob touched last.
+    onHeldChanged: {
+        if (held)
+            editor.touchKnob(rigKnob, which);
+    }
+    onActiveFocusChanged: {
+        if (activeFocus)
+            editor.touchKnob(rigKnob, which);
+    }
     // Taken out mid-gesture (its view closed): playback hears the song again.
     Component.onDestruction: {
         if (held) {
-            if (isMacro)
+            if (isRigKnob)
+                editor.endRigKnob(rigKnob, which);
+            else if (isMacro)
                 editor.endMacroPreview(parameter.effectId, parameter.macroPlace);
             else
                 editor.endPreview(place);
@@ -208,9 +263,20 @@ FocusScope {
         event.accepted = true;
     }
 
+    /// The menu of a knob that holds its own value in the snapshot shown.
+    function openMenu() {
+        if (!heldBySnapshot)
+            return;
+        menuLoader.active = true;
+        menuLoader.item.popup(dial, 0, dial.height + 2);
+    }
+
+    Keys.onMenuPressed: openMenu()
+
     Accessible.role: Accessible.Dial
     Accessible.name: parameter.name
-    Accessible.description: valueText
+    Accessible.description: markText.length > 0 ? qsTr("%1, %2").arg(valueText).arg(markText)
+                                               : valueText
     Accessible.focusable: true
     Accessible.onIncreaseAction: turn(1, false)
     Accessible.onDecreaseAction: turn(-1, false)
@@ -269,9 +335,14 @@ FocusScope {
         edge: root.activeFocus ? Theme.accentInk : root.tint
         // From the middle for a value that goes both ways (a macro's own
         // middle), from its least for the others.
-        from: root.isMacro ? root.parameter.origin
-                           : root.parameter.min < 0 && root.parameter.max > 0
-                             ? root.editor.share(root.place, 0) : 0
+        from: root.isRigKnob ? (root.rigKnob === "trim" ? root.shareOf(0) : 0)
+              : root.isMacro ? root.parameter.origin
+                             : root.parameter.min < 0 && root.parameter.max > 0
+                               ? root.editor.share(root.place, 0) : 0
+        // The range a macro takes the parameter through.
+        rangeFrom: root.mark.from ?? 0
+        rangeTo: root.mark.to ?? 0
+        rangeColour: root.locked ? Theme.accentInk : "transparent"
         to: root.shareOf(root.shown)
 
         onDraggingChanged: {
@@ -305,5 +376,111 @@ FocusScope {
         elide: Text.ElideRight
         font: Theme.figuresSmall
         color: root.held ? Theme.accentInk : Theme.ink
+    }
+
+    // What moves it besides the hand, at the dial's top right: the macro that
+    // drives it, a snapshot's own value, a lane, the notes or the wah marks.
+    Row {
+        id: marks
+
+        objectName: "knobMarks"
+        visible: root.mark.macro > 0 || root.heldBySnapshot || root.mark.lane === true
+                 || (root.mark.follows ?? "").length > 0
+        x: dial.x + dial.width - width + 4
+        y: dial.y - 2
+        spacing: 2
+        Accessible.ignored: true
+
+        Rectangle {
+            objectName: "knobMarkMacro"
+            visible: root.locked
+            width: 12
+            height: 12
+            radius: 6
+            color: Theme.accentInk
+            Text {
+                anchors.centerIn: parent
+                text: root.mark.macro ?? ""
+                textFormat: Text.PlainText
+                font.pixelSize: 9
+                font.weight: Font.Bold
+                color: Theme.surface
+            }
+        }
+        Rectangle {
+            objectName: "knobMarkSnapshot"
+            visible: root.heldBySnapshot
+            y: 2
+            width: 8
+            height: 8
+            radius: 4
+            color: Theme.accentInk
+        }
+        Text {
+            objectName: "knobMarkLane"
+            visible: root.mark.lane === true
+            text: "\u223F"
+            textFormat: Text.PlainText
+            font.pixelSize: 12
+            color: Theme.inkSoft
+        }
+        Text {
+            objectName: "knobMarkFollows"
+            visible: (root.mark.follows ?? "").length > 0
+            text: root.mark.follows === "notes" ? "\u266A" : root.mark.follows === "wah" ? "wah" : "bar"
+            textFormat: Text.PlainText
+            font.pixelSize: root.mark.follows === "notes" ? 12 : 9
+            color: Theme.inkSoft
+        }
+    }
+
+    // A snapshot cannot hold it: what is turned is the whole rig's.
+    Text {
+        id: whole
+
+        objectName: "knobWhole"
+        visible: root.wholeHeight > 0
+        y: readout.y + readout.height
+        width: root.width
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        text: qsTr("for the whole rig")
+        textFormat: Text.PlainText
+        font.pixelSize: Theme.fontCaption
+        color: Theme.inkSoft
+        Accessible.ignored: true
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: root.openMenu()
+    }
+
+    // Made the first time it opens.
+    Loader {
+        id: menuLoader
+
+        active: false
+        sourceComponent: AppMenu {
+            objectName: "knobMenu"
+
+            AppMenuItem {
+                objectName: "knobBack"
+                command: "rig.snapshotBack"
+                text: qsTr("Back to the rig's value")
+                onTriggered: root.editor.takeBack(root.rigKnob, root.which)
+            }
+            AppMenuItem {
+                objectName: "knobGive"
+                command: "rig.snapshotGive"
+                text: qsTr("Give it to the whole rig")
+                // A macro's value has no door to the rig.
+                enabled: !root.isRigKnob
+                disabledReason: qsTr("A macro's value stays in the snapshot.")
+                onTriggered: root.editor.giveToRig(root.rigKnob, root.which)
+            }
+        }
     }
 }

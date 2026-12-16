@@ -2,6 +2,7 @@
 #include "fuzz_harnesses.hpp"
 
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -117,6 +118,7 @@ int ghost(std::span<const std::uint8_t> bytes) noexcept {
     return runGuarded([&] {
         if (looksLikeZip(bytes)) {
             (void)io::readNative(bytes);
+            (void)io::readRigFile(bytes);
         } else {
             (void)io::readSongJson(asText(bytes));
         }
@@ -129,10 +131,16 @@ int sfz(std::span<const std::uint8_t> bytes) noexcept {
 
 int wav(std::span<const std::uint8_t> bytes) noexcept {
     return runGuarded([&] {
+        // Described from its header alone, as a cabinet's file is.
+        (void)audio::wavInfo(std::as_bytes(bytes));
         if (auto audio = audio::decodeWav(std::as_bytes(bytes))) {
             (void)std::move(*audio).intoMono();
         }
     });
+}
+
+int nam(std::span<const std::uint8_t> bytes) noexcept {
+    return runGuarded([&] { (void)audio::describeCapture(bytes); });
 }
 
 int flac(std::span<const std::uint8_t> bytes) noexcept {

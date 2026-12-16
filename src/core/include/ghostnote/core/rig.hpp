@@ -142,12 +142,22 @@ struct RigBlock {
     std::vector<RigFollow> follows{};
     /// The files it plays, in their order (a cabinet's first and second
     /// impulse response), each shared with every copy of the song: as many as
-    /// it has, up to blockFiles()' most. A file that could not be read leaves
-    /// its block switched off and out of this list.
+    /// it has, up to blockFiles()' most. A file whose bytes could not be read
+    /// stays in its place without them (Asset::missing(), ADR-0447); what the
+    /// block plays then is playedFiles().
     std::vector<AssetRef> files{};
 
     friend bool operator==(const RigBlock&, const RigBlock&) = default;
 };
+
+/// The files of `block` that can be played, in their order: those that are not
+/// missing (ADR-0447). A cabinet with one of its two responses missing plays
+/// the other alone; a block none of whose files is here passes the sound as it
+/// does switched off.
+[[nodiscard]] std::vector<AssetRef> playedFiles(const RigBlock& block);
+
+/// Whether `block` has a file that can be played.
+[[nodiscard]] bool playsAFile(const RigBlock& block) noexcept;
 
 /// One parameter a macro drives (ADR-0410, section 2): the macro's value, 0
 /// to 1, takes the parameter from `from` to `to` in a straight line. `to`

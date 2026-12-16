@@ -12,6 +12,8 @@
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -1398,6 +1400,40 @@ TEST_CASE("A track's rig edited during playback is heard without stopping", "[ap
     rig.score.redo();
     REQUIRE(settle(quiet));
     CHECK(rig.audio.playingSong());
+}
+
+TEST_CASE("A missing file found during playback is heard, and undone", "[app][rig][missing]") {
+    // A cabinet turned down whose file is missing lets the sound by; found, its
+    // hash is the one it had, and it is heard all the same (ADR-0447).
+    namespace core = ghostnote::core;
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    const std::shared_ptr<const core::Asset> file = core::builtinCabinetAsset(0);
+    core::Rig held{.id = 1, .name = "Cabinet"};
+    held.blocks.push_back(
+        core::RigBlock{.id = 1, .effect = core::Effect::of(core::EffectKind::Cabinet)});
+    held.blocks[0].effect.values[core::CabinetParameter::kLevel] = -24.0;
+    held.blocks[0].files = {core::Asset::withoutBytes(file->hash(), file->about())};
+    held.nextBlock = 2;
+    REQUIRE(rig.score.executeEdit(core::loadRig(*rig.score.song(), 0, held)));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    };
+    peak(); // the first block of a song just started is not yet at its level
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+
+    REQUIRE(rig.score.executeEdit(core::findRigFile(*rig.score.song(), *file)));
+    REQUIRE(settle([&] { return peak() < open * 0.4f; }));
+    CHECK(rig.audio.playingSong());
+    rig.score.undo();
+    REQUIRE(settle([&] { return peak() > open * 0.8f; }));
+    rig.score.redo();
+    REQUIRE(settle([&] { return peak() < open * 0.4f; }));
 }
 
 TEST_CASE("A rig's knob dragged during playback is heard over its snapshot, with no undo step",

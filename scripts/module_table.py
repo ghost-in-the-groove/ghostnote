@@ -94,7 +94,8 @@ TEST_FOLDERS: dict[str, FolderTests] = {
     "files": FolderTests(("files",)),
     "cli": FolderTests(("cli",), runs_cli=True, dirs=("snapshots",)),
     "app": FolderTests(("app",), runs_cli=True),
-    "fuzz": FolderTests(("io", "audio"), targets=("ghostnote_fuzz_harnesses", "ghostnote_fuzz_corpus_tests")),
+    "fuzz": FolderTests(("io", "audio", "audio_nam"),
+                        targets=("ghostnote_fuzz_harnesses", "ghostnote_fuzz_corpus_tests")),
 }
 
 # The workflow that builds without the app builds every module that forbids Qt.

@@ -333,23 +333,26 @@ FocusScope {
                 anchors.fill: parent
                 anchors.rightMargin: 8
                 radius: Theme.radiusSmall
-                color: row.current ? Theme.accentWash : rowHover.hovered ? Theme.hover : "transparent"
+                color: row.current ? Theme.accentWash : area.containsMouse ? Theme.hover : "transparent"
                 border.width: row.current && list.activeFocus ? 2 : 0
                 border.color: Theme.accentInk
             }
-            HoverHandler {
-                id: rowHover
-            }
-            TapHandler {
-                onTapped: session.current = row.index
-                onDoubleTapped: session.choose(row.index)
-            }
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: {
+            // The list steps through the rows with the arrows, chooses with Enter
+            // and opens a row's menu with the menu key: the pointer's way is the
+            // click, double click and right click (ADR-0235).
+            MouseArea {
+                id: area
+
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                hoverEnabled: true
+                Accessible.ignored: true
+                onClicked: mouse => {
                     session.current = row.index;
-                    root.openRowMenu(row.index, row);
+                    if (mouse.button === Qt.RightButton)
+                        root.openRowMenu(row.index, row);
                 }
+                onDoubleClicked: session.choose(row.index)
             }
 
             // The player's rigs can be marked; the program's are not marks to keep.
@@ -362,10 +365,10 @@ FocusScope {
                 implicitWidth: Theme.toolSmall
                 implicitHeight: Theme.toolSmall
                 visible: !row.builtin
+                focusPolicy: Qt.NoFocus
+                Accessible.ignored: true
                 iconPath: Icons.star
                 tip: row.favourite ? qsTr("Remove from favourites") : qsTr("Add to favourites")
-                Accessible.name: row.favourite ? qsTr("Remove %1 from favourites").arg(row.name)
-                                               : qsTr("Add %1 to favourites").arg(row.name)
                 onClicked: session.toggleFavourite(row.index)
 
                 Icon {
@@ -424,9 +427,10 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: Theme.toolSmall
                 implicitHeight: Theme.toolSmall
+                focusPolicy: Qt.NoFocus
                 iconPath: Icons.more
                 tip: qsTr("More for this rig")
-                Accessible.name: qsTr("More for %1").arg(row.name)
+                Accessible.ignored: true
                 onClicked: {
                     session.current = row.index;
                     root.openRowMenu(row.index, row);

@@ -187,3 +187,112 @@ TEST_CASE("NAM captures: a rig plays its capture block's file", "[audio][capture
     CHECK(frames != dry);
     CHECK(engine.latency() == source->latencyAt(44100.0));
 }
+
+namespace {
+
+std::span<const std::uint8_t> bytesOf(const std::string& text) {
+    return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+}
+
+std::string whyNot(const std::string& text) {
+    const auto about = audio::describeCapture(bytesOf(text));
+    REQUIRE_FALSE(about.has_value());
+    return about.error();
+}
+
+} // namespace
+
+TEST_CASE("NAM captures: a file is described as the capture prepared of it is",
+          "[audio][capture][nam]") {
+    for (const std::string& text : {smallCapture(7, -9.5), ghostnote::testing::twoSizeCapture(),
+                                    ghostnote::testing::a2Capture(3, 5)}) {
+        const auto about = audio::describeCapture(bytesOf(text));
+        REQUIRE(about.has_value());
+        CHECK(*about == prepared(text, 48000.0)->about());
+    }
+    const auto one = audio::describeCapture(bytesOf(smallCapture()));
+    CHECK(one->name == "Test amp");
+    CHECK(one->modeledBy == "Tests");
+    CHECK(one->gearType == "amp");
+    CHECK(one->toneType.empty());
+    CHECK(one->architecture == "WaveNet");
+    CHECK_FALSE(one->twoSizes);
+    CHECK(audio::describeCapture(bytesOf(ghostnote::testing::twoSizeCapture()))->twoSizes);
+}
+
+TEST_CASE("NAM captures: what a file says is read wherever it stands in it",
+          "[audio][capture][nam]") {
+    // The metadata after the weights, words of the same names elsewhere, a
+    // rate that is not one.
+    const auto about = audio::describeCapture(bytesOf(
+        R"({"weights":[1,[2],{"name":"no"}],"sample_rate":44100.5,"name":"no",)"
+        R"("config":{"name":"no","metadata":{"name":"no"},"sample_rate":7},"version":"0.5.0",)"
+        R"("metadata":{"training":{"name":"no","gear_make":"no"},"name":"Yes","gear_make":"Make",)"
+        R"("gear_model":null,"tone_type":"crunch","more":["name","no"]},"architecture":"LSTM"})"));
+    REQUIRE(about.has_value());
+    CHECK(about->name == "Yes");
+    CHECK(about->gearMake == "Make");
+    CHECK(about->gearModel.empty());
+    CHECK(about->toneType == "crunch");
+    CHECK(about->architecture == "LSTM");
+    CHECK(about->rate == 44100.5);
+    const auto unknown = audio::describeCapture(bytesOf(
+        R"({"version":"1","architecture":"LSTM","config":{},"weights":[],"sample_rate":-1})"));
+    REQUIRE(unknown.has_value());
+    CHECK(unknown->rate == 48000.0);
+}
+
+TEST_CASE("NAM captures: a file from anywhere is described within bounds or refused",
+          "[audio][capture][nam]") {
+    CHECK(whyNot("") == "is not JSON");
+    CHECK(whyNot("RIFF") == "is not JSON");
+    CHECK(whyNot(smallCapture().substr(0, 400)) == "is not JSON");
+    CHECK(whyNot("[]") == "holds no network");
+    CHECK(whyNot("7") == "holds no network");
+    CHECK(whyNot(R"({"name":"a song"})") == "holds no network");
+    CHECK(whyNot(R"({"version":"1","architecture":"","config":{},"weights":[]})") ==
+          "holds no network");
+    std::string slimmable = smallCapture();
+    slimmable.replace(slimmable.find(R"("gated":false)"), 13,
+                      R"("gated":false,"slimmable":{"method":"channels"})");
+    CHECK(whyNot(slimmable) == "is a slimmable WaveNet, which is not played yet");
+
+    // A text longer than an asset's is cut between characters.
+    const std::string before = R"({"version":"0.5.0","architecture":"LSTM","metadata":{"name":")";
+    const std::string after = R"("},"config":{},"weights":[]})";
+    std::string name(core::kMaxAssetText - 1, 'n');
+    const auto cut = audio::describeCapture(bytesOf(before + name + "\xC3\xA9\xC3\xA9" + after));
+    REQUIRE(cut.has_value());
+    CHECK(cut->name == name);
+    CHECK(whyNot(before + "\xFF" + after) == "is not JSON");
+
+    // Nested past the bound, at both doors: described and prepared.
+    const auto refused = [](const std::string& text) {
+        return audio::namCaptures()
+            ->prepare(*captureFile(text, "Odd"), audio::CaptureSize::Light, 48000.0,
+                      audio::kCaptureFrames)
+            .error();
+    };
+    for (const std::size_t depth : {std::size_t{65}, std::size_t{2'000'000}}) {
+        const std::string deep =
+            R"({"version":"0.5.0","architecture":"LSTM","weights":[],"config":)" +
+            std::string(depth, '[') + std::string(depth, ']') + "}";
+        CHECK(whyNot(deep) == "nests too deep to be a capture");
+        CHECK(refused(deep) == "Odd nests too deep to be a capture");
+    }
+    const std::string shallow = R"({"version":"0.5.0","architecture":"LSTM","weights":[],)"
+                                R"("metadata":{"name":"[[[\\\"[["},"config":{"a":)" +
+                                std::string(62, '[') + std::string(62, ']') + "}}";
+    CHECK(audio::describeCapture(bytesOf(shallow)).has_value()); // 64 deep, text apart
+    // A version as long as the file would be matched by recursion.
+    const std::string longVersion = R"({"version":")" + std::string(1'000'000, '1') +
+                                    R"(","architecture":"LSTM","config":{},"weights":[]})";
+    CHECK(whyNot(longVersion) == "has a version that is not one");
+    CHECK(refused(longVersion) == "Odd has a version that is not one");
+
+    const auto whole = captureFile(smallCapture(), "Gone");
+    const auto missing = core::Asset::withoutBytes(whole->hash(), whole->about());
+    CHECK(audio::namCaptures()
+              ->prepare(*missing, audio::CaptureSize::Light, 48000.0, audio::kCaptureFrames)
+              .error() == "the file Gone is missing");
+}

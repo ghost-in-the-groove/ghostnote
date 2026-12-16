@@ -1031,8 +1031,8 @@ struct RenderAudioOptions {
 };
 
 // The rig an audition plays (ADR-0441): `builtin:<name>`, one that comes with
-// the program, or a rig file's (ADR-0414), whose blocks whose files could not
-// be read are switched off, as when loading it.
+// the program, or a rig file's (ADR-0414), the sound going past the files that
+// could not be read (ADR-0447), as when loading it.
 std::expected<core::Rig, Failure> auditionedRig(const std::string& named) {
     constexpr std::string_view kBuiltin = "builtin:";
     if (named.starts_with(kBuiltin)) {

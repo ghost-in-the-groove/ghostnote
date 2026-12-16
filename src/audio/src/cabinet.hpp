@@ -46,7 +46,8 @@ inline constexpr double kCabinetUnheard = 1e-6;
 [[nodiscard]] double weightedGain(std::span<const float> response, double sampleRate);
 
 /// The one response a cabinet's `files` (one or two impulse responses, WAV
-/// at any rate, length and number of channels) make at `sampleRate`: each
+/// at any rate, length and number of channels) make at `sampleRate`, those
+/// missing (core::Asset::missing()) left out as if they were not there: each
 /// read and its channels averaged; the silence before the first sound of
 /// either trimmed from both (so that two microphones keep their timing), and
 /// each one's unheard tail, at most kMaxCabinetSeconds; each resampled to

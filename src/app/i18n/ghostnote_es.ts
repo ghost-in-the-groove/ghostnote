@@ -4137,24 +4137,12 @@
         <translation>Añadir a favoritos</translation>
     </message>
     <message>
-        <source>Remove %1 from favourites</source>
-        <translation>Quitar %1 de favoritos</translation>
-    </message>
-    <message>
-        <source>Add %1 to favourites</source>
-        <translation>Añadir %1 a favoritos</translation>
-    </message>
-    <message>
         <source>Cannot be read: %1</source>
         <translation>No se puede leer: %1</translation>
     </message>
     <message>
         <source>More for this rig</source>
         <translation>Más sobre este rig</translation>
-    </message>
-    <message>
-        <source>More for %1</source>
-        <translation>Más sobre %1</translation>
     </message>
     <message>
         <source>No rig matches.</source>
@@ -8916,6 +8904,10 @@
     <message>
         <source>Remove block file</source>
         <translation>Quitar archivo de bloque</translation>
+    </message>
+    <message>
+        <source>Find file</source>
+        <translation>Buscar archivo</translation>
     </message>
     <message>
         <source>Set macro</source>

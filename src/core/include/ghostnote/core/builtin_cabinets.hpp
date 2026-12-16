@@ -39,6 +39,10 @@ struct BuiltinCabinet {
 /// shared. Throws std::out_of_range for a place past the list.
 [[nodiscard]] std::shared_ptr<const Asset> builtinCabinetAsset(std::size_t index);
 
+/// The asset of the built-in cabinet with this hash, or null: how a file that
+/// is missing from a song is known to be one of the program's (ADR-0447).
+[[nodiscard]] std::shared_ptr<const Asset> builtinCabinetWithHash(const Sha256& hash);
+
 /// The built-in cabinet whose bytes `asset` holds, with what it says about
 /// itself as the program says it (a player's copy of a response under another
 /// name is theirs, and carried), or nothing.

@@ -164,7 +164,8 @@ else()
   target_compile_options(ghostnote_nam_core PRIVATE -w)
 endif()
 
-add_library(ghostnote_audio_nam STATIC backend_nam/src/nam_captures.cpp)
+add_library(ghostnote_audio_nam STATIC backend_nam/src/nam_about.cpp
+  backend_nam/src/nam_captures.cpp)
 add_library(ghostnote::audio_nam ALIAS ghostnote_audio_nam)
 target_include_directories(ghostnote_audio_nam PUBLIC backend_nam/include)
 target_link_libraries(ghostnote_audio_nam
@@ -173,3 +174,9 @@ target_link_libraries(ghostnote_audio_nam
   PRIVATE
     "$<LINK_LIBRARY:WHOLE_ARCHIVE,ghostnote_nam_core>")
 ghostnote_target_warnings(ghostnote_audio_nam)
+if(MSVC)
+  # The parser of nlohmann-json's binary formats comes with its SAX reader; with
+  # one that takes any value, code of it is never reached, which MSVC says of
+  # system headers too.
+  set_source_files_properties(backend_nam/src/nam_about.cpp PROPERTIES COMPILE_OPTIONS "/wd4702")
+endif()

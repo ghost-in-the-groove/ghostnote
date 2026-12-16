@@ -1,6 +1,7 @@
 # 0414. Files a rig carries: assets in the song and the rig file
 
-- Status: Accepted
+- Status: Accepted; what reading does with a file that does not hold is
+  changed by [ADR-0447](0447-a-missing-file-stays-in-its-block.md)
 - Date: 2026-12-10
 
 ## Context

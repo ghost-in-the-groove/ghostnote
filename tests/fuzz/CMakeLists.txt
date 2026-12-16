@@ -2,7 +2,8 @@
 # tests that run in every build (dev, release, sanitize, Windows, macOS, Linux).
 
 add_library(ghostnote_fuzz_harnesses STATIC fuzz_harnesses.cpp)
-target_link_libraries(ghostnote_fuzz_harnesses PUBLIC ghostnote::io ghostnote::audio)
+target_link_libraries(ghostnote_fuzz_harnesses PUBLIC ghostnote::io ghostnote::audio
+  ghostnote::audio_nam)
 ghostnote_target_warnings(ghostnote_fuzz_harnesses)
 
 if(GHOSTNOTE_BUILD_FUZZERS)
@@ -16,7 +17,8 @@ if(GHOSTNOTE_BUILD_FUZZERS)
     fuzz_ghost
     fuzz_sfz
     fuzz_wav
-    fuzz_flac)
+    fuzz_flac
+    fuzz_nam)
   foreach(target IN LISTS GHOSTNOTE_FUZZER_TARGETS)
     add_executable(${target} ${target}.cpp)
     target_link_libraries(${target} PRIVATE ghostnote_fuzz_harnesses)

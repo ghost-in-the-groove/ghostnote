@@ -1,0 +1,1 @@
+{"version":"0.5.0","architecture":"LSTM","metadata":{"name":"Seed","modeled_by":"Ghostnote contributors","gear_make":"None","gear_model":"Seed","gear_type":"amp","tone_type":"clean","loudness":-18.5},"config":{"input_size":1,"hidden_size":1,"num_layers":1},"weights":[0.5,-0.25,1e-3],"sample_rate":44100}

@@ -1273,6 +1273,15 @@ the copies of the song that undo keeps share them (`AssetRef`), and opening a
 file with assets keeps the archive's bytes only until its blocks' files are
 read. A song without assets writes and reads the same bytes as before.
 
+**2026-12-16, each asset hashed once when opened (ADR-0447).** Reading checked
+an asset's bytes and then hashed them again to make it; now one pass does
+both. The large song with the two responses, the two builds run in turns three
+times under load from other work (60 samples each): 77.5, 81.9 and 75.1 ms
+before, 71.8, 78.0 and 71.2 ms now, about 4 ms less. With an 8 MiB capture it
+is the 25 ms of the table above. A song whose files are all there does
+nothing else new; one that misses a file compares its hash with those of the
+seven built-in cabinets, hashed once a run (about 80 KB).
+
 ## The cabinet
 
 **2026-12-11, the cabinet block (ADR-0410, section 10).** Reference machine,
@@ -3367,3 +3376,25 @@ narrows.
 - **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
   links (counted from the sizes of the structures, not measured), the routes
   1 KiB and the vertices 17 KiB, all freed with the tab.
+
+## The browser of rigs
+
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`
+(`tests/app/bench_rig_browser.cpp`, hidden from the default run): the browser
+made on a folder of the player's rigs, its list filled (the six of Ghostnote
+and the player's own, joined), without a window.
+
+| Rigs of the player's | Opening, first time | Opening again | Held by the browser | Reading one rig to hear it |
+|---:|---:|---:|---:|---:|
+| 0 | 7.5 ms | 7.4 ms | 0 KiB | 0.00 ms |
+| 200 | 126 ms | 101 ms | 252 KiB | 0.15 ms |
+
+- The browser is made when it first opens and listed on the library's worker:
+  the 100 ms of 200 rigs is the folder read and the index of their files off
+  the interface thread; the Rig tab answers while it fills. Nothing is read or
+  kept while it is closed: closing frees the model and the rows.
+- The player's rigs cost 1.3 KiB each held (name, tags, file, cost and the
+  reason a file cannot be read); a rig's blocks are read only to hear it
+  (0.15 ms) and to measure its cost once per file size.
+- The cost of each rig comes from the timings kept by `rig_costs.txt`, read once
+  on opening; a rig with a block not timed yet says so and is never guessed.

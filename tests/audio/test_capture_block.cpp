@@ -409,3 +409,45 @@ TEST_CASE("Capture block: the player and the render get their captures from thei
     }
     CHECK(played == file);
 }
+
+TEST_CASE("Capture block: with its file missing the sound passes as if it were off",
+          "[audio][capture][missing]") {
+    const auto source = std::make_shared<const StandInSource>();
+    const core::AssetRef file = fileOf("capture");
+    const core::AssetRef missing = core::Asset::withoutBytes(file->hash(), file->about());
+    // Its gains, which would be heard if it played.
+    const core::Rig lost = captureRig({missing}, captureEffect(6.0, -9.0));
+    audio::Rig engine(lost, 44100.0, false, {}, audio::kindWidth, false, source.get());
+    CHECK(source->asked.empty());
+    CHECK(engine.problems().empty());
+    CHECK(engine.latency() == 0);
+    CHECK(audio::Rig::latencyOf(lost, 44100.0, false, source.get()) == 0);
+    std::vector<float> sound = frames(3000);
+    run(engine, sound, 128);
+    CHECK(sound == frames(3000));
+
+    // Found, it is another structure though its hash is the one it had: the
+    // song is loaded again.
+    const core::Rig found = captureRig({file}, captureEffect(6.0, -9.0));
+    CHECK(engine.fits(lost));
+    CHECK(engine.carries(lost, false, {}));
+    CHECK_FALSE(engine.fits(found));
+    CHECK_FALSE(engine.carries(found, false, {}));
+
+    // A whole song: the render with the file missing is the one with the
+    // block off, and the one before and after with the file there are not.
+    core::Song song = captureSong();
+    const std::vector<float> whole = rendered(song, source);
+    std::vector<core::Rig> rigs = song.track(0).rigs();
+    rigs[0].blocks[0].effect.bypassed = true;
+    song.setRigs(0, rigs);
+    const std::vector<float> off = rendered(song, source);
+    rigs[0].blocks[0].effect.bypassed = false;
+    rigs[0].blocks[0].files = {missing};
+    song.setRigs(0, rigs);
+    CHECK(rendered(song, source) == off);
+    CHECK(whole != off);
+    rigs[0].blocks[0].files = {file};
+    song.setRigs(0, rigs);
+    CHECK(rendered(song, source) == whole);
+}

@@ -427,6 +427,15 @@ Ghostnote uses the system keychain (ADR-0453). Linux needs
 `/usr/bin/secret-tool` from libsecret for persistence. Without a working
 keychain the key lasts for this run.
 
+## Hosted chat
+
+An open chat starts its selected ACP command on the first message. The
+command runs in a temporary directory in the application data directory.
+Only the relay gets the socket name and token in its environment. A Windows
+job or a Unix process group stops the command and its children together
+when the window closes or after ten idle minutes. The test executable
+`ghostnote_recorded_acp` exercises the same relay without a sign-in.
+
 ## Tests
 
 `ghostnote_app_tests` (`tests/app/`, `app.Score painter: ...`) paints display lists

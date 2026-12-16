@@ -151,8 +151,12 @@ if(TARGET ghostnote)
     LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
-  add_dependencies(ghostnote_app_tests ghostnote-cli)
+  add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
+  target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)
+  ghostnote_target_warnings(ghostnote_recorded_acp)
+  add_dependencies(ghostnote_app_tests ghostnote-cli ghostnote_recorded_acp)
   target_compile_definitions(ghostnote_app_tests PRIVATE
+    GHOSTNOTE_RECORDED_ACP="$<TARGET_FILE:ghostnote_recorded_acp>"
     GHOSTNOTE_CHAT_CLI="$<TARGET_FILE:ghostnote-cli>"
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"

@@ -1078,7 +1078,7 @@ TEST_CASE("Player realtime: a rig's knobs held and let go while playing, without
             const double value = std::isinf(parameters[p].max)
                                      ? parameters[p].max
                                      : std::round((parameters[p].min + parameters[p].max) / 2.0);
-            held += player.previewRig(song, knob, value) ? 1 : 0;
+            held += player.previewRig(song, knob, value) ? std::size_t{1} : std::size_t{0};
             if (p % 4 == 0) {
                 peak = std::max(peak, renderBlocksRealtime(player, left, right, 256, 128));
             }

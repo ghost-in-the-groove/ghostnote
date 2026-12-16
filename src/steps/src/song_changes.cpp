@@ -143,8 +143,8 @@ SongChanges songChanges(const Song& before, const Song& after) {
         changes.song.emplace_back("layout");
     }
     // Sorted and compared in one pass each way, as a song may have thousands.
-    std::vector<core::Issue> old = core::validate(before);
-    std::vector<core::Issue> now = core::validate(after);
+    std::vector<core::Issue> old = core::validateChangedStaves(before, after);
+    std::vector<core::Issue> now = core::validateChangedStaves(after, before);
     std::ranges::sort(old, issueBefore);
     std::ranges::sort(now, issueBefore);
     std::ranges::set_difference(now, old, std::back_inserter(changes.raised), issueBefore);

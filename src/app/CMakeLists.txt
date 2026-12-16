@@ -226,6 +226,11 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MultibandView.qml
     qml/TransientView.qml
     qml/UtilityView.qml
+    qml/CaptureView.qml
+    qml/CabinetView.qml
+    qml/FileCard.qml
+    qml/FilesNotice.qml
+    qml/ResponseCurve.qml
     qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -247,6 +252,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/chat_host.cpp
     src/rig_timings.hpp
     src/rig_timings.cpp
+    src/asset_loader.hpp
+    src/asset_loader.cpp
+    src/rig_files.hpp
+    src/rig_files.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp

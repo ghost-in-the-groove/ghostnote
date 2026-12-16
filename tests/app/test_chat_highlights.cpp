@@ -50,7 +50,9 @@ TEST_CASE("chat: the changed measures stay lit without changing the selection") 
     SECTION("A new call moves earlier marks with the measures") {
         host.beginTurn("Rearrange");
         REQUIRE_FALSE(chat::callTool(host, "edit", R"({"steps":["section 5 Verse"]})").error);
-        REQUIRE_FALSE(chat::callTool(host, "edit", R"({"steps":["insert-measures 1"]})").error);
+        REQUIRE_FALSE(
+            chat::callTool(host, "edit", R"({"steps":["insert-measures 1","section 1 Intro"]})")
+                .error);
         REQUIRE(host.lastMeasures().size() == 2);
         CHECK(host.lastMeasures().back().first == 6);
         REQUIRE_FALSE(chat::callTool(host, "edit", R"({"steps":["remove-measures 6"]})").error);

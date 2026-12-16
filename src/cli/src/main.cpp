@@ -6,6 +6,7 @@
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/update/check.hpp>
 
+#include "chat_replay.hpp"
 #include "common.hpp"
 #include <CLI/CLI.hpp>
 
@@ -176,6 +177,7 @@ int main(int argc, char** argv) {
         context.exitCode = runVersion(context.json);
     });
     addAudioCommands(app, context);
+    addChatReplay(app, context);
     addTheoryCommands(app, context);
     registerChordCommands(app, context);
     registerChordFilterCommands(app, context);

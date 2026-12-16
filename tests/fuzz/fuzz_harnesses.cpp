@@ -5,6 +5,7 @@
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
+#include <ghostnote/chat/acp.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -147,6 +148,26 @@ int flac(std::span<const std::uint8_t> bytes) noexcept {
     return runGuarded([&] {
         if (auto audio = audio::decodeFlac(std::as_bytes(bytes))) {
             (void)std::move(*audio).intoMono();
+        }
+    });
+}
+
+int acp(std::span<const std::uint8_t> bytes) noexcept {
+    return runGuarded([&] {
+        chat::AcpClient client({});
+        (void)client.start();
+        auto input = asText(bytes);
+        while (!input.empty()) {
+            auto end = std::min(input.find('\n'), input.size());
+            auto batch = client.receive(input.substr(0, end));
+            for (const auto& event : batch.events) {
+                if (event.kind == "ready") {
+                    (void)client.prompt("", "Play");
+                } else if (event.kind == "permission") {
+                    (void)client.answer(event.id, false);
+                }
+            }
+            input.remove_prefix(std::min(end + 1, input.size()));
         }
     });
 }

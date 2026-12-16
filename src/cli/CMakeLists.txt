@@ -23,6 +23,7 @@ add_executable(ghostnote-cli
   src/main.cpp
   src/common.cpp
   src/audio_commands.cpp
+  src/chat_replay.cpp
   src/chord_commands.cpp
   src/chord_filter_commands.cpp
   src/chord_fingering_commands.cpp

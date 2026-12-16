@@ -106,12 +106,14 @@ int serve(const Options& options) {
 } // namespace
 
 void addMcpCommands(CLI::App& app, Context& context) {
-    auto options = std::make_shared<Options>();
     auto* command = app.add_subcommand("mcp", "Serve score tools");
-    command->add_option("--in", options->in, "Song to open in memory");
-    command->add_option("--out", options->out, "Only path allowed for save");
-    command->add_option("--requests", options->requests,
-                        "Read JSON-RPC lines here instead of stdin");
-    command->callback([&context, options] { context.exitCode = serve(*options); });
+    command->preparse_callback([command, &context](std::size_t) {
+        auto options = std::make_shared<Options>();
+        command->add_option("--in", options->in, "Song to open in memory");
+        command->add_option("--out", options->out, "Only path allowed for save");
+        command->add_option("--requests", options->requests,
+                            "Read JSON-RPC lines here instead of stdin");
+        command->callback([&context, options] { context.exitCode = serve(*options); });
+    });
 }
 } // namespace ghostnote::cli

@@ -1,0 +1,160 @@
+[
+  {
+    "task": "Write four measures",
+    "setup": {
+      "steps": [
+        "add-track electric-guitar",
+        "append-measures 4"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "edit",
+        "arguments": {
+          "steps": [
+            "write 0 0 4 6:0 6:3 5:2 4:2",
+            "write 0 1 4 6:0 6:3 5:2 4:0",
+            "write 0 2 4 6:0 6:3 5:2 4:2",
+            "write 0 3 2 6:3 6:0"
+          ]
+        },
+        "expect": "0-3"
+      }
+    ],
+    "count": 1,
+    "bytes": 0
+  },
+  {
+    "task": "Drum fill",
+    "setup": {
+      "steps": [
+        "add-track drum-kit",
+        "append-measures 1"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "edit",
+        "arguments": {
+          "steps": [
+            "write 0 0 8 d38 d38 d45 d45 d43 d43 d36 d49+d36"
+          ]
+        },
+        "expect": "undo:"
+      }
+    ],
+    "count": 1,
+    "bytes": 0
+  },
+  {
+    "task": "Transpose a section",
+    "setup": {
+      "steps": [
+        "add-track electric-guitar",
+        "append-measures 3",
+        "section 1 Chorus",
+        "section 2 Verse",
+        "write 0 1 4 6:0 6:3 5:2 4:2"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "find",
+        "arguments": {
+          "sections": true
+        },
+        "expect": "Chorus"
+      },
+      {
+        "tool": "edit",
+        "arguments": {
+          "steps": [
+            "transpose +2 measures 1 1 tracks 0"
+          ]
+        },
+        "expect": "undo:"
+      }
+    ],
+    "count": 2,
+    "bytes": 0
+  },
+  {
+    "task": "Change a tuning",
+    "setup": {
+      "steps": [
+        "add-track electric-guitar",
+        "append-measures 1",
+        "note 0 0 6 5 1"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "edit",
+        "arguments": {
+          "steps": [
+            "tuning 0 guitar-drop-d"
+          ]
+        },
+        "expect": "undo:"
+      }
+    ],
+    "count": 1,
+    "bytes": 0
+  },
+  {
+    "task": "Explain a passage",
+    "setup": {
+      "steps": [
+        "add-track electric-guitar",
+        "append-measures 2",
+        "write 0 0 4 6:0 6:3 5:2 4:2",
+        "write 0 1 2 5:2 6:0"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "read",
+        "arguments": {
+          "first": 0,
+          "last": 1,
+          "tracks": [
+            0
+          ]
+        },
+        "expect": "6:3"
+      }
+    ],
+    "count": 1,
+    "bytes": 0
+  },
+  {
+    "task": "Clear a validation issue",
+    "setup": {
+      "steps": [
+        "add-track electric-guitar",
+        "append-measures 1",
+        "note 0 0 6 3 4"
+      ]
+    },
+    "calls": [
+      {
+        "tool": "find",
+        "arguments": {
+          "issues": true
+        },
+        "expect": "voice-incomplete"
+      },
+      {
+        "tool": "edit",
+        "arguments": {
+          "steps": [
+            "fill-rests 0 0"
+          ]
+        },
+        "expect": "cleared: voice-incomplete"
+      }
+    ],
+    "count": 2,
+    "bytes": 0
+  }
+]

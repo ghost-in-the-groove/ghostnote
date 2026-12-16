@@ -355,7 +355,9 @@ Stats compareStrings(const Song& song, const char* what) {
                                 << " playback " << want);
                 CHECK(std::abs(got - want) <= kStepCents + travelled + 0.5);
                 ++stats.samples;
-                stats.bent += std::abs(want) > 5.0 ? 1 : 0;
+                if (std::abs(want) > 5.0) {
+                    ++stats.bent;
+                }
                 reach[found->channel] = std::max(reach[found->channel], std::abs(want));
             }
         }

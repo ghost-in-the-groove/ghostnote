@@ -72,8 +72,10 @@ FocusScope {
         PlainLabel {
             id: title
 
+            objectName: "rigBrowserTitle"
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, closeButton.x - x - 8)
+            // It gives way to the doors beside it, whatever the language says.
+            width: Math.max(0, doors.x - x - 8)
             text: root.trackName.length > 0 ? qsTr("Choose a rig for %1").arg(root.trackName)
                                             : qsTr("Choose a rig")
             elide: Text.ElideRight
@@ -82,6 +84,9 @@ FocusScope {
             color: Theme.ink
         }
         Row {
+            id: doors
+
+            objectName: "rigBrowserDoors"
             anchors.right: closeButton.left
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter

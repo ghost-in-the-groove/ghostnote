@@ -578,8 +578,7 @@ void AudioController::previewRig() {
     }
     for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
         if (player != nullptr) {
-            static_cast<void>(
-                player->previewRig(*document_->song(), preview.knob, *preview.value));
+            static_cast<void>(player->previewRig(*document_->song(), preview.knob, *preview.value));
         }
     }
 }

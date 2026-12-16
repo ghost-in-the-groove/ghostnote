@@ -152,9 +152,9 @@ Item {
 
         objectName: "utilityImage"
         x: root.plotX
-        y: 22
+        y: 20
         width: root.plotWidth
-        height: 44
+        height: 40
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Stereo image, width %1").arg(root.editor.formatValue(3, util.width))
 
@@ -223,7 +223,7 @@ Item {
         text: qsTr("L")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
     Text {
@@ -232,7 +232,7 @@ Item {
         text: qsTr("R")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
 
@@ -248,7 +248,7 @@ Item {
 
         objectName: "utilityCorrelation"
         x: image.x
-        y: image.y + image.height + 18
+        y: image.y + image.height + 16
         width: image.width
         height: 20
         hub: root.meters
@@ -268,7 +268,7 @@ Item {
         text: qsTr("Opposed")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
     Text {
@@ -277,7 +277,7 @@ Item {
         text: qsTr("Correlation, before and after")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
     Text {
@@ -286,7 +286,7 @@ Item {
         text: qsTr("The same")
         textFormat: Text.PlainText
         font.pixelSize: Theme.fontCaption
-        color: Theme.faint
+        color: Theme.inkSoft
         Accessible.ignored: true
     }
 
@@ -296,7 +296,7 @@ Item {
 
         objectName: "utilityLows"
         x: image.x
-        y: field.y + field.height + 40
+        y: field.y + field.height + 30
         width: image.width
         height: 20
         Accessible.role: Accessible.Chart
@@ -399,7 +399,7 @@ Item {
                     text: parent.modelData.name
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontCaption
-                    color: parent.modelData.on ? Theme.ink : Theme.faint
+                    color: parent.modelData.on ? Theme.ink : Theme.inkSoft
                     Accessible.ignored: true
                 }
             }

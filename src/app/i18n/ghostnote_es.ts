@@ -3853,6 +3853,81 @@
     </message>
 </context>
 <context>
+    <name>MultibandView</name>
+    <message>
+        <source>Low</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Mid</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Multiband dynamics</source>
+        <translation>Dinámica multibanda</translation>
+    </message>
+    <message>
+        <source>Bands of the multiband</source>
+        <translation>Bandas de la multibanda</translation>
+    </message>
+    <message>
+        <source>The spectrum before and after it, the crossovers across it and each band&apos;s gain up and down; left and right pick a band</source>
+        <translation>El espectro antes y después, los cruces a lo largo y la ganancia de cada banda hacia arriba y abajo; izquierda y derecha eligen una banda</translation>
+    </message>
+    <message>
+        <source>%1  -%2 dB</source>
+        <translation>%1  -%2 dB</translation>
+    </message>
+    <message>
+        <source>Low crossover, %1</source>
+        <translation>Cruce grave, %1</translation>
+    </message>
+    <message>
+        <source>High crossover, %1</source>
+        <translation>Cruce agudo, %1</translation>
+    </message>
+    <message>
+        <source>Drag it left or right, or use the arrows or the wheel</source>
+        <translation>Arrástralo a izquierda o derecha, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>%1 band gain, %2</source>
+        <translation>Ganancia de la banda %1, %2</translation>
+    </message>
+    <message>
+        <source>Drag it up or down, or use the arrows or the wheel</source>
+        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>%1 band</source>
+        <translation>Banda %1</translation>
+    </message>
+    <message>
+        <source>Knobs of the %1 band</source>
+        <translation>Diales de la banda %1</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
+    </message>
+    <message>
+        <source>Ratio</source>
+        <translation>Relación</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>Ganancia</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Profundidad</translation>
+    </message>
+</context>
+<context>
     <name>PanelMenu</name>
     <message>
         <source>Hide</source>

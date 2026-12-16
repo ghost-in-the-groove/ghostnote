@@ -3094,6 +3094,52 @@ The export as written is unchanged: the hashes of sixteen files made before
 this change are held by a test, and the sequencer's code is as it was, so
 rendered audio and its benchmarks are the same.
 
+## MIDI export as it sounds, a channel a string
+
+**2026-12-16, each string's pitch bend from playback's own pitch events
+(ADR-0443).** Reference machine, `release` preset, `ghostnote_benchmarks
+"MIDI benchmarks\, a channel a string"` (30 samples, mean) and the CLI measured
+with `scripts/usage.py`'s `measure()` (median of three runs: wall s, CPU s, peak
+private MiB). The song is the two-guitar one of that benchmark: 2 guitars x 5000
+measures, 160 000 notes, and in every measure a whole-tone bend, a wide vibrato
+and a slide off the strings, 160 000 pitch events: far more bending than a song
+has, so the costs below are an upper bound.
+
+| What | As written, strings | As it sounds, strings |
+|---|---|---|
+| Export, its notes (and pitch events) made | 89.1 ms (112.0 on one thread) | 110.6 ms (146.7 on one thread) |
+| Make the notes and pitch events | none | 66.7 ms (sequence keeping the pitch events, copy them) |
+| Export, sequence included | 89.1 ms | 177.3 ms |
+| File | 4 230 472 bytes | 7 430 320 bytes |
+| CLI: wall, CPU, peak private | 0.19 s, 0.25 s, 110 MiB | 0.27 s, 0.39 s, 176 MiB |
+| CLI without strings, for reference | 0.15 s, 0.17 s, 82 MiB (as written) | 0.19 s, 0.27 s, 104 MiB |
+
+- **The file is 1.75 times larger.** The export as written steps a bend each
+  128th note; as it sounds, a move is written at most 10 cents a step and no
+  step nearer than 5 ms to the next, which for this song is about 12 bends for
+  each pitch event (a vibrato quarter-cycle 4 to 5, a slide off the strings 40).
+  Those steps are what the ear needs: a bend heard as a step would be one over
+  10 cents or one a straight line cannot take in 5 ms, which is the MIDI
+  controller rate. A line is written exactly at its ends, a bend equal to the
+  one before is not written, and each string sets the narrowest range its
+  bends need (RPN 0, 2 to 24 semitones), which is also the finest.
+- **Time and memory grow with the events written, not with the song**: the
+  extra 66 MiB of the CLI go with the file's extra million or so events, at 48
+  bytes each in `MidiEvent` (a 32-byte `std::string` payload that a channel
+  message never uses) and 16 bytes each in the edges that are sorted first. A
+  song that bends as songs do, a few bends a measure, writes far fewer.
+  Shrinking `MidiEvent` would help the three MIDI exports alike: left for a
+  change of its own.
+- **The pitch events are kept only when asked** (`SequenceOptions::keepPitch`):
+  24 bytes for each (3.8 MB here), copied once for `performedPitch()` and let
+  go with the sequence before the file is made, in the CLI and the app. A sequence
+  made without the option is made as before, so playback and its benchmarks do
+  not change.
+- **Nothing else moved**: the large song's export as written and as it sounds
+  (26.3 ms, 33.8 ms with its sequence) are as in the section above, and the
+  hashes of sixteen files made as written and fourteen made as it sounds
+  before this change are held by tests.
+
 ## A rig's knob held while it is dragged
 
 **2026-12-16, a hold over the lanes (ADR-0441, pull request 5).** Reference

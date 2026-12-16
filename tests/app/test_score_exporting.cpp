@@ -373,6 +373,22 @@ TEST_CASE("exporting: MusicXML and MIDI hold the song as it was asked for, while
                                         asked, ghostnote::audio::Sequence(asked).performance())
                                         .data));
     score.undo();
+
+    // And a channel a string (ADR-0443): with the pitch events of the sequence.
+    const QString soundsStrings = folder.filePath(QStringLiteral("band-sounds-strings.mid"));
+    const Finished soundsStringsDone = exported(score, [&] {
+        score.exportMidi(QUrl::fromLocalFile(soundsStrings), true, true);
+        score.setTempoFrom(0, 77);
+    });
+    REQUIRE(soundsStringsDone.written == true);
+    const ghostnote::audio::Sequence pitched(asked, {.keepPitch = true});
+    CHECK(read(soundsStrings) ==
+          QByteArray::fromStdString(ghostnote::io::exportMidiAsPlayed(asked, pitched.performance(),
+                                                                      pitched.performedPitch(),
+                                                                      {.stringChannels = true})
+                                        .data));
+    CHECK(read(soundsStrings) != read(sounds));
+    score.undo();
     REQUIRE(song.laidOut());
     CHECK(*score.song() == asked);
 }

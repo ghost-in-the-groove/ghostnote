@@ -125,8 +125,7 @@ QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
         return node;
     }
     dirty_ = false;
-    std::span<const CableRoute> routes =
-        board_ ? board_->routes() : std::span<const CableRoute>();
+    std::span<const CableRoute> routes = board_ ? board_->routes() : std::span<const CableRoute>();
     const CableLook drawn{.mono = colourOf(mono_),
                           .stereo = colourOf(stereo_),
                           .lit = colourOf(lit_),

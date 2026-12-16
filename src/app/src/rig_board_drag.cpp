@@ -123,9 +123,9 @@ bool RigBoardDrag::begin(qreal x, qreal y) {
             }
         }
     }
-    if (wanted == What::None && (hit.kind == BoardHitKind::Block ||
-                                 hit.kind == BoardHitKind::InputPin ||
-                                 hit.kind == BoardHitKind::OutputPin) &&
+    if (wanted == What::None &&
+        (hit.kind == BoardHitKind::Block || hit.kind == BoardHitKind::InputPin ||
+         hit.kind == BoardHitKind::OutputPin) &&
         board.nodes[hit.node].role == BoardRole::Block) {
         wanted = What::Card;
         card = hit.node;
@@ -297,7 +297,8 @@ RigBoardDrag::Target RigBoardDrag::resolve(BoardPoint point, bool overBar) {
         }
         // A free cell: the one the card's middle is over.
         const BoardPoint middle = {.x = static_cast<float>(cardPos_.x()) + (metrics.cardWidth / 2),
-                                   .y = static_cast<float>(cardPos_.y()) + (metrics.cardHeight / 2)};
+                                   .y =
+                                       static_cast<float>(cardPos_.y()) + (metrics.cardHeight / 2)};
         const core::BoardCell cell = cellAt(board, metrics, middle);
         if (cell == board.nodes[self].cell) {
             break;
@@ -409,11 +410,10 @@ void RigBoardDrag::judge(const Target& target) {
         const BoardNode& anchor = board.nodes[0];
         const BoardRect corner = cardRect(board, metrics, 0);
         cell_ = QRectF(
-            static_cast<qreal>(corner.x +
-                               (static_cast<float>(target.cell.x - anchor.cell.x) *
-                                metrics.columnPitch)),
-            static_cast<qreal>(corner.y +
-                               (static_cast<float>(target.cell.y - anchor.cell.y) * metrics.rowPitch)),
+            static_cast<qreal>(corner.x + (static_cast<float>(target.cell.x - anchor.cell.x) *
+                                           metrics.columnPitch)),
+            static_cast<qreal>(
+                corner.y + (static_cast<float>(target.cell.y - anchor.cell.y) * metrics.rowPitch)),
             static_cast<qreal>(metrics.cardWidth), static_cast<qreal>(metrics.cardHeight));
     }
     if (target.kind == Kind::Connect || target.kind == Kind::MoveEnd) {
@@ -465,8 +465,8 @@ void RigBoardDrag::judge(const Target& target) {
         message_ = tr("Add %1 between %2").arg(formatEffectName(kind_), between(target.cable));
         break;
     case Kind::MoveOnto:
-        message_ = tr("Put %1 between %2").arg(nameOf(static_cast<std::size_t>(node_)),
-                                                between(target.cable));
+        message_ = tr("Put %1 between %2")
+                       .arg(nameOf(static_cast<std::size_t>(node_)), between(target.cable));
         break;
     case Kind::Place:
         message_ = tr("Keep %1 here").arg(nameOf(static_cast<std::size_t>(node_)));

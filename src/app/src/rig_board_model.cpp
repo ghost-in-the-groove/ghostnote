@@ -440,8 +440,9 @@ QVariantList RigBoardModel::blockKinds() {
 }
 
 QStringList RigBoardModel::categoryNames() {
-    return {tr("Drive"),      tr("Dynamics"), tr("Filter and wah"), tr("Pitch"), tr("Modulation"),
-            tr("Delay"),      tr("Reverb"),   tr("Amp"),            tr("Cabinet"), tr("Utility")};
+    return {tr("Drive"),      tr("Dynamics"), tr("Filter and wah"), tr("Pitch"),
+            tr("Modulation"), tr("Delay"),    tr("Reverb"),         tr("Amp"),
+            tr("Cabinet"),    tr("Utility")};
 }
 
 QVariantList RigBoardModel::pinsOf(int node) const {

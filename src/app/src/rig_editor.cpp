@@ -1123,12 +1123,13 @@ QVariantList RigEditor::blockCategories() {
         for (const QVariant& entry : RigBoardModel::blockKinds()) {
             const QVariantMap kind = entry.toMap();
             if (kind.value(QStringLiteral("category")).toInt() == c) {
-                kinds.push_back(QVariantMap{{QStringLiteral("kind"), kind.value(QStringLiteral("kind"))},
-                                            {QStringLiteral("name"), kind.value(QStringLiteral("name"))}});
+                kinds.push_back(
+                    QVariantMap{{QStringLiteral("kind"), kind.value(QStringLiteral("kind"))},
+                                {QStringLiteral("name"), kind.value(QStringLiteral("name"))}});
             }
         }
-        categories.push_back(QVariantMap{{QStringLiteral("title"), titles[c]},
-                                         {QStringLiteral("kinds"), kinds}});
+        categories.push_back(
+            QVariantMap{{QStringLiteral("title"), titles[c]}, {QStringLiteral("kinds"), kinds}});
     }
     return categories;
 }
@@ -1195,7 +1196,8 @@ RigEditor::BoardEdit insertAfter(const core::Rig& rig, core::EffectKind kind, in
     if (row >= static_cast<int>(board.blocks())) {
         return edit; // into the output's cable
     }
-    const std::size_t node = row < 0 ? RigBoard::input() : RigBoard::nodeOfBlock(row);
+    const std::size_t node =
+        row < 0 ? RigBoard::input() : RigBoard::nodeOfBlock(static_cast<std::size_t>(row));
     if (const std::optional<std::size_t> cable = board.firstCableFrom(node)) {
         const BoardCable& wire = board.cables[*cable];
         if (wire.to != board.output()) {
@@ -1271,10 +1273,11 @@ QVariantList RigEditor::connectTargets() const {
         if (!port) {
             continue;
         }
-        core::RigCable cable = core::RigCable::ofBlock(rig->blocks[static_cast<std::size_t>(row)].id);
+        core::RigCable cable =
+            core::RigCable::ofBlock(rig->blocks[static_cast<std::size_t>(row)].id);
         cable.toPort = *port;
-        const BoardEdit edit{.kind = BoardEdit::Kind::Connect, .into = rig->blocks[b].id,
-                             .cable = cable};
+        const BoardEdit edit{
+            .kind = BoardEdit::Kind::Connect, .into = rig->blocks[b].id, .cable = cable};
         if (!checkBoardEdit(edit).changes) {
             continue;
         }
@@ -1313,8 +1316,8 @@ bool RigEditor::connectCurrentTo(int row) {
 bool RigEditor::addPathAroundCurrent() {
     const std::optional<core::RigBlockId> block =
         current() >= 0 ? blockAt(static_cast<std::size_t>(current())) : std::nullopt;
-    return block && applyBoardEdit({.kind = BoardEdit::Kind::AddPath, .block = *block,
-                                    .last = *block});
+    return block &&
+           applyBoardEdit({.kind = BoardEdit::Kind::AddPath, .block = *block, .last = *block});
 }
 
 void RigEditor::moveTo(int row, int part, int slot) {

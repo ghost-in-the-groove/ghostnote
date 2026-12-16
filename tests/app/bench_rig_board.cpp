@@ -145,7 +145,8 @@ void measure(const char* name, const Rig& rig) {
         const app::BoardPoint at = {.x = 100.0f + fx, .y = 60.0f};
         const std::optional<app::DropPlace> place =
             app::dropPlace(board, m, routes, at, m.rowPitch);
-        return app::writeCableVertices(vertices, routes, drawn, place ? place->cable : routes.size()) +
+        return app::writeCableVertices(vertices, routes, drawn,
+                                       place ? place->cable : routes.size()) +
                (place ? 1U : 0U);
     };
     const std::string hit = std::string(name) + ": what is under a point";

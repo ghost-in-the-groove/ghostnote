@@ -443,7 +443,8 @@ TEST_CASE("rig board: a block put at a cell, and the board laid out again", "[co
     CHECK(core::placeRigBlock(doc.song(), 0, 1, 2, std::nullopt) == nullptr);
 }
 
-TEST_CASE("rig board: a block dropped on the cable into the output goes last", "[core][rig][board]") {
+TEST_CASE("rig board: a block dropped on the cable into the output goes last",
+          "[core][rig][board]") {
     Document row = aRow();
     runAsOneStep(row, core::appendRigBlock(row.song(), 0, 1, EffectKind::Delay), "Add block");
     CHECK(idsOf(rigOf(row)) == std::vector<RigBlockId>{1, 2, 3, 4});
@@ -466,8 +467,7 @@ TEST_CASE("rig board: a block dropped on the cable into the output goes last", "
     // A block made at the source is not moved to the input behind the player's
     // back: it is refused where it is not.
     refused(
-        row,
-        [&] { (void)core::appendRigBlock(row.song(), 0, 1, EffectKind::Octaver); },
+        row, [&] { (void)core::appendRigBlock(row.song(), 0, 1, EffectKind::Octaver); },
         "stands at the rig's input");
     std::vector<RigBlock> full;
     for (RigBlockId id = 1; id <= core::kMaxRigBlocks; ++id) {
@@ -475,12 +475,12 @@ TEST_CASE("rig board: a block dropped on the cable into the output goes last", "
     }
     Document crowded = documentWith(std::move(full));
     refused(
-        crowded,
-        [&] { (void)core::appendRigBlock(crowded.song(), 0, 1, EffectKind::Utility); },
+        crowded, [&] { (void)core::appendRigBlock(crowded.song(), 0, 1, EffectKind::Utility); },
         "at most 24 blocks");
 }
 
-TEST_CASE("rig board: a block dragged onto a cable is taken out and put there", "[core][rig][board]") {
+TEST_CASE("rig board: a block dragged onto a cable is taken out and put there",
+          "[core][rig][board]") {
     // 1 2 3: block 1 onto the cable from 2 to 3 -> 2 1 3, with its values.
     Document row = aRow();
     Rig tuned = rigOf(row);
@@ -497,8 +497,7 @@ TEST_CASE("rig board: a block dragged onto a cable is taken out and put there", 
 
     // Onto the cable from the rig's input: the last goes first.
     Document last = aRow();
-    runAsOneStep(last,
-                 core::moveRigBlockOntoCable(last.song(), 0, 1, 3, 1, RigCable::ofInput()),
+    runAsOneStep(last, core::moveRigBlockOntoCable(last.song(), 0, 1, 3, 1, RigCable::ofInput()),
                  "Move block");
     CHECK(idsOf(rigOf(last)) == std::vector<RigBlockId>{3, 1, 2});
 
@@ -510,8 +509,7 @@ TEST_CASE("rig board: a block dragged onto a cable is taken out and put there", 
     // Onto a cable of the second path: block 5 (after the mix) goes into the
     // cable the equaliser takes from the split, which now runs through it.
     Document paths = twoPaths();
-    runAsOneStep(paths,
-                 core::moveRigBlockOntoCable(paths.song(), 0, 1, 5, 3, cableFrom(1, 1)),
+    runAsOneStep(paths, core::moveRigBlockOntoCable(paths.song(), 0, 1, 5, 3, cableFrom(1, 1)),
                  "Move block");
     const Rig& rig = rigOf(paths);
     CHECK(idsOf(rig) == std::vector<RigBlockId>{1, 2, 5, 3, 4});
@@ -523,12 +521,10 @@ TEST_CASE("rig board: a block dragged onto a cable is taken out and put there", 
     // paths together (a split alone), the rig as it was.
     Document plain = aRow();
     refused(
-        plain,
-        [&] { (void)core::moveRigBlockOntoCable(plain.song(), 0, 1, 1, 3, cableFrom(1)); },
+        plain, [&] { (void)core::moveRigBlockOntoCable(plain.song(), 0, 1, 1, 3, cableFrom(1)); },
         "takes no cable from");
     refused(
-        paths,
-        [&] { (void)core::moveRigBlockOntoCable(paths.song(), 0, 1, 1, 5, cableFrom(4)); },
+        paths, [&] { (void)core::moveRigBlockOntoCable(paths.song(), 0, 1, 1, 5, cableFrom(4)); },
         "");
     CHECK_THROWS_AS(core::moveRigBlockOntoCable(plain.song(), 0, 1, 9, 3, cableFrom(2)),
                     std::out_of_range);

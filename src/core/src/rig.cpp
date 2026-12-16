@@ -1877,7 +1877,7 @@ std::unique_ptr<Command> insertRigBlockOnCable(const Song& song, std::size_t tra
 }
 
 std::unique_ptr<Command> appendRigBlock(const Song& song, std::size_t track, RigId rig,
-                                         EffectKind kind) {
+                                        EffectKind kind) {
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
     // With no cable written it takes the block before it: the last one.

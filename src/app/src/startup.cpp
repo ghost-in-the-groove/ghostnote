@@ -3945,7 +3945,8 @@ void Startup::queueLowerPanel() {
             again_ = true;
             return false;
         }
-        const auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        const auto* rig =
+            window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         gripSong_ = score_->song();
         check(rig != nullptr && rig->boardRig() != nullptr, "the board shows no rig");
         check(dragOnBoard(true, false), "the board's card could not be taken");
@@ -3963,7 +3964,8 @@ void Startup::queueLowerPanel() {
         check(score_->song() != gripSong_ &&
                   score_->undoName() == translateEditName(core::edit_names::kPlaceBlock),
               "a card dragged to a free cell did not make one \"Place block\" step");
-        const auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        const auto* rig =
+            window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         const core::Rig* shown = rig != nullptr ? rig->boardRig() : nullptr;
         check(shown != nullptr && shown->blocks.size() > 1 && shown->blocks[1].at.has_value(),
               "the card dragged did not keep its cell");

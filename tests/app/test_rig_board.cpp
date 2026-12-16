@@ -23,8 +23,8 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QModelIndex>
-#include <QPointF>
 #include <QObject>
+#include <QPointF>
 #include <QRectF>
 #include <QSGGeometry>
 #include <QSGGeometryNode>
@@ -816,8 +816,7 @@ TEST_CASE("rig board: what the song would refuse is said before the drop", "[app
     drag.cancel();
 }
 
-TEST_CASE("rig board: a card dragged to a free cell keeps it, the sound unchanged",
-          "[app][rig]") {
+TEST_CASE("rig board: a card dragged to a free cell keeps it, the sound unchanged", "[app][rig]") {
     Shown gesture;
     Shown direct;
     const core::Rig before = gesture.rig();
@@ -855,8 +854,8 @@ TEST_CASE("rig board: a card dragged to a free cell keeps it, the sound unchange
     CHECK(plain == before);
     CHECK(told.inserted + told.removed + told.reset == 0);
     sameAs(gesture, direct,
-           core::placeRigBlock(*direct.score().song(), 0, direct.rig().id,
-                               idAt(direct.board, node), cell),
+           core::placeRigBlock(*direct.score().song(), 0, direct.rig().id, idAt(direct.board, node),
+                               cell),
            "Place block", before);
 }
 
@@ -917,10 +916,10 @@ TEST_CASE("rig board: a card dragged onto a cable is taken out and put there, on
         CHECK(drag.allowed());
         CHECK(drag.message().contains(QStringLiteral("remove")));
         REQUIRE(drag.drop());
-        sameAs(gesture, direct,
-               core::removeRigBlock(*direct.score().song(), 0, direct.rig().id,
-                                    idAt(direct.board, 2)),
-               "Remove block", before);
+        sameAs(
+            gesture, direct,
+            core::removeRigBlock(*direct.score().song(), 0, direct.rig().id, idAt(direct.board, 2)),
+            "Remove block", before);
     }
 }
 
@@ -992,13 +991,12 @@ TEST_CASE("rig board: a cable drawn from an output to an input adds a path", "[a
     REQUIRE(drag.drop());
     core::RigCable cable = core::RigCable::ofBlock(idAt(direct.board, 1));
     sameAs(gesture, direct,
-           core::connectRigBlocks(*direct.score().song(), 0, direct.rig().id,
-                                  idAt(direct.board, 3), cable),
+           core::connectRigBlocks(*direct.score().song(), 0, direct.rig().id, idAt(direct.board, 3),
+                                  cable),
            "Connect blocks", before);
 }
 
-TEST_CASE("rig board: a fifth path, a loop and a block left unreached are refused",
-          "[app][rig]") {
+TEST_CASE("rig board: a fifth path, a loop and a block left unreached are refused", "[app][rig]") {
     {
         // Four paths side by side: a fifth is refused, naming the reason.
         Fan fan(4, false);
@@ -1128,8 +1126,7 @@ TEST_CASE("rig board: a cable drawn to an earlier block reorders the list when i
            "Connect blocks", before);
 }
 
-TEST_CASE("rig board: the commands of Sound > Rig make the edits the gestures make",
-          "[app][rig]") {
+TEST_CASE("rig board: the commands of Sound > Rig make the edits the gestures make", "[app][rig]") {
     {
         // After the block chosen, last with none, after the input for the input.
         Shown shown;
@@ -1220,8 +1217,7 @@ TEST_CASE("rig board: the bar offers every kind a rig can be given, by category"
     CHECK(shown.board.cursor() == 2);
 }
 
-TEST_CASE("rig board: the cables in a drag's hand are written over the same node",
-          "[app][rig]") {
+TEST_CASE("rig board: the cables in a drag's hand are written over the same node", "[app][rig]") {
     Fan fan(3, true);
     app::RigBoardDrag drag;
     drag.setBoard(&fan.board);

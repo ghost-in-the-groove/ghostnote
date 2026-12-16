@@ -139,8 +139,8 @@ private:
     QString layoutSteps_; ///< the steps after which each layout came, for the report
     qint64 settledAt_ = -1;
     bool queued_ = false;
-    bool played_ = false;               ///< `--play` started playback
-    bool held_ = false;                 ///< `--hold` has held the window open
+    bool played_ = false; ///< `--play` started playback
+    bool held_ = false;   ///< `--hold` has held the window open
     QElapsedTimer chatClock_;
     double chatPanelMs_ = 0;
     std::uint64_t chatRevision_ = 0;

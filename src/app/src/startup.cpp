@@ -5278,35 +5278,41 @@ static QTcpServer* recordedTurn(QObject* parent) {
     QObject::connect(server, &QTcpServer::newConnection, server, [server] {
         auto* socket = server->nextPendingConnection();
         QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-        QObject::connect(socket, &QTcpSocket::readyRead, socket,
-                         [socket, server, data = QByteArray()]() mutable {
-            data += socket->readAll();
-            if (data.size() > 1024 * 1024) {
-                socket->abort();
-                return;
-            }
-            const auto body = data.indexOf("\r\n\r\n");
-            if (body < 0) {
-                return;
-            }
-            for (const auto& line : data.first(body).toLower().split('\n')) {
-                if (line.startsWith("content-length:") &&
-                    data.size() < body + 4 + line.mid(15).trimmed().toInt()) {
+        QObject::connect(
+            socket, &QTcpSocket::readyRead, socket,
+            [socket, server, data = QByteArray()]() mutable {
+                data += socket->readAll();
+                if (data.size() > 1024 * 1024) {
+                    socket->abort();
                     return;
                 }
-            }
-            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                          "Connection: close\r\n\r\n");
-            if (data.mid(body).contains("\"tool_call_id\"")) {
-                server->close();
-                socket->write(R"(data: {"choices":[{"delta":{"content":"Marked "}}]})" "\n\n"
-                              R"(data: {"choices":[{"delta":{"content":"the intro."},"finish_reason":"stop"}]})" "\n\n");
-            } else {
-                socket->write(R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"e","function":{"name":"edit","arguments":"{\"steps\":[\"section 0 Recorded intro\"]}"}}]},"finish_reason":"tool_calls"}]})" "\n\n");
-            }
-            socket->write("data: [DONE]\n\n");
-            socket->disconnectFromHost();
-        });
+                const auto body = data.indexOf("\r\n\r\n");
+                if (body < 0) {
+                    return;
+                }
+                for (const auto& line : data.first(body).toLower().split('\n')) {
+                    if (line.startsWith("content-length:") &&
+                        data.size() < body + 4 + line.mid(15).trimmed().toInt()) {
+                        return;
+                    }
+                }
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                              "Connection: close\r\n\r\n");
+                if (data.mid(body).contains("\"tool_call_id\"")) {
+                    server->close();
+                    socket->write(
+                        R"(data: {"choices":[{"delta":{"content":"Marked "}}]})"
+                        "\n\n"
+                        R"(data: {"choices":[{"delta":{"content":"the intro."},"finish_reason":"stop"}]})"
+                        "\n\n");
+                } else {
+                    socket->write(
+                        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"e","function":{"name":"edit","arguments":"{\"steps\":[\"section 0 Recorded intro\"]}"}}]},"finish_reason":"tool_calls"}]})"
+                        "\n\n");
+                }
+                socket->write("data: [DONE]\n\n");
+                socket->disconnectFromHost();
+            });
     });
     return server;
 }
@@ -5352,8 +5358,10 @@ bool Startup::measureChat() {
                 finish(false, QStringLiteral("could not prepare the recorded conversation"));
                 return true;
             }
-            static_cast<ChatLog*>(controller->messages())->isolate(scratch_->filePath(QStringLiteral("chat")));
-            const QString url = QStringLiteral("http://127.0.0.1:%1/v1/chat/completions").arg(server->serverPort());
+            static_cast<ChatLog*>(controller->messages())
+                ->isolate(scratch_->filePath(QStringLiteral("chat")));
+            const QString url =
+                QStringLiteral("http://127.0.0.1:%1/v1/chat/completions").arg(server->serverPort());
             controller->chooseServer(url, QStringLiteral("recording"), 32768, {});
             chatRevision_ = score_->editRevision();
             chatSent_ = true;
@@ -5365,7 +5373,8 @@ bool Startup::measureChat() {
         }
         if (!controller->ask().isEmpty()) {
             if (chatAnswered_ || !controller->repeatable() ||
-                controller->ask() != QStringLiteral("edit\n{\"steps\":[\"section 0 Recorded intro\"]}")) {
+                controller->ask() !=
+                    QStringLiteral("edit\n{\"steps\":[\"section 0 Recorded intro\"]}")) {
                 finish(false, QStringLiteral("unexpected permission in the recorded turn"));
                 return true;
             }

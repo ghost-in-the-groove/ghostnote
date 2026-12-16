@@ -34,7 +34,9 @@ constexpr std::array kDeclared{
              QT_TRANSLATE_NOOP("main", "Once the window is ready, stay open this many "
                                        "seconds, then quit (for measuring)."),
              "seconds"},
-    Declared{"chat-check", QT_TRANSLATE_NOOP("main", "Measure the chat with --hold (closed, open or turn)."), "mode"},
+    Declared{"chat-check",
+             QT_TRANSLATE_NOOP("main", "Measure the chat with --hold (closed, open or turn)."),
+             "mode"},
     Declared{"smoke-test", QT_TRANSLATE_NOOP("main", "Check the window and the file in every "
                                                      "view, fail on any QML warning, and quit.")},
     Declared{"screenshot",
@@ -371,9 +373,12 @@ std::expected<CommandLine, QString> readCommandLine(const QCommandLineParser& pa
     options.commands = isSet("commands");
     if (isSet("chat-check")) {
         options.chatCheck = value("chat-check");
-        if (!options.hold || !filesNamed || (options.chatCheck != QStringLiteral("closed") &&
-            options.chatCheck != QStringLiteral("open") && options.chatCheck != QStringLiteral("turn"))) {
-            return fail(QStringLiteral("--chat-check takes closed, open or turn with --hold and a song"));
+        if (!options.hold || !filesNamed ||
+            (options.chatCheck != QStringLiteral("closed") &&
+             options.chatCheck != QStringLiteral("open") &&
+             options.chatCheck != QStringLiteral("turn"))) {
+            return fail(
+                QStringLiteral("--chat-check takes closed, open or turn with --hold and a song"));
         }
     }
     options.updatesFrom = path("updates-from");

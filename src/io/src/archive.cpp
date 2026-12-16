@@ -43,6 +43,11 @@ using Clock = std::chrono::steady_clock;
 // again.
 constexpr std::chrono::milliseconds kLookAgain{10};
 
+// How long, at most, a rename waits for a file it replaces that is held for a
+// moment (below, on Windows): long enough for a scanner or an indexer to let
+// go, short enough that a save which cannot work says so.
+constexpr std::chrono::milliseconds kHeldDestinationWait{2000};
+
 // `<path>.saving`, held by one writer from the moment it opens it until it has
 // renamed it over the file it saves, or removed it (ADR-0291): two writers of
 // one file, in one process or in two, never write it at the same time, and a
@@ -70,8 +75,14 @@ public:
     [[nodiscard]] bool write(std::span<const std::string_view> pieces);
 
     // Renames the file over `path`, replacing it, and returns once the rename
-    // itself would survive a power cut.
-    [[nodiscard]] std::error_code renameOver(const std::filesystem::path& path);
+    // itself would survive a power cut. On Windows a file being replaced that
+    // somebody else holds open (a scanner, an indexer, a sync client, the
+    // previous save's own handle still closing) refuses the rename for a
+    // moment: it is tried again for up to `heldWait`, never for a file that
+    // may not be replaced at all (read-only) or a folder that may not be
+    // written.
+    [[nodiscard]] std::error_code renameOver(const std::filesystem::path& path,
+                                             std::chrono::milliseconds heldWait);
 
 private:
     std::filesystem::path name_;
@@ -136,7 +147,20 @@ bool TemporaryFile::write(std::span<const std::string_view> pieces) {
     return ok && FlushFileBuffers(file_) != 0;
 }
 
-std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
+// Whether the rename over `target` that failed with `code` may work in a
+// moment: the file is held by someone, not refused to us for good.
+bool heldForAMoment(DWORD code, const std::filesystem::path& target) {
+    if (code != ERROR_ACCESS_DENIED && code != ERROR_SHARING_VIOLATION &&
+        code != ERROR_LOCK_VIOLATION) {
+        return false;
+    }
+    const DWORD attributes = GetFileAttributesW(target.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+           (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY)) == 0;
+}
+
+std::error_code TemporaryFile::renameOver(const std::filesystem::path& path,
+                                          std::chrono::milliseconds heldWait) {
     std::error_code error;
     const std::filesystem::path target = std::filesystem::absolute(path, error);
     if (error) {
@@ -154,9 +178,14 @@ std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
     info->ReplaceIfExists = TRUE;
     info->FileNameLength = static_cast<DWORD>(nameBytes);
     std::memcpy(info->FileName, name.data(), nameBytes);
-    if (SetFileInformationByHandle(file_, FileRenameInfo, info,
-                                   static_cast<DWORD>(buffer.size())) == 0) {
-        return {static_cast<int>(GetLastError()), std::system_category()};
+    const Clock::time_point until = Clock::now() + heldWait;
+    while (SetFileInformationByHandle(file_, FileRenameInfo, info,
+                                      static_cast<DWORD>(buffer.size())) == 0) {
+        const DWORD code = GetLastError();
+        if (!heldForAMoment(code, target) || Clock::now() >= until) {
+            return {static_cast<int>(code), std::system_category()};
+        }
+        std::this_thread::sleep_for(kLookAgain);
     }
     renamed_ = true;
     // Returns once the rename is on the disk, as MOVEFILE_WRITE_THROUGH did.
@@ -242,7 +271,8 @@ bool TemporaryFile::write(std::span<const std::string_view> pieces) {
 #endif
 }
 
-std::error_code TemporaryFile::renameOver(const std::filesystem::path& path) {
+std::error_code TemporaryFile::renameOver(const std::filesystem::path& path,
+                                          std::chrono::milliseconds /*heldWait*/) {
     std::error_code error;
     std::filesystem::rename(name_, path, error);
     if (error) {
@@ -567,7 +597,7 @@ void writeFileAtomically(const std::filesystem::path& path,
     if (!file.isOpen() || !file.write(pieces)) {
         throw std::runtime_error(std::format("cannot write {}", files::utf8(path)));
     }
-    if (const std::error_code error = file.renameOver(path)) {
+    if (const std::error_code error = file.renameOver(path, std::min(wait, kHeldDestinationWait))) {
         throw std::runtime_error(
             std::format("cannot replace {}: {}", files::utf8(path), error.message()));
     }

@@ -810,6 +810,26 @@
         <translation>Efectos</translation>
     </message>
     <message>
+        <source>%1 sends to the reverb</source>
+        <translation>%1 envía a la reverb</translation>
+    </message>
+    <message>
+        <source>%1 sends to the delay</source>
+        <translation>%1 envía al delay</translation>
+    </message>
+    <message>
+        <source>Reverb send of %1: %2 %</source>
+        <translation>Envío a la reverb de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>Delay send of %1: %2 %</source>
+        <translation>Envío al delay de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
     </message>
@@ -6080,6 +6100,58 @@
     </message>
 </context>
 <context>
+    <name>TrackCard</name>
+    <message>
+        <source>%1. Open the equaliser</source>
+        <translation>%1. Abrir el ecualizador</translation>
+    </message>
+    <message>
+        <source>Equaliser: open it in the Effects tab</source>
+        <translation>Ecualizador: abrirlo en la pestaña Efectos</translation>
+    </message>
+    <message>
+        <source>EQ</source>
+        <comment>equaliser</comment>
+        <translation>EQ</translation>
+    </message>
+    <message>
+        <source>Gain reduction %1 dB. Open the effect that reduces most</source>
+        <translation>Reducción de ganancia de %1 dB. Abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>No gain reduction. Open the effect that reduces most</source>
+        <translation>Sin reducción de ganancia. Abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>Gain reduction: open the effect that reduces most</source>
+        <translation>Reducción de ganancia: abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>Reduction</source>
+        <translation>Reducción</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>Reverb send %1 percent. Open it</source>
+        <translation>Envío a la reverb del %1 por ciento. Abrirlo</translation>
+    </message>
+    <message>
+        <source>Reverb %1 %</source>
+        <translation>Reverb %1 %</translation>
+    </message>
+    <message>
+        <source>Delay send %1 percent. Open it</source>
+        <translation>Envío al delay del %1 por ciento. Abrirlo</translation>
+    </message>
+    <message>
+        <source>Delay %1 %</source>
+        <translation>Delay %1 %</translation>
+    </message>
+</context>
+<context>
     <name>TrackColourPopup</name>
     <message>
         <source>%1 · %2</source>
@@ -11172,6 +11244,41 @@
     <message>
         <source>Colour-blind safe</source>
         <translation>Para daltonismo</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::TrackCard</name>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>%1 kHz</source>
+        <translation>%1 kHz</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>raises up to %1 around %2</source>
+        <translation>sube hasta %1 en torno a %2</translation>
+    </message>
+    <message>
+        <source>lowers down to %1 around %2</source>
+        <translation>baja hasta %1 en torno a %2</translation>
+    </message>
+    <message>
+        <source>Equaliser: flat</source>
+        <translation>Ecualizador: plano</translation>
+    </message>
+    <message>
+        <source>Equaliser: %1</source>
+        <translation>Ecualizador: %1</translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
     </message>
 </context>
 <context>

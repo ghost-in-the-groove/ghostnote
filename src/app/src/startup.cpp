@@ -42,6 +42,7 @@
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
+#include "track_card.hpp"
 #include "transient_editor.hpp"
 #include "translations.hpp"
 #include "tuner_controller.hpp"
@@ -3904,6 +3905,89 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the multiband added was not undone, or its view stayed open");
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("open", false);
+        // The track's card in the song panel (ADR-0413, PR 11) next: an
+        // equaliser, a compressor and a send give it its three doors.
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("eq")) && chain->add(QStringLiteral("compressor")),
+                  "its Effects tab added no equaliser and compressor for the card");
+        }
+        window_->setProperty("showSongPane", true);
+        if (auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"))) {
+            song->setProperty("tab", 1);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* curve = findItem(window_->contentItem(), QStringLiteral("trackCardCurve"));
+        auto* reduction = findItem(window_->contentItem(), QStringLiteral("trackCardReduction"));
+        auto* reader =
+            window_->findChild<ghostnote::app::TrackCard*>(QStringLiteral("trackCardReader"));
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (curve == nullptr || reduction == nullptr || reader == nullptr || chain == nullptr ||
+            hub == nullptr || !curve->isVisible() || !reduction->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(curve->activeFocusOnTab() && reduction->activeFocusOnTab(),
+              "a door of the track's card is not reached by Tab");
+        const auto point = ghostnote::app::meterPointOf(reader->reductionPoint());
+        check(point && hub->askers(*point) >= 1, "the track's card asks for no gain reduction");
+        // No send yet: its doors are not there; one given, they are.
+        check(findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend")) == nullptr ||
+                  !findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"))
+                       ->isVisible(),
+              "the track's card shows a send the track has none of");
+        reader->setSend(QStringLiteral("reverb"), 0.4);
+        // Each door opens its effect in the Effects tab.
+        const int equaliser = reader->equaliserId();
+        const int dynamics = reader->dynamicsId();
+        QMetaObject::invokeMethod(curve, "click");
+        check(chain->openId() == equaliser && equaliser != 0,
+              "the card's curve opened no equaliser");
+        QMetaObject::invokeMethod(reduction, "click");
+        check(chain->openId() == dynamics && dynamics != 0,
+              "the card's meter opened no dynamics effect");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* sendDoor = findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"));
+        if (sendDoor == nullptr || !sendDoor->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        QMetaObject::invokeMethod(sendDoor, "click");
+        check(chain != nullptr && chain->chain() == QStringLiteral("reverb") && chain->open() < 0,
+              "the card's send opened no reverb chain");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* fader = findItem(window_->contentItem(), QStringLiteral("effectsSendFader"));
+        if (fader == nullptr || !fader->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(fader->activeFocusOnTab(), "the send's fader is not reached by Tab");
+        // The fader sets the send: one step, and the card follows.
+        fader->setProperty("value", 0.7);
+        QMetaObject::invokeMethod(fader, "released");
+        check(score_->undoName() == ScoreDocument::tr("Change sends") &&
+                  std::abs(score_->song()->track(0).sends().reverb - 0.7) < 1e-9,
+              "the send's fader changed no send");
+        // Everything given back: the send, the compressor and the equaliser.
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        if (chain != nullptr) {
+            chain->setChain(QStringLiteral("track"));
+        }
+        for (int step = 0; step < 4; ++step) {
+            score_->undo();
+        }
+        check(chain != nullptr && chain->count() == 0,
+              "the effects added for the card were not undone");
+        window_->setProperty("showSongPane", false);
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

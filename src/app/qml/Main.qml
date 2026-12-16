@@ -906,6 +906,21 @@ ApplicationWindow {
             if (!panelLayout.effects.open)
                 window.togglePanel("effects");
         }
+        /// Shows effect `effectId` of `track`'s chain open (a door of the
+        /// track's card).
+        function showEffect(track: int, effectId: int) {
+            score.setCaretTrack(track);
+            view = "track:" + effectId;
+            show();
+        }
+        /// Shows the chain of the bus `bus` ("reverb" or "delay"), where the
+        /// track's send to it is set, closing any full view.
+        function showSend(track: int, bus: string) {
+            score.setCaretTrack(track);
+            openId = 0;
+            chain = bus;
+            show();
+        }
     }
 
     // The guitar rig the Rig tab and Sound > Rig edit (ADR-0441), kept with
@@ -3874,7 +3889,10 @@ ApplicationWindow {
                         objectName: "songPane"
                         document: score
                         onCloseRequested: window.showSongPane = false
+                        meters: meterHub
                         onEffectsRequested: effectChain.show()
+                        onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
+                        onSendRequested: (track, bus) => effectChain.showSend(track, bus)
                         onMixLaneRequested: (track, parameter, measure) => {
                             score.setCaretTrack(track);
                             lowerLanes.show(parameter, true);

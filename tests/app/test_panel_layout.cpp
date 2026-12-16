@@ -181,7 +181,8 @@ TEST_CASE("Panel layout: a panel in a window of its own", "[app][panels]") {
     layout.detach(QStringLiteral("song"));
     CHECK(layout.detachedPanels() == list({"tuner", "song"}));
     CHECK_FALSE(layout.right()->open());
-    CHECK(layout.right()->chosen().isEmpty());
+    CHECK(layout.right()->chosen() == QStringLiteral("chat"));
+    CHECK_FALSE(layout.chat()->open());
     layout.dock(QStringLiteral("tuner"));
     CHECK(layout.right()->shown() == QStringLiteral("tuner"));
     CHECK(layout.detachedPanels() == list({"song"}));

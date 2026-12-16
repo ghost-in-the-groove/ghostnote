@@ -1058,9 +1058,17 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
 }
 
 std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
-                                     EffectKind kind, std::optional<RigBlockId> before) {
+                                     EffectKind kind, std::optional<RigBlockId> before,
+                                     std::shared_ptr<const Asset> file) {
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
+    if (file) {
+        const BlockFiles plays = blockFiles(kind);
+        if (plays.most == 0 || plays.kind != file->kind()) {
+            throw std::invalid_argument(std::format("a {} block does not play {} files",
+                                                    nameOf(kind), nameOf(file->kind())));
+        }
+    }
     if (target.blocks.size() >= kMaxRigBlocks) {
         throw std::invalid_argument(std::format("a rig holds at most {} blocks", kMaxRigBlocks));
     }
@@ -1068,6 +1076,9 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
         throw std::invalid_argument("no block identifier is left in this rig");
     }
     RigBlock block{.id = target.nextBlock, .effect = Effect::of(kind)};
+    if (file) {
+        block.files.emplace_back(std::move(file));
+    }
     ++target.nextBlock;
     if (madeAtSource(kind) && !before) {
         // Made at the source: it goes where it stands, at the rig's input,
@@ -1078,7 +1089,11 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
             before = first->id;
         }
     }
+    const bool brings = !block.files.empty();
     putRigBlock(target, std::move(block), before);
+    if (brings) {
+        return editedWithFiles(song, track, std::move(found.rigs), edit_names::kAddBlock);
+    }
     return edited(track, std::move(found.rigs), std::string(edit_names::kAddBlock));
 }
 
@@ -1221,6 +1236,37 @@ std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, Ri
         files[slot] = ref;
     }
     return editedWithFiles(song, track, std::move(found.rigs), edit_names::kSetBlockFile);
+}
+
+std::unique_ptr<Command> describeRigBlockFile(const Song& song, std::size_t track, RigId rig,
+                                              RigBlockId block, std::size_t slot,
+                                              AssetAbout about) {
+    FoundRig found = rigsWith(song, track, rig);
+    std::vector<AssetRef>& files = found.rig().blocks[blockAt(found.rig(), block)].files;
+    if (slot >= files.size()) {
+        throw std::invalid_argument(
+            std::format("block {} has {} files: no file {}", block, files.size(), slot + 1));
+    }
+    const AssetAbout& now = files[slot]->about();
+    if (about.kind != now.kind || about.extension != now.extension) {
+        throw std::invalid_argument("a file's kind and type cannot be changed");
+    }
+    const bool name = about.name != now.name;
+    const bool author = about.author != now.author;
+    const bool licence = about.licence != now.licence;
+    if (!name && !author && !licence) {
+        return nullptr;
+    }
+    files[slot] = AssetRef(files[slot]->withAbout(std::move(about)));
+    std::string_view named = edit_names::kDescribeFile;
+    if (name && !author && !licence) {
+        named = edit_names::kNameFile;
+    } else if (author && !name && !licence) {
+        named = edit_names::kCreditFile;
+    } else if (licence && !name && !author) {
+        named = edit_names::kLicenceFile;
+    }
+    return edited(track, std::move(found.rigs), std::string(named));
 }
 
 std::vector<MissingFile> missingFiles(const Song& song) {

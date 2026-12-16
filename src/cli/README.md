@@ -736,6 +736,9 @@ carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
 `file-find <path>` (a file the song misses, known by its hash, into every block that
 misses it as one undo step; any other file is refused with the names of those missing, and
 only `block-file` puts one in, ADR-0447),
+`file-about <track> <rig> <block> 1|2 name|author|licence [<text>]` (what the file in that place
+is called, who made it or its licence, as the player says: one undo step, the same file in
+another block keeping what it says; empty clears it, ADR-0441),
 `rig-load <track> <path>|builtin:<name>` (a rig file's rig, or one of the rigs that
 come with the program, which `effects` lists with their style (clean, crunch, lead, metal, bass,
 acoustic) and gain (low, medium, high) tags; last of the track's, ADR-0437),

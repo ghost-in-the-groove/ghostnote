@@ -940,9 +940,15 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
 /// block, or with none after the last block: "Add block". Its identifier is
 /// the rig's nextBlock. An octaver or a whammy pedal with none goes to the
 /// rig's input, after the blocks made at the source (core::madeAtSource()).
+///
+/// With a `file` the block plays it from the start, in the same step (a
+/// capture dropped on the rig, ADR-0441, section 7); it goes in as
+/// setRigBlockFile() puts one. Throws std::invalid_argument for a file a block
+/// of `kind` does not play.
 [[nodiscard]] std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
                                                    EffectKind kind,
-                                                   std::optional<RigBlockId> before = std::nullopt);
+                                                   std::optional<RigBlockId> before = std::nullopt,
+                                                   std::shared_ptr<const Asset> file = nullptr);
 
 /// Takes block `block` out of rig `rig`, each block it fed taking what it
 /// took: "Remove block".
@@ -994,6 +1000,17 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
                                                        RigId rig, RigBlockId block,
                                                        std::size_t slot,
                                                        std::shared_ptr<const Asset> file);
+
+/// Says what file `slot` of block `block` is called, who made it and under
+/// which licence, as `about` has it: "Name file", "Credit file" or "Set file
+/// licence" when one of those three changes, "Describe file" for several; null
+/// when nothing does. The place says it alone: the same file in another block
+/// keeps what it says. Throws std::invalid_argument for a slot the block does
+/// not have, or an `about` that changes the file's kind or extension, or is
+/// not one an asset may have (kMaxAssetText).
+[[nodiscard]] std::unique_ptr<Command> describeRigBlockFile(const Song& song, std::size_t track,
+                                                            RigId rig, RigBlockId block,
+                                                            std::size_t slot, AssetAbout about);
 
 /// A place in the song whose file is missing: file `slot` of block `block`.
 struct MissingFile {

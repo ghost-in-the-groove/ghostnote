@@ -80,6 +80,14 @@ double TempoMap::secondsInto(std::size_t m, double offset) const noexcept {
     return segment.seconds + rampSeconds(segment.speed, segment.slope, offset - segment.offset);
 }
 
+double TempoMap::wholesInto(std::size_t m, double seconds) const noexcept {
+    const std::span<const Segment> own = segments(m);
+    // The last segment that starts no later than `seconds`.
+    const auto after = std::ranges::upper_bound(own, seconds, {}, &Segment::seconds);
+    const Segment& segment = after == own.begin() ? own.front() : *(after - 1);
+    return segment.offset + rampDistance(segment.speed, segment.slope, seconds - segment.seconds);
+}
+
 std::vector<double> TempoMap::measureStarts(const Song& song) const {
     const std::size_t count = song.measureCount();
     std::vector<double> starts(count + 1, 0.0);

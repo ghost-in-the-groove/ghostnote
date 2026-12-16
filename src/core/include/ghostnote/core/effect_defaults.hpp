@@ -30,4 +30,14 @@ namespace ghostnote::core {
                                                    std::size_t index,
                                                    std::span<const std::size_t> parameters = {});
 
+/// Puts the parameters at the places `parameters` (every one when empty) of a
+/// rig's block back to their defaults: "Reset block". Its identifier, its
+/// switch, its place on the board, its cables, the parameters that follow a
+/// lane and its changes during the song stay. Null when they stand there
+/// already. Throws std::out_of_range for a missing track, rig or block, or a
+/// parameter its kind lacks.
+[[nodiscard]] std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                     RigBlockId block,
+                                                     std::span<const std::size_t> parameters = {});
+
 } // namespace ghostnote::core

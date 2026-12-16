@@ -199,6 +199,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::previewMix);
         connect(document_, &ghostnote::app::ScoreDocument::effectPreviewed, this,
                 &AudioController::previewEffect);
+        connect(document_, &ghostnote::app::ScoreDocument::rigPreviewed, this,
+                &AudioController::previewRig);
         connect(document_, &ghostnote::app::ScoreDocument::effectSoloed, this,
                 &AudioController::soloEffect);
     }
@@ -511,6 +513,7 @@ void AudioController::songEdited() {
         if (!takeEffects(*player_, false) && !preparing_.busy()) {
             loadSequence();
         }
+        letRigsGo();
         return;
     }
     loadSequence();
@@ -560,6 +563,51 @@ void AudioController::previewEffect() {
     }
 }
 
+// A knob of a rig is dragged (ADR-0441): playback holds it there, over the
+// lanes that move it, until it is let go.
+void AudioController::previewRig() {
+    if (!document_ || !document_->song()) {
+        return;
+    }
+    const ghostnote::app::ScoreDocument::RigPreview& preview = document_->rigPreview();
+    std::erase(lettingGo_, preview.knob);
+    if (!preview.value) {
+        lettingGo_.push_back(preview.knob);
+        letRigsGo();
+        return;
+    }
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            static_cast<void>(
+                player->previewRig(*document_->song(), preview.knob, *preview.value));
+        }
+    }
+}
+
+// The edit a drag ended in may still be on its way to the player: its
+// sequence being made, its song being prepared. Let go before it, the knob
+// would fall back to the song before the edit and then go to the edited one.
+void AudioController::letRigsGo(bool now) {
+    if (lettingGo_.empty()) {
+        return;
+    }
+    const bool onItsWay =
+        player_ && document_ && document_->song() &&
+        (preparing_.busy() || (loaded_ && (loaded_ != document_->sequence() ||
+                                           document_->sequenceSong() != document_->song())));
+    if (onItsWay && !now) {
+        return;
+    }
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        for (const ghostnote::audio::RigKnob& knob : lettingGo_) {
+            if (player != nullptr) {
+                player->endRigPreview(knob);
+            }
+        }
+    }
+    lettingGo_.clear();
+}
+
 // A node held (ADR-0424): playback hears one part of an effect alone, the
 // player about to take over too; never the song.
 void AudioController::soloEffect() {
@@ -592,6 +640,7 @@ void AudioController::loadSequence() {
         },
         [this](std::exception_ptr error) {
             playWhenLoaded_ = false;
+            letRigsGo(true); // the edit does not come
             setErrorMessage(ghostnote::app::workerError(error));
         });
 }
@@ -642,6 +691,7 @@ void AudioController::publishSequence(
     } else if (!effectsTaken && !preparing_.busy()) {
         loadSequence(); // a chain was added to, cut or reordered while it was prepared
     }
+    letRigsGo();
     if (playWhenLoaded_) {
         playWhenLoaded_ = false;
         playLoaded();
@@ -651,6 +701,13 @@ void AudioController::publishSequence(
 // A new song (or none): the transport goes back to its start, paused.
 void AudioController::loadSong() {
     clearLoop();
+    // The knobs a hand held were the song's before.
+    lettingGo_.clear();
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            player->endRigPreviews();
+        }
+    }
     loaded_.reset();
     playWhenLoaded_ = false;
     const double speed = positionSpeed();

@@ -5,6 +5,7 @@
 #include <ghostnote/io/rig_library_io.hpp>
 
 #include <QDir>
+#include <QFile>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -84,15 +85,18 @@ QVariant RigLibraryModel::data(const QModelIndex& index, int role) const {
         return qstring(entry.error);
     case SizeRole:
         return static_cast<qulonglong>(entry.size);
+    case ModifiedRole:
+        return static_cast<qlonglong>(entry.modified);
     default:
         return {};
     }
 }
 
 QHash<int, QByteArray> RigLibraryModel::roleNames() const {
-    return {{NameRole, "name"},     {RigNameRole, "rigName"}, {FileRole, "file"},
-            {StyleRole, "style"},   {GainRole, "gain"},       {FavouriteRole, "favourite"},
-            {RecentRole, "recent"}, {ErrorRole, "error"},     {SizeRole, "size"}};
+    return {{NameRole, "name"},        {RigNameRole, "rigName"}, {FileRole, "file"},
+            {StyleRole, "style"},      {GainRole, "gain"},       {FavouriteRole, "favourite"},
+            {RecentRole, "recent"},    {ErrorRole, "error"},     {SizeRole, "size"},
+            {ModifiedRole, "modified"}};
 }
 
 QString RigLibraryModel::folder() const {
@@ -168,7 +172,25 @@ void RigLibraryModel::setRecentOnly(bool on) {
     emit filterChanged();
 }
 
+void RigLibraryModel::showSavedIndex() {
+    constexpr qint64 kLargest = 16LL << 20;
+    QFile file(QDir(folder()).filePath(QString::fromUtf8(
+        io::kRigIndexFile.data(), static_cast<qsizetype>(io::kRigIndexFile.size()))));
+    if (!file.exists() || file.size() > kLargest || !file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const QByteArray bytes = file.readAll();
+    auto parsed = io::parseRigLibraryIndex(
+        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
+    if (parsed && !parsed->entries.empty()) {
+        takeIndex(std::move(*parsed));
+    }
+}
+
 void RigLibraryModel::refresh() {
+    if (!listedOnce_ && index_.entries.empty()) {
+        showSavedIndex();
+    }
     const std::filesystem::path path = folderPath();
     std::optional<core::RigLibraryIndex> known;
     if (listedOnce_) {

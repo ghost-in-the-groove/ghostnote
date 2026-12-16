@@ -15,6 +15,7 @@
 #include "rig_browser_list.hpp"
 #include "rig_editor.hpp"
 #include "rig_library_model.hpp"
+#include "rig_timings.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -65,9 +66,6 @@ public:
     [[nodiscard]] RigBrowserList* list() noexcept { return &list_; }
     [[nodiscard]] QString folder() const { return library_.folder(); }
     void setFolder(const QString& folder);
-    /// Where the timings the costs come from are read: `rig_costs.txt` of the
-    /// app's data folder until set. Read once, by start().
-    void setCostsFile(const QString& path);
     [[nodiscard]] int current() const noexcept { return current_; }
     void setCurrent(int row);
     [[nodiscard]] QString heard() const { return heard_; }
@@ -128,6 +126,9 @@ private:
     void ask(int row);
     void giveBack();
     void checkPlace();
+    /// Follows the timings of the editor's audio controller, and costs the list by them.
+    void takeTimings();
+    void useTimings();
     void checkSong();
     void rowsChanged();
     bool pick(int row, bool replace);
@@ -136,7 +137,9 @@ private:
     QPointer<RigEditor> editor_;
     RigLibraryModel library_;
     RigBrowserList list_;
-    QString costsFile_;
+    /// The app's own timings, which the costs are worked out from; none while
+    /// the browser has no editor with an audio controller.
+    QPointer<RigTimings> timings_;
     bool started_ = false;
     bool listing_ = false;
     int current_ = -1;

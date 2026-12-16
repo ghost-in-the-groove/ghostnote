@@ -618,6 +618,11 @@ writes songs.
   sounds where a track has several carries a dot. In the command line,
   `snapshot-values` writes several values of a block into a snapshot as one
   step and `snapshot-reset` empties one, keeping its name.
+- The browser of rigs shows its list in 8 ms with 200 rigs of the player's (it
+  was 21 ms): the index the folder kept is shown at once and corrected after,
+  and the cost of each rig comes from the app's own timings and from the keys of
+  its blocks, kept in the folder beside the index, so that no rig file is opened
+  to cost it twice and a new timing changes the costs at once.
 - The app times the kinds of block a song's rigs use (a capture at both sizes,
   a cabinet, an amp, a reverb, a rotary speaker, a multiband, an oversampled
   compressor) on its own, once, so that an automatic capture plays its larger

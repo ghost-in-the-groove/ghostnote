@@ -3528,20 +3528,42 @@ narrows.
 
 Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`
 (`tests/app/bench_rig_browser.cpp`, hidden from the default run): the browser
-made on a folder of the player's rigs, its list filled (the six of Ghostnote
-and the player's own, joined), without a window.
+made on a folder of 200 rigs of the player's, its list filled (the six of
+Ghostnote and the player's own, joined), without a window. ADR-0441, section 9,
+gives it 16 ms to open with 200 rigs, no rig file opened and 2 MiB.
 
-| Rigs of the player's | Opening, first time | Opening again | Held by the browser | Reading one rig to hear it |
-|---:|---:|---:|---:|---:|
-| 0 | 7.5 ms | 7.4 ms | 0 KiB | 0.00 ms |
-| 200 | 126 ms | 101 ms | 252 KiB | 0.15 ms |
+What took the time at first (the 126 ms and 101 ms recorded with the browser):
+the rows came only when the library's worker had looked at the 200 files in the
+folder (20 ms, the folder read and 200 stats, after the worker started), and
+the costs came after a second worker opened every one of the 200 rig files to
+work out its cost (about 85 ms, 0.4 ms a file) at each opening. The interface's
+thread was held 5.9 ms at the longest.
 
-- The browser is made when it first opens and listed on the library's worker:
-  the 100 ms of 200 rigs is the folder read and the index of their files off
-  the interface thread; the Rig tab answers while it fills. Nothing is read or
-  kept while it is closed: closing frees the model and the rows.
-- The player's rigs cost 1.3 KiB each held (name, tags, file, cost and the
-  reason a file cannot be read); a rig's blocks are read only to hear it
-  (0.15 ms) and to measure its cost once per file size.
-- The cost of each rig comes from the timings kept by `rig_costs.txt`, read once
-  on opening; a rig with a block not timed yet says so and is never guessed.
+| 200 rigs of the player's | rows shown | library listed | costs worked out | longest hold of the interface | held | rig files opened to cost |
+|---|---:|---:|---:|---:|---:|---:|
+| before, index and keys not kept | 47.8 ms | 47.8 ms | 134.1 ms | 5.9 ms | 220 KiB | 200 |
+| before, index kept | 20.9 ms | 20.9 ms | 106.1 ms | 5.5 ms | 364 KiB | 200 |
+| after, nothing kept | 42.1 ms | 42.1 ms | 127.3 ms | 4.6 ms | 400 KiB | 200 |
+| after, index and keys kept | 8.4 ms | 20.1 ms | 20.1 ms | 8.4 ms | 340 KiB | 0 |
+
+- The index the folder kept is shown at once, read on the interface's thread
+  (a few KiB for 200 rigs), and the worker corrects it after: the rows are there in 8 ms,
+  within the 16 ms, and what holds the thread longest is that one turn
+  (reading the index, 206 rows, the filters).
+- The cost of a rig is the sum of its blocks' timings, found by the keys of the
+  blocks that cost enough to be timed (a capture, a cabinet, an amp, a reverb,
+  a rotary speaker, a multiband, an oversampled compressor). The keys of each
+  file are kept in `cost_keys.json` of the library's folder with the file's size
+  and date, so that a file is opened to cost it once, on a worker, and never
+  while it stays as it is: the costs come back at once at the next opening and
+  at each new timing of the app (`AudioController::rigTimings()`), with no file
+  opened. A rig with a block not timed yet says so and is never guessed. Another
+  sample rate makes other keys and costs the files again.
+- Where a part cannot fit: the first listing of a folder with no index (47 ms)
+  opens all 200 files to read their names and tags, and the first costing opens
+  them again for their blocks (127 ms in all, on workers, the list answering
+  meanwhile). It happens once for a file in its life.
+- Not measured here: the delegates the view makes for the rows in sight, and
+  the window.
+- The browser is made when it first opens and gone when it closes; nothing is
+  read or kept while it is closed. Reading one rig to hear it takes 0.16 ms.

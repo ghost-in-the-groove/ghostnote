@@ -98,25 +98,29 @@ int replay(const Replay& options, bool json) {
 } // namespace
 
 void addChatReplay(CLI::App& app, Context& context) {
-    auto options = std::make_shared<Replay>();
     auto* command = app.add_subcommand("chat-replay", "Replay a chat recording");
-    command->add_option("file", options->file, "Recorded replies, one per line")->required();
-    command->add_option("--session", options->session, "Resume or load this session");
-    command->add_option("--context", options->context, "The prompt's context block");
-    command->add_option("--prompt", options->prompt, "The player's words");
-    auto* allow = command->add_flag("--allow", options->allow, "Allow each recorded request once");
-    command->add_flag("--cancel", options->cancel, "Cancel on the first request")->excludes(allow);
+    command->preparse_callback([command, &context](std::size_t) {
+        auto options = std::make_shared<Replay>();
+        command->add_option("file", options->file, "Recorded replies, one per line")->required();
+        command->add_option("--session", options->session, "Resume or load this session");
+        command->add_option("--context", options->context, "The prompt's context block");
+        command->add_option("--prompt", options->prompt, "The player's words");
+        auto* allow =
+            command->add_flag("--allow", options->allow, "Allow each recorded request once");
+        command->add_flag("--cancel", options->cancel, "Cancel on the first request")
+            ->excludes(allow);
 #if __has_include("loop_replay.hpp")
-    command->add_flag("--loop", options->loop, "Replay a streamed server reply");
+        command->add_flag("--loop", options->loop, "Replay a streamed server reply");
 #endif
-    command->callback([&context, options] {
+        command->callback([&context, options] {
 #if __has_include("loop_replay.hpp")
-        if (options->loop) {
-            context.exitCode = replayLoop(options->file, context.json);
-            return;
-        }
+            if (options->loop) {
+                context.exitCode = replayLoop(options->file, context.json);
+                return;
+            }
 #endif
-        context.exitCode = replay(*options, context.json);
+            context.exitCode = replay(*options, context.json);
+        });
     });
 }
 } // namespace ghostnote::cli

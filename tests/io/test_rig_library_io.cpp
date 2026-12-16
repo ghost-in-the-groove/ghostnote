@@ -45,9 +45,12 @@ core::Rig rigWithResponse(const std::string& name) {
     core::Rig rig{.id = 1, .name = name};
     rig.blocks.push_back(
         core::RigBlock{.id = 1, .effect = core::Effect::of(core::EffectKind::Cabinet)});
-    rig.blocks[0].files = {core::Asset::make(
-        {'R', 'I', 'F', 'F', 'x'},
-        {.kind = core::AssetKind::ImpulseResponse, .extension = "wav", .name = "Close"})};
+    rig.blocks[0].files = {
+        core::Asset::make({'R', 'I', 'F', 'F', 'x'}, {.kind = core::AssetKind::ImpulseResponse,
+                                                      .extension = "wav",
+                                                      .name = "Close",
+                                                      .author = "",
+                                                      .licence = ""})};
     rig.nextBlock = 2;
     return rig;
 }

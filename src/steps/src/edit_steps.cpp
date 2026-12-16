@@ -1519,6 +1519,36 @@ std::unique_ptr<Command> fileFindStep(const Song& song, const Step& step) {
                           "block-file <track> <rig> <block> 1|2 <path> gives a block another file");
 }
 
+// file-about <track> <rig> <block> 1|2 name|author|licence <text> (ADR-0441): what
+// the file in that place is called, who made it or its licence, as the player
+// says; empty text clears it. One undo step; the same file in another block keeps
+// what it says.
+std::unique_ptr<Command> fileAboutStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const auto place = step.number<std::size_t>(4);
+    const std::vector<core::AssetRef>& files = rigBlockAt(song, track, rig, block).files;
+    if (place < 1 || place > files.size()) {
+        throw StepSyntaxError(
+            std::format("file-about: the block has {} files, not {}", files.size(), place));
+    }
+    core::AssetAbout about = files[place - 1]->about();
+    std::string text = step.has(6) ? step.rawRest(6) : std::string();
+    if (step.word(5) == "name") {
+        about.name = std::move(text);
+    } else if (step.word(5) == "author") {
+        about.author = std::move(text);
+    } else if (step.word(5) == "licence") {
+        about.licence = std::move(text);
+    } else {
+        throw StepSyntaxError("file-about: say name, author or licence",
+                              {"name", "author", "licence"},
+                              "file-about <track> <rig> <block> 1|2 name|author|licence <text>");
+    }
+    return core::describeRigBlockFile(song, track, rig, block, place - 1, std::move(about));
+}
+
 // block-file <track> <rig> <block> 1|2 <path>|none (ADR-0414): the file a
 // block plays in that place, named after the file; none takes it away.
 std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
@@ -3178,17 +3208,17 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
      .about = "a track's rigs: their blocks and the cables between them",
      .notes = "A track holds up to 8 rigs, the first its sound from the start; rig-change "
               "plays another from a place on (none takes the change away). Rigs and "
-              "blocks are named by their identifiers, as ghostnote-cli rigs lists them, never "
-              "by place. A block is an effect: <kind> and its parameters as ghostnote-cli "
-              "effects lists them. The blocks run in their order: a block with no cable "
+              "blocks go by identifier, as ghostnote-cli rigs lists them. A block is an "
+              "effect: <kind> and its parameters as ghostnote-cli effects lists them. The blocks "
+              "run in their order: a block with no cable "
               "written takes the block before it (the first, the rig's input), cables only go "
               "forward, several into one block are summed, the last block's output is the "
               "rig's, every block reaches it and at most 4 paths run side by side. block-add "
               "and block-move put a block in front of <block>, taking what it took, or last; "
               "removing a block joins the cables through it. An octaver and a whammy pedal "
-              "stand at the rig's input: block-add puts them there. block-file reads a cabinet "
-              "or capture file from <path> (8 MiB at most); file-find gives a file to every "
-              "block that misses it, known by its bytes; rig-load adds a rig file's rig, "
+              "go at the rig's input, where block-add puts them. block-file reads a cabinet "
+              "or capture file (8 MiB at most); file-find gives a file to every block "
+              "missing it; file-about words it; rig-load adds a rig file's rig, "
               "as ghostnote-cli rig-save writes one. A macro (slot 0-7, a value 0-1) drives "
               "up to 8 parameters from <from> to <to> (a larger <from> inverts it) and then "
               "has them alone: no lane, snapshot value or block-change of their own. "
@@ -3484,6 +3514,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"file-find <path>"},
      .run = &fileFindStep},
+    {.verb = "file-about",
+     .section = Section::Rigs,
+     .forms = {"file-about <track> <rig> <block> 1|2 name|author|licence [<text>]"},
+     .run = &fileAboutStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
      .forms = {"rig-load <track> <path>|builtin:<name>"},

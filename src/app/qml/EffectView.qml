@@ -4,7 +4,8 @@
 // are folded until opened, and made only then; a section not at its
 // defaults shows a mark and a reset, one undo step. An equaliser shows its
 // curve over them (EqView, ADR-0424), a compressor its levels and its transfer
-// curve (CompressorView, ADR-0442).
+// curve (CompressorView, ADR-0442), a saturation its curve and harmonics
+// (SaturationView, ADR-0444).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -72,11 +73,30 @@ Item {
         }
     }
 
+    // A saturation's curve and harmonics, made only while one is open.
+    Loader {
+        id: saturationLoader
+
+        objectName: "saturationViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        active: root.editor.openKind === "saturation"
+        visible: active
+        sourceComponent: SaturationView {
+            objectName: "saturationView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
-        y: header.height + curveLoader.height + compressorLoader.height
+        y: header.height + curveLoader.height + compressorLoader.height + saturationLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

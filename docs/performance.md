@@ -2694,6 +2694,53 @@ in `tests/app/bench_meter_hub.cpp` (Debug as well), median of its samples.
   `main` (the first column is this branch with the view's loader off, which is
   what `main` shows), and a screen of a real density.
 
+**2026-12-16, the saturation's own view (ADR-0444, ADR-0413 PR 7).** The figures are
+from the `dev` preset (Debug), offscreen, in the smoke run's window, by the method
+of the compressor's view above: two builds of one tree, one with the view's `Loader`
+off (the saturation's full view as it was, knobs only) and one as it ships, each run
+five times; each run is the first open of a saturation's full view in that window,
+timed from the view opened to a frame of the whole window drawn, with the private
+bytes that open added. The hub and node figures are the hidden `"Meter hub benchmarks:
+a saturation's view"` case in `tests/app/bench_meter_hub.cpp` (Debug as well), median
+of its samples, taken while other builds shared the machine.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| the saturation's full view opened (median of the five runs) | 81.5 ms, 1.4 MiB | 132.1 ms, 2.0 MiB |
+| a hub tick: the chain's point and the master | 3.86 ms | |
+| the same and the level before the saturation | | 3.51 ms |
+| the level dots and their guides moved | | 64 탎 |
+| the transfer curve's strip written again (513 points) | | 893 탎 |
+| the harmonics' eight bars written | | 10 탎 |
+| the curve worked out again for one value moved | | 21.7 탎 |
+| the harmonics worked out again (256 points of a sine) | | 29.3 탎 |
+| a value the curve does not depend on | | 0.3 탎 |
+
+- **Opening the view costs about 50 ms and 0.6 MiB in Debug**, a first open that
+  includes making the component and its two display items (runs went from 124 to
+  167 ms with it, from 70 to 105 ms without, and the bytes from 0.8 to 2.2 MiB with
+  it: the figures are noisy to a MiB between runs). The grid, the curve and the
+  eight bars are built once; the nodes are made once and only rewritten.
+- **A tick costs the hub, not the audio thread**: the view asks one point more, the
+  level before the saturation, which is the tap the equaliser's and the compressor's
+  views already read; it copies frames only while a meter asks. The tick's two medians
+  are within the noise of the shared machine (the one with the extra point came out
+  lower); no tick was measured above 6 ms.
+- **A frame is the nodes moved**: 64 탎 for the dots and their guides on a tick and 10 탎
+  for the bars, and the 893 탎 strip, the dearest, only when a value changed (a drag);
+  the curve itself is worked out in core in 22 탎, the harmonics in 29 탎 and only
+  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 탎
+  of comparisons) for a value neither depends on. The strip is 7 times the compressor's
+  for 4 times the points, in Debug.
+- **The processor is the same**: `saturationSettings()` takes its numbers from core's
+  `saturationShape()` and the per-sample shaper is untouched, so the audio tests of
+  the saturation pass unchanged and `audio.saturation` holds the shaper's curve to
+  core's exactly and the harmonics of a processed sine to core's within 1 dB.
+- **Not measured**: the `release` preset (the nodes' and the hub's figures are
+  Debug's), against a separate build of `main` (the first column is this branch
+  with the view's loader off, which is what `main` shows), and a screen of a real
+  density.
+
 **2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
 12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the
 card, taken out of the strip. The figures are from the `dev` preset (Debug),

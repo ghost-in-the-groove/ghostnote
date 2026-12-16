@@ -22,7 +22,7 @@ double gainOf(double db) noexcept {
 
 // The most the level match may raise a shaped sound: a gated fuzz leaves so
 // little that matching it would shout.
-constexpr double kMostMakeup = 16.0;
+constexpr double kMostMakeup = core::kFuzzMostMakeup;
 
 } // namespace
 
@@ -62,7 +62,7 @@ SaturationSettings drivePedalSettings(core::EffectKind kind, std::span<const dou
         // a quiet sound, which is gated out, and a note that dies away
         // sputters.
         settings.curve = Curve::Hard;
-        extra = 4.0;
+        extra = core::kFuzzPush;
         settings.lowCut = 80.0;
         settings.highLoss = 7000.0;
         break;
@@ -71,7 +71,8 @@ SaturationSettings drivePedalSettings(core::EffectKind kind, std::span<const dou
     }
     settings.drive = gainOf(values[P::kDrive]) * extra;
     if (kind == core::EffectKind::Fuzz) {
-        settings.bias = settings.drive * (0.05 + (0.2 * values[P::kStarve] / 100.0));
+        settings.bias =
+            settings.drive * (core::kFuzzBias + (core::kFuzzBiasStarve * values[P::kStarve] / 100.0));
     }
     settings.tone = values[P::kTone] / 100.0;
     settings.output = gainOf(values[P::kLevel]);

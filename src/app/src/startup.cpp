@@ -30,6 +30,7 @@
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
+#include "saturation_editor.hpp"
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
@@ -3375,6 +3376,54 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the compressor added was not undone, or its view stayed open");
+        // A saturation's own view next (ADR-0444).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("saturation")), "its Effects tab added no saturation");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* transfer = findItem(window_->contentItem(), QStringLiteral("saturationTransfer"));
+        auto* handle = findItem(window_->contentItem(), QStringLiteral("saturationDrive"));
+        auto* harmonics = findItem(window_->contentItem(), QStringLiteral("saturationHarmonics"));
+        auto* sat = window_->findChild<ghostnote::app::SaturationEditor*>(
+            QStringLiteral("saturationEditor"));
+        if (transfer == nullptr || handle == nullptr || harmonics == nullptr || sat == nullptr ||
+            !transfer->isVisible() || transfer->width() <= 0.0 || transfer->height() <= 0.0 ||
+            harmonics->width() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(sat->active(), "the saturation's view shows no saturation");
+        // Its level before it asks while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:before:%2")
+                                                                 .arg(chain->track())
+                                                                 .arg(chain->openId()));
+            check(inside && hub->askers(*inside) >= 1,
+                  "the saturation's view asks for no level inside its chain");
+        }
+        // Its drive handle reached by Tab; dragged, one "Change effect", and
+        // Escape gives it back.
+        check(handle->activeFocusOnTab(), "a saturation's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        sat->grab();
+        sat->move(-0.2);
+        sat->cancel();
+        check(score_->undoName() == lastStep, "a saturation's drive given up changed the song");
+        sat->grab();
+        sat->move(-0.2);
+        sat->release();
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the saturation's drive dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the saturation added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

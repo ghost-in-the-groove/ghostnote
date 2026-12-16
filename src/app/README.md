@@ -24,6 +24,11 @@ pixels across. File requests need consent every time. Saving in place uses
 the current native file, and the window asks the player to choose any other
 file through its existing dialogs.
 
+`ChatSocket` (`src/chat_socket.hpp`) serves one conversation on the window
+thread through a local socket. A separate instance for outside programs can
+publish its name and token to an owner-only file in the app's local data
+folder. Stopping it closes existing connections and removes its file.
+
 | File | What it does |
 |---|---|
 | `src/score_painter.hpp` | `ScorePainter`: paints a display list with QPainter (glyph outlines of the bundled fonts, shapes), the same on every platform and thread, in the paper and the ink it is given (`ScoreColours`: black on white unless told, light on dark for a dark theme's page, ADR-0114, in the colours of the theme in use, ADR-0288, with the staves' lines in a dimmer colour of their own there, ADR-0174). `ScoreFonts` loads Bravura and Arimo. Built as the `ghostnote_app_view` library so that tests link it. |

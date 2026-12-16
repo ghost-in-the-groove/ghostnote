@@ -2,6 +2,7 @@
 #include "chat_socket.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +10,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -142,18 +144,36 @@ TEST_CASE("chat: the real relay keeps a connection for repeated calls and stops 
     relay.setProcessEnvironment(env);
     relay.start(QStringLiteral(GHOSTNOTE_CHAT_CLI), {QStringLiteral("mcp")});
     REQUIRE(relay.waitForStarted());
+    // Both endpoints need the event dispatcher. Wait on the actual pipe
+    // notifications instead of spinning while the relay needs the CPU.
+    QEventLoop events;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &events, &QEventLoop::quit);
+    QObject::connect(&relay, &QProcess::finished, &events, &QEventLoop::quit);
+    QObject::connect(&relay, &QProcess::readyReadStandardOutput, &events, [&] {
+        if (relay.canReadLine()) {
+            events.quit();
+        }
+    });
+    const auto receive = [&] {
+        if (!relay.canReadLine() && relay.state() == QProcess::Running) {
+            timeout.start(5000);
+            events.exec();
+            timeout.stop();
+        }
+        return relay.canReadLine() ? relay.readLine() : QByteArray{};
+    };
     relay.write(
         R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})"
         "\n");
-    REQUIRE(waitFor([&] { return relay.canReadLine(); }));
-    REQUIRE(QJsonDocument::fromJson(relay.readLine()).object().contains(QStringLiteral("result")));
+    REQUIRE(QJsonDocument::fromJson(receive()).object().contains(QStringLiteral("result")));
     relay.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
                 "\n");
     const auto ping = [&] {
         relay.write(R"({"jsonrpc":"2.0","id":9,"method":"ping"})"
                     "\n");
-        REQUIRE(waitFor([&] { return relay.canReadLine(); }));
-        const auto answer = QJsonDocument::fromJson(relay.readLine()).object();
+        const auto answer = QJsonDocument::fromJson(receive()).object();
         REQUIRE(answer.value(QStringLiteral("id")).toInt() == 9);
         REQUIRE(answer.contains(QStringLiteral("result")));
     };
@@ -173,7 +193,12 @@ TEST_CASE("chat: the real relay keeps a connection for repeated calls and stops 
     SECTION("The caller closes stdin while the relay is reading the pipe") {
         relay.closeWriteChannel();
     }
-    REQUIRE(waitFor([&] { return relay.state() == QProcess::NotRunning; }));
+    if (relay.state() != QProcess::NotRunning) {
+        timeout.start(5000);
+        events.exec();
+    }
+    REQUIRE(relay.state() == QProcess::NotRunning);
+    CHECK(relay.exitStatus() == QProcess::NormalExit);
     CHECK(relay.exitCode() == 0);
 }
 

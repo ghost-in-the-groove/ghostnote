@@ -143,6 +143,24 @@ int RigEditor::track() const noexcept {
     return track_;
 }
 
+QString RigEditor::meterPoint(const QString& /*chainPoint*/, const QString& side) const {
+    if (!hasRig() || openId() <= 0 ||
+        (side != QLatin1StringView("before") && side != QLatin1StringView("after"))) {
+        return {};
+    }
+    return QStringLiteral("track:%1:rig:%2:%3:%4")
+        .arg(track())
+        .arg(rigId())
+        .arg(side)
+        .arg(openId());
+}
+
+QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
+    return hasRig() && openId() > 0
+               ? QStringLiteral("track:%1:rig:%2:out").arg(track()).arg(rigId())
+               : QString();
+}
+
 int RigEditor::rigId() const noexcept {
     return shown_ ? static_cast<int>(shown_->rig) : 0;
 }

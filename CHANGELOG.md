@@ -711,6 +711,16 @@ writes songs.
   them back, and the wheel and the arrows move them. The followers are the
   processor's own, run on the interface thread: nothing is added to the audio
   thread. `ghostnote-cli transient-curve` prints the shaper's response.
+- A multiband's full view draws the spectrum of the sound before and after it
+  split into its bands: the crossovers are vertical lines dragged across it, each
+  band's gain is a handle on its column dragged up and down, and the gain
+  reduction each band takes off hangs from that line as it plays, as the meters
+  read it. A band picked, by a click, its chip or the arrows, shows its threshold,
+  ratio and gain as knobs beside the display, with the depth. The handles are
+  heard as they move, one undo step when let go, Escape gives them back, and the
+  wheel and the arrows move them; the crossovers keep to their parameters' ranges
+  and can meet at 1 kHz. In the Rig tab the views of a block now read the block's
+  own sound and gain reduction.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

@@ -461,6 +461,7 @@ Item {
         sourceComponent: EffectView {
             objectName: "rigView"
             editor: root.editor
+            meters: root.meters
             tint: root.tint
         }
     }

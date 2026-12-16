@@ -280,6 +280,10 @@ public:
     void takeBack(const QString& knob, int which) override;
     void giveToRig(const QString& knob, int which) override;
     void touchKnob(const QString& knob, int which) override;
+    /// The points of the open block's own meters (ADR-0448, ADR-0450): inside
+    /// the rig the track plays, never the chain's; none without a rig or a block open.
+    [[nodiscard]] QString meterPoint(const QString& chainPoint, const QString& side) const override;
+    [[nodiscard]] QString reductionPoint(const QString& chainPoint) const override;
 
 signals:
     void documentChanged();

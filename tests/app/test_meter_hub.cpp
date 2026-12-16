@@ -17,6 +17,8 @@
 #include "limiter_items.hpp"
 #include "meter_bars_item.hpp"
 #include "meter_hub.hpp"
+#include "multiband_editor.hpp"
+#include "multiband_items.hpp"
 #include "score_document.hpp"
 #include "transient_editor.hpp"
 #include "transient_items.hpp"
@@ -726,6 +728,70 @@ TEST_CASE("Meter hub: the limiter's numbers and the utility's correlation read t
     CHECK(correlation.afterNow() >= -1.0);
     CHECK(correlation.afterNow() <= 1.0);
     // Hidden: every point let go.
+    panel.setVisible(false);
+    CHECK(rig.hub.asked() == 0);
+}
+
+TEST_CASE("Meter hub: a multiband's display draws the reduction the processor reports band by band",
+          "[app][meters][multiband]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("multiband")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    const int id = chain.currentId();
+    REQUIRE(id > 0);
+    // Every band taking a lot off whatever it hears.
+    chain.setValue(0, QStringLiteral("depth"), 100.0);
+    for (const char* band : {"low", "mid", "high"}) {
+        chain.setValue(0, QString::fromLatin1(band) + QStringLiteral("-threshold"), -60.0);
+        chain.setValue(0, QString::fromLatin1(band) + QStringLiteral("-ratio"), 20.0);
+    }
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    chain.setOpenId(id);
+    ghostnote::app::MultibandEditor editor;
+    editor.setEditor(&chain);
+    REQUIRE(editor.active());
+
+    QQuickWindow window;
+    window.resize(400, 200);
+    QQuickItem panel(window.contentItem());
+    ghostnote::app::MultibandDisplayItem display(&panel);
+    display.setSize({400, 200});
+    display.setHub(&rig.hub);
+    display.setPoint(QStringLiteral("track:0"));
+    display.setEffectId(id);
+    display.setEditor(&editor);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    CHECK(rig.hub.asked() == 1);
+
+    REQUIRE(rig.plays());
+    // The deepest each band went in what the hub read, and in what the display
+    // showed: the same numbers, the display only letting them fall.
+    std::array<float, ghostnote::audio::kMeteredBands> deepest{};
+    std::array<float, ghostnote::audio::kMeteredBands> drawn{};
+    for (int i = 0; i < 60; ++i) {
+        rig.tick();
+        const auto* levels = rig.hub.levels(MeterPoint::ofTrack(0));
+        std::array<float, ghostnote::audio::kMeteredBands> taken{};
+        if (levels != nullptr &&
+            levels->reductionOf(static_cast<ghostnote::core::EffectId>(id), taken) == 3) {
+            for (std::size_t b = 0; b < 3; ++b) {
+                deepest[b] = std::max(deepest[b], taken[b]);
+                drawn[b] = std::max(drawn[b],
+                                    static_cast<float>(display.reductionOf(static_cast<int>(b))));
+                CHECK(static_cast<float>(display.reductionOf(static_cast<int>(b))) >= taken[b]);
+            }
+        }
+    }
+    CHECK(*std::ranges::max_element(deepest) > 0.0f);
+    for (std::size_t b = 0; b < 3; ++b) {
+        CHECK(drawn[b] == deepest[b]);
+    }
+    CHECK(display.reductionOf(7) == 0.0);
+    // Hidden: its point is let go and nothing is asked for.
     panel.setVisible(false);
     CHECK(rig.hub.asked() == 0);
 }

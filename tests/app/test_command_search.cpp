@@ -246,6 +246,23 @@ TEST_CASE("Command search: with nothing typed, the rows are headed; a lead comes
     CHECK(search.found() == search.count());
 }
 
+TEST_CASE("Command search: an unmatched sentence can lead to chat without hiding a command",
+          "[app][palette]") {
+    CommandSearch search;
+    search.setCommands({QVariantMap{{"id", "chat.history"}, {"name", "Chat history"}}});
+    const QVariantMap ask{{"name", "Ask in the chat"}, {"group", "Chat"}, {"onlyIfEmpty", true}};
+    search.find("chat history", ask);
+    REQUIRE(search.found() == 1);
+    CHECK(search.commandAt(0) == 0);
+    search.find("chat history of this measure", ask);
+    REQUIRE(search.found() == 1);
+    CHECK(search.commandAt(0) == CommandSearch::Lead);
+    CHECK(search.data(search.index(0), CommandSearch::MarkedRole).toString() == "Ask in the chat");
+    search.find("chat history", ask);
+    REQUIRE(search.found() == 1);
+    CHECK(search.commandAt(0) == 0);
+}
+
 TEST_CASE("Command search: a new text changes the rows in place", "[app][palette]") {
     CommandSearch search;
     QVariantList list;

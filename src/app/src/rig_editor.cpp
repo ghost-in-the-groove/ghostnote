@@ -365,6 +365,15 @@ void RigEditor::sync() {
     syncMarks();
     syncAudition(rig);
     refreshStrip();
+    const bool placed =
+        rig != nullptr && std::ranges::any_of(rig->blocks, [](const core::RigBlock& block) {
+            return block.at.has_value();
+        });
+    if (placed != canLayOut_) {
+        canLayOut_ = placed;
+        emit layoutChanged();
+    }
+    emit rigSynced();
 }
 
 // ---- Snapshots, macros, marks and what is heard instead ---------------------------------
@@ -1047,6 +1056,12 @@ void RigEditor::remove(int row) {
     });
 }
 
+bool RigEditor::layOut() {
+    return edit([](const core::Song& song, std::size_t at, core::RigId of) {
+        return core::layOutRig(song, at, of);
+    });
+}
+
 void RigEditor::move(int from, int to) {
     if (from < 0 || from >= count() || to < 0 || to >= count() || from == to) {
         return;
@@ -1524,6 +1539,9 @@ bool RigEditor::editBand(const BandEdit& wanted) {
 // ---- The view kept ---------------------------------------------------------------------
 
 QString RigEditor::view() const {
+    if (board_) {
+        return QStringLiteral("board:%1").arg(openId());
+    }
     return openId() == 0 ? QString() : QStringLiteral("quick:%1").arg(openId());
 }
 
@@ -1531,7 +1549,17 @@ void RigEditor::setView(const QString& view) {
     const qsizetype colon = view.lastIndexOf(QLatin1Char(':'));
     bool number = false;
     const uint id = colon > 0 ? view.mid(colon + 1).toUInt(&number) : 0U;
+    setBoard(colon > 0 && view.startsWith(QLatin1String("board")));
     setOpenId(number && id > 0 ? static_cast<int>(id) : 0);
+}
+
+void RigEditor::setBoard(bool board) {
+    if (board_ == board) {
+        return;
+    }
+    board_ = board;
+    emit boardChanged();
+    emit viewChanged();
 }
 
 } // namespace ghostnote::app

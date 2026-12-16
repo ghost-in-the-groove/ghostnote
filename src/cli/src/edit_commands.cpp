@@ -674,14 +674,13 @@ void addEditCommands(CLI::App& app, Context& context) {
 
     app.add_subcommand("app-commands",
                        "List the app's commands and the edit steps that do each, or why it "
-                       "needs the window (playing, the view, files, settings, help)")
+                       "needs the window")
         ->callback([&context] { context.exitCode = runAppCommands(context.json); });
 
     auto fretting = std::make_shared<FrettingOptions>();
     auto* frettingCommand = app.add_subcommand(
         "fretting",
-        "Show the strings and frets that keep the fretting hand from jumping, and how "
-        "far it moves before and after (ADR-0196); the edit step fretting applies them");
+        "Show the strings and frets that keep the fretting hand from jumping (ADR-0196)");
     addSongFile(*frettingCommand, fretting->file);
     frettingCommand
         ->add_option("--measures", fretting->measures,

@@ -33,6 +33,8 @@ ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|aft
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
 ghostnote-cli [--json] saturation-curve FILE AT ID [--band mid] [--points 13] [--level -12]  # a saturation's curve and harmonics as its view draws them
+ghostnote-cli [--json] reverb-decay FILE AT ID [--points 13] [--measure 0]  # a reverb's decay by frequency as its view draws it
+ghostnote-cli [--json] delay-repeats FILE AT ID [--measure 0]  # a delay's repeats as its view draws them
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -199,6 +201,23 @@ or a style's filters, which are not on the curve). With `--json`: `{"file",
 "at", "effect", "band", "bands", "heard", "filtered", "style", "drive",
 "knee", "makeup", "mix", "output", "curve": [{"in", "out"}], "level",
 "harmonics": [{"n", "level"}]}`.
+
+`reverb-decay FILE AT ID` works out the seconds the reverb `ID` of the chain `AT`
+takes to fall 60 dB at `--points` frequencies from 20 Hz to 20 kHz (13), as the
+app's view draws them (ADR-0446): the processor's own design, with the decays
+and crossovers that make it, and the pre-delay at the tempo of `--measure` (0).
+With `--json`: `{"file", "at", "effect", "type", "space", "decay", "lowDecay",
+"highDecay", "lowCrossover", "highCrossover", "preDelay", "sampleRate",
+"curve": [{"hz", "seconds"}], "bands": [{"hz", "seconds"}]}`, the bands the
+tail's three lines are for (100 Hz, 1 kHz, 8 kHz).
+
+`delay-repeats FILE AT ID` lists the repeats of the delay `ID` of the chain `AT`
+that a sound in the middle comes out with, at the tempo of `--measure` (0), as
+the view draws them (ADR-0446): when each comes, its level in dB, what the cuts
+have taken from the highs (8 kHz) and the lows (100 Hz) of it, and its side in
+ping-pong; the list ends 60 dB under the first or at 32. With `--json`:
+`{"file", "at", "effect", "measure", "time", "feedback", "mode", "lowCut",
+"highCut", "repeats": [{"n", "seconds", "level", "highs", "lows", "side"}]}`.
 
 `eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
 chain `AT` (master, reverb, delay or a track's number) as the app's view draws

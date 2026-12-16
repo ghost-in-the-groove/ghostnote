@@ -15,6 +15,8 @@ add_library(ghostnote_app_view STATIC
   src/command_search.cpp
   src/compressor_geometry.cpp
   src/saturation_geometry.cpp
+  src/reverb_geometry.cpp
+  src/delay_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
@@ -212,6 +214,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectView.qml
     qml/CompressorView.qml
     qml/SaturationView.qml
+    qml/ReverbView.qml
+    qml/DelayView.qml
     qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -259,6 +263,14 @@ qt_add_qml_module(ghostnote_app_qml
     src/saturation_editor.cpp
     src/saturation_items.hpp
     src/saturation_items.cpp
+    src/reverb_editor.hpp
+    src/reverb_editor.cpp
+    src/reverb_items.hpp
+    src/reverb_items.cpp
+    src/delay_editor.hpp
+    src/delay_editor.cpp
+    src/delay_items.hpp
+    src/delay_items.cpp
     src/eq_editor.hpp
     src/eq_editor.cpp
     src/eq_items.hpp

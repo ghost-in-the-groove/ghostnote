@@ -30,7 +30,8 @@ bool call(QProcess& relay, const QByteArray& request) {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
-    if (argc > 1 || readLine().value("method").toString() != "initialize") {
+    if (app.arguments().contains(QStringLiteral("--exit")) ||
+        readLine().value("method").toString() != "initialize") {
         return 1;
     }
     std::cout << R"({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}})" << std::endl;
@@ -63,6 +64,12 @@ int main(int argc, char** argv) {
     std::cout
         << R"({"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"recorded","toolCall":{"title":"External command","name":"command"},"options":[{"optionId":"y","kind":"allow_once"},{"optionId":"n","kind":"reject_once"}]}})"
         << std::endl;
+    if (app.arguments().contains(QStringLiteral("--stall"))) {
+        std::string ignored;
+        while (std::getline(std::cin, ignored)) {
+        }
+        return 0;
+    }
     if (readLine()
             .value("result")
             .toObject()
@@ -80,6 +87,14 @@ int main(int argc, char** argv) {
         << R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recorded","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"score read"}}}})"
         << std::endl;
     std::cout << R"({"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}})" << std::endl;
+    if (readLine().value("method").toString() != "session/set_config_option") {
+        return 6;
+    }
+    std::cout << R"({"jsonrpc":"2.0","id":4,"result":{"configOptions":[]}})" << std::endl;
+    if (readLine().value("method").toString() != "session/prompt") {
+        return 7;
+    }
+    std::cout << R"({"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}})" << std::endl;
     (void)readLine();
     return 0;
 }

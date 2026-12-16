@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -27,11 +28,21 @@ namespace ghostnote::audio {
 
 namespace detail {
 
+namespace {
+
+// Where no hand holds a parameter (EffectProcessor::hold()).
+constexpr double kNotHeld = std::numeric_limits<double>::quiet_NaN();
+
+} // namespace
+
 EffectProcessor::EffectProcessor(const core::Effect& effect)
     : kind_(effect.kind), values_(std::make_unique<std::atomic<double>[]>(effect.values.size())),
-      bypassed_(effect.bypassed), taken_(effect.values), off_(effect.bypassed) {
+      bypassed_(effect.bypassed),
+      held_(std::make_unique<std::atomic<double>[]>(effect.values.size())), taken_(effect.values),
+      off_(effect.bypassed) {
     for (std::size_t p = 0; p < effect.values.size(); ++p) {
         values_[p].store(effect.values[p], std::memory_order_relaxed);
+        held_[p].store(kNotHeld, std::memory_order_relaxed);
     }
 }
 
@@ -55,6 +66,16 @@ void EffectProcessor::setValue(std::size_t parameter, double value) noexcept {
     version_.fetch_add(1, std::memory_order_release);
 }
 
+void EffectProcessor::hold(std::size_t parameter, std::optional<double> value) noexcept {
+    if (parameter >= taken_.size()) {
+        return;
+    }
+    // Let go after the song's own value was handed over: whoever sees it let
+    // go sees that value too.
+    held_[parameter].store(value.value_or(kNotHeld), std::memory_order_release);
+    version_.fetch_add(1, std::memory_order_release);
+}
+
 void EffectProcessor::solo(std::size_t part) noexcept {
     solo_.store(part, std::memory_order_relaxed);
     // Published as setValue() publishes: the next block takes it.
@@ -62,25 +83,34 @@ void EffectProcessor::solo(std::size_t part) noexcept {
 }
 
 void EffectProcessor::prepare() noexcept {
+    const bool first = !ran_;
+    ran_ = true;
     const std::uint32_t version = version_.load(std::memory_order_acquire);
     if (version == seen_) {
         return;
     }
     seen_ = version;
-    if (moving_.empty()) {
-        for (std::size_t p = 0; p < taken_.size(); ++p) {
-            taken_[p] = values_[p].load(std::memory_order_relaxed);
+    gripped_ = false;
+    for (std::size_t p = 0; p < taken_.size(); ++p) {
+        // Read before the value: one let go is seen with the value that was
+        // handed over before it.
+        const double held = held_[p].load(std::memory_order_acquire);
+        const double value = values_[p].load(std::memory_order_relaxed);
+        if (!base_.empty()) {
+            base_[p] = value;
         }
-    } else {
-        // Those that move during the song keep the value they move to.
-        for (std::size_t p = 0; p < taken_.size(); ++p) {
-            base_[p] = values_[p].load(std::memory_order_relaxed);
-            if (moving_[p] == 0) {
-                taken_[p] = base_[p];
-            }
+        if (!std::isnan(held)) {
+            taken_[p] = held;
+            gripped_ = true;
+        } else if (moving_.empty() || moving_[p] == 0) {
+            taken_[p] = value;
         }
+        // Those that move during the song keep the value they move to, and
+        // one just let go stays where it was held until the next move().
     }
-    take(taken_, false);
+    // Made anew in place of one a hand held (a reload): it stands where the
+    // hand is, with nothing before it to glide from.
+    take(taken_, first && gripped_);
     const std::size_t solo = solo_.load(std::memory_order_relaxed);
     if (solo != soloTaken_) {
         soloTaken_ = solo;
@@ -709,6 +739,13 @@ void EffectChain::setValue(std::size_t effect, std::size_t parameter, double val
     }
 }
 
+void EffectChain::hold(std::size_t effect, std::size_t parameter,
+                       std::optional<double> value) noexcept {
+    if (effect < effects_.size()) {
+        effects_[effect]->hold(parameter, value);
+    }
+}
+
 void EffectChain::solo(std::size_t effect, std::size_t part) noexcept {
     if (effect < effects_.size()) {
         effects_[effect]->solo(part);
@@ -924,13 +961,16 @@ void EffectChain::process(std::span<float> left, std::span<float> right, std::in
         return;
     }
     if (held) {
-        // Standing at the values there, the next frames a jump.
-        takeLanes(frame, true);
-        takeTempo(frame, true);
+        // Standing at the values there, the next frames a jump. Held there
+        // already, its values are those but for one handed over meanwhile (a
+        // knob dragged over a tail, or let go), which glides.
         if (frame != heldAt_) {
             heldAt_ = frame;
             heldFrames_ = 0;
         }
+        const bool snap = heldFrames_ == 0;
+        takeLanes(frame, snap);
+        takeTempo(frame, snap);
         framed_ = true;
         pieceFrame_ = frame + heldFrames_;
         run(left, right);

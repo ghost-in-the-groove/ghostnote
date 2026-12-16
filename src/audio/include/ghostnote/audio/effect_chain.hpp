@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -211,6 +212,15 @@ public:
     /// heard (ADR-0413). Nothing for an effect or a parameter it lacks. An
     /// atomic store: never allocates or waits.
     void setValue(std::size_t effect, std::size_t parameter, double value) noexcept;
+
+    /// Control thread: parameter `parameter` of its effect `effect` is held
+    /// at `value` by a hand from its next block on, over update()'s values and
+    /// over the lanes it moves along, until it is let go with none: then it
+    /// glides to where they have it (a rig's knob being dragged, ADR-0441).
+    /// Never in the song, so an offline render never hears it. An atomic
+    /// store: never allocates or waits. Nothing for an effect or a parameter
+    /// it lacks.
+    void hold(std::size_t effect, std::size_t parameter, std::optional<double> value) noexcept;
 
     /// Control thread: part `part` of its effect `effect` heard alone from
     /// its next block on (an equaliser's band, ADR-0424), the rest of the

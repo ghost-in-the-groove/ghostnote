@@ -736,26 +736,27 @@ std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
     return resetEffect(song, place, index, parameters);
 }
 
-// effect-macro <chain> <n> <macro> <position>: a macro of the effect's card
-// moved to a position from 0 to 1, or written as a percent, every parameter
-// it moves set at once, one step (ADR-0417).
-std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
-    const ChainPlace place = chainOf(step, 1);
-    const std::size_t index = step.index(2);
-    const Effect& effect = effectAt(song, place, index);
-    const std::string_view name = step.word(3);
+// The place of the macro of `effect`'s card that word `i` names, or the
+// error that lists the card's.
+std::size_t macroOf(const Step& step, std::size_t i, const Effect& effect) {
+    const std::string_view name = step.word(i);
     const std::optional<std::size_t> macro = findMacro(effect, name);
     if (!macro) {
         std::vector<std::string> names;
         const FaceMacros face = faceMacros(effect);
-        for (std::size_t i = 0; i < face.count; ++i) {
-            names.emplace_back(effectMacros(effect.kind)[face.places[i]].name);
+        for (std::size_t m = 0; m < face.count; ++m) {
+            names.emplace_back(effectMacros(effect.kind)[face.places[m]].name);
         }
         throw StepSyntaxError(
             std::format("{}: not a macro of this {}: {}", step.verb(), nameOf(effect.kind), name),
             std::move(names), std::string(kEffectsListed));
     }
-    std::string text(step.word(4));
+    return *macro;
+}
+
+// The position, 0 to 1 or 0% to 100%, that word `i` gives, with nothing after.
+double macroPositionOf(const Step& step, std::size_t i) {
+    std::string text(step.word(i));
     const bool percent = !text.empty() && text.back() == '%';
     if (percent) {
         text.pop_back();
@@ -763,17 +764,27 @@ std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
     char* end = nullptr;
     double position = std::strtod(text.c_str(), &end);
     if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(position)) {
-        throw StepSyntaxError(std::format("{}: not a position: {}", step.verb(), step.word(4)));
+        throw StepSyntaxError(std::format("{}: not a position: {}", step.verb(), step.word(i)));
     }
     position = percent ? position / 100.0 : position;
     if (position < 0.0 || position > 1.0) {
         throw StepSyntaxError(std::format("{}: a position is from 0 to 1 (or 0% to 100%), not {}",
-                                          step.verb(), step.word(4)));
+                                          step.verb(), step.word(i)));
     }
-    if (step.has(5)) {
-        throw StepSyntaxError(std::format("effect-macro: one position, not {}", step.rest(4)));
+    if (step.has(i + 1)) {
+        throw StepSyntaxError(std::format("{}: one position, not {}", step.verb(), step.rest(i)));
     }
-    return setEffectMacro(song, place, index, *macro, position);
+    return position;
+}
+
+// effect-macro <chain> <n> <macro> <position>: a macro of the effect's card
+// moved to a position from 0 to 1, or written as a percent, every parameter
+// it moves set at once, one step (ADR-0417).
+std::unique_ptr<Command> effectMacroStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    const std::size_t index = step.index(2);
+    const std::size_t macro = macroOf(step, 3, effectAt(song, place, index));
+    return setEffectMacro(song, place, index, macro, macroPositionOf(step, 4));
 }
 
 // effect-change <chain> <n> <parameter> <m> <value|none> [at <n/d>] [gradual]
@@ -1122,6 +1133,83 @@ std::unique_ptr<Command> blockSetStep(const Song& song, const Step& step) {
     return setRigBlockParameter(song, track, rig, block, parameter, value);
 }
 
+// block-values <track> <rig> <block> <parameter> <value> [<parameter> <value>...]:
+// several values of a block as one step (ADR-0441).
+std::unique_ptr<Command> blockValuesStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::span<const EffectParameter> known = effectParameters(kind);
+    const ValueReading reading = readingAt(song, 0);
+    std::vector<ParameterValue> values;
+    for (std::size_t i = 4; step.has(i) || i == 4; i += 2) {
+        const std::size_t parameter = parameterOf(step, i, kind);
+        values.push_back({.parameter = parameter,
+                          .value = parameterValueOf(step, i + 1, known[parameter], reading)});
+    }
+    return setRigBlockParameters(song, track, rig, block, values);
+}
+
+// block-macro <track> <rig> <block> <macro> <position>: a macro of the block's
+// card moved, every parameter it moves set at once (ADR-0441).
+std::unique_ptr<Command> blockMacroStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const std::size_t macro = macroOf(step, 4, rigBlockAt(song, track, rig, block).effect);
+    return setRigBlockMacro(song, track, rig, block, macro, macroPositionOf(step, 5));
+}
+
+// block-preset <track> <rig> <block> <preset>
+std::unique_ptr<Command> blockPresetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::string_view name = step.word(4);
+    const std::optional<std::size_t> preset = findPreset(kind, name);
+    if (!preset) {
+        std::vector<std::string> names;
+        for (const core::EffectPreset& known : effectPresets(kind)) {
+            names.emplace_back(known.name);
+        }
+        throw StepSyntaxError(
+            std::format("{}: not a preset of a {}: {}", step.verb(), nameOf(kind), name),
+            std::move(names), std::string(kEffectsListed));
+    }
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("block-preset: one preset, not {}", step.rest(4)));
+    }
+    return setRigBlockPreset(song, track, rig, block, *preset);
+}
+
+// block-reset <track> <rig> <block> [parameter...]
+std::unique_ptr<Command> blockResetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    std::vector<std::size_t> parameters;
+    for (std::size_t i = 4; step.has(i); ++i) {
+        parameters.push_back(parameterOf(step, i, kind));
+    }
+    return resetRigBlock(song, track, rig, block, parameters);
+}
+
+// block-kind <track> <rig> <block> <kind>
+std::unique_ptr<Command> blockKindStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    (void)rigBlockAt(song, track, rig, block);
+    const EffectKind kind = effectKindOf(step, 4);
+    if (step.has(5)) {
+        throw StepSyntaxError(std::format("block-kind: one kind, not {}", step.rest(4)));
+    }
+    return changeRigBlockKind(song, track, rig, block, kind);
+}
+
 // block-bypass <track> <rig> <block> on|off
 std::unique_ptr<Command> blockBypassStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -1306,6 +1394,22 @@ std::unique_ptr<Command> snapshotSetStep(const Song& song, const Step& step) {
     }
     return setRigSnapshotValue(song, track, rig, slot, block, parameter,
                                none ? std::nullopt : std::optional<double>(value));
+}
+
+// snapshot-give <track> <rig> <slot> <block> <parameter>: the snapshot's value of
+// the parameter becomes the rig's own, for every snapshot that holds none
+// (ADR-0441).
+std::unique_ptr<Command> snapshotGiveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxSnapshots, "snapshot");
+    const RigBlockId block = blockOf(step, 4);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::size_t parameter = parameterOf(step, 5, kind);
+    if (step.has(6)) {
+        throw StepSyntaxError(std::format("snapshot-give: one parameter, not {}", step.rest(5)));
+    }
+    return giveRigSnapshotValueToRig(song, track, rig, slot, block, parameter);
 }
 
 // snapshot-clear <track> <rig> <slot>
@@ -3189,6 +3293,27 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"block-set <track> <rig> <block> <parameter> <value|on|off>"},
      .run = &blockSetStep},
+    {.verb = "block-values",
+     .section = Section::Rigs,
+     .forms = {"block-values <track> <rig> <block> <parameter> <value|on|off> [<parameter> "
+               "<value|on|off>...]"},
+     .run = &blockValuesStep},
+    {.verb = "block-macro",
+     .section = Section::Rigs,
+     .forms = {"block-macro <track> <rig> <block> <macro> <position 0..1|0%..100%>"},
+     .run = &blockMacroStep},
+    {.verb = "block-preset",
+     .section = Section::Rigs,
+     .forms = {"block-preset <track> <rig> <block> <preset>"},
+     .run = &blockPresetStep},
+    {.verb = "block-reset",
+     .section = Section::Rigs,
+     .forms = {"block-reset <track> <rig> <block> [parameter...]"},
+     .run = &blockResetStep},
+    {.verb = "block-kind",
+     .section = Section::Rigs,
+     .forms = {"block-kind <track> <rig> <block> <kind>"},
+     .run = &blockKindStep},
     {.verb = "block-follow",
      .section = Section::Rigs,
      .forms = {"block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none"},
@@ -3228,6 +3353,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
                "snapshot-set <track> <rig> <slot> macro <macro> <0..1|none>",
                "snapshot-set <track> <rig> <slot> switch <block> bypass|play|none"},
      .run = &snapshotSetStep},
+    {.verb = "snapshot-give",
+     .section = Section::Rigs,
+     .forms = {"snapshot-give <track> <rig> <slot> <block> <parameter>"},
+     .run = &snapshotGiveStep},
     {.verb = "snapshot-clear",
      .section = Section::Rigs,
      .forms = {"snapshot-clear <track> <rig> <slot>"},

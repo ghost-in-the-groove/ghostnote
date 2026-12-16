@@ -351,6 +351,10 @@ private:
     [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void previewEffect();
+    void previewRig();
+    /// Lets go of the rigs' knobs in lettingGo_, once playback has the song
+    /// as edited, or at once with `now`.
+    void letRigsGo(bool now = false);
     void soloEffect();
     void setPlaying(bool playing);
     void setErrorMessage(const QString& message);
@@ -410,10 +414,13 @@ private:
     std::unique_ptr<ghostnote::audio::Player> next_;
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> switching_{this};
     std::shared_ptr<const ghostnote::audio::Sequence> loaded_; // what player_ plays
-    /// The values of the chains and the sends last handed to player_
+    /// The values of the chains, the rigs and the sends last handed to player_
     /// (takeEffects()), and the song's now, to hand them only when they
     /// changed.
     std::vector<double> handedEffects_;
+    /// The knobs of rigs let go (ScoreDocument::previewRig()) that playback
+    /// still holds until it has the edit they ended in.
+    std::vector<ghostnote::audio::RigKnob> lettingGo_;
     std::vector<double> editedEffects_;
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;

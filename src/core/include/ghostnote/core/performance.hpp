@@ -37,6 +37,24 @@ struct SoundingNote {
     friend bool operator==(const SoundingNote&, const SoundingNote&) = default;
 };
 
+/// One note as playback plays it, in seconds from the start of the performance
+/// (repeats unrolled): the written note with its articulations applied
+/// (ADR-0022) and its own velocity and played timing (ADR-0303, ADR-0306), each
+/// attack of a tremolo, a trill, an ornament or a strum a note of its own. What
+/// audio::Sequence::performance() answers and the MIDI export as it sounds
+/// writes (ADR-0440); 24 bytes.
+struct PerformedNote {
+    double start = 0.0;
+    double end = 0.0;
+    std::uint32_t track = 0;
+    std::uint8_t key = 60;      ///< sounding MIDI key; percussion: the General MIDI percussion key
+    std::uint8_t velocity = 80; ///< accents, ghosting and hairpins included
+    std::int8_t string = 0;     ///< of a fretted staff; 0 without a fret position
+    bool struck = true;         ///< false: a hammer-on, a pull-off or a legato slide's end
+
+    friend bool operator==(const PerformedNote&, const PerformedNote&) = default;
+};
+
 /// Every note of the song as written: a tied note extends the note it is tied to
 /// (the same pitch, and string on a fretted staff, in the previous beat of its
 /// voice). Ordered by start, then track, staff, voice and key. Articulations

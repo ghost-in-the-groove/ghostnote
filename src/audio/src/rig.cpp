@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -192,7 +193,12 @@ struct Rig::CostRing {
 struct Rig::Router {
     static constexpr std::uint32_t kNever = static_cast<std::uint32_t>(-1);
 
-    Router(const core::Effect& effect, double sampleRate) : rate(sampleRate) { set(effect); }
+    Router(const core::Effect& effect, double sampleRate) : rate(sampleRate) {
+        for (std::atomic<double>& one : held) {
+            one.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
+        }
+        set(effect);
+    }
 
     // Control thread: `effect`'s values, taken at the next block.
     void set(const core::Effect& effect) noexcept {
@@ -201,6 +207,20 @@ struct Rig::Router {
         }
         bypassed.store(effect.bypassed, std::memory_order_relaxed);
         version.fetch_add(1, std::memory_order_release);
+    }
+
+    // Control thread: value `v` held by a hand, or let go with none
+    // (Rig::hold()), as EffectProcessor::hold().
+    void hold(std::size_t v, std::optional<double> value) noexcept {
+        held[v].store(value.value_or(std::numeric_limits<double>::quiet_NaN()),
+                      std::memory_order_release);
+        version.fetch_add(1, std::memory_order_release);
+    }
+
+    // Audio thread, once fresh(): value `v`, where a hand holds it or as set.
+    [[nodiscard]] double value(std::size_t v) const noexcept {
+        const double hand = held[v].load(std::memory_order_acquire);
+        return std::isnan(hand) ? values[v].load(std::memory_order_relaxed) : hand;
     }
 
     // Audio thread: whether new values came; snap is set on the first.
@@ -231,6 +251,7 @@ struct Rig::Router {
     }
 
     std::array<std::atomic<double>, 2 * kMixInputs> values{};
+    std::array<std::atomic<double>, 2 * kMixInputs> held{};
     std::atomic<bool> bypassed{false};
     std::atomic<std::uint32_t> version{0};
     // The audio thread's.
@@ -836,7 +857,53 @@ bool Rig::update(const core::Rig& given) noexcept {
             step.router->set(rig.blocks[step.first].effect);
         }
     }
+    setInputLevel(probeGain_.value.load(std::memory_order_relaxed), rig.trim);
     return true;
+}
+
+bool Rig::holdable(core::EffectKind kind, std::size_t parameter) noexcept {
+    if (core::madeAtSource(kind) || parameter >= core::effectParameters(kind).size()) {
+        return false;
+    }
+    switch (kind) {
+    case core::EffectKind::Cabinet:
+        return parameter != core::CabinetParameter::kBlend;
+    case core::EffectKind::Capture:
+        return parameter != core::CaptureParameter::kQuality;
+    case core::EffectKind::Wah:
+        return parameter != core::WahParameter::kMode;
+    default:
+        return true;
+    }
+}
+
+bool Rig::hold(core::RigBlockId block, std::size_t parameter,
+               std::optional<double> value) noexcept {
+    const auto found = std::ranges::find(ids_, block);
+    if (found == ids_.end()) {
+        return false;
+    }
+    const auto b = static_cast<std::size_t>(found - ids_.begin());
+    if (!holdable(kinds_[b], parameter) ||
+        (value && !core::effectParameters(kinds_[b])[parameter].allows(*value))) {
+        return false;
+    }
+    if (Step* routes = routerOf(b)) {
+        routes->router->hold(parameter, value);
+        return true;
+    }
+    const auto [chain, place] = placeOf(b);
+    if (chain == nullptr) {
+        return false;
+    }
+    chain->hold(place, parameter, value);
+    return true;
+}
+
+void Rig::holdTrim(std::optional<double> trimDb) noexcept {
+    heldTrim_.value.store(trimDb ? std::pow(10.0, *trimDb / 20.0)
+                                 : std::numeric_limits<double>::quiet_NaN(),
+                          std::memory_order_relaxed);
 }
 
 bool Rig::carries(const core::Rig& given, bool stereoIn, std::span<const TempoPoint> tempi,
@@ -1079,20 +1146,18 @@ void Rig::runSplit(Step& step, std::size_t n) noexcept {
     Router& router = *step.router;
     if (bool snap = false; router.fresh(snap)) {
         const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
-        const auto mode =
-            bypassed
-                ? core::SplitMode::Both
-                : static_cast<core::SplitMode>(std::clamp<long>(
-                      std::lround(router.values[P::kMode].load(std::memory_order_relaxed)), 0, 2));
+        const auto mode = bypassed ? core::SplitMode::Both
+                                   : static_cast<core::SplitMode>(std::clamp<long>(
+                                         std::lround(router.value(P::kMode)), 0, 2));
         if (mode == core::SplitMode::Frequency && router.mode != core::SplitMode::Frequency) {
             router.reset();
         }
         router.mode = mode;
-        const double balance = router.values[P::kBalance].load(std::memory_order_relaxed) / 100.0;
+        const double balance = router.value(P::kBalance) / 100.0;
         const bool shares = mode == core::SplitMode::Balance;
         router.gains[0].retune(shares ? (1.0 - balance) / 2.0 : 1.0, snap);
         router.gains[1].retune(shares ? (1.0 + balance) / 2.0 : 1.0, snap);
-        router.cut.tune(router.values[P::kCrossover].load(std::memory_order_relaxed), router.rate);
+        router.cut.tune(router.value(P::kCrossover), router.rate);
     }
     const std::span<float> left = leftOf(step.buffer, n);
     const std::span<float> right = step.wide ? rightOf(step.buffer, n) : std::span<float>();
@@ -1144,13 +1209,8 @@ void Rig::runMix(Step& step, std::size_t n) noexcept {
         const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
         for (std::size_t port = 0; port < kMixInputs; ++port) {
             const double level =
-                bypassed
-                    ? 1.0
-                    : std::pow(10.0, router.values[P::level(port)].load(std::memory_order_relaxed) /
-                                         20.0);
-            const double pan =
-                bypassed ? 0.0
-                         : router.values[P::pan(port)].load(std::memory_order_relaxed) / 100.0;
+                bypassed ? 1.0 : std::pow(10.0, router.value(P::level(port)) / 20.0);
+            const double pan = bypassed ? 0.0 : router.value(P::pan(port)) / 100.0;
             // A mono input shared so that its sides add up to it; a stereo
             // one's other side turned down.
             const bool wide = step.intoWide[port];
@@ -1244,7 +1304,14 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
 }
 
 void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
-    const float to = gainTo_.value.load(std::memory_order_relaxed);
+    float to = gainTo_.value.load(std::memory_order_relaxed);
+    if (const double hand = heldTrim_.value.load(std::memory_order_relaxed); !std::isnan(hand)) {
+        to = static_cast<float>(probeGain_.value.load(std::memory_order_relaxed) * hand);
+        if (!ran_) {
+            gainNow_ = to; // made anew while it is held: it stands there
+        }
+    }
+    ran_ = true;
     const std::size_t n = left.size();
     std::uint64_t over = 0;
     const auto count = [&over](std::span<const float> side) noexcept {
@@ -1283,6 +1350,7 @@ void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
 
 void Rig::setInputLevel(double probeGain, double trimDb, bool now) noexcept {
     const auto gain = static_cast<float>(probeGain * std::pow(10.0, trimDb / 20.0));
+    probeGain_.value.store(probeGain, std::memory_order_relaxed);
     gainTo_.value.store(gain, std::memory_order_relaxed);
     if (now) {
         gainNow_ = gain;

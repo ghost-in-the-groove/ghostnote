@@ -5,6 +5,7 @@
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/rig.hpp>
 
 #include <array>
@@ -222,6 +223,11 @@ public:
     /// attacks before pitch changes, then by track and key: merged on each
     /// call, for what needs a single list.
     [[nodiscard]] std::vector<NoteEvent> events() const;
+    /// The notes() as core::PerformedNote, in the same order: what the MIDI
+    /// export as it sounds writes (ADR-0440), which cannot read audio types.
+    /// Notes whose key is outside MIDI's range, which playback does not
+    /// strike either, are left out.
+    [[nodiscard]] std::vector<core::PerformedNote> performance() const;
     /// Seconds from the start to the end of the last played measure.
     [[nodiscard]] double duration() const noexcept { return duration_; }
 

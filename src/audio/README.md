@@ -15,7 +15,8 @@ Five targets with different rules:
 - the sequencer (`Sequence`: a song's measures in play order, its notes and
   note events in seconds, kept by track as playback reads them, ADR-0017, and
   `passage()`, when a named loop's measures play, ADR-0197, and `jumpAfter()`, where
-  playback leaves the order of the page, ADR-0198; gradual tempo changes speed up or slow
+  playback leaves the order of the page, ADR-0198, and `performance()`, the notes as
+  `core::PerformedNote`, which the MIDI export as it sounds writes, ADR-0440; gradual tempo changes speed up or slow
   down along the score, ADR-0082, fermatas hold every voice, ADR-0085, and a
   triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes,
   per-note velocity overrides and offsets (ADR-0303), per-note played start offsets and hand-set lengths overriding articulations and let ring (ADR-0306), staccato, let
@@ -407,7 +408,15 @@ Five targets with different rules:
   runs whether they rang (ADR-0410, section 4); a rig's blocks are timed on
   the audio thread only while it is measured (`Rig::measure()`,
   `Player::measureRig()`), read through a ring as the meters are
-  (`Rig::takeCosts()`, `Player::rigCosts()`; ADR-0410, section 12);
+  (`Rig::takeCosts()`, `Player::rigCosts()`; ADR-0410, section 12); a knob
+  of a rig being dragged (`RigKnob`: a block's parameter, a macro, the trim)
+  is held with `Player::previewRig()` and let go with `endRigPreview()`
+  (ADR-0441, section 10): one atomic a parameter, beside the value the song
+  has and over the lane that moves it, so that a snapshot's lane or an edit
+  never takes it from the hand, and either takes over, gliding, once it is
+  let go; `EffectProcessor::hold()` in the rig's blocks,
+  `LayeredSound::holdPosition()` and `holdLevels()` for what the track's
+  sound plays;
 - `OutputDevice`, the interface of the device the transport plays through
   (open a device by `OutputDeviceChoice`, list the outputs, its sample rate,
   the source it plays, the test tone, and block budget timing via
@@ -605,8 +614,10 @@ to `kRigReferenceDb` (-18 dB, what a capture's output is brought to) is
 kept by `InputLevels` by bank and program, so that a second track or song with
 the same instrument does not probe again. `Rig::setInputLevel()` holds that
 gain times the player's trim (`core::Rig::trim`), fixed, so that playback and
-a render agree. The rig counts the samples that clip at its input and before
-each capture (`inputClips()`, `captureClips()`) with atomics any thread reads;
+a render agree; a trim edited is handed over live with the rig's values
+(`Rig::update()`), and one dragged is held in its place (`Rig::holdTrim()`).
+The rig counts the samples that clip at its input and before each capture
+(`inputClips()`, `captureClips()`) with atomics any thread reads;
 `Player::rigClips()` and `OfflineRenderer::rigClips()` give a song's.
 
 ## Real-time rule

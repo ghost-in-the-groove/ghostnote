@@ -2125,6 +2125,10 @@
         <translation>Abrir partituras</translation>
     </message>
     <message>
+        <source>Export the song as MIDI, as it sounds</source>
+        <translation>Exportar la canción como MIDI, tal como suena</translation>
+    </message>
+    <message>
         <source>Export the song as MIDI, a channel a string</source>
         <translation>Exportar la canción como MIDI, un canal por cuerda</translation>
     </message>
@@ -2292,6 +2296,10 @@
     <message>
         <source>Export as MIDI, a channel a string…</source>
         <translation>Exportar como MIDI, un canal por cuerda…</translation>
+    </message>
+    <message>
+        <source>Export as MIDI, as it sounds…</source>
+        <translation>Exportar como MIDI, tal como suena…</translation>
     </message>
     <message>
         <source>Export as audio (%1)</source>
@@ -8028,6 +8036,18 @@
     <message>
         <source>Lay out rig</source>
         <translation>Ordenar rig</translation>
+    </message>
+    <message>
+        <source>Reset block</source>
+        <translation>Restablecer bloque</translation>
+    </message>
+    <message>
+        <source>Change block kind</source>
+        <translation>Cambiar el tipo de bloque</translation>
+    </message>
+    <message>
+        <source>Give to the whole rig</source>
+        <translation>Dar a todo el rig</translation>
     </message>
     <message>
         <source>Write measure</source>

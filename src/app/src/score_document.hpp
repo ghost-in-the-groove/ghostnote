@@ -5,6 +5,7 @@
 
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/recording_sync.hpp>
+#include <ghostnote/audio/rig_knob.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/clipboard.hpp>
@@ -756,6 +757,24 @@ public:
     /// What previewEffect() handed last.
     [[nodiscard]] const EffectPreview& effectPreview() const noexcept { return effectPreview_; }
 
+    /// A knob of a track's rig held at a value while it is dragged, or let go
+    /// with none (ADR-0441).
+    struct RigPreview {
+        audio::RigKnob knob{};
+        std::optional<double> value{};
+    };
+    /// Hands `preview` to playback at once, without an undo step and without
+    /// touching the song: what a knob of a rig being dragged does, heard over
+    /// the lane a snapshot, a macro or a change moves it along. Unlike
+    /// previewEffect(), it holds until it is let go, so every drag ends with
+    /// one preview of no value: after its edit, when it makes one (playback
+    /// then goes from the held value to the edited song's without falling
+    /// back in between), or alone when the drag is given up. rigPreviewed()
+    /// tells it; rigPreview() holds it.
+    void previewRig(const RigPreview& preview);
+    /// What previewRig() handed last.
+    [[nodiscard]] const RigPreview& rigPreview() const noexcept { return rigPreview_; }
+
     /// One part of one effect heard alone (an equaliser's band while its
     /// node is held, ADR-0424), or none.
     struct EffectSolo {
@@ -885,10 +904,12 @@ public:
     /// Writes the song as a Standard MIDI File to `file` (".mid" is added when
     /// it ends in neither ".mid" nor ".midi"), as it plays; with
     /// `stringChannels`, each fretted track's strings on a channel of their
-    /// own, as MIDI guitars send them (ADR-0258). On the export queue as
+    /// own, as MIDI guitars send them (ADR-0258); with `asItSounds`, the notes
+    /// as playback plays them, for a DAW (ADR-0440). On the export queue as
     /// exportMusicXml(): report() tells what MIDI left out, or editFailed()
     /// why it could not be written, then exportFinished().
-    Q_INVOKABLE void exportMidi(const QUrl& file, bool stringChannels = false);
+    Q_INVOKABLE void exportMidi(const QUrl& file, bool stringChannels = false,
+                                bool asItSounds = false);
     /// The file an export suggests for `extension` ("pdf", "musicxml",
     /// "mid"): the song's file with that extension, or the song's title (or
     /// "Untitled") in the documents folder for a song without a file.
@@ -1274,6 +1295,8 @@ signals:
     void mixPreviewed();
     /// previewEffect() moved a knob: effectPreview() holds what to hear.
     void effectPreviewed();
+    /// previewRig() held a rig's knob or let it go: rigPreview() says which.
+    void rigPreviewed();
     /// soloEffect() chose a part to hear alone, or none: effectSolo().
     void effectSoloed();
     void practiceChanged();
@@ -1417,6 +1440,7 @@ private:
     audio::SequenceOptions practice_;                 ///< speed() and metronome()
     std::vector<core::TrackMix> previewMixes_;        // previewTrackMix()
     EffectPreview effectPreview_;                     // previewEffect()
+    RigPreview rigPreview_;                           // previewRig()
     EffectSolo effectSolo_;                           // soloEffect()
     TrackList trackList_{this};                       ///< tracks(), kept up to date
     mutable QVariantList tracks_;                     ///< tracks() of tracksOf_

@@ -3583,9 +3583,18 @@ void ScoreDocument::exportMusicXml(const QUrl& file) {
                });
 }
 
-void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels) {
+void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItSounds) {
     const QString local = exportPath(file, {QLatin1StringView(".mid"), QLatin1StringView(".midi")});
-    if (stringChannels) {
+    if (asItSounds) {
+        // The sequence is made on the export worker, as playback makes it.
+        exportSong(local, tr("MIDI"),
+                   [](const core::Song& song, const std::filesystem::path& path) {
+                       // The sequence is let go before the file is made.
+                       const std::vector<core::PerformedNote> performance =
+                           audio::Sequence(song).performance();
+                       return io::exportMidiAsPlayedFile(song, performance, path);
+                   });
+    } else if (stringChannels) {
         exportSong(local, tr("MIDI"),
                    [](const core::Song& song, const std::filesystem::path& path) {
                        return io::exportMidiFile(song, path, {.stringChannels = true});
@@ -4100,6 +4109,14 @@ void ScoreDocument::previewEffect(const EffectPreview& preview) {
     }
     effectPreview_ = preview;
     emit effectPreviewed();
+}
+
+void ScoreDocument::previewRig(const RigPreview& preview) {
+    if (!states_.song() || (preview.value && std::isnan(*preview.value))) {
+        return;
+    }
+    rigPreview_ = preview;
+    emit rigPreviewed();
 }
 
 void ScoreDocument::soloEffect(const EffectSolo& solo) {

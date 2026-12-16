@@ -43,8 +43,13 @@ namespace {
 
 // What Player::updateEffects() takes from `song`, as one row of numbers in
 // `into`: each chain's length, then each effect's kind, bypass and values,
-// the tracks' chains with their sends first, then the buses'. Its changes
-// during the song are the sequence's, not counted here.
+// the tracks' chains with their rigs and sends first, then the buses'. A
+// track's rigs come after its chain: their count, then for each rig its
+// identifier, trim, blocks (identifier, kind, switch, values, cables, the
+// parameters it follows and the files it plays) and macros (slot, value and
+// targets), the numbers its sound is made of at rest (ADR-0441). Its changes
+// during the song, and its snapshots a rig change plays, are the sequence's,
+// not counted here.
 void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) {
     into.clear();
     const auto chain = [&into](const std::vector<ghostnote::core::Effect>& effects) {
@@ -55,9 +60,58 @@ void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) 
             into.insert(into.end(), effect.values.begin(), effect.values.end());
         }
     };
+    const auto rig = [&into](const ghostnote::core::Rig& held) {
+        into.push_back(static_cast<double>(held.id));
+        into.push_back(held.trim);
+        into.push_back(static_cast<double>(held.blocks.size()));
+        for (const ghostnote::core::RigBlock& block : held.blocks) {
+            into.push_back(static_cast<double>(block.id));
+            into.push_back(static_cast<double>(block.effect.kind));
+            into.push_back(block.effect.bypassed ? 1.0 : 0.0);
+            into.insert(into.end(), block.effect.values.begin(), block.effect.values.end());
+            into.push_back(static_cast<double>(block.from.size()));
+            for (const ghostnote::core::RigCable& cable : block.from) {
+                into.push_back(cable.from ? static_cast<double>(*cable.from) : -1.0);
+                into.push_back(static_cast<double>(cable.fromPort * 256 + cable.toPort));
+            }
+            into.push_back(static_cast<double>(block.follows.size()));
+            for (const ghostnote::core::RigFollow& follow : block.follows) {
+                into.push_back(static_cast<double>(follow.parameter * 8 +
+                                                   static_cast<std::size_t>(follow.source)));
+            }
+            into.push_back(static_cast<double>(block.files.size()));
+            for (const ghostnote::core::AssetRef& file : block.files) {
+                // The first six bytes of its digest: a file swapped for
+                // another changes them, and fit in a double exactly.
+                double digest = 0.0;
+                if (file) {
+                    for (std::size_t i = 0; i < 6; ++i) {
+                        digest = digest * 256.0 + file->hash()[i];
+                    }
+                }
+                into.push_back(digest);
+            }
+        }
+        into.push_back(static_cast<double>(held.macros.size()));
+        for (const ghostnote::core::RigMacro& macro : held.macros) {
+            into.push_back(static_cast<double>(macro.slot));
+            into.push_back(macro.value);
+            into.push_back(static_cast<double>(macro.targets.size()));
+            for (const ghostnote::core::MacroTarget& target : macro.targets) {
+                into.push_back(static_cast<double>(target.block));
+                into.push_back(static_cast<double>(target.parameter));
+                into.push_back(target.from);
+                into.push_back(target.to);
+            }
+        }
+    };
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const ghostnote::core::Track& track = song.track(t);
         chain(track.effects());
+        into.push_back(static_cast<double>(track.rigs().size()));
+        for (const ghostnote::core::Rig& held : track.rigs()) {
+            rig(held);
+        }
         into.push_back(track.sends().reverb);
         into.push_back(track.sends().delay);
     }
@@ -145,6 +199,8 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::previewMix);
         connect(document_, &ghostnote::app::ScoreDocument::effectPreviewed, this,
                 &AudioController::previewEffect);
+        connect(document_, &ghostnote::app::ScoreDocument::rigPreviewed, this,
+                &AudioController::previewRig);
         connect(document_, &ghostnote::app::ScoreDocument::effectSoloed, this,
                 &AudioController::soloEffect);
     }
@@ -457,6 +513,7 @@ void AudioController::songEdited() {
         if (!takeEffects(*player_, false) && !preparing_.busy()) {
             loadSequence();
         }
+        letRigsGo();
         return;
     }
     loadSequence();
@@ -506,6 +563,50 @@ void AudioController::previewEffect() {
     }
 }
 
+// A knob of a rig is dragged (ADR-0441): playback holds it there, over the
+// lanes that move it, until it is let go.
+void AudioController::previewRig() {
+    if (!document_ || !document_->song()) {
+        return;
+    }
+    const ghostnote::app::ScoreDocument::RigPreview& preview = document_->rigPreview();
+    std::erase(lettingGo_, preview.knob);
+    if (!preview.value) {
+        lettingGo_.push_back(preview.knob);
+        letRigsGo();
+        return;
+    }
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            static_cast<void>(player->previewRig(*document_->song(), preview.knob, *preview.value));
+        }
+    }
+}
+
+// The edit a drag ended in may still be on its way to the player: its
+// sequence being made, its song being prepared. Let go before it, the knob
+// would fall back to the song before the edit and then go to the edited one.
+void AudioController::letRigsGo(bool now) {
+    if (lettingGo_.empty()) {
+        return;
+    }
+    const bool onItsWay =
+        player_ && document_ && document_->song() &&
+        (preparing_.busy() || (loaded_ && (loaded_ != document_->sequence() ||
+                                           document_->sequenceSong() != document_->song())));
+    if (onItsWay && !now) {
+        return;
+    }
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        for (const ghostnote::audio::RigKnob& knob : lettingGo_) {
+            if (player != nullptr) {
+                player->endRigPreview(knob);
+            }
+        }
+    }
+    lettingGo_.clear();
+}
+
 // A node held (ADR-0424): playback hears one part of an effect alone, the
 // player about to take over too; never the song.
 void AudioController::soloEffect() {
@@ -538,6 +639,7 @@ void AudioController::loadSequence() {
         },
         [this](std::exception_ptr error) {
             playWhenLoaded_ = false;
+            letRigsGo(true); // the edit does not come
             setErrorMessage(ghostnote::app::workerError(error));
         });
 }
@@ -588,6 +690,7 @@ void AudioController::publishSequence(
     } else if (!effectsTaken && !preparing_.busy()) {
         loadSequence(); // a chain was added to, cut or reordered while it was prepared
     }
+    letRigsGo();
     if (playWhenLoaded_) {
         playWhenLoaded_ = false;
         playLoaded();
@@ -597,6 +700,13 @@ void AudioController::publishSequence(
 // A new song (or none): the transport goes back to its start, paused.
 void AudioController::loadSong() {
     clearLoop();
+    // The knobs a hand held were the song's before.
+    lettingGo_.clear();
+    for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+        if (player != nullptr) {
+            player->endRigPreviews();
+        }
+    }
     loaded_.reset();
     playWhenLoaded_ = false;
     const double speed = positionSpeed();

@@ -281,6 +281,79 @@ constexpr auto kVolumeMacros = std::to_array<Macro>({
     {"position", kVolPosition},
 });
 
+// ---- The kinds that only sit in a rig (ADR-0441, section 10.5): the knobs
+// the player reaches for on a block's card.
+using GatP = GateParameter;
+constexpr auto kGatThreshold = std::to_array<M>({{GatP::kThreshold, -80.0, 0.0}});
+constexpr auto kGatRelease = std::to_array<M>({{GatP::kRelease, 5.0, 2000.0}});
+constexpr auto kGatRange = std::to_array<M>({{GatP::kRange, -90.0, 0.0}});
+constexpr auto kGateMacros = std::to_array<Macro>({
+    // The level that opens a gate is heard with its mode on level only.
+    {"threshold", kGatThreshold,
+     MacroNeed{GatP::kMode, static_cast<double>(GateMode::Level), true}},
+    {"release", kGatRelease},
+    {"range", kGatRange},
+});
+
+using CabP = CabinetParameter;
+constexpr auto kCabBlend = std::to_array<M>({{CabP::kBlend, 0.0, 100.0}});
+constexpr auto kCabLevel = std::to_array<M>({{CabP::kLevel, -24.0, 24.0}});
+constexpr auto kCabinetMacros = std::to_array<Macro>({
+    {"blend", kCabBlend},
+    {"level", kCabLevel},
+});
+
+using CapP = CaptureParameter;
+constexpr auto kCapInput = std::to_array<M>({{CapP::kInput, -24.0, 24.0}});
+constexpr auto kCapLevel = std::to_array<M>({{CapP::kLevel, -24.0, 24.0}});
+constexpr auto kCaptureMacros = std::to_array<Macro>({
+    {"input", kCapInput},
+    {"level", kCapLevel},
+});
+
+using OctP = OctaverParameter;
+constexpr auto kOctDry = std::to_array<M>({{OctP::kDry, 0.0, 100.0}});
+constexpr auto kOctFirst = std::to_array<M>({{OctP::kFirstLevel, 0.0, 100.0}});
+constexpr auto kOctSecond = std::to_array<M>({{OctP::kSecondLevel, 0.0, 100.0}});
+constexpr auto kOctaverMacros = std::to_array<Macro>({
+    {"dry", kOctDry},
+    {"first", kOctFirst},
+    {"second", kOctSecond},
+});
+
+using WhaP = WhammyParameter;
+constexpr auto kWhaPosition = std::to_array<M>({{WhaP::kPosition, 0.0, 100.0}});
+constexpr auto kWhaLevel = std::to_array<M>({{WhaP::kLevel, 0.0, 100.0}});
+constexpr auto kWhaDry = std::to_array<M>({{WhaP::kDry, 0.0, 100.0}});
+constexpr auto kWhammyMacros = std::to_array<Macro>({
+    {"position", kWhaPosition},
+    {"level", kWhaLevel},
+    {"dry", kWhaDry},
+});
+
+// A split's balance is heard in its balance mode, its crossover in its
+// frequency mode: each knob shows with its mode.
+using SplP = SplitParameter;
+constexpr auto kSplBalance = std::to_array<M>({{SplP::kBalance, -100.0, 100.0}});
+constexpr auto kSplCrossover = std::to_array<M>({{SplP::kCrossover, 40.0, 12000.0}});
+constexpr auto kSplitMacros = std::to_array<Macro>({
+    {"balance", kSplBalance, MacroNeed{SplP::kMode, static_cast<double>(SplitMode::Balance), true}},
+    {"crossover", kSplCrossover,
+     MacroNeed{SplP::kMode, static_cast<double>(SplitMode::Frequency), true}},
+});
+
+using MixP = MixBlockParameter;
+constexpr auto kMixLevel1 = std::to_array<M>({{MixP::level(0), -60.0, 12.0}});
+constexpr auto kMixLevel2 = std::to_array<M>({{MixP::level(1), -60.0, 12.0}});
+constexpr auto kMixLevel3 = std::to_array<M>({{MixP::level(2), -60.0, 12.0}});
+constexpr auto kMixLevel4 = std::to_array<M>({{MixP::level(3), -60.0, 12.0}});
+constexpr auto kMixMacros = std::to_array<Macro>({
+    {"level-1", kMixLevel1},
+    {"level-2", kMixLevel2},
+    {"level-3", kMixLevel3},
+    {"level-4", kMixLevel4},
+});
+
 // ---- Presets (ADR-0430). A compressor pedal: a high ratio and a soft knee
 // held on to the note, a slow release that lets it bloom, the level made up
 // by hand, as a Dyna-style sustainer's.
@@ -818,15 +891,21 @@ std::span<const Macro> effectMacros(EffectKind kind) noexcept {
         return kWahMacros;
     case EffectKind::Volume:
         return kVolumeMacros;
+    // The kinds that only sit in a rig, whose cards show them (ADR-0441).
     case EffectKind::Cabinet:
+        return kCabinetMacros;
     case EffectKind::Split:
+        return kSplitMacros;
     case EffectKind::Mix:
+        return kMixMacros;
     case EffectKind::Gate:
+        return kGateMacros;
     case EffectKind::Capture:
+        return kCaptureMacros;
     case EffectKind::Octaver:
+        return kOctaverMacros;
     case EffectKind::Whammy:
-        // A rig's block, which no chain card shows (ADR-0410).
-        return {};
+        return kWhammyMacros;
     }
     return {};
 }

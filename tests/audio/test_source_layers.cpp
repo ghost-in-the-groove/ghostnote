@@ -924,3 +924,76 @@ TEST_CASE("whammy automation: a macro's value by hand moves the pedal live, a la
     laned.setRigs(0, {rig});
     CHECK_FALSE(player.updateEffects(laned));
 }
+
+TEST_CASE(
+    "Rig preview: the whammy's pedal is held over its lane, an octaver's level over the rig's",
+    "[audio][rig][pitch][preview][player]") {
+    using ghostnote::audio::RigKnob;
+    // Its lane leaves the note where it is, then puts it up an octave at one
+    // second; a hand holds it an octave up from the start.
+    const Song s = wholeNote(50.0, [](Rig& rig) {
+        rig.macros = {
+            {.slot = 0,
+             .name = "Dive",
+             .value = 0.5,
+             .targets = {pedalPosition(0.0, 100.0)},
+             .changes = {{.measure = 0, .offset = Fraction(1, 2), .parameter = 0, .value = 0.5}}}};
+    });
+    const auto mono = [](const std::vector<float>& both) {
+        std::vector<float> one(both.size() / 2);
+        for (std::size_t i = 0; i < one.size(); ++i) {
+            one[i] = both[2 * i] + both[(2 * i) + 1];
+        }
+        return one;
+    };
+    const auto heardAt = [](const std::vector<float>& x, double frequency, double other) {
+        return amplitudeAt(x, frequency) > 30.0 * amplitudeAt(x, other);
+    };
+    const auto tenth = static_cast<std::size_t>(0.1 * kRate);
+    Player player(kRate, 1024);
+    player.setSoundBank(sineBank());
+    player.load(s, Sequence(s));
+    player.play();
+    static_cast<void>(played(player, tenth, 512));
+    CHECK(heardAt(mono(played(player, 3 * tenth, 512)), 220.0, 440.0));
+    // By its macro, then the parameter itself.
+    const RigKnob macro = RigKnob::ofMacro(0, 1, 0);
+    REQUIRE(player.previewRig(s, macro, 0.75));
+    static_cast<void>(played(player, tenth, 512));
+    CHECK(heardAt(mono(played(player, 3 * tenth, 512)), 440.0, 220.0));
+    // Past the lane's change at one second, and a load.
+    static_cast<void>(played(player, 3 * tenth, 512));
+    CHECK(heardAt(mono(played(player, 2 * tenth, 512)), 440.0, 220.0));
+    player.endRigPreview(macro);
+    static_cast<void>(played(player, tenth, 512));
+    CHECK(heardAt(mono(played(player, 2 * tenth, 512)), 220.0, 440.0));
+    player.seek(0.0);
+    const RigKnob pedal = RigKnob::ofBlock(0, 1, kPedal, Wha::kPosition);
+    REQUIRE(player.previewRig(s, pedal, 75.0));
+    player.load(s, Sequence(s));
+    player.seek(0.0);
+    static_cast<void>(played(player, tenth, 512));
+    CHECK(heardAt(mono(played(player, 3 * tenth, 512)), 440.0, 220.0));
+    CHECK_FALSE(player.previewRig(s, RigKnob::ofBlock(0, 1, kPedal, Wha::kToe), 7.0));
+
+    // The octaver's layer turned down under the hand, and back.
+    const Song layered = songOf({beat(NoteValue::Whole, {57})}, {octaver(100.0, -12.0, 100.0)});
+    const RigKnob level = RigKnob::ofBlock(0, 1, 1, Oct::kFirstLevel);
+    Player other(kRate, 1024);
+    other.setSoundBank(sineBank());
+    other.load(layered, Sequence(layered));
+    other.play();
+    static_cast<void>(played(other, tenth, 512));
+    const double full = amplitudeAt(mono(played(other, 3 * tenth, 512)), 110.0);
+    REQUIRE(other.previewRig(layered, level, 25.0));
+    REQUIRE(other.updateEffects(layered)); // under the hand: nothing heard
+    static_cast<void>(played(other, tenth, 512));
+    const double quarter = amplitudeAt(mono(played(other, 3 * tenth, 512)), 110.0);
+    CHECK(quarter == Catch::Approx(0.25 * full).epsilon(0.02));
+    CHECK_FALSE(other.previewRig(layered, level, 0.0)); // a layer less: a load's
+    CHECK_FALSE(other.previewRig(layered, RigKnob::ofBlock(0, 1, 1, Oct::kFirst), -7.0));
+    other.endRigPreview(level);
+    static_cast<void>(played(other, tenth, 512));
+    CHECK(amplitudeAt(mono(played(other, 3 * tenth, 512)), 110.0) ==
+          Catch::Approx(full).epsilon(0.02));
+}

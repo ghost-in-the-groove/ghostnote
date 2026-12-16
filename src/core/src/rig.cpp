@@ -3,6 +3,9 @@
 // and are joined, and the edits of a track's rigs.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_macros.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
@@ -1694,6 +1697,150 @@ std::unique_ptr<Command> layOutRig(const Song& song, std::size_t track, RigId ri
         return nullptr;
     }
     return edited(track, std::move(found.rigs), std::string(edit_names::kLayOutRig));
+}
+
+// ---- What a block's card needs (ADR-0441, section 10.4).
+
+namespace {
+
+// Sets `values` in block `block`, each held to what its parameter allows when
+// `hold` is set; with it not, a value out of range is refused by checkRigs().
+std::unique_ptr<Command> setBlockValues(const Song& song, std::size_t track, RigId rig,
+                                        RigBlockId block, std::span<const ParameterValue> values,
+                                        std::string_view name, bool hold) {
+    FoundRig found = rigsWith(song, track, rig);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+    for (const ParameterValue& set : values) {
+        if (set.parameter >= parameters.size()) {
+            throw std::out_of_range(
+                std::format("a {} has no parameter {}", nameOf(effect.kind), set.parameter));
+        }
+    }
+    bool changed = false;
+    for (const ParameterValue& set : values) {
+        const double kept =
+            hold ? clampParameterValue(parameters[set.parameter], set.value) : set.value;
+        double& at = effect.values[set.parameter];
+        if (at != kept) {
+            at = kept;
+            changed = true;
+        }
+    }
+    if (!changed) {
+        return nullptr;
+    }
+    return edited(track, std::move(found.rigs), std::string(name));
+}
+
+} // namespace
+
+std::unique_ptr<Command> setRigBlockParameters(const Song& song, std::size_t track, RigId rig,
+                                               RigBlockId block,
+                                               std::span<const ParameterValue> values,
+                                               std::string_view name) {
+    return setBlockValues(song, track, rig, block, values, name, false);
+}
+
+std::unique_ptr<Command> setRigBlockMacro(const Song& song, std::size_t track, RigId rig,
+                                          RigBlockId block, std::size_t macro, double position) {
+    const FoundRig found = rigsWith(song, track, rig);
+    const Effect& effect = found.rigs[found.at].blocks[blockAt(found.rigs[found.at], block)].effect;
+    const std::span<const Macro> macros = effectMacros(effect.kind);
+    if (macro >= macros.size()) {
+        throw std::out_of_range(std::format("a {} has no macro {}", nameOf(effect.kind), macro));
+    }
+    const MacroValues set = macroValues(effect, macros[macro], position);
+    return setBlockValues(song, track, rig, block, set.span(), edit_names::kChangeBlock, true);
+}
+
+std::unique_ptr<Command> setRigBlockPreset(const Song& song, std::size_t track, RigId rig,
+                                           RigBlockId block, std::size_t preset) {
+    const FoundRig found = rigsWith(song, track, rig);
+    const Effect& effect = found.rigs[found.at].blocks[blockAt(found.rigs[found.at], block)].effect;
+    const std::span<const EffectPreset> presets = effectPresets(effect.kind);
+    if (preset >= presets.size()) {
+        throw std::out_of_range(std::format("a {} has no preset {}", nameOf(effect.kind), preset));
+    }
+    return setBlockValues(song, track, rig, block, presets[preset].values, edit_names::kApplyPreset,
+                          true);
+}
+
+std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigId rig,
+                                       RigBlockId block, std::span<const std::size_t> parameters) {
+    FoundRig found = rigsWith(song, track, rig);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    const std::span<const EffectParameter> known = effectParameters(effect.kind);
+    for (const std::size_t p : parameters) {
+        if (p >= known.size()) {
+            throw std::out_of_range(
+                std::format("a {} has no parameter {}", nameOf(effect.kind), p));
+        }
+    }
+    if (effectAtDefaults(effect, parameters)) {
+        return nullptr;
+    }
+    const auto put = [&](std::size_t p) {
+        effect.values[p] = known[p].initial;
+    };
+    if (parameters.empty()) {
+        for (std::size_t p = 0; p < known.size(); ++p) {
+            put(p);
+        }
+    } else {
+        for (const std::size_t p : parameters) {
+            put(p);
+        }
+    }
+    return edited(track, std::move(found.rigs), std::string(edit_names::kResetBlock));
+}
+
+std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track, RigId rig,
+                                            RigBlockId block, EffectKind kind) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    RigBlock& held = target.blocks[blockAt(target, block)];
+    if (held.effect.kind == kind) {
+        return nullptr;
+    }
+    Effect effect = Effect::of(kind);
+    effect.id = held.effect.id;
+    effect.bypassed = held.effect.bypassed;
+    held.effect = std::move(effect);
+    held.follows.clear();
+    held.files.clear();
+    // What names the old kind's parameters goes; a snapshot's switch does not
+    // depend on the kind and stays.
+    for (RigMacro& macro : target.macros) {
+        std::erase_if(macro.targets,
+                      [block](const MacroTarget& target_) { return target_.block == block; });
+    }
+    for (RigSnapshot& snapshot : target.snapshots) {
+        std::erase_if(snapshot.values,
+                      [block](const SnapshotValue& value) { return value.block == block; });
+    }
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockKind));
+}
+
+std::unique_ptr<Command> giveRigSnapshotValueToRig(const Song& song, std::size_t track, RigId rig,
+                                                   std::size_t slot, RigBlockId block,
+                                                   std::size_t parameter) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigSnapshot& snapshot = snapshotAt(found.rig(), slot);
+    Effect& effect = found.rig().blocks[blockAt(found.rig(), block)].effect;
+    const auto at = std::ranges::find_if(snapshot.values, [&](const SnapshotValue& held) {
+        return held.block == block && held.parameter == parameter;
+    });
+    if (at == snapshot.values.end()) {
+        return nullptr;
+    }
+    if (parameter >= effect.values.size()) {
+        throw std::out_of_range(
+            std::format("a {} has no parameter {}", nameOf(effect.kind), parameter));
+    }
+    effect.values[parameter] = at->value;
+    snapshot.values.erase(at);
+    return edited(track, std::move(found.rigs), std::string(edit_names::kGiveToRig));
 }
 
 } // namespace ghostnote::core

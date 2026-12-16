@@ -2,6 +2,7 @@
 // Standard MIDI File import and export (ADR-0009).
 #pragma once
 
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/result.hpp>
 
@@ -56,5 +57,28 @@ importMidiFile(const std::filesystem::path& path, const MidiOptions& options = {
 /// std::runtime_error (with the path) on I/O failure.
 std::vector<std::string> exportMidiFile(const core::Song& song, const std::filesystem::path& path,
                                         const MidiOptions& options = {});
+
+/// Writes the song as a DAW would play it (ADR-0440): the same file as
+/// exportMidi(), conductor track and mix included, but each track's notes are
+/// `performance`, the notes of the song as playback plays them
+/// (audio::Sequence::performance(), seconds from the start with repeats
+/// unrolled), placed in the file by the song's own tempo. Let ring, staccato and
+/// tenuto are in the lengths; tremolo picking, trills, mordents, turns and
+/// strums are the notes they make; accents, ghost notes, hairpins and each
+/// note's velocity are in the velocities; each note keeps its played start and
+/// length. Ticks are rounded to the file's division, so a time may differ from
+/// playback's by half a tick. The file is not meant to be read back as the
+/// score: for that, exportMidi(). Hammer-ons and pull-offs are struck again;
+/// `options.stringChannels` is ignored, and the warnings say so.
+[[nodiscard]] ExportResult exportMidiAsPlayed(const core::Song& song,
+                                              std::span<const core::PerformedNote> performance,
+                                              const MidiOptions& options = {});
+
+/// Writes the export as it sounds to a .mid file atomically and returns the
+/// warnings. Throws std::runtime_error (with the path) on I/O failure.
+std::vector<std::string> exportMidiAsPlayedFile(const core::Song& song,
+                                                std::span<const core::PerformedNote> performance,
+                                                const std::filesystem::path& path,
+                                                const MidiOptions& options = {});
 
 } // namespace ghostnote::io

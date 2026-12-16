@@ -27,6 +27,10 @@ struct TrackMix;
 
 namespace ghostnote::audio {
 
+namespace detail {
+struct TrackLayers;
+}
+
 class Player;
 class RecordingStream;
 class Sequence;
@@ -248,6 +252,43 @@ public:
     bool previewEffect(const core::ChainPlace& place, core::EffectId id, std::size_t parameter,
                        double value) noexcept;
 
+    /// Control thread: `knob` of a track's rig is heard at `value` (a
+    /// parameter's own units, a macro's 0 to 1, a trim's dB) from the audio
+    /// thread's next block on, gliding there, and held by the hand until
+    /// endRigPreview(): over the rig's value, and over the lane a snapshot, a
+    /// macro, a change of its own or the score moves it along (ADR-0441,
+    /// section 10), unlike previewEffect(), which a lane wins over. A macro
+    /// holds every parameter it drives, through its ranges in `song`, the
+    /// song as edited, which is only read and never changed. The audio
+    /// thread takes the hold through atomics, waiting for nothing.
+    ///
+    /// The hold outlives what happens meanwhile: updateEffects() changes
+    /// what is under it; a song loaded (load(), publish(), publishAtLoop(),
+    /// takeOver()) is held in the same place from its first frame, found by
+    /// the rig's and the block's identifiers; a block taken out takes the
+    /// hold off the sound with it, back if the block comes back; paused or
+    /// stopped, a tail that rings is heard through it and the next play()
+    /// starts with it.
+    ///
+    /// Returns whether the song last loaded hears it: false when it does not
+    /// hold that knob (yet), and false, holding nothing, when `song` does
+    /// not, the value is not one it allows or the value is part of how the
+    /// rig is made and needs a load (Rig::holdable(); an octaver's
+    /// intervals, a whammy's two ends, a level of theirs to or from 0). A
+    /// level of an octaver or a whammy held while their layers are made anew
+    /// is heard again at its next preview. May allocate.
+    bool previewRig(const core::Song& song, const RigKnob& knob, double value);
+
+    /// Control thread: lets `knob` go: what the song has for it, its value
+    /// or its lane's there, takes over again, gliding. Once the edit a drag
+    /// ends in was handed over (updateEffects(), publish()), so that the value
+    /// never falls back in between: a song published and not yet taken by the
+    /// audio thread is waited for, the knob let go by the next tidy() after
+    /// it. Nothing for a knob that is not held.
+    void endRigPreview(const RigKnob& knob);
+    /// The same for every knob held.
+    void endRigPreviews();
+
     /// Control thread (lock-free, never waits): part `part` of the effect
     /// whose identifier is `id` in the chain at `place` heard alone from the
     /// audio thread's next block on (an equaliser's band while its node is
@@ -294,7 +335,8 @@ public:
     [[nodiscard]] double duration() const noexcept { return duration_; }
 
     /// Frees songs the audio thread no longer uses, settling any handover
-    /// before freeing its previous mix targets. load() calls it too.
+    /// before freeing its previous mix targets, and lets go of the knobs
+    /// endRigPreview() could not at once. load() calls it too.
     void tidy() noexcept;
 
     /// Audio thread: writes the next frames to `left` and `right`, which have
@@ -340,6 +382,36 @@ private:
     std::vector<std::pair<std::size_t, core::RigId>> measured_; // control thread
     // Turns on the timing of the rigs measured_ names in `loaded`.
     void measureIn(Loaded& loaded) const;
+    // A knob a hand holds (previewRig()) and what it holds: the parameters of
+    // blocks and their values (a macro's, each it drives), or a trim.
+    struct HeldKnob {
+        // Where a value is heard: in the rig's blocks, or in the track's
+        // sound, which a whammy's pedal and the levels of its layers move.
+        enum class Where : std::uint8_t { Rig, Pedal, Level };
+        struct Value {
+            Where where = Where::Rig;
+            core::RigBlockId block = 0;
+            std::size_t parameter = 0;
+            double value = 0.0;
+        };
+        RigKnob knob{};
+        std::vector<Value> values{};
+        double trim = 0.0;
+        bool ending = false; // let go once the song published is taken
+    };
+    std::vector<HeldKnob> heldKnobs_; // control thread
+    // Holds in `loaded` what `held` holds, or lets go of it; returns whether
+    // `loaded` has it. The levels of an octaver or a whammy are let go only.
+    static bool holdIn(Loaded& loaded, const HeldKnob& held, bool on) noexcept;
+    // Holds in `loaded` the levels `layers` give the rig of `knob`.
+    static bool holdLevelIn(Loaded& loaded, const RigKnob& knob,
+                            const detail::TrackLayers& layers) noexcept;
+    // Lets go of what `held` holds in the songs loaded.
+    void letGo(const HeldKnob& held) noexcept;
+    // Holds in `loaded`, about to be handed over, every knob held.
+    void holdAllIn(Loaded& loaded) const noexcept;
+    // Lets go of the knobs that are ending, unless a song waits to be taken.
+    void settleHeld() noexcept;
     Loaded* atLoopLatest_ = nullptr;        // control thread: handed over for the loop
     double atLoopDuration_ = 0.0;           // control thread: its duration
     bool tookAtLoop_ = false;               // control thread: taken, not yet told

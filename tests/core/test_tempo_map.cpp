@@ -117,3 +117,19 @@ TEST_CASE("Tempo map: the measures played one after another, repeats unrolled", 
     CHECK_THAT(end, WithinAbs(before, 1e-12));
     CHECK_THAT(end, WithinAbs(written.back() + (written[3] - written[1]), 1e-9));
 }
+
+TEST_CASE("Tempo map: wholesInto() undoes secondsInto() through ramps, steps and holds",
+          "[core][tempo]") {
+    const Song song = rampsAndHolds();
+    const TempoMap map(song);
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        const double length = song.measureHeader(m).timeSignature.measureLength().toDouble();
+        // From the start to well past the end of the measure, where the last
+        // tempo goes on.
+        for (int step = 0; step <= 40; ++step) {
+            const double offset = length * 1.5 * step / 40.0;
+            INFO("measure " << m << " offset " << offset);
+            CHECK_THAT(map.wholesInto(m, map.secondsInto(m, offset)), WithinAbs(offset, 1e-9));
+        }
+    }
+}

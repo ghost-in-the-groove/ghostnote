@@ -31,6 +31,10 @@ public:
     /// starts after it.
     [[nodiscard]] double secondsInto(std::size_t m, double offset) const noexcept;
 
+    /// The inverse of secondsInto(): the whole notes `seconds` after the start
+    /// of measure `m` are at; past its end, its last tempo goes on.
+    [[nodiscard]] double wholesInto(std::size_t m, double seconds) const noexcept;
+
     /// The seconds at which each measure starts, as written (every measure
     /// once, no repeat), and then where the song ends: one more than the
     /// measures. A measure takes no time less than none.

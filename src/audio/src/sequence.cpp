@@ -1574,6 +1574,24 @@ std::vector<NoteEvent> Sequence::events() const {
     return all;
 }
 
+std::vector<core::PerformedNote> Sequence::performance() const {
+    std::vector<core::PerformedNote> performed;
+    performed.reserve(notes_.size());
+    for (const PlayedNote& note : notes_) {
+        if (note.key < 0 || note.key >= kKeys) {
+            continue;
+        }
+        performed.push_back({.start = note.start,
+                             .end = note.end,
+                             .track = note.track,
+                             .key = static_cast<std::uint8_t>(note.key),
+                             .velocity = static_cast<std::uint8_t>(note.velocity),
+                             .string = note.string,
+                             .struck = note.struck});
+    }
+    return performed;
+}
+
 CountIn Sequence::countInAt(double seconds) const noexcept {
     if (measures_.empty()) {
         return {};

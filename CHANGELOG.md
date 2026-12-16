@@ -400,6 +400,13 @@ writes songs.
   it stay (`rig-replace`); a track's rigs can be put in another order, the first
   being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
   style and a gain tag, which `ghostnote-cli effects` lists.
+- A guitar rig can be heard on a track before it is chosen: the transport plays
+  the song with that rig on the track while it plays, with the song unchanged
+  and nothing to undo, and an edit made meanwhile is heard in it too. A request
+  waits 120 ms for a newer one, so running down a list prepares one rig, and
+  with the song stopped Listen plays the caret's measure and the three after it
+  and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
+  same, as the song after `rig-replace` renders.
 
 ### The app
 

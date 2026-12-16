@@ -72,6 +72,7 @@ ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--s
                                  [--quality 0.8] [--no-dither]
                                  [--measures FIRST LAST | --loop-named NAME] [--stems]
                                  [--no-master] [--normalize peak|loudness [--target T] [--ceiling C]]
+                                 [--audition TRACK builtin:NAME|FILE.ghostrig [--audition-snapshot SLOT]]
                                  [--recording FILE | --no-recording] [--recording-volume V]
                                  [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...
 ghostnote-cli [--json] play <FILE> [--from 0] [--seconds S] [--speed 100] [--metronome]
@@ -454,6 +455,14 @@ undriven, then its chain (ADR-0410): blocks in a row in place, paths side
 by side each in a buffer of its own, put in step where they meet; at a rig
 change the sound moves to the next rig over 64 frames while the one before
 rings on.
+
+`render-audio --audition TRACK builtin:NAME|FILE` renders the song as the window
+hears a rig before it is chosen (ADR-0441): the track plays that rig, one that
+comes with the program or a rig file's, from the first note to the last, from
+the snapshot `--audition-snapshot` names when it does, and changes rig nowhere
+(`core::songWithRig()`). The song is not edited: the render is the one of the
+song after `rig-replace TRACK RIG` (or `rig-load` for a track with no rig) with
+no rig change and no lane in the track's rigs, byte for byte.
 
 `rigs FILE --clips` renders the song and counts the samples each played rig
 clips at its input and before its captures (ADR-0410, section 12); `rigs` shows

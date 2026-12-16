@@ -25,12 +25,15 @@
 #include <ghostnote/audio/tuner.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/song_with_rig.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "common.hpp"
 #include "play_report.hpp"
@@ -1018,12 +1021,70 @@ struct RenderAudioOptions {
     std::vector<std::size_t> measures; // first, last, from 1
     std::string loopNamed;             // or a loop of the song's, by name
     bool stems = false;
-    bool noMaster = false;         // without the master's chain (ADR-0252)
-    std::string normalize;         // empty, "peak" or "loudness"
-    std::optional<double> target;  // dBFS or LUFS
-    std::optional<double> ceiling; // dBTP, for loudness (ADR-0348)
+    bool noMaster = false;             // without the master's chain (ADR-0252)
+    std::string normalize;             // empty, "peak" or "loudness"
+    std::optional<double> target;      // dBFS or LUFS
+    std::optional<double> ceiling;     // dBTP, for loudness (ADR-0348)
+    std::vector<std::string> audition; // a track, from 0, and the rig it plays (ADR-0441)
+    std::optional<unsigned> auditionSnapshot;
     RecordingCliOptions recording;
 };
+
+// The rig an audition plays (ADR-0441): `builtin:<name>`, one that comes with
+// the program, or a rig file's (ADR-0414), whose blocks whose files could not
+// be read are switched off, as when loading it.
+std::expected<core::Rig, Failure> auditionedRig(const std::string& named) {
+    constexpr std::string_view kBuiltin = "builtin:";
+    if (named.starts_with(kBuiltin)) {
+        const std::string_view name = std::string_view(named).substr(kBuiltin.size());
+        const std::optional<std::size_t> found = core::findBuiltinRig(name);
+        if (!found) {
+            Failure failure{.message = std::format("not a built-in rig: {}", name)};
+            for (const core::BuiltinRig& each : core::builtinRigs()) {
+                failure.valid.emplace_back(each.name);
+            }
+            return std::unexpected(std::move(failure));
+        }
+        return core::builtinRigs()[*found].rig;
+    }
+    const std::filesystem::path path = files::pathFromUtf8(named);
+    auto read = io::openRigFile(path);
+    if (!read) {
+        return std::unexpected(
+            Failure{.message = std::format("{}: {}", files::utf8(path), read.error().message)});
+    }
+    for (const std::string& warning : read->warnings) {
+        std::cerr << std::format("warning: {}: {}\n", files::utf8(path), warning);
+    }
+    return std::move(read->rig);
+}
+
+// --audition: the song as it sounds with that rig on that track throughout
+// (core::songWithRig()), which is what the app's audition plays; the same
+// render as the song edited so (rig-replace, or rig-load for a track with no rig).
+std::optional<Failure> auditionOn(core::Song& song, const RenderAudioOptions& options) {
+    std::size_t track = 0;
+    const std::string& text = options.audition[0];
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
+    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
+        return Failure{.message = std::format("--audition: no track {} (the song has {}, from 0)",
+                                              text, song.trackCount())};
+    }
+    auto rig = auditionedRig(options.audition[1]);
+    if (!rig) {
+        return rig.error();
+    }
+    std::optional<std::uint8_t> snapshot;
+    if (options.auditionSnapshot) {
+        snapshot = static_cast<std::uint8_t>(std::min(*options.auditionSnapshot, 255U));
+    }
+    try {
+        song = core::songWithRig(song, track, std::move(*rig), snapshot);
+    } catch (const std::exception& problem) {
+        return Failure{.message = std::format("--audition: {}", problem.what())};
+    }
+    return std::nullopt;
+}
 
 // A --loop-named the song has no loop of: the names of those it has
 // (ADR-0230).
@@ -1095,6 +1156,13 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
             mix.mute = true;
             track.setMix(mix);
         }
+    }
+    if (!options.audition.empty()) {
+        if (const auto failure = auditionOn(*song, options)) {
+            return fail(*failure);
+        }
+    } else if (options.auditionSnapshot) {
+        return usageError("--audition-snapshot needs --audition");
     }
     const audio::Sequence sequence(*song, options.practice.sequence());
 
@@ -2187,6 +2255,16 @@ void addAudioCommands(CLI::App& app, Context& context) {
                      "With --normalize loudness: the true peak in dBTP the gain stops at (-1 by "
                      "default)")
         ->check(CLI::Range(-24.0, 0.0));
+    renderAudio
+        ->add_option("--audition", rendering->audition,
+                     "Play the song with a rig on a track throughout, as the window hears a "
+                     "rig before it is chosen: the track, from 0, and builtin:NAME or a "
+                     "rig file; the render of the song after rig-replace (or rig-load for a "
+                     "track with no rig)")
+        ->expected(2)
+        ->type_name("TRACK RIG");
+    renderAudio->add_option("--audition-snapshot", rendering->auditionSnapshot,
+                            "With --audition: play the rig from this snapshot slot");
     addPracticeOptions(*renderAudio, rendering->practice);
     attachRecordingOptionsLazily(renderAudio, rendering);
     renderAudio->callback(

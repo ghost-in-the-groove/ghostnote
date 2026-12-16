@@ -1668,15 +1668,22 @@ it still needs headless and its pull requests in order: ADR-0441.
         so; the block chosen has its full view under the board; the board is
         one stop of Tab, with Left and Right along the cables, Up and Down
         between paths, Enter, Space and Delete, and a list in running order for
-        a screen reader; "Lay out again" forgets the cells the player put.
-        Dragging, dropping and the bar of blocks wait for the next slice
-  - [ ] Blocks dragged in from a bar at the bottom, a tab per category (drive,
+        a screen reader; "Lay out again" forgets the cells the player put
+  - [x] Blocks dragged in from a bar at the bottom, a tab per category (drive,
         dynamics, filter and wah, pitch, modulation, delay, reverb, amp,
         cabinet, utility), search and favourites; dragged out to remove them;
-        a block dropped on a cable goes into it
-  - [ ] Parallel paths: one output feeding several inputs, several cables into
+        a block dropped on a cable goes into it (ADR-0441, section 6: the
+        nearest cable lights and shows the place; dropped on a card, after it;
+        one undo step; each edit is also a command in Sound ▸ Rig and the
+        palette, and the cable into the rig's output has its own core edit and
+        a `ghostnote-cli` form)
+  - [x] Parallel paths: one output feeding several inputs, several cables into
         one input mixed, a split and a mix block with their levels and pans; no
-        loops; laid out left to right by itself, moved by hand if wanted
+        loops; laid out left to right by itself, moved by hand if wanted (a
+        cable drawn from an output to an input, a cable taken by its end and
+        moved or dropped on nothing, a card dragged to a free cell or onto a
+        cable; what the song would refuse is said by the pointer before the
+        drop, and Escape gives everything back)
   - [ ] Each block opened into all its parameters, with its own presets and
         the player's own defaults for it
   - [ ] Audio cables only: what MOD's MIDI and control cables do, Ghostnote does

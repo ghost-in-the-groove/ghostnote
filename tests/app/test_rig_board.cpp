@@ -14,6 +14,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "mix_lane.hpp"
+#include "rig_board_drag.hpp"
 #include "rig_board_geometry.hpp"
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
@@ -22,6 +23,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QModelIndex>
+#include <QPointF>
 #include <QObject>
 #include <QRectF>
 #include <QSGGeometry>
@@ -29,9 +31,11 @@
 #include <QSGNode>
 #include <QString>
 #include <QVariant>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -100,6 +104,85 @@ struct Shown {
             *score().song(), 0, rig().id, rig().blocks[first].id, rig().blocks[last].id)));
     }
 };
+
+// A rig whose first `paths` blocks all take the rig's input, a mix (block
+// `paths` + 1) that takes them, and a utility after the mix that also takes the
+// rig's input when `extra` says so: parallel paths side by side.
+core::Rig fanOf(int paths, bool extra) {
+    core::Rig rig{.id = 1, .name = "Fan"};
+    for (int p = 1; p <= paths; ++p) {
+        rig.blocks.push_back(core::RigBlock{.id = static_cast<core::RigBlockId>(p),
+                                            .effect = core::Effect::of(core::EffectKind::Utility),
+                                            .from = {core::RigCable::ofInput()}});
+    }
+    core::RigBlock mix{.id = static_cast<core::RigBlockId>(paths + 1),
+                       .effect = core::Effect::of(core::EffectKind::Mix)};
+    for (int p = 1; p <= paths; ++p) {
+        mix.from.push_back(core::RigCable{.from = static_cast<core::RigBlockId>(p),
+                                          .fromPort = 0,
+                                          .toPort = static_cast<std::uint8_t>(p - 1)});
+    }
+    rig.blocks.push_back(mix);
+    core::RigBlock after{.id = static_cast<core::RigBlockId>(paths + 2),
+                         .effect = core::Effect::of(core::EffectKind::Utility)};
+    if (extra) {
+        after.from = {core::RigCable::ofBlock(mix.id), core::RigCable::ofInput()};
+    }
+    rig.blocks.push_back(after);
+    rig.nextBlock = static_cast<core::RigBlockId>(paths + 3);
+    return rig;
+}
+
+// The same, as a track's rig, with a board over the editor.
+struct Fan {
+    SongToEdit song{"new"};
+    RigEditor editor;
+    RigBoardModel board;
+
+    Fan(int paths, bool extra) {
+        editor.setDocument(&song.score);
+        REQUIRE(editor.chooseRig(fanOf(paths, extra)).has_value());
+        sizeLikeTheTheme(board);
+        board.setEditor(&editor);
+    }
+    app::ScoreDocument& score() { return song.score; }
+    [[nodiscard]] const core::Rig& rig() const { return rigOf(song.score); }
+};
+
+// Where things are on a board, for the pointer to be put there.
+app::BoardPoint centreOf(const RigBoardModel& board, std::size_t node) {
+    const app::BoardRect rect = app::cardRect(board.board(), board.metrics(), node);
+    return {.x = rect.x + (rect.width / 2), .y = rect.y + (rect.height / 2)};
+}
+
+// A point on cable `cable` of the board's cables, between its cards.
+app::BoardPoint onCable(const RigBoardModel& board, std::size_t cable) {
+    std::array<app::BoardPoint, app::kMaxRoutePoints> points{};
+    const std::size_t n = app::routePoints(board.routes()[cable], points);
+    if (n == 2) { // straight: the middle of the gap between two cards
+        return {.x = (points[0].x + points[1].x) / 2, .y = (points[0].y + points[1].y) / 2};
+    }
+    return points[n / 2];
+}
+
+// Puts the pointer at `at`.
+void pointAt(app::RigBoardDrag& drag, app::BoardPoint at, bool overBar = false) {
+    drag.move(static_cast<qreal>(at.x), static_cast<qreal>(at.y), overBar);
+}
+
+// The edit of the song a gesture made is the one its command makes: the same
+// song edited with `command` holds the same rig, the step is named as the
+// command names it, and one undo takes it all back.
+template <typename Gesture, typename Direct>
+void sameAs(Gesture& gesture, Direct& direct, std::unique_ptr<core::Command> command,
+            const char* name, const core::Rig& before) {
+    REQUIRE(command != nullptr);
+    CHECK(gesture.score().undoName() == app::ScoreDocument::tr(name));
+    REQUIRE(direct.score().executeEdit(std::move(command)));
+    CHECK(gesture.rig() == direct.rig());
+    gesture.score().undo();
+    CHECK(gesture.rig() == before);
+}
 
 // Counts what the model tells its views.
 struct Told {
@@ -607,4 +690,566 @@ TEST_CASE("rig board: a cable that sums two sides carries a mark", "[app][rig]")
     geo::writeCableVertices(plain, std::span(routes).first(1), look);
     const std::size_t one = plain.size();
     CHECK(geo::appendCableMarks(plain, std::span(routes).first(1), look) == one);
+}
+
+// ---- The pointer edits the board ----------------------------------------------------------
+
+namespace {
+
+// The identifier of the block at node `node` of the board.
+core::RigBlockId idAt(const RigBoardModel& board, std::size_t node) {
+    return board.board().nodes[node].id;
+}
+
+} // namespace
+
+TEST_CASE("rig board: a block dragged in from the bar goes into the cable it is over",
+          "[app][rig]") {
+    Shown gesture;
+    Shown direct;
+    const core::Rig before = gesture.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&gesture.board);
+    CHECK_FALSE(drag.active());
+    REQUIRE_FALSE(drag.beginBlock(QStringLiteral("no-such-kind")));
+    REQUIRE(drag.beginBlock(QStringLiteral("delay")));
+    CHECK(drag.active());
+    CHECK(drag.what() == QStringLiteral("block"));
+    // Nowhere in particular: nothing lit, nothing refused, and the words say what to do.
+    CHECK(drag.lit() == -1);
+    CHECK_FALSE(drag.allowed());
+    CHECK_FALSE(drag.refused());
+    CHECK_FALSE(drag.message().isEmpty());
+
+    constexpr std::size_t cable = 1;
+    pointAt(drag, onCable(gesture.board, cable));
+    CHECK(drag.lit() == static_cast<int>(cable));
+    CHECK(drag.allowed());
+    CHECK_FALSE(drag.refused());
+    CHECK(drag.message().contains(QStringLiteral("Delay")));
+
+    Told told(gesture.board);
+    int frames = 0;
+    QObject::connect(&drag, &app::RigBoardDrag::moved, [&frames] { ++frames; });
+    for (int i = 0; i < 5; ++i) {
+        const app::BoardPoint at = onCable(gesture.board, cable);
+        drag.move(static_cast<qreal>(at.x) + i, static_cast<qreal>(at.y), false);
+    }
+    CHECK(frames == 5);
+    // The frames of a drag change nothing the views read.
+    CHECK(told.inserted + told.removed + told.moved + told.reset == 0);
+    CHECK(told.changed.empty());
+    CHECK(told.cables == 0);
+    CHECK(gesture.rig() == before);
+
+    REQUIRE(drag.drop());
+    CHECK_FALSE(drag.active());
+    const app::BoardCable& wire = direct.board.board().cables[cable];
+    sameAs(gesture, direct,
+           core::insertRigBlockOnCable(*direct.score().song(), 0, direct.rig().id,
+                                       core::EffectKind::Delay, idAt(direct.board, wire.to),
+                                       wire.cable),
+           "Add block", before);
+}
+
+TEST_CASE("rig board: a block dropped on a card goes after it, on the output last", "[app][rig]") {
+    {
+        Shown gesture;
+        Shown direct;
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        REQUIRE(drag.beginBlock(QStringLiteral("overdrive")));
+        pointAt(drag, centreOf(gesture.board, 1));
+        CHECK(drag.allowed());
+        CHECK(drag.lit() == 1); // the cable that leaves the first block
+        REQUIRE(drag.drop());
+        const app::BoardCable& wire = direct.board.board().cables[1];
+        sameAs(gesture, direct,
+               core::insertRigBlockOnCable(*direct.score().song(), 0, direct.rig().id,
+                                           core::EffectKind::Overdrive, idAt(direct.board, wire.to),
+                                           wire.cable),
+               "Add block", before);
+    }
+    {
+        Shown gesture;
+        Shown direct;
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        REQUIRE(drag.beginBlock(QStringLiteral("overdrive")));
+        // Dropped on the rig's output, or on the cable into it: last, which the
+        // rig holds as no cable of any block.
+        pointAt(drag, centreOf(gesture.board, gesture.board.board().output()));
+        CHECK(drag.allowed());
+        CHECK(drag.lit() == static_cast<int>(gesture.board.board().cables.size()) - 1);
+        REQUIRE(drag.drop());
+        CHECK(gesture.rig().blocks.back().effect.kind == core::EffectKind::Overdrive);
+        sameAs(gesture, direct,
+               core::appendRigBlock(*direct.score().song(), 0, direct.rig().id,
+                                    core::EffectKind::Overdrive),
+               "Add block", before);
+    }
+}
+
+TEST_CASE("rig board: what the song would refuse is said before the drop", "[app][rig]") {
+    Shown shown;
+    const core::Rig before = shown.rig();
+    const QString undo = shown.score().undoName();
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    // An octaver stands at the rig's input: anywhere else is refused with why,
+    // and the drop does nothing, with no dialog.
+    REQUIRE(drag.beginBlock(QStringLiteral("octaver")));
+    pointAt(drag, onCable(shown.board, 1));
+    CHECK(drag.refused());
+    CHECK_FALSE(drag.allowed());
+    CHECK(drag.message().contains(QStringLiteral("input")));
+    CHECK_FALSE(drag.drop());
+    CHECK(shown.rig() == before);
+    CHECK(shown.score().undoName() == undo);
+    // At the input it is fine.
+    REQUIRE(drag.beginBlock(QStringLiteral("octaver")));
+    pointAt(drag, onCable(shown.board, 0));
+    CHECK(drag.allowed());
+    CHECK_FALSE(drag.refused());
+    drag.cancel();
+}
+
+TEST_CASE("rig board: a card dragged to a free cell keeps it, the sound unchanged",
+          "[app][rig]") {
+    Shown gesture;
+    Shown direct;
+    const core::Rig before = gesture.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&gesture.board);
+    constexpr std::size_t node = 2;
+    const app::BoardPoint start = centreOf(gesture.board, node);
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    CHECK(drag.what() == QStringLiteral("card"));
+    CHECK(drag.node() == static_cast<int>(node));
+    // The card is chosen by being taken.
+    CHECK(gesture.editor.current() == static_cast<int>(node) - 1);
+    // Over where it came from there is nothing to do.
+    CHECK_FALSE(drag.allowed());
+    CHECK_FALSE(drag.refused());
+
+    const float down = 3.0f * gesture.board.metrics().rowPitch;
+    const app::BoardPoint at = {.x = start.x, .y = start.y + down};
+    pointAt(drag, at);
+    CHECK(drag.allowed());
+    CHECK(drag.cell().width() > 0.0);
+    const app::BoardRect home = app::cardRect(gesture.board.board(), gesture.board.metrics(), node);
+    CHECK(drag.cardPos().y() == Catch::Approx(static_cast<double>(home.y + down)));
+    CHECK(drag.cardPos().x() == Catch::Approx(static_cast<double>(home.x)));
+    CHECK(gesture.rig() == before);
+
+    Told told(gesture.board);
+    REQUIRE(drag.drop());
+    const core::BoardCell was = direct.board.board().nodes[node].cell;
+    const core::BoardCell cell{.x = was.x, .y = was.y + 3};
+    CHECK(gesture.rig().blocks[node - 1].at == cell);
+    // Only where it stands changed: the cards moved, none was made again.
+    core::Rig plain = gesture.rig();
+    plain.blocks[node - 1].at.reset();
+    CHECK(plain == before);
+    CHECK(told.inserted + told.removed + told.reset == 0);
+    sameAs(gesture, direct,
+           core::placeRigBlock(*direct.score().song(), 0, direct.rig().id,
+                               idAt(direct.board, node), cell),
+           "Place block", before);
+}
+
+TEST_CASE("rig board: a cell that is taken is refused, and a drop there does nothing",
+          "[app][rig]") {
+    Shown shown;
+    const core::Rig before = shown.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    const app::BoardPoint start = centreOf(shown.board, 1);
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    // The gap on the right of the third card's cell, off its cable.
+    const app::BoardRect third = app::cardRect(shown.board.board(), shown.board.metrics(), 3);
+    pointAt(drag, {.x = third.x + third.width + 10.0f, .y = third.y + 4.0f});
+    CHECK(drag.refused());
+    CHECK_FALSE(drag.allowed());
+    CHECK(drag.cell().width() > 0.0);
+    CHECK_FALSE(drag.drop());
+    CHECK(shown.rig() == before);
+}
+
+TEST_CASE("rig board: a card dragged onto a cable is taken out and put there, onto the bar out",
+          "[app][rig]") {
+    {
+        Shown gesture;
+        Shown direct;
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        const app::BoardPoint start = centreOf(gesture.board, 1);
+        REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+        constexpr std::size_t cable = 2;
+        pointAt(drag, onCable(gesture.board, cable));
+        CHECK(drag.allowed());
+        CHECK(drag.lit() == static_cast<int>(cable));
+        // Its own cables are where it is already.
+        pointAt(drag, onCable(gesture.board, 0));
+        CHECK_FALSE(drag.allowed());
+        CHECK_FALSE(drag.refused());
+        pointAt(drag, onCable(gesture.board, cable));
+        REQUIRE(drag.drop());
+        const app::BoardCable& wire = direct.board.board().cables[cable];
+        sameAs(gesture, direct,
+               core::moveRigBlockOntoCable(*direct.score().song(), 0, direct.rig().id,
+                                           idAt(direct.board, 1), idAt(direct.board, wire.to),
+                                           wire.cable),
+               "Move block", before);
+    }
+    {
+        Shown gesture;
+        Shown direct;
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        const app::BoardPoint start = centreOf(gesture.board, 2);
+        REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+        pointAt(drag, {.x = start.x, .y = start.y + 500.0f}, true);
+        CHECK(drag.allowed());
+        CHECK(drag.message().contains(QStringLiteral("remove")));
+        REQUIRE(drag.drop());
+        sameAs(gesture, direct,
+               core::removeRigBlock(*direct.score().song(), 0, direct.rig().id,
+                                    idAt(direct.board, 2)),
+               "Remove block", before);
+    }
+}
+
+TEST_CASE("rig board: Escape gives everything back", "[app][rig]") {
+    Shown shown;
+    const core::Rig before = shown.rig();
+    const QString undo = shown.score().undoName();
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    const app::BoardPoint start = centreOf(shown.board, 1);
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    pointAt(drag, onCable(shown.board, 2));
+    REQUIRE(drag.allowed());
+    drag.cancel();
+    CHECK_FALSE(drag.active());
+    CHECK(drag.lit() == -1);
+    CHECK(drag.message().isEmpty());
+    CHECK_FALSE(drag.drop());
+    CHECK(shown.rig() == before);
+    CHECK(shown.score().undoName() == undo);
+    // The pointer let go after Escape does nothing either.
+    pointAt(drag, onCable(shown.board, 2));
+    CHECK_FALSE(drag.active());
+}
+
+TEST_CASE("rig board: an edit from elsewhere during a drag gives it up", "[app][rig]") {
+    Shown shown;
+    const std::size_t before = shown.rig().blocks.size();
+    shown.editor.remove(2);
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    const app::BoardPoint start = centreOf(shown.board, 1);
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    pointAt(drag, onCable(shown.board, 1));
+    // Undo, or playback moving to another rig: the cards and cables are gone.
+    shown.score().undo();
+    CHECK(shown.rig().blocks.size() == before);
+    CHECK_FALSE(drag.active());
+    CHECK_FALSE(drag.drop());
+    CHECK(shown.rig().blocks.size() == before);
+
+    // A change that moves nothing (a switch) does not.
+    REQUIRE(drag.begin(static_cast<qreal>(start.x), static_cast<qreal>(start.y)));
+    shown.editor.setBypassed(0, true);
+    CHECK(drag.active());
+    drag.cancel();
+}
+
+TEST_CASE("rig board: a cable drawn from an output to an input adds a path", "[app][rig]") {
+    Shown gesture;
+    Shown direct;
+    const core::Rig before = gesture.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&gesture.board);
+    const app::RigBoard& board = gesture.board.board();
+    const app::BoardMetrics& metrics = gesture.board.metrics();
+    // From the first block's output to the third block's input: a cable beside
+    // the one that goes through the second.
+    REQUIRE(board.blocks() >= 3);
+    const app::BoardPoint out = app::outputPin(board, metrics, 1, 0);
+    REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+    CHECK(drag.what() == QStringLiteral("wire"));
+    CHECK(drag.drawing());
+    const app::BoardPoint in = app::inputPin(board, metrics, 3, 0);
+    pointAt(drag, in);
+    CHECK(drag.hasPin());
+    CHECK(drag.allowed());
+    CHECK(drag.route().has_value());
+    REQUIRE(drag.drop());
+    core::RigCable cable = core::RigCable::ofBlock(idAt(direct.board, 1));
+    sameAs(gesture, direct,
+           core::connectRigBlocks(*direct.score().song(), 0, direct.rig().id,
+                                  idAt(direct.board, 3), cable),
+           "Connect blocks", before);
+}
+
+TEST_CASE("rig board: a fifth path, a loop and a block left unreached are refused",
+          "[app][rig]") {
+    {
+        // Four paths side by side: a fifth is refused, naming the reason.
+        Fan fan(4, false);
+        const core::Rig before = fan.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&fan.board);
+        const app::RigBoard& board = fan.board.board();
+        const app::BoardMetrics& metrics = fan.board.metrics();
+        const app::BoardPoint out = app::outputPin(board, metrics, app::RigBoard::input(), 0);
+        REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+        pointAt(drag, app::inputPin(board, metrics, 6, 0));
+        CHECK(drag.refused());
+        CHECK_FALSE(drag.allowed());
+        CHECK(drag.message().contains(QStringLiteral("paths")));
+        CHECK_FALSE(drag.drop());
+        CHECK(fan.rig() == before);
+    }
+    {
+        // From the mix back to a block that feeds it: a loop.
+        Fan fan(3, true);
+        const core::Rig before = fan.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&fan.board);
+        const app::RigBoard& board = fan.board.board();
+        const app::BoardMetrics& metrics = fan.board.metrics();
+        const app::BoardPoint out = app::outputPin(board, metrics, 4, 0);
+        REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+        pointAt(drag, app::inputPin(board, metrics, 1, 0));
+        CHECK(drag.refused());
+        CHECK(drag.message().contains(QStringLiteral("loop")));
+        CHECK_FALSE(drag.drop());
+        // To the rig's output: no cable of its own.
+        REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+        pointAt(drag, centreOf(fan.board, board.output()));
+        CHECK(drag.refused());
+        CHECK_FALSE(drag.drop());
+        CHECK(fan.rig() == before);
+    }
+}
+
+TEST_CASE("rig board: a cable taken by its end moves, goes, or is refused", "[app][rig]") {
+    {
+        // A mix has a free input: the cable into its third moves to its fourth.
+        Fan gesture(3, true);
+        Fan direct(3, true);
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        const app::RigBoard& board = gesture.board.board();
+        const app::BoardMetrics& metrics = gesture.board.metrics();
+        const app::BoardPoint pin = app::inputPin(board, metrics, 4, 2);
+        REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+        CHECK(drag.what() == QStringLiteral("cable"));
+        // Dropped on nothing, the cable goes: block 3 would reach no output.
+        pointAt(drag, {.x = pin.x + 40.0f, .y = pin.y + 300.0f});
+        CHECK(drag.refused());
+        CHECK_FALSE(drag.drop());
+        REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+        pointAt(drag, app::inputPin(board, metrics, 4, 3));
+        CHECK(drag.allowed());
+        CHECK(drag.hasPin());
+        REQUIRE(drag.drop());
+        const core::RigCable cable{.from = 3, .fromPort = 0, .toPort = 2};
+        sameAs(gesture, direct,
+               core::moveRigCableTarget(*direct.score().song(), 0, direct.rig().id, 4, cable, 4, 3),
+               "Move cable", before);
+    }
+    {
+        // A cable that a block has another of goes when dropped on nothing.
+        Fan gesture(3, true);
+        Fan direct(3, true);
+        const core::Rig before = gesture.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&gesture.board);
+        const app::RigBoard& board = gesture.board.board();
+        const app::BoardMetrics& metrics = gesture.board.metrics();
+        // The last block takes the mix and the rig's input at one pin: the
+        // cable that was put there last is the one taken.
+        const app::BoardPoint pin = app::inputPin(board, metrics, 5, 0);
+        REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+        pointAt(drag, {.x = pin.x + 40.0f, .y = pin.y + 300.0f});
+        CHECK(drag.allowed());
+        CHECK(drag.message().contains(QStringLiteral("cable")));
+        REQUIRE(drag.drop());
+        CHECK(core::cablesInto(gesture.rig(), gesture.rig().blocks.size() - 1).size() == 1);
+        sameAs(gesture, direct,
+               core::removeRigCable(*direct.score().song(), 0, direct.rig().id, 5,
+                                    core::RigCable::ofInput()),
+               "Remove cable", before);
+    }
+    {
+        // A block with one cable keeps it: refused, with what to do instead.
+        Shown shown;
+        const core::Rig before = shown.rig();
+        app::RigBoardDrag drag;
+        drag.setBoard(&shown.board);
+        const app::BoardPoint pin = app::inputPin(shown.board.board(), shown.board.metrics(), 2, 0);
+        REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+        pointAt(drag, {.x = pin.x, .y = pin.y + 300.0f});
+        CHECK(drag.refused());
+        CHECK(drag.message().contains(QStringLiteral("takes nothing else")));
+        CHECK(drag.message().contains(QStringLiteral("take the block out")));
+        CHECK_FALSE(drag.drop());
+        CHECK(shown.rig() == before);
+    }
+}
+
+TEST_CASE("rig board: a cable drawn to an earlier block reorders the list when it may",
+          "[app][rig]") {
+    Fan gesture(3, true);
+    Fan direct(3, true);
+    const core::Rig before = gesture.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&gesture.board);
+    const app::RigBoard& board = gesture.board.board();
+    const app::BoardMetrics& metrics = gesture.board.metrics();
+    // From the third path's output into the first path's input: they do not
+    // depend on each other, so the first goes behind the third.
+    const app::BoardPoint out = app::outputPin(board, metrics, 3, 0);
+    REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+    pointAt(drag, app::inputPin(board, metrics, 1, 0));
+    CHECK(drag.allowed());
+    REQUIRE(drag.drop());
+    sameAs(gesture, direct,
+           core::connectRigBlocks(*direct.score().song(), 0, direct.rig().id, 1,
+                                  core::RigCable::ofBlock(3)),
+           "Connect blocks", before);
+}
+
+TEST_CASE("rig board: the commands of Sound > Rig make the edits the gestures make",
+          "[app][rig]") {
+    {
+        // After the block chosen, last with none, after the input for the input.
+        Shown shown;
+        const core::Rig before = shown.rig();
+        shown.editor.setCurrent(0);
+        REQUIRE(shown.editor.addAfterCurrent(QStringLiteral("overdrive")));
+        CHECK(shown.score().undoName() == app::ScoreDocument::tr("Add block"));
+        CHECK(shown.rig().blocks[1].effect.kind == core::EffectKind::Overdrive);
+        CHECK(shown.editor.current() == 1); // the block added is the current one
+        shown.score().undo();
+        CHECK(shown.rig() == before);
+        shown.editor.setCurrent(-1);
+        REQUIRE(shown.editor.addAfterCurrent(QStringLiteral("delay")));
+        CHECK(shown.rig().blocks.back().effect.kind == core::EffectKind::Delay);
+        shown.score().undo();
+        REQUIRE(shown.editor.addAfter(QStringLiteral("overdrive"), -1));
+        CHECK(shown.rig().blocks.front().effect.kind == core::EffectKind::Overdrive);
+        shown.score().undo();
+        CHECK_FALSE(shown.editor.addAfterCurrent(QStringLiteral("no-such-kind")));
+        CHECK(shown.rig() == before);
+    }
+    {
+        Fan fan(3, true);
+        const core::Rig before = fan.rig();
+        // The blocks the third path may feed: the first and second paths' blocks
+        // (the order is reshuffled), the utility after the mix, which it does
+        // not feed yet; not the mix it feeds already.
+        fan.editor.setCurrent(2);
+        const QVariantList targets = fan.editor.connectTargets();
+        REQUIRE_FALSE(targets.isEmpty());
+        for (const QVariant& target : targets) {
+            CHECK(target.toMap().value(QStringLiteral("row")).toInt() != 2);
+            CHECK_FALSE(target.toMap().value(QStringLiteral("name")).toString().isEmpty());
+        }
+        const auto rows = [&] {
+            std::vector<int> found;
+            for (const QVariant& target : fan.editor.connectTargets()) {
+                found.push_back(target.toMap().value(QStringLiteral("row")).toInt());
+            }
+            return found;
+        }();
+        CHECK(std::ranges::find(rows, 2) == rows.end()); // not itself
+        CHECK(std::ranges::find(rows, 4) != rows.end());
+        REQUIRE(fan.editor.connectCurrentTo(4));
+        CHECK(fan.score().undoName() == app::ScoreDocument::tr("Connect blocks"));
+        fan.score().undo();
+        CHECK(fan.rig() == before);
+        fan.editor.setCurrent(-1);
+        CHECK_FALSE(fan.editor.addPathAroundCurrent());
+        CHECK(fan.editor.connectTargets().isEmpty());
+    }
+    {
+        // A path beside the block chosen: a split before it and a mix after it.
+        Shown shown;
+        const core::Rig before = shown.rig();
+        shown.editor.setCurrent(1);
+        REQUIRE(shown.editor.addPathAroundCurrent());
+        CHECK(shown.score().undoName() == app::ScoreDocument::tr("Add path"));
+        CHECK(shown.rig().blocks.size() == before.blocks.size() + 2);
+        shown.score().undo();
+        CHECK(shown.rig() == before);
+    }
+}
+
+TEST_CASE("rig board: the bar offers every kind a rig can be given, by category", "[app][rig]") {
+    const QVariantList kinds = RigBoardModel::blockKinds();
+    CHECK(kinds.size() >= 20);
+    int previous = -1;
+    for (const QVariant& entry : kinds) {
+        const QVariantMap kind = entry.toMap();
+        const QString name = kind.value(QStringLiteral("kind")).toString();
+        // A split and a mix come with a path, as a whole.
+        CHECK(name != QStringLiteral("split"));
+        CHECK(name != QStringLiteral("mix"));
+        CHECK_FALSE(kind.value(QStringLiteral("name")).toString().isEmpty());
+        const int category = kind.value(QStringLiteral("category")).toInt();
+        CHECK(category >= previous);
+        previous = category;
+    }
+    CHECK(RigBoardModel::categoryNames().size() == static_cast<qsizetype>(app::kBoardCategories));
+    CHECK(RigEditor::blockCategories().size() == static_cast<qsizetype>(app::kBoardCategories));
+
+    // Enter on the bar adds after the card the cursor is on.
+    Shown shown;
+    REQUIRE(shown.board.select(1));
+    REQUIRE(shown.board.addAfterCursor(QStringLiteral("overdrive")));
+    CHECK(shown.rig().blocks[1].effect.kind == core::EffectKind::Overdrive);
+    CHECK(shown.board.cursor() == 2);
+}
+
+TEST_CASE("rig board: the cables in a drag's hand are written over the same node",
+          "[app][rig]") {
+    Fan fan(3, true);
+    app::RigBoardDrag drag;
+    drag.setBoard(&fan.board);
+    DrawnCables cables;
+    cables.setBoard(&fan.board);
+    cables.setDrag(&drag);
+    std::unique_ptr<QSGNode> node(cables.draw());
+    REQUIRE(node != nullptr);
+    const int count = verticesOf(node.get());
+    const app::RigBoard& board = fan.board.board();
+    const app::BoardMetrics& metrics = fan.board.metrics();
+    const app::BoardPoint out = app::outputPin(board, metrics, 1, 0);
+    REQUIRE(drag.begin(static_cast<qreal>(out.x), static_cast<qreal>(out.y)));
+    pointAt(drag, {.x = out.x + 30.0f, .y = out.y + 40.0f});
+    CHECK(cables.draw(node.get()) == node.get());
+    // The cable in the hand adds its vertices; written again as it moves, the
+    // geometry is not allocated again.
+    CHECK(verticesOf(node.get()) > count);
+    const void* data = static_cast<const QSGGeometryNode*>(node.get())->geometry()->vertexData();
+    const int writes = cables.vertexWrites();
+    for (int i = 0; i < 10; ++i) {
+        pointAt(drag, {.x = out.x + 30.0f + static_cast<float>(i), .y = out.y + 40.0f});
+        CHECK(cables.draw(node.get()) == node.get());
+    }
+    CHECK(cables.nodesMade() == 1);
+    CHECK(cables.vertexWrites() == writes + 10);
+    CHECK(static_cast<const QSGGeometryNode*>(node.get())->geometry()->vertexData() == data);
+    drag.cancel();
+    CHECK(cables.draw(node.get()) == node.get());
+    CHECK(verticesOf(node.get()) == count);
 }

@@ -139,6 +139,7 @@ ApplicationWindow {
     Component.onCompleted: {
         KeyMap.remember = rememberSettings;
         MixerStyle.remember = rememberSettings;
+        BlockBarState.remember = rememberSettings;
         commandItems = commandsOf(menuBar);
         // What the command line opened stays open over the layout read back;
         // the tuner always starts closed otherwise.
@@ -3045,6 +3046,42 @@ ApplicationWindow {
                             onTriggered: rigEditor.setBypassed(rigEditor.current,
                                                                !rigEditor.currentBypassed)
                         }
+                        AppMenu {
+                            id: addBlockMenu
+
+                            objectName: "addBlockMenu"
+                            title: qsTr("Add a block after the selected one")
+                            disabledReason: !window.hasScore ? menuBar.songHint : !rigEditor.hasRig ? qsTr("Choose a rig for the track first.") : qsTr("The rig holds as many blocks as it may.")
+                            enabled: rigEditor.hasRig && !rigEditor.full
+
+                            Instantiator {
+                                model: rigEditor.blockCategories
+
+                                delegate: AppMenu {
+                                    id: categoryMenu
+
+                                    required property var modelData
+
+                                    title: modelData.title
+
+                                    Instantiator {
+                                        model: categoryMenu.modelData.kinds
+
+                                        delegate: AppMenuItem {
+                                            required property var modelData
+
+                                            command: "rig.add." + modelData.kind
+                                            text: modelData.name
+                                            onTriggered: rigEditor.addAfterCurrent(modelData.kind)
+                                        }
+                                        onObjectAdded: (index, object) => categoryMenu.insertItem(index, object)
+                                        onObjectRemoved: (index, object) => categoryMenu.removeItem(object)
+                                    }
+                                }
+                                onObjectAdded: (index, object) => addBlockMenu.insertMenu(index, object)
+                                onObjectRemoved: (index, object) => addBlockMenu.removeMenu(object)
+                            }
+                        }
                         AppMenuItem {
                             command: "rig.moveEarlier"
                             text: qsTr("Move the block earlier")
@@ -3059,6 +3096,42 @@ ApplicationWindow {
                             enabled: rigEditor.current >= 0
                                      && rigEditor.current < rigEditor.count - 1
                             onTriggered: rigEditor.move(rigEditor.current, rigEditor.current + 1)
+                        }
+                        AppMenu {
+                            id: connectMenu
+
+                            objectName: "connectMenu"
+                            /// The blocks the selected one may feed, read as the menu opens.
+                            property var targets: []
+
+                            title: qsTr("Connect the block to…")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
+                            enabled: rigEditor.current >= 0
+                            onAboutToShow: targets = rigEditor.connectTargets()
+
+                            Instantiator {
+                                model: connectMenu.targets.length > 0 ? connectMenu.targets
+                                       : [{ row: -1, name: qsTr("No block it may feed") }]
+
+                                delegate: AppMenuItem {
+                                    required property var modelData
+
+                                    command: "rig.connect." + modelData.row
+                                    text: modelData.name
+                                    enabled: modelData.row >= 0
+                                    onTriggered: rigEditor.connectCurrentTo(modelData.row)
+                                }
+                                onObjectAdded: (index, object) => connectMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => connectMenu.removeItem(object)
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "addPathItem"
+                            command: "rig.addPath"
+                            text: qsTr("Add a path beside the block")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
+                            enabled: rigEditor.current >= 0
+                            onTriggered: rigEditor.addPathAroundCurrent()
                         }
                         AppMenuItem {
                             command: "rig.remove"

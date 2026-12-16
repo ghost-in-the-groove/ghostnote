@@ -7,11 +7,14 @@
 #include "mix_lane.hpp"
 #include <QList>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -196,6 +199,7 @@ void RigBoardModel::refresh() {
         fresh = cardsOf(*rig, board);
     }
     const int hadBlocks = blocks();
+    const int hadRevision = revision_;
     board_ = std::move(board);
     const BoardPoint size = board_.nodes.empty() ? BoardPoint{} : boardSize(board_, metrics_);
     apply(std::move(fresh));
@@ -206,11 +210,15 @@ void RigBoardModel::refresh() {
         size_ = size;
         emit sizeChanged();
     }
+    if (revision_ != hadRevision) {
+        emit revisionChanged();
+    }
     followEditor();
 }
 
 void RigBoardModel::apply(std::vector<Card> fresh) {
     bool shaped = fresh.size() != cards_.size();
+    bool changed = shaped;
     // The cards a block's going takes out, back to front.
     for (std::size_t at = cards_.size(); at-- > 0;) {
         const Key key = keyOf(cards_[at]);
@@ -220,6 +228,7 @@ void RigBoardModel::apply(std::vector<Card> fresh) {
             beginRemoveRows({}, static_cast<int>(at), static_cast<int>(at));
             cards_.erase(cards_.begin() + static_cast<std::ptrdiff_t>(at));
             endRemoveRows();
+            changed = true;
         }
     }
     for (std::size_t at = 0; at < fresh.size(); ++at) {
@@ -244,6 +253,7 @@ void RigBoardModel::apply(std::vector<Card> fresh) {
             cards_.insert(cards_.begin() + static_cast<std::ptrdiff_t>(at), fresh[at]);
             endInsertRows();
         }
+        changed = true;
     }
     // What differs, row by row.
     for (std::size_t at = 0; at < fresh.size(); ++at) {
@@ -268,6 +278,9 @@ void RigBoardModel::apply(std::vector<Card> fresh) {
                        .runRow = cable.runRow,
                        .stereo = cable.stereo,
                        .summed = cable.summed});
+    }
+    if (shaped || changed || now != drawn_) {
+        ++revision_;
     }
     if (shaped || now != drawn_) {
         drawn_ = std::move(now);
@@ -383,6 +396,84 @@ bool RigBoardModel::removeCursor() {
     }
     editor_->remove(cards_[static_cast<std::size_t>(cursor_)].row);
     return true;
+}
+
+bool RigBoardModel::addAfterCursor(const QString& kind) {
+    if (editor_ == nullptr) {
+        return false;
+    }
+    int row = editor_->count();
+    if (cursor_ >= 0) {
+        const Card& card = cards_[static_cast<std::size_t>(cursor_)];
+        row = card.role == BoardRole::Input ? -1 : card.role == BoardRole::Block ? card.row : row;
+    }
+    return editor_->addAfter(kind, row);
+}
+
+QVariantList RigBoardModel::blockKinds() {
+    struct Entry {
+        core::EffectKind kind;
+        BoardCategory category;
+        QString name;
+    };
+    std::vector<Entry> entries;
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(core::EffectKind::Whammy); ++i) {
+        const auto kind = static_cast<core::EffectKind>(i);
+        if (kind == core::EffectKind::Split || kind == core::EffectKind::Mix) {
+            continue;
+        }
+        entries.push_back({kind, boardCategoryOf(kind), nameOfKind(kind)});
+    }
+    std::ranges::stable_sort(entries, [](const Entry& a, const Entry& b) {
+        return a.category != b.category ? a.category < b.category : a.name < b.name;
+    });
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(entries.size()));
+    for (const Entry& entry : entries) {
+        list.push_back(QVariantMap{
+            {QStringLiteral("kind"), QString::fromUtf8(core::nameOf(entry.kind))},
+            {QStringLiteral("name"), entry.name},
+            {QStringLiteral("category"), static_cast<int>(entry.category)},
+        });
+    }
+    return list;
+}
+
+QStringList RigBoardModel::categoryNames() {
+    return {tr("Drive"),      tr("Dynamics"), tr("Filter and wah"), tr("Pitch"), tr("Modulation"),
+            tr("Delay"),      tr("Reverb"),   tr("Amp"),            tr("Cabinet"), tr("Utility")};
+}
+
+QVariantList RigBoardModel::pinsOf(int node) const {
+    QVariantList pins;
+    if (node < 0 || static_cast<std::size_t>(node) >= board_.nodes.size()) {
+        return pins;
+    }
+    const auto at = static_cast<std::size_t>(node);
+    const BoardNode& card = board_.nodes[at];
+    if (card.role == BoardRole::Output) {
+        return pins; // what ends the rig takes the last block's sound, not a cable
+    }
+    const auto add = [&](BoardPoint where, bool input, int port, bool used) {
+        pins.push_back(QVariantMap{{QStringLiteral("x"), static_cast<qreal>(where.x)},
+                                   {QStringLiteral("y"), static_cast<qreal>(where.y)},
+                                   {QStringLiteral("input"), input},
+                                   {QStringLiteral("port"), port},
+                                   {QStringLiteral("used"), used}});
+    };
+    for (std::uint8_t port = 0; port < card.inputs; ++port) {
+        const bool used = std::ranges::any_of(board_.cables, [&](const BoardCable& cable) {
+            return cable.to == at && cable.toPort == port;
+        });
+        add(inputPin(board_, metrics_, at, port), true, port, used);
+    }
+    for (std::uint8_t port = 0; port < card.outputs; ++port) {
+        const bool used = std::ranges::any_of(board_.cables, [&](const BoardCable& cable) {
+            return cable.from == at && cable.fromPort == port;
+        });
+        add(outputPin(board_, metrics_, at, port), false, port, used);
+    }
+    return pins;
 }
 
 // ---- QAbstractListModel -----------------------------------------------------------------

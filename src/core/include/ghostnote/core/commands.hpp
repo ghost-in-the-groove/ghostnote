@@ -1045,6 +1045,29 @@ struct MissingFile {
                                                              RigBlockId into,
                                                              const RigCable& cable);
 
+/// Adds a block of `kind` into the cable that goes into the rig's output, which
+/// the rig does not hold as a cable of any block: the new block stands after
+/// the last one, takes its first output and gives the output what the last
+/// block gave: "Add block". On a rig with no block it takes the rig's input.
+/// Unlike addRigBlock() it never moves a block made at the source: an octaver
+/// or a whammy pedal asked for here is refused, naming the reason, as
+/// insertRigBlockOnCable() refuses it elsewhere than at the input.
+[[nodiscard]] std::unique_ptr<Command> appendRigBlock(const Song& song, std::size_t track,
+                                                      RigId rig, EffectKind kind);
+
+/// Takes block `block` out of its place, its neighbours joined as
+/// removeRigBlock() joins them, and puts it into the cable `cable` that block
+/// `into` takes, which now runs into it and out of it into `into`, in the port
+/// the cable had: "Move block". The block keeps its values, its switch, its
+/// macros' targets and its snapshots' values, and forgets the cell it was put
+/// at. Null when the block stands there already (it is `into`, or the cable
+/// leaves it). Throws std::invalid_argument when `into` takes no such cable
+/// or the rig would not hold.
+[[nodiscard]] std::unique_ptr<Command> moveRigBlockOntoCable(const Song& song, std::size_t track,
+                                                             RigId rig, RigBlockId block,
+                                                             RigBlockId into,
+                                                             const RigCable& cable);
+
 /// Adds `cable` into block `into` as addRigCable() does, and where it comes
 /// from a block that stands after `into` moves `into` and the blocks it feeds
 /// to behind that block, keeping their order: "Connect blocks". Throws

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -134,6 +135,18 @@ void measure(const char* name, const Rig& rig) {
         x += 1.0f;
         moving.back().to = {.x = x, .y = 200.0f};
         return app::writeCableVertices(vertices, moving, drawn, moving.size() - 1);
+    };
+    // A whole frame of a block dragged in from the bar: the place it would take
+    // (the nearest cable), the cable lit and the vertices written again.
+    const std::string frame = std::string(name) + ": a frame of a block dragged over the cables";
+    float fx = 0.0f;
+    BENCHMARK(frame.c_str()) {
+        fx += 1.0f;
+        const app::BoardPoint at = {.x = 100.0f + fx, .y = 60.0f};
+        const std::optional<app::DropPlace> place =
+            app::dropPlace(board, m, routes, at, m.rowPitch);
+        return app::writeCableVertices(vertices, routes, drawn, place ? place->cable : routes.size()) +
+               (place ? 1U : 0U);
     };
     const std::string hit = std::string(name) + ": what is under a point";
     float y = 0.0f;

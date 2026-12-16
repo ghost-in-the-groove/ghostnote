@@ -33,6 +33,7 @@
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
 #include "reverb_editor.hpp"
+#include "rig_board_drag.hpp"
 #include "rig_board_model.hpp"
 #include "rig_browser.hpp"
 #include "rig_editor.hpp"
@@ -3879,6 +3880,96 @@ void Startup::queueLowerPanel() {
         check(model->cursor() == rig->current() + 1 && model->cursorOnBlock(),
               "the board's cursor is not on the block chosen");
         check(model->step(1) && rig->current() == 1, "Right did not follow the cable");
+        return true;
+    });
+    // Its pointer (ADR-0441, section 6), with synthetic events: a card dragged to
+    // a free cell is one undo step and keeps the cell; Escape before letting go
+    // leaves the rig as it was; the bar of blocks is under the board; a block
+    // dragged from it into a cable is one step more.
+    const auto dragOnBoard = [this](bool escape, bool fromBar) {
+        auto* board = findItem(window_->contentItem(), QStringLiteral("rigBoardSurface"));
+        auto* model =
+            window_->findChild<ghostnote::app::RigBoardModel*>(QStringLiteral("rigBoardModel"));
+        if (board == nullptr || model == nullptr) {
+            return false;
+        }
+        const auto sendMouse = [this](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, at, at, window_->mapToGlobal(at),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &event);
+        };
+        QPointF from;
+        QPointF to;
+        if (fromBar) {
+            auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
+            if (chip == nullptr) {
+                return false;
+            }
+            from = chip->mapToScene(QPointF(chip->width() / 2, chip->height() / 2));
+            // Over the cable that leaves the card the cursor is on.
+            to = board->mapToScene(model->cursorRect().center() +
+                                   QPointF(model->columnPitch() / 2, 0.0));
+        } else {
+            if (!model->select(2)) {
+                return false;
+            }
+            const QRectF card = model->cursorRect();
+            from = board->mapToScene(card.center());
+            to = from + QPointF(0.0, 3.0 * model->rowPitch());
+        }
+        sendMouse(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        for (int step = 1; step <= 10; ++step) {
+            sendMouse(QEvent::MouseMove, from + (to - from) * (step / 10.0), Qt::LeftButton);
+        }
+        if (escape) {
+            pressKey(Qt::Key_Escape);
+        }
+        sendMouse(QEvent::MouseButtonRelease, to, Qt::NoButton);
+        return true;
+    };
+    steps_.emplace_back([this, check, dragOnBoard] {
+        auto* bar = findItem(window_->contentItem(), QStringLiteral("blockBar"));
+        auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
+        if (bar == nullptr || chip == nullptr || !bar->isVisible() || !chip->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        gripSong_ = score_->song();
+        check(rig != nullptr && rig->boardRig() != nullptr, "the board shows no rig");
+        check(dragOnBoard(true, false), "the board's card could not be taken");
+        return true;
+    });
+    steps_.emplace_back([this, check, dragOnBoard] {
+        check(score_->song() == gripSong_, "Escape in a card's drag left the rig changed");
+        auto* drag =
+            window_->findChild<ghostnote::app::RigBoardDrag*>(QStringLiteral("rigBoardDrag"));
+        check(drag != nullptr && !drag->active(), "Escape left the drag going");
+        check(dragOnBoard(false, false), "the board's card could not be taken again");
+        return true;
+    });
+    steps_.emplace_back([this, check, dragOnBoard] {
+        check(score_->song() != gripSong_ &&
+                  score_->undoName() == translateEditName(core::edit_names::kPlaceBlock),
+              "a card dragged to a free cell did not make one \"Place block\" step");
+        const auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        const core::Rig* shown = rig != nullptr ? rig->boardRig() : nullptr;
+        check(shown != nullptr && shown->blocks.size() > 1 && shown->blocks[1].at.has_value(),
+              "the card dragged did not keep its cell");
+        score_->undo();
+        check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
+              "one undo did not give the card's drag back");
+        check(dragOnBoard(false, true), "the bar's block could not be taken");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        check(score_->undoName() == translateEditName(core::edit_names::kAddBlock),
+              "a block dragged from the bar did not make one \"Add block\" step");
+        score_->undo();
+        check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
+              "one undo did not give the bar's block back");
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         rig->setBoard(false);
         return true;
     });

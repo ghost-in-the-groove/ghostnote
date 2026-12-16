@@ -109,6 +109,7 @@ void runAsOneStep(Document& doc, std::unique_ptr<core::Command> command, std::st
 // `edit` is refused with a message holding `reason`, and the song is as it was.
 void refused(const Document& doc, const std::function<void()>& edit, std::string_view reason) {
     const std::vector<Rig> before = doc.song().track(0).rigs();
+    CAPTURE(reason);
     CHECK_THROWS_WITH(edit(), ContainsSubstring(std::string(reason)));
     CHECK(doc.song().track(0).rigs() == before);
 }
@@ -440,4 +441,95 @@ TEST_CASE("rig board: a block put at a cell, and the board laid out again", "[co
                                [](const RigBlock& block) { return block.at.has_value(); }));
     CHECK(core::layOutRig(doc.song(), 0, 1) == nullptr);
     CHECK(core::placeRigBlock(doc.song(), 0, 1, 2, std::nullopt) == nullptr);
+}
+
+TEST_CASE("rig board: a block dropped on the cable into the output goes last", "[core][rig][board]") {
+    Document row = aRow();
+    runAsOneStep(row, core::appendRigBlock(row.song(), 0, 1, EffectKind::Delay), "Add block");
+    CHECK(idsOf(rigOf(row)) == std::vector<RigBlockId>{1, 2, 3, 4});
+    CHECK(rigOf(row).blocks[3].effect.kind == EffectKind::Delay);
+    CHECK(rigOf(row).blocks[3].from.empty()); // it takes the block before it
+    CHECK(rigOf(row).nextBlock == 5);
+
+    // After a mix, the end of two paths.
+    Document paths = twoPaths();
+    runAsOneStep(paths, core::appendRigBlock(paths.song(), 0, 1, EffectKind::Reverb), "Add block");
+    CHECK(idsOf(rigOf(paths)) == std::vector<RigBlockId>{1, 2, 3, 4, 5, 6});
+    CHECK(core::rigPaths(rigOf(paths)) == 2);
+
+    // A rig with no block: it takes the rig's input.
+    Document empty = documentWith({});
+    runAsOneStep(empty, core::appendRigBlock(empty.song(), 0, 1, EffectKind::Overdrive),
+                 "Add block");
+    CHECK(idsOf(rigOf(empty)) == std::vector<RigBlockId>{1});
+
+    // A block made at the source is not moved to the input behind the player's
+    // back: it is refused where it is not.
+    refused(
+        row,
+        [&] { (void)core::appendRigBlock(row.song(), 0, 1, EffectKind::Octaver); },
+        "stands at the rig's input");
+    std::vector<RigBlock> full;
+    for (RigBlockId id = 1; id <= core::kMaxRigBlocks; ++id) {
+        full.push_back(blockOf(id));
+    }
+    Document crowded = documentWith(std::move(full));
+    refused(
+        crowded,
+        [&] { (void)core::appendRigBlock(crowded.song(), 0, 1, EffectKind::Utility); },
+        "at most 24 blocks");
+}
+
+TEST_CASE("rig board: a block dragged onto a cable is taken out and put there", "[core][rig][board]") {
+    // 1 2 3: block 1 onto the cable from 2 to 3 -> 2 1 3, with its values.
+    Document row = aRow();
+    Rig tuned = rigOf(row);
+    tuned.blocks[0].effect.values[0] = tuned.blocks[0].effect.values[0] + 1.0;
+    tuned.blocks[0].at = core::BoardCell{.x = 4, .y = 1};
+    row.execute(core::replaceRig(row.song(), 0, 1, tuned));
+    const core::Effect kept = rigOf(row).blocks[0].effect;
+    runAsOneStep(row, core::moveRigBlockOntoCable(row.song(), 0, 1, 1, 3, cableFrom(2)),
+                 "Move block");
+    CHECK(idsOf(rigOf(row)) == std::vector<RigBlockId>{2, 1, 3});
+    CHECK(rigOf(row).blocks[1].effect == kept);
+    CHECK_FALSE(rigOf(row).blocks[1].at.has_value());
+    CHECK(core::inARow(rigOf(row)));
+
+    // Onto the cable from the rig's input: the last goes first.
+    Document last = aRow();
+    runAsOneStep(last,
+                 core::moveRigBlockOntoCable(last.song(), 0, 1, 3, 1, RigCable::ofInput()),
+                 "Move block");
+    CHECK(idsOf(rigOf(last)) == std::vector<RigBlockId>{3, 1, 2});
+
+    // Where it stands already (its own cables), nothing to do.
+    Document same = aRow();
+    CHECK(core::moveRigBlockOntoCable(same.song(), 0, 1, 2, 2, cableFrom(1)) == nullptr);
+    CHECK(core::moveRigBlockOntoCable(same.song(), 0, 1, 2, 3, cableFrom(2)) == nullptr);
+
+    // Onto a cable of the second path: block 5 (after the mix) goes into the
+    // cable the equaliser takes from the split, which now runs through it.
+    Document paths = twoPaths();
+    runAsOneStep(paths,
+                 core::moveRigBlockOntoCable(paths.song(), 0, 1, 5, 3, cableFrom(1, 1)),
+                 "Move block");
+    const Rig& rig = rigOf(paths);
+    CHECK(idsOf(rig) == std::vector<RigBlockId>{1, 2, 5, 3, 4});
+    CHECK(rig.blocks[2].from == std::vector{cableFrom(1, 1)});
+    CHECK(rig.blocks[3].from.empty()); // the block before it, as none says
+    CHECK(core::rigPaths(rig) == 2);
+
+    // Refused: no such cable, a block taken out of its path that holds the
+    // paths together (a split alone), the rig as it was.
+    Document plain = aRow();
+    refused(
+        plain,
+        [&] { (void)core::moveRigBlockOntoCable(plain.song(), 0, 1, 1, 3, cableFrom(1)); },
+        "takes no cable from");
+    refused(
+        paths,
+        [&] { (void)core::moveRigBlockOntoCable(paths.song(), 0, 1, 1, 5, cableFrom(4)); },
+        "");
+    CHECK_THROWS_AS(core::moveRigBlockOntoCable(plain.song(), 0, 1, 9, 3, cableFrom(2)),
+                    std::out_of_range);
 }

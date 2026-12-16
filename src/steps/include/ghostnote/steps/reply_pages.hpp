@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <span>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 /// The bytes a reply takes at most when nothing asks for more, the most that
 /// may be asked for and the least.
@@ -38,4 +38,4 @@ struct ReplyPage {
 [[nodiscard]] ReplyPage replyPage(std::span<const std::size_t> sizes, std::size_t from,
                                   std::size_t bytes, std::size_t fixed);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

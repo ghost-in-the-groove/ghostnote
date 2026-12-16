@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The compact notation of `ghostnote-cli read` (ADR-0231): written by
 // measureText(), read by parseMeasureText(), each the other's inverse.
-#include "compact_notation.hpp"
-
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tempo.hpp>
-
-#include "edit_steps.hpp"
+#include <ghostnote/steps/compact_notation.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 namespace {
 
@@ -1494,4 +1492,4 @@ std::vector<std::string> readLines(const Song& song, const ReadRange& range) {
     return lines;
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

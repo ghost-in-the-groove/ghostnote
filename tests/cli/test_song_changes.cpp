@@ -5,9 +5,9 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
-#include "edit_steps.hpp"
-#include "song_changes.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -16,13 +16,13 @@
 #include <utility>
 #include <vector>
 
-using ghostnote::cli::MeasureSpan;
-using ghostnote::cli::runStep;
-using ghostnote::cli::songChanges;
-using ghostnote::cli::StepState;
 using ghostnote::core::Document;
 using ghostnote::core::IssueKind;
 using ghostnote::core::Song;
+using ghostnote::steps::MeasureSpan;
+using ghostnote::steps::runStep;
+using ghostnote::steps::songChanges;
+using ghostnote::steps::StepState;
 
 namespace {
 
@@ -41,7 +41,7 @@ struct Run {
     }
 
     // What `steps` change in the song as it is.
-    ghostnote::cli::SongChanges changes(std::initializer_list<std::string_view> steps) {
+    ghostnote::steps::SongChanges changes(std::initializer_list<std::string_view> steps) {
         const Song before = doc.song();
         for (const std::string_view step : steps) {
             runStep(doc, step, state);

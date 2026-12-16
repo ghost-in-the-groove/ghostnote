@@ -2,7 +2,7 @@
 // The steps of `ghostnote-cli edit`: each declared once in a table of
 // edit_steps.cpp (ADR-0218), parsed and run against a document as an undoable
 // edit (ADR-0005). The edit subcommand reads them from its arguments and prints
-// the result; tests run them directly. The library uses core and notation only.
+// the result; tests run them directly. See ADR-0452 for its dependencies.
 #pragma once
 
 #include <ghostnote/core/clipboard.hpp>
@@ -10,8 +10,7 @@
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/measure_layout.hpp>
-
-#include "values.hpp"
+#include <ghostnote/steps/values.hpp>
 
 #include <filesystem>
 #include <optional>
@@ -22,7 +21,11 @@
 #include <utility>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::notation {
+class EngravingFont;
+}
+
+namespace ghostnote::steps {
 
 /// A step that is not well formed (as opposed to one the song rejects): the
 /// edit subcommand exits with 2 for it and with 1 for any other exception.
@@ -67,6 +70,8 @@ struct StepState {
     /// The SMuFL metadata of the music font the steps that lay the song out
     /// (lock-breaks) use; the edit subcommand sets the one shipped with it.
     std::filesystem::path fontMetadata;
+    const notation::EngravingFont* font = nullptr;
+    std::vector<std::string> warnings{};
     /// What the last reset-layout step cleared, which edit reports.
     std::optional<core::LayoutAdjustmentCount> cleared;
     /// How many short voices the last fill-rests step filled, and how many it
@@ -85,6 +90,15 @@ struct StepState {
     };
     std::optional<Fretted> fretted;
 };
+
+enum class StepEffect { Edit, Undo, Redo, Save };
+struct StepAccess {
+    StepEffect effect = StepEffect::Edit;
+    std::string path{};
+    bool usesSources = false;
+};
+/// Uses the step parser itself. No files are opened and no edit is made.
+[[nodiscard]] StepAccess stepAccess(std::string_view text);
 
 /// Every form of step runStep() runs, from the steps' declarations in their
 /// order, as the edit subcommand's help lists them: the verb, then what it
@@ -116,4 +130,4 @@ struct StepSection {
 /// edits throw for one it rejects.
 void runStep(core::Document& doc, std::string_view text, StepState& state);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

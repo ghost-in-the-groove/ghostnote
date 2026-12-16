@@ -145,6 +145,11 @@ TEST_CASE("chat: view and transport validate a whole request before changing the
     REQUIRE_FALSE(chat::callTool(host, "view", R"({"measure":3,"view":"tab"})").error);
     CHECK(score.caretMeasure() == 3);
     CHECK(host.viewName() == "tab");
+    score.addTrack(QStringLiteral("electric-guitar"));
+    REQUIRE_FALSE(chat::callTool(host, "view", R"({"track":1,"view":"score"})").error);
+    CHECK(score.trackView(0) == app::ScoreDocument::View::Tablature);
+    CHECK(score.trackView(1) == app::ScoreDocument::View::Standard);
+    CHECK(host.viewName() == "score");
     CHECK(chat::callTool(host, "play", R"({"action":"play","last":99,"speed":0.5})").error);
     CHECK(score.speed() == 100);
     REQUIRE_FALSE(chat::callTool(host, "play", R"({"action":"stop"})").error);

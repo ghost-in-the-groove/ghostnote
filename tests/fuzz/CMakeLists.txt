@@ -3,7 +3,7 @@
 
 add_library(ghostnote_fuzz_harnesses STATIC fuzz_harnesses.cpp)
 target_link_libraries(ghostnote_fuzz_harnesses PUBLIC ghostnote::io ghostnote::audio
-  ghostnote::audio_nam)
+  ghostnote::audio_nam ghostnote::chat)
 ghostnote_target_warnings(ghostnote_fuzz_harnesses)
 
 if(GHOSTNOTE_BUILD_FUZZERS)

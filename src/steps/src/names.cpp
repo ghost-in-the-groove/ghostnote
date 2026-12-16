@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "names.hpp"
-
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/steps/names.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <utility>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 namespace {
 
@@ -120,4 +119,4 @@ std::vector<std::string> nearestNames(std::string_view word, std::span<const std
     return nearest(word, names, most);
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

@@ -3,9 +3,9 @@
 // (ADR-0011).
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/steps/names.hpp>
 
 #include "common.hpp"
-#include "names.hpp"
 #include <CLI/CLI.hpp>
 
 #include <cstddef>
@@ -20,6 +20,8 @@
 #include <vector>
 
 namespace ghostnote::cli {
+
+using steps::nearestNames;
 
 namespace {
 

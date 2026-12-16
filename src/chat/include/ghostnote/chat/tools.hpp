@@ -2,6 +2,7 @@
 #pragma once
 #include <ghostnote/steps/edit_steps.hpp>
 #include <ghostnote/steps/song_changes.hpp>
+
 #include <memory>
 #include <span>
 #include <string>
@@ -15,6 +16,7 @@ struct ToolRequest {
     std::string_view name;
     std::string_view arguments;
     std::vector<std::string> paths{};
+    std::string action{};
 };
 
 struct Reply {
@@ -30,14 +32,18 @@ public:
     virtual ~Host() = default;
     [[nodiscard]] virtual const core::Song& song() const = 0;
     [[nodiscard]] virtual steps::StepState stepState() const { return {}; }
+    [[nodiscard]] virtual std::vector<core::Song> sources() const { return {}; }
     [[nodiscard]] virtual std::string undoName() const { return "Chat: edit"; }
     [[nodiscard]] virtual std::string selection() const { return {}; }
     [[nodiscard]] virtual std::string viewName() const { return "score"; }
     [[nodiscard]] virtual bool allow(const ToolRequest& request) const {
         return request.kind == Kind::Read || request.kind == Kind::Window;
     }
-    virtual void apply(std::unique_ptr<core::Command> change, std::span<const steps::MeasureSpan> measures) = 0;
-    virtual Reply window(std::string_view, std::string_view) { return {"This tool needs the window", true}; }
+    virtual void apply(std::unique_ptr<core::Command> change,
+                       std::span<const steps::MeasureSpan> measures) = 0;
+    virtual Reply window(std::string_view, std::string_view) {
+        return {"This tool needs the window", true};
+    }
 };
 
 [[nodiscard]] std::string_view toolDefinitions();

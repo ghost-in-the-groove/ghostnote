@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/chat/tools.hpp>
+
 #include "json.hpp"
 #include <catch2/catch_test_macros.hpp>
+
 #include <fstream>
 #include <iterator>
 
@@ -15,10 +17,14 @@ struct MemoryHost final : chat::Host {
     bool approved = true;
     const core::Song& song() const override { return doc.song(); }
     bool allow(const chat::ToolRequest& request) const override {
-        if(request.kind == chat::Kind::Files) { ++files; return false; }
+        if (request.kind == chat::Kind::Files) {
+            ++files;
+            return false;
+        }
         return approved;
     }
-    void apply(std::unique_ptr<core::Command> change, std::span<const steps::MeasureSpan>) override {
+    void apply(std::unique_ptr<core::Command> change,
+               std::span<const steps::MeasureSpan>) override {
         ++edits;
         doc.execute(std::move(change));
     }
@@ -34,29 +40,33 @@ TEST_CASE("chat: the eight tools have fixed bounded definitions and instructions
     std::ifstream golden(GHOSTNOTE_CHAT_DIR "/definitions.json");
     REQUIRE(golden);
     std::string line;
-    std::getline(golden,line);
+    std::getline(golden, line);
     CHECK(line == defs);
     std::ifstream instructions(GHOSTNOTE_CHAT_DIR "/instructions.txt");
     REQUIRE(instructions);
-    std::getline(instructions,line);
+    std::getline(instructions, line);
     CHECK(line == chat::instructions());
 }
 
 TEST_CASE("chat: one intention reaches the song once or not at all") {
     MemoryHost host;
-    auto reply = chat::callTool(host,"edit", R"({"steps":["add-track electric-guitar","bad-step"]})");
+    auto reply =
+        chat::callTool(host, "edit", R"({"steps":["add-track electric-guitar","bad-step"]})");
     CHECK(reply.error);
     CHECK(reply.text.find("step 2") != std::string::npos);
     CHECK(host.doc.undoCount() == 0);
     CHECK(host.song().trackCount() == 0);
-    reply = chat::callTool(host,"edit", R"({"steps":["add-track electric-guitar","append-measures 4","section 1 Chorus"]})");
+    reply = chat::callTool(
+        host, "edit",
+        R"({"steps":["add-track electric-guitar","append-measures 4","section 1 Chorus"]})");
     REQUIRE_FALSE(reply.error);
     CHECK(host.edits == 1);
     CHECK(host.doc.undoCount() == 1);
     CHECK(host.doc.undoName() == "Chat: edit");
-    CHECK_FALSE(chat::callTool(host,"read",R"({"first":0,"last":2,"tracks":[0]})").error);
-    CHECK(chat::callTool(host,"find",R"({"sections":true})").text.find("Chorus") != std::string::npos);
-    CHECK_FALSE(chat::callTool(host,"edit",R"({"steps":["undo"]})").error);
+    CHECK_FALSE(chat::callTool(host, "read", R"({"first":0,"last":2,"tracks":[0]})").error);
+    CHECK(chat::callTool(host, "find", R"({"sections":true})").text.find("Chorus") !=
+          std::string::npos);
+    CHECK_FALSE(chat::callTool(host, "edit", R"({"steps":["undo"]})").error);
     CHECK(host.doc.undoCount() == 1);
     host.doc.undo();
     CHECK(host.song().trackCount() == 0);
@@ -64,17 +74,20 @@ TEST_CASE("chat: one intention reaches the song once or not at all") {
 
 TEST_CASE("chat: file steps ask before running and help never edits") {
     MemoryHost host;
-    CHECK(chat::callTool(host,"edit", R"({"steps":["add-track electric-guitar","rig-load 0 a file"]})").error);
+    CHECK(chat::callTool(host, "edit",
+                         R"({"steps":["add-track electric-guitar","rig-load 0 a file"]})")
+              .error);
     CHECK(host.files == 1);
     CHECK(host.edits == 0);
     host.approved = false;
-    CHECK(chat::callTool(host,"edit",R"({"steps":["save"]})").error);
-    CHECK(chat::callTool(host,"edit",R"({"steps":["add-track drum-kit"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["save"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["add-track drum-kit"]})").error);
     CHECK(host.edits == 0);
     host.approved = true;
-    CHECK(chat::callTool(host,"edit",R"({"help":"notes"})").text.find("note") != std::string::npos);
-    CHECK(chat::callTool(host,"edit",R"({"steps":[],"help":"notes"})").error);
-    CHECK(chat::callTool(host,"view","{}").error);
-    CHECK(chat::callTool(host,"file",R"({"action":"save","path":"other"})").error);
+    CHECK(chat::callTool(host, "edit", R"({"help":"notes"})").text.find("note") !=
+          std::string::npos);
+    CHECK(chat::callTool(host, "edit", R"({"steps":[],"help":"notes"})").error);
+    CHECK(chat::callTool(host, "view", "{}").error);
+    CHECK(chat::callTool(host, "file", R"({"action":"save","path":"other"})").error);
 }
 } // namespace

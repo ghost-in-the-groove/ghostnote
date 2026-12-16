@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The app's commands and how ghostnote-cli reaches each (ADR-0233).
-#include "app_commands.hpp"
+#include <ghostnote/steps/app_commands.hpp>
 
 #include <array>
 #include <span>
 #include <string_view>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 namespace {
 
@@ -263,4 +263,4 @@ std::span<const std::string_view> windowReasons() noexcept {
     return kReasons;
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

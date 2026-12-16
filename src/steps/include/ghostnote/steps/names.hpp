@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 /// The ids of the instrument presets, as `add-track` and `new --track` take
 /// them ("electric-guitar").
@@ -34,4 +34,4 @@ nearestNames(std::string_view word, std::span<const std::string_view> names, std
 [[nodiscard]] std::vector<std::string>
 nearestNames(std::string_view word, std::span<const std::string> names, std::size_t most = 5);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

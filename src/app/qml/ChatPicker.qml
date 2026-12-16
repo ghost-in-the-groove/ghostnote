@@ -29,6 +29,7 @@ Popup {
             clip: true
             model: picker.controller.choices
             delegate: ItemDelegate {
+                id: choice
                 required property var modelData
                 required property int index
                 width: ListView.view.width
@@ -36,7 +37,7 @@ Popup {
                 Accessible.name: text
                 contentItem: Label {
                     textFormat: Text.PlainText
-                    text: parent.text + (parent.modelData.installed ? "" : "\n" + parent.modelData.install)
+                    text: choice.text + (choice.modelData.installed ? "" : "\n" + choice.modelData.install)
                     wrapMode: Text.WrapAnywhere
                 }
                 onClicked: {

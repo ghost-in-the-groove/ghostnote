@@ -8,13 +8,13 @@
 namespace ghostnote::app {
 class ChatLog final : public QAbstractListModel {
 public:
-    enum Role { Speaker=Qt::UserRole+1, Body, Details };
+    enum Role { Speaker = Qt::UserRole + 1, Body, Details };
     explicit ChatLog(QString directory);
     ~ChatLog() override;
     int rowCount(const QModelIndex& parent = {}) const override;
-    QVariant data(const QModelIndex& index,int role) const override;
-    QHash<int,QByteArray> roleNames() const override;
-    void append(QString role,QString text,QString details={});
+    QVariant data(const QModelIndex& index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    void append(QString role, QString text, QString details = {});
     void stream(const QString& piece);
     void flush();
     void clear();
@@ -29,8 +29,11 @@ public:
     void eraseAll();
     QString session;
     QString provider;
+
 private:
-    struct Line {QString role,body,details;};
+    struct Line {
+        QString role, body, details;
+    };
     void publish();
     QStringList files() const;
     void saveLine(const Line& line);

@@ -306,7 +306,7 @@ struct TabRegion {
     const char* name;
     bool bar;
 };
-constexpr std::array<TabRegion, 11> kTabRegions = {{
+constexpr std::array<TabRegion, 12> kTabRegions = {{
     {"commandBar", true},
     {"songString", true},
     {"toolRow", true},
@@ -316,6 +316,7 @@ constexpr std::array<TabRegion, 11> kTabRegions = {{
     {"scoreView", false},
     {"songPane", false},
     {"tunerPane", false},
+    {"chatPane", false},
     {"rightPanelRail", false},
     {"statusBar", true},
 }};

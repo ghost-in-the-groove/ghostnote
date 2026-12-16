@@ -189,6 +189,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MixerMenu.qml
     qml/TrackMeter.qml
     qml/TrackTimeline.qml
+    qml/EffectCard.qml
     qml/EffectChain.qml
     qml/EffectHeader.qml
     qml/MeterStrip.qml
@@ -221,6 +222,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/caret_editor.cpp
     src/decibel_scale_item.hpp
     src/decibel_scale_item.cpp
+    src/effect_editor.hpp
+    src/effect_editor.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/compressor_editor.hpp

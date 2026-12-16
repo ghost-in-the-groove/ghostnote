@@ -17,7 +17,7 @@ import Ghostnote.App
 FocusScope {
     id: root
 
-    required property EffectChainEditor editor
+    required property EffectEditor editor
     /// The parameter as the editor's openSections gives it: place, name,
     /// unit, min, max, initial, choices, steps.
     required property var parameter

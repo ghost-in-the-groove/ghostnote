@@ -3193,3 +3193,32 @@ process moves by a few MiB either way, so it is only an order of magnitude.
   and keeps the knobs held in a vector of at most a few entries, which it lets
   go of after the edit, on Escape, when the view closes, when the rig shown
   changes and when it goes.
+
+**2026-12-16, the board's layout and cables (ADR-0441, pull request 19).**
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigview]"`
+(`tests/app/bench_rig_board.cpp`; Catch2, 100 samples, mean): a rig of 8
+blocks (a split into two paths and their mix, a gate, a drive, the amp and
+a cabinet; 10 cables) and the largest the model allows, 24 blocks in four
+paths (28 cables), over a mono sound so that some cables are stereo and one
+narrows.
+
+| Measured | 8 blocks | 24 blocks | Budget (24) |
+|---|---|---|---|
+| lay out and route the cables (`rigBoardLayout()`, `routeCables()`) | 3.4 µs | 11.4 µs | 50 µs |
+| write the cables' vertices (`writeCableVertices()`) | 5.8 µs | 10.8 µs | |
+| a frame of a drag: the same vertices again, one cable following the pointer | 6.3 µs | 11.2 µs | 2 ms with the frame |
+| what is under a point (`boardHit()`) | 0.5 µs | 1.4 µs | |
+| the cables' vertices | 496, 5.8 KiB | 1480, 17.3 KiB | |
+
+- **The layout and the routes fit a fifth of the budget**: a handful of small
+  vectors (nodes, cables, neighbours, links, widths from `rigWidths()`), no
+  search over the song, a cell compared by a linear scan of at most 26 nodes.
+- **A drag allocates nothing once the buffer has its size**: the vertices are
+  written into the caller's vector, cleared and refilled in place; the test
+  `a drag changes the vertices and allocates nothing` checks that its data
+  pointer and capacity stand through 50 frames. A cable that is level is two
+  points, one that changes row 10 to 18; a line is 6 vertices a point and 4
+  to join its three strips, stereo cables two lines, `cableVertexBound()` is
+  the most for a buffer to reserve (5040 for the largest rig, 59 KiB).
+- **Memory**: a board of 24 blocks is under 4 KiB of nodes and cables, the
+  routes 1 KiB, the vertices 17 KiB, all freed with the tab.

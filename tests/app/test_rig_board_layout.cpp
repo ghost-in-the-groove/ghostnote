@@ -63,6 +63,11 @@ BoardMetrics metrics() {
             .pinRadius = 6.0f};
 }
 
+// A float compared to within a hair, without promoting it to double.
+Catch::Approx nearly(float value) {
+    return Catch::Approx(static_cast<double>(value));
+}
+
 CableLook look() {
     return {.mono = {.r = 200, .g = 100, .b = 50, .a = 255},
             .stereo = {.r = 10, .g = 220, .b = 30, .a = 255},
@@ -449,8 +454,8 @@ TEST_CASE("rig board: blocks the player moved keep their cells and the others ma
         CHECK(board.low == BoardCell{.x = -3, .y = -2});
         // The pixels count from the lowest cell.
         const BoardMetrics m = metrics();
-        CHECK(app::cardRect(board, m, 1).x == Catch::Approx(m.margin));
-        CHECK(app::cardRect(board, m, 0).x == Catch::Approx(m.margin + (3 * 140.0f)));
+        CHECK(app::cardRect(board, m, 1).x == nearly(m.margin));
+        CHECK(app::cardRect(board, m, 0).x == nearly(m.margin + (3 * 140.0f)));
         CHECK(app::cellAt(board, m, {.x = m.margin + 3.0f, .y = m.margin + 3.0f}) ==
               BoardCell{.x = -3, .y = -2});
     }
@@ -510,8 +515,8 @@ TEST_CASE("rig board: cables are as wide as the sound they carry", "[app][rig]")
     CHECK_FALSE(app::cableMark(routes[0], 10.0f).has_value());
     const std::optional<BoardPoint> mark = app::cableMark(routes[1], 10.0f);
     REQUIRE(mark.has_value());
-    CHECK(routes[1].to.x - mark->x == Catch::Approx(10.0f).margin(0.5));
-    CHECK(mark->y == Catch::Approx(routes[1].to.y).margin(0.5));
+    CHECK(routes[1].to.x - mark->x == nearly(10.0f).margin(0.5));
+    CHECK(mark->y == nearly(routes[1].to.y).margin(0.5));
 }
 
 TEST_CASE("rig board: pins, cards and routes stand where the metrics say", "[app][rig]") {
@@ -520,19 +525,19 @@ TEST_CASE("rig board: pins, cards and routes stand where the metrics say", "[app
     const BoardMetrics m = metrics();
     // The input at the corner: its output pin on its right edge, level with its middle.
     const BoardPoint inputOut = app::outputPin(board, m, board.input(), 0);
-    CHECK(inputOut.x == Catch::Approx(110.0f));
-    CHECK(inputOut.y == Catch::Approx(30.0f));
+    CHECK(inputOut.x == nearly(110.0f));
+    CHECK(inputOut.y == nearly(30.0f));
     // A split's two outputs share the card's height in thirds; a mix's four
     // inputs in fifths.
     const std::size_t split = 2;
-    CHECK(app::outputPin(board, m, split, 0).y == Catch::Approx(10.0f + (40.0f / 3.0f)));
-    CHECK(app::outputPin(board, m, split, 1).y == Catch::Approx(10.0f + (80.0f / 3.0f)));
+    CHECK(app::outputPin(board, m, split, 0).y == nearly(10.0f + (40.0f / 3.0f)));
+    CHECK(app::outputPin(board, m, split, 1).y == nearly(10.0f + (80.0f / 3.0f)));
     const std::size_t mix = 5;
-    CHECK(app::inputPin(board, m, mix, 1).y == Catch::Approx(10.0f + 16.0f));
-    CHECK(app::inputPin(board, m, mix, 0).x == Catch::Approx(10.0f + (4 * 140.0f)));
+    CHECK(app::inputPin(board, m, mix, 1).y == nearly(10.0f + 16.0f));
+    CHECK(app::inputPin(board, m, mix, 0).x == nearly(10.0f + (4 * 140.0f)));
     const BoardPoint size = app::boardSize(board, m);
-    CHECK(size.x == Catch::Approx(20.0f + (7 * 140.0f) + 100.0f));
-    CHECK(size.y == Catch::Approx(20.0f + 60.0f + 40.0f));
+    CHECK(size.x == nearly(20.0f + (7 * 140.0f) + 100.0f));
+    CHECK(size.y == nearly(20.0f + 60.0f + 40.0f));
 
     std::vector<CableRoute> routes;
     app::routeCables(board, m, routes);
@@ -584,8 +589,8 @@ TEST_CASE("rig board: what lies under a point", "[app][rig]") {
         hit = app::boardHit(board, m, routes, {.x = 130.0f, .y = 32.0f}, 4.0f);
         CHECK(hit.kind == app::BoardHitKind::Cable);
         CHECK(hit.cable == 0);
-        CHECK(hit.distance == Catch::Approx(2.0f));
-        CHECK(hit.at.y == Catch::Approx(30.0f));
+        CHECK(hit.distance == nearly(2.0f));
+        CHECK(hit.at.y == nearly(30.0f));
         hit = app::boardHit(board, m, routes, {.x = 130.0f, .y = 300.0f}, 4.0f);
         CHECK(hit.kind == app::BoardHitKind::Nothing);
         // Beyond the reach it is nothing, within it a cable.
@@ -632,7 +637,7 @@ TEST_CASE("rig board: what lies under a point", "[app][rig]") {
         CHECK(place->position == 0);
         CHECK_FALSE(place->onCard);
         CHECK(place->cell == BoardCell{.x = 0, .y = 0});
-        CHECK(place->at.y == Catch::Approx(30.0f));
+        CHECK(place->at.y == nearly(30.0f));
         // On a card: after it, into the cable that leaves it.
         place = app::dropPlace(board, m, routes, {.x = 300.0f, .y = 30.0f}, 4.0f);
         REQUIRE(place.has_value());
@@ -719,7 +724,7 @@ TEST_CASE("rig board: the vertices of the cables, one buffer", "[app][rig]") {
             reach = std::max(reach, std::abs(again[i].y - 30.0f));
             tinted = tinted || (again[i].a == 128 && again[i].r == 128);
         }
-        CHECK(reach == Catch::Approx(5.0f));
+        CHECK(reach == nearly(5.0f));
         CHECK(tinted); // premultiplied: 255 at an alpha of 128 is 128
     }
 
@@ -792,5 +797,5 @@ TEST_CASE("rig board: two lines for a stereo cable, which meet where a sound is 
             low = std::min(low, vertex.y);
         }
     }
-    CHECK(high - low == Catch::Approx(6.0f).margin(0.01));
+    CHECK(high - low == nearly(6.0f).margin(0.01));
 }

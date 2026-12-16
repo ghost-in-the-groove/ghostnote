@@ -513,8 +513,9 @@ TEST_CASE("Cabinet: the curve the window draws is the response the block plays",
 
     std::vector<float> ring(4800, 0.0f);
     for (std::size_t i = 0; i < ring.size(); ++i) {
-        ring[i] = static_cast<float>(std::sin(2.0 * 3.14159265358979 * 1000.0 * i / kRate) *
-                                     std::exp(-static_cast<double>(i) / 2400.0));
+        ring[i] = static_cast<float>(
+            std::sin(2.0 * 3.14159265358979 * 1000.0 * static_cast<double>(i) / kRate) *
+            std::exp(-static_cast<double>(i) / 2400.0));
     }
     const auto rung = audio::cabinetCurve(std::vector{fileOf(ring, kRate)}, 0.0, kRate);
     REQUIRE(rung.has_value());

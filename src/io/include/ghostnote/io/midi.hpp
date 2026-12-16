@@ -69,15 +69,34 @@ std::vector<std::string> exportMidiFile(const core::Song& song, const std::files
 /// length. Ticks are rounded to the file's division, so a time may differ from
 /// playback's by half a tick. The file is not meant to be read back as the
 /// score: for that, exportMidi(). Hammer-ons and pull-offs are struck again;
-/// `options.stringChannels` is ignored, and the warnings say so.
+/// `options.stringChannels` writes the strings' channels without the bends
+/// (use the overload with the pitch events for those).
 [[nodiscard]] ExportResult exportMidiAsPlayed(const core::Song& song,
                                               std::span<const core::PerformedNote> performance,
+                                              const MidiOptions& options = {});
+
+/// The same with `options.stringChannels` writing each string's channel as it
+/// sounds (ADR-0443): `pitch`, what audio::Sequence::performedPitch() answers
+/// for a sequence made with `keepPitch`, is the string's pitch bend (bends,
+/// slides, vibrato and the whammy bar, with a range as wide as the song needs,
+/// set by RPN 0), and a hammer-on, a pull-off or a legato slide is no new
+/// attack. Without `stringChannels` `pitch` is not read.
+[[nodiscard]] ExportResult exportMidiAsPlayed(const core::Song& song,
+                                              std::span<const core::PerformedNote> performance,
+                                              std::span<const core::PerformedPitch> pitch,
                                               const MidiOptions& options = {});
 
 /// Writes the export as it sounds to a .mid file atomically and returns the
 /// warnings. Throws std::runtime_error (with the path) on I/O failure.
 std::vector<std::string> exportMidiAsPlayedFile(const core::Song& song,
                                                 std::span<const core::PerformedNote> performance,
+                                                const std::filesystem::path& path,
+                                                const MidiOptions& options = {});
+
+/// The same with the pitch events of the overload of exportMidiAsPlayed().
+std::vector<std::string> exportMidiAsPlayedFile(const core::Song& song,
+                                                std::span<const core::PerformedNote> performance,
+                                                std::span<const core::PerformedPitch> pitch,
                                                 const std::filesystem::path& path,
                                                 const MidiOptions& options = {});
 

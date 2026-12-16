@@ -66,7 +66,8 @@ and cannot call the sequencer.
   harmonics, palm mutes, dead notes, pick strokes, bass techniques and wah.
   Hammer-ons and pull-offs, which playback sounds without a new attack, are
   struck again and say `hammer-ons and pull-offs struck again`.
-  `stringChannels` is ignored with a warning for now.
+  `stringChannels` was ignored with a warning in this first part; ADR-0443
+  writes it.
 
 **What the two files deliberately do differ in**, held by the tests:
 
@@ -83,7 +84,7 @@ and cannot call the sequencer.
 
 ## Where the next two parts go
 
-- **Pitch bend a string.** `PerformedNote` carries `string` and `struck`
+- **Pitch bend a string** (done, ADR-0443). `PerformedNote` carries `string` and `struck`
   already. What a bend, a slide or vibrato does is in the sequencer's `Pitch`
   and `Legato` events (cents, glide seconds) on the key struck, not in notes: a
   second list on the same footing (`core::PerformedPitch`: track, string,

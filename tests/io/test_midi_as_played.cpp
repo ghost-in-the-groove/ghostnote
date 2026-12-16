@@ -457,15 +457,19 @@ TEST_CASE("Export as it sounds: what it applies is not reported as dropped", "[i
     CHECK(has(played, "palm mutes dropped"));
 }
 
-TEST_CASE("Export as it sounds: a channel a string is not combined with it yet",
+TEST_CASE("Export as it sounds: a channel a string without the pitch events has no bends and "
+          "says hammer-ons are struck again",
           "[io][midi][played]") {
-    const Song song = loadGuitarPro("band.gp");
+    const Song song = loadGuitarPro("guitar-techniques.gp");
     const Sequence sequence(song);
+    const std::vector<core::PerformedNote> performance = sequence.performance();
+    REQUIRE(std::ranges::any_of(performance,
+                                [](const core::PerformedNote& note) { return !note.struck; }));
     const auto result =
-        ghostnote::io::exportMidiAsPlayed(song, sequence.performance(), {.stringChannels = true});
-    CHECK(std::ranges::contains(
-        result.warnings, "a channel a string is not written as it sounds: one channel a track"));
-    CHECK(result.data == ghostnote::io::exportMidiAsPlayed(song, sequence.performance()).data);
+        ghostnote::io::exportMidiAsPlayed(song, performance, {.stringChannels = true});
+    CHECK(std::ranges::contains(result.warnings,
+                                "hammer-ons and pull-offs struck again: no pitch events given"));
+    CHECK(result.data != ghostnote::io::exportMidiAsPlayed(song, performance).data);
 }
 
 TEST_CASE("Export as it sounds: the same bytes whatever the threads", "[io][midi][played]") {

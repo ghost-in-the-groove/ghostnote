@@ -3585,7 +3585,23 @@ void ScoreDocument::exportMusicXml(const QUrl& file) {
 
 void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItSounds) {
     const QString local = exportPath(file, {QLatin1StringView(".mid"), QLatin1StringView(".midi")});
-    if (asItSounds) {
+    if (asItSounds && stringChannels) {
+        // The same with each string on a channel, and the pitch events for
+        // their bends (ADR-0443).
+        exportSong(local, tr("MIDI"),
+                   [](const core::Song& song, const std::filesystem::path& path) {
+                       // The sequence is let go before the file is made.
+                       std::vector<core::PerformedNote> performance;
+                       std::vector<core::PerformedPitch> pitch;
+                       {
+                           const audio::Sequence sequence(song, {.keepPitch = true});
+                           performance = sequence.performance();
+                           pitch = sequence.performedPitch();
+                       }
+                       return io::exportMidiAsPlayedFile(song, performance, pitch, path,
+                                                         {.stringChannels = true});
+                   });
+    } else if (asItSounds) {
         // The sequence is made on the export worker, as playback makes it.
         exportSong(local, tr("MIDI"),
                    [](const core::Song& song, const std::filesystem::path& path) {

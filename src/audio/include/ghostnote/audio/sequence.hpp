@@ -181,6 +181,10 @@ struct SequenceOptions {
     double speed = 1.0;
     /// A click on every beat, as events on Sequence::metronomeTrack().
     bool metronome = false;
+    /// Keeps what moves each voice's pitch as core::PerformedPitch for
+    /// performedPitch() (ADR-0443): costs a list of the pitch events, so only
+    /// the export that writes a channel a string asks for it.
+    bool keepPitch = false;
 };
 
 /// The clicks before playback starts (ADR-0024): `clicks` of them,
@@ -228,6 +232,10 @@ public:
     /// Notes whose key is outside MIDI's range, which playback does not
     /// strike either, are left out.
     [[nodiscard]] std::vector<core::PerformedNote> performance() const;
+    /// The pitch events of every voice as core::PerformedPitch, by track and
+    /// time, pointing at the notes of performance(); empty unless the sequence
+    /// was made with SequenceOptions::keepPitch (ADR-0443).
+    [[nodiscard]] std::vector<core::PerformedPitch> performedPitch() const;
     /// Seconds from the start to the end of the last played measure.
     [[nodiscard]] double duration() const noexcept { return duration_; }
 
@@ -347,6 +355,9 @@ private:
         friend bool operator==(const RigMotion&, const RigMotion&) = default;
     };
     std::vector<std::vector<RigMotion>> rigMotion_;
+    // The pitch events by track and time as they are made, pointing at notes_
+    // (performedPitch() points them at performance()); kept only on request.
+    std::vector<core::PerformedPitch> pitched_;
     std::size_t eventCount_ = 0;
     double duration_ = 0.0;
     double speed_ = 1.0;

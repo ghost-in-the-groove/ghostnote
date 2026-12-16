@@ -238,6 +238,32 @@ TEST_CASE("MIDI benchmarks, a channel a string", "[benchmark][io]") {
     BENCHMARK("export two guitars as MIDI, a channel a string, on one thread") {
         return ghostnote::io::exportMidi(song, {.threads = 1, .stringChannels = true}).data.size();
     };
+    // As it sounds (ADR-0443): the sequence keeps the pitch events of every
+    // voice, which become each string's bends, beside the same song as written.
+    const ghostnote::audio::Sequence pitched(song, {.keepPitch = true});
+    const std::vector<ghostnote::core::PerformedNote> notes = pitched.performance();
+    const std::vector<ghostnote::core::PerformedPitch> pitch = pitched.performedPitch();
+    const ghostnote::io::ExportResult sounds =
+        ghostnote::io::exportMidiAsPlayed(song, notes, pitch, strings);
+    std::printf("two guitars as it sounds, a channel a string: %zu pitch events, %zu bytes\n",
+                pitch.size(), sounds.data.size());
+    BENCHMARK("make two guitars' pitch events (sequence them keeping them, copy them)") {
+        return ghostnote::audio::Sequence(song, {.keepPitch = true}).performedPitch().size();
+    };
+    BENCHMARK("export two guitars as MIDI as it sounds, a channel a string, performance made") {
+        return ghostnote::io::exportMidiAsPlayed(song, notes, pitch, strings).data.size();
+    };
+    BENCHMARK("export two guitars as MIDI as it sounds, a channel a string, on one thread") {
+        return ghostnote::io::exportMidiAsPlayed(song, notes, pitch,
+                                                 {.threads = 1, .stringChannels = true})
+            .data.size();
+    };
+    BENCHMARK("export two guitars as MIDI as it sounds, sequence included") {
+        const ghostnote::audio::Sequence sequence(song, {.keepPitch = true});
+        return ghostnote::io::exportMidiAsPlayed(song, sequence.performance(),
+                                                 sequence.performedPitch(), strings)
+            .data.size();
+    };
     BENCHMARK("import two guitars from MIDI") {
         return ghostnote::io::importMidi(plainBytes)->song.measureCount();
     };

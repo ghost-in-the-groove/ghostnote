@@ -42,7 +42,11 @@ writes songs.
   mordents, turns and strums as the notes they make, accents, ghost notes,
   hairpins and each note's own velocity in the velocities, and each note's own
   played start and length. The export as written, the one that reads back as
-  the score, is unchanged.
+  the score, is unchanged. With a channel a string (File ▸ Export as MIDI, as
+  it sounds, a channel a string…; `--as-it-sounds --string-channels`) each
+  string's bends, slides, vibrato and whammy bar are its channel's pitch bend,
+  with a range as wide as the song needs, and a hammer-on, a pull-off or a
+  legato slide has no new attack.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).

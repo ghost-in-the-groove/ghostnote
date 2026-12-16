@@ -55,6 +55,27 @@ struct PerformedNote {
     friend bool operator==(const PerformedNote&, const PerformedNote&) = default;
 };
 
+/// What moves the pitch of the voice a struck note sounds on, as playback plays
+/// it (ADR-0023): from `time` seconds on, over `glide` seconds, to `cents`
+/// above the key of the note `note` of the performance, the struck note the
+/// voice belongs to. Bends, slides, vibrato and the whammy bar are chains of
+/// these (each starts where the one before reached); a hammer-on, a pull-off or
+/// the end of a legato slide is one that is a `joined` note, which has no
+/// attack of its own and sounds `cents` above the key of the note it joins.
+/// What audio::Sequence::performedPitch() answers and the MIDI export as it
+/// sounds writes a channel a string (ADR-0443); 24 bytes.
+struct PerformedPitch {
+    static constexpr std::uint32_t kNone = 0xFFFFFFFFU;
+
+    double time = 0.0;
+    float glide = 0.0f;
+    std::uint32_t note = 0;       ///< the struck note whose voice moves
+    std::uint32_t joined = kNone; ///< the note that joins that voice, or kNone
+    std::int16_t cents = 0;
+
+    friend bool operator==(const PerformedPitch&, const PerformedPitch&) = default;
+};
+
 /// Every note of the song as written: a tied note extends the note it is tied to
 /// (the same pitch, and string on a fretted staff, in the previous beat of its
 /// voice). Ordered by start, then track, staff, voice and key. Articulations

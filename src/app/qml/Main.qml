@@ -3150,6 +3150,14 @@ ApplicationWindow {
                             enabled: rigEditor.canLayOut
                             onTriggered: rigEditor.layOut()
                         }
+                        AppMenuItem {
+                            objectName: "clearClipsItem"
+                            command: "rig.clearClips"
+                            text: qsTr("Clear the clip lights")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("No block has clipped, or the Rig tab is not showing.")
+                            enabled: rigEditor.costs.anyClipped
+                            onTriggered: rigEditor.costs.clearClips()
+                        }
                         AppMenuSeparator {}
                         AppMenuItem {
                             objectName: "storeSnapshotItem"
@@ -4223,6 +4231,7 @@ ApplicationWindow {
         document: score
         editor: caretEditor
         view: scoreView
+        audio: audio
         onImportWarningsRequested: {
             // Text tablature shows its guesses beside the options that fix them.
             if (score.readable) {

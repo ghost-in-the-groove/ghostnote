@@ -359,6 +359,7 @@ Item {
                         board.select(index);
                         board.toggleCursor();
                     }
+                    onClipCleared: root.editor.costs.clearClip(isBlock ? blockId : 0)
                 }
             }
 

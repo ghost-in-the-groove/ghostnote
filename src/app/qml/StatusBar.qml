@@ -15,6 +15,8 @@ Rectangle {
     required property CaretEditor editor
     /// The view of the score: its page and its zoom.
     required property ScoreView view
+    /// The transport, whose device times the song's rigs.
+    property AudioController audio: null
 
     /// A click on the changes made on import asks to read them.
     signal importWarningsRequested
@@ -133,6 +135,32 @@ Rectangle {
                 onMeasureIssuesRequested: root.measureIssuesRequested()
                 onLayoutIssuesRequested: root.layoutIssuesRequested()
             }
+        }
+
+        // What the song's rigs cost (ADR-0441, section 8): only while it has one.
+        RigLoad {
+            id: rigLoad
+
+            document: root.document
+            audio: root.audio
+        }
+        Note {
+            objectName: "rigLoadNote"
+            visible: rigLoad.present && !root.document.audioExporting
+            text: rigLoad.text
+            color: rigLoad.warning ? Theme.dangerInk : Theme.inkSoft
+            Accessible.role: Accessible.StaticText
+            Accessible.name: rigLoad.text
+            ToolTip.visible: loadHover.hovered && visible
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: rigLoad.tip
+
+            HoverHandler {
+                id: loadHover
+            }
+        }
+        Dot {
+            visible: rigLoad.present && !root.document.audioExporting
         }
 
         // Give the export the space normally used by page and song totals.

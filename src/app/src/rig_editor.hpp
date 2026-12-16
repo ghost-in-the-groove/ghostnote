@@ -31,6 +31,8 @@
 
 namespace ghostnote::app {
 
+class RigCosts;
+
 /// One rig of the caret's track, read and edited: the lower panel's Rig tab
 /// and the commands of Sound ▸ Rig (ADR-0441).
 ///
@@ -63,6 +65,9 @@ namespace ghostnote::app {
 class RigEditor : public EffectEditor {
     Q_OBJECT
     QML_ELEMENT
+    /// What the tab says of the rig's cost, clips and level (ADR-0441, section
+    /// 8); made with the editor, and reads nothing until the tab asks.
+    Q_PROPERTY(ghostnote::app::RigCosts* costs READ costs CONSTANT)
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     /// Whether it shows a track: a song is open with the caret on one.
@@ -170,6 +175,7 @@ public:
     /// for a track with no rig. Valid until the song changes.
     [[nodiscard]] const core::Rig* boardRig() const { return rigNow(); }
     [[nodiscard]] AudioController* audio() const noexcept { return audio_; }
+    [[nodiscard]] RigCosts* costs() const noexcept { return costs_; }
     void setAudio(AudioController* audio);
     [[nodiscard]] QVariantList snapshots() const { return snapshots_; }
     [[nodiscard]] int snapshot() const noexcept { return snapshot_ ? *snapshot_ : -1; }
@@ -482,6 +488,7 @@ private:
     /// The identifier of the block at place `place` of the rig, or none.
     [[nodiscard]] std::optional<core::RigBlockId> blockAt(std::size_t place) const;
 
+    RigCosts* costs_ = nullptr; ///< a child, made by the constructor
     /// The block a range was extended from, 0 for none; set while it extends.
     core::RigBlockId rangeStart_ = 0;
     bool extending_ = false;

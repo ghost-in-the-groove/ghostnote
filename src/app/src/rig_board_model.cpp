@@ -5,6 +5,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include "mix_lane.hpp"
+#include "rig_costs.hpp"
 #include <QList>
 #include <QStringList>
 #include <QVariantMap>
@@ -110,6 +111,8 @@ void RigBoardModel::setEditor(RigEditor* editor) {
             connect(editor, &EffectEditor::currentChanged, this, &RigBoardModel::followEditor));
         connections_.append(
             connect(editor, &RigEditor::rangeChanged, this, [this] { refreshRange(false); }));
+        connections_.append(connect(editor->costs(), &RigCosts::changed, this,
+                                    &RigBoardModel::refreshCosts));
     }
     refresh();
     emit editorChanged();
@@ -217,6 +220,14 @@ void RigBoardModel::refresh() {
     }
     followEditor();
     refreshRange(true);
+}
+
+void RigBoardModel::refreshCosts() {
+    if (!cards_.empty()) {
+        emit dataChanged(index(0), index(static_cast<int>(cards_.size()) - 1),
+                         {ShareRole, ClippedRole, CostTextRole, CostTipRole, CostLoudRole,
+                          ClipTipRole});
+    }
 }
 
 void RigBoardModel::refreshRange(bool force) {
@@ -558,9 +569,33 @@ QVariant RigBoardModel::data(const QModelIndex& index, int role) const {
     case SpeechRole:
         return card.speech;
     case ShareRole:
-        return -1.0;
+        return card.role == BoardRole::Block && editor_ != nullptr
+                   ? editor_->costs()->shareOf(card.id).value_or(-1.0)
+                   : -1.0;
     case ClippedRole:
-        return false;
+        return editor_ != nullptr && card.role != BoardRole::Output &&
+               editor_->costs()->clippedOf(card.role == BoardRole::Block ? static_cast<int>(card.id)
+                                                                          : 0);
+    case CostTextRole:
+        return card.role == BoardRole::Block && editor_ != nullptr
+                   ? editor_->costs()->textOf(static_cast<int>(card.id))
+                   : QString();
+    case CostTipRole:
+        return card.role == BoardRole::Block && editor_ != nullptr
+                   ? editor_->costs()->tipOf(static_cast<int>(card.id))
+                   : QString();
+    case CostLoudRole: {
+        if (card.role != BoardRole::Block || editor_ == nullptr) {
+            return false;
+        }
+        const RigCosts* costs = editor_->costs();
+        const std::optional<double> share = costs->shareOf(card.id);
+        return costs->source() != RigCosts::Source::None && (!share || *share >= 0.001);
+    }
+    case ClipTipRole:
+        return card.role == BoardRole::Block && editor_ != nullptr
+                   ? editor_->costs()->clipTipOf(static_cast<int>(card.id))
+                   : QString();
     case InRangeRole:
         return card.role == BoardRole::Block && rangeFrom_ >= 0 && card.row >= rangeFrom_ &&
                card.row <= rangeTo_;
@@ -577,7 +612,8 @@ QHash<int, QByteArray> RigBoardModel::roleNames() const {
         {BypassedRole, "bypassed"}, {AudibleRole, "audible"}, {MovesRole, "moves"},
         {MissingRole, "missing"},   {XRole, "cardX"},         {YRole, "cardY"},
         {SpeechRole, "speech"},     {ShareRole, "share"},     {ClippedRole, "clipped"},
-        {InRangeRole, "inRange"},
+        {InRangeRole, "inRange"},       {CostTextRole, "costText"}, {CostTipRole, "costTip"},
+        {CostLoudRole, "costLoud"},     {ClipTipRole, "clipTip"},
     };
 }
 

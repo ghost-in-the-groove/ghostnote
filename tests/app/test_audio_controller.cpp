@@ -7,6 +7,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/block_timer.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/output_device.hpp>
@@ -21,6 +22,9 @@
 
 #include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
+#include "rig_costs.hpp"
+#include "rig_editor.hpp"
+#include "rig_load.hpp"
 #include "rig_timings.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
@@ -2190,4 +2194,242 @@ TEST_CASE("The song's rigs are timed while nothing plays, and Play gives a block
     const core::Rig& timed = rig.score.song()->track(0).rigs().front();
     CHECK_FALSE(timings.predictedCost(timed).untimed);
     CHECK(timings.predictedCost(timed).share == Catch::Approx(0.008));
+}
+
+// ---- A rig's costs, clips and level, in view (ADR-0441, section 8) ---------------------
+
+namespace {
+
+namespace gcore = ghostnote::core;
+using ghostnote::app::RigCosts;
+using ghostnote::app::RigEditor;
+using ghostnote::app::RigLoad;
+
+// A song with a note whose track plays `held`, an editor showing it, and the
+// transport open: playing, once plays() is called. The editor asks for nothing
+// until costs().setWanted(true), as the Rig tab does when it is shown.
+struct Costed {
+    Rig rig;
+    RigEditor editor;
+
+    explicit Costed(gcore::Rig held) {
+        REQUIRE(rig.typeANote());
+        editor.setDocument(&rig.score);
+        editor.setAudio(&rig.audio);
+        REQUIRE(editor.chooseRig(std::move(held)).has_value());
+        REQUIRE(editor.hasRig());
+        REQUIRE(settle([this] { return !rig.score.busy(); }));
+    }
+    bool plays() {
+        rig.audio.togglePlayback();
+        return rig.startsPlaying();
+    }
+    // A third of a second of the song from its start, then the interface thread
+    // runs for as long as a reading takes.
+    void listen(int readMs = 600) {
+        rig.audio.seek(0.0);
+        rig.device.play(0.3);
+        pump(readMs);
+    }
+    [[nodiscard]] RigCosts& costs() { return *editor.costs(); }
+    [[nodiscard]] int blockId() const { return static_cast<int>(editor.boardRig()->blocks[0].id); }
+    [[nodiscard]] gcore::RigId rigId() const { return static_cast<gcore::RigId>(editor.rigId()); }
+    // What the player says this rig clipped.
+    [[nodiscard]] ghostnote::audio::RigClips clips() const {
+        for (const ghostnote::audio::RigClips& found : rig.audio.rigClips()) {
+            if (found.track == 0 && found.rig == rigId()) {
+                return found;
+            }
+        }
+        return {};
+    }
+};
+
+// A rig of one cabinet with a file of its own: a block whose cost is timed.
+gcore::Rig cabinetRig() {
+    const std::shared_ptr<const gcore::Asset> file = gcore::builtinCabinetAsset(0);
+    gcore::Rig held{.id = 1, .name = "Cabinet"};
+    held.blocks.push_back(
+        gcore::RigBlock{.id = 1, .effect = gcore::Effect::of(gcore::EffectKind::Cabinet)});
+    held.blocks[0].files = {file};
+    held.nextBlock = 2;
+    return held;
+}
+
+} // namespace
+
+TEST_CASE("The controller passes on a rig's clips and levels, and a reset clears them",
+          "[app][rig][clips]") {
+    // +24 dB into a rig: the block gives more than full scale.
+    Costed c(gainRig("Hot", 24.0));
+    REQUIRE(c.plays());
+    c.rig.audio.seek(0.0);
+    c.rig.device.play(0.3);
+    const ghostnote::audio::RigClips clipped = c.clips();
+    REQUIRE(clipped.blocks.size() == 1);
+    CHECK(clipped.blocks[0].over > 0);
+    CHECK(clipped.over() > 0);
+    // The level the probe set for the track's instrument, and the rig's trim.
+    bool found = false;
+    for (const ghostnote::audio::RigLevel& level : c.rig.audio.rigLevels()) {
+        if (level.track == 0 && level.rig == c.rigId()) {
+            found = true;
+            CHECK(level.probe.gain > 0.0);
+            CHECK(level.trimDb == Catch::Approx(0.0));
+        }
+    }
+    CHECK(found);
+    // Another block's reset leaves it; its own, and then all, clears it.
+    c.rig.audio.resetRigClips(0, c.rigId(), gcore::RigBlockId{9});
+    CHECK(c.clips().over() > 0);
+    c.rig.audio.resetRigClips(0, c.rigId(), static_cast<gcore::RigBlockId>(c.blockId()));
+    CHECK(c.clips().over() == 0);
+    c.rig.device.play(0.1);
+    CHECK(c.clips().over() > 0);
+    c.rig.audio.resetRigClips(0, c.rigId());
+    CHECK(c.clips().over() == 0);
+    // No rig of that identifier: nothing happens, nothing is asked of the player.
+    c.rig.audio.resetRigClips(0, 99);
+    c.rig.audio.resetRigClips(7, c.rigId());
+}
+
+TEST_CASE("A rig's costs are read only while the tab asks", "[app][rig][costs]") {
+    Costed c(gainRig("Open", 0.0));
+    REQUIRE(c.plays());
+    // Hidden: the song plays and nothing is read, timed, predicted or ticking.
+    c.listen();
+    RigCosts& costs = c.costs();
+    CHECK_FALSE(costs.wanted());
+    CHECK(costs.costReads() == 0);
+    CHECK(costs.clipReads() == 0);
+    CHECK(costs.predictions() == 0);
+    CHECK_FALSE(costs.measuring());
+    CHECK_FALSE(costs.ticking());
+    CHECK(costs.source() == RigCosts::Source::None);
+    CHECK(costs.textOf(c.blockId()).isEmpty());
+    CHECK(c.rig.audio.rigCosts(0, c.rigId()).frames == 0);
+
+    // Shown while it plays: the player times the rig, and its reading comes
+    // through the interface thread, four times a second.
+    costs.setWanted(true);
+    CHECK(costs.measuring());
+    CHECK(costs.ticking());
+    c.listen();
+    REQUIRE(settle([&] {
+        c.listen(300);
+        return costs.source() == RigCosts::Source::Measured;
+    }));
+    CHECK(costs.costReads() > 0);
+    // A block that costs nothing reads "light", and measured does not say "about".
+    CHECK(costs.textOf(c.blockId()) == QStringLiteral("light"));
+    CHECK_FALSE(costs.rigText().isEmpty());
+    CHECK_FALSE(costs.rigText().contains(QStringLiteral("about")));
+    const std::size_t reads = costs.costReads();
+    // Hidden again: the player stops timing, nothing more is read.
+    costs.setWanted(false);
+    CHECK_FALSE(costs.measuring());
+    CHECK_FALSE(costs.ticking());
+    CHECK(costs.source() == RigCosts::Source::None);
+    c.listen(700);
+    CHECK(costs.costReads() == reads);
+    CHECK(c.rig.audio.rigCosts(0, c.rigId()).frames == 0);
+}
+
+TEST_CASE("While the song is stopped the cost is predicted, told apart, never a zero when unknown",
+          "[app][rig][costs]") {
+    Costed c(cabinetRig());
+    RigCosts& costs = c.costs();
+    // Stopped and shown: predicted from the timings, nothing timed on the
+    // audio thread. This machine has timed no cabinet here, so it says so.
+    costs.setWanted(true);
+    CHECK(costs.source() == RigCosts::Source::Predicted);
+    CHECK(costs.predictions() > 0);
+    CHECK_FALSE(costs.measuring());
+    CHECK_FALSE(costs.ticking());
+    CHECK(costs.shareOf(static_cast<gcore::RigBlockId>(c.blockId())) == std::nullopt);
+    CHECK(costs.textOf(c.blockId()) == QStringLiteral("Not timed yet"));
+    CHECK(costs.tipOf(c.blockId()).contains(QStringLiteral("not been timed")));
+    costs.setWanted(false);
+    CHECK(costs.textOf(c.blockId()).isEmpty());
+
+    // A block that costs nothing is light, and a rig with none says "light"
+    // with "about" only for figures.
+    Costed light(gainRig("Open", 0.0));
+    light.costs().setWanted(true);
+    CHECK(light.costs().textOf(light.blockId()) == QStringLiteral("light"));
+    CHECK(light.costs().rigText() == QStringLiteral("light"));
+}
+
+TEST_CASE("A clip is latched until clicked, and the level says why it is greyed",
+          "[app][rig][clips]") {
+    Costed c(gainRig("Hot", 24.0));
+    RigCosts& costs = c.costs();
+    costs.setWanted(true);
+    CHECK(costs.levelText().startsWith(QStringLiteral("Level in")));
+    REQUIRE(c.plays());
+    REQUIRE(settle([&] {
+        c.listen(300);
+        return costs.clippedOf(c.blockId());
+    }));
+    CHECK(costs.anyClipped());
+    CHECK(costs.clipTipOf(c.blockId()).contains(QStringLiteral("full scale")));
+    // It stays lit when the song stops, and when the tab hides and shows again
+    // (the player holds the count).
+    c.rig.audio.togglePlayback();
+    pump(100);
+    CHECK(costs.clippedOf(c.blockId()));
+    costs.setWanted(false);
+    CHECK_FALSE(costs.clippedOf(c.blockId()));
+    costs.setWanted(true);
+    CHECK(costs.clippedOf(c.blockId()));
+    // A click clears it; the input's light is not the block's.
+    CHECK_FALSE(costs.inputClipped());
+    costs.clearClip(c.blockId());
+    CHECK_FALSE(costs.clippedOf(c.blockId()));
+    CHECK(c.clips().over() == 0);
+    c.rig.audio.seek(0.0);
+    c.rig.device.play(0.1);
+    costs.setWanted(false);
+    costs.setWanted(true);
+    CHECK(costs.anyClipped());
+    costs.clearClips();
+    CHECK_FALSE(costs.anyClipped());
+}
+
+TEST_CASE("The song's share in the status bar is read only while a song with a rig plays",
+          "[app][rig][costs]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    RigLoad load;
+    load.setAudio(&rig.audio);
+    load.setDocument(&rig.score);
+    // A song with no rig: nothing to say, nothing read.
+    CHECK_FALSE(load.present());
+    CHECK(load.text().isEmpty());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    pump(700);
+    CHECK(load.reads() == 0);
+    CHECK_FALSE(load.ticking());
+    rig.audio.togglePlayback();
+
+    // With one: it says so, and reads only while the song plays.
+    RigEditor editor;
+    editor.setDocument(&rig.score);
+    editor.setAudio(&rig.audio);
+    REQUIRE(editor.chooseRig(gainRig("Open", 0.0)).has_value());
+    REQUIRE(settle([&] { return load.present(); }));
+    CHECK_FALSE(load.ticking());
+    CHECK(load.text().contains(QStringLiteral("play to measure")));
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(load.ticking());
+    for (int block = 0; block < 12; ++block) {
+        rig.device.play(0.1);
+    }
+    pump(700);
+    CHECK(load.reads() > 0);
+    CHECK(load.text().startsWith(QStringLiteral("Rig ")));
+    rig.audio.togglePlayback();
+    CHECK_FALSE(load.ticking());
 }

@@ -17,6 +17,7 @@
 #include "mix_lane.hpp"
 #include "rig_board_layout.hpp"
 #include "rig_board_model.hpp"
+#include "rig_costs.hpp"
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -52,7 +53,7 @@ bool vacantSection(const RigStrip& strip, std::size_t section) {
 
 } // namespace
 
-RigEditor::RigEditor(QObject* parent) : EffectEditor(parent) {
+RigEditor::RigEditor(QObject* parent) : EffectEditor(parent), costs_(new RigCosts(*this)) {
     noticeTimer_.setSingleShot(true);
     noticeTimer_.setInterval(12000);
     connect(&noticeTimer_, &QTimer::timeout, this, &RigEditor::clearNotice);
@@ -82,6 +83,8 @@ RigEditor::RigEditor(QObject* parent) : EffectEditor(parent) {
 }
 
 RigEditor::~RigEditor() {
+    // The player stops timing the rig before the editor goes.
+    costs_->setWanted(false);
     letAllGo();
     // What was heard instead of the song's goes with the editor.
     if (audioAsked_ && audio_) {

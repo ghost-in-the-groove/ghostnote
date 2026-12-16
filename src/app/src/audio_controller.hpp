@@ -2,7 +2,9 @@
 #pragma once
 
 #include <ghostnote/audio/meters.hpp>
+#include <ghostnote/audio/input_level.hpp>
 #include <ghostnote/audio/output_device.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/trainer_session.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -327,6 +329,27 @@ public:
     /// player's song, in order (Player::effectIds()); 0 without a player.
     std::size_t effectIds(const ghostnote::core::ChainPlace& place,
                           std::span<ghostnote::core::EffectId> ids) const noexcept;
+
+    // ---- What the player says of a rig (ADR-0441, section 8) -----------------------
+    /// What each rig the song loaded last plays has clipped, at its input and
+    /// block by block (Player::rigClips()); empty without a player. Allocates.
+    [[nodiscard]] std::vector<ghostnote::audio::RigClips> rigClips() const;
+    /// Rig `rig` of `track` counts its clips from 0 again: those of the block
+    /// whose identifier is `only` (0 for the rig's input), or all of them with
+    /// none (Player::resetRigClips()). Nothing without a player.
+    void resetRigClips(std::size_t track, ghostnote::core::RigId rig,
+                       std::optional<ghostnote::core::RigBlockId> only = std::nullopt);
+    /// The level into each rig, as the probe set it (Player::rigLevels());
+    /// empty without a player. Allocates.
+    [[nodiscard]] std::vector<ghostnote::audio::RigLevel> rigLevels() const;
+    /// Rig `rig` of `track` is timed block by block on the audio thread while
+    /// the song plays, or no longer (Player::measureRig()). A new player
+    /// (playerChanged()) times nothing until it is asked again.
+    void measureRig(std::size_t track, ghostnote::core::RigId rig, bool on);
+    /// What each block of that rig took since the last call
+    /// (Player::rigCosts()); no frames when it is not timed or not played.
+    [[nodiscard]] ghostnote::audio::MeasuredRig rigCosts(std::size_t track,
+                                                         ghostnote::core::RigId rig);
 
     /// A rig heard on a track before it is chosen (ADR-0441, section 4): from
     /// the request on, every song the transport hands the player is the

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocalSocket>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -15,8 +16,10 @@
 #include <sddl.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <string_view>
+#include <vector>
 
 namespace ghostnote::app {
 namespace {
@@ -85,10 +88,30 @@ struct ChatSocket::Client {
         : key(std::move(prefix)),
           server(owner.host_,
                  [this, &owner](std::string_view id, const chat::ToolRequest& request) {
-                     return owner.ask_ &&
-                            owner.ask_(key + QString::fromStdString(std::string(id)), request);
+                     std::string token(id);
+                     if (!owner.ask_ || !owner.ask_(key + QString::fromStdString(token), request)) {
+                         return false;
+                     }
+                     tokens.push_back(std::move(token));
+                     return true;
                  }) {}
+
+    // Keep only local tokens, never the arguments or peer-selected ids.
+    // Collect first: dismissing one prompt can close the conversation.
+    QStringList takeRetired(bool all) {
+        QStringList ids;
+        std::erase_if(tokens, [&](const std::string& token) {
+            if (!all && server.pending(token)) {
+                return false;
+            }
+            ids.append(key + QString::fromStdString(token));
+            return true;
+        });
+        return ids;
+    }
+
     QString key;
+    std::vector<std::string> tokens;
     chat::McpServer server;
     bool authenticated = false;
 };
@@ -99,7 +122,16 @@ ChatSocket::ChatSocket(chat::Host& host, QObject* parent) : QObject(parent), hos
 }
 
 ChatSocket::~ChatSocket() {
+    retire_ = {};
     stop();
+}
+
+void ChatSocket::retire(const QStringList& ids) {
+    for (const auto& id : ids) {
+        if (retire_) {
+            retire_(id);
+        }
+    }
 }
 
 bool ChatSocket::start() {
@@ -120,7 +152,9 @@ void ChatSocket::stop() {
         }
         file_.clear();
     }
+    QStringList retired;
     for (const auto& entry : clients_) {
+        retired.append(entry.second->takeRetired(true));
         auto* socket = entry.first;
         disconnect(socket, nullptr, this, nullptr);
         socket->abort();
@@ -129,6 +163,7 @@ void ChatSocket::stop() {
     clients_.clear();
     server_.close();
     token_.clear();
+    retire(retired);
 }
 
 bool ChatSocket::setExternal(bool enabled, const QString& file) {
@@ -164,8 +199,11 @@ void ChatSocket::accept() {
         socket->setReadBufferSize(kLineLimit);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { read(*socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
-            clients_.erase(socket);
+            const auto gone = clients_.extract(socket);
             socket->deleteLater();
+            if (gone) {
+                retire(gone.mapped()->takeRetired(true));
+            }
         });
         read(*socket);
     }
@@ -197,6 +235,9 @@ void ChatSocket::read(QLocalSocket& socket) {
         }
         const auto result =
             client->server.receive({line.constData(), static_cast<std::size_t>(line.size())});
+        if (result.empty() && !client->tokens.empty()) {
+            retire(client->takeRetired(false));
+        }
         if (socket.state() != QLocalSocket::ConnectedState) {
             return;
         }
@@ -217,16 +258,49 @@ void ChatSocket::send(QLocalSocket& socket, const std::string& answer) {
     }
 }
 
-bool ChatSocket::answer(const QString& id, bool allow) {
+void ChatSocket::denyPending() {
+    QStringList ids;
+    for (const auto& entry : clients_) {
+        const auto& client = entry.second;
+        for (const auto& token : client->tokens) {
+            ids.append(client->key + QString::fromStdString(token));
+        }
+    }
+    for (const auto& id : ids) {
+        if (answer(id, false) && retire_) {
+            retire_(id);
+        }
+    }
+}
+
+bool ChatSocket::pending(const QString& id) const {
     for (const auto& [socket, client] : clients_) {
         if (id.startsWith(client->key)) {
-            const auto token = id.mid(client->key.size()).toStdString();
-            if (client->server.pending(token)) {
-                send(*socket, client->server.answer(token, allow));
-                return true;
-            }
+            return socket->state() == QLocalSocket::ConnectedState &&
+                   client->server.pending(id.mid(client->key.size()).toStdString());
+        }
+    }
+    return false;
+}
+
+bool ChatSocket::answer(const QString& id, bool allow) {
+    for (const auto& [socket, connection] : clients_) {
+        if (!id.startsWith(connection->key)) {
+            continue;
+        }
+        const auto token = id.mid(connection->key.size()).toStdString();
+        if (socket->state() != QLocalSocket::ConnectedState || !connection->server.pending(token)) {
             return false;
         }
+        // An approved action can itself close this connection.
+        const auto client = connection;
+        QPointer<QLocalSocket> peer = socket;
+        std::erase(client->tokens, token);
+        const auto reply = client->server.answer(token, allow);
+        if (peer && peer->state() == QLocalSocket::ConnectedState) {
+            send(*peer, reply);
+        }
+        return true;
     }
     return false;
 }

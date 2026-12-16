@@ -31,26 +31,33 @@ Item {
             root.editor.browsing = false;
     }
 
-    // A rig file dropped on the tab is chosen.
+    // A rig file dropped on the tab is chosen; a capture or a cabinet's
+    // response is offered a new block where it belongs (ADR-0441, section 7).
     DropArea {
         objectName: "rigDrop"
         anchors.fill: parent
         keys: ["text/uri-list"]
         onEntered: drag => {
             let wanted = false;
+            let file = false;
             for (const url of drag.urls) {
-                if (url.toString().toLowerCase().endsWith(".ghostrig"))
+                const name = url.toString().toLowerCase();
+                if (name.endsWith(".ghostrig"))
                     wanted = true;
+                else if (name.endsWith(".nam") || name.endsWith(".wav"))
+                    file = true;
             }
-            drag.accepted = wanted && root.editor.ready;
+            drag.accepted = (wanted || (file && root.editor.hasRig)) && root.editor.ready;
         }
         onDropped: drop => {
             for (const url of drop.urls) {
-                if (url.toString().toLowerCase().endsWith(".ghostrig")) {
+                const name = url.toString().toLowerCase();
+                if (name.endsWith(".ghostrig")) {
                     root.editor.chooseRigFile(url.toString());
-                    break;
+                    return;
                 }
             }
+            root.editor.files.drop(drop.urls, 0);
         }
     }
 
@@ -206,6 +213,20 @@ Item {
                 onClicked: root.editor.clearNotice()
             }
         }
+    }
+
+    // What the files say that no block's view is open to say: a file refused, a
+    // file dropped that waits for its block.
+    FilesNotice {
+        id: filesNotice
+
+        objectName: "rigFilesNotice"
+        files: root.editor.files
+        enabledHere: !root.editor.files.active && !root.editor.browsing
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6 + Theme.toolSmall + 6
+        x: 10
+        width: parent.width - 20
     }
 
     // The browser of rigs, over everything the tab shows; made only while open.

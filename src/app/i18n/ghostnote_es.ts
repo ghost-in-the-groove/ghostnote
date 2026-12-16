@@ -1419,6 +1419,14 @@
         <translation>Efectos</translation>
     </message>
     <message>
+        <source>Choose a rig</source>
+        <translation>Elegir un rig</translation>
+    </message>
+    <message>
+        <source>Rig %1, choose another</source>
+        <translation>Rig %1, elegir otro</translation>
+    </message>
+    <message>
         <source>Rig %1, %2, the song plays it here</source>
         <translation>Rig %1, %2, la canción lo toca aquí</translation>
     </message>
@@ -2151,6 +2159,18 @@
     <message>
         <source>Reset measure spacing</source>
         <translation>Restablecer espaciado del compás</translation>
+    </message>
+    <message>
+        <source>Choose a rig…</source>
+        <translation>Elegir un rig…</translation>
+    </message>
+    <message>
+        <source>Save the rig to my rigs…</source>
+        <translation>Guardar el rig en mis rigs…</translation>
+    </message>
+    <message>
+        <source>Add a rig of Ghostnote</source>
+        <translation>Añadir un rig de Ghostnote</translation>
     </message>
     <message>
         <source>Keyboard guide…</source>
@@ -2915,10 +2935,6 @@
     <message>
         <source>The master&apos;s effects</source>
         <translation>Los efectos del máster</translation>
-    </message>
-    <message>
-        <source>Choose a rig</source>
-        <translation>Elegir un rig</translation>
     </message>
     <message>
         <source>Choose a track.</source>
@@ -4015,6 +4031,205 @@
     </message>
 </context>
 <context>
+    <name>RigBrowserView</name>
+    <message>
+        <source>Choose a rig</source>
+        <translation>Elegir un rig</translation>
+    </message>
+    <message>
+        <source>Choose a rig for %1</source>
+        <translation>Elegir un rig para %1</translation>
+    </message>
+    <message>
+        <source>Open rig…</source>
+        <translation>Abrir rig…</translation>
+    </message>
+    <message>
+        <source>Save to my rigs…</source>
+        <translation>Guardar en mis rigs…</translation>
+    </message>
+    <message>
+        <source>The track has no rig to save.</source>
+        <translation>La pista no tiene ningún rig que guardar.</translation>
+    </message>
+    <message>
+        <source>Close and give the song&apos;s rig back</source>
+        <translation>Cerrar y devolver el rig de la canción</translation>
+    </message>
+    <message>
+        <source>Close the browser of rigs</source>
+        <translation>Cerrar el explorador de rigs</translation>
+    </message>
+    <message>
+        <source>Search rigs</source>
+        <translation>Buscar rigs</translation>
+    </message>
+    <message>
+        <source>Style %1</source>
+        <translation>Estilo %1</translation>
+    </message>
+    <message>
+        <source>Gain %1</source>
+        <translation>Ganancia %1</translation>
+    </message>
+    <message>
+        <source>Under 2 % of a core</source>
+        <translation>Menos del 2 % de un núcleo</translation>
+    </message>
+    <message>
+        <source>From 2 % to 5 % of a core</source>
+        <translation>Del 2 % al 5 % de un núcleo</translation>
+    </message>
+    <message>
+        <source>Over 5 % of a core</source>
+        <translation>Más del 5 % de un núcleo</translation>
+    </message>
+    <message>
+        <source>Cost %1</source>
+        <translation>Coste %1</translation>
+    </message>
+    <message>
+        <source>Favourites</source>
+        <translation>Favoritos</translation>
+    </message>
+    <message>
+        <source>Recent</source>
+        <translation>Recientes</translation>
+    </message>
+    <message>
+        <source>Listening…</source>
+        <translation>Escuchando…</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
+        <source>Play the measure under the caret and the three after it</source>
+        <translation>Reproducir el compás del cursor y los tres siguientes</translation>
+    </message>
+    <message>
+        <source>The song is playing: you hear each rig as you move</source>
+        <translation>La canción suena: oyes cada rig al moverte</translation>
+    </message>
+    <message>
+        <source>Move to a rig first</source>
+        <translation>Ve primero a un rig</translation>
+    </message>
+    <message>
+        <source>Hearing %1 on the track. Enter chooses it; Escape gives the song&apos;s rig back.</source>
+        <translation>Oyendo %1 en la pista. Intro lo elige; Escape devuelve el rig de la canción.</translation>
+    </message>
+    <message>
+        <source>Move through the list to hear each rig on the track.</source>
+        <translation>Recorre la lista para oír cada rig en la pista.</translation>
+    </message>
+    <message>
+        <source>Rigs</source>
+        <translation>Rigs</translation>
+    </message>
+    <message>
+        <source>Remove from favourites</source>
+        <translation>Quitar de favoritos</translation>
+    </message>
+    <message>
+        <source>Add to favourites</source>
+        <translation>Añadir a favoritos</translation>
+    </message>
+    <message>
+        <source>Remove %1 from favourites</source>
+        <translation>Quitar %1 de favoritos</translation>
+    </message>
+    <message>
+        <source>Add %1 to favourites</source>
+        <translation>Añadir %1 a favoritos</translation>
+    </message>
+    <message>
+        <source>Cannot be read: %1</source>
+        <translation>No se puede leer: %1</translation>
+    </message>
+    <message>
+        <source>More for this rig</source>
+        <translation>Más sobre este rig</translation>
+    </message>
+    <message>
+        <source>More for %1</source>
+        <translation>Más sobre %1</translation>
+    </message>
+    <message>
+        <source>No rig matches.</source>
+        <translation>Ningún rig coincide.</translation>
+    </message>
+    <message>
+        <source>Choose this rig</source>
+        <translation>Elegir este rig</translation>
+    </message>
+    <message>
+        <source>Add as another rig</source>
+        <translation>Añadir como otro rig</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Cambiar nombre…</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>Ganancia</translation>
+    </message>
+    <message>
+        <source>Remove from my rigs…</source>
+        <translation>Quitar de mis rigs…</translation>
+    </message>
+    <message>
+        <source>New name of the rig</source>
+        <translation>Nuevo nombre del rig</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <translation>¿Quitar %1?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Its file is deleted from your rigs folder. This cannot be undone.</source>
+        <translation>Su archivo se borra de tu carpeta de rigs. No se puede deshacer.</translation>
+    </message>
+    <message>
+        <source>Open a rig</source>
+        <translation>Abrir un rig</translation>
+    </message>
+    <message>
+        <source>Rig files (*.ghostrig)</source>
+        <translation>Archivos de rig (*.ghostrig)</translation>
+    </message>
+    <message>
+        <source>Save to my rigs</source>
+        <translation>Guardar en mis rigs</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Name of the rig</source>
+        <translation>Nombre del rig</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+</context>
+<context>
     <name>RigMacros</name>
     <message>
         <source>Macros</source>
@@ -4063,8 +4278,20 @@
         <translation>Pon el cursor en una pista para ver su rig de guitarra.</translation>
     </message>
     <message>
-        <source>Choose the rig %1</source>
-        <translation>Elegir el rig %1</translation>
+        <source>Choose a rig…</source>
+        <translation>Elegir un rig…</translation>
+    </message>
+    <message>
+        <source>Choose a rig for %1</source>
+        <translation>Elegir un rig para %1</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Dismiss the notice</source>
+        <translation>Descartar el aviso</translation>
     </message>
 </context>
 <context>
@@ -8206,6 +8433,152 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RigBrowser</name>
+    <message>
+        <source>Put the caret on a track first.</source>
+        <translation>Pon primero el cursor en una pista.</translation>
+    </message>
+    <message>
+        <source>The file opened with warnings; the first: %1</source>
+        <translation>El archivo se abrió con avisos; el primero: %1</translation>
+    </message>
+    <message>
+        <source>This file cannot be read as a rig.</source>
+        <translation>Este archivo no se puede leer como un rig.</translation>
+    </message>
+    <message>
+        <source>The track has no rig to save.</source>
+        <translation>La pista no tiene ningún rig que guardar.</translation>
+    </message>
+    <message>
+        <source>A rig needs a name.</source>
+        <translation>Un rig necesita un nombre.</translation>
+    </message>
+    <message>
+        <source>Could not read the size or date of a rig file.</source>
+        <translation>No se pudo leer el tamaño o la fecha de un archivo de rig.</translation>
+    </message>
+    <message>
+        <source>Could not make the folder of your rigs.</source>
+        <translation>No se pudo crear la carpeta de tus rigs.</translation>
+    </message>
+    <message>
+        <source>Could not write the list of your rigs.</source>
+        <translation>No se pudo escribir la lista de tus rigs.</translation>
+    </message>
+    <message>
+        <source>That rig is no longer in your library.</source>
+        <translation>Ese rig ya no está en tu biblioteca.</translation>
+    </message>
+    <message>
+        <source>Could not open the rig&apos;s file.</source>
+        <translation>No se pudo abrir el archivo del rig.</translation>
+    </message>
+    <message>
+        <source>Could not write the rig&apos;s file.</source>
+        <translation>No se pudo escribir el archivo del rig.</translation>
+    </message>
+    <message>
+        <source>Could not list your rigs.</source>
+        <translation>No se pudieron listar tus rigs.</translation>
+    </message>
+    <message>
+        <source>Could not save the rig.</source>
+        <translation>No se pudo guardar el rig.</translation>
+    </message>
+    <message>
+        <source>Could not delete the rig&apos;s file.</source>
+        <translation>No se pudo borrar el archivo del rig.</translation>
+    </message>
+    <message>
+        <source>That is not a style or a gain of rigs.</source>
+        <translation>Eso no es un estilo ni una ganancia de rigs.</translation>
+    </message>
+    <message>
+        <source>The list of your rigs was damaged and has been made again; your favourites and recent rigs were lost.</source>
+        <translation>La lista de tus rigs estaba dañada y se ha vuelto a hacer; se perdieron tus favoritos y recientes.</translation>
+    </message>
+    <message>
+        <source>Something went wrong with your rigs.</source>
+        <translation>Algo salió mal con tus rigs.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RigBrowserList</name>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Crunch</source>
+        <translation>Crunch</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
+    </message>
+    <message>
+        <source>Metal</source>
+        <translation>Metal</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajo</translation>
+    </message>
+    <message>
+        <source>Acoustic</source>
+        <translation>Acústica</translation>
+    </message>
+    <message>
+        <source>Low gain</source>
+        <translation>Ganancia baja</translation>
+    </message>
+    <message>
+        <source>Medium gain</source>
+        <translation>Ganancia media</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Ganancia alta</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Ligero</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Medio</translation>
+    </message>
+    <message>
+        <source>Heavy</source>
+        <translation>Pesado</translation>
+    </message>
+    <message>
+        <source>Cost not timed yet</source>
+        <translation>Coste aún sin medir</translation>
+    </message>
+    <message>
+        <source>Working out the cost</source>
+        <translation>Calculando el coste</translation>
+    </message>
+    <message>
+        <source>%1, %2 % of a core</source>
+        <translation>%1, %2 % de un núcleo</translation>
+    </message>
+    <message>
+        <source>cannot be read: %1</source>
+        <translation>no se puede leer: %1</translation>
+    </message>
+    <message>
+        <source>favourite</source>
+        <translation>favorito</translation>
+    </message>
+    <message>
+        <source>not a rig this version reads</source>
+        <translation>no es un rig que esta versión lea</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RigEditor</name>
     <message>
         <source>not used yet</source>
@@ -8276,6 +8649,30 @@
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Put the caret on a track first.</source>
+        <translation>Pon primero el cursor en una pista.</translation>
+    </message>
+    <message>
+        <source>This file cannot be read as a rig.</source>
+        <translation>Este archivo no se puede leer como un rig.</translation>
+    </message>
+    <message>
+        <source>The file opened with warnings; the first: %1</source>
+        <translation>El archivo se abrió con avisos; el primero: %1</translation>
+    </message>
+    <message>
+        <source>The song did not take this rig.</source>
+        <translation>La canción no aceptó este rig.</translation>
+    </message>
+    <message>
+        <source>One automation lane of the old rig went with the change.</source>
+        <translation>Una pista de automatización del rig anterior se fue con el cambio.</translation>
+    </message>
+    <message>
+        <source>%1 automation lanes of the old rig went with the change.</source>
+        <translation>%1 pistas de automatización del rig anterior se fueron con el cambio.</translation>
     </message>
     <message>
         <source>Macro %1 moves this: turn the macro.</source>

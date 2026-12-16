@@ -417,6 +417,18 @@ writes songs.
   a style and a gain tag, which travel with it; favourites and recents are the
   player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
   lists, filters and edits them.
+- The Rig tab has a browser of rigs, opened by the rig's name in the tab's top
+  row, Sound > Rig > Choose a rig or the command palette: over the strip, not a
+  dialog, so the score stays in view and playback goes on. Ghostnote's six rigs
+  come first, then the player's own, searched and filtered by style, gain, cost
+  (light under 2 % of a core, medium to 5 %, heavy above, from this machine's
+  timings; a rig with a block not timed yet says so), favourites and recent.
+  Moving through the list hears each rig on the track, Enter or a double click
+  chooses it in one undo step that keeps the rig's identifier (Escape gives the
+  song's rig back, as does every other way out), and with the song stopped Listen
+  plays the caret's measure and the three after it. "Add as another rig", rename,
+  tags, favourite and remove are in a row's menu; Save to my rigs, Open rig... and
+  a `.ghostrig` dropped on the tab put rigs in and out of the player's own.
 - A guitar rig can be heard on a track before it is chosen: the transport plays
   the song with that rig on the track while it plays, with the song unchanged
   and nothing to undo, and an edit made meanwhile is heard in it too. A request

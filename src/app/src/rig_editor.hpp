@@ -15,6 +15,7 @@
 #include "score_document.hpp"
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -118,6 +119,17 @@ class RigEditor : public EffectEditor {
     /// (it can be taken back), and whether it can be given to the whole rig.
     Q_PROPERTY(bool touchedHeld READ touchedHeld NOTIFY marksChanged)
     Q_PROPERTY(bool touchedGives READ touchedGives NOTIFY marksChanged)
+    /// Whether the browser of rigs is open over the strip (ADR-0441, section
+    /// 4), and whether it opened to save the rig shown into the player's own.
+    /// The window's one place for it, so that the tab, the menu and the palette
+    /// agree; the browser itself is made by the tab while this is true.
+    Q_PROPERTY(bool browsing READ browsing WRITE setBrowsing NOTIFY browsingChanged)
+    Q_PROPERTY(bool saving READ saving NOTIFY browsingChanged)
+    /// What the last change of rig says the player should know (the lanes that
+    /// went with it, what a file lost on reading); empty for none. It goes when
+    /// the caret moves to another track or rig, after a while, or when
+    /// dismissed.
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
 public:
     explicit RigEditor(QObject* parent = nullptr);
@@ -151,6 +163,21 @@ public:
     [[nodiscard]] QVariantMap trimKnob() const { return trimKnob_; }
     [[nodiscard]] bool touchedHeld() const;
     [[nodiscard]] bool touchedGives() const;
+    [[nodiscard]] bool browsing() const noexcept { return browsing_; }
+    void setBrowsing(bool on);
+    [[nodiscard]] bool saving() const noexcept { return browsing_ && saving_; }
+
+    [[nodiscard]] QString notice() const { return notice_; }
+    Q_INVOKABLE void clearNotice();
+    /// Tells the player what a change of rig did: `lanes` lanes of the old rig
+    /// went with it, and `message` (a file's warnings) when it has one.
+    void announceChange(std::size_t lanes, const QString& message = {});
+    /// The rig shown, as the song holds it; none for a track with no rig.
+    [[nodiscard]] std::optional<core::Rig> shownRig() const;
+
+    /// Opens the browser of rigs; with `save` its form to save the rig shown
+    /// into the player's own comes first. Does nothing with no track.
+    Q_INVOKABLE void browse(bool save = false);
 
     /// The model of section `part` of the strip (StripSection), made the
     /// first time it is asked for and kept; it follows the rig from then on.
@@ -180,6 +207,23 @@ public:
     /// line names it) to the caret's track and shows it: "Load rig". Returns
     /// whether it was added.
     Q_INVOKABLE bool loadBuiltin(const QString& name);
+    /// Adds `rig` to the caret's track as another rig and shows it: "Load rig".
+    /// Returns whether it was added.
+    bool addRig(core::Rig rig);
+    /// Puts `rig` in the place of the rig shown, which keeps its identifier,
+    /// so that the changes of the song that name it stay (core::replaceRig()):
+    /// one undo step, "Change rig"; a track with no rig has `rig` added. The
+    /// result is the number of lanes of the old rig that went with the change,
+    /// or none when the song refused it (the document says why) or there is
+    /// no track.
+    std::optional<std::size_t> chooseRig(core::Rig rig);
+    /// How many lanes chooseRig() with `rig` would take away; 0 for a track
+    /// with no rig.
+    [[nodiscard]] std::size_t lanesLostBy(const core::Rig& rig) const;
+    /// Reads the rig file `path` and chooses its rig (chooseRig()): a map of
+    /// `ok`, `message` (why not, translated, or what was lost on reading,
+    /// when it was) and `lanes` (how many lanes went).
+    Q_INVOKABLE QVariantMap chooseRigFile(const QString& path);
 
     /// Runs the edit of an equaliser's band as one undo step, writing the
     /// band's values (EffectEditor::editBand()).
@@ -232,6 +276,8 @@ signals:
     void snapshotsChanged();
     /// The rig's macros or its trim, as the snapshot shown has them, changed.
     void macrosChanged();
+    void browsingChanged();
+    void noticeChanged();
 
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
@@ -363,6 +409,11 @@ private:
     QString touchedKnob_;
     int touchedWhich_ = -1;
     bool touched_ = false;
+
+    bool browsing_ = false;
+    bool saving_ = false;
+    QString notice_;
+    QTimer noticeTimer_;
 
     // ---- The audition of what is heard instead --------------------------------------
     QPointer<AudioController> audio_;

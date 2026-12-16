@@ -30,6 +30,7 @@
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
+#include "rig_browser.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
 #include "score_page.hpp"
@@ -3532,6 +3533,51 @@ void Startup::queueLowerPanel() {
               "a snapshot picked has no doors out");
         rig->back();
         check(!notice->isVisible() && rig->snapshot() == -1, "Back did not give the snapshot up");
+        return true;
+    });
+    // Its browser of rigs (ADR-0441, section 4): it opens over the strip with the
+    // search field in focus, lists the six of Ghostnote's first, moving hears
+    // nothing it cannot give back, and Escape closes it.
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (rig == nullptr) {
+            again_ = true;
+            return false;
+        }
+        if (!rig->browsing()) {
+            rig->browse();
+            again_ = true;
+            return false;
+        }
+        auto* browser = findItem(window_->contentItem(), QStringLiteral("rigBrowser"));
+        auto* search = findItem(window_->contentItem(), QStringLiteral("rigSearch"));
+        auto* list = findItem(window_->contentItem(), QStringLiteral("rigList"));
+        auto* session =
+            window_->findChild<ghostnote::app::RigBrowser*>(QStringLiteral("rigBrowserSession"));
+        if (browser == nullptr || search == nullptr || list == nullptr || session == nullptr ||
+            !browser->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(search->hasActiveFocus(),
+              "the browser of rigs does not open with the search field in focus");
+        check(session->list()->total() >= 6 && session->list()->count() >= 6,
+              "the browser of rigs lists fewer than the six of Ghostnote's");
+        check(list->activeFocusOnTab(), "the browser's list cannot be reached by Tab");
+        session->step(1);
+        check(session->current() == 0, "Down did not move to the first rig of the browser");
+        session->cancel();
+        check(!rig->browsing(), "Escape did not close the browser of rigs");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* browser = findItem(window_->contentItem(), QStringLiteral("rigBrowser"));
+        if (browser != nullptr) {
+            again_ = true;
+            return false;
+        }
+        check(findItem(window_->contentItem(), QStringLiteral("rigStrip")) != nullptr,
+              "closing the browser of rigs lost the strip");
         return true;
     });
     steps_.emplace_back([this, check] {

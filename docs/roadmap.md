@@ -1687,8 +1687,14 @@ it still needs headless and its pull requests in order: ADR-0441.
         index of names, tags, favourites, recents and each file's size and date,
         so that listing opens none that did not change; saving a rig, or a
         built-in one as a copy, with its files, rename, remove, tags
-        (`rigs --library`, ADR-0441); the browser that shows them waits for the
-        interface
+        (`rigs --library`, ADR-0441)
+  - [x] The browser of rigs in the Rig tab (ADR-0441, section 4): one list of
+        Ghostnote's six and the player's own, searched and filtered by style,
+        gain, cost, favourites and recent; moving hears each rig on the track
+        (the audition), Enter chooses in one step, Escape and every other way
+        out give the song's rig back; Listen with the song stopped; Save to my
+        rigs, Open rig..., a dropped `.ghostrig`, and rename, tags, favourite
+        and remove in a row's menu
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

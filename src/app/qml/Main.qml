@@ -2971,11 +2971,33 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
 
+                        AppMenuItem {
+                            objectName: "chooseRigItem"
+                            command: "rig.choose"
+                            text: qsTr("Choose a rig…")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Choose a track.")
+                            enabled: rigEditor.ready
+                            onTriggered: {
+                                rigEditor.show();
+                                rigEditor.browse();
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "saveRigItem"
+                            command: "rig.saveMine"
+                            text: qsTr("Save the rig to my rigs…")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Choose a rig for the track first.")
+                            enabled: rigEditor.hasRig
+                            onTriggered: {
+                                rigEditor.show();
+                                rigEditor.browse(true);
+                            }
+                        }
                         AppMenu {
                             id: loadRigMenu
 
                             objectName: "loadRigMenu"
-                            title: qsTr("Choose a rig")
+                            title: qsTr("Add a rig of Ghostnote")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Choose a track.")
                             enabled: rigEditor.ready
 

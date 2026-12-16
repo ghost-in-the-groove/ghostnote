@@ -34,7 +34,7 @@ struct MidiOptions {
     /// notes after it are taken back to plain; a track without an entry, or whose
     /// library has none of them, is written with General MIDI's programs where
     /// the technique has one. What neither carries is in the warnings.
-    std::vector<core::TrackTechniques> techniques;
+    std::vector<core::TrackTechniques> techniques{};
 };
 
 /// Reads a Standard MIDI File (format 0 or 1; format 2 is read as format 1).

@@ -225,6 +225,14 @@ if(TARGET ghostnote)
     COMMAND ghostnote --smoke-test --menu view "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/band.gp")
   # The caret holds still on screen while an edit above it changes the layout.
   add_test(NAME app.smoke_hold_still COMMAND ghostnote --smoke-test --hold-still)
+  foreach(mode IN ITEMS closed open turn)
+    add_test(NAME app.chat_${mode} COMMAND ghostnote --hold 0.1 --chat-check ${mode}
+      "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/quartet.gp4")
+    set_tests_properties(app.chat_${mode} PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+      TIMEOUT 60)
+  endforeach()
   # The view follows playback through a song several pages long in a short
   # window, holds still once scrolled by hand and not at all with following off.
   add_test(NAME app.smoke_follow COMMAND ghostnote --smoke-test --follow --size 760x480)

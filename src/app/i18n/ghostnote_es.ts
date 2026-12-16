@@ -10886,6 +10886,10 @@
         <translation>Abrir la paleta de comandos al iniciar.</translation>
     </message>
     <message>
+        <source>Measure the chat with --hold (closed, open or turn).</source>
+        <translation>Medir el chat con --hold (closed, open o turn).</translation>
+    </message>
+    <message>
         <source>Show the score as one continuous scroll.</source>
         <translation>Mostrar la partitura como un desplazamiento continuo.</translation>
     </message>

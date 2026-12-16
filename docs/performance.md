@@ -541,6 +541,28 @@ MusicXML, 0.32 MiB as `.ghost`); the huge one 1500 measures (360k notes,
 73.3 MiB of MusicXML, 0.95 MiB as `.ghost`). Each scenario runs three times and
 reports the median.
 
+### Chat on the large song
+
+Run `python scripts/ghostnote.py usage -- --only "app: chat" --runs 3 --hold 3`
+for the three cases in ADR-0452. Add `--offscreen` for a headless run and
+`--json chat.json` for each run's figures. Keep the rendering backend and
+window size the same across runs.
+
+Each process opens the same score. **Closed** checks that neither the panel
+nor its controller was created. **Open** shows the panel and leaves it idle.
+**Turn** also sends a prompt to a recorded stream on loopback, approves only
+the expected edit to the first section, checks the edit and streamed answer,
+then undoes the turn and checks that the original revision is back. The log
+for this turn lives in a temporary directory.
+
+The window check samples every 30 ms. Panel time runs from the open request
+to the first sample with a visible panel of nonzero size. Turn time runs
+from sending to the completed answer and settled edit, including the wait
+for the scripted approval. Process peaks include the turn. The hold starts
+after undo has settled. The chat table subtracts the closed run's median
+private memory during the hold from each case's median. The idle table also
+gives CPU use, wake-ups and frames during the hold.
+
 **2026-11-27, Windows package.** Before: the package of `main` that morning.
 After: with the release build optimised as MSVC's release (ADR-0144), the
 packages trimmed (ADR-0145), XML element text kept in its element on import,

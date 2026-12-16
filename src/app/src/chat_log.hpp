@@ -18,6 +18,11 @@ public:
     void stream(const QString& piece);
     void flush();
     void clear();
+    /// Redirect a measurement to a temporary directory before the first turn.
+    void isolate(const QString& directory) {
+        clear();
+        directory_ = directory;
+    }
     QStringList titles() const;
     bool load(int row);
     void erase(int row);

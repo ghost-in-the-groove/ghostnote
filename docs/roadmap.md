@@ -1660,6 +1660,18 @@ it still needs headless and its pull requests in order: ADR-0441.
         lanes wait for later slices
 - [ ] The board, as MOD Desktop's pedalboards: the same rig as pedals, amps and
       cabinets on a canvas joined by visible cables, in Ghostnote's own look
+  - [x] The board shown (ADR-0441, section 6): "Edit rig" (a button in the tab,
+        a door on the paths card, Sound ▸ Rig) opens the rig as small cards in
+        the strip's place, the input and the output at its ends, joined by
+        cables drawn as one scene-graph item (one line for a mono signal, two
+        for a stereo one, a mark where two become one); a card has its
+        category's colour and icon, its name, its switch and room for its share
+        of the processor and the clip light; a block with a missing file says
+        so; the block chosen has its full view under the board; the board is
+        one stop of Tab, with Left and Right along the cables, Up and Down
+        between paths, Enter, Space and Delete, and a list in running order for
+        a screen reader; "Lay out again" forgets the cells the player put.
+        Dragging, dropping and the bar of blocks wait for the next slice
   - [ ] Blocks dragged in from a bar at the bottom, a tab per category (drive,
         dynamics, filter and wah, pitch, modulation, delay, reverb, amp,
         cabinet, utility), search and favourites; dragged out to remove them;

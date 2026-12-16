@@ -88,9 +88,16 @@ class RigEditor : public EffectEditor {
     /// `description`.
     Q_PROPERTY(QVariantList builtins READ builtins CONSTANT)
     /// The view kept from one run to the next: "quick:<identifier>" of the
-    /// open block, or empty for none. Setting it opens that block of the rig
-    /// shown.
+    /// open block under the strip, or empty for none; "board:<identifier>"
+    /// when the board is shown (0 for no block open). Setting it opens that
+    /// block of the rig shown, on the face it names.
     Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
+    /// Whether the board shows the rig in the strip's place (ADR-0441, section
+    /// 6): "Edit rig". Switching face is no edit; both read these rows.
+    Q_PROPERTY(bool board READ board WRITE setBoard NOTIFY boardChanged)
+    /// Whether some block of the rig shown stands where the player put it, so
+    /// that "Lay out again" has something to forget.
+    Q_PROPERTY(bool canLayOut READ canLayOut NOTIFY layoutChanged)
     /// The audio controller that hears a snapshot picked in place of the one
     /// the song plays (ADR-0441, section 5); without one a pick is shown and
     /// not heard.
@@ -151,6 +158,12 @@ public:
     [[nodiscard]] static QVariantList builtins();
     [[nodiscard]] QString view() const;
     void setView(const QString& view);
+    [[nodiscard]] bool board() const noexcept { return board_; }
+    void setBoard(bool board);
+    [[nodiscard]] bool canLayOut() const noexcept { return canLayOut_; }
+    /// The rig shown, as the song holds it now, for the board to lay out; none
+    /// for a track with no rig. Valid until the song changes.
+    [[nodiscard]] const core::Rig* boardRig() const { return rigNow(); }
     [[nodiscard]] AudioController* audio() const noexcept { return audio_; }
     void setAudio(AudioController* audio);
     [[nodiscard]] QVariantList snapshots() const { return snapshots_; }
@@ -194,6 +207,9 @@ public:
     Q_INVOKABLE bool add(const QString& kind, int part);
     /// Takes block `row` out: "Remove block".
     Q_INVOKABLE void remove(int row);
+    /// Forgets where the player put the blocks on the board, which lays them
+    /// out again: "Lay out rig". Returns whether it changed anything.
+    Q_INVOKABLE bool layOut();
     /// Moves block `from` to be block `to` of the rig's order, the others
     /// keeping theirs: "Move block". The current block stays current.
     Q_INVOKABLE void move(int from, int to);
@@ -282,6 +298,13 @@ signals:
     void macrosChanged();
     void browsingChanged();
     void noticeChanged();
+    /// The board is shown or hidden.
+    void boardChanged();
+    /// Whether "Lay out again" has anything to do changed.
+    void layoutChanged();
+    /// The song was read again and the rows, the rig's name and the rest are
+    /// up to date: what the board lays out is the rig as it stands.
+    void rigSynced();
 
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
@@ -347,6 +370,12 @@ private:
     /// Asks the audio controller for what is shown again, with the rig as the
     /// song holds it, after a drag that was given up.
     void restoreAudition();
+    /// A knob held while the audition plays is let go: the audition asked once more first.
+    void letGoInAudition();
+    /// Whether playback holds a value of a rig's block, or a macro's targets, without a load.
+    [[nodiscard]] static bool holds(const core::Rig& rig, core::RigBlockId block,
+                                    std::size_t parameter);
+    [[nodiscard]] static bool macroHolds(const core::Rig& rig, int macro);
     /// The rig the caret's track shows now, with the song's pinned choice
     /// kept or let go: none for a track with no rig. `onTrack` says whether
     /// the caret is on a track at all.
@@ -414,6 +443,8 @@ private:
     int touchedWhich_ = -1;
     bool touched_ = false;
 
+    bool board_ = false;
+    bool canLayOut_ = false;
     bool browsing_ = false;
     bool saving_ = false;
     QString notice_;

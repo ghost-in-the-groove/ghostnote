@@ -149,6 +149,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("rig.choose", "rig-replace <track> <rig> <path>|builtin:<name>"),
     inWindow("rig.saveMine", "files", "rigs --add"),
     byStep("rig.load.*", "rig-load <track> builtin:<name>"),
+    inWindow("rig.board", "view"),
+    byStep("rig.layOut", "rig-layout <track> <rig>"),
     byStep("rig.bypass", "block-bypass <track> <rig> <block> on|off"),
     byStep("rig.moveEarlier", "block-move <track> <rig> <block> before <block>|last"),
     byStep("rig.moveLater", "block-move <track> <rig> <block> before <block>|last"),

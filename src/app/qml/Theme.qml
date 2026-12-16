@@ -154,6 +154,40 @@ QtObject {
     /// A tool button in a sheet, a popup or a row of a list, beside a field.
     readonly property int toolSmall: scaled(28)
 
+    /// The board of a rig (ADR-0441, section 6): a card, the cell it stands in
+    /// (the gap between two cards is where the cables bend), the room round the
+    /// board, and how near a point must be to a pin to be on it.
+    readonly property int boardCardWidth: scaled(136)
+    readonly property int boardCardHeight: scaled(56)
+    readonly property int boardColumnPitch: scaled(172)
+    readonly property int boardRowPitch: scaled(72)
+    readonly property int boardMargin: scaled(16)
+    readonly property int boardPinRadius: scaled(8)
+    /// The cables: a line's core and its feather, the gap between the two lines of
+    /// a stereo cable and the length over which they become one, as pixels.
+    readonly property real cableThickness: 2
+    readonly property real cableFeather: 1
+    readonly property real cableGap: 4
+    readonly property real cableTaper: 14
+    /// What the cables are drawn in: a mono one, a stereo one, and the one a
+    /// block dragged in would be dropped into.
+    readonly property color cableMono: Qt.alpha(inkSoft, 0.8)
+    readonly property color cableStereo: inkSoft
+    readonly property color cableLit: accentInk
+
+    /// The colour of a category of blocks (BoardCategory: drive, dynamics, filter and
+    /// wah, pitch, modulation, delay, reverb, amp, cabinet, utility): the stripe
+    /// and the icon of a card, at least three to one against the panels.
+    readonly property var categoryHues: dark
+        ? ["#e8844a", "#6fa8e8", "#b58be8", "#4fd1c5", "#5fcb8d", "#e0b050", "#5cc0de", "#e8707e",
+           "#b8a595", "#9aa5b1"]
+        : ["#b4501e", "#2b6cb0", "#7a4eb0", "#0f7f7a", "#1f7f4f", "#a0701a", "#1d7c9c", "#b03a48",
+           "#6b5b4e", "#5b6672"]
+
+    function categoryHue(category: int): color {
+        return category >= 0 && category < categoryHues.length ? categoryHues[category] : inkSoft;
+    }
+
     /// The lower panel (ADR-0265): its tool row and ruler, the width of its
     /// lanes' names at the left, and the room the score keeps over it.
     readonly property int panelRow: scaled(40)

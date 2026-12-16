@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rig_editor.hpp"
 
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
@@ -383,6 +385,15 @@ void RigEditor::sync() {
     syncMarks();
     syncAudition(rig);
     refreshStrip();
+    const bool placed =
+        rig != nullptr && std::ranges::any_of(rig->blocks, [](const core::RigBlock& block) {
+            return block.at.has_value();
+        });
+    if (placed != canLayOut_) {
+        canLayOut_ = placed;
+        emit layoutChanged();
+    }
+    emit rigSynced();
 }
 
 // ---- Snapshots, macros, marks and what is heard instead ---------------------------------
@@ -646,6 +657,37 @@ void RigEditor::restoreAudition() {
     syncAudition(rigNow());
 }
 
+void RigEditor::letGoInAudition() {
+    // The audition asked once more with the rig as it stands, before the hand
+    // lets go: playback lets go when it plays that one, so no value steps back.
+    if (!instead_.isEmpty() && audio_) {
+        restoreAudition();
+    }
+}
+
+namespace {
+
+// Whether playback can hold a value of a block of `kind` while it is turned,
+// without a load: what is made at the source, or what the rig takes live.
+bool holdableValue(core::EffectKind kind, std::size_t parameter) {
+    return core::madeAtSource(kind) || audio::Rig::holdable(kind, parameter);
+}
+
+} // namespace
+
+bool RigEditor::holds(const core::Rig& rig, core::RigBlockId block, std::size_t parameter) {
+    const core::RigBlock* found = rig.find(block);
+    return found != nullptr && holdableValue(found->effect.kind, parameter);
+}
+
+bool RigEditor::macroHolds(const core::Rig& rig, int macro) {
+    const core::RigMacro* found = rig.macro(static_cast<std::uint8_t>(macro));
+    return found != nullptr &&
+           std::ranges::all_of(found->targets, [&](const core::MacroTarget& target) {
+               return holds(rig, target.block, target.parameter);
+           });
+}
+
 template <typename Make>
 std::optional<core::Rig> RigEditor::rigAfter(Make make) const {
     const core::Song* song = document_ ? document_->editedSong() : nullptr;
@@ -865,9 +907,10 @@ bool RigEditor::previewRigKnob(const QString& knob, int which, double value) {
     if (macro && (which < 0 || rig->macro(static_cast<std::uint8_t>(which)) == nullptr)) {
         return false;
     }
-    // A snapshot heard in place of the song's: the audition asked for again
-    // with the value in the rig it is made of.
-    if (!instead_.isEmpty() && audio_) {
+    // A snapshot heard in place of the song's: held in the rig playback has
+    // for the audition when it can hold what the knob moves, else the audition
+    // asked for again with the value in the rig it is made of.
+    if (!instead_.isEmpty() && audio_ && macro && !macroHolds(*rig, which)) {
         return hearInAudition(rigAfter([&](const core::Song& song, std::size_t at, core::RigId of) {
             return macro ? macroCommand(song, at, of, which, value)
                          : trimCommand(song, at, of, value);
@@ -884,10 +927,8 @@ bool RigEditor::previewRigKnob(const QString& knob, int which, double value) {
 }
 
 void RigEditor::endRigKnob(const QString& knob, int which) {
-    if (!instead_.isEmpty() && audio_) {
-        if (hearingAudition_ > 0) {
-            restoreAudition();
-        }
+    if (!instead_.isEmpty() && audio_ && hearingAudition_ > 0) {
+        restoreAudition();
         return;
     }
     if (!document_ || !shown_) {
@@ -901,6 +942,7 @@ void RigEditor::endRigKnob(const QString& knob, int which) {
     if (at == held_.end()) {
         return;
     }
+    letGoInAudition();
     held_.erase(at);
     document_->previewRig({.knob = held});
 }
@@ -1062,6 +1104,12 @@ void RigEditor::remove(int row) {
     }
     edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return core::removeRigBlock(song, at, of, *block);
+    });
+}
+
+bool RigEditor::layOut() {
+    return edit([](const core::Song& song, std::size_t at, core::RigId of) {
+        return core::layOutRig(song, at, of);
     });
 }
 
@@ -1405,9 +1453,10 @@ bool RigEditor::hearValue(core::EffectId id, std::size_t parameter, double value
     if (rig != nullptr && core::macroDriving(*rig, id, parameter).macro != nullptr) {
         return false; // the macro moves it: turning it changes nothing
     }
-    // A snapshot heard in place of the song's: the audition asked for again
-    // with the value in the rig it is made of.
-    if (!instead_.isEmpty() && audio_) {
+    // A snapshot heard in place of the song's: a value playback can hold is
+    // held in the rig it has for the audition, as on the song's own rig; the
+    // others ask for the audition again with the value in the rig it is made of.
+    if (!instead_.isEmpty() && audio_ && !(rig != nullptr && holds(*rig, id, parameter))) {
         return hearInAudition(rigAfter([&](const core::Song& song, std::size_t at, core::RigId of) {
             return valueCommand(song, at, of, id, parameter, value);
         }));
@@ -1424,10 +1473,8 @@ void RigEditor::hearEnd(core::EffectId id, std::size_t parameter, bool /*edited*
     // A hold ends only by being let go, whether the edit was made or not; the
     // edit, when there was one, has been made by now. What was asked of the
     // audition ends with the song's edit, or asks for the rig as it stands.
-    if (!instead_.isEmpty() && audio_) {
-        if (hearingAudition_ > 0) {
-            restoreAudition();
-        }
+    if (!instead_.isEmpty() && audio_ && hearingAudition_ > 0) {
+        restoreAudition();
         return;
     }
     if (!document_ || !shown_) {
@@ -1438,6 +1485,7 @@ void RigEditor::hearEnd(core::EffectId id, std::size_t parameter, bool /*edited*
     if (held == held_.end()) {
         return;
     }
+    letGoInAudition();
     held_.erase(held);
     document_->previewRig({.knob = knob});
 }
@@ -1542,6 +1590,9 @@ bool RigEditor::editBand(const BandEdit& wanted) {
 // ---- The view kept ---------------------------------------------------------------------
 
 QString RigEditor::view() const {
+    if (board_) {
+        return QStringLiteral("board:%1").arg(openId());
+    }
     return openId() == 0 ? QString() : QStringLiteral("quick:%1").arg(openId());
 }
 
@@ -1549,7 +1600,17 @@ void RigEditor::setView(const QString& view) {
     const qsizetype colon = view.lastIndexOf(QLatin1Char(':'));
     bool number = false;
     const uint id = colon > 0 ? view.mid(colon + 1).toUInt(&number) : 0U;
+    setBoard(colon > 0 && view.startsWith(QLatin1String("board")));
     setOpenId(number && id > 0 ? static_cast<int>(id) : 0);
+}
+
+void RigEditor::setBoard(bool board) {
+    if (board_ == board) {
+        return;
+    }
+    board_ = board;
+    emit boardChanged();
+    emit viewChanged();
 }
 
 } // namespace ghostnote::app

@@ -207,6 +207,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigPane.qml
     qml/RigBrowserView.qml
     qml/RigStrip.qml
+    qml/RigBoard.qml
+    qml/RigBoardCard.qml
     qml/RigSnapshots.qml
     qml/RigMacros.qml
     qml/RigPathsCard.qml
@@ -263,6 +265,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_browser_list.cpp
     src/rig_strip_model.hpp
     src/rig_strip_model.cpp
+    src/rig_board_model.hpp
+    src/rig_board_model.cpp
+    src/rig_cables_item.hpp
+    src/rig_cables_item.cpp
     src/compressor_editor.hpp
     src/compressor_editor.cpp
     src/compressor_items.hpp

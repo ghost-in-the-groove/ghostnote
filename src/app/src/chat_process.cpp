@@ -121,18 +121,25 @@ private:
 } // namespace
 
 QList<ChatProgram> ChatProcess::programs() {
-    return {program(QStringLiteral("Claude Code"), QStringLiteral("claude-acp"), {},
-                    QStringLiteral("npm install -g @agentclientprotocol/claude-agent-acp"),
-                    QStringLiteral("claude auth login"), QStringLiteral("mcp__ghostnote__")),
-            program(QStringLiteral("Codex"), QStringLiteral("codex-acp"), {},
-                    QStringLiteral("npm install -g @zed-industries/codex-acp"),
-                    QStringLiteral("codex login"), QStringLiteral("mcp__ghostnote__")),
-            program(QStringLiteral("Gemini CLI"), QStringLiteral("gemini"),
-                    {QStringLiteral("--acp")}, QStringLiteral("npm install -g @google/gemini-cli"),
-                    QStringLiteral("gemini"), QStringLiteral("ghostnote__")),
-            program(QStringLiteral("OpenCode"), QStringLiteral("opencode"), {QStringLiteral("acp")},
-                    QStringLiteral("npm install -g opencode-ai"),
-                    QStringLiteral("opencode auth login"), QStringLiteral("ghostnote_"))};
+    QList<ChatProgram> available{
+        program(QStringLiteral("Claude Code"), QStringLiteral("claude-acp"), {},
+                QStringLiteral("npm install -g @agentclientprotocol/claude-agent-acp"),
+                QStringLiteral("claude auth login"), QStringLiteral("mcp__ghostnote__")),
+        program(QStringLiteral("Codex"), QStringLiteral("codex-acp"), {},
+                QStringLiteral("npm install -g @agentclientprotocol/codex-acp"),
+                QStringLiteral("codex login"), QStringLiteral("mcp__ghostnote__")),
+        program(QStringLiteral("Gemini CLI"), QStringLiteral("gemini"), {QStringLiteral("--acp")},
+                QStringLiteral("npm install -g @google/gemini-cli"), QStringLiteral("gemini"),
+                QStringLiteral("ghostnote__")),
+        program(QStringLiteral("OpenCode"), QStringLiteral("opencode"), {QStringLiteral("acp")},
+                QStringLiteral("npm install -g opencode-ai"), QStringLiteral("opencode auth login"),
+                QStringLiteral("ghostnote_"))};
+    // The registry's short name and the npm package's executable differ.
+    if (available.first().executable.isEmpty()) {
+        available.first().executable =
+            QStandardPaths::findExecutable(QStringLiteral("claude-agent-acp"));
+    }
+    return available;
 }
 
 ChatProgram ChatProcess::custom(const QString& command) {
@@ -158,6 +165,7 @@ public:
         context.clear();
         words.clear();
         waiting = false;
+        cancelling = false;
         if (auto* child = std::exchange(process, nullptr)) {
             child->disconnect();
             children.close();
@@ -195,6 +203,7 @@ public:
             if (event.kind == "ready") {
                 session = QString::fromStdString(event.id);
             } else if (event.kind == "done") {
+                cancelling = false;
                 idle.start(kIdleMs);
             } else if (event.kind == "error" || event.kind == "login" || event.kind == "readOnly") {
                 close();
@@ -205,15 +214,19 @@ public:
             if (process != active) {
                 return;
             }
-            if (event.kind == "ready" && waiting) {
+            if ((event.kind == "ready" || event.kind == "options") && waiting) {
                 sendPrompt();
             }
         }
     }
 
     void sendPrompt() {
-        waiting = false;
         auto batch = client->prompt(context.toStdString(), words.toStdString());
+        // A session/set_config_option reply can still be in flight.
+        waiting = batch.lines.empty();
+        if (waiting) {
+            return;
+        }
         context.clear();
         words.clear();
         dispatch(std::move(batch));
@@ -287,6 +300,7 @@ public:
     QString context;
     QString words;
     bool waiting = false;
+    bool cancelling = false;
 };
 
 ChatProcess::ChatProcess(ChatSocket& socket, QObject* parent)
@@ -304,6 +318,9 @@ void ChatProcess::configure(ChatProgram program, QString session, QString relay)
 }
 
 void ChatProcess::start(const QString& context, const QString& prompt) {
+    if (d_->cancelling) {
+        d_->close();
+    }
     if (running() && !d_->idle.isActive()) {
         return;
     }
@@ -322,7 +339,14 @@ void ChatProcess::cancel() {
     if (d_->waiting) {
         stop();
     } else if (d_->client) {
-        d_->dispatch(d_->client->cancel());
+        auto batch = d_->client->cancel();
+        if (!batch.lines.empty()) {
+            // Give the peer a moment to acknowledge cancellation, even
+            // when its relay was waiting on a permission the player closed.
+            d_->cancelling = true;
+            d_->idle.start(1500);
+            d_->dispatch(std::move(batch));
+        }
     }
 }
 

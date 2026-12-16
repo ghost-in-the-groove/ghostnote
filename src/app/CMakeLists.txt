@@ -204,6 +204,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectCard.qml
     qml/EffectChain.qml
     qml/RigPane.qml
+    qml/RigBrowserView.qml
     qml/RigStrip.qml
     qml/RigSnapshots.qml
     qml/RigMacros.qml
@@ -252,6 +253,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
     src/rig_editor.cpp
+    src/rig_browser.hpp
+    src/rig_browser.cpp
+    src/rig_browser_list.hpp
+    src/rig_browser_list.cpp
     src/rig_strip_model.hpp
     src/rig_strip_model.cpp
     src/compressor_editor.hpp

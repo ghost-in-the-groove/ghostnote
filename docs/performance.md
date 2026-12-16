@@ -2744,12 +2744,12 @@ of its samples, taken while other builds shared the machine.
 | the saturation's full view opened (median of the five runs) | 81.5 ms, 1.4 MiB | 132.1 ms, 2.0 MiB |
 | a hub tick: the chain's point and the master | 3.86 ms | |
 | the same and the level before the saturation | | 3.51 ms |
-| the level dots and their guides moved | | 64 µs |
-| the transfer curve's strip written again (513 points) | | 893 µs |
-| the harmonics' eight bars written | | 10 µs |
-| the curve worked out again for one value moved | | 21.7 µs |
-| the harmonics worked out again (256 points of a sine) | | 29.3 µs |
-| a value the curve does not depend on | | 0.3 µs |
+| the level dots and their guides moved | | 64 Âµs |
+| the transfer curve's strip written again (513 points) | | 893 Âµs |
+| the harmonics' eight bars written | | 10 Âµs |
+| the curve worked out again for one value moved | | 21.7 Âµs |
+| the harmonics worked out again (256 points of a sine) | | 29.3 Âµs |
+| a value the curve does not depend on | | 0.3 Âµs |
 
 - **Opening the view costs about 50 ms and 0.6 MiB in Debug**, a first open that
   includes making the component and its two display items (runs went from 124 to
@@ -2761,10 +2761,10 @@ of its samples, taken while other builds shared the machine.
   views already read; it copies frames only while a meter asks. The tick's two medians
   are within the noise of the shared machine (the one with the extra point came out
   lower); no tick was measured above 6 ms.
-- **A frame is the nodes moved**: 64 µs for the dots and their guides on a tick and 10 µs
-  for the bars, and the 893 µs strip, the dearest, only when a value changed (a drag);
-  the curve itself is worked out in core in 22 µs, the harmonics in 29 µs and only
-  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 µs
+- **A frame is the nodes moved**: 64 Âµs for the dots and their guides on a tick and 10 Âµs
+  for the bars, and the 893 Âµs strip, the dearest, only when a value changed (a drag);
+  the curve itself is worked out in core in 22 Âµs, the harmonics in 29 Âµs and only
+  when the shape or the level (rounded to half a dB) changes, and not at all (0.3 Âµs
   of comparisons) for a value neither depends on. The strip is 7 times the compressor's
   for 4 times the points, in Debug.
 - **The processor is the same**: `saturationSettings()` takes its numbers from core's
@@ -3456,3 +3456,25 @@ narrows.
 - **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
   links (counted from the sizes of the structures, not measured), the routes
   1 KiB and the vertices 17 KiB, all freed with the tab.
+
+## The browser of rigs
+
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`
+(`tests/app/bench_rig_browser.cpp`, hidden from the default run): the browser
+made on a folder of the player's rigs, its list filled (the six of Ghostnote
+and the player's own, joined), without a window.
+
+| Rigs of the player's | Opening, first time | Opening again | Held by the browser | Reading one rig to hear it |
+|---:|---:|---:|---:|---:|
+| 0 | 7.5 ms | 7.4 ms | 0 KiB | 0.00 ms |
+| 200 | 126 ms | 101 ms | 252 KiB | 0.15 ms |
+
+- The browser is made when it first opens and listed on the library's worker:
+  the 100 ms of 200 rigs is the folder read and the index of their files off
+  the interface thread; the Rig tab answers while it fills. Nothing is read or
+  kept while it is closed: closing frees the model and the rows.
+- The player's rigs cost 1.3 KiB each held (name, tags, file, cost and the
+  reason a file cannot be read); a rig's blocks are read only to hear it
+  (0.15 ms) and to measure its cost once per file size.
+- The cost of each rig comes from the timings kept by `rig_costs.txt`, read once
+  on opening; a rig with a block not timed yet says so and is never guessed.

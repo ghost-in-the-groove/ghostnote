@@ -23,6 +23,36 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Rig")
 
+    // Whoever shows the tab takes the browser away with it: the rig heard in
+    // place of the song's goes with the browser (RigBrowser).
+    Component.onDestruction: {
+        if (root.editor)
+            root.editor.browsing = false;
+    }
+
+    // A rig file dropped on the tab is chosen.
+    DropArea {
+        objectName: "rigDrop"
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onEntered: drag => {
+            let wanted = false;
+            for (const url of drag.urls) {
+                if (url.toString().toLowerCase().endsWith(".ghostrig"))
+                    wanted = true;
+            }
+            drag.accepted = wanted && root.editor.ready;
+        }
+        onDropped: drop => {
+            for (const url of drop.urls) {
+                if (url.toString().toLowerCase().endsWith(".ghostrig")) {
+                    root.editor.chooseRigFile(url.toString());
+                    break;
+                }
+            }
+        }
+    }
+
     // The row of snapshots, then the strip with the macros beside it; made only
     // while the track has a rig to show.
     Loader {
@@ -93,24 +123,70 @@ Item {
             font.pixelSize: Theme.fontBody
             color: Theme.inkSoft
         }
-        Flow {
+        TextButton {
+            objectName: "rigChooseButton"
             visible: root.editor.ready
-            width: parent.width
+            kind: "main"
+            text: qsTr("Choose a rig…")
+            Accessible.name: qsTr("Choose a rig for %1").arg(root.trackName)
+            onClicked: root.editor.browse()
+        }
+    }
+
+    // What the last change of rig did that the player should know.
+    Rectangle {
+        id: noticeBar
+
+        objectName: "rigNotice"
+        visible: root.editor.notice.length > 0 && !root.editor.browsing
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6
+        x: 10
+        width: Math.min(parent.width - 20, noticeRow.implicitWidth + 16)
+        height: Theme.toolSmall
+        radius: Theme.radiusSmall
+        color: Theme.accentWash
+        Accessible.role: Accessible.StaticText
+        Accessible.name: root.editor.notice
+
+        Row {
+            id: noticeRow
+
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
-            Repeater {
-                model: root.editor.builtins
-
-                delegate: TextButton {
-                    required property var modelData
-
-                    objectName: "rigBuiltin"
-                    text: modelData.title
-                    enabled: root.editor.ready
-                    Accessible.name: qsTr("Choose the rig %1").arg(modelData.title)
-                    onClicked: root.editor.loadBuiltin(modelData.name)
-                }
+            PlainLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.editor.notice
+                font.pixelSize: Theme.fontSmall
+                color: Theme.accentInk
+                Accessible.ignored: true
             }
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                iconPath: Icons.close
+                implicitWidth: 22
+                implicitHeight: 22
+                tip: qsTr("Dismiss")
+                Accessible.name: qsTr("Dismiss the notice")
+                onClicked: root.editor.clearNotice()
+            }
+        }
+    }
+
+    // The browser of rigs, over everything the tab shows; made only while open.
+    Loader {
+        id: browserLoader
+
+        objectName: "rigBrowserLoader"
+        anchors.fill: parent
+        active: root.editor.browsing
+        visible: active
+        sourceComponent: RigBrowserView {
+            objectName: "rigBrowser"
+            editor: root.editor
+            trackName: root.trackName
         }
     }
 }

@@ -376,7 +376,8 @@ MeterReading MeterAnalysis::take() noexcept {
                          .frames = p.frames,
                          .dropped = p.dropped,
                          .gainReduction = {},
-                         .effects = 0};
+                         .effects = 0,
+                         .followers = {}};
     try {
         reading.integrated = p.loudness.integrated(); // it allocates its blocks
     } catch (...) {

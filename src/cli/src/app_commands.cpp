@@ -146,6 +146,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("effects.moveEarlier", "effect-move <track|reverb|delay|master> <n> <to>"),
     byStep("effects.moveLater", "effect-move <track|reverb|delay|master> <n> <to>"),
     byStep("effects.remove", "effect-remove <track|reverb|delay|master> <n>"),
+    byStep("rig.choose", "rig-replace <track> <rig> <path>|builtin:<name>"),
+    inWindow("rig.saveMine", "files", "rigs --add"),
     byStep("rig.load.*", "rig-load <track> builtin:<name>"),
     byStep("rig.bypass", "block-bypass <track> <rig> <block> on|off"),
     byStep("rig.moveEarlier", "block-move <track> <rig> <block> before <block>|last"),

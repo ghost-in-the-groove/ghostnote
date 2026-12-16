@@ -171,7 +171,6 @@ AppDialog {
                                 wrapMode: Text.Wrap
                             }
                             Picker {
-                                objectName: permission.modelData.tool === "read" ? "chatReadPermission" : ""
                                 Accessible.name: permission.modelData.label
                                 model: [qsTr("Allow"), qsTr("Ask")]
                                 currentIndex: root.controller.askTools.includes(permission.modelData.tool) ? 1 : 0

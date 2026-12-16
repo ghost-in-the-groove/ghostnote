@@ -24,10 +24,9 @@ TEST_CASE("Chat settings expose the current service without opting into outside 
     CHECK_FALSE(destination->property("text").toString().isEmpty());
 
     REQUIRE(settings->setProperty("page", 1));
-    auto* permission = settings->findChild<QObject*>("chatReadPermission");
-    REQUIRE(permission);
-    REQUIRE(controller.setProperty("askTools", QStringList{"read"}));
-    CHECK(permission->property("currentIndex").toInt() == 1);
+    REQUIRE(QMetaObject::invokeMethod(settings.get(), "setPermission",
+                                      Q_ARG(QString, QStringLiteral("read")), Q_ARG(bool, true)));
+    CHECK(controller.askTools().contains("read"));
     REQUIRE(settings->setProperty("page", 2));
     auto* key = settings->findChild<QObject*>("chatApiKey");
     REQUIRE(key);

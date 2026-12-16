@@ -76,7 +76,7 @@ Rectangle {
                 active = true;
         }
         sourceComponent: ChatSettings {
-            parent: Overlay.overlay
+            parent: pane.Overlay.overlay
             anchors.centerIn: parent
             controller: pane.chatSession
             onClosed: settings.active = false

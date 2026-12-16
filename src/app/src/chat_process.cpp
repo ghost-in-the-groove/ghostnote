@@ -121,18 +121,25 @@ private:
 } // namespace
 
 QList<ChatProgram> ChatProcess::programs() {
-    return {program(QStringLiteral("Claude Code"), QStringLiteral("claude-acp"), {},
-                    QStringLiteral("npm install -g @agentclientprotocol/claude-agent-acp"),
-                    QStringLiteral("claude auth login"), QStringLiteral("mcp__ghostnote__")),
-            program(QStringLiteral("Codex"), QStringLiteral("codex-acp"), {},
-                    QStringLiteral("npm install -g @zed-industries/codex-acp"),
-                    QStringLiteral("codex login"), QStringLiteral("mcp__ghostnote__")),
-            program(QStringLiteral("Gemini CLI"), QStringLiteral("gemini"),
-                    {QStringLiteral("--acp")}, QStringLiteral("npm install -g @google/gemini-cli"),
-                    QStringLiteral("gemini"), QStringLiteral("ghostnote__")),
-            program(QStringLiteral("OpenCode"), QStringLiteral("opencode"), {QStringLiteral("acp")},
-                    QStringLiteral("npm install -g opencode-ai"),
-                    QStringLiteral("opencode auth login"), QStringLiteral("ghostnote_"))};
+    QList<ChatProgram> available{
+        program(QStringLiteral("Claude Code"), QStringLiteral("claude-acp"), {},
+                QStringLiteral("npm install -g @agentclientprotocol/claude-agent-acp"),
+                QStringLiteral("claude auth login"), QStringLiteral("mcp__ghostnote__")),
+        program(QStringLiteral("Codex"), QStringLiteral("codex-acp"), {},
+                QStringLiteral("npm install -g @agentclientprotocol/codex-acp"),
+                QStringLiteral("codex login"), QStringLiteral("mcp__ghostnote__")),
+        program(QStringLiteral("Gemini CLI"), QStringLiteral("gemini"), {QStringLiteral("--acp")},
+                QStringLiteral("npm install -g @google/gemini-cli"), QStringLiteral("gemini"),
+                QStringLiteral("ghostnote__")),
+        program(QStringLiteral("OpenCode"), QStringLiteral("opencode"), {QStringLiteral("acp")},
+                QStringLiteral("npm install -g opencode-ai"), QStringLiteral("opencode auth login"),
+                QStringLiteral("ghostnote_"))};
+    // The registry's short name and the npm package's executable differ.
+    if (available.first().executable.isEmpty()) {
+        available.first().executable =
+            QStandardPaths::findExecutable(QStringLiteral("claude-agent-acp"));
+    }
+    return available;
 }
 
 ChatProgram ChatProcess::custom(const QString& command) {

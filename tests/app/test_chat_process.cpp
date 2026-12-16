@@ -37,6 +37,7 @@ app::ChatProgram recording() {
 TEST_CASE("chat: discovery starts no process and custom arguments are kept separate") {
     const auto programs = app::ChatProcess::programs();
     REQUIRE(programs.size() == 4);
+    CHECK(programs.at(1).install.endsWith(QStringLiteral("@agentclientprotocol/codex-acp")));
     for (const auto& program : programs) {
         CHECK_FALSE(program.install.isEmpty());
         CHECK_FALSE(program.tools.isEmpty());

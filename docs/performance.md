@@ -563,6 +563,24 @@ after undo has settled. The chat table subtracts the closed run's median
 private memory during the hold from each case's median. The idle table also
 gives CPU use, wake-ups and frames during the hold.
 
+**2026-12-16, Windows, release build.** The large file for this measurement
+has 20 tracks, 500 measures and 120,624 notes. The separate tool benchmark
+uses a generated song with 160,000 notes. Three runs per case with
+`scripts/usage.py --bin build/release/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering gave these medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 55.5 | – | 3.8 | 8.7 | 4.0 |
+| After a turn | 50.4 | 57.3 | 6.9 | 8.7 | 4.0 |
+
+Opening met the 100 ms and 20 MiB targets. With the composer focused,
+the window kept drawing frames during the hold. Median CPU use was
+1.56% of one core while open and 0.00% while closed and after undo.
+These runs include the recorded server in the process for the turn.
+They exclude a hosted process and any remote service latency.
+
 **2026-12-16, Windows, development build.** Three runs per case with
 `scripts/usage.py --bin build/dev/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
 and software rendering. Medians on the large song follow. The private

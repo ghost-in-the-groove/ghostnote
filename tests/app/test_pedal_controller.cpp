@@ -165,7 +165,9 @@ struct Stage {
     std::size_t lettingGo() const {
         std::size_t count = 0;
         for (const auto& each : told) {
-            count += each.value ? 0 : 1;
+            if (!each.value) {
+                ++count;
+            }
         }
         return count;
     }

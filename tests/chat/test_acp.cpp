@@ -39,6 +39,17 @@ TEST_CASE("ACP permissions check the tool name, never its title", "[chat][acp]")
     CHECK(client.receive(trusted).lines.at(0).contains(R"("optionId":"n")"));
 }
 
+TEST_CASE("ACP never selects an ambiguous or permanent permission", "[chat][acp]") {
+    auto client = running();
+    std::string duplicate(kAsk);
+    duplicate.replace(duplicate.find(R"("n")"), 3, R"("y")");
+    CHECK(client.receive(duplicate).lines.at(0).contains("cancelled"));
+    std::string sticky(kAsk);
+    sticky.replace(sticky.find("reject_once"), 11, "reject_always");
+    auto ask = client.receive(sticky);
+    CHECK(client.answer(ask.events.at(0).id, false).lines.at(0).contains("cancelled"));
+}
+
 TEST_CASE("ACP cancel drains outstanding requests and ignores late chunks", "[chat][acp]") {
     auto client = running();
     auto first = client.receive(kAsk);

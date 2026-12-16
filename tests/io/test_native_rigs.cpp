@@ -3,6 +3,8 @@
 // effects are with their identifiers, the cables written and their places on
 // the board, read back as they were; a block of a kind this Ghostnote does
 // not know left out with a warning and the cables through it joined.
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -156,4 +158,25 @@ TEST_CASE("native rigs: rigs that do not hold fail where they are", "[io][native
           "tracks[0].rigs[0].nextId: 2 is outside 4..2147483648");
     CHECK(failure(R"("rigs":[{"id":1,"name":"A"},{"id":1,"name":"B"}],)") ==
           "tracks[0].rigs: two rigs 1 on one track");
+}
+
+TEST_CASE("native rigs: a rig edited on the board is read back as it was written",
+          "[io][native][rig]") {
+    core::Document doc(oneTrack());
+    doc.execute(core::addRig(doc.song(), 0, "Board"));
+    for (int i = 0; i < 3; ++i) {
+        doc.execute(core::addRigBlock(doc.song(), 0, 1, EffectKind::Utility));
+    }
+    doc.execute(
+        core::insertRigBlockOnCable(doc.song(), 0, 1, EffectKind::Reverb, 2, RigCable::ofBlock(1)));
+    doc.execute(core::addRigPath(doc.song(), 0, 1, 4, 2));
+    doc.execute(core::connectRigBlocks(doc.song(), 0, 1, 6, RigCable::ofBlock(1)));
+    doc.execute(core::placeRigBlock(doc.song(), 0, 1, 3, core::BoardCell{.x = 4, .y = -2}));
+
+    const std::string json = songToJson(doc.song());
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == doc.song());
+    CHECK(core::rigPaths(loaded->track(0).rigs().front()) == 3);
+    CHECK(songToJson(*loaded) == json);
 }

@@ -408,7 +408,30 @@ Each is a pull request of its own in section 11.
    rig's block, trim and macro need the same; and a value held by the hand
    has to win over its lane until it is let go, which a chain's preview does
    not do (a lane keeps its parameter), since a snapshot in the song makes
-   lanes of everything it holds.
+   lanes of everything it holds. *Settled by its pull request (5):*
+   - `Player::previewRig()` holds a `RigKnob` and `endRigPreview()` lets it
+     go. The hold is an atomic of its own for each parameter, not a number
+     while no hand is there, so one read tells both whether and where; the
+     song's value and the lane go on underneath, untouched. Two parameters
+     held together (a macro's) may be heard one block apart.
+   - Let go, the parameter glides to what the song has: at the next block, or
+     for one with a lane at the next step of its grid of 256 frames.
+   - The edit a drag ends in is handed over first and the knob let go after.
+     When that edit loads the song again (a snapshot's value is a lane), the
+     player waits until the audio thread runs the new song, so the value
+     never falls back to the old one in between.
+   - A song loaded while a knob is held is held in the same place from its
+     first frame. A block taken out takes its hold off the sound, and has it
+     back if it returns before the hand lets go. Paused or stopped, the tail
+     still ringing is heard through it, and playing again starts with it.
+     Another song opened lets every knob go.
+   - Not heard until let go: what a rig is made of rather than set to (a
+     cabinet's blend, a capture's quality, a wah's mode, an octaver's
+     intervals, a whammy's two ends, a level of theirs to or from 0). A value
+     that changes how late a block is (a lookahead) is heard, its paths out
+     of step by that much until its edit loads.
+   - A rig's trim was handed to playback only by a load; an edit of it is
+     now taken live as the values are.
 3. **Edits the board needs**: a block put into one given cable (today it
    takes every cable of the block before which it goes); a cable's end moved;
    a split and a mix put around a stretch; a cable to an earlier block with
@@ -509,9 +532,8 @@ change adds to (the CMake lists, the translations, the changelog):
   reorder.
 - A song keeps the name and hash of a file it could not read, so saving it
   again no longer forgets what was missing.
-- Not verified here: that a preview can hold over a lane without a cost to
-  the blocks that have none, the board's figures (they are worked out from
-  knobs and cards already measured, not from a board), and how scrolling with
-  two fingers and dragging on the board live together on a touch pad. Each is
-  measured or tried in its pull request, which amends this ADR if the answer
-  changes a decision.
+- Not verified here: the board's figures (they are worked out from knobs and
+  cards already measured, not from a board), and how scrolling with two fingers
+  and dragging on the board live together on a touch pad. Each is measured or
+  tried in its pull request, which amends this ADR if the answer changes a
+  decision.

@@ -132,6 +132,10 @@ struct TrackLayers {
 /// `sequence` is null.
 [[nodiscard]] TrackLayers trackLayersOf(const core::Track& track, const Sequence* sequence,
                                         std::size_t t);
+/// The same of a track's `rigs` and the `changes` between them, without its
+/// sequence.
+[[nodiscard]] TrackLayers trackLayersOf(std::span<const core::Rig> rigs,
+                                        std::span<const core::RigChange> changes);
 
 /// A track's sound of several layers (TrackLayers): the notes struck on
 /// each layer's sound moved by its whole semitones, so that each plays the
@@ -167,6 +171,19 @@ public:
     /// Never allocates or waits.
     void take(const TrackLayers& layers) noexcept;
     void take(const SourceLayers& layers) noexcept;
+
+    /// Control thread: the pedal of the whammy of rig `rig` is held at
+    /// `position`, 0 to 1, over its lane and where take() stands it, from
+    /// the next grid step on, or let go with none, gliding either way
+    /// (Player::previewRig(), ADR-0441). Returns false for a rig whose whammy
+    /// makes none of its layers. Never allocates or waits.
+    bool holdPosition(core::RigId rig, std::optional<double> position) noexcept;
+    /// Control thread: the levels of rig `rig` are held at `layers`', which
+    /// it fits(), over those take() hands it; let go with letGoLevels().
+    /// Returns false, holding nothing, when it does not fit. Never allocates
+    /// or waits.
+    bool holdLevels(core::RigId rig, const TrackLayers& layers) noexcept;
+    void letGoLevels(core::RigId rig) noexcept;
 
     /// Whether it plays `layers` but for their levels, the positions by hand
     /// and the lanes' points (TrackLayers::fits()), which take() and a load
@@ -260,14 +277,17 @@ private:
     std::vector<RigShare> shares_;            // by rig
     std::vector<std::atomic<double>> levels_; // by rig then member, by hand
     std::vector<std::atomic<double>> hands_;  // by pedal: where it stands by hand
-    std::vector<Gain> gains_;                 // by rig then member
-    std::vector<Bend> bends_;                 // by key
-    std::vector<std::uint8_t> held_;          // by key: whether its note is held
-    std::vector<std::uint8_t> velocities_;    // by key: its note's velocity
-    std::vector<Touch> touches_;              // by key: how it was struck
-    std::vector<float> scratchLeft_;          // a grid's frames
-    std::vector<float> scratchRight_;         // a grid's frames, when stereo
-    std::vector<float> gainFrames_;           // a grid's frames
+    // The same held (holdLevels(), holdPosition()): not a number for none.
+    std::vector<std::atomic<double>> heldLevels_;
+    std::vector<std::atomic<double>> heldHands_;
+    std::vector<Gain> gains_;              // by rig then member
+    std::vector<Bend> bends_;              // by key
+    std::vector<std::uint8_t> held_;       // by key: whether its note is held
+    std::vector<std::uint8_t> velocities_; // by key: its note's velocity
+    std::vector<Touch> touches_;           // by key: how it was struck
+    std::vector<float> scratchLeft_;       // a grid's frames
+    std::vector<float> scratchRight_;      // a grid's frames, when stereo
+    std::vector<float> gainFrames_;        // a grid's frames
     double rate_;
     bool stereo_ = false;
     std::int64_t frame_ = 0;     // the song's frame of the next render

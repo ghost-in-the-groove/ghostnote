@@ -32,6 +32,7 @@ ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files 
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]|<track>:rig:<rig>:in|out|before:<block>|after:<block>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
+ghostnote-cli [--json] transient-curve FILE AT ID [--points 41]  # a transient shaper's response as its view draws it
 ghostnote-cli [--json] saturation-curve FILE AT ID [--band mid] [--points 13] [--level -12]  # a saturation's curve and harmonics as its view draws them
 ghostnote-cli [--json] reverb-decay FILE AT ID [--points 13] [--measure 0]  # a reverb's decay by frequency as its view draws it
 ghostnote-cli [--json] delay-repeats FILE AT ID [--measure 0]  # a delay's repeats as its view draws them
@@ -192,6 +193,14 @@ levels from -60 dB to 0 dB (13, every 5 dB), the level out and what the curve
 takes off, with the knee its character gives and the makeup (auto makeup
 included), the mix blended in. With `--json`: `{"file", "at", "effect",
 "threshold", "knee", "range", "makeup", "curve": [{"in", "out", "reduction"}]}`.
+
+`transient-curve FILE AT ID` works out what the transient shaper `ID` of the
+chain `AT` asks for, as the app's view draws its response (ADR-0449): the gain
+in dB at `--points` differences of its fast follower over its slow one, from
+-10 dB to +10 dB (41), nothing within the dead zone, the attack's value from
+where it is all the way in up, the sustain's from where it is down. With
+`--json`: `{"file", "at", "effect", "attack", "sustain", "deadZone",
+"attackFull", "sustainFull", "curve": [{"difference", "gain"}]}`.
 
 `saturation-curve FILE AT ID` works out what the saturation `ID` of the chain
 `AT` does to a steady sample, as the app's view draws it (ADR-0444): the

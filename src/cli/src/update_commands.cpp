@@ -147,8 +147,7 @@ int runUpdateCheck(bool json, const UpdateOptions& options) {
 void addUpdateCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<UpdateOptions>();
     auto* command = app.add_subcommand(
-        "update-check",
-        "Say whether a newer Ghostnote is out, from GitHub's answers saved in files");
+        "update-check", "Say whether a newer Ghostnote is out, from saved GitHub answers");
     command
         ->add_option(
             "--releases", options->releases,

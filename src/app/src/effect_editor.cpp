@@ -612,6 +612,16 @@ void EffectEditor::setMarks(QVariantList marks) {
     }
 }
 
+QString EffectEditor::meterPoint(const QString& chainPoint, const QString& side) const {
+    return !chainPoint.isEmpty() && openId_ > 0
+               ? chainPoint + QLatin1Char(':') + side + QLatin1Char(':') + QString::number(openId_)
+               : QString();
+}
+
+QString EffectEditor::reductionPoint(const QString& chainPoint) const {
+    return chainPoint;
+}
+
 QString EffectEditor::rigKnobText(const QString& /*knob*/, int /*which*/, double /*value*/) const {
     return {};
 }

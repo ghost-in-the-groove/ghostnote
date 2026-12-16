@@ -22,6 +22,7 @@
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/saturation_curve.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/transient_curve.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 
@@ -1606,6 +1607,82 @@ int runCompressorCurve(bool json, const EqCurveOptions& options) {
     return kExitOk;
 }
 
+// transient-curve FILE AT ID [--points N]: what transient shaper ID of chain AT
+// asks for, at POINTS differences of the fast follower over the slow one from -10
+// dB to +10 dB, as the app's view draws its response (core::transientGainDb()):
+// the attack, the sustain, the dead zone's edge and where each is all the way in.
+int runTransientCurve(bool json, const EqCurveOptions& options) {
+    const auto opened = openSong(options.file);
+    if (!opened) {
+        return fail(opened.error());
+    }
+    const core::Song& song = *opened;
+    const std::optional<core::ChainPlace> place = placeOf(options.at, song);
+    if (!place) {
+        return usageError(
+            Failure{.message = std::format("transient-curve: not a chain: {}", options.at),
+                    .hint = std::format("master, reverb, delay or a track from 0 to {}",
+                                        song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+                    .valid = {"master", "reverb", "delay"}});
+    }
+    const std::vector<Effect>& chain = song.effects(*place);
+    const auto found =
+        std::ranges::find_if(chain, [&](const Effect& e) { return e.id == options.id; });
+    if (found == chain.end() || found->kind != core::EffectKind::TransientShaper) {
+        std::vector<std::string> ids;
+        for (const Effect& e : chain) {
+            if (e.kind == core::EffectKind::TransientShaper) {
+                ids.push_back(std::to_string(e.id));
+            }
+        }
+        return fail(Failure{.message = std::format("the chain of {} has no transient shaper {}",
+                                                   options.at, options.id),
+                            .hint = "the identifiers are those effects lists",
+                            .valid = std::move(ids)});
+    }
+    using Shaper = core::TransientShaperParameter;
+    const double attack = found->values[Shaper::kAttack];
+    const double sustain = found->values[Shaper::kSustain];
+    constexpr double kRange = 10.0;
+    const auto differenceAt = [&](std::size_t i) {
+        return -kRange +
+               (2.0 * kRange * static_cast<double>(i) / static_cast<double>(options.points - 1));
+    };
+    if (!json) {
+        std::cout << std::format(
+            "transient shaper {} of {}: attack {} dB (all the way in at {} dB), sustain {} dB "
+            "(at {} dB), dead zone +-{} dB\n",
+            options.id, options.at, attack, core::kTransientAttackFullDb, sustain,
+            core::kTransientSustainFullDb, core::kTransientDeadDb);
+        for (std::size_t i = 0; i < options.points; ++i) {
+            std::cout << std::format("  {:>6.1f} dB apart {:>6.2f} dB gain\n", differenceAt(i),
+                                     core::transientGainDb(differenceAt(i), attack, sustain));
+        }
+        return kExitOk;
+    }
+    JsonWriter out;
+    out.beginObject()
+        .field("file", options.file)
+        .field("at", options.at)
+        .field("effect", options.id)
+        .field("attack", attack)
+        .field("sustain", sustain)
+        .field("deadZone", core::kTransientDeadDb)
+        .field("attackFull", core::kTransientAttackFullDb)
+        .field("sustainFull", core::kTransientSustainFullDb)
+        .key("curve")
+        .beginArray();
+    for (std::size_t i = 0; i < options.points; ++i) {
+        out.beginObject()
+            .field("difference", differenceAt(i))
+            .field("gain", core::transientGainDb(differenceAt(i), attack, sustain))
+            .endObject();
+    }
+    out.endArray().endObject();
+    std::cout << out.text() << '\n';
+    return kExitOk;
+}
+
 // saturation-curve's options.
 struct SaturationCurveOptions {
     std::string file;
@@ -2023,6 +2100,32 @@ void addEffectCommands(CLI::App& app, Context& context) {
         });
     compressorCurveCommand->callback([&context, compressorCurve] {
         context.exitCode = runCompressorCurve(context.json, *compressorCurve);
+    });
+
+    auto transientCurve = std::make_shared<EqCurveOptions>();
+    transientCurve->points = 41;
+    auto* transientCurveCommand = app.add_subcommand("transient-curve", "A shaper's response");
+    transientCurveCommand->preparse_callback([transientCurveCommand, transientCurve,
+                                              attached =
+                                                  std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        addSongFile(*transientCurveCommand, transientCurve->file);
+        transientCurveCommand
+            ->add_option("at", transientCurve->at,
+                         "Its chain: master, reverb, delay or a track's number")
+            ->required();
+        transientCurveCommand
+            ->add_option("effect", transientCurve->id, "Its identifier, as effects lists it")
+            ->required();
+        transientCurveCommand
+            ->add_option("--points", transientCurve->points, "Differences from -10 to 10 dB (41)")
+            ->check(CLI::Range(2, 2000));
+    });
+    transientCurveCommand->callback([&context, transientCurve] {
+        context.exitCode = runTransientCurve(context.json, *transientCurve);
     });
 
     auto saturationCurve = std::make_shared<SaturationCurveOptions>();

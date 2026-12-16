@@ -27,8 +27,7 @@ Item {
     readonly property int pianoHeight: 12
     /// The point inside the chain at the open equaliser: "<chain>:before:<id>".
     function pointAt(side) {
-        return root.chainPoint.length > 0 && root.editor.openId > 0
-            ? root.chainPoint + ":" + side + ":" + root.editor.openId : "";
+        return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
     }
 
     implicitHeight: 220

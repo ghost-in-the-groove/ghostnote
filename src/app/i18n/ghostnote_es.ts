@@ -16,6 +16,38 @@
         <translation>Dispositivo de audio no disponible: %1</translation>
     </message>
     <message>
+        <source>The track is not in the song any more.</source>
+        <translation>La pista ya no está en la canción.</translation>
+    </message>
+    <message>
+        <source>The rig cannot be heard on this track: %1</source>
+        <translation>El rig no se puede oír en esta pista: %1</translation>
+    </message>
+    <message>
+        <source>The song could not be prepared with that rig.</source>
+        <translation>No se pudo preparar la canción con ese rig.</translation>
+    </message>
+    <message>
+        <source>There is no such track in the song.</source>
+        <translation>No hay tal pista en la canción.</translation>
+    </message>
+    <message>
+        <source>Open a song to listen to it.</source>
+        <translation>Abre una canción para escucharla.</translation>
+    </message>
+    <message>
+        <source>Put the caret in a measure to listen to it.</source>
+        <translation>Pon el cursor en un compás para escucharlo.</translation>
+    </message>
+    <message>
+        <source>This track plays no note in measures %1 to %2.</source>
+        <translation>Esta pista no toca ninguna nota en los compases %1 a %2.</translation>
+    </message>
+    <message>
+        <source>This track plays no note in measure %1.</source>
+        <translation>Esta pista no toca ninguna nota en el compás %1.</translation>
+    </message>
+    <message>
         <source>The SoundFont did not open: %1</source>
         <translation>No se pudo abrir la SoundFont: %1</translation>
     </message>

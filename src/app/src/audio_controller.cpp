@@ -13,6 +13,7 @@
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/system_audio.hpp>
+#include <ghostnote/core/song_with_rig.hpp>
 
 #include "included_sound.hpp"
 #include "recording_controller.hpp"
@@ -159,6 +160,10 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
             [this](const QString& error) {
                 setErrorMessage(tr("The audio devices could not be listed: %1").arg(error));
             });
+    auditionTimer_.setSingleShot(true);
+    auditionTimer_.setTimerType(Qt::PreciseTimer);
+    auditionTimer_.setInterval(kAuditionDelay);
+    connect(&auditionTimer_, &QTimer::timeout, this, &AudioController::applyAudition);
     pollTimer_.setInterval(50ms);
     connect(&pollTimer_, &QTimer::timeout, this, &AudioController::pollPlayback);
     // About one screen refresh: the cursor follows the position.
@@ -404,6 +409,7 @@ void AudioController::applyRecordingExportChoice(ghostnote::audio::ExportRequest
 void AudioController::deviceDisconnected() {
     playWhenOpen_ = false;
     playWhenLoaded_ = false;
+    endListening(false);
     if (player_) {
         player_->pause();
     }
@@ -421,6 +427,7 @@ void AudioController::deviceOpened(const QString& error) {
         setErrorMessage(tr("Audio device unavailable: %1").arg(error));
         playWhenOpen_ = false;
         playWhenLoaded_ = false;
+        endListening(false);
         if (player_) {
             player_->pause();
             pollTransport();
@@ -484,6 +491,13 @@ void AudioController::songEdited() {
     if (!document_ || !document_->song() || !document_->sequence()) {
         return;
     }
+    // The track an audition is on is gone: the songs play as written.
+    if ((audition_ || pendingAudition_) &&
+        std::max(audition_ ? audition_->track : std::size_t{0},
+                 pendingAudition_ ? pendingAudition_->track : std::size_t{0}) >=
+            document_->song()->trackCount()) {
+        dropAudition(tr("The track is not in the song any more."));
+    }
     if (!player_ || !loaded_) {
         // The position waits for the device, or for the player to have the
         // song, at the same place in the music when only the timing changed,
@@ -526,7 +540,14 @@ void AudioController::songEdited() {
 // (sequenceSongChanged()), so that what loads is the song edited. Returns
 // false when it is to load again now.
 bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always) {
-    const ghostnote::core::Song& song = *document_->song();
+    // What the player plays is the song, or the song with the rig an audition
+    // put on a track: its values are what is handed over.
+    const std::shared_ptr<const ghostnote::core::Song> heard =
+        heardSong(document_->song(), auditionLoaded_);
+    if (!heard) {
+        return true; // the audition ended: the song loads again as written
+    }
+    const ghostnote::core::Song& song = *heard;
     effectValues(song, editedEffects_);
     // An edit of the notes or of the mix leaves the chains as they were:
     // playback is not handed them again.
@@ -539,6 +560,34 @@ bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always)
     }
     handedEffects_.clear();
     return document_->sequenceSong() != document_->song();
+}
+
+// What the player is to play for `song` when `audition` is on it, or `song`
+// itself with none. The songs of the last two asked about are kept: an edit
+// asks about the song of the sequence and the song itself, which differ until
+// the edit is sequenced.
+std::shared_ptr<const ghostnote::core::Song>
+AudioController::heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
+                           const std::shared_ptr<const Audition>& audition) {
+    if (!audition || !song) {
+        return song;
+    }
+    for (const Auditioned& kept : auditioned_) {
+        if (kept.from == song && kept.by == audition) {
+            return kept.song;
+        }
+    }
+    try {
+        auto heard = std::make_shared<const ghostnote::core::Song>(ghostnote::core::songWithRig(
+            *song, audition->track, audition->rig, audition->snapshot));
+        auditioned_[auditionedNext_] = {.from = song, .by = audition, .song = heard};
+        auditionedNext_ = (auditionedNext_ + 1) % auditioned_.size();
+        return heard;
+    } catch (const std::exception& error) {
+        dropAudition(
+            tr("The rig cannot be heard on this track: %1").arg(QString::fromUtf8(error.what())));
+        return nullptr;
+    }
 }
 
 // A fader moves: playback hears it at once.
@@ -576,6 +625,14 @@ void AudioController::previewRig() {
         letRigsGo();
         return;
     }
+    // The track plays another rig while it is auditioned: a hand on the
+    // song's rig is heard when the audition ends.
+    if (audition_ && audition_->track == preview.knob.track) {
+        return;
+    }
+    if (std::ranges::find(heldKnobs_, preview.knob) == heldKnobs_.end()) {
+        heldKnobs_.push_back(preview.knob);
+    }
     for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
         if (player != nullptr) {
             static_cast<void>(player->previewRig(*document_->song(), preview.knob, *preview.value));
@@ -604,6 +661,9 @@ void AudioController::letRigsGo(bool now) {
             }
         }
     }
+    for (const ghostnote::audio::RigKnob& knob : lettingGo_) {
+        std::erase(heldKnobs_, knob);
+    }
     lettingGo_.clear();
 }
 
@@ -624,29 +684,57 @@ void AudioController::soloEffect() {
 // The document's sequence with the song it was built from, then the edited
 // song's mix. The player is prepared on a worker (ADR-0112): its events and
 // any new sounds, which can mean reading samples. Playback goes on with what
-// it has until the newest prepared song is published.
+// it has until the newest prepared song is published. With an audition on,
+// the song is the one with its rig on the track (core::songWithRig()), and
+// the sequence of that song, which differs from the document's in what the
+// rig does, is made on the worker with the same speed and clicks.
 void AudioController::loadSequence() {
+    const std::shared_ptr<const Audition> audition = audition_;
+    std::shared_ptr<const ghostnote::core::Song> withRig;
+    if (audition) {
+        withRig = heardSong(document_->sequenceSong(), audition);
+    }
+    // The audition could not be had and ended itself: it asked for the song
+    // again, as written, which is the newest request.
+    if (audition && !withRig) {
+        return;
+    }
     preparing_.request(
         [prepare = player_->preparer(), song = document_->sequenceSong(),
-         sequence = document_->sequence()] {
+         sequence = document_->sequence(), heard = std::move(withRig)] {
+            if (heard) {
+                const ghostnote::audio::Sequence made(
+                    *heard, {.speed = sequence->speed(), .metronome = sequence->metronome()});
+                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*heard, made));
+            }
             return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, *sequence));
         },
-        [this, sequence = document_->sequence()](
-            const std::shared_ptr<ghostnote::audio::PreparedSong>& prepared) {
-            if (player_ && document_ && document_->song()) {
-                publishSequence(sequence, std::move(*prepared));
+        [this, sequence = document_->sequence(),
+         audition](const std::shared_ptr<ghostnote::audio::PreparedSong>& prepared) {
+            if (!player_ || !document_ || !document_->song()) {
+                return;
             }
+            if (audition != audition_) {
+                loadSequence(); // cannot be: every change of audition asks again
+                return;
+            }
+            publishSequence(sequence, std::move(*prepared), audition);
         },
         [this](std::exception_ptr error) {
             playWhenLoaded_ = false;
             letRigsGo(true); // the edit does not come
             setErrorMessage(ghostnote::app::workerError(error));
+            if (audition_) {
+                // Not the rig's fault as likely as the song's, but the song
+                // as written is the one to have.
+                dropAudition(tr("The song could not be prepared with that rig."));
+            }
         });
 }
 
 void AudioController::publishSequence(
     const std::shared_ptr<const ghostnote::audio::Sequence>& sequence,
-    ghostnote::audio::PreparedSong prepared) {
+    ghostnote::audio::PreparedSong prepared, const std::shared_ptr<const Audition>& audition) {
     // The trainer's next pass was made for the song playing: it gives way,
     // unless the player has taken it already.
     dropNextPass();
@@ -669,6 +757,12 @@ void AudioController::publishSequence(
     const double speed = positionSpeed();
     loaded_ = sequence;
     placed_ = sequence;
+    // What the player plays has the rig of that audition on its track, or
+    // none: the values it is handed from now on are those of that song.
+    if (auditionLoaded_ != audition) {
+        auditionLoaded_ = audition;
+        emit auditionChanged();
+    }
     // The position counts in the new sequence from now: told with its speed.
     if (const double position = player_->position();
         position != position_ || positionSpeed() != speed) {
@@ -691,7 +785,7 @@ void AudioController::publishSequence(
         loadSequence(); // a chain was added to, cut or reordered while it was prepared
     }
     letRigsGo();
-    if (playWhenLoaded_) {
+    if (playWhenLoaded_ && !waitingForAudition()) {
         playWhenLoaded_ = false;
         playLoaded();
     }
@@ -700,8 +794,12 @@ void AudioController::publishSequence(
 // A new song (or none): the transport goes back to its start, paused.
 void AudioController::loadSong() {
     clearLoop();
+    // Another song: no rig of the song before is heard on its tracks.
+    dropAudition({}, false);
+    auditionLoaded_.reset();
     // The knobs a hand held were the song's before.
     lettingGo_.clear();
+    heldKnobs_.clear();
     for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
         if (player != nullptr) {
             player->endRigPreviews();
@@ -755,7 +853,7 @@ void AudioController::togglePlayback() {
     // The player does not have the document's song yet (the first time,
     // another song): playback starts once it has, and a second press while
     // it is prepared takes that back.
-    if (!loaded_) {
+    if (!loaded_ || waitingForAudition()) {
         playWhenLoaded_ = !playWhenLoaded_;
         if (playWhenLoaded_ && !preparing_.busy()) {
             loadSequence();
@@ -778,6 +876,9 @@ void AudioController::playLoaded() {
     } else {
         player_->play();
     }
+    if (listen_) {
+        listen_->started = true;
+    }
     transportTimer_.start();
     pollTransport();
 }
@@ -785,6 +886,7 @@ void AudioController::playLoaded() {
 void AudioController::stopPlayback() {
     playWhenOpen_ = false;
     playWhenLoaded_ = false;
+    endListening(false);
     if (player_) {
         player_->pause();
         player_->seek(0.0);
@@ -797,6 +899,7 @@ void AudioController::stopPlayback() {
 }
 
 void AudioController::seek(double seconds) {
+    endListening(false); // the transport is somewhere else now
     if (player_ && loaded_) {
         player_->seek(seconds);
         transportTimer_.start();
@@ -830,6 +933,15 @@ void AudioController::pollTransport() {
             setErrorMessage(QString::fromStdString(*err));
         }
         recordingErrorReported_ = true;
+    }
+    // A Listen plays its passage and stops; a pause in it, or the end of the
+    // song, ends it as well.
+    if (listen_ && listen_->started) {
+        if (!player_->isPlaying()) {
+            endListening(false);
+        } else if (player_->position() >= listen_->to) {
+            endListening(true);
+        }
     }
     const bool playing = player_->isPlaying();
     // Until the player has the document's song, the position is the one the
@@ -872,15 +984,30 @@ void AudioController::followDeviceRate() {
         (next_ && next_->sampleRate() == rate)) {
         return; // nothing to follow, or a player for that rate is on its way
     }
+    // What the player plays is the song with the audition it was made with.
+    const std::shared_ptr<const Audition> audition = auditionLoaded_;
+    std::shared_ptr<const ghostnote::core::Song> withRig;
+    if (audition) {
+        withRig = heardSong(document_->sequenceSong(), audition);
+        if (!withRig) {
+            return; // the audition ended: the song loads again as written
+        }
+    }
     next_ = std::make_unique<ghostnote::audio::Player>(rate);
     next_->setSoundBank(bank_);
     next_->setCaptureSource(ghostnote::audio::namCaptures());
     switching_.request(
-        [prepare = next_->preparer(), song = document_->sequenceSong(), sequence = loaded_] {
+        [prepare = next_->preparer(), song = document_->sequenceSong(), sequence = loaded_,
+         heard = std::move(withRig)] {
+            if (heard) {
+                const ghostnote::audio::Sequence made(
+                    *heard, {.speed = sequence->speed(), .metronome = sequence->metronome()});
+                return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*heard, made));
+            }
             return std::make_shared<ghostnote::audio::PreparedSong>(prepare(*song, *sequence));
         },
-        [this, sequence = loaded_,
-         bank = bank_](const std::shared_ptr<ghostnote::audio::PreparedSong>& prepared) {
+        [this, sequence = loaded_, bank = bank_,
+         audition](const std::shared_ptr<ghostnote::audio::PreparedSong>& prepared) {
             std::unique_ptr<ghostnote::audio::Player> next = std::move(next_);
             if (!player_ || !next || !document_ || !document_->song()) {
                 return;
@@ -889,7 +1016,7 @@ void AudioController::followDeviceRate() {
             // The device, the song or its sound changed while it was
             // prepared: a player for what is current now, if any.
             if (!device_.isReady() || device_.sampleRate() != next->sampleRate() ||
-                loaded_ != sequence || bank_ != bank) {
+                loaded_ != sequence || bank_ != bank || auditionLoaded_ != audition) {
                 followDeviceRate();
                 return;
             }
@@ -991,6 +1118,213 @@ void AudioController::clearLoop() {
     applyLoop();
     emit loopChanged();
     setTrainerPass(0);
+}
+
+// ---- A rig heard before it is chosen (ADR-0441, section 4) ----------------------
+
+namespace {
+
+// The seconds of written measure `first` and the three after it (fewer at the
+// end of the song) as they play the first time, and whether `track` strikes a
+// note in them; nothing when they never play.
+struct Passage {
+    double from = 0.0;
+    double to = 0.0;
+    bool notes = false;
+    std::size_t last = 0; // the last measure of it
+};
+
+std::optional<Passage> listenPassage(const ghostnote::audio::Sequence& sequence, std::size_t first,
+                                     std::size_t measureCount, std::size_t track) {
+    if (first >= measureCount) {
+        return std::nullopt;
+    }
+    const std::size_t last = std::min(first + 3, measureCount - 1);
+    const auto span = sequence.passage(first, last);
+    if (!span) {
+        return std::nullopt;
+    }
+    Passage passage{.from = span->first, .to = span->second, .notes = false, .last = last};
+    const auto events = sequence.trackEvents(track);
+    auto at =
+        std::ranges::lower_bound(events, passage.from, {}, &ghostnote::audio::NoteEvent::time);
+    for (; at != events.end() && at->time < passage.to; ++at) {
+        if (at->kind == ghostnote::audio::EventKind::NoteOn) {
+            passage.notes = true;
+            break;
+        }
+    }
+    return passage;
+}
+
+bool sameAudition(const auto& a, const auto& b) {
+    return a.track == b.track && a.snapshot == b.snapshot && a.rig == b.rig;
+}
+
+} // namespace
+
+void AudioController::auditionRig(int track, ghostnote::core::Rig rig,
+                                  std::optional<std::uint8_t> snapshot) {
+    if (!document_ || !document_->song() || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song()->trackCount()) {
+        dropAudition(tr("There is no such track in the song."));
+        return;
+    }
+    auto asked = std::make_shared<const Audition>(Audition{
+        .track = static_cast<std::size_t>(track), .rig = std::move(rig), .snapshot = snapshot});
+    if (audition_ && sameAudition(*audition_, *asked)) {
+        // Back to the rig that is asked of the songs: what waited is no longer
+        // wanted, and nothing is prepared.
+        if (pendingAudition_) {
+            pendingAudition_.reset();
+            auditionTimer_.stop();
+            emit auditionChanged();
+        }
+        return;
+    }
+    pendingAudition_ = std::move(asked);
+    auditionTimer_.start(); // a newer request restarts the wait
+    emit auditionChanged();
+}
+
+// The request that waited long enough is asked of every song from now on, and
+// the song is prepared again with it: the one request that reaches the lane.
+void AudioController::applyAudition() {
+    auditionTimer_.stop();
+    if (!pendingAudition_) {
+        return;
+    }
+    std::shared_ptr<const Audition> asked = std::move(pendingAudition_);
+    pendingAudition_.reset();
+    audition_ = std::move(asked);
+    auditioned_ = {};
+    auditionedNext_ = 0;
+    releaseKnobsOf(audition_->track);
+    emit auditionChanged();
+    if (player_ && document_ && document_->song() && document_->sequence()) {
+        loadSequence();
+    }
+}
+
+void AudioController::endAudition() {
+    dropAudition();
+}
+
+// The songs are played as written again: at once when the audition has been
+// asked of them (the song is prepared again, the lane publishing only that
+// one), and with nothing to do when it only waited.
+void AudioController::dropAudition(const QString& why, bool reload) {
+    auditionTimer_.stop();
+    const bool asked = audition_ != nullptr;
+    const bool was = asked || pendingAudition_;
+    audition_.reset();
+    pendingAudition_.reset();
+    auditioned_ = {};
+    auditionedNext_ = 0;
+    endListening(true);
+    if (!was) {
+        return;
+    }
+    emit auditionChanged();
+    if (!why.isEmpty()) {
+        emit auditionLost(why);
+    }
+    if (asked && reload && player_ && document_ && document_->song() && document_->sequence()) {
+        loadSequence();
+    }
+}
+
+// A hand on a knob of the track's rigs is let go: the track plays another rig.
+void AudioController::releaseKnobsOf(std::size_t track) {
+    for (const ghostnote::audio::RigKnob& knob : heldKnobs_) {
+        if (knob.track != track) {
+            continue;
+        }
+        for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
+            if (player != nullptr) {
+                player->endRigPreview(knob);
+            }
+        }
+    }
+    std::erase_if(heldKnobs_,
+                  [track](const ghostnote::audio::RigKnob& knob) { return knob.track == track; });
+}
+
+int AudioController::auditionTrack() const {
+    if (pendingAudition_) {
+        return static_cast<int>(pendingAudition_->track);
+    }
+    return audition_ ? static_cast<int>(audition_->track) : -1;
+}
+
+QString AudioController::listenProblem(int track) const {
+    if (!document_ || !document_->song() || !document_->sequence()) {
+        return tr("Open a song to listen to it.");
+    }
+    if (document_->caretTrack() < 0) {
+        return tr("Put the caret in a measure to listen to it.");
+    }
+    const auto first = static_cast<std::size_t>(document_->caretMeasure());
+    const auto measures = document_->song()->measureCount();
+    if (track < 0 || static_cast<std::size_t>(track) >= document_->song()->trackCount()) {
+        return tr("There is no such track in the song.");
+    }
+    const auto passage =
+        listenPassage(*document_->sequence(), first, measures, static_cast<std::size_t>(track));
+    if (passage && passage->notes) {
+        return {};
+    }
+    if (passage && passage->last > first) {
+        return tr("This track plays no note in measures %1 to %2.")
+            .arg(first + 1)
+            .arg(passage->last + 1);
+    }
+    return tr("This track plays no note in measure %1.").arg(first + 1);
+}
+
+bool AudioController::listenToAudition() {
+    if (!auditioning() || listen_ || playingSong_ || playWhenOpen_ || playWhenLoaded_ ||
+        !listenProblem(auditionTrack()).isEmpty()) {
+        return false;
+    }
+    const auto passage =
+        listenPassage(*document_->sequence(), static_cast<std::size_t>(document_->caretMeasure()),
+                      document_->song()->measureCount(), static_cast<std::size_t>(auditionTrack()));
+    if (!passage) {
+        return false;
+    }
+    applyAudition(); // Listen is asked for: no more waiting for a newer request
+    const double before = position_;
+    seek(passage->from);
+    listen_ = Listen{.from = passage->from, .to = passage->to, .before = before, .started = false};
+    emit listeningChanged();
+    togglePlayback();
+    if (!playWhenOpen_ && !playWhenLoaded_ && !(player_ && player_->isPlaying())) {
+        endListening(false); // nothing came of it: a device that does not open
+    }
+    return true;
+}
+
+// The Listen is over: its passage played, or it was taken over. With `restore`
+// it stops and puts the transport back where it was before.
+void AudioController::endListening(bool restore) {
+    if (!listen_) {
+        return;
+    }
+    const Listen listen = *listen_;
+    listen_.reset();
+    emit listeningChanged();
+    if (!listen.started) {
+        playWhenOpen_ = false;
+        playWhenLoaded_ = false;
+    }
+    if (restore && player_) {
+        player_->pause();
+        if (listen.started) {
+            player_->seek(listen.before);
+        }
+        pollTransport();
+    }
 }
 
 // ---- The speed trainer (ADR-0195) ---------------------------------------------
@@ -1114,8 +1448,11 @@ void AudioController::makeTrainerSession() {
 
 // What plays, as the trainer's session needs it.
 ghostnote::audio::TrainerSession::Source AudioController::trainerSource() const {
+    // Not while an audition is played: its song is not the document's, which
+    // takes the pass's sequence as its own (followPass()).
     return {.loaded = loaded_,
-            .song = loaded_ == document_->sequence() ? document_->sequenceSong() : nullptr,
+            .song = loaded_ == document_->sequence() && !auditionLoaded_ ? document_->sequenceSong()
+                                                                         : nullptr,
             .from = loopFrom_,
             .to = loopTo_};
 }

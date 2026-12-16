@@ -11,6 +11,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/song_with_rig.hpp>
 
 #include "bench_songs.hpp"
 #include <catch2/benchmark/catch_benchmark.hpp>
@@ -156,6 +157,28 @@ TEST_CASE("rig change benchmarks", "[benchmark][audio][rigchanges]") {
     };
     BENCHMARK("1 s of 8 guitars changing rig every 8 measures") {
         return second(*changingPlayer, left, right);
+    };
+    SUCCEED();
+}
+
+// A rig heard before it is chosen (ADR-0441, section 4): what an audition adds
+// to the interface thread (the song with the rig on a track) and to the worker
+// that prepares it (its sequence, its load), against the figures above for the
+// same eight guitars; with no audition none of it is made.
+TEST_CASE("rig audition benchmarks", "[benchmark][audio][rigchanges][audition]") {
+    const core::Song song = guitars(false);
+    const core::Rig heard = rigOf(5, -4.0);
+    const core::Song auditioned = core::songWithRig(song, 3, heard);
+    const audio::Sequence sequence(auditioned);
+
+    BENCHMARK("the song with the rig on one of 8 guitars of 200 measures (interface thread)") {
+        return core::songWithRig(song, 3, heard).trackCount();
+    };
+    BENCHMARK("sequence that song (worker)") {
+        return audio::Sequence(auditioned).eventCount();
+    };
+    BENCHMARK("load that song (worker, then published)") {
+        return loaded(auditioned, sequence)->sampleRate();
     };
     SUCCEED();
 }

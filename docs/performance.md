@@ -2991,6 +2991,25 @@ song's seconds, 17 ms against 7, is that tail landing in some seconds and not
 others), and the 64 frames in which both rigs are fed. The predicted cost
 counts a track's two dearest rigs, which bounds this.
 
+**2026-12-16, a rig heard before it is chosen (ADR-0441, slice 9).** Same
+machine, song and `release` preset, `rig audition benchmarks`, 100 samples, the
+mean: the song with a rig on one of the eight guitars, as `songWithRig()` makes
+it, then that song prepared as the controller does for an audition.
+
+| Per audition asked | Time | Where |
+|---|---|---|
+| `songWithRig()` of the song of 200 measures and eight guitars | 33 us | interface thread; a copy of the song's handles, the measures shared |
+| sequence that song | 6.7 ms (5.7 ms in the figures above, a run apart, with the load of the day) | the worker |
+| load it into a player | 1.5 ms (1.8 to 3.1 ms the figures above) | the worker, then published |
+
+The audition costs what one edit of the song costs, once, after the 120 ms a
+request waits for a newer one; requests that are replaced meanwhile cost
+nothing. The song made for an audition is kept for the next load of the same
+song (two are kept), so an edit made while it plays is sequenced and loaded,
+not copied again. With no audition on nothing is paid: each load, effect
+hand-over and knob hold looks at an empty pointer, and the audio thread is
+untouched.
+
 ### Rigs that come with Ghostnote
 
 **2026-12-12, the six built-in rigs (ADR-0437, ADR-0410 task 20).** Levels:

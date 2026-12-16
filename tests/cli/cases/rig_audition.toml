@@ -1,0 +1,32 @@
+# End-to-end cases of ghostnote-cli: a rig heard on a track before it is chosen
+# (ADR-0441, section 4), which the window's audition plays through
+# core::songWithRig(). tests/cli/cli_cases.py describes the keys (ADR-0213).
+
+[[case]]
+name = 'audition_renders_as_the_song_edited_so'
+script = 'check_audition_render.py {build} {out}'
+stdout = 'replaced: equal, \d+ bytes; loaded: equal, \d+ bytes; snapshot: equal, \d+ bytes; the audition renders as the song edited so'
+
+[[case]]
+name = 'audition_unknown_builtin_rig'
+run = 'render-audio {corpus}/gp/melody.gp3 --audition 0 builtin:banjo'
+exit = 1
+stderr = ['not a built-in rig: banjo', 'valid: clean, crunch, lead, metal, bass, acoustic']
+
+[[case]]
+name = 'audition_track_the_song_lacks'
+run = 'render-audio {corpus}/gp/melody.gp3 --audition 99 builtin:lead'
+exit = 1
+stderr = '--audition: no track 99'
+
+[[case]]
+name = 'audition_snapshot_needs_audition'
+run = 'render-audio {corpus}/gp/melody.gp3 --audition-snapshot 0'
+exit = 2
+stderr = '--audition-snapshot needs --audition'
+
+[[case]]
+name = 'audition_snapshot_the_rig_lacks'
+run = 'render-audio {corpus}/gp/melody.gp3 --audition 0 builtin:lead --audition-snapshot 7'
+exit = 1
+stderr = 'no snapshot in slot 7'

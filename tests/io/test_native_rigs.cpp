@@ -3,6 +3,7 @@
 // effects are with their identifiers, the cables written and their places on
 // the board, read back as they were; a block of a kind this Ghostnote does
 // not know left out with a warning and the cables through it joined.
+#include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -179,4 +180,22 @@ TEST_CASE("native rigs: a rig edited on the board is read back as it was written
     CHECK(*loaded == doc.song());
     CHECK(core::rigPaths(loaded->track(0).rigs().front()) == 3);
     CHECK(songToJson(*loaded) == json);
+}
+
+TEST_CASE("native rigs: a replaced and reordered rig keeps its changes through a round trip",
+          "[io][native][rig]") {
+    core::Song song = oneTrack();
+    song.setRigs(0, {Rig{.id = 1, .name = "Clean"}, Rig{.id = 2, .name = "Other"}});
+    song.setRigChanges(0, {core::RigChange{.measure = 0, .offset = {}, .rig = 2}});
+    core::Document doc(std::move(song));
+    core::Rig lead = core::builtinRigs()[*core::findBuiltinRig("lead")].rig;
+    doc.execute(core::replaceRig(doc.song(), 0, 2, lead));
+    const std::vector<core::RigId> order = {2, 1};
+    doc.execute(core::reorderRigs(doc.song(), 0, order));
+    const auto loaded = songFromJson(songToJson(doc.song()));
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == doc.song());
+    CHECK(loaded->track(0).rigs()[0].id == 2);
+    CHECK(loaded->track(0).rigs()[0].name == "Lead");
+    CHECK(loaded->track(0).rigChanges().front().rig == 2);
 }

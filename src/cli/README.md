@@ -614,7 +614,13 @@ plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of t
 cabinets that come with the program, which `effects` lists and a song names without
 carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
 `rig-load <track> <path>|builtin:<name>` (a rig file's rig, or one of the rigs that
-come with the program, which `effects` lists; last of the track's, ADR-0437),
+come with the program, which `effects` lists with their style (clean, crunch, lead, metal, bass,
+acoustic) and gain (low, medium, high) tags; last of the track's, ADR-0437),
+`rig-replace <track> <rig> <path>|builtin:<name>` (the rig becomes that one in place and keeps its
+identifier, so the rig changes that name it stay; each macro takes the lane the old rig's macro in
+its slot had, other lanes go, a change naming a snapshot the new rig lacks plays the rig as it
+stands, ADR-0441), `rig-order <track> <rig>...` (the track's rigs in this order, each named once;
+the first is the sound from the start, ADR-0441),
 `cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]` and
 `cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]` (a cable
 from the rig's input or an output of a block before it into an input of the

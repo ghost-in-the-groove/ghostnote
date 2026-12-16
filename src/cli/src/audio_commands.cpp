@@ -2341,8 +2341,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
     soundFont->callback([&context, font] { context.exitCode = runSoundFont(context.json, *font); });
 
     auto sfz = std::make_shared<SfzOptions>();
-    auto* sfzCommand = app.add_subcommand(
-        "sfz", "Read an SFZ instrument and its samples, and say what Ghostnote plays of it");
+    auto* sfzCommand = app.add_subcommand("sfz", "Read an SFZ instrument and its samples");
     sfzCommand->add_option("file", sfz->file, "An .sfz file")->required();
     sfzCommand->callback([&context, sfz] { context.exitCode = runSfz(context.json, *sfz); });
 

@@ -1,0 +1,42 @@
+# The reverb's decay by frequency as its view draws it (ADR-0446): the
+# processor's own design at 13 frequencies from 20 Hz to 20 kHz, the decays and
+# crossovers that make it, the pre-delay at the song's tempo, in --json too.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# The plate of reverb_edit: 3.5 s, the lows 120 % and the highs 60 % of it, an
+# eighth note dotted of pre-delay at 120 quarter notes a minute (375 ms).
+[[case]]
+name = 'reverb_decay'
+run = 'reverb-decay {out}/cli-reverb.ghost reverb 1'
+stdout = ['^reverb 1 of reverb: plate, decay 3\.5 s, lows 120 %, highs 60 %, crossovers 250 Hz and 4000 Hz, pre-delay 375\.0 ms\n',
+          '\n      20\.0 Hz +\d\.\d{3} s\n',
+          '\n   20000\.0 Hz +\d\.\d{3} s\n']
+
+[[case]]
+name = 'reverb_decay_json'
+run = '--json reverb-decay {out}/cli-reverb.ghost reverb 1 --points 3'
+json_has = '{"at":"reverb","effect":1,"type":"plate","space":50,"decay":3.5,"lowDecay":120,"highDecay":60,"lowCrossover":250,"highCrossover":4000,"preDelay":0.375,"sampleRate":48000}'
+stdout = '"bands":\[\{"hz":100,"seconds":[0-9.]+\},\{"hz":1000,"seconds":[0-9.]+\},\{"hz":8000,"seconds":[0-9.]+\}\]'
+
+# A slower measure lengthens a note value of pre-delay; milliseconds stay.
+[[case]]
+name = 'reverb_decay_tempo'
+run = '--json edit --out {out}/cli-reverb-slow.ghost --in {out}/cli-reverb.ghost "tempo-from 0 60"'
+makes = 'cli-reverb-slow.ghost'
+
+[[case]]
+name = 'reverb_decay_tempo_heard'
+run = '--json reverb-decay {out}/cli-reverb-slow.ghost reverb 1 --points 2'
+stdout = '"preDelay":0\.5,'
+
+[[case]]
+name = 'reverb_decay_no_reverb'
+run = 'reverb-decay {out}/cli-delay.ghost delay 1'
+exit = 1
+stderr = ['the chain of delay has no reverb 1']
+
+[[case]]
+name = 'reverb_decay_no_chain'
+run = 'reverb-decay {out}/cli-reverb.ghost bus 0'
+exit = 2
+stderr = ['reverb-decay: not a chain: bus', 'valid: master, reverb, delay']

@@ -381,10 +381,18 @@ void EffectEditor::syncOpen(bool placeShown) {
         }
     }
     const bool bypassed = effect != nullptr && effect->bypassed;
+    // A delay's or a reverb's time in note values moves with the tempo where
+    // the caret is, which its view draws.
+    double whole = 0.0;
+    if (kind == core::EffectKind::Delay || kind == core::EffectKind::Reverb) {
+        whole = secondsPerWhole();
+    }
+    const bool tempoMoved = whole != openWhole_;
+    openWhole_ = whole;
     if (reopened) {
         emit openChanged();
     }
-    if (reopened || values != openValues_ || bypassed != openBypassed_) {
+    if (reopened || tempoMoved || values != openValues_ || bypassed != openBypassed_) {
         openValues_ = std::move(values);
         openBypassed_ = bypassed;
         emit openValuesChanged();

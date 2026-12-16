@@ -15,6 +15,7 @@
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
 #include "compressor_editor.hpp"
+#include "delay_editor.hpp"
 #include "dynamics_lane_item.hpp"
 #include "effect_chain_editor.hpp"
 #include "eq_editor.hpp"
@@ -30,6 +31,7 @@
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
+#include "reverb_editor.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
 #include "score_page.hpp"
@@ -3424,6 +3426,98 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the saturation added was not undone, or its view stayed open");
+        // A reverb's own view next (ADR-0446).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("reverb")), "its Effects tab added no reverb");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* decay = findItem(window_->contentItem(), QStringLiteral("reverbDecay"));
+        auto* tail = findItem(window_->contentItem(), QStringLiteral("reverbTail"));
+        auto* handle = findItem(window_->contentItem(), QStringLiteral("reverbHandle0"));
+        auto* rev =
+            window_->findChild<ghostnote::app::ReverbEditor*>(QStringLiteral("reverbEditor"));
+        if (decay == nullptr || tail == nullptr || handle == nullptr || rev == nullptr ||
+            !decay->isVisible() || decay->width() <= 0.0 || decay->height() <= 0.0 ||
+            tail->width() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(rev->active(), "the reverb's view shows no reverb");
+        check(countItems(decay, QStringLiteral("reverbHandle0")) == 1 &&
+                  findItem(decay, QStringLiteral("reverbHandle4")) != nullptr,
+              "the reverb's view has not its five handles");
+        // A reverb's view asks the meters for nothing: it has no live level.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(hub == nullptr || !hub->running(), "the reverb's view reads the meters");
+        // Its handles reached by Tab; the decay dragged, one "Change effect",
+        // and Escape gives it back.
+        check(handle->activeFocusOnTab(), "a reverb's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        rev->grab(ghostnote::app::ReverbEditor::Decay);
+        rev->move(-0.2);
+        rev->cancel();
+        check(score_->undoName() == lastStep, "a reverb's decay given up changed the song");
+        rev->grab(ghostnote::app::ReverbEditor::Decay);
+        rev->move(-0.2);
+        rev->release();
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the reverb's decay dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the reverb added was not undone, or its view stayed open");
+        // A delay's own view next (ADR-0446).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("delay")), "its Effects tab added no delay");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* repeats = findItem(window_->contentItem(), QStringLiteral("delayRepeats"));
+        auto* handle = findItem(window_->contentItem(), QStringLiteral("delayHandle0"));
+        auto* second = findItem(window_->contentItem(), QStringLiteral("delayHandle1"));
+        auto* del = window_->findChild<ghostnote::app::DelayEditor*>(QStringLiteral("delayEditor"));
+        if (repeats == nullptr || handle == nullptr || second == nullptr || del == nullptr ||
+            !repeats->isVisible() || repeats->width() <= 0.0 || repeats->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(del->active() && del->repeatCount() > 0, "the delay's view shows no repeats");
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        check(hub == nullptr || !hub->running(), "the delay's view reads the meters");
+        // Its handles reached by Tab; the time dragged, one "Change effect",
+        // and Escape gives it back; the feedback likewise.
+        check(handle->activeFocusOnTab() && second->activeFocusOnTab(),
+              "a delay's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        del->grab(ghostnote::app::DelayEditor::Time);
+        del->move(0.1);
+        del->cancel();
+        check(score_->undoName() == lastStep, "a delay's time given up changed the song");
+        del->grab(ghostnote::app::DelayEditor::Time);
+        del->move(0.1);
+        del->release();
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the delay's time dragged changed nothing");
+        score_->undo();
+        del->grab(ghostnote::app::DelayEditor::Feedback);
+        del->move(0.1);
+        del->release();
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the delay's feedback dragged changed nothing");
+        score_->undo();
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the delay added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

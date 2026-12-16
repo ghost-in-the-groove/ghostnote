@@ -525,6 +525,85 @@
     </message>
 </context>
 <context>
+    <name>DelayView</name>
+    <message>
+        <source>First repeat, time</source>
+        <translation>Primer eco, tiempo</translation>
+    </message>
+    <message>
+        <source>Second repeat, feedback</source>
+        <translation>Segundo eco, realimentación</translation>
+    </message>
+    <message>
+        <source>silent</source>
+        <translation>en silencio</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
+    </message>
+    <message>
+        <source>Repeats of a sound, over the beats at %1 a minute: from the left, then the right</source>
+        <translation>Ecos de un sonido, sobre los tiempos a %1 por minuto: primero por la izquierda, luego por la derecha</translation>
+    </message>
+    <message>
+        <source>Repeats of a sound, over the beats at %1 a minute</source>
+        <translation>Ecos de un sonido, sobre los tiempos a %1 por minuto</translation>
+    </message>
+    <message>
+        <source>Delay repeats</source>
+        <translation>Ecos del retardo</translation>
+    </message>
+    <message>
+        <source>repeat %1 at %2 ms, %3</source>
+        <translation>eco %1 a los %2 ms, %3</translation>
+    </message>
+    <message>
+        <source>Time across, level up: %1</source>
+        <translation>Tiempo en horizontal, nivel en vertical: %1</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Drag it along the beats, or use the arrows or the wheel: right is a longer time</source>
+        <translation>Arrástralo sobre los tiempos, o usa las flechas o la rueda: a la derecha, más tiempo</translation>
+    </message>
+    <message>
+        <source>Drag it up or down, or use the arrows or the wheel: up raises the feedback</source>
+        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda: arriba sube la realimentación</translation>
+    </message>
+    <message>
+        <source>T</source>
+        <translation>T</translation>
+    </message>
+    <message>
+        <source>F</source>
+        <translation>R</translation>
+    </message>
+    <message>
+        <source>Time %1</source>
+        <translation>Tiempo %1</translation>
+    </message>
+    <message>
+        <source>Feedback %1</source>
+        <translation>Realimentación %1</translation>
+    </message>
+    <message>
+        <source>Every %1 ms   Feedback %2</source>
+        <translation>Cada %1 ms   Realimentación %2</translation>
+    </message>
+    <message>
+        <source>Ticks: what the cuts leave of the highs (8 kHz) and the lows (100 Hz)</source>
+        <translation>Marcas: lo que los cortes dejan de los agudos (8 kHz) y de los graves (100 Hz)</translation>
+    </message>
+    <message>
+        <source>The bars are the loop&apos;s gain and cuts: the character, wow, glide and duck are not on them</source>
+        <translation>Las barras son la ganancia y los cortes del bucle: el carácter, el wow, el glide y el duck no cuentan en ellas</translation>
+    </message>
+</context>
+<context>
     <name>EffectCard</name>
     <message>
         <source>%1, effect %2 of %3, off</source>
@@ -3965,6 +4044,97 @@
     <message>
         <source>Notes changing position: %1. For example, lowering a string from E to D moves its open E to fret 2.</source>
         <translation>Cambian de posición %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa al traste 2.</translation>
+    </message>
+</context>
+<context>
+    <name>ReverbView</name>
+    <message>
+        <source>Decay</source>
+        <translation>Caída</translation>
+    </message>
+    <message>
+        <source>Low decay</source>
+        <translation>Caída de graves</translation>
+    </message>
+    <message>
+        <source>High decay</source>
+        <translation>Caída de agudos</translation>
+    </message>
+    <message>
+        <source>Low crossover</source>
+        <translation>Cruce de graves</translation>
+    </message>
+    <message>
+        <source>High crossover</source>
+        <translation>Cruce de agudos</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Seconds to fall 60 dB, by frequency</source>
+        <translation>Segundos en caer 60 dB, por frecuencia</translation>
+    </message>
+    <message>
+        <source>Reverb decay by frequency</source>
+        <translation>Caída de la reverberación por frecuencia</translation>
+    </message>
+    <message>
+        <source>Frequency across, seconds to fall 60 dB up</source>
+        <translation>Frecuencia en horizontal, segundos en caer 60 dB en vertical</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Drag it along the curve, or use the arrows or the wheel: right raises it</source>
+        <translation>Arrástralo sobre la curva, o usa las flechas o la rueda: a la derecha sube</translation>
+    </message>
+    <message>
+        <source>Drag it up or down, or use the arrows or the wheel: up raises it</source>
+        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda: arriba sube</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>The tail: level against time</source>
+        <translation>La cola: nivel frente al tiempo</translation>
+    </message>
+    <message>
+        <source>Reverb tail</source>
+        <translation>Cola de la reverberación</translation>
+    </message>
+    <message>
+        <source>Pre-delay %1, then the lows fall 60 dB in %2, the middle in %3 and the highs in %4</source>
+        <translation>Pre-retardo %1; luego los graves caen 60 dB en %2, los medios en %3 y los agudos en %4</translation>
+    </message>
+    <message>
+        <source>Lows</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Mids</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Highs</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>%1 (%2) %3</source>
+        <translation>%1 (%2) %3</translation>
+    </message>
+    <message>
+        <source>Pre-delay %1, following the tempo</source>
+        <translation>Pre-retardo %1, según el tempo</translation>
+    </message>
+    <message>
+        <source>Pre-delay %1</source>
+        <translation>Pre-retardo %1</translation>
     </message>
 </context>
 <context>

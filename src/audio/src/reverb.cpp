@@ -6,6 +6,7 @@
 // matrix, their lengths moved slowly at random against metallic ringing,
 // each line's absorbent filter giving it the decay set at the low, middle and
 // high frequencies (Jot); or Dattorro's plate with the same filters.
+#include <ghostnote/audio/reverb.hpp>
 #include <ghostnote/core/fraction.hpp>
 
 #include "effect_parts.hpp"
@@ -35,7 +36,7 @@ using f4::F4;
 
 constexpr std::size_t kVectors = kReverbLines / 4;
 // The longest pre-delay, in seconds, also in note values.
-constexpr double kMostPreDelay = 0.5;
+constexpr double kMostPreDelay = kMostReverbPreDelay;
 // The modulation: a new random target for each line's length every
 // kSegment seconds, reached along a smooth step, up to kMostDepth seconds
 // either way at 100 %.

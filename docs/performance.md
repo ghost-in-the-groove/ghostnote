@@ -1273,6 +1273,15 @@ the copies of the song that undo keeps share them (`AssetRef`), and opening a
 file with assets keeps the archive's bytes only until its blocks' files are
 read. A song without assets writes and reads the same bytes as before.
 
+**2026-12-16, each asset hashed once when opened (ADR-0447).** Reading checked
+an asset's bytes and then hashed them again to make it; now one pass does
+both. The large song with the two responses, the two builds run in turns three
+times under load from other work (60 samples each): 77.5, 81.9 and 75.1 ms
+before, 71.8, 78.0 and 71.2 ms now, about 4 ms less. With an 8 MiB capture it
+is the 25 ms of the table above. A song whose files are all there does
+nothing else new; one that misses a file compares its hash with those of the
+seven built-in cabinets, hashed once a run (about 80 KB).
+
 ## The cabinet
 
 **2026-12-11, the cabinet block (ADR-0410, section 10).** Reference machine,

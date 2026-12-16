@@ -5,6 +5,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/rig_library.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/core/well_formed.hpp>
 #include <ghostnote/io/native_format.hpp>
@@ -240,11 +241,23 @@ public:
 
     // A rig file's rig.json (ADR-0414): one rig as song.json writes it, and
     // the assets it plays.
-    std::string writeRig(const Rig& value) {
+    std::string writeRig(const Rig& value, const RigTags& tags) {
         out_.beginObject();
         text("format", kRigFormatName);
         integer("formatVersion", kNativeFormatVersion);
         text("generator", std::format("{}{}", kGeneratorName, version()));
+        if (tags.style || tags.gain) {
+            // The player's tags travel with the file (ADR-0441, section 4).
+            out_.key("tags");
+            out_.beginObject();
+            if (tags.style) {
+                text("style", nameOf(*tags.style));
+            }
+            if (tags.gain) {
+                text("gain", nameOf(*tags.gain));
+            }
+            out_.endObject();
+        }
         out_.key("rig");
         rig(value, false);
         assetList();
@@ -1304,7 +1317,7 @@ public:
 
     // A rig file's rig.json (ADR-0414): its one rig, as song.json holds one,
     // with the assets it plays.
-    Rig readRigFile(yyjson_val* root) {
+    Rig readRigFile(yyjson_val* root, RigTags* tags = nullptr) {
         if (!yyjson_is_obj(root)) {
             fail("the document is not a JSON object");
         }
@@ -1324,7 +1337,47 @@ public:
             guarded([&] { checkRig(rig); });
         }
         readGenerator(root);
+        if (tags != nullptr) {
+            *tags = readRigTags(root);
+        }
         return rig;
+    }
+
+    // The name and tags a rig file's rig.json holds, with nothing of the rig's
+    // blocks read: what the library's index keeps (ADR-0441, section 4).
+    RigFileSummary readRigSummary(yyjson_val* root) {
+        if (!yyjson_is_obj(root)) {
+            fail("the document is not a JSON object");
+        }
+        if (optionalText(root, "format") != kRigFormatName) {
+            fail("not a Ghostnote rig (missing \"format\": \"ghostnote-rig\")");
+        }
+        checkFormatVersion(root);
+        yyjson_val* entry = optionalObject(root, "rig");
+        if (entry == nullptr) {
+            fail("missing \"rig\"");
+        }
+        RigFileSummary summary;
+        {
+            Scope scope(*this, "rig");
+            summary.name = std::string(optionalText(entry, "name").value_or(""));
+        }
+        summary.tags = readRigTags(root);
+        return summary;
+    }
+
+    RigTags readRigTags(yyjson_val* root) {
+        RigTags tags;
+        if (yyjson_val* object = optionalObject(root, "tags")) {
+            Scope scope(*this, "tags");
+            if (yyjson_val* value = yyjson_obj_get(object, "style")) {
+                tags.style = enumValueOf<RigStyle>(value, "style");
+            }
+            if (yyjson_val* value = yyjson_obj_get(object, "gain")) {
+                tags.gain = enumValueOf<RigGain>(value, "gain");
+            }
+        }
+        return tags;
     }
 
     Song read(yyjson_val* root) {
@@ -3582,7 +3635,8 @@ std::expected<RigImport, FormatError> readRigJson(std::string& json, const Asset
     const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
     try {
         Reader reader(entries);
-        RigImport result{.rig = reader.readRigFile(yyjson_doc_get_root(doc)), .warnings = {}};
+        RigImport result;
+        result.rig = reader.readRigFile(yyjson_doc_get_root(doc), &result.tags);
         result.leftOut = reader.leftOut();
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
@@ -3663,10 +3717,10 @@ std::expected<ImportResult, FormatError> openNative(const std::filesystem::path&
     return readInPlace(parts->json, entries.get());
 }
 
-std::vector<std::uint8_t> encodeRigFile(const Rig& rig) {
+std::vector<std::uint8_t> encodeRigFile(const Rig& rig, const RigTags& tags) {
     checkRig(rig);
     Writer writer;
-    const std::string json = writer.writeRig(rig);
+    const std::string json = writer.writeRig(rig, tags);
     return archiveOf(kRigMimeType, kRigJson, json, writer.assets());
 }
 
@@ -3674,10 +3728,38 @@ std::expected<RigImport, FormatError> readRigFile(std::span<const std::uint8_t> 
     return readRigBytes(bytes);
 }
 
-void saveRigFile(const Rig& rig, const std::filesystem::path& path) {
-    const std::vector<std::uint8_t> bytes = encodeRigFile(rig);
+void saveRigFile(const Rig& rig, const std::filesystem::path& path, const RigTags& tags) {
+    const std::vector<std::uint8_t> bytes = encodeRigFile(rig, tags);
     detail::writeFileAtomically(
         path, std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+}
+
+std::expected<RigFileSummary, FormatError> readRigFileSummary(std::span<const std::uint8_t> bytes) {
+    auto parts = archiveJson(bytes, kRigMimeType, kRigJson, kRigWhat);
+    if (!parts) {
+        return std::unexpected(parts.error());
+    }
+    yyjson_read_err error{};
+    yyjson_doc* doc = yyjson_read_opts(parts->json.data(), parts->json.size() - YYJSON_PADDING_SIZE,
+                                       YYJSON_READ_INSITU, &roomy::kAllocator, &error);
+    if (doc == nullptr) {
+        return std::unexpected(FormatError{
+            std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
+    }
+    const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
+    try {
+        Reader reader;
+        return reader.readRigSummary(yyjson_doc_get_root(doc));
+    } catch (const FormatError& failure) {
+        return std::unexpected(failure);
+    } catch (const std::exception& failure) {
+        return std::unexpected(FormatError{failure.what()});
+    }
+}
+
+std::expected<RigFileSummary, FormatError> readRigFileSummary(const std::filesystem::path& path) {
+    return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
+        .and_then([](const std::vector<std::uint8_t>& bytes) { return readRigFileSummary(bytes); });
 }
 
 std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path) {

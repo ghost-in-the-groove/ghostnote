@@ -24,6 +24,9 @@ ghostnote-cli [--json] instruments                     # presets a track starts 
 ghostnote-cli [--json] keys                            # every key, as --key and the key step take them
 ghostnote-cli [--json] effects [FILE]                  # the kinds of mixing effects, or a song's chains and sends
 ghostnote-cli [--json] rigs FILE [--costs FILE] [--rate HZ] [--budget PERCENT] [--clips] [--measure]  # a song's rigs: blocks, cables, costs, captures' sizes
+ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gain G] [--favourites] [--recent]
+                 [--add RIGFILE] [--rename FILE NAME] [--tags FILE STYLE GAIN] [--favourite FILE]
+                 [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
@@ -437,6 +440,20 @@ measures and pages from 1, or `gaps: none`.
 `edit` applies quoted steps to a new song, or to `--in FILE`, through the undo
 history, saves the result to `--out FILE` if given, and prints the song, its
 validation issues and the undo/redo state:
+
+`rigs --library FOLDER` lists instead the player's own rigs: the `.ghostrig`
+files of FOLDER beside their `index.json` (ADR-0441), each with the name it is
+shown by (rigs of one name told apart as `Name (2)`), its file, style, gain,
+favourite mark, recent number and size, or why it cannot be read; the files
+that did not change since the index was written are not opened. `--search
+WORDS`, `--style S`, `--gain G`, `--favourites` and `--recent` filter, and the
+edits `--add RIGFILE` (saved into the library under its rig's name, keeping the
+tags it carries), `--rename FILE NAME`, `--tags FILE STYLE GAIN` (`-` for
+none), `--favourite FILE`, `--unfavourite FILE`, `--use FILE` and `--remove
+FILE` are done, in that order, before the list is made. With `--json`:
+`{"folder", "total", "shown", "opened", "rebuilt", "problem"?, "rigs":
+[{"name", "rigName", "file", "style", "gain", "favourite", "recent", "bytes",
+"error"?}]}`.
 
 `rigs FILE` lists a song's rigs (ADR-0410): each track that has some, its
 rigs by identifier and name (the first is its sound from the start), each

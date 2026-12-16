@@ -4185,7 +4185,7 @@
     </message>
     <message>
         <source>Curve of the %1 band, %2</source>
-        <translation>Curva de la banda %1, %2</translation>
+        <translation>Curva de la banda de %1, %2</translation>
     </message>
     <message>
         <source>Saturation transfer curve</source>

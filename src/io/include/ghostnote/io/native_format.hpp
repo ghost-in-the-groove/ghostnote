@@ -3,6 +3,7 @@
 // the files its rigs carry (ADR-0414); and a rig's own file, .ghostrig.
 #pragma once
 
+#include <ghostnote/core/rig_library.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/result.hpp>
 
@@ -66,16 +67,35 @@ struct RigImport {
     /// Whether something was left out on reading, so that writing the rig over
     /// its file would lose it. A missing file is not: it is written as it was.
     bool leftOut = false;
+    /// The tags the file carries beside the rig, so that they travel with it
+    /// (ADR-0441, section 4); none when it has none.
+    core::RigTags tags{};
+};
+
+/// What the player's library of rigs keeps of a rig file without opening the
+/// rig: its name and its tags. Only the file's rig.json is read, and only
+/// its format, name and tags are checked; the rig is checked when it is opened.
+struct RigFileSummary {
+    std::string name;
+    core::RigTags tags{};
 };
 
 /// The bytes of a rig file: "mimetype", "rig.json" (the rig as song.json
-/// writes one, and the assets it plays) and its assets, as a native file
-/// holds them. Throws std::invalid_argument for a rig checkRig() refuses.
-[[nodiscard]] std::vector<std::uint8_t> encodeRigFile(const core::Rig& rig);
+/// writes one, the assets it plays and the `tags`, written only when it has
+/// some) and its assets, as a native file holds them. Throws
+/// std::invalid_argument for a rig checkRig() refuses.
+[[nodiscard]] std::vector<std::uint8_t> encodeRigFile(const core::Rig& rig,
+                                                      const core::RigTags& tags = {});
 [[nodiscard]] std::expected<RigImport, FormatError>
 readRigFile(std::span<const std::uint8_t> bytes);
 /// Writes a rig file atomically, as saveNative() does.
-void saveRigFile(const core::Rig& rig, const std::filesystem::path& path);
+void saveRigFile(const core::Rig& rig, const std::filesystem::path& path,
+                 const core::RigTags& tags = {});
+/// The name and tags of a rig file's rig, without reading the rig.
+[[nodiscard]] std::expected<RigFileSummary, FormatError>
+readRigFileSummary(std::span<const std::uint8_t> bytes);
+[[nodiscard]] std::expected<RigFileSummary, FormatError>
+readRigFileSummary(const std::filesystem::path& path);
 [[nodiscard]] std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path);
 
 } // namespace ghostnote::io

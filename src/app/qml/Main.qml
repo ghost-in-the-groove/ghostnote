@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
+import QtCore as Core
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Dialogs
@@ -399,6 +400,56 @@ ApplicationWindow {
     /// The song panel, made now if it has not been yet (START-1).
     function songPane(): SongPane {
         return made(songPaneLoader) as SongPane;
+    }
+
+    function chatFile(action: string, format: string) {
+        if (action === "open")
+            window.openScore();
+        else if (action === "save")
+            window.saveAs(score, null);
+        else if (format === "pdf")
+            window.exportPdf();
+        else if (format === "musicxml")
+            window.exportMusicXml();
+        else if (format === "midi")
+            window.exportMidi(false, false);
+        else if (format === "audio")
+            window.exportAudio();
+    }
+
+    Core.Settings {
+        id: outsideSettings
+        category: "Chat"
+        property bool enabled: false
+    }
+    Loader {
+        id: outsideChat
+        property bool temporary: false
+        active: window.rememberSettings ? outsideSettings.enabled : temporary
+        sourceComponent: ChatController {
+            Component.onCompleted: {
+                if (!listen(documents, audio)) {
+                    toast.show(qsTr("Could not start the private connection."));
+                    Qt.callLater(() => {
+                        outsideChat.temporary = false;
+                        if (window.rememberSettings)
+                            outsideSettings.enabled = false;
+                    });
+                }
+            }
+            onFileRequested: (action, format) => window.chatFile(action, format)
+            onOutsideRequest: {
+                if (!panelLayout.chat.open || !chatPaneLoader.item?.showOutside) {
+                    toast.offer(qsTr("A program is using the score tools."), qsTr("Review"), () => {
+                        window.openChat("");
+                        Qt.callLater(() => {
+                            if (chatPaneLoader.status === Loader.Ready)
+                                chatPaneLoader.item.showOutside = true;
+                        });
+                    });
+                }
+            }
+        }
     }
 
     function openChat(prompt: string) {
@@ -3895,20 +3946,15 @@ ApplicationWindow {
                         songs: documents
                         transport: audio
                         onCloseRequested: panelLayout.chat.open = false
-                        onFileRequested: (action, format) => {
-                            if (action === "open")
-                                window.openScore();
-                            else if (action === "save")
-                                window.saveAs(score, null);
-                            else if (format === "pdf")
-                                window.exportPdf();
-                            else if (format === "musicxml")
-                                window.exportMusicXml();
-                            else if (format === "midi")
-                                window.exportMidi(false, false);
-                            else if (format === "audio")
-                                window.exportAudio();
+                        outside: outsideChat.item as ChatController
+                        external: outsideChat.active
+                        onExternalRequested: enabled => {
+                            if (window.rememberSettings)
+                                outsideSettings.enabled = enabled;
+                            else
+                                outsideChat.temporary = enabled;
                         }
+                        onFileRequested: (action, format) => window.chatFile(action, format)
                     }
                 }
 

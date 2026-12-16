@@ -8,17 +8,25 @@ Rectangle {
     id: pane
 
     readonly property alias chatSession: controller
+    property ChatController outside: null
+    property bool external: false
+    property bool showOutside: false
+    readonly property ChatController shown: showOutside && outside ? outside : controller
+    signal externalRequested(bool enabled)
+    onExternalChanged: controller.externalEnabled = external
+    onOutsideChanged: showOutside = false
     required property DocumentSet songs
     required property AudioController transport
-    readonly property bool canSend: !controller.busy && input.text.trim().length > 0
+    readonly property bool canSend: !showOutside && !controller.busy && input.text.trim().length > 0
                                     && controller.destination.length > 0
     readonly property bool canStop: controller.busy
-    readonly property bool canUndo: !controller.busy && thread.count > 0
+    readonly property bool canUndo: shown.canUndo
     signal closeRequested
     signal fileRequested(string action, string format)
 
     color: Theme.surface
     function compose(prompt: string) {
+        showOutside = false;
         if (prompt.length)
             input.text = prompt;
         input.forceActiveFocus();
@@ -29,7 +37,7 @@ Rectangle {
         case "chat.new": controller.newChat(); input.clear(); break;
         case "chat.history": history.open(); break;
         case "chat.stop": controller.stop(); break;
-        case "chat.undo": controller.undo(); break;
+        case "chat.undo": pane.shown.undo(); break;
         case "chat.settings": settings.open(); break;
         case "chat.context":
             controller.contextScope = (controller.contextScope + 1) % 4;
@@ -44,9 +52,16 @@ Rectangle {
     ChatController {
         id: controller
         objectName: "chatController"
+        onExternalChanged: {
+            if (externalEnabled !== pane.external)
+                pane.externalRequested(externalEnabled);
+        }
         onFileRequested: (action, format) => pane.fileRequested(action, format)
     }
-    Component.onCompleted: controller.attach(songs, transport)
+    Component.onCompleted: {
+        controller.externalEnabled = external;
+        controller.attach(songs, transport);
+    }
     ChatPicker {
         id: picker
         controller: pane.chatSession
@@ -152,6 +167,7 @@ Rectangle {
         }
         Button {
             objectName: "chatPicker"
+            visible: !pane.showOutside
             Layout.fillWidth: true
             text: controller.destination || qsTr("Choose a service")
             enabled: !controller.busy
@@ -163,14 +179,22 @@ Rectangle {
             color: Theme.inkSoft
             font.pixelSize: Theme.fontSmall
             textFormat: Text.PlainText
+            visible: !pane.showOutside
             text: controller.destination ? qsTr("Messages go to %1").arg(controller.destination)
                                          : qsTr("Choose a service before sending a message.")
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: pane.external
+            text: pane.showOutside ? qsTr("Return to chat") : qsTr("From outside")
+            highlighted: !pane.showOutside && (pane.outside?.ask.length ?? 0) > 0
+            onClicked: pane.showOutside = !pane.showOutside
         }
         ChatThread {
             id: thread
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: controller.messages
+            model: pane.shown.messages
             Label {
                 anchors.centerIn: parent
                 width: parent.width
@@ -184,7 +208,7 @@ Rectangle {
         }
         ColumnLayout {
             Layout.fillWidth: true
-            visible: controller.ask.length > 0
+            visible: pane.shown.ask.length > 0
             Label { text: qsTr("Allow this action?"); font.bold: true; color: Theme.ink }
             ScrollView {
                 Layout.fillWidth: true
@@ -192,7 +216,7 @@ Rectangle {
                 clip: true
                 TextArea {
                     id: askText
-                    text: controller.ask
+                    text: pane.shown.ask
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     readOnly: true
@@ -201,9 +225,9 @@ Rectangle {
             }
             Flow {
                 Layout.fillWidth: true
-                Button { text: qsTr("Deny"); onClicked: controller.answer(false, false) }
-                Button { text: qsTr("Allow once"); onClicked: controller.answer(true, false) }
-                Button { text: qsTr("Always in this chat"); visible: controller.repeatable; onClicked: controller.answer(true, true) }
+                Button { text: qsTr("Deny"); onClicked: pane.shown.answer(false, false) }
+                Button { text: qsTr("Allow once"); onClicked: pane.shown.answer(true, false) }
+                Button { text: qsTr("Always in this chat"); visible: pane.shown.repeatable; onClicked: pane.shown.answer(true, true) }
             }
         }
         RowLayout {
@@ -232,7 +256,7 @@ Rectangle {
                 enabled: controller.contextScope !== 0
                 onClicked: preview.open()
             }
-            IconButton { iconPath: Icons.undo; tip: qsTr("Undo turn"); enabled: pane.canUndo; onClicked: controller.undo() }
+            IconButton { iconPath: Icons.undo; tip: qsTr("Undo turn"); enabled: pane.canUndo; onClicked: pane.shown.undo() }
         }
         ScrollView {
             Layout.fillWidth: true
@@ -240,6 +264,7 @@ Rectangle {
             TextArea {
                 id: input
                 objectName: "chatInput"
+                enabled: !pane.showOutside
                 placeholderText: qsTr("Ask about the score")
                 Accessible.name: placeholderText
                 wrapMode: TextEdit.Wrap

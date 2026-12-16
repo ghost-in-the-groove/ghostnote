@@ -5,6 +5,7 @@
 #include "audio_controller.hpp"
 #include "chat_host.hpp"
 #include "chat_log.hpp"
+#include "chat_permissions.hpp"
 #include "chat_process.hpp"
 #include "chat_server.hpp"
 #include "chat_socket.hpp"
@@ -30,12 +31,26 @@ class ChatController : public QObject {
     Q_PROPERTY(bool repeatable READ repeatable NOTIFY changed)
     Q_PROPERTY(int contextScope MEMBER contextScope_ NOTIFY changed)
     Q_PROPERTY(QString instructions MEMBER instructions_ NOTIFY changed)
-    Q_PROPERTY(QStringList askTools MEMBER askTools_ NOTIFY changed)
+    Q_PROPERTY(QStringList askTools READ askTools WRITE setAskTools NOTIFY changed)
+    Q_PROPERTY(bool allowEditsForService READ serviceEdits WRITE setServiceEdits NOTIFY changed)
+    Q_PROPERTY(bool externalEnabled MEMBER externalEnabled_ NOTIFY externalChanged)
+    Q_PROPERTY(QString externalCommand READ externalCommand CONSTANT)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(QVariantList options MEMBER options_ NOTIFY changed)
 public:
     explicit ChatController(QObject* parent = nullptr);
     ~ChatController() override;
     QAbstractItemModel* messages() { return &log_; }
+    bool canUndo() const { return host_ && !active_ && host_->canUndoTurn(); }
+    QStringList askTools() const { return permissions_.askTools; }
+    void setAskTools(QStringList tools) {
+        permissions_.askTools = std::move(tools);
+        emit changed();
+    }
+    bool serviceEdits() const { return permissions_.service; }
+    void setServiceEdits(bool enabled);
+    QString externalCommand() const;
+    Q_INVOKABLE bool listen(DocumentSet* documents, AudioController* audio);
     bool busy() const { return active_; }
     QString destination() const { return destination_; }
     QString usage() const;
@@ -63,6 +78,8 @@ public:
 signals:
     void changed();
     void choicesChanged();
+    void externalChanged();
+    void outsideRequest();
     void fileRequested(const QString& action, const QString& format);
 
 private:
@@ -79,7 +96,8 @@ private:
     void select(ChatProgram program, const QString& session);
     void request(QString title, bool repeatable, std::function<void(bool)> respond);
     void clearConversation();
-    bool allowed(const chat::ToolRequest& request) const;
+    bool allowed(const chat::ToolRequest& request);
+    void restorePermissions(const QString& identity);
     int contextScope_ = 1;
     chat::MessageContext context_;
     ChatLog log_;
@@ -93,13 +111,15 @@ private:
     QVariantList options_;
     QString destination_;
     QString instructions_;
-    QStringList askTools_;
+    ChatPermissions permissions_;
+    QString serviceKey_;
+    bool externalEnabled_ = false;
     std::deque<Ask> asks_;
     chat::LoopOptions settings_{};
     bool active_ = false;
     bool local_ = false;
     bool grant_ = false;
-    bool allowEdits_ = false;
+    std::optional<chat::Kind> denied_;
     bool readOnly_ = false;
     qint64 bytes_ = 0;
     QString usage_;

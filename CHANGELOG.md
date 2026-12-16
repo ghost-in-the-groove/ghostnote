@@ -618,6 +618,11 @@ writes songs.
   sounds where a track has several carries a dot. In the command line,
   `snapshot-values` writes several values of a block into a snapshot as one
   step and `snapshot-reset` empties one, keeping its name.
+- A knob turned in the Rig tab while a rig or a snapshot is heard in place of
+  the song's is heard at once, as on the song's own rig, instead of when the
+  drag pauses; it lets go without stepping back to the earlier value. A switch
+  or a value that needs a reload is still heard by asking for the audition
+  again.
 - The app times the kinds of block a song's rigs use (a capture at both sizes,
   a cabinet, an amp, a reverb, a rotary speaker, a multiband, an oversampled
   compressor) on its own, once, so that an automatic capture plays its larger

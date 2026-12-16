@@ -343,6 +343,12 @@ private:
     /// Asks the audio controller for what is shown again, with the rig as the
     /// song holds it, after a drag that was given up.
     void restoreAudition();
+    /// A knob held while the audition plays is let go: the audition asked once more first.
+    void letGoInAudition();
+    /// Whether playback holds a value of a rig's block, or a macro's targets, without a load.
+    [[nodiscard]] static bool holds(const core::Rig& rig, core::RigBlockId block,
+                                    std::size_t parameter);
+    [[nodiscard]] static bool macroHolds(const core::Rig& rig, int macro);
     /// The rig the caret's track shows now, with the song's pinned choice
     /// kept or let go: none for a track with no rig. `onTrack` says whether
     /// the caret is on a track at all.

@@ -150,6 +150,9 @@ if(TARGET ghostnote)
   ghostnote_add_unit_tests(app MAIN app/main.cpp
     LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
+  # Catch2 registers these cases at test time. Apply their scheduling rules afterwards.
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
   target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)

@@ -75,6 +75,8 @@ public:
     void setLitCable(int cable);
     [[nodiscard]] int nodesMade() const noexcept { return nodesMade_; }
     [[nodiscard]] int vertexWrites() const noexcept { return writes_; }
+    /// How many times the geometry was given room; a warm drag gives none.
+    [[nodiscard]] int allocations() const noexcept { return allocations_; }
 
 signals:
     void boardChanged();
@@ -104,6 +106,8 @@ private:
     // Written on the render thread while the interface thread waits.
     std::atomic<int> nodesMade_ = 0;
     std::atomic<int> writes_ = 0;
+    std::atomic<int> allocations_ = 0;
+    int capacity_ = 0; ///< vertices the node's geometry has room for (render thread)
     std::vector<BoardVertex> vertices_;
     // The board's routes and the cable being dragged, while one is.
     std::vector<CableRoute> routes_;

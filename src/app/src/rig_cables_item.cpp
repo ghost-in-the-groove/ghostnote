@@ -119,6 +119,7 @@ QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
     if (node == nullptr) {
         node = newGeometryNode(QSGGeometry::DrawTriangleStrip);
         ++nodesMade_;
+        capacity_ = 0; // a new node has no room yet
         dirty_ = true;
     }
     if (!dirty_) {
@@ -154,9 +155,15 @@ QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
     appendCableMarks(vertices_, routes, drawn, lit);
     QSGGeometry* geometry = node->geometry();
     const auto count = static_cast<int>(vertices_.size());
-    if (geometry->vertexCount() != count) {
-        geometry->allocate(count);
+    // The node keeps the room for the most the routes can need; a cable that
+    // follows the hand writes more or fewer vertices into it, and only a node
+    // with too little room (a new one, or a new cable) is allocated again.
+    if (count > capacity_) {
+        capacity_ = std::max(count, static_cast<int>(cableVertexBound(routes)));
+        geometry->allocate(capacity_);
+        ++allocations_;
     }
+    geometry->setVertexCount(count);
     if (count > 0) {
         static_assert(sizeof(BoardVertex) == sizeof(QSGGeometry::ColoredPoint2D));
         std::memcpy(geometry->vertexData(), vertices_.data(),

@@ -3924,7 +3924,11 @@ void ScoreDocument::exportPdf(const QUrl& file) {
         [this, local](const std::exception_ptr& failure) { exportFailed(local, failure); });
 }
 
-bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
+const notation::EngravingFont* ScoreDocument::musicFont() {
+    return musicMetrics();
+}
+
+bool ScoreDocument::execute(std::unique_ptr<core::Command> command, EditRun* run) {
     if (!document_ || !command) {
         return false;
     }
@@ -3934,6 +3938,13 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
     } catch (const std::exception& error) {
         emit editFailed(qstring(error.what()));
         return false;
+    }
+    if (run) {
+        if (run->revision != 0 &&
+            !document_->joinNewest(run->revision, std::string(document_->undoName()))) {
+            run->split = true;
+        }
+        run->revision = document_->revision();
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
     session_.songChanged(document_->song(), document_->lastChanges());

@@ -14,6 +14,12 @@ Qt Quick / QML user interface.
 
 ## The score view (ADR-0015)
 
+`ChatHost` (`src/chat_host.hpp`, ADR-0452) starts each edit with the shown
+document's session and a separate clipboard. A turn is tied to that tab and
+song. `ScoreDocument::EditRun` joins consecutive calls before the window sees
+the edit, and a failed turn can undo only its own latest revision. View and
+transport requests go through the document and its audio controller.
+
 | File | What it does |
 |---|---|
 | `src/score_painter.hpp` | `ScorePainter`: paints a display list with QPainter (glyph outlines of the bundled fonts, shapes), the same on every platform and thread, in the paper and the ink it is given (`ScoreColours`: black on white unless told, light on dark for a dark theme's page, ADR-0114, in the colours of the theme in use, ADR-0288, with the staves' lines in a dimmer colour of their own there, ADR-0174). `ScoreFonts` loads Bravura and Arimo. Built as the `ghostnote_app_view` library so that tests link it. |

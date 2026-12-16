@@ -1189,6 +1189,11 @@ public:
     }
     /// The caret, the input duration and the selection.
     [[nodiscard]] const core::EditSession& session() const noexcept { return session_; }
+    /// The metrics used to lay out this song, including for edits that lock breaks.
+    [[nodiscard]] static const notation::EngravingFont* musicFont();
+    /// A revision is unique within one document, not across songs opened here.
+    [[nodiscard]] std::uint64_t documentNumber() const noexcept { return documentsMade_; }
+    [[nodiscard]] std::uint64_t editRevision() const noexcept { return states_.now().revision; }
     /// Ends the wait for a second digit, as an edit at the caret does before
     /// it is made (core::EditSession::endTyping()).
     void endTyping() noexcept { session_.endTyping(); }
@@ -1212,6 +1217,16 @@ public:
     /// holds beside its measures, such as its chains of effects
     /// (EffectChainEditor, ADR-0413).
     bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+
+    /// A run of edits with a common intention, split at intervening edits or
+    /// the history limit. Keep the revision before notifying the window.
+    struct EditRun {
+        std::uint64_t revision = 0;
+        bool split = false;
+    };
+    bool executeEdit(std::unique_ptr<core::Command> command, EditRun& run) {
+        return execute(std::move(command), &run);
+    }
 
     class RollSelectionScope {
     public:
@@ -1327,7 +1342,7 @@ private:
     /// Keeps the recovery copy in step with the history: written a while
     /// after an unsaved change, removed once there are none.
     void keepRecovery();
-    bool execute(std::unique_ptr<core::Command> command);
+    bool execute(std::unique_ptr<core::Command> command, EditRun* run = nullptr);
     void syncRecordingState();
     /// The measures a lock, an unlock or a count of layout adjustments acts
     /// on, [first, last): the selected ones (the caret's when none is

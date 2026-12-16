@@ -3143,6 +3143,42 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no meters, or no gain reduction on its compressor");
         check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
               "its meters are not the track's and the master's");
+        // The numbers of the decibel scale stand beside their own ticks, one
+        // above the other without touching: an id named like an Item's own
+        // property once put them all at the top.
+        auto* decibelScale = findItem(meterStrip, QStringLiteral("meterScale"));
+        QList<QQuickItem*> scaleLabels;
+        const auto collectLabels = [&scaleLabels](const auto& self, QQuickItem* each) -> void {
+            if (each->objectName() == QLatin1String("meterScaleLabel")) {
+                scaleLabels.push_back(each);
+            }
+            for (QQuickItem* child : each->childItems()) {
+                self(self, child);
+            }
+        };
+        collectLabels(collectLabels, meterStrip);
+        check(decibelScale != nullptr && scaleLabels.size() >= 2,
+              "the meters' decibel scale has no numbers");
+        if (decibelScale != nullptr) {
+            const QVariantList ticks = decibelScale->property("ticks").toList();
+            QQuickItem* above = nullptr;
+            for (QQuickItem* label : scaleLabels) {
+                double at = -1.0;
+                for (const QVariant& tick : ticks) {
+                    const QVariantMap each = tick.toMap();
+                    if (each.value(QStringLiteral("label")).toString() ==
+                        label->property("text").toString()) {
+                        at = each.value(QStringLiteral("at")).toDouble();
+                    }
+                }
+                const double centre = label->y() + label->height() / 2;
+                check(at >= 0.0 && std::abs(centre - (decibelScale->y() + at)) < 1.0,
+                      "a number of the meters' decibel scale is not beside its tick");
+                check(above == nullptr || label->y() >= above->y() + above->height(),
+                      "two numbers of the meters' decibel scale touch");
+                above = label;
+            }
+        }
         check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
                   meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
                   !meterHub->running() && meterHub->meters() == 0,

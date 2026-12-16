@@ -13,6 +13,7 @@
 #include "held_bytes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -388,7 +389,132 @@ std::unique_ptr<Command> edited(std::size_t track, std::vector<Rig> rigs, std::s
     return std::make_unique<SetRigs>(track, std::move(rigs), std::move(name));
 }
 
+// ---- Files that are here in the whole song or in none of it (ADR-0447) -----
+
+template <typename Rigs, typename Body>
+void forEachFile(Rigs& rigs, Body body) {
+    for (auto& rig : rigs) {
+        for (auto& block : rig.blocks) {
+            for (std::size_t slot = 0; slot < block.files.size(); ++slot) {
+                if (block.files[slot]) {
+                    body(rig, block, slot);
+                }
+            }
+        }
+    }
+}
+
+// `found` as the place that missed it says it is, which is what the player
+// stated; what that place does not say, as `found` says it.
+AssetRef foundAs(const Asset& missed, const Asset& found) {
+    AssetAbout about = missed.about();
+    const auto fill = [](std::string& text, const std::string& with) {
+        if (text.empty()) {
+            text = with;
+        }
+    };
+    fill(about.name, found.about().name);
+    fill(about.author, found.about().author);
+    fill(about.licence, found.about().licence);
+    return found.withAbout(std::move(about));
+}
+
+// Gives each missing file of `rigs` the bytes of the one of `found` with its
+// hash; whether any was.
+bool giveFiles(std::vector<Rig>& rigs, std::span<const AssetRef> found) {
+    bool gave = false;
+    forEachFile(rigs, [&](Rig&, RigBlock& block, std::size_t slot) {
+        AssetRef& file = block.files[slot];
+        if (!file->missing()) {
+            return;
+        }
+        const auto same = std::ranges::find_if(
+            found, [&](const AssetRef& one) { return one->hash() == file->hash(); });
+        if (same != found.end()) {
+            file = foundAs(*file, **same);
+            gave = true;
+        }
+    });
+    return gave;
+}
+
+// The files of `rigs` that are here, by hash, or that are missing.
+std::vector<AssetRef> filesOf(const std::vector<Rig>& rigs, bool missing) {
+    std::vector<AssetRef> files;
+    forEachFile(rigs, [&](const Rig&, const RigBlock& block, std::size_t slot) {
+        const AssetRef& file = block.files[slot];
+        if (file->missing() == missing && std::ranges::none_of(files, [&](const AssetRef& one) {
+                return one->hash() == file->hash();
+            })) {
+            files.push_back(file);
+        }
+    });
+    return files;
+}
+
+// Gives the missing files of `rigs`, about to enter `song`, the bytes the song
+// has of them.
+void giveSongFiles(const Song& song, std::vector<Rig>& rigs) {
+    if (filesOf(rigs, true).empty()) {
+        return;
+    }
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        giveFiles(rigs, filesOf(song.track(t).rigs(), false));
+    }
+}
+
+// The steps that give `found` to every track of `song` that misses one, but
+// `except`.
+std::vector<std::unique_ptr<Command>> givenToTracks(const Song& song,
+                                                    std::span<const AssetRef> found,
+                                                    std::optional<std::size_t> except,
+                                                    std::string_view name) {
+    std::vector<std::unique_ptr<Command>> steps;
+    for (std::size_t t = 0; t < song.trackCount() && !found.empty(); ++t) {
+        if (t == except || filesOf(song.track(t).rigs(), true).empty()) {
+            continue;
+        }
+        std::vector<Rig> rigs = song.track(t).rigs();
+        if (giveFiles(rigs, found)) {
+            steps.push_back(edited(t, std::move(rigs), std::string(name)));
+        }
+    }
+    return steps;
+}
+
+// edited() for rigs that bring files into the song: the bytes they bring go
+// to every place that misses them, in the same step.
+std::unique_ptr<Command> editedWithFiles(const Song& song, std::size_t track, std::vector<Rig> rigs,
+                                         std::string_view name) {
+    giveSongFiles(song, rigs);
+    const std::vector<AssetRef> here = filesOf(rigs, false);
+    giveFiles(rigs, here);
+    std::vector<std::unique_ptr<Command>> steps = givenToTracks(song, here, track, name);
+    std::unique_ptr<Command> own = edited(track, std::move(rigs), std::string(name));
+    if (steps.empty()) {
+        return own;
+    }
+    steps.insert(steps.begin(), std::move(own));
+    return std::make_unique<CommandGroup>(std::string(name), std::move(steps));
+}
+
 } // namespace
+
+std::vector<AssetRef> playedFiles(const RigBlock& block) {
+    std::vector<AssetRef> files;
+    files.reserve(block.files.size());
+    for (const AssetRef& file : block.files) {
+        if (file && !file->missing()) {
+            files.push_back(file);
+        }
+    }
+    return files;
+}
+
+bool playsAFile(const RigBlock& block) noexcept {
+    return std::ranges::any_of(block.files,
+                               [](const AssetRef& file) { return file && !file->missing(); });
+}
 
 const RigBlock* Rig::find(RigBlockId block) const noexcept {
     const auto found = std::ranges::find(blocks, block, &RigBlock::id);
@@ -1063,16 +1189,54 @@ std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track, Ri
         files.erase(files.begin() + static_cast<std::ptrdiff_t>(slot));
         return edited(track, std::move(found.rigs), std::string(edit_names::kRemoveBlockFile));
     }
-    const AssetRef ref(std::move(file));
-    if (slot < files.size() && files[slot] == ref) {
-        return nullptr;
+    AssetRef ref(std::move(file));
+    if (slot < files.size()) {
+        if (files[slot]->missing() && !ref->missing() && files[slot]->hash() == ref->hash()) {
+            ref = foundAs(*files[slot], *ref); // the file it misses, found
+        }
+        if (files[slot] == ref) {
+            return nullptr;
+        }
     }
     if (slot == files.size()) {
         files.push_back(ref);
     } else {
         files[slot] = ref;
     }
-    return edited(track, std::move(found.rigs), std::string(edit_names::kSetBlockFile));
+    return editedWithFiles(song, track, std::move(found.rigs), edit_names::kSetBlockFile);
+}
+
+std::vector<MissingFile> missingFiles(const Song& song) {
+    std::vector<MissingFile> missing;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        forEachFile(song.track(t).rigs(),
+                    [&](const Rig& rig, const RigBlock& block, std::size_t slot) {
+                        if (block.files[slot]->missing()) {
+                            missing.push_back({.track = t,
+                                               .rig = rig.id,
+                                               .block = block.id,
+                                               .slot = slot,
+                                               .file = block.files[slot]});
+                        }
+                    });
+    }
+    return missing;
+}
+
+std::unique_ptr<Command> findRigFile(const Song& song, const Asset& file) {
+    if (file.missing()) {
+        throw std::invalid_argument("a file found has its bytes");
+    }
+    const std::array<AssetRef, 1> found{file.withAbout(file.about())};
+    std::vector<std::unique_ptr<Command>> steps =
+        givenToTracks(song, found, std::nullopt, edit_names::kFindFile);
+    if (steps.empty()) {
+        return nullptr;
+    }
+    if (steps.size() == 1) {
+        return std::move(steps.front());
+    }
+    return std::make_unique<CommandGroup>(std::string(edit_names::kFindFile), std::move(steps));
 }
 
 // ---- Macros, snapshots and lanes (ADR-0410, section 2) ----------------------
@@ -1443,12 +1607,16 @@ std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {
     }
     rig.id = nextRigId(rigs);
     rigs.push_back(std::move(rig));
-    return edited(track, std::move(rigs), std::string(edit_names::kLoadRig));
+    return editedWithFiles(song, track, std::move(rigs), edit_names::kLoadRig);
 }
 
 std::unique_ptr<Command> replaceRig(const Song& song, std::size_t track, RigId rig, Rig with) {
     FoundRig found = rigsWith(song, track, rig);
     const Rig& was = found.rig();
+    std::vector<Rig> coming;
+    coming.push_back(std::move(with));
+    giveSongFiles(song, coming);
+    with = std::move(coming.front());
     with.id = rig;
     for (RigBlock& block : with.blocks) {
         block.effect.changes.clear();
@@ -1463,7 +1631,7 @@ std::unique_ptr<Command> replaceRig(const Song& song, std::size_t track, RigId r
     found.rig() = std::move(with);
     const Rig now = found.rig();
     std::unique_ptr<Command> rigs =
-        edited(track, std::move(found.rigs), std::string(edit_names::kChangeRig));
+        editedWithFiles(song, track, std::move(found.rigs), edit_names::kChangeRig);
     const std::vector<RigChange>& changes = song.track(track).rigChanges();
     const auto lacks = [&](const RigChange& change) {
         return change.rig == rig && change.snapshot && now.snapshot(*change.snapshot) == nullptr;

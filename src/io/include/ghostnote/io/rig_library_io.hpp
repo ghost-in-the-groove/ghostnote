@@ -85,7 +85,8 @@ saveRigInLibrary(const std::filesystem::path& folder, core::RigLibraryIndex& ind
 
 /// Gives a file's rig another name; the file keeps its own name. Both this
 /// and setRigLibraryTags() write the rig again with the files it carries, so
-/// a rig that opens with warnings (something lost on reading) is refused.
+/// a rig that lost something on reading (RigImport::leftOut) is refused. One
+/// that only misses a file is not: the file stays named in it.
 [[nodiscard]] std::expected<void, std::string>
 renameRigInLibrary(const std::filesystem::path& folder, core::RigLibraryIndex& index,
                    std::string_view file, std::string_view name);

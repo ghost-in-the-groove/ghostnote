@@ -248,6 +248,7 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set block file")},
     Translation{names::kRemoveBlockFile,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Remove block file")},
+    Translation{names::kFindFile, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Find file")},
     Translation{names::kSetMacro, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Set macro")},
     Translation{names::kClearMacro,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Clear macro")},

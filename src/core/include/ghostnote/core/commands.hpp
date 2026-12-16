@@ -983,10 +983,35 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
 /// "Remove block file"; null when nothing would change. A slot one past the
 /// block's last file adds one. Throws std::invalid_argument for a slot
 /// further on, or a file its kind does not play (blockFiles()).
+///
+/// Every command that brings files into the song (this one, loadRig() and
+/// replaceRig()) leaves each file either here or missing in the whole song
+/// (ADR-0447): the bytes it brings go in the same step into every block that
+/// misses them, and a missing file it brings takes the bytes the song has.
+/// Each place keeps what it says of the file; what it does not say is taken
+/// from the one that was found.
 [[nodiscard]] std::unique_ptr<Command> setRigBlockFile(const Song& song, std::size_t track,
                                                        RigId rig, RigBlockId block,
                                                        std::size_t slot,
                                                        std::shared_ptr<const Asset> file);
+
+/// A place in the song whose file is missing: file `slot` of block `block`.
+struct MissingFile {
+    std::size_t track = 0;
+    RigId rig = 0;
+    RigBlockId block = 0;
+    std::size_t slot = 0;
+    AssetRef file{};
+};
+
+/// Every place in the song whose file is missing, by track, rig and block.
+[[nodiscard]] std::vector<MissingFile> missingFiles(const Song& song);
+
+/// Gives `file` to every place in the song that misses it, known by its hash,
+/// as one undo step: "Find file"; null when none does, so that a file that is
+/// another one is never put in by itself (setRigBlockFile() does it on
+/// purpose). Throws std::invalid_argument for a file itself missing.
+[[nodiscard]] std::unique_ptr<Command> findRigFile(const Song& song, const Asset& file);
 
 /// Adds `rig`, as a rig file holds it, after the track's others with a new
 /// identifier, its blocks and files as they are: "Load rig".

@@ -31,6 +31,11 @@ struct CaptureAbout {
     std::string architecture; ///< the network: "WaveNet", "LSTM", ...
     /// The rate it was trained at, which it runs at; 48 kHz when unknown.
     double rate = 48000.0;
+    /// Whether the file holds two sizes (an A2 capture), so that it plays
+    /// Light and Full; with one, it plays that one either way.
+    bool twoSizes = false;
+
+    friend bool operator==(const CaptureAbout&, const CaptureAbout&) = default;
 };
 
 /// A capture prepared to play: made by a CaptureSource on a worker, then run

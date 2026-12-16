@@ -109,6 +109,16 @@ std::shared_ptr<const Asset> builtinCabinetAsset(std::size_t index) {
     return made[index];
 }
 
+std::shared_ptr<const Asset> builtinCabinetWithHash(const Sha256& hash) {
+    for (std::size_t i = 0; i < list().size(); ++i) {
+        std::shared_ptr<const Asset> asset = builtinCabinetAsset(i);
+        if (asset->hash() == hash) {
+            return asset;
+        }
+    }
+    return nullptr;
+}
+
 std::optional<std::size_t> builtinCabinetOf(const Asset& asset) noexcept {
     const auto& cabinets = list();
     for (std::size_t i = 0; i < cabinets.size(); ++i) {

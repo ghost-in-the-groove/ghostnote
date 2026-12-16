@@ -192,3 +192,33 @@ TEST_CASE("WAV reader validates sample rates, rejects non-finite floats and enfo
     CHECK(decodeWavBounded(fourSamples, 4).has_value());
     CHECK_FALSE(decodeWavBounded(fourSamples, 3).has_value());
 }
+
+TEST_CASE("A WAV file is described from its header as it is decoded", "[audio][wav]") {
+    using ghostnote::audio::wavInfo;
+    const std::vector<std::byte> data(24, std::byte{0});
+    for (const Layout& layout :
+         {Layout{}, Layout{.encoding = 3, .channels = 2, .rate = 96000, .bits = 32},
+          Layout{.channels = 2, .rate = 48000, .bits = 24, .extensible = true, .listChunk = true},
+          Layout{.channels = 3, .bits = 8}}) {
+        const std::vector<std::byte> file = wav(layout, data);
+        const auto info = wavInfo(file);
+        const auto decoded = decodeWav(file);
+        REQUIRE(info.has_value());
+        REQUIRE(decoded.has_value());
+        CHECK(info->frames == decoded->frames());
+        CHECK(info->sampleRate == layout.rate);
+        CHECK(info->channels == layout.channels);
+        CHECK(info->bits == layout.bits);
+        CHECK(info->floating == (layout.encoding == 3));
+        CHECK_THAT(info->seconds(),
+                   WithinAbs(static_cast<double>(decoded->frames()) / layout.rate, 1e-12));
+    }
+    // Refused for what decoding refuses, in the same words.
+    std::vector<std::byte> cut = wav(Layout{}, data);
+    cut.resize(cut.size() - 1);
+    CHECK(wavInfo(cut).error() == decodeWav(cut).error());
+    CHECK(wavInfo({}).error() == "not a RIFF/WAVE file");
+    CHECK(wavInfo(wav(Layout{.channels = 0}, data)).error() == "no channels");
+    CHECK(wavInfo(wav(Layout{.rate = 1}, data)).error() ==
+          decodeWav(wav(Layout{.rate = 1}, data)).error());
+}

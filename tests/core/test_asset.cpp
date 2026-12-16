@@ -187,3 +187,231 @@ TEST_CASE("Rig: a rig loaded takes a new identifier and keeps its blocks and fil
     CHECK(rigs[1].blocks == loaded.blocks);
     CHECK(doc.undoName() == "Load rig");
 }
+
+TEST_CASE("Asset: a file without its bytes keeps what is known of it", "[core][asset]") {
+    const auto whole = response("RIFF....WAVE");
+    const auto missing = Asset::withoutBytes(whole->hash(), whole->about());
+    CHECK(missing->missing());
+    CHECK_FALSE(whole->missing());
+    CHECK(missing->bytes().empty());
+    CHECK(missing->hash() == whole->hash());
+    CHECK(missing->about() == whole->about());
+    CHECK(missing->entryName() == whole->entryName());
+    // A file found is a change; the same one missing twice is not.
+    CHECK_FALSE(*missing == *whole);
+    CHECK(*missing == *Asset::withoutBytes(whole->hash(), whole->about()));
+    CHECK(missing->withAbout(whole->about())->missing());
+    // An empty file is a file.
+    CHECK_FALSE(Asset::make({}, whole->about())->missing());
+
+    AssetAbout about = whole->about();
+    about.extension = "../x";
+    CHECK_THROWS_AS(Asset::withoutBytes(whole->hash(), about), std::invalid_argument);
+}
+
+TEST_CASE("Asset: bytes checked against a hash", "[core][asset]") {
+    const auto whole = response("RIFF....WAVE");
+    const auto same = Asset::ofHash(whole->hash(), bytesOf("RIFF....WAVE"), whole->about());
+    REQUIRE(same != nullptr);
+    CHECK(*same == *whole);
+    CHECK(Asset::ofHash(whole->hash(), bytesOf("RIFF....WAVF"), whole->about()) == nullptr);
+    CHECK_THROWS_AS(
+        Asset::ofHash(whole->hash(), std::vector<std::uint8_t>(kMaxAssetBytes + 1), whole->about()),
+        std::invalid_argument);
+}
+
+TEST_CASE("Asset: a text too long is cut between characters", "[core][asset]") {
+    const std::string fits(kMaxAssetText, 'a');
+    CHECK(assetText(fits) == fits);
+    CHECK(assetText(fits + "b") == fits);
+    // The limit falls inside a character of two bytes: it goes whole.
+    const std::string split = std::string(kMaxAssetText - 1, 'a') + "\xC3\xA9";
+    CHECK(assetText(split) == std::string(kMaxAssetText - 1, 'a'));
+}
+
+namespace {
+
+std::shared_ptr<const Asset> missed(const std::shared_ptr<const Asset>& file) {
+    return Asset::withoutBytes(file->hash(), file->about());
+}
+
+// Two guitars. The first has two rigs of one cabinet: the first plays `a` and
+// `b`, the second `b`. The second guitar has one of `a`.
+Song songWithFiles(const std::shared_ptr<const Asset>& a, const std::shared_ptr<const Asset>& b) {
+    Song song = songWithCabinet();
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Rig rig = song.track(0).rigs().front();
+    rig.blocks[0].files = {a, b};
+    Rig second = rig;
+    second.id = 2;
+    second.blocks[0].files = {b};
+    Rig third = rig;
+    third.blocks[0].files = {a};
+    song.setRigs(0, {rig, second});
+    song.setRigs(1, {third});
+    return song;
+}
+
+const RigBlock& blockAt(const Song& song, std::size_t track, std::size_t rig) {
+    return song.track(track).rigs().at(rig).blocks.front();
+}
+
+} // namespace
+
+TEST_CASE("Rig: a block plays the files that are here", "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    const auto b = response("b", "Far");
+    RigBlock block{.id = 1, .effect = Effect::of(EffectKind::Cabinet)};
+    CHECK_FALSE(playsAFile(block));
+    block.files = {missed(a), b};
+    CHECK(playsAFile(block));
+    REQUIRE(playedFiles(block).size() == 1);
+    CHECK(playedFiles(block)[0].get() == b.get());
+    block.files = {missed(a), missed(b)};
+    CHECK_FALSE(playsAFile(block));
+    CHECK(playedFiles(block).empty());
+    // It is a block as any other: nothing to repair.
+    Rig rig{.id = 1, .name = "Clean"};
+    rig.blocks = {block};
+    rig.nextBlock = 2;
+    CHECK_NOTHROW(checkRig(rig));
+}
+
+TEST_CASE("Rig: a missing file stays through every edit of its rig", "[core][asset][rig]") {
+    const auto a = missed(response("a", "Close"));
+    const auto b = missed(response("b", "Far"));
+    Document doc(songWithFiles(a, b));
+    const Song before = doc.song();
+
+    doc.execute(copyRig(doc.song(), 0, 1, "Copy"));
+    doc.execute(bypassRigBlock(doc.song(), 0, 1, 1, true));
+    doc.execute(bypassRigBlock(doc.song(), 0, 1, 1, false));
+    doc.execute(renameRig(doc.song(), 0, 2, "Other"));
+    doc.execute(loadRig(doc.song(), 1, doc.song().track(0).rigs().front()));
+    doc.execute(replaceRig(doc.song(), 1, 1, doc.song().track(0).rigs().front()));
+    CHECK(missingFiles(doc.song()).size() == 2 + 2 + 1 + 2 + 2);
+    CHECK_FALSE(blockAt(doc.song(), 0, 0).effect.bypassed);
+    CHECK(blockAt(doc.song(), 1, 0).files[1]->about().name == "Far");
+
+    while (doc.canUndo()) {
+        doc.undo();
+    }
+    CHECK(doc.song() == before);
+    while (doc.canRedo()) {
+        doc.redo();
+    }
+    CHECK(missingFiles(doc.song()).size() == 9);
+}
+
+TEST_CASE("Rig: the places whose file is missing, in order", "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    const auto b = response("b", "Far");
+    const std::vector<MissingFile> missing = missingFiles(songWithFiles(a, missed(b)));
+    REQUIRE(missing.size() == 2);
+    CHECK(missing[0].track == 0);
+    CHECK(missing[0].rig == 1);
+    CHECK(missing[0].block == 1);
+    CHECK(missing[0].slot == 1);
+    CHECK(missing[0].file->about().name == "Far");
+    CHECK(missing[1].rig == 2);
+    CHECK(missing[1].slot == 0);
+    CHECK(missingFiles(songWithFiles(a, b)).empty());
+}
+
+TEST_CASE("Rig: a file found goes into every block that misses it, in one step",
+          "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    const auto b = response("b", "Far");
+    Document doc(songWithFiles(missed(a), missed(b)));
+    const Song before = doc.song();
+
+    // Found under another name, by nobody: the song's own words stay.
+    const auto found = Asset::make(bytesOf("a"), {.kind = AssetKind::Capture,
+                                                  .extension = "bin",
+                                                  .name = "download (1)",
+                                                  .author = {},
+                                                  .licence = {}});
+    doc.execute(findRigFile(doc.song(), *found));
+    CHECK(doc.undoName() == "Find file");
+    CHECK(*blockAt(doc.song(), 0, 0).files[0] == *a);
+    CHECK(*blockAt(doc.song(), 1, 0).files[0] == *a);
+    CHECK(blockAt(doc.song(), 0, 0).files[0]->bytes().data() == found->bytes().data());
+    CHECK(blockAt(doc.song(), 0, 0).files[1]->missing());
+    CHECK(missingFiles(doc.song()).size() == 2);
+
+    // Nobody misses it now, and nobody misses another file: nothing to do.
+    CHECK(findRigFile(doc.song(), *found) == nullptr);
+    CHECK(findRigFile(doc.song(), *response("c")) == nullptr);
+    CHECK_THROWS_AS(findRigFile(doc.song(), *missed(a)), std::invalid_argument);
+
+    doc.undo();
+    CHECK_FALSE(doc.canUndo());
+    CHECK(doc.song() == before);
+    doc.redo();
+    CHECK(*blockAt(doc.song(), 1, 0).files[0] == *a);
+}
+
+TEST_CASE("Rig: what the song does not say of a missing file, the one found says",
+          "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    AssetAbout bare = a->about();
+    bare.name.clear();
+    bare.author.clear();
+    bare.licence = "CC-BY-4.0";
+    Document doc(songWithFiles(Asset::withoutBytes(a->hash(), bare), response("b")));
+    doc.execute(findRigFile(doc.song(), *a));
+    const AssetAbout& about = blockAt(doc.song(), 0, 0).files[0]->about();
+    CHECK(about.name == "Close");
+    CHECK(about.author == "Someone");
+    CHECK(about.licence == "CC-BY-4.0");
+}
+
+TEST_CASE("Rig: a file given to one block reaches the others that miss it", "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    const auto b = response("b", "Far");
+    Document doc(songWithFiles(missed(a), missed(b)));
+    const Song before = doc.song();
+
+    SECTION("the same file") {
+        doc.execute(setRigBlockFile(doc.song(), 0, 1, 1, 1, response("b", "far-mic")));
+        CHECK(*blockAt(doc.song(), 0, 0).files[1] == *b);
+        CHECK(*blockAt(doc.song(), 0, 1).files[0] == *b);
+    }
+    SECTION("another file, on purpose") {
+        const auto other = response("other", "Other");
+        doc.execute(setRigBlockFile(doc.song(), 0, 1, 1, 1, other));
+        CHECK(blockAt(doc.song(), 0, 0).files[1].get() == other.get());
+        CHECK(blockAt(doc.song(), 0, 1).files[0]->missing());
+    }
+    SECTION("a rig loaded with it") {
+        Rig loaded = doc.song().track(1).rigs().front();
+        loaded.blocks[0].files = {a, missed(b)};
+        doc.execute(loadRig(doc.song(), 1, loaded));
+        CHECK(*blockAt(doc.song(), 0, 0).files[0] == *a);
+        CHECK(*blockAt(doc.song(), 1, 0).files[0] == *a);
+        CHECK(blockAt(doc.song(), 1, 1).files[1]->missing());
+    }
+    SECTION("a rig put in place of another with it") {
+        Rig with = doc.song().track(1).rigs().front();
+        with.blocks[0].files = {a};
+        doc.execute(replaceRig(doc.song(), 1, 1, with));
+        CHECK(*blockAt(doc.song(), 0, 0).files[0] == *a);
+        CHECK(*blockAt(doc.song(), 1, 0).files[0] == *a);
+    }
+    doc.undo();
+    CHECK_FALSE(doc.canUndo());
+    CHECK(doc.song() == before);
+}
+
+TEST_CASE("Rig: a missing file that comes in takes the bytes the song has", "[core][asset][rig]") {
+    const auto a = response("a", "Close");
+    const auto b = response("b", "Far");
+    Document doc(songWithFiles(a, b));
+    Rig coming = doc.song().track(1).rigs().front();
+    coming.blocks[0].files = {missed(b)};
+    doc.execute(loadRig(doc.song(), 1, coming));
+    CHECK(*blockAt(doc.song(), 1, 1).files[0] == *b);
+    // The rig it is already, but for a file the song has: no change.
+    coming.blocks[0].files = {missed(a)};
+    CHECK(replaceRig(doc.song(), 1, 1, coming) == nullptr);
+}

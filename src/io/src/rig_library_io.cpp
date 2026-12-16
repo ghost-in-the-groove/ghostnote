@@ -119,7 +119,7 @@ std::expected<void, std::string> rewrite(const fs::path& folder, RigLibraryIndex
     if (!opened) {
         return std::unexpected(std::format("cannot open {}: {}", file, opened.error().message));
     }
-    if (!opened->warnings.empty()) {
+    if (opened->leftOut) {
         return std::unexpected(
             std::format("{} opens with warnings ({}); writing it again would lose what they say",
                         file, opened->warnings.front()));

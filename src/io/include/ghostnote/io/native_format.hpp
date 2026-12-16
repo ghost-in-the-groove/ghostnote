@@ -40,8 +40,9 @@ inline constexpr std::string_view kRigExtension = ".ghostrig";
 /// The bytes of a native file: a zip archive with "mimetype", "song.json" and
 /// each asset a block plays, once, as "assets/<hash>.<type>" (ADR-0414).
 /// Reading checks each asset against its hash and the reader's budgets: one
-/// that is missing, damaged, too large or does not match leaves its block
-/// switched off, with a warning.
+/// that is missing, damaged, too large or does not match stays in its block
+/// without its bytes (core::Asset::missing(), ADR-0447), with a warning, and
+/// is written again as it was listed.
 [[nodiscard]] std::vector<std::uint8_t> encodeNative(const core::Song& song);
 [[nodiscard]] std::expected<core::Song, FormatError>
 decodeNative(std::span<const std::uint8_t> bytes);
@@ -57,11 +58,15 @@ void saveNative(const core::Song& song, const std::filesystem::path& path);
 [[nodiscard]] std::expected<ImportResult, FormatError>
 openNative(const std::filesystem::path& path);
 
-/// A rig read from a rig file, with what could not be kept of it (an
-/// unknown kind of block, a file that could not be read).
+/// A rig read from a rig file, with warnings of what could not be kept of it
+/// (an unknown kind of block) or is missing from it (a file that could not be
+/// read, which stays in its block without its bytes, ADR-0447).
 struct RigImport {
     core::Rig rig{};
     std::vector<std::string> warnings{};
+    /// Whether something was left out on reading, so that writing the rig over
+    /// its file would lose it. A missing file is not: it is written as it was.
+    bool leftOut = false;
     /// The tags the file carries beside the rig, so that they travel with it
     /// (ADR-0441, section 4); none when it has none.
     core::RigTags tags{};

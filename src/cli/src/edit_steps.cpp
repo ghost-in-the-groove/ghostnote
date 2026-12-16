@@ -1473,6 +1473,50 @@ std::vector<std::uint8_t> assetBytesOf(const std::filesystem::path& path) {
     return bytes;
 }
 
+// The file at `path` as an asset of `kind`, named after it.
+std::shared_ptr<const Asset> assetAt(const std::filesystem::path& path, AssetKind kind) {
+    std::string extension = ghostnote::files::utf8(path.extension());
+    if (!extension.empty()) {
+        extension.erase(0, 1);
+    }
+    std::ranges::transform(extension, extension.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    return Asset::make(assetBytesOf(path), {.kind = kind,
+                                            .extension = std::move(extension),
+                                            .name = ghostnote::files::utf8(path.stem()),
+                                            .author = {},
+                                            .licence = {}});
+}
+
+// file-find <path> (ADR-0447): the file at `path` goes into every block of the
+// song that misses it, known by its hash. Another file is refused, with what
+// the song misses: block-file gives it to a block on purpose.
+std::unique_ptr<Command> fileFindStep(const Song& song, const Step& step) {
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(1));
+    const std::vector<core::MissingFile> missing = core::missingFiles(song);
+    if (missing.empty()) {
+        return nullptr;
+    }
+    const std::shared_ptr<const Asset> found = assetAt(path, missing.front().file->kind());
+    if (auto command = core::findRigFile(song, *found)) {
+        return command;
+    }
+    std::vector<std::string> wanted;
+    for (const core::MissingFile& each : missing) {
+        std::string one = std::format("{} ({})", each.file->about().name,
+                                      core::hexOf(each.file->hash()).substr(0, 12));
+        if (std::ranges::find(wanted, one) == wanted.end()) {
+            wanted.push_back(std::move(one));
+        }
+    }
+    throw StepSyntaxError(std::format("file-find: {} ({}) is not a file the song misses",
+                                      ghostnote::files::utf8(path.filename()),
+                                      core::hexOf(found->hash()).substr(0, 12)),
+                          std::move(wanted),
+                          "block-file <track> <rig> <block> 1|2 <path> gives a block another file");
+}
+
 // block-file <track> <rig> <block> 1|2 <path>|none (ADR-0414): the file a
 // block plays in that place, named after the file; none takes it away.
 std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
@@ -1508,26 +1552,13 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
         return setRigBlockFile(song, track, rig, block, place - 1,
                                core::builtinCabinetAsset(*cabinet));
     }
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(5));
-    std::string extension = ghostnote::files::utf8(path.extension());
-    if (!extension.empty()) {
-        extension.erase(0, 1);
-    }
-    std::ranges::transform(extension, extension.begin(), [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    });
-    std::shared_ptr<const Asset> file =
-        Asset::make(assetBytesOf(path), {.kind = plays.kind,
-                                         .extension = std::move(extension),
-                                         .name = ghostnote::files::utf8(path.stem()),
-                                         .author = {},
-                                         .licence = {}});
-    return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
+    return setRigBlockFile(song, track, rig, block, place - 1,
+                           assetAt(ghostnote::files::pathFromUtf8(step.rawRest(5)), plays.kind));
 }
 
 // The rig that words `first` on name: one that comes with the program
-// (builtin:<name>, ADR-0437) or a rig file's (ADR-0414), whose blocks whose
-// files could not be read are switched off. `form` is the step as written, for
+// (builtin:<name>, ADR-0437) or a rig file's (ADR-0414), the files that could
+// not be read missing from it (ADR-0447). `form` is the step as written, for
 // the messages.
 core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form) {
     if (step.word(first).starts_with("builtin:") && !step.has(first + 1)) {
@@ -1556,8 +1587,7 @@ core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form)
     return std::move(read->rig);
 }
 
-// rig-load <track> <path> (ADR-0414): a rig file's rig, last of the track's;
-// its blocks whose files could not be read are switched off.
+// rig-load <track> <path> (ADR-0414): a rig file's rig, last of the track's.
 std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     return loadRig(song, track, rigNamedBy(step, 2, "rig-load <track> <path>|builtin:<name>"));
@@ -3151,7 +3181,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "and block-move put a block in front of <block>, taking what it took, or last; "
               "removing a block joins the cables through it. An octaver and a whammy pedal "
               "stand at the rig's input: block-add puts them there. block-file reads a cabinet "
-              "or capture file from <path> (8 MiB at most); rig-load adds a rig file's rig, "
+              "or capture file from <path> (8 MiB at most); file-find gives a file to every "
+              "block that misses it, known by its bytes; rig-load adds a rig file's rig, "
               "as ghostnote-cli rig-save writes one. A macro (slot 0-7, a value 0-1) drives "
               "up to 8 parameters from <from> to <to> (a larger <from> inverts it) and then "
               "has them alone: no lane, snapshot value or block-change of their own. "
@@ -3442,6 +3473,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none"},
      .run = &blockFileStep},
+    {.verb = "file-find",
+     .section = Section::Rigs,
+     .forms = {"file-find <path>"},
+     .run = &fileFindStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
      .forms = {"rig-load <track> <path>|builtin:<name>"},

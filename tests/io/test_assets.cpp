@@ -2,9 +2,12 @@
 // Files a rig carries in the native format and in a rig file (ADR-0414):
 // each asset once as an archive entry named by its hash, listed in the JSON
 // with what it says of itself, read back checked against its hash and the
-// reader's budgets; one that cannot be read switches its block off.
+// reader's budgets; one that cannot be read stays in its block without its
+// bytes (ADR-0447).
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -15,6 +18,7 @@
 #include "archive.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -60,6 +64,10 @@ core::Song songWith(const std::shared_ptr<const Asset>& first,
     rig.nextBlock = 3;
     song.setRigs(0, {rig});
     return song;
+}
+
+std::shared_ptr<const Asset> missed(const std::shared_ptr<const Asset>& file) {
+    return Asset::withoutBytes(file->hash(), file->about());
 }
 
 struct Entry {
@@ -135,68 +143,262 @@ TEST_CASE("native assets: a song with none saves no entry and no list", "[io][na
     CHECK(entries[1].content.find("assets") == std::string::npos);
 }
 
-TEST_CASE("native assets: a file that cannot be read switches its block off",
+TEST_CASE("native assets: a file that cannot be read stays in the song without its bytes",
           "[io][native][asset]") {
     const auto first = response("RIFF first response", "Close");
     const auto second = response("RIFF second response", "Far");
-    const std::vector<Entry> whole = entriesOf(io::encodeNative(songWith(first, second)));
+    const core::Song song = songWith(first, second);
+    const std::vector<Entry> whole = entriesOf(io::encodeNative(song));
+    std::vector<Entry> entries = whole;
+    // Which of the two are missing, why, and how many blocks are told of.
+    bool firstMissing = false;
+    bool secondMissing = true;
+    std::string why = "(missing)";
+    std::size_t warnings = 1;
 
     SECTION("missing from the archive") {
-        std::vector<Entry> entries = whole;
-        entries.erase(entries.begin() + 3); // the second
-        const auto read = io::readNative(archiveOf(entries));
-        REQUIRE(read.has_value());
-        REQUIRE(read->warnings.size() == 1);
-        CHECK(read->warnings[0].find("tracks[0].rigs[0].blocks[0].assets") == 0);
-        CHECK(read->warnings[0].find("(missing); its block is switched off") != std::string::npos);
-        CHECK(blockOf(read->song, 0).effect.bypassed);
-        CHECK(blockOf(read->song, 0).files.size() == 1);
-        CHECK_FALSE(blockOf(read->song, 1).effect.bypassed);
+        entries.erase(entries.begin() + 3);
+    }
+    SECTION("all of them, the archive left with none") {
+        entries.erase(entries.begin() + 2, entries.end());
+        firstMissing = true;
+        warnings = 3; // the first is played by two blocks
     }
     SECTION("not matching its hash") {
-        std::vector<Entry> entries = whole;
         entries[2].content = "RIFF something else";
-        const auto read = io::readNative(archiveOf(entries));
-        REQUIRE(read.has_value());
-        REQUIRE(read->warnings.size() == 2); // both blocks play it
-        CHECK(read->warnings[1].find("its bytes do not match its hash") != std::string::npos);
-        CHECK(blockOf(read->song, 0).effect.bypassed);
-        CHECK(blockOf(read->song, 1).effect.bypassed);
-        CHECK(blockOf(read->song, 1).files.empty());
+        firstMissing = true;
+        secondMissing = false;
+        why = "(damaged: its bytes do not match its hash)";
+        warnings = 2;
+    }
+    SECTION("cut short") {
+        entries[3].content.resize(5);
+        why = "its bytes do not match its hash";
     }
     SECTION("larger than an asset may be") {
-        std::vector<Entry> entries = whole;
         entries[3].content.assign(core::kMaxAssetBytes + 1, 'x');
-        const auto read = io::readNative(archiveOf(entries));
-        REQUIRE(read.has_value());
-        REQUIRE(read->warnings.size() == 1);
-        CHECK(blockOf(read->song, 0).effect.bypassed);
+        why = "(";
     }
-    SECTION("song.json alone") {
-        const auto read = io::readSongJson(whole[1].content);
-        REQUIRE(read.has_value());
-        CHECK(read->warnings.size() == 3);
-        CHECK(blockOf(read->song, 0).files.empty());
-        CHECK(blockOf(read->song, 1).effect.bypassed);
+
+    const auto read = io::readNative(archiveOf(entries));
+    REQUIRE(read.has_value());
+    REQUIRE(read->warnings.size() == warnings);
+    CHECK(read->warnings.back().find("tracks[0].rigs[0].blocks[") == 0);
+    CHECK(read->warnings.back().find(why) != std::string::npos);
+    CHECK(read->warnings.back().find(firstMissing ? "the file Close (" : "the file Far (") !=
+          std::string::npos);
+
+    // In its place, with all that is said of it; the blocks' own switches as
+    // the player left them.
+    const auto expected =
+        songWith(firstMissing ? missed(first) : first, secondMissing ? missed(second) : second);
+    CHECK(read->song.track(0).rigs() == expected.track(0).rigs());
+    CHECK_FALSE(blockOf(read->song, 0).effect.bypassed);
+
+    // Saved, its list is the one it had, and the archive has what was read.
+    // Saved again, the same.
+    const std::vector<Entry> saved = entriesOf(io::encodeNative(read->song));
+    CHECK(saved[1].content == whole[1].content);
+    CHECK(saved.size() == 2 + (firstMissing ? 0U : 1U) + (secondMissing ? 0U : 1U));
+    const auto again = io::readNative(archiveOf(saved));
+    REQUIRE(again.has_value());
+    CHECK(again->song == read->song);
+    CHECK(again->warnings.size() == warnings);
+    CHECK(entriesOf(io::encodeNative(again->song)) == saved);
+
+    // And found, it is the song it was.
+    core::Document doc(read->song);
+    for (const auto& file : {first, second}) {
+        if (auto found = core::findRigFile(doc.song(), *file)) {
+            doc.execute(std::move(found));
+        }
     }
-    SECTION("not listed") {
-        std::vector<Entry> entries = whole;
-        std::string& json = entries[1].content;
-        json.erase(json.find(R"(,"assets":[{)"));
+    CHECK(doc.song() == song);
+    CHECK(entriesOf(io::encodeNative(doc.song())) == whole);
+}
+
+TEST_CASE("native assets: a file whose entry is damaged in the archive is missing",
+          "[io][native][asset]") {
+    // Bytes that do not compress, so that the entry is longer than its headers.
+    std::string noise;
+    std::uint32_t state = 5;
+    for (int i = 0; i < 400; ++i) {
+        state = (state * 1664525U) + 1013904223U;
+        noise.push_back(static_cast<char>(state >> 24U));
+    }
+    const auto first = response("RIFF first response", "Close");
+    const auto second = response(noise, "Far");
+    std::vector<std::uint8_t> bytes = io::encodeNative(songWith(first, second));
+    const std::string_view central = "PK\x01\x02";
+    const auto directory = std::ranges::search(
+        bytes, central, [](std::uint8_t a, char b) { return a == static_cast<std::uint8_t>(b); });
+    REQUIRE(std::ranges::distance(bytes.begin(), directory.begin()) > 200);
+    *(directory.begin() - 150) ^= 0x5AU; // inside the second file
+    const auto read = io::readNative(bytes);
+    REQUIRE(read.has_value());
+    REQUIRE(read->warnings.size() == 1);
+    CHECK(read->song.track(0).rigs() == songWith(first, missed(second)).track(0).rigs());
+}
+
+TEST_CASE("native assets: a switch the player turned off stays off", "[io][native][asset]") {
+    const auto first = response("RIFF first response", "Close");
+    core::Song song = songWith(missed(first), missed(response("RIFF second", "Far")));
+    std::vector<Rig> rigs = song.track(0).rigs();
+    rigs[0].blocks[1].effect.bypassed = true;
+    song.setRigs(0, rigs);
+    const auto read = io::readNative(io::encodeNative(song));
+    REQUIRE(read.has_value());
+    CHECK_FALSE(blockOf(read->song, 0).effect.bypassed);
+    CHECK(blockOf(read->song, 1).effect.bypassed);
+    CHECK(read->song.track(0).rigs() == rigs);
+}
+
+TEST_CASE("native assets: song.json alone keeps its files without their bytes",
+          "[io][native][asset]") {
+    const auto first = response("RIFF first response", "Close");
+    const auto second = response("RIFF second response", "Far");
+    const std::string json = io::songToJson(songWith(first, second));
+    const auto read = io::readSongJson(json);
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.size() == 3);
+    CHECK(read->song.track(0).rigs() == songWith(missed(first), missed(second)).track(0).rigs());
+    CHECK(io::songToJson(read->song) == json);
+}
+
+TEST_CASE("native assets: a list that does not hold loses no file", "[io][native][asset]") {
+    const auto first = response("RIFF first response", "Close");
+    const auto second = response("RIFF second response", "Far");
+    std::vector<Entry> entries = entriesOf(io::encodeNative(songWith(first, second)));
+    std::string& json = entries[1].content;
+    const std::size_t list = json.find(R"(,"assets":[{)");
+    REQUIRE(list != std::string::npos);
+    const auto change = [&](std::string_view from, std::string_view to) {
+        const std::size_t at = json.find(from, list);
+        REQUIRE(at != std::string::npos);
+        json.replace(at, from.size(), to);
+    };
+    // What the first file reads as, and the first warning.
+    core::AssetAbout about = first->about();
+    std::string warning;
+    std::size_t warnings = 1;
+
+    SECTION("no list") {
+        json.erase(list);
         json += "}";
-        const auto read = io::readNative(archiveOf(entries));
-        REQUIRE(read.has_value());
-        CHECK(read->warnings.size() == 3);
-        CHECK(read->warnings[0].find("not listed") != std::string::npos);
+        about.name.clear();
+        about.author.clear();
+        about.licence.clear();
+        warning = "is not listed";
+        warnings = 2; // both files
     }
-    SECTION("a list that does not hold fails where it is") {
-        std::vector<Entry> entries = whole;
-        std::string& json = entries[1].content;
-        json.replace(json.find(R"("hash":")") + 8, 4, "zzzz");
-        const auto read = io::readNative(archiveOf(entries));
-        REQUIRE_FALSE(read.has_value());
-        CHECK(read.error().message.find("assets[0]") == 0);
+    SECTION("a hash that is not one") {
+        change(R"("hash":")" + core::hexOf(first->hash()).substr(0, 4), R"("hash":"zzzz)");
+        about.name.clear();
+        about.author.clear();
+        about.licence.clear();
+        warning = "assets[0]: the description of a file whose hash is not";
+        warnings = 2;
     }
+    SECTION("an entry that is no object") {
+        change("{", R"(7,"x",{)");
+        warning = "assets[0]: the description";
+        warnings = 2;
+    }
+    SECTION("one file listed twice") {
+        change("{", R"({"hash":")" + core::hexOf(first->hash()) +
+                        R"(","kind":"impulse-response","type":"wav","name":"First said"},{)");
+        about.name = "First said";
+        about.author.clear();
+        about.licence.clear();
+        warning = "assets[1]: a file listed twice";
+    }
+    SECTION("a text too long") {
+        change(R"("name":"Close")", R"("name":")" + std::string(1500, 'n') + '"');
+        about.name = std::string(core::kMaxAssetText, 'n');
+        warning = "assets[0]: a file's name longer than 1000 bytes cut";
+    }
+    SECTION("a type that is a path") {
+        change(R"("type":"wav")", R"("type":"../../x")");
+        warning = "assets[0]: a file's type";
+    }
+    SECTION("a kind not known") {
+        change(R"("kind":"impulse-response")", R"("kind":"hologram")");
+        warning = "assets[0]: a kind of file";
+    }
+    SECTION("the kind of another block") {
+        change(R"("kind":"impulse-response")", R"("kind":"capture")");
+        warnings = 0;
+    }
+
+    const auto read = io::readNative(archiveOf(entries));
+    REQUIRE(read.has_value());
+    REQUIRE(read->warnings.size() == warnings);
+    if (warnings > 0) {
+        CHECK(read->warnings[0].find(warning) != std::string::npos);
+    }
+    const core::AssetRef& file = blockOf(read->song, 0).files.at(0);
+    CHECK_FALSE(file->missing());
+    CHECK(*file == *first->withAbout(about));
+    // What was written of it reads back the same, with nothing to tell.
+    const std::vector<Entry> saved = entriesOf(io::encodeNative(read->song));
+    const auto again = io::readNative(archiveOf(saved));
+    REQUIRE(again.has_value());
+    CHECK(again->warnings.empty());
+    CHECK(again->song == read->song);
+    CHECK(entriesOf(io::encodeNative(again->song)) == saved);
+}
+
+TEST_CASE("native assets: a list of nothing but problems tells a few", "[io][native][asset]") {
+    std::string json = io::songToJson(songWith(response("a", "A"), response("b", "B")));
+    std::string wrong = R"("assets":[)";
+    for (int i = 0; i < 5000; ++i) {
+        wrong += "0,";
+    }
+    json.replace(json.rfind(R"("assets":[)"), std::string_view(R"("assets":[)").size(), wrong);
+    const auto read = io::readSongJson(json);
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.size() == 8 + 1 + 3);
+    CHECK(read->warnings[8].find("4992 more") != std::string::npos);
+}
+
+TEST_CASE("native assets: a hash in a block that is not one fails where it is",
+          "[io][native][asset]") {
+    std::string json = io::songToJson(songWith(response("a", "A"), response("b", "B")));
+    const std::size_t at = json.find(R"("assets":[")") + 11;
+    json.replace(at, 4, "zzzz");
+    const auto read = io::readSongJson(json);
+    REQUIRE_FALSE(read.has_value());
+    CHECK(read.error().message.find("tracks[0].rigs[0].blocks[0].assets[0]") == 0);
+}
+
+TEST_CASE("native assets: the same bytes played by two kinds of block read back",
+          "[io][native][asset]") {
+    const auto file = response("neither a response nor a capture", "Odd");
+    core::AssetAbout about = file->about();
+    about.kind = AssetKind::Capture;
+    core::Song song = songWith(file, file);
+    std::vector<Rig> rigs = song.track(0).rigs();
+    rigs[0].blocks.push_back(RigBlock{.id = 3, .effect = Effect::of(EffectKind::Capture)});
+    rigs[0].blocks.back().files = {file->withAbout(about)};
+    rigs[0].nextBlock = 4;
+    song.setRigs(0, rigs);
+    const auto read = io::readNative(io::encodeNative(song));
+    REQUIRE(read.has_value());
+    CHECK(read->song.track(0).rigs() == rigs);
+    CHECK(entriesOf(io::encodeNative(read->song)) == entriesOf(io::encodeNative(song)));
+}
+
+TEST_CASE("native assets: a file one block misses and another has is saved",
+          "[io][native][asset]") {
+    const auto first = response("RIFF first response", "Close");
+    core::Song song = songWith(missed(first), response("RIFF second", "Far"));
+    std::vector<Rig> rigs = song.track(0).rigs();
+    rigs[0].blocks[1].files = {first};
+    song.setRigs(0, rigs);
+    const auto read = io::readNative(io::encodeNative(song));
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.empty());
+    CHECK(*blockOf(read->song, 0).files[0] == *first);
 }
 
 TEST_CASE("native assets: a song with assets opened from a file", "[io][native][asset]") {
@@ -283,18 +485,56 @@ TEST_CASE("native assets: a song of built-in cabinets only has no archive entry 
     CHECK(blockOf(read->song, 1).files[0].get() == cabinet.get());
 }
 
-TEST_CASE("native assets: a built-in cabinet this version has not switches its block off",
+TEST_CASE("native assets: a built-in cabinet this version has not is missing",
           "[io][native][asset][builtin]") {
     const core::Song song = songWith(core::builtinCabinetAsset(0), core::builtinCabinetAsset(1));
     std::vector<Entry> entries = entriesOf(io::encodeNative(song));
     std::string& json = entries[1].content;
-    const std::size_t at = json.find(R"("builtin":"1x12-closed")");
-    REQUIRE(at != std::string::npos);
-    json.replace(at, std::string_view(R"("builtin":"1x12-closed")").size(),
-                 R"("builtin":"9x99-closed")");
-    const auto read = io::readNative(archiveOf(entries));
+    const auto change = [&](std::string_view from, std::string_view to) {
+        for (std::size_t at = json.find(from); at != std::string::npos;
+             at = json.find(from, at + to.size())) {
+            json.replace(at, from.size(), to);
+        }
+    };
+    change(R"("builtin":"1x12-closed")", R"("builtin":"9x99-closed")");
+
+    SECTION("known by its hash under another name") {
+        const auto read = io::readNative(archiveOf(entries));
+        REQUIRE(read.has_value());
+        CHECK(read->warnings.empty());
+        CHECK(read->song == song);
+    }
+    SECTION("not known at all") {
+        // The cabinet of another version: its own hash.
+        const std::string hash = core::hexOf(core::sha256(std::vector<std::uint8_t>{1, 2, 3}));
+        change(core::hexOf(core::builtinCabinetAsset(0)->hash()), hash);
+        const auto read = io::readNative(archiveOf(entries));
+        REQUIRE(read.has_value());
+        REQUIRE(read->warnings.size() == 2);
+        CHECK(read->warnings.front().find("9x99-closed is not in this version") !=
+              std::string::npos);
+        const core::AssetRef& file = blockOf(read->song, 0).files.at(0);
+        CHECK(file->missing());
+        CHECK(core::hexOf(file->hash()) == hash);
+        CHECK(file->about() == core::builtinCabinetAsset(0)->about());
+        CHECK_FALSE(blockOf(read->song, 0).effect.bypassed);
+        // Saved and read again, the same song.
+        const auto again = io::readNative(io::encodeNative(read->song));
+        REQUIRE(again.has_value());
+        CHECK(again->song == read->song);
+    }
+}
+
+TEST_CASE("rig file: a missing file travels by its name", "[io][native][asset]") {
+    const auto first = response("RIFF first response", "Close");
+    const auto second = response("RIFF second response", "Far");
+    const Rig rig = songWith(missed(first), second).track(0).rigs().front();
+    const std::vector<std::uint8_t> bytes = io::encodeRigFile(rig);
+    CHECK(entriesOf(bytes).size() == 3);
+    const auto read = io::readRigFile(bytes);
     REQUIRE(read.has_value());
-    REQUIRE_FALSE(read->warnings.empty());
-    CHECK(read->warnings.front().find("9x99-closed") != std::string::npos);
-    CHECK(blockOf(read->song, 0).effect.bypassed);
+    CHECK(read->rig == rig);
+    CHECK(read->warnings.size() == 2);
+    CHECK_FALSE(read->leftOut);
+    CHECK(entriesOf(io::encodeRigFile(read->rig)) == entriesOf(bytes));
 }

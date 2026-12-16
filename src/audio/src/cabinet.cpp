@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <mutex>
 #include <numbers>
 #include <utility>
@@ -82,6 +83,15 @@ std::expected<Read, std::string> readResponse(const core::Asset& file) {
         return std::unexpected(std::format("{}: it holds no sound", file.about().name));
     }
     return Read{.samples = std::move(samples), .rate = rate};
+}
+
+// Those of `files` whose bytes are here: what a cabinet plays (ADR-0447).
+std::vector<core::AssetRef> heldFiles(std::span<const core::AssetRef> files) {
+    std::vector<core::AssetRef> held;
+    held.reserve(files.size());
+    std::ranges::copy_if(files, std::back_inserter(held),
+                         [](const core::AssetRef& file) { return file && !file->missing(); });
+    return held;
 }
 
 // What the cache keeps: the files' hashes, the blend and the rate.
@@ -158,8 +168,9 @@ double weightedGain(std::span<const float> response, double sampleRate) {
     return 1.0 / std::sqrt(weighted / weights);
 }
 
-std::expected<std::vector<float>, std::string> cabinetSamples(std::span<const core::AssetRef> files,
+std::expected<std::vector<float>, std::string> cabinetSamples(std::span<const core::AssetRef> given,
                                                               double blend, double sampleRate) {
+    const std::vector<core::AssetRef> files = heldFiles(given);
     if (files.empty()) {
         return std::unexpected(std::string("a cabinet needs an impulse response"));
     }
@@ -215,7 +226,8 @@ std::expected<std::vector<float>, std::string> cabinetSamples(std::span<const co
 }
 
 std::expected<std::shared_ptr<const ConvolutionResponse>, std::string>
-cabinetResponse(std::span<const core::AssetRef> files, double blend, double sampleRate) {
+cabinetResponse(std::span<const core::AssetRef> given, double blend, double sampleRate) {
+    const std::vector<core::AssetRef> files = heldFiles(given);
     Key key{.two = files.size() > 1, .blend = files.size() > 1 ? blend : 0.0, .rate = sampleRate};
     if (!files.empty()) {
         key.first = files[0]->hash();

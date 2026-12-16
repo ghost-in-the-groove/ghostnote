@@ -559,7 +559,10 @@ and levelled by its A-weighted energy; the two blended and levelled again.
 weakly, so that every track playing the same cabinet shares one.
 `Rig::offerResponses()` hands it to the cabinet through ADR-0403's slots, and
 the audio thread crossfades it in over 64 frames; a block with no file, or
-whose file it cannot read, passes the sound through.
+whose file it cannot read, passes the sound through. One whose files are
+missing from the song is as if it were off, and one of two missing leaves the
+other alone (ADR-0447). `wavInfo()` (`wav_reader.hpp`) says what a response is
+from its headers, without decoding it.
 
 A capture block (`EffectKind::Capture`, ADR-0410 section 9) plays a capture of
 a real amp or pedal through `audio::Capture` (`capture.hpp`): a block of mono
@@ -582,6 +585,9 @@ latency counts in the track's (`Rig::latencyOf()`) from its source's
 `ghostnote_audio_nam` is the source that plays Neural Amp Modeler files
 (`namCaptures()`, ADR-0212). NeuralAmpModelerCore reads a capture from the
 bytes the rig carries (`nam::get_dsp()` on parsed JSON), never from a path.
+`describeCapture()` reads what a file says of itself and which sizes it has
+without preparing it (ADR-0447): the weights are passed over, and a file that
+nests past `kMaxCaptureDepth` or holds no network is refused, as it is to play.
 A capture runs at 48 kHz; for a song at another rate two r8brain-free-src
 resamplers go around it, linear-phase while the pair is late by less than 256
 frames (minimum-phase otherwise), with a ring that plays it late by the most

@@ -8,6 +8,7 @@
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
+#include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
@@ -842,8 +843,13 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
         }
         for (std::size_t f = 0; f < block.files.size(); ++f) {
             const core::Asset& file = *block.files[f];
-            line += std::format("{} {} ({}, {} bytes)", f == 0 ? "; files" : ",", file.about().name,
-                                core::hexOf(file.hash()).substr(0, 12), file.bytes().size());
+            line += std::format("{} {} ({}, {})", f == 0 ? "; files" : ",", file.about().name,
+                                core::hexOf(file.hash()).substr(0, 12),
+                                file.missing() ? std::string("missing")
+                                               : std::format("{} bytes", file.bytes().size()));
+        }
+        if (!block.files.empty() && !core::playsAFile(block)) {
+            line += ", passes the sound through";
         }
         if (const audio::CaptureChoice* choice = extras.choiceOf(block.id)) {
             line +=
@@ -888,6 +894,54 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
     for (const std::string& problem : extras.problems) {
         std::cout << std::format("    problem: {}\n", problem);
     }
+}
+
+// What a block's file says of itself, read without preparing it to play
+// (ADR-0447): a capture's own words and the sizes it has, or a response's
+// format and length; "unreadable", why, when it is not one. Nothing of a file
+// that is missing.
+void writeFileContents(JsonWriter& out, const core::Asset& file) {
+    if (file.missing()) {
+        return;
+    }
+    if (file.kind() == core::AssetKind::Capture) {
+        const auto about = audio::describeCapture(file.bytes());
+        if (!about) {
+            out.field("unreadable", about.error());
+            return;
+        }
+        out.key("capture")
+            .beginObject()
+            .field("name", about->name)
+            .field("modeledBy", about->modeledBy)
+            .field("gearType", about->gearType)
+            .field("gearMake", about->gearMake)
+            .field("gearModel", about->gearModel)
+            .field("toneType", about->toneType)
+            .field("architecture", about->architecture)
+            .field("rate", about->rate)
+            .key("sizes")
+            .beginArray()
+            .value("light");
+        if (about->twoSizes) {
+            out.value("full");
+        }
+        out.endArray().endObject();
+        return;
+    }
+    const auto info = audio::wavInfo(std::as_bytes(file.bytes()));
+    if (!info) {
+        out.field("unreadable", info.error());
+        return;
+    }
+    out.key("response")
+        .beginObject()
+        .field("rate", info->sampleRate)
+        .field("channels", info->channels)
+        .field("bits", info->bits)
+        .field("frames", info->frames)
+        .field("seconds", info->seconds())
+        .endObject();
 }
 
 // A rig as JSON: its identifier, name, how many paths it runs side by side,
@@ -963,8 +1017,10 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
                     .field("name", about.name)
                     .field("author", about.author)
                     .field("licence", about.licence)
-                    .field("bytes", file->bytes().size())
-                    .endObject();
+                    .field("missing", file->missing())
+                    .field("bytes", file->bytes().size());
+                writeFileContents(out, *file);
+                out.endObject();
             }
             out.endArray();
         }

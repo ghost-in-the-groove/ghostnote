@@ -83,9 +83,11 @@ void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) 
             into.push_back(static_cast<double>(block.files.size()));
             for (const ghostnote::core::AssetRef& file : block.files) {
                 // The first six bytes of its digest: a file swapped for
-                // another changes them, and fit in a double exactly.
+                // another changes them, and fit in a double exactly. One that
+                // is missing has the digest of the same file found, and plays
+                // nothing (ADR-0447).
                 double digest = 0.0;
-                if (file) {
+                if (file && !file->missing()) {
                     for (std::size_t i = 0; i < 6; ++i) {
                         digest = digest * 256.0 + file->hash()[i];
                     }

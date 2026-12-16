@@ -423,3 +423,42 @@ TEST_CASE("rig library: 200 rigs listed cold and warm", "[io][rig][library]") {
     };
     WARN("cold " << ms(t0, t1) << " ms, warm " << ms(t1, t2) << " ms");
 }
+
+TEST_CASE("rig library: a rig that misses a file is edited, one that lost something is not",
+          "[io][rig][library][asset]") {
+    const fs::path folder = temporaryPath("ghostnote-rig-library-missing");
+    const RemovedAfter removed(folder);
+    core::RigLibraryIndex index;
+    core::Rig rig = rigWithResponse("Lost");
+    rig.blocks[0].files = {
+        core::Asset::withoutBytes(rig.blocks[0].files[0]->hash(), rig.blocks[0].files[0]->about())};
+    const auto file = io::saveRigInLibrary(folder, index, rig, {});
+    REQUIRE(file.has_value());
+
+    SECTION("its file stays named through a new name and new tags") {
+        REQUIRE(io::renameRigInLibrary(folder, index, *file, "Renamed").has_value());
+        REQUIRE(io::setRigLibraryTags(folder, index, *file, {.style = RigStyle::Lead}).has_value());
+        const auto opened = io::openRigFromLibrary(folder, index, *file);
+        REQUIRE(opened.has_value());
+        rig.name = "Renamed";
+        CHECK(opened->rig == rig);
+        CHECK(opened->tags.style == RigStyle::Lead);
+        CHECK(opened->warnings.size() == 1);
+    }
+    SECTION("a block of a kind not known would be lost") {
+        const fs::path path = folder / *file;
+        std::vector<std::uint8_t> bytes = io::encodeRigFile(rig);
+        io::detail::ZipReader zip(bytes);
+        std::string json = zip.entry("rig.json", std::size_t{1} << 20U).value();
+        const std::string kind = R"("kind":"cabinet")";
+        json.replace(json.find(kind), kind.size(), R"("kind":"hologram")");
+        const std::string type = zip.entry("mimetype", 1024).value();
+        const std::vector<io::detail::ZipEntry> entries{{.name = "mimetype", .content = type},
+                                                        {.name = "rig.json", .content = json}};
+        bytes = io::detail::writeZip(entries);
+        writeText(path, std::string(bytes.begin(), bytes.end()));
+        const auto refused = io::renameRigInLibrary(folder, index, *file, "Renamed");
+        REQUIRE_FALSE(refused.has_value());
+        CHECK(refused.error().find("would lose") != std::string::npos);
+    }
+}

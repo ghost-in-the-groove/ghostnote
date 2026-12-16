@@ -28,10 +28,11 @@ class ChatController : public QObject {
     Q_PROPERTY(QString usage READ usage NOTIFY changed)
     Q_PROPERTY(QVariantList choices READ choices NOTIFY choicesChanged)
     Q_PROPERTY(QString ask READ ask NOTIFY changed)
+    Q_PROPERTY(quint32 requestNumber READ requestNumber NOTIFY changed)
     Q_PROPERTY(bool repeatable READ repeatable NOTIFY changed)
     Q_PROPERTY(int contextScope MEMBER contextScope_ NOTIFY changed)
     Q_PROPERTY(QString instructions MEMBER instructions_ NOTIFY changed)
-    Q_PROPERTY(QStringList askTools READ askTools WRITE setAskTools NOTIFY changed)
+    Q_PROPERTY(QStringList askTools READ askTools WRITE setAskTools NOTIFY askToolsChanged)
     Q_PROPERTY(bool allowEditsForService READ serviceEdits WRITE setServiceEdits NOTIFY changed)
     Q_PROPERTY(bool externalEnabled MEMBER externalEnabled_ NOTIFY externalChanged)
     Q_PROPERTY(QString externalCommand READ externalCommand CONSTANT)
@@ -41,11 +42,13 @@ public:
     explicit ChatController(QObject* parent = nullptr);
     ~ChatController() override;
     QAbstractItemModel* messages() { return &log_; }
-    bool canUndo() const { return host_ && !active_ && host_->canUndoTurn(); }
+    bool canUndo() const { return host_ && !readOnly_ && !active_ && host_->canUndoTurn(); }
     QStringList askTools() const { return permissions_.askTools; }
     void setAskTools(QStringList tools) {
-        permissions_.askTools = std::move(tools);
-        emit changed();
+        if (permissions_.askTools != tools) {
+            permissions_.askTools = std::move(tools);
+            emit askToolsChanged();
+        }
     }
     bool serviceEdits() const { return permissions_.service; }
     void setServiceEdits(bool enabled);
@@ -56,6 +59,7 @@ public:
     QString usage() const;
     QVariantList choices() const { return choices_; }
     QString ask() const { return asks_.empty() ? QString() : asks_.front().title; }
+    quint32 requestNumber() const { return asks_.empty() ? 0 : asks_.front().number; }
     bool repeatable() const { return !asks_.empty() && asks_.front().repeatable; }
     Q_INVOKABLE void attach(DocumentSet* documents, AudioController* audio);
     Q_INVOKABLE void discover();
@@ -74,11 +78,17 @@ public:
     Q_INVOKABLE bool send(const QString& prompt);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void undo();
-    Q_INVOKABLE void answer(bool yes, bool remember);
+    void answer(bool yes, bool remember);
+    Q_INVOKABLE void decide(quint32 number, bool yes, bool remember) {
+        if (number == requestNumber()) {
+            answer(yes, remember);
+        }
+    }
 signals:
     void changed();
     void choicesChanged();
     void externalChanged();
+    void askToolsChanged();
     void outsideRequest();
     void fileRequested(const QString& action, const QString& format);
 
@@ -87,6 +97,8 @@ private:
         QString title;
         bool repeatable;
         std::function<void(bool)> respond;
+        QString socketId;
+        quint32 number;
     };
     void fail(const QString& error);
     void finish();
@@ -94,7 +106,11 @@ private:
     void acp(const chat::AcpEvent& event);
     void tool(chat::LoopCall call);
     void select(ChatProgram program, const QString& session);
-    void request(QString title, bool repeatable, std::function<void(bool)> respond);
+    void request(QString title, bool repeatable, std::function<void(bool)> respond,
+                 QString socketId = {});
+    void watchRequests(DocumentSet* documents);
+    QMetaObject::Connection historyChanged_;
+    quint32 nextRequest_ = 0;
     void clearConversation();
     bool allowed(const chat::ToolRequest& request);
     void restorePermissions(const QString& identity);

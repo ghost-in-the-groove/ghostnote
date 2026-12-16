@@ -421,12 +421,16 @@ ApplicationWindow {
         id: outsideSettings
         category: "Chat"
         property bool enabled: false
+        property list<string> askTools: []
     }
     Loader {
         id: outsideChat
+        property list<string> temporaryTools: []
+        readonly property list<string> rules: window.rememberSettings ? outsideSettings.askTools : temporaryTools
         property bool temporary: false
         active: window.rememberSettings ? outsideSettings.enabled : temporary
         sourceComponent: ChatController {
+            askTools: outsideChat.rules
             Component.onCompleted: {
                 if (!listen(documents, audio)) {
                     toast.show(qsTr("Could not start the private connection."));
@@ -4023,6 +4027,13 @@ ApplicationWindow {
                         onCloseRequested: panelLayout.chat.open = false
                         outside: outsideChat.item as ChatController
                         external: outsideChat.active
+                        initialAskTools: outsideChat.rules
+                        onRulesChangedByPlayer: tools => {
+                            if (window.rememberSettings)
+                                outsideSettings.askTools = tools;
+                            else
+                                outsideChat.temporaryTools = tools;
+                        }
                         onExternalRequested: enabled => {
                             if (window.rememberSettings)
                                 outsideSettings.enabled = enabled;

@@ -58,7 +58,11 @@ ChatController::~ChatController() {
     if (active_) {
         stop();
     }
+    if (socket_) {
+        socket_->setRetire({});
+    }
     process_.reset();
+    socket_.reset();
 }
 QString ChatController::externalCommand() const {
     QString path = QCoreApplication::applicationDirPath() + QStringLiteral("/ghostnote-cli");
@@ -83,6 +87,25 @@ void ChatController::setServiceEdits(bool enabled) {
     QSettings().setValue(serviceKey_, enabled);
     emit changed();
 }
+void ChatController::watchRequests(DocumentSet* documents) {
+    auto watchHistory = [this, documents] {
+        disconnect(historyChanged_);
+        host_->forgetUndo();
+        historyChanged_ = connect(documents->current(), &ScoreDocument::historyChanged, this,
+                                  &ChatController::changed, Qt::QueuedConnection);
+        emit changed();
+    };
+    watchHistory();
+    connect(documents, &DocumentSet::currentChanged, this, watchHistory);
+    socket_->setRetire([this](const QString& id) {
+        if (std::erase_if(asks_, [&](const Ask& ask) { return ask.socketId == id; })) {
+            if (socket_->external()) {
+                host_->finishTurn();
+            }
+            emit changed();
+        }
+    });
+}
 bool ChatController::listen(DocumentSet* documents, AudioController* audio) {
     if (!documents || host_) {
         return false;
@@ -103,14 +126,19 @@ bool ChatController::listen(DocumentSet* documents, AudioController* audio) {
         return true;
     });
     socket_ = std::make_unique<ChatSocket>(*host_);
+    watchRequests(documents);
     socket_->setAsk([this](const QString& id, const chat::ToolRequest& r) {
         if (!asks_.empty()) {
             return false;
         }
-        request(describe(r), r.kind == chat::Kind::Change, [this, id](bool yes) {
-            (void)socket_->answer(id, yes);
-            host_->finishTurn();
-        });
+        // Outside callers share a listener, never a conversation grant.
+        request(
+            describe(r), false,
+            [this, id](bool yes) {
+                (void)socket_->answer(id, yes);
+                host_->finishTurn();
+            },
+            id);
         return true;
     });
     connect(documents, &DocumentSet::currentChanged, this, [this] {
@@ -132,12 +160,14 @@ void ChatController::attach(DocumentSet* documents, AudioController* audio) {
         return true;
     });
     socket_ = std::make_unique<ChatSocket>(*host_);
+    watchRequests(documents);
     socket_->setAsk([this](const QString& id, const chat::ToolRequest& r) {
         if (!active_) {
             return false;
         }
-        request(describe(r), r.kind == chat::Kind::Change,
-                [this, id](bool yes) { (void)socket_->answer(id, yes); });
+        request(
+            describe(r), r.kind == chat::Kind::Change,
+            [this, id](bool yes) { (void)socket_->answer(id, yes); }, id);
         return true;
     });
     process_ = std::make_unique<ChatProcess>(*socket_);
@@ -238,6 +268,9 @@ void ChatController::setOption(const QString& id, const QString& value) {
 }
 void ChatController::clearConversation() {
     context_.reset();
+    if (host_) {
+        host_->forgetUndo();
+    }
     if (process_) {
         process_->stop();
     }
@@ -349,6 +382,9 @@ bool ChatController::send(const QString& prompt) {
 void ChatController::finish() {
     log_.flush();
     active_ = false;
+    if (socket_) {
+        socket_->denyPending();
+    }
     asks_.clear();
     host_->finishTurn();
     emit changed();
@@ -361,6 +397,9 @@ void ChatController::fail(const QString& error) {
         log_.append(QStringLiteral("notice"), tr("An intervening edit prevented a full undo."));
     }
     active_ = false;
+    if (socket_) {
+        socket_->denyPending();
+    }
     asks_.clear();
     log_.append(QStringLiteral("notice"), error);
     emit changed();
@@ -399,8 +438,10 @@ bool ChatController::allowed(const chat::ToolRequest& r) {
     denied_ = r.kind;
     return false;
 }
-void ChatController::request(QString title, bool repeat, std::function<void(bool)> respond) {
-    asks_.push_back({std::move(title), repeat, std::move(respond)});
+void ChatController::request(QString title, bool repeat, std::function<void(bool)> respond,
+                             QString socketId) {
+    asks_.push_back(
+        {std::move(title), repeat, std::move(respond), std::move(socketId), ++nextRequest_});
     emit changed();
 }
 void ChatController::answer(bool yes, bool remember) {
@@ -409,6 +450,10 @@ void ChatController::answer(bool yes, bool remember) {
     }
     auto pending = std::move(asks_.front());
     asks_.pop_front();
+    if (!pending.socketId.isEmpty() && !socket_->pending(pending.socketId)) {
+        emit changed();
+        return;
+    }
     if (pending.repeatable && yes && remember &&
         !permissions_.askTools.contains(QStringLiteral("edit"))) {
         permissions_.conversation = true;
@@ -475,8 +520,8 @@ void ChatController::acp(const chat::AcpEvent& event) {
     if (!active_) {
         return;
     }
-    if (event.kind == "message") {
-        log_.stream(text);
+    if (event.kind == "message" || event.kind == "thought") {
+        log_.stream(text, event.kind == "thought");
     } else if (event.kind == "permission") {
         request(text + "\n" + details, false, [this, id](bool yes) { process_->answer(id, yes); });
     } else if (event.kind == "usage") {

@@ -8,6 +8,8 @@ Rectangle {
     id: pane
 
     readonly property alias chatSession: controller
+    property list<string> initialAskTools: []
+    signal rulesChangedByPlayer(list<string> tools)
     property ChatController outside: null
     property bool external: false
     property bool showOutside: false
@@ -52,6 +54,7 @@ Rectangle {
     ChatController {
         id: controller
         objectName: "chatController"
+        onAskToolsChanged: pane.rulesChangedByPlayer(askTools)
         onExternalChanged: {
             if (externalEnabled !== pane.external)
                 pane.externalRequested(externalEnabled);
@@ -60,6 +63,7 @@ Rectangle {
     }
     Component.onCompleted: {
         controller.externalEnabled = external;
+        controller.askTools = initialAskTools;
         controller.attach(songs, transport);
     }
     ChatPicker {
@@ -225,9 +229,23 @@ Rectangle {
             }
             Flow {
                 Layout.fillWidth: true
-                Button { text: qsTr("Deny"); onClicked: pane.shown.answer(false, false) }
-                Button { text: qsTr("Allow once"); onClicked: pane.shown.answer(true, false) }
-                Button { text: qsTr("Always in this chat"); visible: pane.shown.repeatable; onClicked: pane.shown.answer(true, true) }
+                component Decision: Button {
+                    property bool allow: false
+                    property bool remember: false
+                    property int number: 0
+                    property ChatController target
+                    onPressed: {
+                        target = pane.shown;
+                        number = target.requestNumber;
+                    }
+                    onClicked: {
+                        if (target && target === pane.shown)
+                            target.decide(number, allow, remember);
+                    }
+                }
+                Decision { text: qsTr("Deny") }
+                Decision { text: qsTr("Allow once"); allow: true }
+                Decision { text: qsTr("Always in this chat"); visible: pane.shown.repeatable; allow: true; remember: true }
             }
         }
         RowLayout {

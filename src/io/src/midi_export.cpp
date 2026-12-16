@@ -1376,8 +1376,12 @@ void emitStringEdges(MidiTrack& out, std::span<const int> channels, std::vector<
         return a.tick < b.tick || (a.tick == b.tick && a.order < b.order);
     });
     out.events.reserve(out.events.size() + edges.size());
-    std::vector<std::array<int, core::kMidiValues>> sounding(channels.size()); // per string and key
-    std::vector<int> bent(channels.size(), 8192);
+    // Per string: how many notes sound on each key, and the bend last written.
+    struct Strung {
+        std::array<int, core::kMidiValues> sounding{};
+        int bent = 8192;
+    };
+    std::vector<Strung> strung(channels.size());
     for (const StringEdge& edge : edges) {
         const int c = channels[edge.string];
         if (articulator != nullptr) {
@@ -1386,15 +1390,15 @@ void emitStringEdges(MidiTrack& out, std::span<const int> channels, std::vector<
         if (edge.order == kStringBend) {
             const int raw = rawOf(edge);
             if (skipSame) {
-                if (raw == bent[edge.string]) {
+                if (raw == strung[edge.string].bent) {
                     continue;
                 }
-                bent[edge.string] = raw;
+                strung[edge.string].bent = raw;
             }
             out.events.push_back(channel(edge.tick, detail::kPitchBend, c, raw & 0x7F, raw >> 7));
             continue;
         }
-        int& count = sounding[edge.string][static_cast<std::size_t>(edge.key)];
+        int& count = strung[edge.string].sounding[static_cast<std::size_t>(edge.key)];
         if (edge.order == kStringOn) {
             if (articulator != nullptr) {
                 articulator->before(out, edge.tick, c, edge.string, edge.technique);

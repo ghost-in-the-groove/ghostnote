@@ -3710,3 +3710,14 @@ The test rejects a larger reply budget or a different number of calls.
 | Change a tuning | 1 | 256 |
 | Explain a passage | 1 | 213 |
 | Clear a validation issue | 2 | 424 |
+
+On Windows, the release build of `bench -- "[chat]"` took **296 µs** on
+average to return the first page of four measures across all 20 tracks
+of the 500-measure song (100 samples, 2026-12-16). The limit is 5 ms.
+
+Writing one measure and undoing it took 2.08 µs directly and 8.89 ms
+through the tool. Laying out eight visible measures after the edit took
+64.1 µs. The tool costs much more than that layout. Its reply compares
+the songs and validates all 160,000 notes both before and after the edit.
+The benchmark includes this work and the handover of the steps, with no
+window, transport or network.

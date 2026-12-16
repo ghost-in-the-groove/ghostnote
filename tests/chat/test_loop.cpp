@@ -153,20 +153,21 @@ TEST_CASE("A turn stops before a seventeenth call") {
 
 TEST_CASE("An older tool reply is shortened before dropping whole turns") {
     auto loop = makeLoop(8192);
-    REQUIRE_FALSE(loop.start({}, "first").request.empty());
+    constexpr auto kFirstPrompt = "Name the opening chord of my verse";
+    REQUIRE_FALSE(loop.start({}, kFirstPrompt).request.empty());
     REQUIRE(loop.feed(kRead).call);
     const auto initial = loop.reply(std::string(10000, 'X')).request;
     REQUIRE(initial.contains("XXXX"));
     REQUIRE(loop.feed(kAnswer).done);
     auto second = loop.start({}, std::string(12000, 'Z'));
     REQUIRE(second.error.empty());
-    CHECK(second.request.contains("first"));
+    CHECK(second.request.contains(kFirstPrompt));
     CHECK(second.request.contains("10000 bytes"));
     CHECK_FALSE(second.request.contains("XXXX"));
     REQUIRE(loop.feed(kAnswer).done);
     auto third = loop.start({}, std::string(12000, 'W'));
     REQUIRE(third.error.empty());
-    CHECK_FALSE(third.request.contains("first"));
+    CHECK_FALSE(third.request.contains(kFirstPrompt));
     CHECK_FALSE(third.request.contains("ZZZZ"));
     CHECK(third.request.contains("WWWW"));
     loop.cancel();

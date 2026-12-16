@@ -66,7 +66,7 @@ std::filesystem::path discovery() {
 
 // A synchronous read on a named pipe can hold up the write of the very
 // request it is waiting to hear back about. Give each direction its own
-// event. Only the inherited standard handles use synchronous operations.
+// event. Standard pipes inherited from the caller can be overlapped too.
 bool completed(HANDLE handle, BOOL ok, OVERLAPPED* pending, DWORD& count) {
     if (!pending) {
         return ok && count;
@@ -123,17 +123,31 @@ bool relay(const std::string& name, const std::string& handshake) {
     const HANDLE writeEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     const bool ready = readEvent && writeEvent && writeAll(pipe, handshake, writeEvent);
     if (ready) {
-        std::jthread input(forward, GetStdHandle(STD_INPUT_HANDLE), pipe, nullptr, writeEvent);
-        std::jthread output(forward, pipe, GetStdHandle(STD_OUTPUT_HANDLE), readEvent, nullptr);
+        const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+        const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        // Each worker finishes reading before writing, so it can reuse its
+        // event. Keep normal file offsets when streams are redirected to disk.
+        const HANDLE inEvent = GetFileType(in) == FILE_TYPE_PIPE ? writeEvent : nullptr;
+        const HANDLE outEvent = GetFileType(out) == FILE_TYPE_PIPE ? readEvent : nullptr;
+        std::jthread input(forward, in, pipe, inEvent, writeEvent);
+        std::jthread output(forward, pipe, out, readEvent, outEvent);
         HANDLE threads[] = {input.native_handle(), output.native_handle()};
         WaitForMultipleObjects(2, threads, FALSE, INFINITE);
         input.request_stop();
         output.request_stop();
         // A read may start between the stop check and the cancellation.
+        // CancelSynchronousIo alone cannot wake an overlapped stdin read
+        // when the server exits while the caller still owns the write end.
         do {
             CancelIoEx(pipe, nullptr);
             CancelSynchronousIo(threads[0]);
             CancelSynchronousIo(threads[1]);
+            if (inEvent) {
+                CancelIoEx(in, nullptr);
+            }
+            if (outEvent) {
+                CancelIoEx(out, nullptr);
+            }
         } while (WaitForMultipleObjects(2, threads, TRUE, 10) == WAIT_TIMEOUT);
     }
     if (readEvent) {

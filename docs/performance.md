@@ -2690,7 +2690,7 @@ in `tests/app/bench_meter_hub.cpp` (Debug as well), median of its samples.
   itself is worked out in the core when one of its eight values changes, in
   6 µs, and not at all for the others.
 - **Not measured**: the `release` preset (the hub's and the nodes' figures above
-  are Debug's, about ten times a release build's), against a separate build of
+  are Debug's, many times a release build's), against a separate build of
   `main` (the first column is this branch with the view's loader off, which is
   what `main` shows), and a screen of a real density.
 

@@ -12,6 +12,9 @@
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
 
 #include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
@@ -1252,6 +1255,96 @@ TEST_CASE("A chain of effects edited during playback is heard without stopping",
     REQUIRE(settle([&rig] { return !rig.score.busy(); }));
     CHECK(chain.count() == 0);
     CHECK(loud());
+    CHECK(rig.audio.playingSong());
+}
+
+TEST_CASE("A track's rig edited during playback is heard without stopping", "[app][rig]") {
+    // A rig of one utility block on the track: its value, its switch, a snapshot
+    // a rig change plays and a macro are heard as they are edited, the song
+    // playing on, each undone and redone. Only the shape of the rig (a block
+    // added) loads the song again, keeping its place (ADR-0441).
+    namespace core = ghostnote::core;
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    const auto peak = [&rig] {
+        rig.audio.seek(0.0);
+        return rig.device.play(0.15);
+    };
+    const float open = peak();
+    REQUIRE(open > 0.01f);
+    const auto quiet = [&peak, open] {
+        return peak() < open * 0.05f;
+    };
+    const auto loud = [&peak, open] {
+        return peak() > open * 0.1f;
+    };
+    const auto edit = [&rig](std::unique_ptr<core::Command> command) {
+        REQUIRE(command != nullptr);
+        REQUIRE(rig.score.executeEdit(std::move(command)));
+    };
+    const auto song = [&rig]() -> const core::Song& {
+        return *rig.score.song();
+    };
+    const auto current = [&song]() -> const core::Rig& {
+        return song().track(0).rigs().front();
+    };
+    constexpr std::size_t kGain = core::UtilityParameter::kGain;
+
+    // The shape: a rig and a block made, the song loaded again at the same place.
+    edit(core::addRig(song(), 0, "Test"));
+    edit(core::addRigBlock(song(), 0, current().id, core::EffectKind::Utility));
+    const core::RigId rigId = current().id;
+    const core::RigBlockId block = current().blocks.front().id;
+    rig.audio.seek(0.1);
+    edit(core::setRigBlockParameter(song(), 0, rigId, block, kGain, -1.0));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    CHECK(rig.audio.position() == Catch::Approx(0.1).margin(0.02));
+    REQUIRE(settle(loud));
+    CHECK(rig.audio.playingSong());
+
+    // A value: heard, undone and redone.
+    edit(core::setRigBlockParameter(song(), 0, rigId, block, kGain, -48.0));
+    REQUIRE(settle(quiet));
+    rig.score.undo();
+    REQUIRE(settle(loud));
+    rig.score.redo();
+    REQUIRE(settle(quiet));
+
+    // A switch, turned off and on.
+    edit(core::bypassRigBlock(song(), 0, rigId, block, true));
+    REQUIRE(settle(loud));
+    edit(core::bypassRigBlock(song(), 0, rigId, block, false));
+    REQUIRE(settle(quiet));
+    edit(core::setRigBlockParameter(song(), 0, rigId, block, kGain, 0.0));
+    REQUIRE(settle(loud));
+
+    // A snapshot of a quiet block, played by a change of the rig at the start.
+    edit(core::storeRigSnapshot(song(), 0, rigId, 0, "Soft"));
+    edit(core::setRigSnapshotValue(song(), 0, rigId, 0, block, kGain, -48.0));
+    edit(core::changeRig(song(), 0, 0, core::Fraction{}, rigId, std::uint8_t{0}));
+    REQUIRE(settle(quiet));
+    rig.score.undo();
+    REQUIRE(settle(loud));
+    rig.score.redo();
+    REQUIRE(settle(quiet));
+    edit(core::changeRig(song(), 0, 0, core::Fraction{}, std::nullopt));
+    REQUIRE(settle(loud));
+
+    // A macro that closes the gain, moved up and down: the snapshot's own
+    // value of it goes first, as the macro drives it alone.
+    edit(core::clearRigSnapshot(song(), 0, rigId, 0));
+    REQUIRE(settle(loud));
+    edit(core::setRigMacro(song(), 0, rigId, 0, "Level", 0.0));
+    edit(core::assignRigMacro(song(), 0, rigId, 0, block, kGain, 0.0, -48.0));
+    REQUIRE(settle(loud));
+    edit(core::setRigMacro(song(), 0, rigId, 0, "Level", 1.0));
+    REQUIRE(settle(quiet));
+    rig.score.undo();
+    REQUIRE(settle(loud));
+    rig.score.redo();
+    REQUIRE(settle(quiet));
     CHECK(rig.audio.playingSong());
 }
 

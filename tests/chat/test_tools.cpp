@@ -69,6 +69,9 @@ TEST_CASE("chat: one intention reaches the song once or not at all") {
     // A standalone undo sees an empty scratch history, never the player's.
     CHECK(chat::callTool(host, "edit", R"({"steps":["undo"]})").error);
     CHECK_FALSE(chat::callTool(host, "edit", R"({"steps":["append-measures 1","undo"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["append-measures +513"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["insert-measures 1 +513"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["append-measures 5x"]})").error);
     CHECK(host.song().measureCount() == 4);
     CHECK(host.doc.undoCount() == 1);
     host.doc.undo();

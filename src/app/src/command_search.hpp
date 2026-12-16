@@ -183,7 +183,8 @@ public:
     /// `name`, `group`, `keys`, `enabled` and `chosen`: a command that what
     /// was typed names beyond the names (a measure, a tempo). A text that
     /// grows searches only what the shorter one found, and one cut back to a
-    /// text searched before shows its rows again without searching.
+    /// text searched before shows its rows again without searching. Set onlyIfEmpty
+    /// on a lead to offer it only when no command matches (ADR-0452).
     Q_INVOKABLE void find(const QString& text, const QVariant& lead = {});
     /// The command at `row`: its index in the commands set, `Lead`, or
     /// `NoCommand` for a heading or no row.

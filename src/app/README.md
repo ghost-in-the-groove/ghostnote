@@ -427,6 +427,13 @@ Ghostnote uses the system keychain (ADR-0453). Linux needs
 `/usr/bin/secret-tool` from libsecret for persistence. Without a working
 keychain the key lasts for this run.
 
+## Chat commands
+
+View ▸ Chat actions lists the conversation controls. Bind them like the
+other menu commands in Keys. When a sentence matches no command, the
+palette offers **Ask in the chat**. Enter copies the words into the
+composer for review. Only Send starts the turn.
+
 ## Hosted chat
 
 An open chat starts its selected ACP command on the first message. The

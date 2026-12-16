@@ -14,6 +14,8 @@ Popup {
 
     objectName: "commandPalette"
 
+    signal chatRequested(string prompt)
+
     /// The menus whose commands it offers.
     required property AppMenuBar menus
     required property ScoreDocument document
@@ -65,6 +67,9 @@ Popup {
         const command = chosenCommand;
         if (!command || !command.enabled)
             return;
+        // The composer takes focus even when Shift keeps other commands open.
+        if (command.id === "chat.ask")
+            stay = false;
         search.used(command.id);
         if (!stay) {
             close();
@@ -604,14 +609,20 @@ Popup {
     /// the rows in place, so that the list keeps its items.
     function refresh() {
         const text = field.text;
-        const typed = typedCommandOf(text);
+        let typed = typedCommandOf(text);
+        // Keep a single unfinished word as a search. A sentence goes only
+        // into the composer, and only after the player selects this row.
+        if (!typed && hasScore && /\S\s+\S/.test(text))
+            typed = entry("chat.ask", qsTr("Chat"), qsTr("Ask in the chat"),
+                          () => root.chatRequested(text));
         typedCommand = typed;
         search.find(text, typed ? {
                                       name: typed.name,
                                       group: typed.group,
                                       keys: typed.keys,
                                       enabled: typed.enabled,
-                                      chosen: typed.chosen
+                                      chosen: typed.chosen,
+                                      onlyIfEmpty: typed.id === "chat.ask"
                                   } : null);
         current = firstCommandRow();
         list.positionViewAtBeginning();

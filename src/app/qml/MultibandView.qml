@@ -510,6 +510,12 @@ Item {
                     required property int index
 
                     objectName: "multibandChip"
+                    // Three words as long as the Spanish ones fit the knobs'
+                    // column: small, and never wider than their share.
+                    fontSize: Theme.fontSmall
+                    sidePadding: 6
+                    width: Math.min(implicitWidth, Math.floor((side.width - (mb.bands - 1) * chips.spacing)
+                                                              / mb.bands))
                     text: root.bandName(index, mb.bands)
                     on: mb.selected === index
                     onClicked: mb.selected = index

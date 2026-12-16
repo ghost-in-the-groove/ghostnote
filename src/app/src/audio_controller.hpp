@@ -331,7 +331,12 @@ public:
     /// does another song opened, a rig that cannot be put on the track and a
     /// song that cannot be prepared with it (auditionLost()). Knobs of the
     /// track's rigs held by a hand (ScoreDocument::previewRig()) are let go
-    /// when it starts, and not held while it lasts: it sounds as written.
+    /// when it starts, is replaced by another rig or ends, and not held while
+    /// it lasts: it sounds as written, except where it is the song's own rig
+    /// with other values (a snapshot heard in place, or a knob turned in it):
+    /// a knob of that rig is held in the rig the player has, heard at once,
+    /// and kept when the audition is asked again with that rig and other
+    /// values, until it is let go once the player has the audition asked last.
     /// The speed trainer does not step its passes meanwhile.
     /// A rig of the identifier and the blocks the player keeps for the track is
     /// kept, as for an edit, and given its values while the song is prepared:
@@ -435,6 +440,11 @@ private:
     heardSong(const std::shared_ptr<const ghostnote::core::Song>& song,
               const std::shared_ptr<const Audition>& audition);
     void applyAudition();
+    /// The song a knob of the audited track is held in, where the player's rig
+    /// for it is the audition's: null unless the audition is loaded, `knob`
+    /// is a knob of its rig, and that rig is the song's own with other values.
+    [[nodiscard]] std::shared_ptr<const ghostnote::core::Song>
+    auditionHoldSong(const ghostnote::audio::RigKnob& knob);
     /// Ends the audition and the one waiting; `why` is told when it is not
     /// the caller's doing. Plays the songs again as written, with `reload`.
     void dropAudition(const QString& why = {}, bool reload = true);
@@ -534,6 +544,16 @@ private:
     };
     std::array<Auditioned, 2> auditioned_;
     std::size_t auditionedNext_ = 0;
+    /// The song a knob held while the audition plays is looked up in
+    /// (auditionHoldSong()): for the song and the audition loaded, with
+    /// whether the audition's rig is the song's with other values.
+    struct HoldSong {
+        std::shared_ptr<const ghostnote::core::Song> from;
+        std::shared_ptr<const Audition> by;
+        std::shared_ptr<const ghostnote::core::Song> song;
+        bool values = false;
+    };
+    HoldSong holdSong_;
     /// The Listen under way: the seconds it plays from and to, where the
     /// transport was before it, and whether it plays yet.
     struct Listen {

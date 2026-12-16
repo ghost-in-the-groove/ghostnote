@@ -1855,6 +1855,126 @@ TEST_CASE("A knob held while an audition starts is let go, and the rig sounds as
     CHECK(settle([&a] { return a.loud(); }));
 }
 
+namespace {
+
+// The song's first rig on track 0 with the gain of its one block at `gain`: the
+// rig an audition of the song's own rig is asked with after a knob is turned.
+ghostnote::core::Rig regained(const ghostnote::core::Song& song, double gain) {
+    ghostnote::core::Rig rig = song.track(0).rigs().front();
+    rig.blocks.front().effect.values[ghostnote::core::UtilityParameter::kGain] = gain;
+    return rig;
+}
+
+// The track `a` plays has a rig of one utility block whose gain is 0 dB: the
+// sound goes through, and the knob that moves it.
+struct GainRigSong {
+    ghostnote::core::RigId id = 0;
+    ghostnote::core::RigBlockId block = 0;
+    ghostnote::audio::RigKnob knob{};
+
+    explicit GainRigSong(Auditioning& a) {
+        namespace core = ghostnote::core;
+        a.edit(core::addRig(*a.rig.score.song(), 0, "Test"));
+        id = a.rig.score.song()->track(0).rigs().front().id;
+        a.edit(core::addRigBlock(*a.rig.score.song(), 0, id, core::EffectKind::Utility));
+        block = a.rig.score.song()->track(0).rigs().front().blocks.front().id;
+        REQUIRE(settle([&a] { return a.idle() && a.loud(); }));
+        knob = ghostnote::audio::RigKnob::ofBlock(0, id, block, core::UtilityParameter::kGain);
+    }
+};
+
+} // namespace
+
+TEST_CASE("A knob turned while its rig is auditioned is heard at once and never steps back",
+          "[app][rig][audition]") {
+    // ADR-0441, section 4: the Rig tab asks for the audition again with each
+    // value, which is heard when the hand pauses; the hand's value is heard
+    // meanwhile, kept while the audition asked again is prepared, and given
+    // up once the player has it.
+    Auditioning a;
+    const GainRigSong song(a);
+    const auto rigOf = [&a] {
+        return *a.rig.score.song();
+    };
+    a.rig.audio.auditionRig(0, regained(rigOf(), -48.0));
+    REQUIRE(settle([&a] { return a.heard(); }));
+    REQUIRE(settle([&a] { return a.quiet(); }));
+    const std::uint64_t loads = a.asked();
+
+    // At once, with no song prepared for it.
+    a.rig.score.previewRig({.knob = song.knob, .value = 0.0});
+    CHECK(a.loud());
+    CHECK(a.asked() == loads);
+    a.rig.audio.auditionRig(0, regained(rigOf(), 0.0));
+    // The audition asked again is applied and heard: loud all along.
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 5000 && !(a.heard() && a.asked() > loads && a.idle())) {
+        CHECK(a.loud());
+        QCoreApplication::processEvents();
+    }
+    REQUIRE(a.heard());
+    REQUIRE(a.asked() == loads + 1);
+    CHECK(a.loud());
+    // The hand goes on: heard again at its next value, and let go with the
+    // rig asked for as it stands: nothing is prepared, and no step back.
+    a.rig.score.previewRig({.knob = song.knob, .value = -48.0});
+    CHECK(settle([&a] { return a.quiet(); }));
+    a.rig.score.previewRig({.knob = song.knob, .value = 0.0});
+    CHECK(a.loud());
+    a.rig.score.previewRig({.knob = song.knob});
+    a.rig.audio.auditionRig(0, regained(rigOf(), 0.0));
+    CHECK(a.loud());
+    pump(200);
+    CHECK(a.asked() == loads + 1);
+    CHECK(a.loud());
+    // Let go indeed: another value asked is the one heard once it loads.
+    a.rig.audio.auditionRig(0, regained(rigOf(), -48.0));
+    REQUIRE(settle([&a, loads] { return a.asked() == loads + 2 && a.heard() && a.idle(); }));
+    CHECK(settle([&a] { return a.quiet(); }));
+}
+
+TEST_CASE("A knob turned while its rig is auditioned is let go when the audition is asked again "
+          "for another rig, or ends",
+          "[app][rig][audition]") {
+    Auditioning a;
+    const GainRigSong song(a);
+    const auto middling = [&a] {
+        const float level = a.peak();
+        return level > a.open * 0.1f && level < a.open * 0.6f;
+    };
+    a.rig.audio.auditionRig(0, regained(*a.rig.score.song(), -48.0));
+    REQUIRE(settle([&a] { return a.heard() && a.quiet(); }));
+    std::uint64_t loads = a.asked();
+
+    // Another rig takes the track: the hand's value goes, and a hand on the
+    // song's knob is not heard in a rig that is not the song's.
+    a.rig.score.previewRig({.knob = song.knob, .value = 0.0});
+    CHECK(a.loud());
+    a.rig.audio.auditionRig(0, gainRig("Open", -48.0));
+    REQUIRE(settle([&a, loads] { return a.asked() == loads + 1 && a.heard() && a.idle(); }));
+    CHECK(settle([&a] { return a.quiet(); }));
+    a.rig.score.previewRig({.knob = song.knob, .value = 0.0});
+    pump(50);
+    CHECK(settle([&a] { return a.quiet(); }));
+    a.rig.score.previewRig({.knob = song.knob});
+
+    // The audition ends: the hand's value does not outlast it.
+    a.rig.audio.auditionRig(0, regained(*a.rig.score.song(), -48.0));
+    loads = a.asked();
+    REQUIRE(settle([&a, loads] { return a.asked() == loads + 1 && a.heard() && a.idle(); }));
+    a.rig.score.previewRig({.knob = song.knob, .value = -20.0});
+    CHECK(middling());
+    a.rig.audio.endAudition();
+    REQUIRE(settle([&a] { return !a.heard() && a.idle() && a.loud(); }));
+    CHECK(a.loud());
+    // The song's own knob is held again, as before.
+    a.rig.score.previewRig({.knob = song.knob, .value = -20.0});
+    CHECK(settle(middling));
+    a.rig.score.previewRig({.knob = song.knob});
+    CHECK(settle([&a] { return a.loud(); }));
+}
+
 TEST_CASE("A device that restarts at another rate keeps the audition", "[app][rig][audition]") {
     Auditioning a;
     a.rig.audio.auditionRig(0, gainRig("Closed", -48.0));

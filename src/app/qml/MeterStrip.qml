@@ -69,9 +69,22 @@ Item {
             colour: Theme.faint
         }
         Repeater {
-            // Every 12 dB in a short meter, every labelled tick in a tall one.
-            model: decibelScale.ticks.filter(tick => tick.labelled
-                                             && (decibelScale.height >= 220 || tick.decibels % 12 === 0))
+            // Every 12 dB in a short meter, every labelled tick in a tall one,
+            // and no two numbers on top of one another: where the room is
+            // short, every other one, from the top.
+            model: {
+                const gap = Theme.fontCaption + 3;
+                const kept = [];
+                let last = -gap;
+                for (const tick of decibelScale.ticks) {
+                    if (!tick.labelled || (decibelScale.height < 220 && tick.decibels % 12 !== 0)
+                            || tick.at - last < gap)
+                        continue;
+                    kept.push(tick);
+                    last = tick.at;
+                }
+                return kept;
+            }
 
             delegate: PlainLabel {
                 required property var modelData

@@ -66,7 +66,13 @@ TEST_CASE("chat: one intention reaches the song once or not at all") {
     CHECK_FALSE(chat::callTool(host, "read", R"({"first":0,"last":2,"tracks":[0]})").error);
     CHECK(chat::callTool(host, "find", R"({"sections":true})").text.find("Chorus") !=
           std::string::npos);
-    CHECK_FALSE(chat::callTool(host, "edit", R"({"steps":["undo"]})").error);
+    // A standalone undo sees an empty scratch history, never the player's.
+    CHECK(chat::callTool(host, "edit", R"({"steps":["undo"]})").error);
+    CHECK_FALSE(chat::callTool(host, "edit", R"({"steps":["append-measures 1","undo"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["append-measures +513"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["insert-measures 1 +513"]})").error);
+    CHECK(chat::callTool(host, "edit", R"({"steps":["append-measures 5x"]})").error);
+    CHECK(host.song().measureCount() == 4);
     CHECK(host.doc.undoCount() == 1);
     host.doc.undo();
     CHECK(host.song().trackCount() == 0);

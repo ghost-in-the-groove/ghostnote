@@ -205,6 +205,16 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RigFiles</name>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>A rig holds %n block at most.</numerusform>
+            <numerusform>A rig holds %n blocks at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::ScoreDocument</name>
     <message numerus="yes">
         <source>%n strings</source>

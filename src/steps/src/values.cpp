@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "values.hpp"
-
-#include "names.hpp"
+#include <ghostnote/steps/names.hpp>
+#include <ghostnote/steps/values.hpp>
 
 #include <format>
 #include <utility>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 std::expected<core::TimeSignature, Failure> readTimeSignature(std::string_view text) {
     if (const auto time = core::TimeSignature::parse(text)) {
@@ -68,4 +67,4 @@ std::expected<MeasureRange, Failure> readMeasures(std::span<const std::size_t> g
     return range;
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

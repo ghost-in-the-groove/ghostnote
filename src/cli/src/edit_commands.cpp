@@ -7,11 +7,11 @@
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/steps/app_commands.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
-#include "app_commands.hpp"
 #include "common.hpp"
-#include "edit_steps.hpp"
-#include "song_changes.hpp"
 #include "song_report.hpp"
 #include <CLI/CLI.hpp>
 
@@ -30,6 +30,17 @@
 #include <vector>
 
 namespace ghostnote::cli {
+
+using steps::AppCommand;
+using steps::appCommands;
+using steps::MeasureSpan;
+using steps::runStep;
+using steps::SongChanges;
+using steps::songChanges;
+using steps::StepSection;
+using steps::stepSections;
+using steps::StepState;
+using steps::StepSyntaxError;
 
 namespace {
 
@@ -155,36 +166,6 @@ int printEditHelp(bool json, const CLI::App& command, const std::string& name) {
 using core::Document;
 using core::Song;
 
-// `{"count":2,"next":"Add a note"}`, with "next" null when there is none.
-void writeHistory(JsonWriter& json, std::size_t count, std::string_view next) {
-    json.beginObject().field("count", count).key("next");
-    if (next.empty()) {
-        json.null();
-    } else {
-        json.string(next);
-    }
-    json.endObject();
-}
-
-void writeCaret(JsonWriter& json, const Song& song, const core::Caret& caret) {
-    if (!hasCaret(song)) {
-        json.null();
-        return;
-    }
-    json.beginObject()
-        .field("track", caret.track)
-        .field("staff", caret.staff)
-        .field("measure", caret.measure)
-        .field("voice", caret.voice)
-        .field("beat", caret.beat)
-        .field("string", caret.string)
-        .field("freeSlot", core::onFreeSlot(song, caret))
-        .endObject();
-}
-
-void writeRun(JsonWriter& out, const Document& doc, const StepState& state);
-std::string runText(const Document& doc, const StepState& state);
-
 void printJson(const Document& doc, const StepState& state) {
     const Song& song = doc.song();
     JsonWriter out;
@@ -206,217 +187,9 @@ void printJson(const Document& doc, const StepState& state) {
     std::cout << out.text() << '\n';
 }
 
-// What both replies say after the song or its changes: the caret, the input
-// duration, the history and what the last steps of some kinds did.
-void writeRun(JsonWriter& out, const Document& doc, const StepState& state) {
-    const core::EditSession& session = state.session;
-    out.key("caret");
-    writeCaret(out, doc.song(), session.caret());
-    out.field("input", session.input().toString()).key("undo");
-    writeHistory(out, doc.undoCount(), doc.undoName());
-    out.key("redo");
-    writeHistory(out, doc.redoCount(), doc.redoName());
-    if (state.cleared) { // what the last reset-layout step cleared
-        out.key("cleared")
-            .beginObject()
-            .field("room", state.cleared->room)
-            .field("spacing", state.cleared->spacing)
-            .field("breaks", state.cleared->breaks)
-            .endObject();
-    }
-    if (state.restsFilled) { // what the last fill-rests step filled
-        out.key("restsFilled")
-            .beginObject()
-            .field("filled", state.restsFilled->filled)
-            .field("left", state.restsFilled->left)
-            .endObject();
-    }
-    if (state.session.typing() == core::TypingMode::Insert) { // typing inserts beats
-        out.field("typing", "insert");
-    }
-    if (state.fretted) { // what the last fretting step moved
-        out.key("fretting").beginObject().field("moved", state.fretted->moved).key("before");
-        writeHandMoves(out, state.fretted->before);
-        out.key("after");
-        writeHandMoves(out, state.fretted->after);
-        out.endObject();
-    }
-}
-
 void printText(const Document& doc, const StepState& state) {
     printSongText(doc.song());
     std::cout << runText(doc, state);
-}
-
-// What both replies print after the song or its changes, as writeRun().
-std::string runText(const Document& doc, const StepState& state) {
-    const core::EditSession& session = state.session;
-    std::string text;
-    if (const core::Caret& caret = session.caret(); hasCaret(doc.song())) {
-        text += std::format(
-            "caret: track {}, staff {}, measure {}, voice {}, beat {}{}, string {}; input {}\n",
-            caret.track, caret.staff, caret.measure, caret.voice, caret.beat,
-            core::onFreeSlot(doc.song(), caret) ? " (free slot)" : "", caret.string,
-            session.input().toString());
-    }
-    text += std::format("undo: {} ({} step(s)), redo: {} ({} step(s)){}\n",
-                        doc.canUndo() ? doc.undoName() : "-", doc.undoCount(),
-                        doc.canRedo() ? doc.redoName() : "-", doc.redoCount(),
-                        doc.isModified() ? ", modified" : "");
-    if (state.cleared) {
-        text += std::format("cleared: room before {} beat(s), the spacing of {} measure(s), "
-                            "{} break(s)\n",
-                            state.cleared->room, state.cleared->spacing, state.cleared->breaks);
-    }
-    if (state.restsFilled) {
-        text += std::format("rests: {} voice(s) filled, {} left short\n", state.restsFilled->filled,
-                            state.restsFilled->left);
-    }
-    if (state.fretted) {
-        text += std::format("fretting: {} note(s) moved; hand before: {}; after: {}\n",
-                            state.fretted->moved, handMovesText(state.fretted->before),
-                            handMovesText(state.fretted->after));
-    }
-    if (state.session.typing() == core::TypingMode::Insert) {
-        text += "typing: insert\n";
-    }
-    return text;
-}
-
-// "3-4, 7": the measures changed, as spans.
-std::string spansText(const std::vector<MeasureSpan>& spans) {
-    std::string text;
-    for (const MeasureSpan& span : spans) {
-        if (!text.empty()) {
-            text += ", ";
-        }
-        text += span.first == span.last ? std::format("{}", span.first)
-                                        : std::format("{}-{}", span.first, span.last);
-    }
-    return text;
-}
-
-// The reply of edit --changes (ADR-0232): what the steps changed in the song,
-// the issues they raised and cleared, then the run as the whole reply ends.
-// The issues, raised then cleared, as many as fit in `maxBytes` (ADR-0234),
-// and how many more when they do not all fit.
-void printChanges(bool json, const Song& before, const Document& doc, const StepState& state,
-                  std::size_t maxBytes) {
-    const Song& song = doc.song();
-    const SongChanges changes = songChanges(before, song);
-    const std::span<const core::Issue> raised = changes.raised;
-    const std::span<const core::Issue> cleared = changes.cleared;
-    // The reply with the first page.end issues of raised then cleared.
-    const auto reply = [&](const ReplyPage& page) {
-        const std::size_t raisedShown = std::min(page.end, raised.size());
-        const std::size_t clearedShown = page.end - raisedShown;
-        if (json) {
-            JsonWriter out;
-            out.beginObject().key("changed").beginObject().key("measures").beginArray();
-            for (const MeasureSpan& span : changes.measures) {
-                out.beginArray().value(span.first).value(span.last).endArray();
-            }
-            out.endArray();
-            if (changes.measureCount) {
-                out.key("measureCount")
-                    .beginArray()
-                    .value(changes.measureCount->first)
-                    .value(changes.measureCount->second)
-                    .endArray();
-            }
-            out.key("tracks").beginArray();
-            for (const std::size_t track : changes.tracks) {
-                out.value(track);
-            }
-            out.endArray();
-            if (changes.trackCount) {
-                out.key("trackCount")
-                    .beginArray()
-                    .value(changes.trackCount->first)
-                    .value(changes.trackCount->second)
-                    .endArray();
-            }
-            out.key("song").beginArray();
-            for (const std::string_view part : changes.song) {
-                out.value(part);
-            }
-            out.endArray().endObject().key("issues").beginObject().key("raised");
-            writeIssues(out, song, raised.first(raisedShown));
-            out.key("cleared");
-            writeIssues(out, before, cleared.first(clearedShown));
-            if (page.more > 0) {
-                out.key("more")
-                    .beginObject()
-                    .field("raised", raised.size() - raisedShown)
-                    .field("cleared", cleared.size() - clearedShown)
-                    .endObject();
-            }
-            out.endObject();
-            writeRun(out, doc, state);
-            out.field("modified", doc.isModified()).endObject();
-            return out.text() + '\n';
-        }
-        std::string text = "changed:";
-        if (changes.nothing()) {
-            text += " nothing";
-        }
-        if (!changes.measures.empty()) {
-            text += " measures " + spansText(changes.measures) + ';';
-        }
-        if (changes.measureCount) {
-            text += std::format(" {} measures, were {};", changes.measureCount->second,
-                                changes.measureCount->first);
-        }
-        if (!changes.tracks.empty()) {
-            text += " tracks";
-            for (const std::size_t track : changes.tracks) {
-                text += std::format(" {}", track);
-            }
-            text += ';';
-        }
-        if (changes.trackCount) {
-            text += std::format(" {} tracks, were {};", changes.trackCount->second,
-                                changes.trackCount->first);
-        }
-        for (const std::string_view part : changes.song) {
-            (text += ' ') += part;
-            text += ';';
-        }
-        if (text.ends_with(';')) {
-            text.pop_back();
-        }
-        text += '\n';
-        for (const core::Issue& issue : raised.first(raisedShown)) {
-            text += "raised: " + issueText(song, issue) + '\n';
-        }
-        for (const core::Issue& issue : cleared.first(clearedShown)) {
-            text += "cleared: " + issueText(before, issue) + '\n';
-        }
-        if (page.more > 0) {
-            text += std::format("more: {} raised, {} cleared, not listed (find --issues lists "
-                                "the song's)\n",
-                                raised.size() - raisedShown, cleared.size() - clearedShown);
-        }
-        return text + runText(doc, state);
-    };
-    // The bytes of each issue: its line, or its JSON object and a comma.
-    std::vector<std::size_t> sizes;
-    sizes.reserve(raised.size() + cleared.size());
-    for (std::size_t i = 0; i < raised.size() + cleared.size(); ++i) {
-        const bool wasRaised = i < raised.size();
-        const Song& in = wasRaised ? song : before;
-        const core::Issue& issue = wasRaised ? raised[i] : cleared[i - raised.size()];
-        if (json) {
-            JsonWriter one;
-            writeIssues(one, in, std::span(&issue, 1));
-            sizes.push_back(one.text().size() - 1); // less "[]", and a comma
-        } else {
-            const std::string_view label = wasRaised ? "raised: " : "cleared: ";
-            sizes.push_back(label.size() + issueText(in, issue).size() + 1);
-        }
-    }
-    const std::size_t fixed = reply(ReplyPage{}).size();
-    std::cout << reply(replyPage(sizes, 0, maxBytes, fixed));
 }
 
 struct EditOptions {
@@ -481,15 +254,24 @@ int runEdit(bool json, const EditOptions& options) {
     }
     state.sources = std::move(*sources);
     state.fontMetadata = defaultFontMetadata();
+    const auto warnings = [&state] {
+        for (const auto& message : state.warnings) {
+            std::cerr << "warning: " << message << '\n';
+        }
+        state.warnings.clear();
+    };
     for (std::size_t i = 0; i < steps.size(); ++i) {
         try {
             runStep(doc, steps[i], state);
+            warnings();
         } catch (const StepSyntaxError& error) {
+            warnings();
             return usageError(
                 Failure{.message = std::format("step {} ({}): {}", i + 1, steps[i], error.what()),
                         .hint = error.hint(),
                         .valid = error.valid()});
         } catch (const std::exception& error) {
+            warnings();
             return fail(std::format("step {} ({}): {}", i + 1, steps[i], error.what()));
         }
     }
@@ -502,7 +284,7 @@ int runEdit(bool json, const EditOptions& options) {
         doc.markSaved();
     }
     if (before) {
-        printChanges(json, *before, doc, state, options.maxBytes);
+        std::cout << steps::changesReply(json, *before, doc, state, options.maxBytes);
     } else if (json) {
         printJson(doc, state);
     } else {

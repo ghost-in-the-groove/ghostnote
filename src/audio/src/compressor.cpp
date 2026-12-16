@@ -50,13 +50,12 @@ constexpr std::int64_t kOversampleLatency = 31;
 // Base frames run at once through the oversampler.
 constexpr std::size_t kChunk = 64;
 
-// What a character changes: the knee (scaled, then widened), the attack and
-// release (scaled), how much at least the release follows the music, whether
-// it hears the average level rather than the peaks, and whether its peak
-// stage is decoupled from its attack (the release rounded by the attack).
+// What a character changes besides the knee, which core works out
+// (core::compressorKnee()): the attack and release (scaled), how much at
+// least the release follows the music, whether it hears the average level
+// rather than the peaks, and whether its peak stage is decoupled from its
+// attack (the release rounded by the attack).
 struct Character {
-    double kneeScale = 1.0;
-    double kneeAdd = 0.0;
     double attackScale = 1.0;
     double releaseScale = 1.0;
     double followsAtLeast = 0.0;
@@ -69,13 +68,13 @@ constexpr std::array<Character, 4> kCharacters{{
     {},
     // Glue: the average level, a knee 6 dB wider, a release that follows
     // the music at least half way.
-    {.kneeAdd = 6.0, .followsAtLeast = 0.5, .rms = true},
+    {.followsAtLeast = 0.5, .rms = true},
     // Punch: a knee half as wide, an attack twice as slow that lets the hits
     // through, a release twice as fast, rounded by the attack.
-    {.kneeScale = 0.5, .attackScale = 2.0, .releaseScale = 0.5, .decoupled = true},
+    {.attackScale = 2.0, .releaseScale = 0.5, .decoupled = true},
     // Opto: a knee 12 dB wider, so that the ratio grows as it goes deeper,
     // slow to grip, a release twice as long in two stages.
-    {.kneeAdd = 12.0, .attackScale = 3.0, .releaseScale = 2.0, .followsAtLeast = 1.0},
+    {.attackScale = 3.0, .releaseScale = 2.0, .followsAtLeast = 1.0},
 }};
 static_assert(kCharacters.size() == core::EnumNames<CompressorCharacter>::kNames.size());
 
@@ -225,11 +224,7 @@ protected:
         }
         oversample_ = oversample;
         const double rate = oversample ? 2.0 * rate_ : rate_;
-        const double ratio = values[CompP::kRatio];
-        curve_ = {.threshold = values[CompP::kThreshold],
-                  .slope = ratio >= 1.0 ? 1.0 / ratio : 1.0,
-                  .knee = (values[CompP::kKnee] * c.kneeScale) + c.kneeAdd,
-                  .range = values[CompP::kRange]};
+        curve_ = core::compressorGainCurve(values);
         compresses_ = curve_.slope < 1.0 && curve_.range > 0.0;
         // Below this level (its power for the average) nothing is taken off.
         const double below = std::pow(10.0, (curve_.threshold - (curve_.knee / 2.0)) / 20.0);
@@ -257,10 +252,7 @@ protected:
         delayed_ = static_cast<std::size_t>(lookahead_) * (oversample ? 2U : 1U);
         // The makeup, with the estimate: half what the curve takes off a
         // full-scale level.
-        double makeup = values[CompP::kMakeup];
-        if (values[CompP::kAutoMakeup] != 0.0) {
-            makeup += curve_.reduction(0.0) / 2.0;
-        }
+        const double makeup = core::compressorMakeup(values);
         const int samples = kGlideFrames * (oversample ? 2 : 1);
         makeup_.retune(makeup, samples, snap);
         mix_.retune(values[CompP::kMix] / 100.0, samples, snap);

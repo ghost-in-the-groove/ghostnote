@@ -438,6 +438,61 @@
     </message>
 </context>
 <context>
+    <name>CompressorView</name>
+    <message>
+        <source>Compressor</source>
+        <translation>Compresor</translation>
+    </message>
+    <message>
+        <source>Level in, level out and gain reduction</source>
+        <translation>Nivel de entrada, nivel de salida y reducción de ganancia</translation>
+    </message>
+    <message>
+        <source>The last eight seconds</source>
+        <translation>Los últimos ocho segundos</translation>
+    </message>
+    <message>
+        <source>Reduction %1 dB</source>
+        <translation>Reducción %1 dB</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Reduction</source>
+        <translation>Reducción</translation>
+    </message>
+    <message>
+        <source>Compressor transfer curve</source>
+        <translation>Curva de transferencia del compresor</translation>
+    </message>
+    <message>
+        <source>Level in across, level out up, in dB</source>
+        <translation>Nivel de entrada en horizontal, nivel de salida en vertical, en dB</translation>
+    </message>
+    <message>
+        <source>Threshold, %1</source>
+        <translation>Umbral, %1</translation>
+    </message>
+    <message>
+        <source>Ratio, %1</source>
+        <translation>Relación, %1</translation>
+    </message>
+    <message>
+        <source>Drag it on the curve, or use the arrows or the wheel</source>
+        <translation>Arrástralo por la curva, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>Threshold %1   Ratio %2   Takes off %3 dB at 0</source>
+        <translation>Umbral %1   Relación %2   Quita %3 dB a 0</translation>
+    </message>
+</context>
+<context>
     <name>EffectChain</name>
     <message>
         <source>Effects</source>
@@ -4313,6 +4368,14 @@
         <translation>Mapa de tempo escrito</translation>
     </message>
     <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Audition</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
         <source>Add point</source>
         <translation>Añadir punto</translation>
     </message>
@@ -4360,6 +4423,10 @@
         </translation>
     </message>
     <message>
+        <source>Double-click graph to add a point. Drag a point to move or adjust BPM.</source>
+        <translation>Haz doble clic en el gráfico para añadir un punto. Arrastra un punto para moverlo o ajustar el BPM.</translation>
+    </message>
+    <message>
         <source>Add tempo point</source>
         <translation>Añadir punto de tempo</translation>
     </message>
@@ -4370,14 +4437,6 @@
     <message>
         <source>Edit tempo point</source>
         <translation>Editar punto de tempo</translation>
-    </message>
-    <message>
-        <source>Gradual</source>
-        <translation>Gradual</translation>
-    </message>
-    <message>
-        <source>Speed up or slow down to the next tempo change</source>
-        <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
     <message>
         <source>Measure</source>
@@ -4422,6 +4481,26 @@
     <message>
         <source>Written BPM</source>
         <translation>BPM escritos</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Mantener</translation>
+    </message>
+    <message>
+        <source>Keep this tempo steady until the next point</source>
+        <translation>Mantener este tempo estable hasta el siguiente punto</translation>
+    </message>
+    <message>
+        <source>Gradual to next</source>
+        <translation>Gradual al siguiente</translation>
+    </message>
+    <message>
+        <source>Speed up (accelerando) or slow down (ritardando) to the next point</source>
+        <translation>Acelerar (accelerando) o frenar (ritardando) hasta el siguiente punto</translation>
+    </message>
+    <message>
+        <source>Final point holds until another point exists.</source>
+        <translation>El último punto se mantiene hasta que exista otro punto.</translation>
     </message>
     <message>
         <source>Transition</source>
@@ -7936,6 +8015,26 @@
         <translation>Quitar cable</translation>
     </message>
     <message>
+        <source>Connect blocks</source>
+        <translation>Conectar bloques</translation>
+    </message>
+    <message>
+        <source>Move cable</source>
+        <translation>Mover cable</translation>
+    </message>
+    <message>
+        <source>Add path</source>
+        <translation>Añadir camino</translation>
+    </message>
+    <message>
+        <source>Place block</source>
+        <translation>Colocar bloque</translation>
+    </message>
+    <message>
+        <source>Lay out rig</source>
+        <translation>Ordenar rig</translation>
+    </message>
+    <message>
         <source>Write measure</source>
         <translation>Escribir compás</translation>
     </message>
@@ -8714,6 +8813,10 @@
     <message>
         <source>Could not remove the tempo point.</source>
         <translation>No se pudo eliminar el punto de tempo.</translation>
+    </message>
+    <message>
+        <source>Measure %1: %2 BPM (%3)</source>
+        <translation>Compás %1: %2 BPM (%3)</translation>
     </message>
 </context>
 <context>

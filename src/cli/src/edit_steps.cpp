@@ -1434,6 +1434,86 @@ std::unique_ptr<Command> cableRemoveStep(const Song& song, const Step& step) {
     return removeRigCable(song, track, rig, into, cable);
 }
 
+// cable-connect <track> <rig> input|<block>[:<port>] <block>[:<port>]
+std::unique_ptr<Command> cableConnectStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const auto [cable, into] = cableOf(step, 3);
+    return connectRigBlocks(song, track, rig, into, cable);
+}
+
+// cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>]
+//     from input|<block>[:<port>] | to <block>[:<port>]
+std::unique_ptr<Command> cableMoveStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const auto [cable, into] = cableOf(step, 3);
+    const std::string_view end = step.word(5);
+    if (end == "from" && step.has(6) && !step.has(7)) {
+        RigCable source = RigCable::ofInput();
+        if (step.word(6) != "input") {
+            const auto from = blockPort(step.word(6));
+            if (!from) {
+                throw StepSyntaxError(std::format("{}: input or a block (and :port), not {}",
+                                                  step.verb(), step.word(6)),
+                                      wordsOf({"input"}), std::string(kRigsListed));
+            }
+            source = RigCable::ofBlock(from->first);
+            source.fromPort = from->second;
+        }
+        return moveRigCableSource(song, track, rig, into, cable, source);
+    }
+    if (end == "to" && step.has(6) && !step.has(7)) {
+        const auto to = blockPort(step.word(6));
+        if (!to) {
+            throw StepSyntaxError(
+                std::format("{}: a block (and :port), not {}", step.verb(), step.word(6)), {},
+                std::string(kRigsListed));
+        }
+        return moveRigCableTarget(song, track, rig, into, cable, to->first, to->second);
+    }
+    throw StepSyntaxError(
+        std::format("{}: not from <source> or to <block>: {}", step.verb(), step.rest(5)),
+        wordsOf({"from", "to"}));
+}
+
+// block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]
+std::unique_ptr<Command> blockInsertStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const EffectKind kind = effectKindOf(step, 3);
+    const auto [cable, into] = cableOf(step, 4);
+    return insertRigBlockOnCable(song, track, rig, kind, into, cable);
+}
+
+// path-add <track> <rig> <first block> <last block>
+std::unique_ptr<Command> pathAddStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return addRigPath(song, track, rig, blockOf(step, 3), blockOf(step, 4));
+}
+
+// block-place <track> <rig> <block> <x> <y>|none
+std::unique_ptr<Command> blockPlaceStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    if (step.word(4) == "none" && !step.has(5)) {
+        return placeRigBlock(song, track, rig, block, std::nullopt);
+    }
+    const BoardCell cell{.x = step.number<std::int32_t>(4), .y = step.number<std::int32_t>(5)};
+    if (step.has(6)) {
+        throw StepSyntaxError(std::format("block-place: <x> <y> or none, not {}", step.rest(4)));
+    }
+    return placeRigBlock(song, track, rig, block, cell);
+}
+
+// rig-layout <track> <rig>
+std::unique_ptr<Command> rigLayoutStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return layOutRig(song, track, rigOf(step, 2));
+}
+
 // tempo <bpm> [beat <d>]: what the first measure plays, as tempo-from 0
 // (ADR-0042), counted in the beat it counts in or the one named (ADR-0231)
 std::unique_ptr<Command> tempoStep(const Song& song, const Step& step) {
@@ -3172,6 +3252,33 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"cable-remove <track> <rig> input|<block>[:<port>] <block>[:<port>]"},
      .run = &cableRemoveStep},
+    {.verb = "cable-connect",
+     .section = Section::Rigs,
+     .forms = {"cable-connect <track> <rig> input|<block>[:<port>] <block>[:<port>]"},
+     .run = &cableConnectStep},
+    {.verb = "cable-move",
+     .section = Section::Rigs,
+     .forms = {"cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] from "
+               "input|<block>[:<port>]",
+               "cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] to "
+               "<block>[:<port>]"},
+     .run = &cableMoveStep},
+    {.verb = "block-insert",
+     .section = Section::Rigs,
+     .forms = {"block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]"},
+     .run = &blockInsertStep},
+    {.verb = "path-add",
+     .section = Section::Rigs,
+     .forms = {"path-add <track> <rig> <first block> <last block>"},
+     .run = &pathAddStep},
+    {.verb = "block-place",
+     .section = Section::Rigs,
+     .forms = {"block-place <track> <rig> <block> <x> <y>|none"},
+     .run = &blockPlaceStep},
+    {.verb = "rig-layout",
+     .section = Section::Rigs,
+     .forms = {"rig-layout <track> <rig>"},
+     .run = &rigLayoutStep},
     {.verb = "tempo",
      .section = Section::Measures,
      .forms = {"tempo <bpm> [beat <d>]"},

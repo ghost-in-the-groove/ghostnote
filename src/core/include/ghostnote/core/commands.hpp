@@ -10,6 +10,7 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -996,6 +997,72 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
 [[nodiscard]] std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track,
                                                       RigId rig, RigBlockId block,
                                                       const RigCable& cable);
+
+// The edits a board makes (ADR-0441): a gesture each, one SetRigs, throwing as
+// the edits above do. What they refuse, they refuse naming the reason and
+// leave the song as it was: a cable that would close a loop, a port a block
+// lacks, a block left taking nothing, more than 4 paths side by side, more
+// than 24 blocks, a cable written twice.
+
+/// Adds a block of `kind` into the cable `cable` that block `into` takes,
+/// which now runs into the new block and out of it into `into`, in the port
+/// the cable had: "Add block". The new block stands in front of `into`; its
+/// identifier is the rig's next. Throws std::invalid_argument when `into`
+/// takes no such cable.
+[[nodiscard]] std::unique_ptr<Command> insertRigBlockOnCable(const Song& song, std::size_t track,
+                                                             RigId rig, EffectKind kind,
+                                                             RigBlockId into,
+                                                             const RigCable& cable);
+
+/// Adds `cable` into block `into` as addRigCable() does, and where it comes
+/// from a block that stands after `into` moves `into` and the blocks it feeds
+/// to behind that block, keeping their order: "Connect blocks". Throws
+/// std::invalid_argument for a loop (the block already feeds the one the
+/// cable comes from) or a cable `into` takes already.
+[[nodiscard]] std::unique_ptr<Command> connectRigBlocks(const Song& song, std::size_t track,
+                                                        RigId rig, RigBlockId into,
+                                                        const RigCable& cable);
+
+/// Moves the start of the cable `cable` that block `into` takes to `source`
+/// (its block and port; the port it enters stays), reordering as
+/// connectRigBlocks() does: "Move cable"; null when it starts there. Throws
+/// std::invalid_argument when `into` takes no such cable, takes one from
+/// `source` already, or for a loop.
+[[nodiscard]] std::unique_ptr<Command> moveRigCableSource(const Song& song, std::size_t track,
+                                                          RigId rig, RigBlockId into,
+                                                          const RigCable& cable,
+                                                          const RigCable& source);
+
+/// Moves the end of the cable `cable` that block `into` takes: it now enters
+/// block `to`, at input `toPort`, from the same output: "Move cable".
+/// Reorders as connectRigBlocks() does. Throws std::invalid_argument when
+/// `into` takes no such cable or takes nothing else, `to` takes the same cable
+/// already, or for a loop.
+[[nodiscard]] std::unique_ptr<Command> moveRigCableTarget(const Song& song, std::size_t track,
+                                                          RigId rig, RigBlockId into,
+                                                          const RigCable& cable, RigBlockId to,
+                                                          std::uint8_t toPort);
+
+/// Puts a path beside blocks `first` to `last` (in the rig's order): a new
+/// split in front of `first`, taking what it took and feeding it from its
+/// first output, and a new mix behind `last` taking `last` on its first input
+/// and the split's second output on its second, feeding what `last` fed:
+/// "Add path". A split and a mix are two blocks of the 24. Throws
+/// std::invalid_argument when `last` stands before `first`.
+[[nodiscard]] std::unique_ptr<Command> addRigPath(const Song& song, std::size_t track, RigId rig,
+                                                  RigBlockId first, RigBlockId last);
+
+/// Puts block `block` at `cell` of the board, or where the board lays it out
+/// itself with `std::nullopt`: "Place block"; null when it is there. The
+/// sound does not change. Throws std::invalid_argument for a cell outside
+/// the board.
+[[nodiscard]] std::unique_ptr<Command> placeRigBlock(const Song& song, std::size_t track, RigId rig,
+                                                     RigBlockId block,
+                                                     std::optional<BoardCell> cell);
+
+/// Forgets where every block of the rig was put, for the board to lay them out
+/// again: "Lay out rig"; null when none was put.
+[[nodiscard]] std::unique_ptr<Command> layOutRig(const Song& song, std::size_t track, RigId rig);
 
 /// Inserts `count` empty measures before measure `at` (`at == measureCount()`
 /// appends) in every staff, as one undo step, "Insert measures"; null when

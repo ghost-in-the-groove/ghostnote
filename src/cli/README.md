@@ -28,6 +28,7 @@ ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
+ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
 ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb minor"
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
@@ -171,6 +172,13 @@ octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "integrated", "peak", "leftPeak", "rightPeak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
 `render-audio` reports for the same song (below the soft limiter's knee).
+
+`compressor-curve FILE AT ID` works out what the compressor `ID` of the chain
+`AT` does to a steady level, as the app's view draws it (ADR-0442): at `--points`
+levels from -60 dB to 0 dB (13, every 5 dB), the level out and what the curve
+takes off, with the knee its character gives and the makeup (auto makeup
+included), the mix blended in. With `--json`: `{"file", "at", "effect",
+"threshold", "knee", "range", "makeup", "curve": [{"in", "out", "reduction"}]}`.
 
 `eq-curve FILE AT ID` works out the response of the equaliser `ID` of the
 chain `AT` (master, reverb, delay or a track's number) as the app's view draws
@@ -602,7 +610,21 @@ block, summed with what that input takes; ports count from 0 and default to
 0: a split's outputs 0 and 1, below and above its crossover, a mix's inputs
 0 to 3), each one undo step, refused when a cable would run backwards, a
 port is not one its block has, a block would reach no output or more than 4
-paths would run side by side; `mix-change <track> <m> <volume|pan|program>
+paths would run side by side; what a board does with a gesture, each one undo
+step and refused, naming the reason, when it would close a loop, write a
+cable twice, leave a block taking nothing or pass the limits above (ADR-0441):
+`block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]`
+(a block into that cable: the cable now runs into it and out of it into the
+block), `cable-connect <track> <rig> input|<block>[:<port>] <block>[:<port>]`
+(as `cable-add`, and where the cable comes from a block that stands later it
+moves the block and what it feeds to behind that one),
+`cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] from input|<block>[:<port>]`
+and `cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] to <block>[:<port>]`
+(the cable's start or its end put somewhere else), `path-add <track> <rig> <first block> <last block>` (a
+split in front of the first, a mix behind the last taking it and the split's
+second output, the new path an empty wire), `block-place <track> <rig> <block> <x> <y>|none` (the block's cell on the board, -1000 to 1000, which never
+changes the sound) and `rig-layout <track> <rig>` (every block's cell forgotten,
+for the board to lay them out again); `mix-change <track> <m> <volume|pan|program>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
 pan at that place, `at` whole notes into the measure, ADR-0191, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and

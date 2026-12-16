@@ -13,6 +13,7 @@ add_library(ghostnote_app_view STATIC
   src/chord_library_model.hpp
   src/command_line.cpp
   src/command_search.cpp
+  src/compressor_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
@@ -192,6 +193,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectHeader.qml
     qml/MeterStrip.qml
     qml/EffectView.qml
+    qml/CompressorView.qml
     qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -221,6 +223,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/compressor_editor.hpp
+    src/compressor_editor.cpp
+    src/compressor_items.hpp
+    src/compressor_items.cpp
     src/eq_editor.hpp
     src/eq_editor.cpp
     src/eq_items.hpp

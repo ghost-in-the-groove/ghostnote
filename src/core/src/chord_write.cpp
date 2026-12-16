@@ -44,6 +44,98 @@ bool rangesOverlap(const Fraction& aStart, const Fraction& aEnd, const Fraction&
     return aStart < bEnd && bStart < aEnd;
 }
 
+bool isSupportedWrittenDuration(const Duration& duration) noexcept {
+    if (duration.dots() < 0 || duration.dots() > 2) {
+        return false;
+    }
+    if (duration.value() < NoteValue::Whole || duration.value() > NoteValue::SixtyFourth) {
+        return false;
+    }
+    return duration.length() > Fraction{};
+}
+
+constexpr bool isArpeggioMode(ChordPerformanceMode mode) noexcept {
+    return mode == ChordPerformanceMode::ArpeggioUp || mode == ChordPerformanceMode::ArpeggioDown;
+}
+
+Strum beatStrumForMode(ChordPerformanceMode mode) noexcept {
+    switch (mode) {
+    case ChordPerformanceMode::StrumDown:
+        return Strum::Down;
+    case ChordPerformanceMode::StrumUp:
+        return Strum::Up;
+    case ChordPerformanceMode::Block:
+    case ChordPerformanceMode::ArpeggioUp:
+    case ChordPerformanceMode::ArpeggioDown:
+        return Strum::None;
+    }
+    return Strum::None;
+}
+
+void sortNotesForPerformance(std::vector<Note>& notes, ChordPerformanceMode mode, bool fretted) {
+    const bool ascending = mode == ChordPerformanceMode::Block ||
+                           mode == ChordPerformanceMode::StrumDown ||
+                           mode == ChordPerformanceMode::ArpeggioUp;
+    if (fretted) {
+        std::ranges::sort(notes, [ascending](const Note& a, const Note& b) {
+            const int sa = a.position ? a.position->string : 0;
+            const int sb = b.position ? b.position->string : 0;
+            if (sa != sb) {
+                return ascending ? (sa > sb) : (sa < sb);
+            }
+            const int ma = a.pitch.midiNumber();
+            const int mb = b.pitch.midiNumber();
+            return ascending ? (ma < mb) : (ma > mb);
+        });
+        return;
+    }
+    std::ranges::sort(notes, [ascending](const Note& a, const Note& b) {
+        const int ma = a.pitch.midiNumber();
+        const int mb = b.pitch.midiNumber();
+        return ascending ? (ma < mb) : (ma > mb);
+    });
+}
+
+void populatePerformancePreview(ChordWritePreview& preview, const ChordWriteRequest& request,
+                                const Duration& stepDuration, bool fretted) {
+    const ChordPerformanceMode mode = request.performance.mode;
+    const bool arpeggio = isArpeggioMode(mode);
+    const bool strummed =
+        mode == ChordPerformanceMode::StrumDown || mode == ChordPerformanceMode::StrumUp;
+
+    sortNotesForPerformance(preview.notes, mode, fretted);
+    if (arpeggio && request.performance.holdArpeggioNotes) {
+        for (Note& note : preview.notes) {
+            note.effects.letRing = true;
+        }
+    }
+
+    preview.performanceMode = mode;
+    preview.beatStrum = beatStrumForMode(mode);
+    preview.arpeggioStepDuration = arpeggio ? stepDuration : request.duration;
+    preview.writtenBeatCount = arpeggio ? preview.notes.size() : 1;
+    preview.totalWrittenSpan =
+        arpeggio ? Fraction(static_cast<std::int64_t>(preview.notes.size())) * stepDuration.length()
+                 : request.duration.length();
+
+    preview.performanceEvents.clear();
+    preview.performanceEvents.reserve(preview.notes.size());
+    const Duration evDuration = arpeggio ? stepDuration : request.duration;
+    for (std::size_t i = 0; i < preview.notes.size(); ++i) {
+        const Fraction offset =
+            arpeggio ? Fraction(static_cast<std::int64_t>(i)) * stepDuration.length() : Fraction{};
+        const double strumSeconds =
+            strummed ? static_cast<double>(i) * ChordPerformanceOptions::kStrumStepSeconds : 0.0;
+        preview.performanceEvents.push_back(ChordPerformanceEventPreview{
+            .note = preview.notes[i],
+            .orderIndex = i,
+            .writtenOffset = offset,
+            .writtenDuration = evDuration,
+            .strumOffsetSeconds = strumSeconds,
+        });
+    }
+}
+
 std::vector<Pitch> derivePitchesFromChord(const ChordAnalysis& analysis, int defaultOctave) {
     const int baseOctave = std::clamp(defaultOctave, 1, 7);
     const int bassRefMidi =
@@ -76,6 +168,8 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
                                         const ChordWriteRequest& request) {
     ChordWritePreview preview;
     preview.target = caret;
+    preview.performanceMode = request.performance.mode;
+    preview.beatStrum = beatStrumForMode(request.performance.mode);
 
     if (caret.track >= song.trackCount()) {
         preview.code = "invalid-target";
@@ -99,6 +193,17 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
         preview.message = "Percussion staves do not accept pitched chord note entry.";
         return preview;
     }
+
+    const bool arpeggio = isArpeggioMode(request.performance.mode);
+    const Duration stepDuration =
+        request.performance.arpeggioStepDuration.value_or(Duration(NoteValue::Eighth));
+    if (!isSupportedWrittenDuration(request.duration) ||
+        (arpeggio && !isSupportedWrittenDuration(stepDuration))) {
+        preview.code = "unsupported-duration";
+        preview.message = "Requested chord or arpeggio duration is not supported.";
+        return preview;
+    }
+    preview.arpeggioStepDuration = arpeggio ? stepDuration : request.duration;
 
     const Measure& measure = staff.measure(caret.measure);
     const Voice& voice = measure.voices[caret.voice];
@@ -130,8 +235,8 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
         preview.remainingCapacity = measureCapacity;
     }
 
-    const Fraction writeLen = request.duration.length();
-    if (!request.allowMeasureOverflow && writeLen > preview.remainingCapacity) {
+    const Fraction minRequiredSpan = arpeggio ? stepDuration.length() : request.duration.length();
+    if (!request.allowMeasureOverflow && minRequiredSpan > preview.remainingCapacity) {
         const std::string msg =
             "Requested chord duration exceeds the remaining time in the measure.";
         preview.collisions.push_back(
@@ -215,6 +320,34 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
             return preview;
         }
 
+        const std::vector<int> initialReserved = reservedStringsAt(
+            song, caret.track, caret.staff, caret.measure, preview.targetOffset, caret.voice);
+        const FingeringValidation fingering =
+            validateChordFingering(*tuning, *request.relativeFrets, staff.capo(),
+                                   request.handLimits, {}, nullptr, request.spelling);
+
+        for (const StringFingering& sf : fingering.strings) {
+            if (sf.fret >= 0 && sf.pitch) {
+                preview.notes.push_back(Note{
+                    .pitch = *sf.pitch,
+                    .position = FretPosition{.string = static_cast<std::int8_t>(sf.string),
+                                             .fret = static_cast<std::int8_t>(sf.fret)},
+                });
+            }
+        }
+        populatePerformancePreview(preview, request, stepDuration, true);
+
+        // Full-span capacity check for expanded arpeggio patterns.
+        if (!request.allowMeasureOverflow && preview.totalWrittenSpan > preview.remainingCapacity) {
+            const std::string msg =
+                "Arpeggio pattern span exceeds the remaining time in the measure.";
+            preview.collisions.push_back(
+                ChordWriteCollision{.code = "insufficient-time", .message = msg});
+            preview.code = "insufficient-time";
+            preview.message = msg;
+            return preview;
+        }
+
         const auto stringSelected = [&](int oneBasedString) -> bool {
             return oneBasedString >= 1 &&
                    oneBasedString <= static_cast<int>(request.relativeFrets->size()) &&
@@ -242,41 +375,45 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
             }
         }
 
-        // 2. Check overlapping beats in every other voice of the same measure.
-        const Fraction targetStart = preview.targetOffset;
-        const Fraction targetEnd = targetStart + writeLen;
-        for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
-            if (v == caret.voice) {
+        // 2. Check each written performance event against other voices in the same measure.
+        for (const ChordPerformanceEventPreview& ev : preview.performanceEvents) {
+            if (!ev.note.position) {
                 continue;
             }
-            Fraction cursor(0);
-            for (const Beat& otherBeat : measure.voices[v].beats) {
-                const Fraction beatEnd = cursor + otherBeat.duration.length();
-                if (rangesOverlap(targetStart, targetEnd, cursor, beatEnd)) {
-                    for (const Note& note : otherBeat.notes) {
-                        if (note.position && stringSelected(note.position->string)) {
-                            const int s = note.position->string;
-                            if (!hasCollision(preview.collisions, "other-voice-string-collision", s,
-                                              v)) {
-                                preview.collisions.push_back(ChordWriteCollision{
-                                    .code = "other-voice-string-collision",
-                                    .message = std::format("String {} is already occupied by voice "
-                                                           "{} during this time.",
-                                                           s, v + 1),
-                                    .string = s,
-                                    .voice = v,
-                                });
+            const int evString = ev.note.position->string;
+            const Fraction evStart = preview.targetOffset + ev.writtenOffset;
+            const Fraction evEnd = evStart + ev.writtenDuration.length();
+
+            for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+                if (v == caret.voice) {
+                    continue;
+                }
+                Fraction cursor(0);
+                for (const Beat& otherBeat : measure.voices[v].beats) {
+                    const Fraction beatEnd = cursor + otherBeat.duration.length();
+                    if (rangesOverlap(evStart, evEnd, cursor, beatEnd)) {
+                        for (const Note& note : otherBeat.notes) {
+                            if (note.position && note.position->string == evString) {
+                                if (!hasCollision(preview.collisions,
+                                                  "other-voice-string-collision", evString, v)) {
+                                    preview.collisions.push_back(ChordWriteCollision{
+                                        .code = "other-voice-string-collision",
+                                        .message = std::format("String {} is already occupied by "
+                                                               "voice {} during this time.",
+                                                               evString, v + 1),
+                                        .string = evString,
+                                        .voice = v,
+                                    });
+                                }
                             }
                         }
                     }
+                    cursor = beatEnd;
                 }
-                cursor = beatEnd;
             }
         }
 
-        const std::vector<int> reserved = reservedStringsAt(
-            song, caret.track, caret.staff, caret.measure, preview.targetOffset, caret.voice);
-        for (const int s : reserved) {
+        for (const int s : initialReserved) {
             if (stringSelected(s) &&
                 !hasCollision(preview.collisions, "other-voice-string-collision", s,
                               std::nullopt) &&
@@ -301,9 +438,6 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
             return preview;
         }
 
-        const FingeringValidation fingering =
-            validateChordFingering(*tuning, *request.relativeFrets, staff.capo(),
-                                   request.handLimits, reserved, nullptr, request.spelling);
         if (!fingering.playable) {
             preview.code = "invalid-fingering";
             preview.message = fingering.rejections.empty()
@@ -311,26 +445,6 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
                                   : fingering.rejections.front().message;
             return preview;
         }
-
-        for (const StringFingering& sf : fingering.strings) {
-            if (sf.fret >= 0 && sf.pitch) {
-                preview.notes.push_back(Note{
-                    .pitch = *sf.pitch,
-                    .position = FretPosition{.string = static_cast<std::int8_t>(sf.string),
-                                             .fret = static_cast<std::int8_t>(sf.fret)},
-                });
-            }
-        }
-        std::ranges::sort(preview.notes, [](const Note& a, const Note& b) {
-            const int ma = a.pitch.midiNumber();
-            const int mb = b.pitch.midiNumber();
-            if (ma != mb) {
-                return ma < mb;
-            }
-            const int sa = a.position ? a.position->string : 0;
-            const int sb = b.position ? b.position->string : 0;
-            return sa > sb;
-        });
 
         preview.valid = true;
         preview.code = "ok";
@@ -364,9 +478,16 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
             preview.notes.push_back(Note{.pitch = pitch, .position = std::nullopt});
         }
     }
-    std::ranges::sort(preview.notes, [](const Note& a, const Note& b) {
-        return a.pitch.midiNumber() < b.pitch.midiNumber();
-    });
+    populatePerformancePreview(preview, request, stepDuration, false);
+
+    if (!request.allowMeasureOverflow && preview.totalWrittenSpan > preview.remainingCapacity) {
+        const std::string msg = "Arpeggio pattern span exceeds the remaining time in the measure.";
+        preview.collisions.push_back(
+            ChordWriteCollision{.code = "insufficient-time", .message = msg});
+        preview.code = "insufficient-time";
+        preview.message = msg;
+        return preview;
+    }
 
     preview.valid = true;
     preview.code = "ok";
@@ -385,33 +506,74 @@ ChordWriteResult writeChordNotes(const Song& song, const Caret& caret,
 
     Measure content = song.track(caret.track).staff(caret.staff).measure(caret.measure);
     Voice& voice = content.voices[caret.voice];
+    const bool arpeggio = isArpeggioMode(result.preview.performanceMode);
 
-    if (request.placement == ChordWritePlacement::Insert) {
-        Beat beat;
-        beat.duration = request.duration;
-        beat.notes = result.preview.notes;
-        if (result.preview.symbol) {
-            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+    if (!arpeggio) {
+        if (request.placement == ChordWritePlacement::Insert) {
+            Beat beat;
+            beat.duration = request.duration;
+            beat.notes = result.preview.notes;
+            beat.effects.strum = result.preview.beatStrum;
+            if (result.preview.symbol) {
+                beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+            }
+            voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
+                               std::move(beat));
+        } else if (voice.beats.empty()) {
+            Beat beat;
+            beat.duration = request.duration;
+            beat.notes = result.preview.notes;
+            beat.effects.strum = result.preview.beatStrum;
+            if (result.preview.symbol) {
+                beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+            }
+            voice.beats.push_back(std::move(beat));
+        } else {
+            Beat& beat = voice.beats[caret.beat];
+            beat.duration = request.duration;
+            beat.notes = result.preview.notes;
+            if (result.preview.performanceMode != ChordPerformanceMode::Block) {
+                beat.effects.strum = result.preview.beatStrum;
+            }
+            if (result.preview.symbol) {
+                beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+            }
         }
-        voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
-                           std::move(beat));
-    } else if (voice.beats.empty()) {
-        Beat beat;
-        beat.duration = request.duration;
-        beat.notes = result.preview.notes;
-        if (result.preview.symbol) {
-            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
-        }
-        voice.beats.push_back(std::move(beat));
     } else {
-        Beat& beat = voice.beats[caret.beat];
-        beat.duration = request.duration;
-        beat.notes = result.preview.notes;
-        if (result.preview.symbol) {
-            beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+        std::vector<Beat> patternBeats;
+        patternBeats.reserve(result.preview.performanceEvents.size());
+        for (std::size_t i = 0; i < result.preview.performanceEvents.size(); ++i) {
+            const ChordPerformanceEventPreview& ev = result.preview.performanceEvents[i];
+            Beat beat;
+            beat.duration = ev.writtenDuration;
+            beat.notes = {ev.note};
+            beat.effects.strum = Strum::None;
+            if (i == 0 && result.preview.symbol) {
+                beat.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+            }
+            patternBeats.push_back(std::move(beat));
         }
-        // NotesOnly leaves existing beat.chord untouched alongside lyrics, text, graces, and
-        // beat effects.
+        if (request.placement == ChordWritePlacement::Insert) {
+            voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
+                               std::make_move_iterator(patternBeats.begin()),
+                               std::make_move_iterator(patternBeats.end()));
+        } else if (voice.beats.empty()) {
+            voice.beats = std::move(patternBeats);
+        } else if (!patternBeats.empty()) {
+            Beat& first = voice.beats[caret.beat];
+            first.duration = patternBeats.front().duration;
+            first.notes = std::move(patternBeats.front().notes);
+            first.effects.strum = Strum::None;
+            if (result.preview.symbol) {
+                first.chord = SharedOptional<ChordSymbol>(*result.preview.symbol);
+            }
+            if (patternBeats.size() > 1) {
+                voice.beats.insert(voice.beats.begin() + static_cast<std::ptrdiff_t>(caret.beat) +
+                                       1,
+                                   std::make_move_iterator(patternBeats.begin() + 1),
+                                   std::make_move_iterator(patternBeats.end()));
+            }
+        }
     }
 
     const std::string_view cmdName = request.placement == ChordWritePlacement::Insert

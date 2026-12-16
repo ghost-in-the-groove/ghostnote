@@ -75,6 +75,12 @@ writes songs.
   `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
   points, beat units and gradual transitions with validation and initial-tempo
   preservation.
+- Interactive tempo curve drawing and passage audition in `TempoMapGraph` and
+  `TempoMapPopover.qml`: double-click to add points, drag points horizontally
+  between neighbors or vertically in BPM with zero-rebuild live preview and
+  single-undo commit, choose `Hold` or `Gradual to next` (`accel.` / `rit.`,
+  final point holding until a later point exists), and audition directly from
+  the popover.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or
@@ -153,6 +159,10 @@ writes songs.
   (`chord_write.hpp`), enforcing measure capacity, voice and held-note
   string collisions and target revalidation across guitar, bass and pitched
   staves while preserving unrelated beat metadata.
+- Strum and arpeggio performance modes in chord note writing (`chord_write.hpp`,
+  `ChordPerformanceMode`), previewing note order, step values and total span
+  and applying down/up strums or single-undo multi-note arpeggio patterns with
+  duration, overflow and mid-pattern collision checks.
 - Favourite chords and personal chord libraries across core (`chord_library.hpp`),
   versioned atomic JSON storage (`chord_library_io.hpp`) and the app model
   (`chord_library_model.hpp`), keeping starter presets read-only behind editable
@@ -514,6 +524,13 @@ writes songs.
   `ghostnote-cli meters --at 0:before:3` meters what reaches an effect, and
   `:after:3` what leaves it. A band added takes the first free one past the
   four the equaliser's macros use.
+- A compressor's full view shows what it does: the level in, the level out and
+  the gain reduction scrolling past for the last eight seconds, and beside
+  them its transfer curve with the live level on it as a dot. The threshold
+  and the ratio are handles on the curve, dragged, turned with the wheel or
+  moved with the arrows, heard as they move and one undo step when let go.
+  The curve is the one the compressor runs, for every character, makeup and
+  mix. `ghostnote-cli compressor-curve` prints it.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

@@ -1482,14 +1482,14 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
-- [ ] The compressor, working as Pro-C does
+- [x] The compressor, working as Pro-C does
   - [x] Threshold, ratio up to infinity, attack, release, knee, range, mix and
         makeup with auto gain; feedforward, the gain worked out in decibels from
         a smooth detector (Giannoulis, Massberg and Reiss) (ADR-0343; from
         `ghostnote-cli` until the chain's interface)
-  - [ ] The input, output and gain reduction scrolling under the controls; the
+  - [x] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
-        meters
+        meters (ADR-0442)
   - [x] A release that follows the music; a side-chain high-pass, heard on
         demand; stereo link (ADR-0343; heard on demand: ADR-0412)
   - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),
@@ -2016,7 +2016,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
 - [x] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
-- [ ] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
+- [x] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
 
 ## Milestone 9D - Instruments and templates
 
@@ -2053,7 +2053,7 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-10](editor-plan.md#ch-10-search-backwards-from-a-shape) Search backwards from a shape
 - [x] [CH-11](editor-plan.md#ch-11-insert-a-symbol-or-diagram) Insert a symbol or diagram
 - [x] [CH-12](editor-plan.md#ch-12-write-a-chord-as-sounding-notes) Write a chord as sounding notes
-- [ ] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
+- [x] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
 - [x] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
 - [ ] [CH-15](editor-plan.md#ch-15-verify-the-complete-writing-workflow) Verify the complete writing workflow
 

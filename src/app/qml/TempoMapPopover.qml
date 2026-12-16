@@ -96,6 +96,50 @@ Sheet {
         clearFeedback();
     }
 
+    function openEditRowByIndex(row: int) {
+        if (row < 0 || row >= tempoModel.count)
+            return;
+        const measureNumber = Number(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.MeasureNumberRole));
+        const beatDenominator = Number(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.BeatDenominatorRole));
+        const beatDotted = Boolean(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.BeatDottedRole));
+        const writtenBpmText = String(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.WrittenBpmTextRole));
+        const gradual = Boolean(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.GradualRole));
+        const isFirst = Boolean(tempoModel.data(tempoModel.index(row, 0), TempoMapModel.FirstRole));
+        openEditRow(row, measureNumber, beatDenominator, beatDotted, writtenBpmText, gradual, isFirst);
+    }
+
+    function auditionStartMeasure() {
+        if (!document || document.measureCount <= 0)
+            return 0;
+        if (editorMode === "edit" && editingRow >= 0) {
+            const parsed = parseInt(measureField.text, 10);
+            if (!isNaN(parsed))
+                return Math.max(0, Math.min(parsed - 1, document.measureCount - 1));
+        }
+        if (tempoModel.activePointIndex >= 0) {
+            const idx = tempoModel.index(tempoModel.activePointIndex, 0);
+            const activeMeasure = Number(tempoModel.data(idx, TempoMapModel.MeasureIndexRole));
+            if (!isNaN(activeMeasure))
+                return Math.max(0, Math.min(activeMeasure, document.measureCount - 1));
+        }
+        return Math.max(0, Math.min(currentMeasure, document.measureCount - 1));
+    }
+
+    function auditionPassage() {
+        if (!document || !playback)
+            return;
+        if (playback.playingSong) {
+            playback.togglePlayback();
+            return;
+        }
+        const targetMeasure = auditionStartMeasure();
+        document.caretToMeasure(targetMeasure);
+        const seconds = document.measureStart(targetMeasure);
+        if (seconds >= 0)
+            playback.seek(seconds);
+        playback.togglePlayback();
+    }
+
     function submitEditor(replaceExisting: bool) {
         if (editorMode === "")
             return;
@@ -157,6 +201,12 @@ Sheet {
                 font.weight: Font.DemiBold
                 color: Theme.ink
                 elide: Text.ElideRight
+            }
+            TextButton {
+                objectName: "tempoMapAuditionButton"
+                iconPath: root.playback && root.playback.playingSong ? Icons.pause : Icons.play
+                text: root.playback && root.playback.playingSong ? qsTr("Stop") : qsTr("Audition")
+                onClicked: root.auditionPassage()
             }
             TextButton {
                 objectName: "tempoMapAddButton"
@@ -301,10 +351,11 @@ Sheet {
             }
         }
 
-        // Whole-song written tempo graph; clicking jumps to the measure under the pointer.
+        // Whole-song written tempo graph: click to select/seek, drag horizontally & vertically
+        // with zero-rebuild live preview, double-click to add a point.
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 128
+            implicitHeight: 136
             radius: Theme.radiusSmall
             color: Theme.bar
             border.color: Theme.line
@@ -315,6 +366,7 @@ Sheet {
                 objectName: "tempoMapGraph"
                 anchors.fill: parent
                 model: tempoModel
+                selectedRow: root.editorMode === "edit" ? root.editingRow : -1
                 lineColor: Theme.accentInk
                 areaColor: Theme.accentWash
                 gridColor: Theme.line
@@ -327,17 +379,125 @@ Sheet {
                 Accessible.name: qsTr("Written tempo map graph, %n measures", "",
                                       tempoModel.measureCount)
 
-                HoverHandler {
-                    cursorShape: Qt.PointingHandCursor
-                }
-                TapHandler {
-                    onTapped: eventPoint => {
-                        const targetMeasure = graph.measureAtX(eventPoint.position.x);
+                MouseArea {
+                    id: graphMouseArea
+
+                    property int pressedPoint: -1
+                    property int hoveredPoint: -1
+                    property real pressX: 0
+                    property real pressY: 0
+                    property bool dragging: false
+                    property bool suppressRelease: false
+
+                    objectName: "tempoMapGraphMouseArea"
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: dragging
+                                 ? Qt.ClosedHandCursor
+                                 : (hoveredPoint >= 0 ? Qt.SizeAllCursor : Qt.PointingHandCursor)
+
+                    onPressed: mouse => {
+                        suppressRelease = false;
+                        dragging = false;
+                        pressX = mouse.x;
+                        pressY = mouse.y;
+                        pressedPoint = graph.pointIndexAt(mouse.x, mouse.y);
+                    }
+                    onPositionChanged: mouse => {
+                        if (pressed && pressedPoint >= 0) {
+                            if (!dragging && Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 4)
+                                dragging = graph.beginDrag(pressedPoint);
+                            if (dragging)
+                                graph.updateDrag(mouse.x, mouse.y);
+                        } else {
+                            hoveredPoint = graph.pointIndexAt(mouse.x, mouse.y);
+                        }
+                    }
+                    onReleased: mouse => {
+                        if (suppressRelease) {
+                            suppressRelease = false;
+                            pressedPoint = -1;
+                            dragging = false;
+                            return;
+                        }
+                        if (dragging) {
+                            const row = pressedPoint;
+                            const reply = graph.commitDrag();
+                            dragging = false;
+                            pressedPoint = -1;
+                            if (reply.ok === false && reply.message && reply.message.length > 0) {
+                                root.errorMessage = reply.message;
+                            } else {
+                                root.clearFeedback();
+                                if (root.editorMode === "edit" && root.editingRow === row)
+                                    root.openEditRowByIndex(row);
+                            }
+                            return;
+                        }
+                        if (pressedPoint >= 0) {
+                            const row = pressedPoint;
+                            pressedPoint = -1;
+                            const targetMeasure = Number(tempoModel.data(tempoModel.index(row, 0),
+                                                                         TempoMapModel.MeasureIndexRole));
+                            if (!isNaN(targetMeasure))
+                                root.jumpToMeasure(targetMeasure);
+                            root.openEditRowByIndex(row);
+                            return;
+                        }
+                        pressedPoint = -1;
+                        const targetMeasure = graph.measureAtX(mouse.x);
                         if (targetMeasure >= 0)
                             root.jumpToMeasure(targetMeasure);
                     }
+                    onCanceled: {
+                        if (dragging)
+                            graph.cancelDrag();
+                        dragging = false;
+                        pressedPoint = -1;
+                    }
+                    onDoubleClicked: mouse => {
+                        suppressRelease = true;
+                        if (dragging) {
+                            graph.cancelDrag();
+                            dragging = false;
+                        }
+                        pressedPoint = -1;
+                        const hit = graph.pointIndexAt(mouse.x, mouse.y);
+                        if (hit >= 0) {
+                            const mIdx = Number(tempoModel.data(tempoModel.index(hit, 0),
+                                                                TempoMapModel.MeasureIndexRole));
+                            if (!isNaN(mIdx))
+                                root.jumpToMeasure(mIdx);
+                            root.openEditRowByIndex(hit);
+                            return;
+                        }
+                        const reply = graph.addPointAtPosition(mouse.x, mouse.y);
+                        if (reply.ok === true) {
+                            root.clearFeedback();
+                            const targetMeasure = graph.measureAtX(mouse.x);
+                            if (targetMeasure >= 0)
+                                root.jumpToMeasure(targetMeasure);
+                        } else if (reply.occupied === true) {
+                            root.errorMessage = "";
+                            root.conflictMessage = reply.message ?? "";
+                        } else if (reply.message && reply.message.length > 0) {
+                            root.errorMessage = reply.message;
+                        }
+                    }
                 }
             }
+        }
+
+        Label {
+            objectName: "tempoMapGraphHint"
+            Layout.fillWidth: true
+            text: graph.previewActive
+                  ? graph.previewLabel
+                  : qsTr("Double-click graph to add a point. Drag a point to move or adjust BPM.")
+            font.pixelSize: Theme.fontCaption
+            color: graph.previewActive ? Theme.accentInk : Theme.inkSoft
+            elide: Text.ElideRight
         }
 
         // Inline point editor for adding or updating a single tempo point cleanly.
@@ -361,6 +521,7 @@ Sheet {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 6
 
                     Label {
                         objectName: "tempoMapEditorTitle"
@@ -376,16 +537,36 @@ Sheet {
                         elide: Text.ElideRight
                     }
                     Chip {
-                        objectName: "tempoMapGradualChip"
-                        visible: !root.editingInitial && root.editorMeasureText.trim() !== "1"
-                        text: qsTr("Gradual")
-                        on: root.editorGradual
-                        tip: qsTr("Speed up or slow down to the next tempo change")
+                        objectName: "tempoMapHoldChip"
+                        text: qsTr("Hold")
+                        on: !root.editorGradual
+                        tip: qsTr("Keep this tempo steady until the next point")
                         onClicked: {
-                            root.editorGradual = !root.editorGradual;
+                            root.editorGradual = false;
                             root.clearFeedback();
                         }
                     }
+                    Chip {
+                        objectName: "tempoMapGradualChip"
+                        text: qsTr("Gradual to next")
+                        on: root.editorGradual
+                        tip: qsTr("Speed up (accelerando) or slow down (ritardando) to the next point")
+                        onClicked: {
+                            root.editorGradual = true;
+                            root.clearFeedback();
+                        }
+                    }
+                }
+
+                Label {
+                    objectName: "tempoMapFinalHoldHint"
+                    Layout.fillWidth: true
+                    visible: root.editorGradual && root.editorMode === "edit"
+                             && tempoModel.isFinalPoint(root.editingRow)
+                    text: qsTr("Final point holds until another point exists.")
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.inkSoft
+                    wrapMode: Text.WordWrap
                 }
 
                 RowLayout {

@@ -6,6 +6,8 @@
 // the grid in doubles.
 #pragma once
 
+#include <ghostnote/core/compressor_curve.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -17,26 +19,9 @@ inline constexpr double kLog2PerDb = 1.0 / kDbPerLog2;
 // Below this a reduction in dB is none, and a state is silence (ADR-0340).
 inline constexpr double kTinyDb = 1e-9;
 
-// The static curve (Giannoulis, Massberg and Reiss, 2012, the soft knee): what it
-// takes off a level of x dB, at most its range.
-struct Curve {
-    double threshold = 0.0;
-    double slope = 1.0; // 1 / ratio: 0 for a limiter
-    double knee = 0.0;
-    double range = 0.0;
-
-    [[nodiscard]] double reduction(double x) const noexcept {
-        const double over = x - threshold;
-        double off = 0.0;
-        if (2.0 * over > knee) {
-            off = over * (1.0 - slope);
-        } else if (2.0 * over >= -knee && knee > 0.0) {
-            const double into = over + (knee / 2.0);
-            off = (1.0 - slope) * into * into / (2.0 * knee);
-        }
-        return std::min(off, range);
-    }
-};
+// The static curve with its soft knee: core's, which the window draws
+// (ghostnote/core/compressor_curve.hpp), so that what is drawn is heard.
+using Curve = core::GainCurve;
 
 // A one-pole's coefficient for a time constant of `seconds` at `rate`: 0
 // (at once) for none.

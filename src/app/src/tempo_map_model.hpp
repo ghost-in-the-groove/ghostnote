@@ -21,6 +21,36 @@ enum class TempoTransition : std::uint8_t {
     Ritardando,
 };
 
+/// Inclusive 0-based written measure bounds when dragging a point horizontally.
+struct TempoPointDragBounds {
+    int minMeasure = 0;
+    int maxMeasure = 0;
+
+    friend bool operator==(const TempoPointDragBounds&, const TempoPointDragBounds&) = default;
+};
+
+/// Lightweight transient state of an in-progress graph drag before commit.
+struct TempoDragPreview {
+    bool active = false;
+    int pointIndex = -1;
+    int measure = 0;
+    core::Fraction offset{};
+    double bpm = 120.0;
+};
+
+/// One visual curve span between consecutive written tempo points (or song end).
+struct TempoCurveSegment {
+    double startPosition = 0.0;
+    double endPosition = 0.0;
+    double startBpm = 120.0;
+    double endBpm = 120.0;
+    TempoTransition transition = TempoTransition::Hold;
+    bool gradual = false;
+    bool preview = false;
+
+    friend bool operator==(const TempoCurveSegment&, const TempoCurveSegment&) = default;
+};
+
 /// One written tempo mark in the song.
 struct TempoMapPoint {
     int measure = 0; // 0-based written measure
@@ -78,6 +108,25 @@ struct TempoMapSnapshot {
 
 /// Localised transition label ("Hold", "Accelerando", "Ritardando").
 [[nodiscard]] QString transitionLabel(TempoTransition transition);
+
+/// Short musical direction shown on gradual segments ("accel.", "rit.", or empty).
+[[nodiscard]] QString transitionShortLabel(TempoTransition transition);
+
+/// Classifies the transition between consecutive written tempo points using ADR-0082 speeds.
+[[nodiscard]] TempoTransition classifyTempoTransition(bool gradual, double fromWholesPerSecond,
+                                                      double toWholesPerSecond) noexcept;
+
+/// Valid 0-based measure range for dragging `pointIndex` without crossing neighbors.
+[[nodiscard]] TempoPointDragBounds tempoPointDragBounds(const TempoMapSnapshot& snapshot,
+                                                        int pointIndex) noexcept;
+
+/// Applies `preview` onto a copy of `snapshot` without rebuilding or touching `core::Song`.
+[[nodiscard]] TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
+                                                     const TempoDragPreview& preview);
+
+/// Builds draw-ready step and gradual curve segments from `snapshot` and optional `preview`.
+[[nodiscard]] std::vector<TempoCurveSegment>
+buildTempoCurveSegments(const TempoMapSnapshot& snapshot, const TempoDragPreview& preview = {});
 
 /// Standard metronome beat-unit choice for the tempo editor table.
 struct TempoBeatUnitOption {

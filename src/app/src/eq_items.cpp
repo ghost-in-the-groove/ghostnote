@@ -2,6 +2,7 @@
 #include "eq_items.hpp"
 
 #include "eq_geometry.hpp"
+#include "geometry_node.hpp"
 #include <QQuickWindow>
 #include <QSGGeometry>
 #include <QSGGeometryNode>
@@ -17,45 +18,6 @@
 namespace ghostnote::app {
 
 namespace {
-
-QSGGeometryNode* newNode(unsigned int mode, float lineWidth = 1.0f) {
-    auto* node = new QSGGeometryNode;
-    auto* geometry = new QSGGeometry(QSGGeometry::defaultAttributes_ColoredPoint2D(), 0);
-    geometry->setDrawingMode(mode);
-    geometry->setLineWidth(lineWidth);
-    node->setGeometry(geometry);
-    node->setMaterial(new QSGVertexColorMaterial);
-    node->setFlags(QSGNode::OwnsGeometry | QSGNode::OwnsMaterial);
-    return node;
-}
-
-// Writes `vertices` in `colour` into `node`'s geometry, allocated again only
-// when their count changes: most paints write over the same vertices.
-void fill(QSGGeometryNode* node, std::span<const ArcVertex> vertices, const QColor& colour) {
-    QSGGeometry* geometry = node->geometry();
-    const bool hidden = colour.alpha() == 0;
-    const int count = hidden ? 0 : static_cast<int>(vertices.size());
-    if (geometry->vertexCount() != count) {
-        geometry->allocate(count);
-    }
-    QSGGeometry::ColoredPoint2D* vertex = geometry->vertexDataAsColoredPoint2D();
-    // Premultiplied, as the material takes them.
-    const auto channel = [](float value, float alpha) {
-        return static_cast<unsigned char>(
-            std::clamp((value * alpha * 255.0f) + 0.5f, 0.0f, 255.0f));
-    };
-    const auto red = static_cast<float>(colour.redF());
-    const auto green = static_cast<float>(colour.greenF());
-    const auto blue = static_cast<float>(colour.blueF());
-    const auto opacity = static_cast<float>(colour.alphaF());
-    for (int i = 0; i < count; ++i) {
-        const ArcVertex& at = vertices[static_cast<std::size_t>(i)];
-        const float alpha = at.alpha * opacity;
-        (vertex++)->set(at.x, at.y, channel(red, alpha), channel(green, alpha),
-                        channel(blue, alpha), channel(1.0f, alpha));
-    }
-    node->markDirty(QSGNode::DirtyGeometry);
-}
 
 QSGGeometryNode* child(QSGNode* root, int at) {
     return static_cast<QSGGeometryNode*>(root->childAtIndex(at));
@@ -123,11 +85,11 @@ QSGNode* EqDisplayItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
         root = new QSGNode;
         // Back to front: the grid, the whole area, the chosen band's, the
         // ghost, the curve.
-        root->appendChildNode(newNode(QSGGeometry::DrawLines));
-        root->appendChildNode(newNode(QSGGeometry::DrawTriangleStrip));
-        root->appendChildNode(newNode(QSGGeometry::DrawTriangleStrip));
-        root->appendChildNode(newNode(QSGGeometry::DrawTriangleStrip));
-        root->appendChildNode(newNode(QSGGeometry::DrawTriangleStrip));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawLines));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangleStrip));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangleStrip));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangleStrip));
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangleStrip));
     }
     ++paints_;
     const EqAxes axes{
@@ -138,7 +100,7 @@ QSGNode* EqDisplayItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
     const auto paint = [&](int at, const QColor& colour, auto&& build) {
         vertices.clear();
         build();
-        fill(child(root, at), vertices, colour);
+        fillGeometryNode(child(root, at), vertices, colour);
     };
     const bool shows = editor_ && editor_->active() && width() > 0.0 && height() > 0.0;
     const std::span<const double> frequencies =
@@ -196,14 +158,14 @@ MeterShapes EqSpectrumItem::shapes(double /*ratio*/) const {
 QSGNode* EqSpectrumItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     auto* node = static_cast<QSGGeometryNode*>(old);
     if (node == nullptr) {
-        node = newNode(QSGGeometry::DrawTriangleStrip);
+        node = newGeometryNode(QSGGeometry::DrawTriangleStrip);
     }
     thread_local std::vector<ArcVertex> vertices;
     vertices.clear();
     if (width() > 0.0 && height() > 0.0) {
         appendSpectrum(vertices, shown_, EqAxes{.width = width(), .height = height()});
     }
-    fill(node, vertices, colour());
+    fillGeometryNode(node, vertices, colour());
     return node;
 }
 
@@ -227,7 +189,7 @@ void EqPianoItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeo
 QSGNode* EqPianoItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     auto* node = static_cast<QSGGeometryNode*>(old);
     if (node == nullptr) {
-        node = newNode(QSGGeometry::DrawTriangles);
+        node = newGeometryNode(QSGGeometry::DrawTriangles);
     }
     thread_local std::vector<ArcVertex> vertices;
     vertices.clear();
@@ -236,7 +198,7 @@ QSGNode* EqPianoItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*
         appendPianoKeys(vertices, EqAxes{.width = width(), .height = height()}, 0.0,
                         height() * 2.0 / 3.0);
     }
-    fill(node, vertices, keys_);
+    fillGeometryNode(node, vertices, keys_);
     return node;
 }
 

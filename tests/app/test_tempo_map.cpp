@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Written tempo map opened from the transport BPM readout (SE-22).
+// Written tempo map opened from the transport BPM readout (SE-22, SE-23, SE-24).
 #include <ghostnote/audio/output_device.hpp>
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo_map.hpp>
@@ -25,18 +26,24 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <vector>
 
 namespace {
 
+using ghostnote::app::applyTempoDragPreview;
+using ghostnote::app::buildTempoCurveSegments;
 using ghostnote::app::buildTempoMapSnapshot;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::TempoDragPreview;
 using ghostnote::app::TempoMapGraph;
 using ghostnote::app::TempoMapModel;
 using ghostnote::app::TempoMapSnapshot;
+using ghostnote::app::tempoPointDragBounds;
 using ghostnote::app::TempoTransition;
+using ghostnote::app::transitionShortLabel;
 
 template <typename Done>
 bool settle(Done done) {
@@ -699,6 +706,342 @@ TEST_CASE("Tempo map: popover UI adds, validates, handles conflicts, edits and r
     QMetaObject::invokeMethod(visibleRemove, "clicked");
     QCoreApplication::processEvents();
     CHECK(model->rowCount() == 2);
+
+    REQUIRE(QMetaObject::invokeMethod(popover, "close"));
+    REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));
+    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(capturedWarnings().isEmpty());
+}
+
+TEST_CASE("Tempo map: 80 -> 120 -> 90 BPM compares graph, table, step vs ramp, repeat, endpoint "
+          "edit and playback Sequence",
+          "[app]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy(); }));
+
+    // Ensure 6 written measures in 4/4 (1 whole note per measure).
+    while (document.measureCount() > 6) {
+        document.caretToMeasure(document.measureCount() - 1);
+        document.removeMeasure();
+    }
+    REQUIRE(document.measureCount() == 6);
+
+    TempoMapModel model;
+    model.setDocument(&document);
+    model.setActive(true);
+
+    // Measure 1 = 80 BPM gradual, Measure 3 = 120 BPM gradual, Measure 5 = 90 BPM gradual (final).
+    REQUIRE(model.updatePoint(0, QStringLiteral("1"), QStringLiteral("80"), 4, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    REQUIRE(model.addPoint(QStringLiteral("3"), QStringLiteral("120"), 4, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    REQUIRE(model.addPoint(QStringLiteral("5"), QStringLiteral("90"), 4, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+
+    REQUIRE(model.rowCount() == 3);
+    CHECK(roleValue(model, 0, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("accelerando"));
+    CHECK(roleValue(model, 1, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("ritardando"));
+    // Final point holds until another point exists, even when gradual is armed.
+    CHECK(roleValue(model, 2, TempoMapModel::GradualRole).toBool());
+    CHECK(roleValue(model, 2, TempoMapModel::TransitionRole).toString() == QStringLiteral("hold"));
+    CHECK(model.isFinalPoint(2));
+
+    const auto segments = buildTempoCurveSegments(model.snapshot());
+    REQUIRE(segments.size() == 3);
+    CHECK(segments[0].transition == TempoTransition::Accelerando);
+    CHECK(segments[0].gradual);
+    CHECK(segments[0].startBpm == Catch::Approx(80.0));
+    CHECK(segments[0].endBpm == Catch::Approx(120.0));
+    CHECK(segments[1].transition == TempoTransition::Ritardando);
+    CHECK(segments[1].gradual);
+    CHECK(segments[1].startBpm == Catch::Approx(120.0));
+    CHECK(segments[1].endBpm == Catch::Approx(90.0));
+    CHECK(segments[2].transition == TempoTransition::Hold);
+    CHECK_FALSE(segments[2].gradual);
+    CHECK(segments[2].startBpm == Catch::Approx(90.0));
+    CHECK(segments[2].endBpm == Catch::Approx(90.0));
+    CHECK(transitionShortLabel(segments[0].transition) == QStringLiteral("accel."));
+    CHECK(transitionShortLabel(segments[1].transition) == QStringLiteral("rit."));
+    CHECK(transitionShortLabel(segments[2].transition).isEmpty());
+
+    // Exact closed-form ADR-0082 timings across 4/4 measures:
+    // m1..m2 (2 wholes, 80 -> 120): 2 / ((120 - 80)/240) * ln(120/80) = 12 * ln(1.5)
+    // m3..m4 (2 wholes, 120 -> 90): 2 / ((90 - 120)/240) * ln(90/120) = 16 * ln(4/3)
+    // m5..m6 (2 wholes, hold 90): 2 / (90 / 240) = 16 / 3
+    const double expectedRampUp = 12.0 * std::log(1.5);
+    const double expectedRampDown = 16.0 * std::log(4.0 / 3.0);
+    const double expectedTailHold = 16.0 / 3.0;
+
+    REQUIRE(document.editedSong() != nullptr);
+    const ghostnote::core::TempoMap rampMap(*document.editedSong());
+    const std::vector<double> starts = rampMap.measureStarts(*document.editedSong());
+    REQUIRE(starts.size() == 7);
+    CHECK(starts[2] - starts[0] == Catch::Approx(expectedRampUp));
+    CHECK(starts[4] - starts[2] == Catch::Approx(expectedRampDown));
+    CHECK(starts[6] - starts[4] == Catch::Approx(expectedTailHold));
+
+    const ghostnote::audio::Sequence rampSeq(*document.editedSong());
+    REQUIRE(rampSeq.measures().size() == 6);
+    CHECK(rampSeq.measures()[2].start - rampSeq.measures()[0].start ==
+          Catch::Approx(expectedRampUp));
+    CHECK(rampSeq.measures()[4].start - rampSeq.measures()[2].start ==
+          Catch::Approx(expectedRampDown));
+    CHECK(rampSeq.duration() ==
+          Catch::Approx(expectedRampUp + expectedRampDown + expectedTailHold));
+
+    // Step comparison: toggling m1 and m3 to Hold gives exact step durations (6.0 s and 4.0 s).
+    REQUIRE(model.setPointGradual(0, false).value(QStringLiteral("ok")).toBool());
+    REQUIRE(model.setPointGradual(1, false).value(QStringLiteral("ok")).toBool());
+    const auto stepSegs = buildTempoCurveSegments(model.snapshot());
+    CHECK_FALSE(stepSegs[0].gradual);
+    CHECK_FALSE(stepSegs[1].gradual);
+    const ghostnote::audio::Sequence stepSeq(*document.editedSong());
+    REQUIRE(stepSeq.measures().size() == 6);
+    CHECK(stepSeq.measures()[2].start - stepSeq.measures()[0].start == Catch::Approx(6.0));
+    CHECK(stepSeq.measures()[4].start - stepSeq.measures()[2].start == Catch::Approx(4.0));
+    CHECK(stepSeq.duration() == Catch::Approx(6.0 + 4.0 + expectedTailHold));
+
+    // Restore gradual transitions on m1 and m3.
+    REQUIRE(model.setPointGradual(0, true).value(QStringLiteral("ok")).toBool());
+    REQUIRE(model.setPointGradual(1, true).value(QStringLiteral("ok")).toBool());
+
+    // Edit endpoint m5 from 90 to 150 BPM -> m3 flips from ritardando to accelerando, undo restores
+    // it.
+    REQUIRE(model.movePoint(2, 4, 150.0).value(QStringLiteral("ok")).toBool());
+    CHECK(roleValue(model, 1, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("accelerando"));
+    const double expectedFlipUp = 16.0 * std::log(1.25);
+    const ghostnote::audio::Sequence editedSeq(*document.editedSong());
+    REQUIRE(editedSeq.measures().size() == 6);
+    CHECK(editedSeq.measures()[4].start - editedSeq.measures()[2].start ==
+          Catch::Approx(expectedFlipUp));
+    document.undo();
+    CHECK(roleValue(model, 1, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("ritardando"));
+
+    // Repeat over m3..m4 plays the ritardando ramp twice and shows x2 playCount.
+    document.setRepeats(2, {{QStringLiteral("start"), true}});
+    document.setRepeats(3, {{QStringLiteral("times"), 2}});
+    CHECK(model.hasRepeats());
+    CHECK(roleValue(model, 1, TempoMapModel::PlayCountRole).toInt() == 2);
+    const ghostnote::audio::Sequence repeatSeq(*document.editedSong());
+    CHECK(repeatSeq.duration() ==
+          Catch::Approx(expectedRampUp + 2.0 * expectedRampDown + expectedTailHold));
+
+    // Adding a point at measure 6 automatically activates m5's armed gradual flag!
+    REQUIRE(model.addPointAt(5, 72.0, false).value(QStringLiteral("ok")).toBool());
+    REQUIRE(model.rowCount() == 4);
+    CHECK(roleValue(model, 2, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("ritardando"));
+    CHECK(roleValue(model, 3, TempoMapModel::TransitionRole).toString() == QStringLiteral("hold"));
+}
+
+TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one undo step, and "
+          "double-click adds points",
+          "[app]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !document.busy(); }));
+    REQUIRE(document.measureCount() == 8);
+
+    TempoMapModel model;
+    model.setDocument(&document);
+    model.setActive(true);
+    REQUIRE(model.addPoint(QStringLiteral("3"), QStringLiteral("100"), 4, false, true)
+                .value(QStringLiteral("ok"))
+                .toBool());
+    REQUIRE(model.addPoint(QStringLiteral("7"), QStringLiteral("140"), 4, false, false)
+                .value(QStringLiteral("ok"))
+                .toBool());
+
+    // Bounds keep measure 1 fixed at [0, 0] and constrain interior point between [1, 5].
+    const auto firstBounds = tempoPointDragBounds(model.snapshot(), 0);
+    CHECK(firstBounds.minMeasure == 0);
+    CHECK(firstBounds.maxMeasure == 0);
+    const auto midBounds = tempoPointDragBounds(model.snapshot(), 1);
+    CHECK(midBounds.minMeasure == 1);
+    CHECK(midBounds.maxMeasure == 5);
+
+    TempoMapGraph graph;
+    graph.setModel(&model);
+    graph.setWidth(460.0);
+    graph.setHeight(136.0);
+
+    int songChangedCount = 0;
+    int mapChangedCount = 0;
+    QObject::connect(&document, &ScoreDocument::songChanged, &document,
+                     [&] { ++songChangedCount; });
+    QObject::connect(&model, &TempoMapModel::mapChanged, &model, [&] { ++mapChangedCount; });
+
+    const QPointF p1 = graph.pointPosition(1);
+    REQUIRE(p1.x() > 40.0);
+    CHECK(graph.pointIndexAt(p1.x(), p1.y()) == 1);
+
+    // Drag horizontally and vertically through 10 pointer samples with zero song rebuilds.
+    REQUIRE(graph.beginDrag(1));
+    CHECK(graph.previewActive());
+    for (int step = 1; step <= 10; ++step) {
+        graph.updateDrag(p1.x() + step * 8.0, p1.y() - step * 3.0);
+    }
+    CHECK(songChangedCount == 0);
+    CHECK(mapChangedCount == 0);
+    CHECK(graph.previewMeasure() >= 2);
+    CHECK(graph.previewMeasure() <= 5);
+    CHECK(graph.previewBpm() > 100.0);
+    CHECK_FALSE(graph.previewLabel().isEmpty());
+
+    // Cancel leaves song completely untouched.
+    graph.cancelDrag();
+    CHECK_FALSE(graph.previewActive());
+    CHECK(songChangedCount == 0);
+    CHECK(roleValue(model, 1, TempoMapModel::MeasureNumberRole).toInt() == 3);
+    CHECK(roleValue(model, 1, TempoMapModel::WrittenBpmRole).toDouble() == Catch::Approx(100.0));
+
+    // Commit a drag to measure ~5 (index 4) and higher BPM -> exactly ONE undo step!
+    REQUIRE(graph.beginDrag(1));
+    graph.updateDrag(260.0, 22.0);
+    const int expectedMeasure = graph.previewMeasure();
+    const double expectedBpm = graph.previewBpm();
+    const QVariantMap committed = graph.commitDrag();
+    REQUIRE(committed.value(QStringLiteral("ok")).toBool());
+    CHECK_FALSE(graph.previewActive());
+    CHECK(songChangedCount == 1);
+    CHECK(roleValue(model, 1, TempoMapModel::MeasureIndexRole).toInt() == expectedMeasure);
+    CHECK(roleValue(model, 1, TempoMapModel::WrittenBpmRole).toDouble() ==
+          Catch::Approx(expectedBpm));
+
+    document.undo();
+    CHECK(roleValue(model, 1, TempoMapModel::MeasureNumberRole).toInt() == 3);
+    CHECK(roleValue(model, 1, TempoMapModel::WrittenBpmRole).toDouble() == Catch::Approx(100.0));
+
+    // Adding a point at a plot pixel position creates 1 undoable point.
+    const QVariantMap added = graph.addPointAtPosition(340.0, 40.0);
+    REQUIRE(added.value(QStringLiteral("ok")).toBool());
+    REQUIRE(model.rowCount() == 4);
+    document.undo();
+    REQUIRE(model.rowCount() == 3);
+}
+
+TEST_CASE("Tempo map: popover Hold/Gradual chips, final-point hold hint and audition button",
+          "[app]") {
+    capturedWarnings().clear();
+    previousHandler() = qInstallMessageHandler(collectWarnings);
+    struct HandlerGuard {
+        ~HandlerGuard() { qInstallMessageHandler(previousHandler()); }
+    } guard;
+
+    ScoreDocument document;
+    AudioController playback([] { return std::make_unique<NullDevice>(); });
+    document.newSong(QStringLiteral("electric-guitar"));
+    playback.setDocument(&document);
+    REQUIRE(settle([&] { return !document.busy() && document.sequence() != nullptr; }));
+    document.setTempo(80);
+    document.setTempoFrom(2, 120);
+    REQUIRE(settle([&] { return !document.busy() && document.sequence() != nullptr; }));
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+
+        ApplicationWindow {
+            id: win
+            width: 1120
+            height: 760
+            visible: true
+
+            required property ScoreDocument document
+            required property AudioController playback
+
+            CommandBar {
+                id: bar
+                width: win.width
+                document: win.document
+                playback: win.playback
+                hasScore: true
+            }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+
+    std::unique_ptr<QObject> rootObj(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&document)},
+         {QStringLiteral("playback"), QVariant::fromValue(&playback)}}));
+    auto* window = qobject_cast<QQuickWindow*>(rootObj.get());
+    REQUIRE(window);
+    QCoreApplication::processEvents();
+
+    auto* readout = window->findChild<QQuickItem*>(QStringLiteral("tempoReadout"));
+    REQUIRE(readout);
+    REQUIRE(QMetaObject::invokeMethod(readout, "clicked"));
+
+    QObject* popover = nullptr;
+    REQUIRE(settle([&] {
+        for (QObject* candidate :
+             window->findChildren<QObject*>(QStringLiteral("tempoMapPopover"))) {
+            if (candidate->property("opened").toBool()) {
+                popover = candidate;
+                return true;
+            }
+        }
+        return false;
+    }));
+    REQUIRE(popover != nullptr);
+
+    auto* model = popover->findChild<TempoMapModel*>(QStringLiteral("tempoMapModel"));
+    auto* auditionBtn = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapAuditionButton"));
+    auto* holdChip = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapHoldChip"));
+    auto* gradualChip = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapGradualChip"));
+    auto* finalHint = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapFinalHoldHint"));
+    auto* applyButton = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapApplyButton"));
+    REQUIRE(model);
+    REQUIRE(auditionBtn);
+    REQUIRE(holdChip);
+    REQUIRE(gradualChip);
+    REQUIRE(finalHint);
+    REQUIRE(applyButton);
+
+    // Edit row 0 (measure 1): toggle Gradual to next -> Accelerando!
+    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 0));
+    QCoreApplication::processEvents();
+    CHECK(holdChip->property("visible").toBool());
+    CHECK(gradualChip->property("visible").toBool());
+    CHECK_FALSE(finalHint->property("visible").toBool());
+    QMetaObject::invokeMethod(gradualChip, "clicked");
+    QMetaObject::invokeMethod(applyButton, "clicked");
+    QCoreApplication::processEvents();
+    CHECK(roleValue(*model, 0, TempoMapModel::TransitionRole).toString() ==
+          QStringLiteral("accelerando"));
+
+    // Edit final row (row 1): enabling Gradual to next displays the final-point hold explanation.
+    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 1));
+    QCoreApplication::processEvents();
+    QMetaObject::invokeMethod(gradualChip, "clicked");
+    QCoreApplication::processEvents();
+    CHECK(finalHint->property("visible").toBool());
+    QMetaObject::invokeMethod(applyButton, "clicked");
+    QCoreApplication::processEvents();
+    CHECK(roleValue(*model, 1, TempoMapModel::TransitionRole).toString() == QStringLiteral("hold"));
+
+    // Audition button seeks and starts playback from the selected row's measure, then stops.
+    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 1));
+    QCoreApplication::processEvents();
+    QMetaObject::invokeMethod(auditionBtn, "clicked");
+    REQUIRE(settle([&] { return playback.playingSong(); }));
+    CHECK(document.caretMeasure() == 2);
+    CHECK(playback.position() == Catch::Approx(document.measureStart(2)).margin(0.05));
+    QMetaObject::invokeMethod(auditionBtn, "clicked");
+    REQUIRE(settle([&] { return !playback.playingSong(); }));
 
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));
     REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));

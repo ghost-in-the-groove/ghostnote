@@ -22,7 +22,7 @@
       }
     ],
     "count": 1,
-    "bytes": 0
+    "bytes": 248
   },
   {
     "task": "Drum fill",
@@ -44,7 +44,7 @@
       }
     ],
     "count": 1,
-    "bytes": 0
+    "bytes": 226
   },
   {
     "task": "Transpose a section",
@@ -76,7 +76,7 @@
       }
     ],
     "count": 2,
-    "bytes": 0
+    "bytes": 335
   },
   {
     "task": "Change a tuning",
@@ -99,7 +99,7 @@
       }
     ],
     "count": 1,
-    "bytes": 0
+    "bytes": 256
   },
   {
     "task": "Explain a passage",
@@ -125,7 +125,7 @@
       }
     ],
     "count": 1,
-    "bytes": 0
+    "bytes": 213
   },
   {
     "task": "Clear a validation issue",
@@ -155,6 +155,6 @@
       }
     ],
     "count": 2,
-    "bytes": 0
+    "bytes": 424
   }
 ]

@@ -3933,7 +3933,8 @@ void Startup::queueLowerPanel() {
               "a response's licence cannot be reached by Tab");
         // A capture block added, with no file yet: its view offers to choose one.
         const int before = rig->count();
-        check(rig->add(QStringLiteral("capture"), static_cast<int>(ghostnote::app::StripSection::Amp)) &&
+        check(rig->add(QStringLiteral("capture"),
+                       static_cast<int>(ghostnote::app::StripSection::Amp)) &&
                   rig->count() == before + 1,
               "a capture block could not be added");
         for (int row = 0; row < rig->count(); ++row) {
@@ -3956,7 +3957,8 @@ void Startup::queueLowerPanel() {
         }
         check(rig->files()->kind() == QStringLiteral("capture") && rig->files()->files().isEmpty(),
               "a capture block with no file shows one");
-        check(choose->activeFocusOnTab(), "the button that chooses a capture cannot be reached by Tab");
+        check(choose->activeFocusOnTab(),
+              "the button that chooses a capture cannot be reached by Tab");
         score_->undo(); // the capture block goes, and its view with it
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());

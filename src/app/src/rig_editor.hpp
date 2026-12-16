@@ -10,8 +10,8 @@
 
 #include "audio_controller.hpp"
 #include "effect_editor.hpp"
-#include "rig_strip.hpp"
 #include "rig_files.hpp"
+#include "rig_strip.hpp"
 #include "rig_strip_model.hpp"
 #include "score_document.hpp"
 #include <QPointer>

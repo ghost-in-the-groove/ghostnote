@@ -409,9 +409,9 @@ void RigFiles::refreshMissingNames() {
     const core::Song* held = song();
     if (held != nullptr && editor_ && editor_->track() >= 0 &&
         static_cast<std::size_t>(editor_->track()) < held->trackCount()) {
-        const core::Rig* rig = core::findRig(
-            held->track(static_cast<std::size_t>(editor_->track())).rigs(),
-            static_cast<core::RigId>(std::max(0, editor_->rigId())));
+        const core::Rig* rig =
+            core::findRig(held->track(static_cast<std::size_t>(editor_->track())).rigs(),
+                          static_cast<core::RigId>(std::max(0, editor_->rigId())));
         if (rig != nullptr) {
             for (const core::RigBlock& block : rig->blocks) {
                 const auto lost = std::ranges::find_if(
@@ -828,8 +828,9 @@ QString RigFiles::carriedText() const {
         static_cast<std::size_t>(editor_->track()) >= held->trackCount()) {
         return {};
     }
-    const core::Rig* rig = core::findRig(held->track(static_cast<std::size_t>(editor_->track())).rigs(),
-                                         static_cast<core::RigId>(std::max(0, editor_->rigId())));
+    const core::Rig* rig =
+        core::findRig(held->track(static_cast<std::size_t>(editor_->track())).rigs(),
+                      static_cast<core::RigId>(std::max(0, editor_->rigId())));
     if (rig == nullptr) {
         return {};
     }
@@ -844,9 +845,9 @@ QString RigFiles::carriedText() const {
             }
             seen.push_back(file->hash());
             const core::AssetAbout& about = file->about();
-            names.push_back(tr("%1 (%2)").arg(qs(about.name),
-                                              about.licence.empty() ? tr("Licence not stated")
-                                                                    : qs(about.licence)));
+            names.push_back(tr("%1 (%2)").arg(qs(about.name), about.licence.empty()
+                                                                  ? tr("Licence not stated")
+                                                                  : qs(about.licence)));
         }
     }
     return names.isEmpty() ? QString()

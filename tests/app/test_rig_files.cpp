@@ -594,8 +594,8 @@ TEST_CASE("rig files: loading an 8 MiB response and a capture [files]", "[.][app
     WithFiles with;
     // The largest response: mono 32-bit float, as many frames as 8 MiB holds.
     const std::size_t frames = (core::kMaxAssetBytes - 4096) / 4;
-    const QString big = writeFile(with.dir, QStringLiteral("big.wav"),
-                                  responseBytes(1000.0, frames, 48000, 1));
+    const QString big =
+        writeFile(with.dir, QStringLiteral("big.wav"), responseBytes(1000.0, frames, 48000, 1));
     // The largest capture: the fixture's JSON with its weights padded to 8 MiB.
     QFile source(fixture("../fuzz/corpus/fuzz_nam/one-size.nam"));
     REQUIRE(source.open(QIODevice::ReadOnly));
@@ -607,9 +607,8 @@ TEST_CASE("rig files: loading an 8 MiB response and a capture [files]", "[.][app
         padded += "0.123456,";
     }
     padded += "0.5],\"sample_rate\":44100}";
-    const QString capture = writeFile(
-        with.dir, QStringLiteral("big.nam"),
-        std::vector<std::uint8_t>(padded.begin(), padded.end()));
+    const QString capture = writeFile(with.dir, QStringLiteral("big.nam"),
+                                      std::vector<std::uint8_t>(padded.begin(), padded.end()));
 
     const auto since = [](std::chrono::steady_clock::time_point start) {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
@@ -630,21 +629,21 @@ TEST_CASE("rig files: loading an 8 MiB response and a capture [files]", "[.][app
         // (the block's own view is the one open).
         with.editor.setOpenId(amp);
         start = std::chrono::steady_clock::now();
-        REQUIRE(with.score().executeEdit(core::setRigBlockFile(
-            *with.score().song(), 0, with.rig().id, static_cast<core::RigBlockId>(amp), 0,
-            net.asset)));
+        REQUIRE(with.score().executeEdit(
+            core::setRigBlockFile(*with.score().song(), 0, with.rig().id,
+                                  static_cast<core::RigBlockId>(amp), 0, net.asset)));
         const double captureEdit = since(start);
         with.editor.setOpenId(cabinet);
         start = std::chrono::steady_clock::now();
-        REQUIRE(with.score().executeEdit(core::setRigBlockFile(
-            *with.score().song(), 0, with.rig().id, static_cast<core::RigBlockId>(cabinet),
-            0, response.asset)));
+        REQUIRE(with.score().executeEdit(
+            core::setRigBlockFile(*with.score().song(), 0, with.rig().id,
+                                  static_cast<core::RigBlockId>(cabinet), 0, response.asset)));
         const double responseEdit = since(start);
         std::printf("run %d: 8 MiB response (%zu bytes) %.1f ms on the worker, edit %.2f ms on "
                     "the interface thread; capture (%zu bytes) %.1f ms on the worker, edit "
                     "%.2f ms\n",
-                    run, response.asset->bytes().size(), responseWorker,
-                    responseEdit, net.asset->bytes().size(), captureWorker, captureEdit);
+                    run, response.asset->bytes().size(), responseWorker, responseEdit,
+                    net.asset->bytes().size(), captureWorker, captureEdit);
         const std::array<core::AssetRef, 1> one{response.asset};
         start = std::chrono::steady_clock::now();
         const ghostnote::app::BlockReading described =

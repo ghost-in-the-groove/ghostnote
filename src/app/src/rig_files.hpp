@@ -203,9 +203,11 @@ private:
     bool run(std::unique_ptr<core::Command> command);
     void refresh();
     void refreshMissingNames();
-    [[nodiscard]] QString sizeKey(const Open& open, double rate, const audio::CostStore* store) const;
+    [[nodiscard]] QString sizeKey(const Open& open, double rate,
+                                  const audio::CostStore* store) const;
     [[nodiscard]] std::pair<QString, QString> sizeOf(const core::Song& held, const Open& open,
-                                                     double rate, const audio::CostStore* store) const;
+                                                     double rate,
+                                                     const audio::CostStore* store) const;
     void closeView();
     void requestDescription(const Open& open);
     void setNotice(QString notice);

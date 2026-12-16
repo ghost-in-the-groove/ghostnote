@@ -1528,8 +1528,8 @@ std::unique_ptr<Command> fileAboutStep(const Song& song, const Step& step) {
     const auto place = step.number<std::size_t>(4);
     const std::vector<core::AssetRef>& files = rigBlockAt(song, track, rig, block).files;
     if (place < 1 || place > files.size()) {
-        throw StepSyntaxError(std::format("file-about: the block has {} files, not {}",
-                                          files.size(), place));
+        throw StepSyntaxError(
+            std::format("file-about: the block has {} files, not {}", files.size(), place));
     }
     core::AssetAbout about = files[place - 1]->about();
     std::string text = step.has(6) ? step.rawRest(6) : std::string();
@@ -1540,7 +1540,8 @@ std::unique_ptr<Command> fileAboutStep(const Song& song, const Step& step) {
     } else if (step.word(5) == "licence") {
         about.licence = std::move(text);
     } else {
-        throw StepSyntaxError("file-about: say name, author or licence", {"name", "author", "licence"},
+        throw StepSyntaxError("file-about: say name, author or licence",
+                              {"name", "author", "licence"},
                               "file-about <track> <rig> <block> 1|2 name|author|licence <text>");
     }
     return core::describeRigBlockFile(song, track, rig, block, place - 1, std::move(about));

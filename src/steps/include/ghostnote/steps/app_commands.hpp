@@ -8,7 +8,7 @@
 #include <span>
 #include <string_view>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 struct AppCommand {
     /// As the menus (`command:`) and the command palette name it; "effect.*"
@@ -34,4 +34,4 @@ struct AppCommand {
 /// Why a command may need the window, in the order the help names them.
 [[nodiscard]] std::span<const std::string_view> windowReasons() noexcept;
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

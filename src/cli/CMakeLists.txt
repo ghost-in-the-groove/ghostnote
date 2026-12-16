@@ -1,23 +1,10 @@
 # ghostnote-cli: headless entry point for tests, scripts and power users (ADR-0003).
 # Every user-visible capability should be reachable from here with --json output.
 
-# The steps of `ghostnote-cli edit`, parsed and run against a document, in a library
-# of their own so that tests run them without the executable; with them, the
-# names the command line takes and the nearest of them to a word (ADR-0230), and
-# the compact notation that read prints and the write step reads (ADR-0231), and
-# what a run of steps changed (ADR-0232), and the app's commands each step
-# does (ADR-0233), and a reply cut into pages (ADR-0234), and the values read
-# from words, the same for a step and a command's options.
-add_library(ghostnote_cli_steps STATIC src/edit_steps.cpp src/names.cpp src/compact_notation.cpp
-  src/song_changes.cpp src/app_commands.cpp src/reply_pages.cpp src/values.cpp)
-target_include_directories(ghostnote_cli_steps PUBLIC src)
-target_link_libraries(ghostnote_cli_steps PUBLIC ghostnote::core ghostnote::notation PRIVATE ghostnote::io ghostnote::files)
-ghostnote_target_warnings(ghostnote_cli_steps)
-
-# The --json output's writer (escaping, commas, numbers), tested on its own.
-add_library(ghostnote_cli_json STATIC src/json_writer.cpp)
-target_include_directories(ghostnote_cli_json PUBLIC src)
-ghostnote_target_warnings(ghostnote_cli_json)
+# Command reporting headers shared by the CLI and its tests.
+add_library(ghostnote_cli_json INTERFACE)
+target_include_directories(ghostnote_cli_json INTERFACE src)
+target_link_libraries(ghostnote_cli_json INTERFACE ghostnote::steps)
 
 add_executable(ghostnote-cli
   src/main.cpp
@@ -43,7 +30,7 @@ add_executable(ghostnote-cli
 
 target_link_libraries(ghostnote-cli PRIVATE
   ghostnote_cli_json
-  ghostnote_cli_steps
+  ghostnote::steps
   ghostnote::core
   ghostnote::files
   ghostnote::io
@@ -53,6 +40,7 @@ target_link_libraries(ghostnote-cli PRIVATE
   ghostnote::audio_fluid
   ghostnote::audio_nam
   ghostnote::audio_sndfile
+  ghostnote::chat
   ghostnote::update
   CLI11::CLI11)
 ghostnote_target_warnings(ghostnote-cli)

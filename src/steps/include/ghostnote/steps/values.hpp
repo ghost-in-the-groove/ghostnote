@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 /// What a command that failed says, so that the call can be put right
 /// (ADR-0230): what went wrong, how the call is written ("--tuning takes a
@@ -53,4 +53,4 @@ struct MeasureRange {
 [[nodiscard]] std::expected<MeasureRange, Failure> readMeasures(std::span<const std::size_t> given,
                                                                 std::size_t count);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

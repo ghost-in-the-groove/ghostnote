@@ -1931,7 +1931,7 @@ of its twenty pull requests are in ADR-0452.
       one connection, ADR-0452), served by the app on the song the player sees
   - [ ] The tools: `context` (the caret, the selection, the song's summary),
         `read` (as `ghostnote-cli read`), `edit` (the steps of `ghostnote-cli
-        edit`, parsed by `ghostnote_cli_steps`), `find` (as `ghostnote-cli
+        edit`, parsed by `ghostnote_steps`), `find` (as `ghostnote-cli
         find`: notes, techniques, sections, issues),
         `play` (play, stop, loop, speed), `view` (a measure, a track, a view
         shown), `render` (an image of measures, only on request) and `file`
@@ -1942,7 +1942,7 @@ of its twenty pull requests are in ADR-0452.
     - [x] First, each step of `ghostnote-cli edit` declared in one place, its form,
           what it reads and what it runs, where the app may use it
           (`docs/architecture-review.md`, candidate 7): a row each in the
-          table of `ghostnote_cli_steps`, which the app links when it first runs
+          table of `ghostnote_steps`, which the app links when it first runs
           steps (ADR-0218)
   - [ ] `ghostnote-cli mcp`: over standard input and output, a relay to the
         running app through a local socket with a token, for the agents that

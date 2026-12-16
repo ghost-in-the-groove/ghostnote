@@ -82,7 +82,7 @@ add_library(ghostnote_app_view STATIC
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
-target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
+target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update ghostnote::chat PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
 ghostnote_own_source_warnings(ghostnote_app_view)
 
 # The app icon (ADR-0064), drawn from icons/ghostnote.svg (and icons/ghostnote-small.svg
@@ -373,8 +373,6 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   Qt6::Concurrent
   Qt6::Network
   ghostnote_app_view
-  ghostnote::chat
-  ghostnote::steps
   ghostnote::files
   ghostnote::io
   ghostnote::notation

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The names ghostnote-cli takes, and the nearest of them to a word that is none
 // of them (ADR-0230).
-#include "names.hpp"
+#include <ghostnote/steps/names.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -10,10 +11,10 @@
 #include <string_view>
 #include <vector>
 
-using ghostnote::cli::instrumentPresetIds;
-using ghostnote::cli::keyNames;
-using ghostnote::cli::nearestNames;
-using ghostnote::cli::tuningPresetIds;
+using ghostnote::steps::instrumentPresetIds;
+using ghostnote::steps::keyNames;
+using ghostnote::steps::nearestNames;
+using ghostnote::steps::tuningPresetIds;
 
 namespace {
 

@@ -137,7 +137,8 @@ BuiltinRig clean() {
               {{verb, Rev::kMix, 0.0, 30.0}, {verb, Rev::kDecay, 0.8, 2.4}});
     rig.snapshot(0, "Bright", {{kRigMacroTone, 0.85}});
     rig.snapshot(1, "Warm", {{kRigMacroTone, 0.15}, {kRigMacroGain, 0.3}});
-    return {"clean", "Clean", "Open and sparkling, a plate on the end.", rig.take()};
+    return {"clean",         "Clean",      "Open and sparkling, a plate on the end.",
+            RigStyle::Clean, RigGain::Low, rig.take()};
 }
 
 BuiltinRig crunch() {
@@ -151,7 +152,11 @@ BuiltinRig crunch() {
               {{verb, Rev::kMix, 0.0, 28.0}, {verb, Rev::kDecay, 0.5, 1.4}});
     rig.snapshot(0, "Edge of breakup", {{kRigMacroGain, 0.2}});
     rig.snapshot(1, "Rhythm", {{kRigMacroGain, 0.7}, {kRigMacroTone, 0.4}});
-    return {"crunch", "Crunch", "The edge of breakup in a closed box, a small room behind.",
+    return {"crunch",
+            "Crunch",
+            "The edge of breakup in a closed box, a small room behind.",
+            RigStyle::Crunch,
+            RigGain::Medium,
             rig.take()};
 }
 
@@ -169,7 +174,8 @@ BuiltinRig lead() {
     rig.snapshot(0, "Lead boost", {{kRigMacroGain, 0.85}, {kRigMacroLevel, 0.65}});
     rig.snapshot(1, "Rhythm", {{kRigMacroGain, 0.3}, {kRigMacroAmbience, 0.2}},
                  {{drive, true}, {echo, true}});
-    return {"lead", "Lead", "A boosted, singing amp with an echo and a hall.", rig.take()};
+    return {"lead",         "Lead",        "A boosted, singing amp with an echo and a hall.",
+            RigStyle::Lead, RigGain::High, rig.take()};
 }
 
 BuiltinRig metal() {
@@ -191,7 +197,11 @@ BuiltinRig metal() {
     rig.snapshot(0, "Chug", {{kRigMacroGain, 0.5}, {kRigMacroTone, 0.35}});
     rig.snapshot(1, "Solo",
                  {{kRigMacroGain, 0.85}, {kRigMacroLevel, 0.65}, {kRigMacroAmbience, 0.7}});
-    return {"metal", "Metal", "A gate, a tight drive, a modern amp, and a closed four by twelve.",
+    return {"metal",
+            "Metal",
+            "A gate, a tight drive, a modern amp, and a closed four by twelve.",
+            RigStyle::Metal,
+            RigGain::High,
             rig.take()};
 }
 
@@ -214,7 +224,8 @@ BuiltinRig bass() {
               {{verb, Rev::kMix, 0.0, 18.0}, {verb, Rev::kDecay, 0.4, 1.0}});
     rig.snapshot(0, "Fingers", {{kRigMacroGain, 0.25}});
     rig.snapshot(1, "Grit", {{kRigMacroGain, 0.85}, {kRigMacroTone, 0.65}});
-    return {"bass", "Bass", "A squeezed, clean bass amp on a four by ten.", rig.take()};
+    return {"bass",         "Bass",       "A squeezed, clean bass amp on a four by ten.",
+            RigStyle::Bass, RigGain::Low, rig.take()};
 }
 
 BuiltinRig acoustic() {
@@ -239,8 +250,12 @@ BuiltinRig acoustic() {
               {{verb, Rev::kMix, 0.0, 35.0}, {verb, Rev::kDecay, 1.2, 3.2}});
     rig.snapshot(0, "Strummed", {{kRigMacroGain, 0.6}, {kRigMacroAmbience, 0.35}});
     rig.snapshot(1, "Fingerpicked", {{kRigMacroGain, 0.2}, {kRigMacroTone, 0.65}});
-    return {"acoustic", "Acoustic",
-            "A clean amp as the body of an acoustic guitar, a hall for the room.", rig.take()};
+    return {"acoustic",
+            "Acoustic",
+            "A clean amp as the body of an acoustic guitar, a hall for the room.",
+            RigStyle::Acoustic,
+            RigGain::Low,
+            rig.take()};
 }
 
 } // namespace

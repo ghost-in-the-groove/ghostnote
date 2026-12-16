@@ -2,7 +2,10 @@
 // The export as written (ADR-0009) is what it was: every byte, whatever else the
 // writer learns (ADR-0440). The hashes are of the files the writer made before
 // the export as it sounds was added; change one only when the written export
-// itself is meant to change.
+// itself is meant to change. The same for the export as it sounds without a
+// channel a string, whose hashes are of the files made before the strings'
+// bends were added (ADR-0443).
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -69,6 +72,36 @@ TEST_CASE("The MIDI file written as the score is written does not change", "[io]
         const core::Song song = load(golden.file);
         const auto result = ghostnote::io::exportMidi(
             song, {.threads = 1, .stringChannels = golden.stringChannels});
+        const std::uint64_t hash = fnv1a(result.data);
+        INFO("hash " << hash << "ULL");
+        CHECK(hash == golden.hash);
+    }
+}
+
+TEST_CASE("The MIDI file written as it sounds does not change without a channel a string",
+          "[io][midi][played]") {
+    const Golden goldens[] = {
+        {"band.gp", false, 195289043667398201ULL},
+        {"guitar-techniques.gp", false, 13448715379533174479ULL},
+        {"techniques.gp5", false, 7386749593116636306ULL},
+        {"rasgueado.gp", false, 9428476836252828314ULL},
+        {"fermatas.gp", false, 17714982237302542164ULL},
+        {"dal-segno.gp5", false, 16437325633211564400ULL},
+        {"double-coda.gp", false, 12422685519106116311ULL},
+        {"swell.gp5", false, 4542858948293818205ULL},
+        {"simile.gp", false, 14609626400709616345ULL},
+        {"slurs.gp", false, 10229600967435405378ULL},
+        {"whammy-bar.gp", false, 9976518392767987050ULL},
+        {"piano.gp5", false, 9376064237956416236ULL},
+        {"quartet.gp4", false, 10914792829771826270ULL},
+        {"sound-change.gp", false, 18132270438670115044ULL},
+    };
+    for (const Golden& golden : goldens) {
+        CAPTURE(golden.file);
+        const core::Song song = load(golden.file);
+        const ghostnote::audio::Sequence sequence(song);
+        const auto result =
+            ghostnote::io::exportMidiAsPlayed(song, sequence.performance(), {.threads = 1});
         const std::uint64_t hash = fnv1a(result.data);
         INFO("hash " << hash << "ULL");
         CHECK(hash == golden.hash);

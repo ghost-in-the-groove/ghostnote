@@ -1380,6 +1380,87 @@ std::unique_ptr<Command> loadRig(const Song& song, std::size_t track, Rig rig) {
     return edited(track, std::move(rigs), std::string(edit_names::kLoadRig));
 }
 
+std::unique_ptr<Command> replaceRig(const Song& song, std::size_t track, RigId rig, Rig with) {
+    FoundRig found = rigsWith(song, track, rig);
+    const Rig& was = found.rig();
+    with.id = rig;
+    for (RigBlock& block : with.blocks) {
+        block.effect.changes.clear();
+    }
+    for (RigMacro& macro : with.macros) {
+        const RigMacro* old = was.macro(macro.slot);
+        macro.changes = old != nullptr ? old->changes : std::vector<EffectChange>{};
+    }
+    if (with == was) {
+        return nullptr;
+    }
+    found.rig() = std::move(with);
+    const Rig now = found.rig();
+    std::unique_ptr<Command> rigs =
+        edited(track, std::move(found.rigs), std::string(edit_names::kChangeRig));
+    const std::vector<RigChange>& changes = song.track(track).rigChanges();
+    const auto lacks = [&](const RigChange& change) {
+        return change.rig == rig && change.snapshot && now.snapshot(*change.snapshot) == nullptr;
+    };
+    if (std::ranges::none_of(changes, lacks)) {
+        return rigs;
+    }
+    // The changes that named a snapshot the rig lacks play it as it stands,
+    // first, so that none names a snapshot not there.
+    std::vector<RigChange> kept = changes;
+    for (RigChange& change : kept) {
+        if (lacks(change)) {
+            change.snapshot.reset();
+        }
+    }
+    std::vector<std::unique_ptr<Command>> steps;
+    steps.push_back(std::make_unique<SetRigChanges>(track, std::move(kept)));
+    steps.push_back(std::move(rigs));
+    return std::make_unique<CommandGroup>(std::string(edit_names::kChangeRig), std::move(steps));
+}
+
+std::size_t lanesLostByReplacing(const Song& song, std::size_t track, RigId rig, const Rig& with) {
+    const FoundRig found = rigsWith(song, track, rig);
+    const Rig& was = found.rigs[found.at];
+    std::size_t lost = 0;
+    for (const RigBlock& block : was.blocks) {
+        if (!block.effect.changes.empty()) {
+            ++lost;
+        }
+    }
+    for (const RigMacro& macro : was.macros) {
+        if (!macro.changes.empty() && with.macro(macro.slot) == nullptr) {
+            ++lost;
+        }
+    }
+    return lost;
+}
+
+std::unique_ptr<Command> reorderRigs(const Song& song, std::size_t track,
+                                     std::span<const RigId> order) {
+    const std::vector<Rig>& now = song.track(track).rigs();
+    std::vector<Rig> rigs;
+    rigs.reserve(now.size());
+    for (const RigId id : order) {
+        const Rig* held = findRig(now, id);
+        if (held == nullptr) {
+            throw std::invalid_argument(std::format("no rig {} on track {}", id, track));
+        }
+        if (findRig(rigs, id) != nullptr) {
+            throw std::invalid_argument(std::format("rig {} is named twice", id));
+        }
+        rigs.push_back(*held);
+    }
+    if (rigs.size() != now.size()) {
+        throw std::invalid_argument(
+            std::format("the order names {} of the track's {} rigs", rigs.size(), now.size()));
+    }
+    if (rigs == now) {
+        return nullptr;
+    }
+    return edited(track, std::move(rigs), std::string(edit_names::kReorderRigs));
+}
+
 std::unique_ptr<Command> addRigCable(const Song& song, std::size_t track, RigId rig,
                                      RigBlockId block, const RigCable& cable) {
     FoundRig found = rigsWith(song, track, rig);

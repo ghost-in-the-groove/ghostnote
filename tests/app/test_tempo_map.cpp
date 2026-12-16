@@ -103,10 +103,12 @@ QtMessageHandler& previousHandler() {
 
 void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
     // The headless test runner omits Material qtquickcontrols2.conf and system font dirs.
+    // Qt's own render loop says so when a window goes away as its last animation ends.
     const bool runnerEnvWarning =
         message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
         message.startsWith(QStringLiteral("Populating font family aliases took")) ||
         message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
+        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
         ((message.contains(QStringLiteral("Scroll.qml")) ||
           message.contains(QStringLiteral("Picker.qml"))) &&
          message.contains(QStringLiteral("does not support customization")));

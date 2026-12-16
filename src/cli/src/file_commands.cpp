@@ -360,10 +360,16 @@ int runExport(bool json, const ExportOptions& options) {
         if (!midi) {
             warnings = io::exportMusicXmlFile(*song, out);
         } else if (options.asItSounds) {
-            // The sequence is let go before the file is made.
-            const std::vector<core::PerformedNote> performance =
-                audio::Sequence(*song).performance();
-            warnings = io::exportMidiAsPlayedFile(*song, performance, out, midiOptions);
+            // The sequence is let go before the file is made; it keeps the
+            // pitch events only for the strings' bends (ADR-0443).
+            std::vector<core::PerformedNote> performance;
+            std::vector<core::PerformedPitch> pitch;
+            {
+                const audio::Sequence sequence(*song, {.keepPitch = options.stringChannels});
+                performance = sequence.performance();
+                pitch = sequence.performedPitch();
+            }
+            warnings = io::exportMidiAsPlayedFile(*song, performance, pitch, out, midiOptions);
         } else {
             warnings = io::exportMidiFile(*song, out, midiOptions);
         }

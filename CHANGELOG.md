@@ -46,7 +46,11 @@ writes songs.
   mordents, turns and strums as the notes they make, accents, ghost notes,
   hairpins and each note's own velocity in the velocities, and each note's own
   played start and length. The export as written, the one that reads back as
-  the score, is unchanged.
+  the score, is unchanged. With a channel a string (File ▸ Export as MIDI, as
+  it sounds, a channel a string…; `--as-it-sounds --string-channels`) each
+  string's bends, slides, vibrato and whammy bar are its channel's pitch bend,
+  with a range as wide as the song needs, and a hammer-on, a pull-off or a
+  legato slide has no new attack.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).
@@ -395,6 +399,11 @@ writes songs.
   MusicXML export now stop where playback strikes the note again (over a short
   measure or a measure rest), and a tie after a measure repeat is no longer
   reported as tied from nothing.
+- A guitar rig can be replaced in place by another, one of Ghostnote's or one
+  from a file, keeping its identifier so the rig changes of the song that name
+  it stay (`rig-replace`); a track's rigs can be put in another order, the first
+  being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
+  style and a gain tag, which `ghostnote-cli effects` lists.
 
 ### The app
 

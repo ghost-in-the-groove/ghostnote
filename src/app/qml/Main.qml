@@ -583,7 +583,8 @@ ApplicationWindow {
     /// Asks where to export the song as a MIDI file, as it plays: with
     /// `stringChannels`, each guitar's strings on a channel of their own, as
     /// MIDI guitars send them (ADR-0258); with `asItSounds`, the notes as
-    /// playback plays them, for a DAW (ADR-0440).
+    /// playback plays them, for a DAW (ADR-0440), and with both, each string's
+    /// bends, slides and vibrato as its channel's pitch bend (ADR-0443).
     function exportMidi(stringChannels, asItSounds) {
         midiDialog.stringChannels = stringChannels;
         midiDialog.asItSounds = asItSounds;
@@ -1128,7 +1129,9 @@ ApplicationWindow {
         property bool stringChannels: false
         property bool asItSounds: false
 
-        title: asItSounds ? qsTr("Export the song as MIDI, as it sounds")
+        title: asItSounds ? (stringChannels
+                                 ? qsTr("Export the song as MIDI, as it sounds, a channel a string")
+                                 : qsTr("Export the song as MIDI, as it sounds"))
                           : stringChannels ? qsTr("Export the song as MIDI, a channel a string")
                                            : qsTr("Export the song as MIDI")
         fileMode: FileDialog.SaveFile
@@ -1662,6 +1665,15 @@ ApplicationWindow {
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             onTriggered: window.exportMidi(false, true)
+                        }
+                        AppMenuItem {
+                            command: "file.exportMidiAsItSoundsStrings"
+                            // Both: what playback plays, each string on a
+                            // channel of its own with its bends (ADR-0443).
+                            text: qsTr("Export as MIDI, as it sounds, a channel a string…")
+                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore
+                            onTriggered: window.exportMidi(true, true)
                         }
                         AppMenuItem {
                             command: "file.exportAudioNow"

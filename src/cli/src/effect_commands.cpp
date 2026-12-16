@@ -227,8 +227,10 @@ void printBuiltinRigs() {
         for (const core::RigMacro& macro : each.rig.macros) {
             macros += std::format("{}{}", macros.empty() ? "" : ", ", macro.name);
         }
-        std::cout << std::format("built-in rig {}: {}, {} blocks; macros {}; {}\n", each.name,
-                                 each.title, each.rig.blocks.size(), macros, each.description);
+        std::cout << std::format(
+            "built-in rig {}: {}, {} blocks; macros {}; {}; style {}, gain {}\n", each.name,
+            each.title, each.rig.blocks.size(), macros, each.description, core::nameOf(each.style),
+            core::nameOf(each.gain));
     }
 }
 
@@ -239,6 +241,8 @@ void writeBuiltinRigs(JsonWriter& out) {
             .field("name", each.name)
             .field("title", each.title)
             .field("description", each.description)
+            .field("style", core::nameOf(each.style))
+            .field("gain", core::nameOf(each.gain))
             .field("blocks", each.rig.blocks.size())
             .key("macros")
             .beginArray();

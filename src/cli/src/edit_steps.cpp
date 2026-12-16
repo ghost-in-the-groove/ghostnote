@@ -1492,34 +1492,66 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
     return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
 }
 
-// rig-load <track> <path> (ADR-0414): a rig file's rig, last of the track's;
-// its blocks whose files could not be read are switched off.
-std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
-    const std::size_t track = step.index(1);
-    if (step.word(2).starts_with("builtin:") && !step.has(3)) {
+// The rig that words `first` on name: one that comes with the program
+// (builtin:<name>, ADR-0437) or a rig file's (ADR-0414), whose blocks whose
+// files could not be read are switched off. `form` is the step as written, for
+// the messages.
+core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form) {
+    if (step.word(first).starts_with("builtin:") && !step.has(first + 1)) {
         // A rig that comes with the program (ADR-0437): copied into the track.
-        const std::string_view name = step.word(2).substr(std::string_view("builtin:").size());
+        const std::string_view name = step.word(first).substr(std::string_view("builtin:").size());
         const std::optional<std::size_t> found = core::findBuiltinRig(name);
         if (!found) {
             std::vector<std::string> names;
             for (const core::BuiltinRig& each : core::builtinRigs()) {
                 names.emplace_back(each.name);
             }
-            throw StepSyntaxError(std::format("rig-load: not a built-in rig: {}", name),
-                                  std::move(names), "rig-load <track> <path>|builtin:<name>");
+            throw StepSyntaxError(std::format("{}: not a built-in rig: {}", step.verb(), name),
+                                  std::move(names), std::string(form));
         }
-        return loadRig(song, track, core::builtinRigs()[*found].rig);
+        return core::builtinRigs()[*found].rig;
     }
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(2));
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(first));
     auto read = ghostnote::io::openRigFile(path);
     if (!read) {
         throw std::runtime_error(
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
     for (const std::string& warning : read->warnings) {
-        std::cerr << std::format("warning: rig-load: {}\n", warning);
+        std::cerr << std::format("warning: {}: {}\n", step.verb(), warning);
     }
-    return loadRig(song, track, std::move(read->rig));
+    return std::move(read->rig);
+}
+
+// rig-load <track> <path> (ADR-0414): a rig file's rig, last of the track's;
+// its blocks whose files could not be read are switched off.
+std::unique_ptr<Command> rigLoadStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    return loadRig(song, track, rigNamedBy(step, 2, "rig-load <track> <path>|builtin:<name>"));
+}
+
+// rig-replace <track> <rig> <path>|builtin:<name> (ADR-0441): the rig becomes
+// that one, in place, keeping its identifier, so that the changes naming it stay.
+std::unique_ptr<Command> rigReplaceStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return replaceRig(song, track, rig,
+                      rigNamedBy(step, 3, "rig-replace <track> <rig> <path>|builtin:<name>"));
+}
+
+// rig-order <track> <rig>... (ADR-0441): the track's rigs in this order, each
+// named once; the first is the sound from the start.
+std::unique_ptr<Command> rigOrderStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    std::vector<RigId> order;
+    for (std::size_t i = 2; step.has(i); ++i) {
+        order.push_back(rigOf(step, i));
+    }
+    if (order.empty()) {
+        throw StepSyntaxError("rig-order: name the track's rigs in their new order", {},
+                              "rig-order <track> <rig>...");
+    }
+    return reorderRigs(song, track, order);
 }
 
 // cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]
@@ -3373,6 +3405,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"rig-load <track> <path>|builtin:<name>"},
      .run = &rigLoadStep},
+    {.verb = "rig-replace",
+     .section = Section::Rigs,
+     .forms = {"rig-replace <track> <rig> <path>|builtin:<name>"},
+     .run = &rigReplaceStep},
+    {.verb = "rig-order",
+     .section = Section::Rigs,
+     .forms = {"rig-order <track> <rig>..."},
+     .run = &rigOrderStep},
     {.verb = "cable-add",
      .section = Section::Rigs,
      .forms = {"cable-add <track> <rig> input|<block>[:<port>] <block>[:<port>]"},

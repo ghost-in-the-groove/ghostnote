@@ -171,7 +171,9 @@ TEST_CASE("RigLibraryModel lists off the interface's thread and settles on its e
     QObject::connect(&model, &RigLibraryModel::refreshed, &model, [&] { ++refreshed; });
     model.setFolder(QString::fromStdString(folder.string())); // lists at once
     CHECK(model.loading());
-    CHECK(model.rowCount() == 0); // nothing is shown before the worker is done
+    // The index the folder kept is shown before the worker is done, which then
+    // corrects it.
+    CHECK(model.rowCount() == 2);
     REQUIRE(settle([&] { return refreshed >= 1 && !model.loading(); }));
     CHECK(model.rowCount() == 2);
     CHECK(model.lastOpened() == 0);

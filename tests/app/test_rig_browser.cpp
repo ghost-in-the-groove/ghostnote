@@ -256,6 +256,84 @@ TEST_CASE("rig browser list: cost classes come from this machine's timings and a
     CHECK(list.filesCosted() == costed);
 }
 
+TEST_CASE("rig browser list: a file's keys are kept in the folder, so it is opened to cost once",
+          "[app][rig]") {
+    const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-kept-keys");
+    const RemovedAfter removed(folder);
+    RigLibraryModel library;
+    library.setFolder(pathText(folder));
+    REQUIRE(settle([&] { return !library.loading(); }));
+    REQUIRE_FALSE(library.saveRig(rigNamed("Mine", 3), {}).isEmpty());
+    REQUIRE_FALSE(library.saveRig(rigNamed("Other", 4), {}).isEmpty());
+    const auto reading = [](RigBrowserList& list, const char* key) {
+        const int row = list.rowOf(QString::fromLatin1(key));
+        REQUIRE(row >= 0);
+        return text(list, row, RigBrowserList::CostClassRole);
+    };
+
+    {
+        RigBrowserList first;
+        first.setLibrary(&library);
+        first.setCosts(timings(0.001));
+        CHECK(settle(
+            [&] { return reading(first, "file:Mine.ghostrig") != QStringLiteral("pending"); }));
+        CHECK(settle([&] { return !first.costing(); }));
+        CHECK(first.filesCosted() == 2);
+    }
+    CHECK(std::filesystem::exists(folder / "cost_keys.json"));
+
+    // Another list over the folder, as at the next opening: the costs are
+    // there at once and no file is opened.
+    RigBrowserList again;
+    again.setLibrary(&library);
+    again.setCosts(timings(0.001));
+    CHECK(reading(again, "file:Mine.ghostrig") == QStringLiteral("light"));
+    CHECK(reading(again, "file:Other.ghostrig") == QStringLiteral("light"));
+    pump(50);
+    CHECK(again.filesCosted() == 0);
+
+    // New timings change the costs without a file being opened.
+    again.setCosts(timings(0.2));
+    CHECK(reading(again, "file:Mine.ghostrig") == QStringLiteral("heavy"));
+    pump(50);
+    CHECK(again.filesCosted() == 0);
+
+    // Another rate makes other keys: the files are looked at again, once.
+    again.setCosts(timings(0.001), 44100.0);
+    CHECK(reading(again, "file:Mine.ghostrig") == QStringLiteral("pending"));
+    CHECK(
+        settle([&] { return reading(again, "file:Mine.ghostrig") != QStringLiteral("pending"); }));
+    CHECK(settle([&] { return !again.costing(); }));
+    CHECK(again.filesCosted() == 2);
+
+    // A file that changed is opened again, the other is not.
+    REQUIRE(library.rename(QStringLiteral("Mine.ghostrig"), QStringLiteral("Mine, renamed")));
+    CHECK(settle([&] { return !again.costing() && !library.loading(); }));
+    CHECK(
+        settle([&] { return reading(again, "file:Mine.ghostrig") != QStringLiteral("pending"); }));
+    CHECK(again.filesCosted() == 3);
+}
+
+TEST_CASE("rig library: the index the folder kept is shown at once, before the files are looked at",
+          "[app][rig]") {
+    const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-at-once");
+    const RemovedAfter removed(folder);
+    {
+        RigLibraryModel library;
+        library.setFolder(pathText(folder));
+        REQUIRE(settle([&] { return !library.loading(); }));
+        REQUIRE_FALSE(library.saveRig(rigNamed("One"), {}).isEmpty());
+        REQUIRE_FALSE(library.saveRig(rigNamed("Two"), {}).isEmpty());
+    }
+    RigLibraryModel library;
+    library.setFolder(pathText(folder));
+    // No turn of the event loop yet: the listing on the worker has not come back.
+    CHECK(library.total() == 2);
+    CHECK(library.count() == 2);
+    CHECK(settle([&] { return !library.loading(); }));
+    CHECK(library.total() == 2);
+}
+
 namespace {
 
 // A song with a rig on its first track, a browser over it and an audio controller.
@@ -281,7 +359,6 @@ struct Browsing {
     void open() {
         editor.browse();
         browser = std::make_unique<RigBrowser>();
-        browser->setCostsFile(pathText(folder / "costs.txt"));
         browser->setFolder(pathText(folder));
         browser->setEditor(&editor);
         QObject::connect(browser.get(), &RigBrowser::closeRequested, [this] { ++closed; });

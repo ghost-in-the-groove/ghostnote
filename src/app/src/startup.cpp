@@ -3824,6 +3824,16 @@ void Startup::queueLowerPanel() {
         check(session->list()->total() >= 6 && session->list()->count() >= 6,
               "the browser of rigs lists fewer than the six of Ghostnote's");
         check(list->activeFocusOnTab(), "the browser's list cannot be reached by Tab");
+        // The title elides before it runs under the doors beside it, in any
+        // language and at any width.
+        auto* title = findItem(window_->contentItem(), QStringLiteral("rigBrowserTitle"));
+        auto* doors = findItem(window_->contentItem(), QStringLiteral("rigBrowserDoors"));
+        check(title != nullptr && doors != nullptr, "the browser's title or its doors are missing");
+        if (title != nullptr && doors != nullptr) {
+            const qreal titleEnd = title->mapToItem(browser, QPointF(title->width(), 0)).x();
+            const qreal doorsStart = doors->mapToItem(browser, QPointF(0, 0)).x();
+            check(titleEnd <= doorsStart + 0.5, "the browser's title overlaps its doors");
+        }
         session->step(1);
         check(session->current() == 0, "Down did not move to the first rig of the browser");
         session->cancel();

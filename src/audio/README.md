@@ -18,7 +18,7 @@ Five targets with different rules:
   playback leaves the order of the page, ADR-0198, and `performance()`, the notes as
   `core::PerformedNote`, which the MIDI export as it sounds writes, ADR-0440, and `performedPitch()`,
   what moves each voice's pitch as `core::PerformedPitch` (kept only with `SequenceOptions::keepPitch`),
-  for the strings' bends, ADR-0443; gradual tempo changes speed up or slow
+  for the strings' bends, ADR-0443, each note's `Technique` for the keyswitches, ADR-0445; gradual tempo changes speed up or slow
   down along the score, ADR-0082, fermatas hold every voice, ADR-0085, and a
   triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes,
   per-note velocity overrides and offsets (ADR-0303), per-note played start offsets and hand-set lengths overriding articulations and let ring (ADR-0306), staccato, let
@@ -156,7 +156,11 @@ Five targets with different rules:
   (`techniques()`, ADR-0068), or else are imitated. Hammer-ons and pull-offs
   play a keyswitch named for legato or the `trigger=legato` regions, and
   glide when the library has neither (ADR-0070); a fretted track's picked
-  notes are never legato. Overdriven and distortion guitars (programs 29
+  notes are never legato. `sfzTechniques()` and `readSfzTechniques()` find the library's
+  techniques without its samples (they also find the keyswitch of plain notes
+  and ones named tap, slap and pop, which only the MIDI export writes), and
+  `readSfzLibraries()` and `trackTechniques()` make, per track, the table of
+  keyswitches and controllers the export as it sounds writes (ADR-0445). Overdriven and distortion guitars (programs 29
   and 30) play through a `Drive` after the sampler, an amplifier's high-pass,
   clipper and cabinet (`driveFor()`, `drivenSound()`, `SfzBank::drives()`,
   ADR-0203) run on the saturation core (ADR-0344), unless the library's name

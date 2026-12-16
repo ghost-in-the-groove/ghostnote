@@ -56,6 +56,7 @@ ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]..
 ghostnote-cli [--json] export <FILE.ghost> <OUT> [--force]        # .musicxml, .xml, .mxl, .mid, .midi
                        [--string-channels]  # MIDI: each guitar's strings a channel each (ADR-0258)
                        [--as-it-sounds]     # MIDI: the notes as playback plays them (ADR-0440)
+                       [--sfz [TRACKS=]FILE]...  # with --as-it-sounds: the library's keyswitches (ADR-0445)
 ghostnote-cli [--json] edit [--in FILE] [--out FILE] [--from FILE]... [--changes [--max-bytes N]]
                        <STEP>...   # undoable edits
 ghostnote-cli [--json] edit --help [SECTION]       # the steps by section, or one section's forms
@@ -307,7 +308,17 @@ length; the file is not the one that reads back as the score, and what it does
 not carry yet is still in `warnings`. It is refused for MusicXML. With
 `--string-channels` each string's bends, slides, vibrato and whammy bar are its
 channel's pitch bend, its range (RPN 0) as wide as the song needs, and a
-hammer-on, a pull-off or a legato slide has no new attack (ADR-0443).
+hammer-on, a pull-off or a legato slide has no new attack (ADR-0443). Palm
+mutes, dead notes, harmonics, tapping, slap and pop are written before their
+notes (ADR-0445): with `--sfz [guitars=|basses=]FILE` (repeatable, as in
+`render-audio`) as the keyswitches and muting controller of that SFZ library,
+read without its samples, for the tracks it plays, the notes after them taken
+back to plain by the library's default keyswitch; for the other tracks as
+General MIDI's programs (28 muted guitar and 31 guitar harmonics on a guitar,
+36 and 37 for slap and pop on a bass), the program in force put back after the
+note. What neither carries (a dead note or tapping without a library, a bass's
+palm mute, a library with no keyswitch back to plain) stays in `warnings`. A
+file made with no `--sfz` has no keyswitch notes.
 
 Every `issues` list of the song's validation (`edit`, `import`, `dump`) holds
 `{"kind", "track", "staff", "measure", "voice", "beat", "note"}`; a

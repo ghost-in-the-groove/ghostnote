@@ -1339,8 +1339,9 @@ private:
     /// Writes the song to `local` with `write` (an io export to a file, which
     /// returns what `format` left out) on the export queue, then reports.
     void exportSong(const QString& local, const QString& format,
-                    std::vector<std::string> (*write)(const core::Song&,
-                                                      const std::filesystem::path&));
+                    std::function<std::vector<std::string>(const core::Song&,
+                                                           const std::filesystem::path&)>
+                        write);
     /// Tells that `local` was exported, and what its format left out.
     void exportFailed(const QString& local, const std::exception_ptr& failure);
     void reportExport(const QString& local, const std::vector<std::string>& warnings,

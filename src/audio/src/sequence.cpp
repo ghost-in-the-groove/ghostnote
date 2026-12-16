@@ -289,6 +289,7 @@ struct Articulation {
     std::size_t measure = 0; // where the note is written: a measure repeat's source (ADR-0211)
     core::NoteVelocity velocityOverride{};
     core::NoteTiming timingOverride{};
+    core::BassTechnique bass = core::BassTechnique::None; // of its beat, graces included
 };
 
 // How long a note of written length `length` sounds: a quarter of it
@@ -492,7 +493,8 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
                         .measure =
                             core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
                         .velocityOverride = effects.velocity,
-                        .timingOverride = effects.timing};
+                        .timingOverride = effects.timing,
+                        .bass = beat.effects.bassTechnique};
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
     } else if (effects.accent == core::Accent::Marcato) {
@@ -511,6 +513,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
         result.tremolo = core::Duration(*beatEffects.tremoloPicking).length();
     }
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
+        result.bass = core::BassTechnique::None;
         return result; // keys are drums: no partials, no touches, no strings to strum
     }
     if (beatEffects.strum != core::Strum::None) {
@@ -1106,7 +1109,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .velocity = articulation.velocity,
                               .touch = articulation.touch,
                               .string = static_cast<std::int8_t>(articulation.string),
-                              .velocityOverride = articulation.velocityOverride};
+                              .velocityOverride = articulation.velocityOverride,
+                              .bass = articulation.bass};
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start = base + timing.start;
                 attack.end = timing.crosses ? endAfter(k, timing.endOffset) : base + timing.end;
@@ -1602,6 +1606,36 @@ std::vector<NoteEvent> Sequence::events() const {
     return all;
 }
 
+namespace {
+
+// How a note is touched, for the MIDI export (ADR-0445): what playback applies
+// first, then the bass technique of its beat.
+core::Technique techniqueOf(const PlayedNote& note) noexcept {
+    switch (note.touch) {
+    case Touch::PalmMute:
+        return core::Technique::PalmMute;
+    case Touch::Dead:
+        return core::Technique::Dead;
+    case Touch::Harmonic:
+        return core::Technique::Harmonic;
+    case Touch::Normal:
+        break;
+    }
+    switch (note.bass) {
+    case core::BassTechnique::Tap:
+        return core::Technique::Tap;
+    case core::BassTechnique::Slap:
+        return core::Technique::Slap;
+    case core::BassTechnique::Pop:
+        return core::Technique::Pop;
+    case core::BassTechnique::None:
+        break;
+    }
+    return core::Technique::Plain;
+}
+
+} // namespace
+
 std::vector<core::PerformedNote> Sequence::performance() const {
     std::vector<core::PerformedNote> performed;
     performed.reserve(notes_.size());
@@ -1615,7 +1649,7 @@ std::vector<core::PerformedNote> Sequence::performance() const {
                              .key = static_cast<std::uint8_t>(note.key),
                              .velocity = static_cast<std::uint8_t>(note.velocity),
                              .string = note.string,
-                             .struck = note.struck});
+                             .how = core::PerformedNote::howOf(note.struck, techniqueOf(note))});
     }
     return performed;
 }

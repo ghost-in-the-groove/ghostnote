@@ -80,10 +80,13 @@ TEST_CASE("The MIDI file written as the score is written does not change", "[io]
 
 TEST_CASE("The MIDI file written as it sounds does not change without a channel a string",
           "[io][midi][played]") {
+    // Made before ADR-0445 (techniques as General MIDI programs), except the
+    // three files that have palm mutes, harmonics or dead notes, which gained the
+    // program changes (and nothing else) and were made again.
     const Golden goldens[] = {
         {"band.gp", false, 195289043667398201ULL},
-        {"guitar-techniques.gp", false, 13448715379533174479ULL},
-        {"techniques.gp5", false, 7386749593116636306ULL},
+        {"guitar-techniques.gp", false, 779071120523666695ULL},
+        {"techniques.gp5", false, 10244193127764156739ULL},
         {"rasgueado.gp", false, 9428476836252828314ULL},
         {"fermatas.gp", false, 17714982237302542164ULL},
         {"dal-segno.gp5", false, 16437325633211564400ULL},
@@ -93,7 +96,7 @@ TEST_CASE("The MIDI file written as it sounds does not change without a channel 
         {"slurs.gp", false, 10229600967435405378ULL},
         {"whammy-bar.gp", false, 9976518392767987050ULL},
         {"piano.gp5", false, 9376064237956416236ULL},
-        {"quartet.gp4", false, 10914792829771826270ULL},
+        {"quartet.gp4", false, 10614423260279818505ULL},
         {"sound-change.gp", false, 18132270438670115044ULL},
     };
     for (const Golden& golden : goldens) {

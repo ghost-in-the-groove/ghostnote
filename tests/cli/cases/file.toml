@@ -177,6 +177,56 @@ json_has = '{"format":"midi"}'
 absent = ['staccato dropped', 'bends dropped', 'vibrato dropped', 'hammer-ons and pull-offs struck again', 'a channel a string is not written as it sounds']
 makes = 'cli-sounds-strings.mid'
 
+# Palm mutes, dead notes and harmonics (ADR-0445): a library's keyswitches with
+# --sfz, General MIDI's programs without it; what neither carries is told. The
+# bytes are held by the tests of the io module.
+[[case]]
+name = 'techniques_song'
+run = 'edit --out {out}/cli-techniques.ghost "add-track electric-guitar" "append-measures 1" "caret 0 0 0 3" "fret 5" "effect palm-mute" right "fret 7" right "fret 12" "effect harmonic" right "fret 3" "effect dead-note"'
+makes = 'cli-techniques.ghost'
+
+[[case]]
+name = 'export_midi_as_written_drops_techniques'
+run = '--json export {out}/cli-techniques.ghost {out}/cli-techniques-written.mid --force'
+stdout = 'palm mutes dropped.*harmonics dropped|harmonics dropped.*palm mutes dropped'
+makes = 'cli-techniques-written.mid'
+
+[[case]]
+name = 'export_midi_as_it_sounds_programs'
+run = '--json export {out}/cli-techniques.ghost {out}/cli-techniques-programs.mid --as-it-sounds --force'
+json_has = '{"format":"midi"}'
+stdout = 'dead notes dropped'
+absent = ['palm mutes dropped', 'harmonics dropped']
+makes = 'cli-techniques-programs.mid'
+
+[[case]]
+name = 'export_midi_as_it_sounds_keyswitches'
+run = '--json export {out}/cli-techniques.ghost {out}/cli-techniques-keys.mid --as-it-sounds --sfz {out}/test-sfz/test-techniques.sfz --force'
+json_has = '{"format":"midi"}'
+absent = ['palm mutes dropped', 'harmonics dropped', 'dead notes dropped', 'keyswitches not written']
+makes = 'cli-techniques-keys.mid'
+needs = 'cli_sfz'
+
+[[case]]
+name = 'export_midi_as_it_sounds_keyswitches_of_a_library_without_them'
+run = '--json export {out}/cli-techniques.ghost {out}/cli-techniques-flac.mid --as-it-sounds --sfz guitars={out}/test-sfz/test-flac.sfz --force'
+stdout = 'dead notes dropped'
+absent = ['palm mutes dropped', 'harmonics dropped']
+makes = 'cli-techniques-flac.mid'
+needs = 'cli_sfz'
+
+[[case]]
+name = 'export_sfz_needs_as_it_sounds'
+run = 'export {out}/cli-techniques.ghost {out}/cli-techniques-no.mid --sfz {out}/test-sfz/test-techniques.sfz --force'
+exit = 2
+stderr = '--sfz writes the keyswitches'
+
+[[case]]
+name = 'export_sfz_rejects_unknown_tracks'
+run = 'export {out}/cli-techniques.ghost {out}/cli-techniques-no.mid --as-it-sounds --sfz drums={out}/test-sfz/test-techniques.sfz --force'
+exit = 2
+stderr = 'pitched, guitars or basses'
+
 [[case]]
 name = 'export_as_it_sounds_only_to_midi'
 run = 'export {out}/cli-imported.ghost {out}/cli-sounds.musicxml --as-it-sounds'

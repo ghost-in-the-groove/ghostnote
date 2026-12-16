@@ -4,6 +4,7 @@
 
 #include <ghostnote/core/fraction.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -37,22 +38,90 @@ struct SoundingNote {
     friend bool operator==(const SoundingNote&, const SoundingNote&) = default;
 };
 
+/// How a note is touched, as far as a sampler library or a General MIDI program
+/// can tell (ADR-0445): what playback applies to a palm mute, a dead note or a
+/// harmonic (audio::Touch), and the bass techniques of the note's beat.
+enum class Technique : std::uint8_t { Plain, PalmMute, Dead, Harmonic, Tap, Slap, Pop };
+inline constexpr std::size_t kTechniqueCount = 7;
+
 /// One note as playback plays it, in seconds from the start of the performance
 /// (repeats unrolled): the written note with its articulations applied
 /// (ADR-0022) and its own velocity and played timing (ADR-0303, ADR-0306), each
 /// attack of a tremolo, a trill, an ornament or a strum a note of its own. What
 /// audio::Sequence::performance() answers and the MIDI export as it sounds
-/// writes (ADR-0440); 24 bytes.
+/// writes (ADR-0440); 24 bytes: whether it is struck and its technique share a byte.
 struct PerformedNote {
+    static constexpr std::uint8_t kUnstruck = 0x80; // in `how`
     double start = 0.0;
     double end = 0.0;
     std::uint32_t track = 0;
     std::uint8_t key = 60;      ///< sounding MIDI key; percussion: the General MIDI percussion key
     std::uint8_t velocity = 80; ///< accents, ghosting and hairpins included
     std::int8_t string = 0;     ///< of a fretted staff; 0 without a fret position
-    bool struck = true;         ///< false: a hammer-on, a pull-off or a legato slide's end
+    /// A Technique (ADR-0445), and kUnstruck when it is a hammer-on, a pull-off
+    /// or a legato slide's end; 0 for a plain note struck. Use howOf(), struck()
+    /// and touch().
+    std::uint8_t how = 0;
+
+    [[nodiscard]] static constexpr std::uint8_t howOf(bool struck, Technique technique) noexcept {
+        return static_cast<std::uint8_t>(static_cast<std::uint8_t>(technique) |
+                                         (struck ? 0 : kUnstruck));
+    }
+    /// Whether it is struck: false for a hammer-on, a pull-off or a legato slide's end.
+    [[nodiscard]] constexpr bool struck() const noexcept { return (how & kUnstruck) == 0; }
+    /// How it is touched.
+    [[nodiscard]] constexpr Technique touch() const noexcept {
+        return static_cast<Technique>(how & ~kUnstruck);
+    }
 
     friend bool operator==(const PerformedNote&, const PerformedNote&) = default;
+};
+static_assert(sizeof(PerformedNote) == 24);
+
+/// What a sampler library answers to for one technique (ADR-0445): a keyswitch,
+/// a key below or above the instrument's range that the library takes as the
+/// choice of its regions, or a controller turned up to 127.
+struct TechniqueControl {
+    std::int16_t keyswitch = -1; ///< the key that switches to its regions, or -1
+    std::int16_t cc = -1;        ///< the controller that plays it at 127, or -1
+
+    [[nodiscard]] constexpr bool found() const noexcept { return keyswitch >= 0 || cc >= 0; }
+
+    friend bool operator==(const TechniqueControl&, const TechniqueControl&) = default;
+};
+
+/// The controls of the sampler library a track plays through, by technique:
+/// what the MIDI export as it sounds writes before a note that has the
+/// technique (ADR-0445). `Plain` is the keyswitch that brings the plain notes
+/// back; a controller comes back by itself, to 0. A track without a library,
+/// or whose library has none of them, has none of them found.
+struct TrackTechniques {
+    std::array<TechniqueControl, kTechniqueCount> controls{};
+
+    [[nodiscard]] constexpr const TechniqueControl& of(Technique technique) const noexcept {
+        return controls[static_cast<std::size_t>(technique)];
+    }
+    [[nodiscard]] constexpr TechniqueControl& of(Technique technique) noexcept {
+        return controls[static_cast<std::size_t>(technique)];
+    }
+    /// Whether the export can write `technique` and take the notes after it back
+    /// to plain: it has a controller, or a keyswitch and a way back.
+    [[nodiscard]] constexpr bool carries(Technique technique) const noexcept {
+        const TechniqueControl& control = of(technique);
+        return technique != Technique::Plain &&
+               (control.cc >= 0 || (control.keyswitch >= 0 && of(Technique::Plain).keyswitch >= 0));
+    }
+    /// Whether any technique is carried.
+    [[nodiscard]] constexpr bool any() const noexcept {
+        for (std::size_t i = 1; i < kTechniqueCount; ++i) {
+            if (carries(static_cast<Technique>(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    friend bool operator==(const TrackTechniques&, const TrackTechniques&) = default;
 };
 
 /// What moves the pitch of the voice a struck note sounds on, as playback plays

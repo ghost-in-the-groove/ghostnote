@@ -33,6 +33,7 @@
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
 #include "reverb_editor.hpp"
+#include "rig_board_model.hpp"
 #include "rig_browser.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
@@ -3837,6 +3838,58 @@ void Startup::queueLowerPanel() {
         }
         check(findItem(window_->contentItem(), QStringLiteral("rigStrip")) != nullptr,
               "closing the browser of rigs lost the strip");
+        return true;
+    });
+    // Its board (ADR-0441, section 6): "Edit rig" shows the rig's cards and its
+    // cables in the strip's place, the keyboard on one stop of Tab; the card the
+    // keyboard is on is the editor's current block; the strip comes back.
+    steps_.emplace_back([this] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (rig == nullptr) {
+            again_ = true;
+            return false;
+        }
+        if (!rig->board()) {
+            rig->setBoard(true);
+            again_ = true;
+            return false;
+        }
+        return findItem(window_->contentItem(), QStringLiteral("rigBoard")) != nullptr;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* board = findItem(window_->contentItem(), QStringLiteral("rigBoard"));
+        auto* cables = findItem(window_->contentItem(), QStringLiteral("rigCables"));
+        auto* model =
+            window_->findChild<ghostnote::app::RigBoardModel*>(QStringLiteral("rigBoardModel"));
+        if (rig == nullptr || board == nullptr || cables == nullptr || model == nullptr ||
+            !board->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(findItem(window_->contentItem(), QStringLiteral("rigStrip")) == nullptr,
+              "its board shows beside the strip, not in its place");
+        check(model->blocks() == rig->count() && model->rowCount() == rig->count() + 2,
+              "its board does not hold a card for each block and the rig's two ends");
+        check(board->activeFocusOnTab() && cables->width() > 0.0,
+              "its board cannot be reached by Tab or has no cables");
+        check(findItem(window_->contentItem(), QStringLiteral("rigBoardButton")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("rigMacros")) != nullptr,
+              "its board lost the door back or the macros");
+        check(model->cursor() == rig->current() + 1 && model->cursorOnBlock(),
+              "the board's cursor is not on the block chosen");
+        check(model->step(1) && rig->current() == 1, "Right did not follow the cable");
+        rig->setBoard(false);
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* strip = findItem(window_->contentItem(), QStringLiteral("rigStrip"));
+        if (strip == nullptr || !strip->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
+              "the strip came back with the board still made");
         return true;
     });
     steps_.emplace_back([this, check] {

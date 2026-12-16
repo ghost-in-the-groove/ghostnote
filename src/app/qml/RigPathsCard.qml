@@ -3,7 +3,8 @@
 // (ADR-0441, section 3): one wider card, "2 paths", with each path's blocks as
 // small cards that can be turned off and on, chosen and opened, and the blocks
 // that divide and join the paths (a split, a mix) beside its name. Adding to a
-// path, moving a block across paths and drawing cables are the board's.
+// path, moving a block across paths and drawing cables are the board's, which
+// the card has a door to.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -19,6 +20,8 @@ Rectangle {
     required property var paths
     required property var routers
     property color tint: Theme.accent
+    /// The player asks for the board of the rig.
+    signal boardRequested()
     /// A full view is open: the stretch is one row of small cards.
     property bool viewing: false
 
@@ -30,7 +33,7 @@ Rectangle {
                                                                       - miniGap))
 
     implicitWidth: (viewing ? flat.width + title.width + 28 : Math.max(title.width
-                                + routerRow.width + 24, columns.width + 16))
+                                + routerRow.width + 24 + door.width + 8, columns.width + 16))
     radius: Theme.radiusCard
     color: Theme.surface
     border.width: 1
@@ -48,6 +51,20 @@ Rectangle {
         text: qsTr("%n paths", "", card.paths.length)
         font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
+    }
+    // The door to the board, where blocks are put on a path and cables drawn.
+    TextButton {
+        id: door
+
+        objectName: "rigPathsDoor"
+        visible: !card.viewing
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        y: 3
+        implicitHeight: 24
+        text: qsTr("Edit rig")
+        Accessible.name: qsTr("Edit the paths on the board of the rig")
+        onClicked: card.boardRequested()
     }
     // The blocks that divide and join the paths.
     Row {

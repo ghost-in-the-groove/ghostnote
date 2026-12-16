@@ -200,7 +200,16 @@ struct CableLook {
 std::size_t writeCableVertices(std::vector<BoardVertex>& out, std::span<const CableRoute> routes,
                                const CableLook& look, std::optional<std::size_t> lit = {});
 
-/// The most vertices writeCableVertices() writes for `routes`: to reserve.
+/// Appends to `out`, joined to what is there by degenerate triangles, the mark
+/// of every cable that sums two sides into one: a short bar across where its
+/// two lines begin to become one (cableMark()), `look.stereo`'s colour, or
+/// `look.lit`'s for cable `lit`. Allocates only when `out` has to grow, as
+/// writeCableVertices() does; returns how many vertices `out` holds then.
+std::size_t appendCableMarks(std::vector<BoardVertex>& out, std::span<const CableRoute> routes,
+                             const CableLook& look, std::optional<std::size_t> lit = {});
+
+/// The most vertices writeCableVertices() and appendCableMarks() write for
+/// `routes`: to reserve.
 [[nodiscard]] std::size_t cableVertexBound(std::span<const CableRoute> routes) noexcept;
 
 } // namespace ghostnote::app

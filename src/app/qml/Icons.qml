@@ -37,6 +37,26 @@ QtObject {
     readonly property string knob: "M4.5 12 A7.5 7.5 0 1 1 19.5 12 A7.5 7.5 0 1 1 4.5 12 M12 12 L15.5 8.5"
     /// The guitar rig: an amp, with its row of knobs above a speaker.
     readonly property string rig: "M4 5.5 L20 5.5 L20 18.5 L4 18.5 Z M4 9 L20 9 M7.5 7.25 L7.5 7.25 M11 7.25 L11 7.25 M14.5 7.25 L14.5 7.25 M8.5 13.75 A3.5 3.5 0 1 1 15.5 13.75 A3.5 3.5 0 1 1 8.5 13.75"
+    /// The board of a rig: blocks joined by a cable, and the strip it goes back to.
+    readonly property string board: "M3.5 6.5 L9.5 6.5 L9.5 11.5 L3.5 11.5 Z M14.5 12.5 L20.5 12.5 L20.5 17.5 L14.5 17.5 Z M9.5 9 L12 9 L12 15 L14.5 15"
+    readonly property string strip: "M3.5 8 L9 8 L9 16 L3.5 16 Z M15 8 L20.5 8 L20.5 16 L15 16 Z M9 12 L15 12"
+    /// The groups of a rig's blocks, in the order of BoardCategory: drive, dynamics,
+    /// filter and wah, pitch, modulation, delay, reverb, amp, cabinet, utility; and
+    /// the rig's input and output.
+    readonly property var categories: [
+        "M13 3.5 L6 13.5 L11.5 13.5 L10.5 20.5 L18 10 L12.5 10 Z",
+        "M4 6 L12 11.5 L20 6 M4 18 L12 12.5 L20 18",
+        "M3.5 8.5 L10 8.5 C14 8.5 14.5 15.5 20.5 15.5",
+        "M8 20 L8 5 M4.5 8.5 L8 5 L11.5 8.5 M16 4 L16 19 M12.5 15.5 L16 19 L19.5 15.5",
+        "M3 12 C5 9 7 9 9 12 C11 15 13 15 15 12 C17 9 19 9 21 12",
+        "M5 18 L5 6 M10 18 L10 9 M15 18 L15 12 M20 18 L20 15",
+        "M12 7.5 L12 16.5 M8.5 9.5 Q6.5 12 8.5 14.5 M15.5 9.5 Q17.5 12 15.5 14.5 M5.5 7 Q2.5 12 5.5 17 M18.5 7 Q21.5 12 18.5 17",
+        "M4.5 6.5 L19.5 6.5 L19.5 17.5 L4.5 17.5 Z M8 10 L8 10 M12 10 L12 10 M16 10 L16 10 M8 14 L16 14",
+        "M6 4.5 L18 4.5 L18 19.5 L6 19.5 Z M8.2 14.5 A3.8 3.8 0 1 1 15.8 14.5 A3.8 3.8 0 1 1 8.2 14.5 M12 8 L12 8",
+        "M4 8 L20 8 M4 16 L20 16 M9 5.5 L9 10.5 M15 13.5 L15 18.5"
+    ]
+    readonly property string rigInput: "M3.5 12 L14 12 M10.5 8 L14.5 12 L10.5 16 M18 5.5 L18 18.5"
+    readonly property string rigOutput: "M6 5.5 L6 18.5 M9.5 12 L20.5 12 M17 8 L21 12 L17 16"
     /// A panel taken into a window of its own, and put back in the main one.
     readonly property string popOut: "M13.5 4.5 L19.5 4.5 L19.5 10.5 M19.5 4.5 L11.5 12.5 M17.5 14 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L10 6.5"
     readonly property string popIn: "M19.5 4.5 L11.5 12.5 M11.5 7.5 L11.5 12.5 L16.5 12.5 M17.5 15 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L9 6.5"

@@ -3022,6 +3022,17 @@ ApplicationWindow {
                             }
                         }
                         AppMenuItem {
+                            objectName: "editRigItem"
+                            command: "rig.board"
+                            text: rigEditor.board ? qsTr("Quick view of the rig") : qsTr("Edit rig")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Choose a rig for the track first.")
+                            enabled: rigEditor.hasRig
+                            onTriggered: {
+                                rigEditor.show();
+                                rigEditor.board = !rigEditor.board;
+                            }
+                        }
+                        AppMenuItem {
                             objectName: "bypassRigBlockItem"
                             command: "rig.bypass"
                             text: rigEditor.current < 0
@@ -3056,6 +3067,14 @@ ApplicationWindow {
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
                             enabled: rigEditor.current >= 0
                             onTriggered: rigEditor.remove(rigEditor.current)
+                        }
+                        AppMenuItem {
+                            objectName: "layOutRigItem"
+                            command: "rig.layOut"
+                            text: qsTr("Lay out the board again")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("No block stands where it was put.")
+                            enabled: rigEditor.canLayOut
+                            onTriggered: rigEditor.layOut()
                         }
                         AppMenuSeparator {}
                         AppMenuItem {

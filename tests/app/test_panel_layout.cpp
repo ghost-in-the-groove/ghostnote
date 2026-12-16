@@ -303,13 +303,13 @@ TEST_CASE("Panel layout: changes are announced once the layout is whole", "[app]
     CHECK(*open == 0);
 }
 
-TEST_CASE("Panel layout: chat starts closed and follows its detached window","[app][panels]") {
+TEST_CASE("Panel layout: chat starts closed and follows its detached window", "[app][panels]") {
     PanelLayout layout;
     CHECK_FALSE(layout.chat()->open());
     layout.show(QStringLiteral("chat"));
     CHECK(layout.right()->shown() == QStringLiteral("chat"));
     layout.detach(QStringLiteral("chat"));
     CHECK(layout.chat()->detached());
-    layout.moveTo(QStringLiteral("chat"),QStringLiteral("left"));
+    layout.moveTo(QStringLiteral("chat"), QStringLiteral("left"));
     CHECK(layout.chat()->place() == QStringLiteral("left"));
 }

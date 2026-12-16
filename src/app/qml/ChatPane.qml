@@ -7,6 +7,7 @@ import Ghostnote.App
 Rectangle {
     id: pane
 
+    readonly property alias chatSession: controller
     required property DocumentSet songs
     required property AudioController transport
     readonly property bool canSend: !controller.busy && input.text.trim().length > 0
@@ -46,7 +47,7 @@ Rectangle {
     Component.onCompleted: controller.attach(songs, transport)
     ChatPicker {
         id: picker
-        controller: controller
+        controller: pane.chatSession
     }
     Popup {
         id: settings

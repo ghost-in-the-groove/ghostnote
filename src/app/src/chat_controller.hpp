@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "audio_controller.hpp"
-#include "document_set.hpp"
-#include "chat_log.hpp"
 #include "chat_host.hpp"
-#include "chat_socket.hpp"
+#include "chat_log.hpp"
 #include "chat_process.hpp"
 #include "chat_server.hpp"
+#include "chat_socket.hpp"
+#include "document_set.hpp"
 #include <QPointer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+
 #include <deque>
 #include <functional>
 #include <memory>
@@ -29,43 +30,49 @@ class ChatController : public QObject {
     Q_PROPERTY(QStringList askTools MEMBER askTools_ NOTIFY changed)
     Q_PROPERTY(QVariantList options MEMBER options_ NOTIFY changed)
 public:
-    explicit ChatController(QObject* parent=nullptr);
+    explicit ChatController(QObject* parent = nullptr);
     ~ChatController() override;
-    QAbstractItemModel* messages(){return &log_;}
-    bool busy() const{return active_;}
-    QString destination() const{return destination_;}
+    QAbstractItemModel* messages() { return &log_; }
+    bool busy() const { return active_; }
+    QString destination() const { return destination_; }
     QString usage() const;
-    QVariantList choices() const{return choices_;}
-    QString ask() const{return asks_.empty()?QString():asks_.front().title;}
-    bool repeatable() const{return !asks_.empty() && asks_.front().repeatable;}
+    QVariantList choices() const { return choices_; }
+    QString ask() const { return asks_.empty() ? QString() : asks_.front().title; }
+    bool repeatable() const { return !asks_.empty() && asks_.front().repeatable; }
     Q_INVOKABLE void attach(DocumentSet* documents, AudioController* audio);
     Q_INVOKABLE void discover();
     Q_INVOKABLE void choose(int index);
     Q_INVOKABLE void chooseCustom(const QString& command);
-    Q_INVOKABLE void chooseServer(const QString& url,const QString& model,int tokens,const QString& key);
+    Q_INVOKABLE void chooseServer(const QString& url, const QString& model, int tokens,
+                                  const QString& key);
     Q_INVOKABLE void eraseKey();
-    Q_INVOKABLE void setOption(const QString& id,const QString& value);
+    Q_INVOKABLE void setOption(const QString& id, const QString& value);
     Q_INVOKABLE void newChat();
-    Q_INVOKABLE QStringList history() const{return log_.titles();}
+    Q_INVOKABLE QStringList history() const { return log_.titles(); }
     Q_INVOKABLE void openHistory(int index);
     Q_INVOKABLE void removeHistory(int index);
     Q_INVOKABLE bool send(const QString& prompt);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void undo();
-    Q_INVOKABLE void answer(bool yes,bool remember);
+    Q_INVOKABLE void answer(bool yes, bool remember);
 signals:
     void changed();
     void choicesChanged();
-    void fileRequested(const QString& action,const QString& format);
+    void fileRequested(const QString& action, const QString& format);
+
 private:
-    struct Ask{QString title;bool repeatable;std::function<void(bool)> respond;};
+    struct Ask {
+        QString title;
+        bool repeatable;
+        std::function<void(bool)> respond;
+    };
     void fail(const QString& error);
     void finish();
     void update(const chat::LoopUpdate& event);
     void acp(const chat::AcpEvent& event);
     void tool(chat::LoopCall call);
-    void select(ChatProgram program,const QString& session);
-    void request(QString title,bool repeatable,std::function<void(bool)> respond);
+    void select(ChatProgram program, const QString& session);
+    void request(QString title, bool repeatable, std::function<void(bool)> respond);
     void clearConversation();
     bool allowed(const chat::ToolRequest& request) const;
     ChatLog log_;
@@ -82,12 +89,12 @@ private:
     QStringList askTools_;
     std::deque<Ask> asks_;
     chat::LoopOptions settings_{};
-    bool active_=false;
-    bool local_=false;
-    bool grant_=false;
-    bool allowEdits_=false;
-    bool readOnly_=false;
-    qint64 bytes_=0;
+    bool active_ = false;
+    bool local_ = false;
+    bool grant_ = false;
+    bool allowEdits_ = false;
+    bool readOnly_ = false;
+    qint64 bytes_ = 0;
     QString usage_;
 };
 } // namespace ghostnote::app

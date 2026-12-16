@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "cabinet.hpp"
 
+#include <ghostnote/audio/cabinet_curve.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 
 #include "resampler.hpp"
@@ -422,3 +423,29 @@ void Cabinet::clear() noexcept {
 }
 
 } // namespace ghostnote::audio::detail
+
+namespace ghostnote::audio {
+
+double CabinetCurve::hertzOf(std::size_t index) noexcept {
+    return kFirstHertz * std::exp2(static_cast<double>(index) * kStepOctaves);
+}
+
+std::expected<CabinetCurve, std::string> cabinetCurve(std::span<const core::AssetRef> files,
+                                                      double blend, double sampleRate) {
+    auto samples = detail::cabinetSamples(files, blend, sampleRate);
+    if (!samples) {
+        return std::unexpected(std::move(samples.error()));
+    }
+    CabinetCurve curve;
+    for (std::size_t index = 0;; ++index) {
+        const double frequency = CabinetCurve::hertzOf(index);
+        if (frequency > CabinetCurve::kLastHertz * 1.0001 || frequency >= 0.45 * sampleRate) {
+            break;
+        }
+        const double power = detail::powerAt(*samples, frequency, sampleRate);
+        curve.decibels.push_back(power > 1e-12 ? 10.0 * std::log10(power) : -120.0);
+    }
+    return curve;
+}
+
+} // namespace ghostnote::audio

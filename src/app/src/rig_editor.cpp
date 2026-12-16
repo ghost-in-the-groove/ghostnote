@@ -8,10 +8,13 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include "effect_view.hpp"
 #include "mix_lane.hpp"
 #include <QStringList>
+#include <QUrl>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -46,6 +49,10 @@ bool vacantSection(const RigStrip& strip, std::size_t section) {
 } // namespace
 
 RigEditor::RigEditor(QObject* parent) : EffectEditor(parent) {
+    noticeTimer_.setSingleShot(true);
+    noticeTimer_.setInterval(12000);
+    connect(&noticeTimer_, &QTimer::timeout, this, &RigEditor::clearNotice);
+    connect(this, &RigEditor::placeChanged, this, &RigEditor::clearNotice);
     // The view of the open block going lets go of what was heard through it.
     connect(this, &EffectEditor::openChanged, this, &RigEditor::letAllGo);
     // Another block's parameters carry other marks, and no knob is touched yet.
@@ -1103,15 +1110,19 @@ void RigEditor::showRig(int rig) {
 }
 
 bool RigEditor::loadBuiltin(const QString& name) {
-    const core::Song* song = document_ ? document_->editedSong() : nullptr;
     const std::optional<std::size_t> found = core::findBuiltinRig(name.toStdString());
-    if (song == nullptr || !ready_ || !found) {
+    return found && addRig(core::builtinRigs()[*found].rig);
+}
+
+bool RigEditor::addRig(core::Rig rig) {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    if (song == nullptr || !ready_) {
         return false;
     }
     const auto track = static_cast<std::size_t>(track_);
     std::unique_ptr<core::Command> command;
     try {
-        command = core::loadRig(*song, track, core::builtinRigs()[*found].rig);
+        command = core::loadRig(*song, track, std::move(rig));
     } catch (const std::exception& refused) {
         document_->refuse(QString::fromUtf8(refused.what()));
         return false;
@@ -1130,6 +1141,131 @@ bool RigEditor::loadBuiltin(const QString& name) {
         sync();
     }
     return true;
+}
+
+std::size_t RigEditor::lanesLostBy(const core::Rig& rig) const {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    if (song == nullptr || !shown_ || shown_->track >= song->trackCount()) {
+        return 0;
+    }
+    try {
+        return core::lanesLostByReplacing(*song, shown_->track, shown_->rig, rig);
+    } catch (const std::exception&) {
+        return 0;
+    }
+}
+
+std::optional<std::size_t> RigEditor::chooseRig(core::Rig rig) {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    if (song == nullptr || !ready_) {
+        return std::nullopt;
+    }
+    if (!shown_) {
+        return addRig(std::move(rig)) ? std::optional<std::size_t>(0) : std::nullopt;
+    }
+    const Shown place = *shown_;
+    std::size_t lost = 0;
+    std::unique_ptr<core::Command> command;
+    try {
+        lost = core::lanesLostByReplacing(*song, place.track, place.rig, rig);
+        command = core::replaceRig(*song, place.track, place.rig, std::move(rig));
+    } catch (const std::exception& refused) {
+        document_->refuse(QString::fromUtf8(refused.what()));
+        return std::nullopt;
+    }
+    if (!command) {
+        return 0; // the rig is as it was: nothing to change
+    }
+    if (!document_->executeEdit(std::move(command))) {
+        return std::nullopt;
+    }
+    return lost;
+}
+
+QVariantMap RigEditor::chooseRigFile(const QString& path) {
+    auto fail = [](const QString& why) {
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("message"), why},
+                           {QStringLiteral("lanes"), 0}};
+    };
+    if (!ready_) {
+        return fail(tr("Put the caret on a track first."));
+    }
+    // A url from a dialog or a drop, or a path.
+    const QString local = path.startsWith(QLatin1String("file:")) ? QUrl(path).toLocalFile() : path;
+    auto opened = io::openRigFile(files::pathFromUtf8(local.toUtf8().toStdString()));
+    if (!opened) {
+        return fail(tr("This file cannot be read as a rig."));
+    }
+    QString message;
+    if (!opened->warnings.empty()) {
+        message =
+            tr("The file opened with warnings; the first: %1")
+                .arg(QString::fromUtf8(opened->warnings.front().data(),
+                                       static_cast<qsizetype>(opened->warnings.front().size())));
+    }
+    const std::optional<std::size_t> lost = chooseRig(std::move(opened->rig));
+    if (!lost) {
+        return fail(tr("The song did not take this rig."));
+    }
+    announceChange(*lost, message);
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("message"), message},
+                       {QStringLiteral("lanes"), static_cast<int>(*lost)}};
+}
+
+void RigEditor::clearNotice() {
+    noticeTimer_.stop();
+    if (!notice_.isEmpty()) {
+        notice_.clear();
+        emit noticeChanged();
+    }
+}
+
+void RigEditor::announceChange(std::size_t lanes, const QString& message) {
+    QStringList parts;
+    if (lanes == 1) {
+        parts << tr("One automation lane of the old rig went with the change.");
+    } else if (lanes > 1) {
+        parts << tr("%1 automation lanes of the old rig went with the change.").arg(lanes);
+    }
+    if (!message.isEmpty()) {
+        parts << message;
+    }
+    const QString text = parts.join(QLatin1Char(' '));
+    if (text.isEmpty()) {
+        clearNotice();
+        return;
+    }
+    notice_ = text;
+    emit noticeChanged();
+    noticeTimer_.start();
+}
+
+std::optional<core::Rig> RigEditor::shownRig() const {
+    const core::Rig* rig = rigNow();
+    return rig != nullptr ? std::optional<core::Rig>(*rig) : std::nullopt;
+}
+
+void RigEditor::setBrowsing(bool on) {
+    on = on && ready_;
+    if (browsing_ == on && (on || !saving_)) {
+        return;
+    }
+    browsing_ = on;
+    if (!on) {
+        saving_ = false;
+    }
+    emit browsingChanged();
+}
+
+void RigEditor::browse(bool save) {
+    if (!ready_) {
+        return;
+    }
+    saving_ = save && shown_.has_value();
+    browsing_ = true;
+    emit browsingChanged();
 }
 
 // ---- What the frame reads and writes of a block (EffectEditor) ---------------------------

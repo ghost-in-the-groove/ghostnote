@@ -120,6 +120,7 @@ QtObject {
     readonly property string keepWith: "M12 4 L12 20 M4 10 Q12 18 20 10"
 
     // Small signs.
+    readonly property string star: "M12 4 L14.4 9.2 L20 9.9 L15.9 13.7 L17 19.3 L12 16.5 L7 19.3 L8.1 13.7 L4 9.9 L9.6 9.2 Z"
     readonly property string close: "M7 7 L17 17 M17 7 L7 17"
     readonly property string plus: "M12 6 L12 18 M6 12 L18 12"
     readonly property string minus: "M6 12 L18 12"

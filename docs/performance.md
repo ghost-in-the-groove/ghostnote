@@ -3456,3 +3456,25 @@ narrows.
 - **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
   links (counted from the sizes of the structures, not measured), the routes
   1 KiB and the vertices 17 KiB, all freed with the tab.
+
+## The browser of rigs
+
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`
+(`tests/app/bench_rig_browser.cpp`, hidden from the default run): the browser
+made on a folder of the player's rigs, its list filled (the six of Ghostnote
+and the player's own, joined), without a window.
+
+| Rigs of the player's | Opening, first time | Opening again | Held by the browser | Reading one rig to hear it |
+|---:|---:|---:|---:|---:|
+| 0 | 7.5 ms | 7.4 ms | 0 KiB | 0.00 ms |
+| 200 | 126 ms | 101 ms | 252 KiB | 0.15 ms |
+
+- The browser is made when it first opens and listed on the library's worker:
+  the 100 ms of 200 rigs is the folder read and the index of their files off
+  the interface thread; the Rig tab answers while it fills. Nothing is read or
+  kept while it is closed: closing frees the model and the rows.
+- The player's rigs cost 1.3 KiB each held (name, tags, file, cost and the
+  reason a file cannot be read); a rig's blocks are read only to hear it
+  (0.15 ms) and to measure its cost once per file size.
+- The cost of each rig comes from the timings kept by `rig_costs.txt`, read once
+  on opening; a rig with a block not timed yet says so and is never guessed.

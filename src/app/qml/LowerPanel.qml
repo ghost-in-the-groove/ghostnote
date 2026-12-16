@@ -614,7 +614,7 @@ Rectangle {
             // while the tab shows.
             Loader {
                 anchors.verticalCenter: parent.verticalCenter
-                active: root.activeTab === "rig" && root.rig !== null && root.rig.rigs.length > 1
+                active: root.activeTab === "rig" && root.rig !== null && root.rig.ready
                 visible: active
                 sourceComponent: Row {
                     spacing: 6
@@ -625,8 +625,20 @@ Rectangle {
                         height: 14
                         color: Theme.line
                     }
+                    // The rig's name opens the browser of rigs (ADR-0441, section 4).
+                    Chip {
+                        objectName: "lowerRigName"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
+                        on: root.rig.browsing
+                        tip: qsTr("Choose a rig")
+                        Accessible.name: root.rig.hasRig
+                                         ? qsTr("Rig %1, choose another").arg(root.rig.rigName)
+                                         : qsTr("Choose a rig")
+                        onClicked: root.rig.browsing ? root.rig.browsing = false : root.rig.browse()
+                    }
                     Repeater {
-                        model: root.rig.rigs
+                        model: root.rig.rigs.length > 1 ? root.rig.rigs : []
 
                         delegate: Chip {
                             required property var modelData

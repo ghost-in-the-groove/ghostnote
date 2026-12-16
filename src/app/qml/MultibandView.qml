@@ -23,7 +23,7 @@ Item {
 
     readonly property int gainRoom: 30
     readonly property int frequencyRoom: 16
-    readonly property int knobsRoom: 176
+    readonly property int knobsRoom: 164
     /// The point inside the chain (or the rig) at the open multiband.
     function pointAt(side) {
         return root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, side) : "";
@@ -51,7 +51,7 @@ Item {
         return undefined;
     }
 
-    implicitHeight: 230
+    implicitHeight: 170
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Multiband dynamics")
 
@@ -523,22 +523,30 @@ Item {
             columns: 2
             columnSpacing: 6
             rowSpacing: 4
+            Accessible.role: Accessible.Grouping
+            Accessible.name: qsTr("Knobs of the %1 band").arg(root.bandName(mb.selected, mb.bands))
 
             Repeater {
-                model: [{ "place": mb.thresholdPlace(mb.selected) },
-                        { "place": mb.ratioPlace(mb.selected) },
-                        { "place": mb.gainPlace(mb.selected) },
-                        { "place": mb.depthPlace() }]
+                model: [{ "place": mb.thresholdPlace(mb.selected), "name": qsTr("Threshold") },
+                        { "place": mb.ratioPlace(mb.selected), "name": qsTr("Ratio") },
+                        { "place": mb.gainPlace(mb.selected), "name": qsTr("Gain") },
+                        { "place": mb.depthPlace(), "name": qsTr("Depth") }]
 
                 delegate: Loader {
                     id: knobSlot
 
                     required property var modelData
-                    readonly property var parameter: root.parameterAt(modelData.place)
+                    // The band is named by the chip picked, so the knob's name is short.
+                    readonly property var parameter: {
+                        const found = root.parameterAt(modelData.place);
+                        return found === undefined ? undefined
+                                                   : Object.assign({}, found, { "name": modelData.name });
+                    }
 
                     active: parameter !== undefined
                     sourceComponent: Knob {
                         objectName: "multibandKnob"
+                        compact: true
                         editor: root.editor
                         parameter: knobSlot.parameter
                         value: root.editor.openValues[knobSlot.modelData.place] ?? 0

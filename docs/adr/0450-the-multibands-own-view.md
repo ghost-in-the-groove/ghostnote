@@ -66,6 +66,6 @@ knobs for each part.
 - A multiband's view costs a scene-graph item of six small nodes and two spectra
   while it is open; nothing runs while it is closed. A band's gain or a crossover
   changed rewrites a few rectangles, no more.
-- The view fits a window of about 700 px; narrower, the display shrinks first.
+- Checked in a real 1200 px window: the whole display, its axis and the four knobs show at once; the three chips and the knobs use the compact knob so the column stays 160 px wide.
 - Left for later: the thresholds as handles on a level axis, a band heard alone,
   and the track cards' small meter (pull request 11).

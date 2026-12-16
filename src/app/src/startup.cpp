@@ -3766,7 +3766,8 @@ void Startup::queueLowerPanel() {
                 check(inside && hub->askers(*inside) >= 1,
                       "the multiband's view asks for no spectrum inside its chain");
             }
-            check(hub->askers(ghostnote::audio::MeterPoint::ofTrack(chain->track())) >= 1,
+            check(hub->askers(ghostnote::audio::MeterPoint::ofTrack(
+                      static_cast<std::size_t>(chain->track()))) >= 1,
                   "the multiband's view asks for no gain reduction");
         }
         check(low->activeFocusOnTab() && high->activeFocusOnTab() && gain->activeFocusOnTab(),
@@ -4934,18 +4935,19 @@ void Startup::tick() {
         if (!settled) {
             drawAFrameIfWaiting(stepStarted_);
             if (clock_.elapsed() - stepStarted_ > kStepTimeoutMilliseconds) {
-                finish(false, QStringLiteral("timed out waiting for layout at step %1 (layouts asked "
-                                             "%2 of %3, laid out %4, busy %5, pages %6, painted "
-                                             "%7 of %8 needed, bands painting %9)")
-                                  .arg(stepsRun_)
-                                  .arg(score_ != nullptr ? score_->layoutWork().asked : 0)
-                                  .arg(layoutsAskedBefore_)
-                                  .arg(laidOut_ ? 1 : 0)
-                                  .arg(score_ != nullptr && score_->busy() ? 1 : 0)
-                                  .arg(score_ != nullptr ? score_->pageCount() : 0)
-                                  .arg(pagesUpdated())
-                                  .arg(paintsBefore_ + 1)
-                                  .arg(ScorePage::paintingCount()));
+                finish(false,
+                       QStringLiteral("timed out waiting for layout at step %1 (layouts asked "
+                                      "%2 of %3, laid out %4, busy %5, pages %6, painted "
+                                      "%7 of %8 needed, bands painting %9)")
+                           .arg(stepsRun_)
+                           .arg(score_ != nullptr ? score_->layoutWork().asked : 0)
+                           .arg(layoutsAskedBefore_)
+                           .arg(laidOut_ ? 1 : 0)
+                           .arg(score_ != nullptr && score_->busy() ? 1 : 0)
+                           .arg(score_ != nullptr ? score_->pageCount() : 0)
+                           .arg(pagesUpdated())
+                           .arg(paintsBefore_ + 1)
+                           .arg(ScorePage::paintingCount()));
             }
             return;
         }

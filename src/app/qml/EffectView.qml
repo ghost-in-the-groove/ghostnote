@@ -198,7 +198,7 @@ Item {
         objectName: "multibandViewLoader"
         y: header.height
         width: parent.width
-        height: active ? Math.max(230, Math.min(300, (root.height - header.height) * 0.55)) : 0
+        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.55)) : 0
         active: root.editor.openKind === "multiband"
         visible: active
         sourceComponent: MultibandView {

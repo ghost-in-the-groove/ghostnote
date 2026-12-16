@@ -3545,3 +3545,19 @@ and the player's own, joined), without a window.
   (0.15 ms) and to measure its cost once per file size.
 - The cost of each rig comes from the timings kept by `rig_costs.txt`, read once
   on opening; a rig with a block not timed yet says so and is never guessed.
+
+**2026-12-16, the multiband's own view (ADR-0450).** Reference machine, `release`
+preset, the "[multiband]" benchmarks, one run, a hub with the chain's point
+and the master asked, a stereo song playing through the test device.
+
+| Benchmark | Median | Mean | 95th |
+|---|---|---|---|
+| one hub tick, the chain's point and the master | 40.3 µs | 43.2 µs | 51.4 µs |
+| the same and the points before and after the multiband (what the open view asks) | 88.9 µs | 89.6 µs | 103.8 µs |
+| the display's four geometry nodes (columns, reductions, gain lines, crossovers) | 0.8 µs | | |
+
+The view costs one more pair of points on the hub while it is open (about
+49 µs a tick, a tick every 33 ms) and nothing once it is closed: its Loader is
+inactive and its items ask for nothing while hidden. The first open of the
+multiband's, the limiter's, the transient shaper's and the utility's views was
+not timed or weighed.

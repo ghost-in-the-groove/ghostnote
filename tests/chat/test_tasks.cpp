@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "../bench/bench_songs.hpp"
 #include "json.hpp"
 #include "task_song.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -47,6 +49,33 @@ TEST_CASE("Six tasks stay within their call and byte budgets", "[chat]") {
             CHECK(count == yyjson_get_uint(json::member(task, "count")));
             CHECK(bytes <= yyjson_get_uint(json::member(task, "bytes")));
         }
+    }
+}
+
+TEST_CASE("A cursor continues a bounded tool reply on 128 measures of four tracks", "[chat]") {
+    TaskSong host(ghostnote::bench::largeSong(4, 128));
+    for (const std::string_view tool : {"read", "find"}) {
+        CAPTURE(tool);
+        const auto filter = tool == "read" ? "" : R"("notes":"6:0",)";
+        const auto first = callTool(host, tool, std::format(R"({{{}"first":0}})", filter));
+        REQUIRE_FALSE(first.error);
+        CHECK(first.text.size() <= 4096);
+        REQUIRE(first.text.contains("--from "));
+        const auto page = callTool(host, tool, std::format(R"({{{}"json":true}})", filter));
+        REQUIRE_FALSE(page.error);
+        CHECK(page.text.size() <= 4096);
+        const auto parsed = json::parse(page.text);
+        REQUIRE(parsed);
+        const auto cursor = yyjson_get_uint(
+            json::member(json::member(yyjson_doc_get_root(parsed.get()), "more"), "from"));
+        REQUIRE(cursor > 0);
+        const auto next = callTool(
+            host, tool,
+            std::format(R"({{{}"json":true,"from":{},"maxBytes":32768}})", filter, cursor));
+        REQUIRE_FALSE(next.error);
+        CHECK(next.text.size() > 4096);
+        CHECK(next.text.size() <= 32768);
+        CHECK(json::parse(next.text));
     }
 }
 } // namespace

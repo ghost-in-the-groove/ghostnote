@@ -11,6 +11,7 @@ add_executable(ghostnote-cli
   src/common.cpp
   src/audio_commands.cpp
   src/chat_replay.cpp
+  src/loop_replay.cpp
   src/chord_commands.cpp
   src/chord_filter_commands.cpp
   src/chord_fingering_commands.cpp
@@ -55,4 +56,3 @@ if(WIN32)
   # The DLLs of the libraries it links (vcpkg builds them as DLLs on Windows).
   install(FILES $<TARGET_RUNTIME_DLLS:ghostnote-cli> DESTINATION "${GHOSTNOTE_INSTALL_TOOLS_DIR}")
 endif()
-target_sources(ghostnote-cli PRIVATE src/loop_replay.cpp)

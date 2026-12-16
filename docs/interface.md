@@ -121,7 +121,15 @@ change away, as Sound ▸ Remove the sound change here does.
 Sound ▸ MIDI pedal… takes a foot pedal (ADR-0199): the MIDI input it is
 plugged into, then for play or pause, next page and previous page, Learn and a
 press of the pedal. Page Down and Page Up turn the pages too, for the pedals
-that type keys.
+that type keys. Below, a list of the macros of the rig in force at the caret's
+track (ADR-0441): each shows its name, the controller, pitch bend or pressure
+learned from one movement of the pedal, Learn, Clear, the macro's value in
+percent at the pedal's heel and at its toe (Invert swaps them) and a bar with
+its value now. The macro is heard as the pedal moves and never written; it
+stays where the pedal left it until the caret goes to another rig or track,
+another song opens, an audition starts, the input or the assignment goes, or
+the macro is turned by hand. With no rig, no macro in the slot or an audition
+on, the dialog says why a movement does nothing.
 
 The transport and its measure, time and tempo readings share the centre.
 The command search label uses spare room on the right. Below 840 px the readings leave the totals to their tooltips.

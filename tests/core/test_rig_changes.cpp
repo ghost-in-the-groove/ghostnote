@@ -304,3 +304,25 @@ TEST_CASE("rigs reordered: an order that is not a permutation is refused, naming
     CHECK_THROWS_AS(core::reorderRigs(song, 5, left), std::out_of_range);
     CHECK(song == before);
 }
+
+TEST_CASE("rig changes: the rig in force at a measure", "[core][rig]") {
+    Song song = guitar(6);
+    const auto& rigs = song.track(0).rigs();
+    // No changes: the first rig everywhere.
+    CHECK(core::rigInForceAt(rigs, song.track(0).rigChanges(), 0)->id == 1);
+    CHECK(core::rigInForceAt(rigs, song.track(0).rigChanges(), 5)->id == 1);
+
+    song.setRigChanges(0, {to(3, 4), to(2, 1, Fraction(1, 4))});
+    const auto& changes = song.track(0).rigChanges();
+    CHECK(core::rigInForceAt(rigs, changes, 0)->id == 1);
+    CHECK(core::rigInForceAt(rigs, changes, 1)->id == 2); // a change inside a measure counts for it
+    CHECK(core::rigInForceAt(rigs, changes, 3)->id == 2);
+    CHECK(core::rigInForceAt(rigs, changes, 4)->id == 3);
+    CHECK(core::rigInForceAt(rigs, changes, 5)->id == 3);
+
+    // A change naming a rig the track lacks is passed over; no rig, none.
+    const std::vector<RigChange> stray{to(9, 1), to(2, 2)};
+    CHECK(core::rigInForceAt(rigs, stray, 1)->id == 1);
+    CHECK(core::rigInForceAt(rigs, stray, 2)->id == 2);
+    CHECK(core::rigInForceAt({}, changes, 2) == nullptr);
+}

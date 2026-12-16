@@ -42,5 +42,18 @@ need no MIDI, only keys that turn the score's pages.
   with the window's settings. A page turn shows the top of the next or the
   previous page, as a scroll by hand that following playback waits for, and
   Page Down and Page Up do the same for the pedals that type keys.
+- Values as well as presses (ADR-0441, slice 11): a controller below 120, a
+  pitch bend or a channel pressure can move a rig's macro instead
+  (`PedalSource`, `PedalMacro`, `PedalMap::bindMacro()`). It is learned from
+  one movement, has a range in whole percent at the pedal's heel and toe
+  (inverted when the toe is lower) and moves the macro with every message.
+  One source does one thing: a controller that moves a macro does not press an
+  action, and learning either takes it from the other. A pair of controllers
+  making one 14-bit value is not read (a foot controller sends 7 bits; the
+  pitch bend's 14 are in one message). In the window the macro is held through
+  the document's preview of a rig's knob, never written, until the caret goes
+  to another rig or track, another song opens, an audition starts, the input
+  or the assignment goes, or a hand turns the macro; the macros' assignments
+  are kept with the presses, in the settings of the player's machine.
 - Only channel messages are read, three bytes at most: a pedal that sends
   sysex or MIDI 2.0 messages is not understood.

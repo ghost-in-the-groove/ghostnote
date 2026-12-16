@@ -12,7 +12,7 @@ ghostnote-cli [--json] update-check --releases FILE [--main FILE] [--main-link L
 ghostnote-cli [--json] render-tone --out tone.wav [--frequency 440] [--seconds 1] [--sample-rate 48000]
 ghostnote-cli [--json] devices                         # outputs and inputs
 ghostnote-cli [--json] midi-inputs                     # the MIDI inputs connected
-ghostnote-cli [--json] pedal [--map ACTION=TRIGGER]... (--messages "B0 40 7F"... | --listen SECONDS [--input ID])
+ghostnote-cli [--json] pedal [--map ACTION=TRIGGER]... [--macro SLOT=SOURCE]... (--messages "B0 40 7F"... | --listen SECONDS [--input ID])
 ghostnote-cli [--json] tone [--frequency 440] [--seconds 1] [--device "TYPE / NAME"]
 ghostnote-cli [--json] tune <FILE.wav/.flac> [--a4 440] [--tuning guitar]   # the tuner's reading of a recording
 ghostnote-cli [--json] listen [--seconds 5] [--a4 440] [--tuning guitar] # tune from the default input
@@ -253,7 +253,13 @@ A foot pedal through MIDI (ADR-0199): `midi-inputs` lists `"inputs"`, each
 10"`, `"program 3 ch 1"`) and reports, for each message given in hexadecimal
 or heard from an input for `--listen` seconds, `{"message", "trigger",
 "action"}`: the trigger it presses (none for a release) and the action that
-asks for (a controller presses once until it goes below 64 again).
+asks for (a controller presses once until it goes below 64 again). Each
+message also says its `"source"` (a controller, `"bend ch 1"` or `"pressure ch
+1"`), and with `--macro SLOT=SOURCE` (a slot from 0 to 7, a source such as
+`"cc 74 ch 1"`, then perhaps `"from 20 to 80"`, the macro's percent at the
+pedal's heel and toe, the toe lower to invert) the `"macro"` it moves and its
+`"value"` from 0 to 1; a controller is one thing, so a macro takes it from an
+action (ADR-0441).
 
 `read` prints measures in a compact notation (ADR-0231), every line an edit
 step: a `tuning` for each fretted staff, `tempo` when the range starts the song

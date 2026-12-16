@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Foot pedals through MIDI (ADR-0199): the inputs connected, and what a
-// pedal's messages ask for under a map of triggers.
+// pedal's messages ask for under a map of triggers, or the macro they move
+// and to what value (ADR-0441).
 #include <ghostnote/audio/midi_input.hpp>
 #include <ghostnote/audio/pedal.hpp>
+#include <ghostnote/core/rig.hpp>
 
 #include "common.hpp"
 #include "json_writer.hpp"
 #include <CLI/CLI.hpp>
 
 #include <array>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <iostream>
@@ -18,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -49,6 +55,7 @@ int runMidiInputs(bool json) {
 
 struct PedalOptions {
     std::vector<std::string> map;      // ACTION=TRIGGER
+    std::vector<std::string> macro;    // SLOT=SOURCE
     std::vector<std::string> messages; // hexadecimal bytes, one message each
     double listen = 0.0;               // seconds; 0 for the messages given
     std::string input;                 // the input to listen to; empty for the first
@@ -59,7 +66,14 @@ struct Heard {
     audio::MidiMessage message;
     std::optional<audio::PedalTrigger> trigger;
     std::optional<audio::PedalAction> action;
+    std::optional<audio::PedalSource> source;
+    std::optional<audio::PedalMove> moved;
 };
+
+// A value from 0 to 1 to three decimals, as a macro's value is told.
+double rounded(double value) {
+    return std::round(value * 1000.0) / 1000.0;
+}
 
 void report(bool json, const std::vector<Heard>& heard) {
     if (json) {
@@ -72,6 +86,13 @@ void report(bool json, const std::vector<Heard>& heard) {
             }
             if (one.action) {
                 out.field("action", audio::pedalActionName(*one.action));
+            }
+            if (one.source) {
+                out.field("source", one.source->toString());
+            }
+            if (one.moved) {
+                out.field("macro", static_cast<unsigned>(one.moved->slot))
+                    .field("value", rounded(one.moved->value));
             }
             out.endObject();
         }
@@ -86,6 +107,12 @@ void report(bool json, const std::vector<Heard>& heard) {
         }
         if (one.action) {
             std::cout << ", " << audio::pedalActionName(*one.action);
+        }
+        if (one.source) {
+            std::cout << (one.trigger ? "; " : ": ") << one.source->toString();
+        }
+        if (one.moved) {
+            std::cout << std::format(", macro {} = {}", one.moved->slot, rounded(one.moved->value));
         }
         std::cout << '\n';
     }
@@ -142,6 +169,26 @@ int runPedal(bool json, const PedalOptions& options) {
         }
         map.bind(*action, *trigger);
     }
+    for (const std::string& entry : options.macro) {
+        const std::size_t equals = entry.find('=');
+        const std::string_view text(entry);
+        unsigned slot = 0;
+        const std::string_view head = text.substr(0, equals);
+        const auto [end, error] = std::from_chars(head.data(), head.data() + head.size(), slot);
+        const auto macro = equals == std::string::npos
+                               ? std::nullopt
+                               : audio::PedalMacro::parse(text.substr(equals + 1));
+        if (head.empty() || error != std::errc{} || end != head.data() + head.size() ||
+            slot >= core::kMaxMacros || !macro) {
+            return usageError(
+                Failure{.message = std::format("--macro: \"{}\" is not SLOT=SOURCE", entry),
+                        .hint = std::format("a slot is from 0 to {}, a source \"cc <n> ch <c>\", "
+                                            "\"bend ch <c>\" or \"pressure ch <c>\", then perhaps "
+                                            "\"from 0 to 100\" (percent at the heel and the toe)",
+                                            core::kMaxMacros - 1)});
+        }
+        map.bindMacro(static_cast<std::uint8_t>(slot), *macro);
+    }
     std::vector<audio::MidiMessage> messages;
     if (options.listen > 0.0) {
         auto heard = listen(options.input, options.listen);
@@ -161,8 +208,11 @@ int runPedal(bool json, const PedalOptions& options) {
     std::vector<Heard> heard;
     heard.reserve(messages.size());
     for (const audio::MidiMessage& message : messages) {
-        heard.push_back(
-            {.message = message, .trigger = audio::pressOf(message), .action = map.take(message)});
+        heard.push_back({.message = message,
+                         .trigger = audio::pressOf(message),
+                         .action = map.take(message),
+                         .source = audio::sourceOf(message),
+                         .moved = map.move(message)});
     }
     report(json, heard);
     return kExitOk;
@@ -176,11 +226,14 @@ void addPedalCommands(CLI::App& app, Context& context) {
 
     auto options = std::make_shared<PedalOptions>();
     auto* pedal = app.add_subcommand(
-        "pedal", "What a MIDI pedal's messages press and ask for (ADR-0199): the messages "
-                 "given, or those heard from an input");
+        "pedal", "What a MIDI pedal's messages press, ask for and move: the messages "
+                 "given or heard from an input (ADR-0199, ADR-0441)");
     pedal->add_option("--map", options->map,
                       "ACTION=TRIGGER: play-pause, next-page or previous-page, and what presses "
                       "it, such as \"cc 64 ch 1\", \"note 60 ch 10\" or \"program 3 ch 1\"");
+    pedal->add_option("--macro", options->macro,
+                      "SLOT=SOURCE: a rig's macro 0-7 and what moves it: \"cc 74 ch 1\", "
+                      "\"bend ch 1\" or \"pressure ch 1\" [\"from 0 to 100\": its % at heel, toe]");
     auto* given = pedal->add_option("--messages", options->messages,
                                     "MIDI messages in hexadecimal, one per argument: \"B0 40 7F\"");
     auto* listening =

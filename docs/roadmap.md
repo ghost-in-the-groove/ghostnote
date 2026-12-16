@@ -890,6 +890,9 @@ limits.
           `ghostnote-cli midi-inputs` and `pedal` (ADR-0199)
     - [x] In the app: Sound ▸ MIDI pedal…, to choose the input and learn each
           action; Page Down and Page Up turn the pages
+    - [x] A pedal's values move a rig's macro: a controller, pitch bend or
+          pressure learned from its movement, a range and an invert, heard
+          and never written, `ghostnote-cli pedal --macro` (ADR-0441, ADR-0199)
   - [x] A speed trainer that raises or lowers the speed of the loop pass after pass
     - [x] The schedule, the next pass's song taken as the loop goes back to A,
           and `ghostnote-cli trainer` (ADR-0195)
@@ -1669,8 +1672,8 @@ it still needs headless and its pull requests in order: ADR-0441.
       tone, ambience and level mapped; the board shows and edits their targets;
       hovering over one lights the knobs it moves (in the model, the format,
       the sequencer, `ghostnote-cli`, lanes and snapshots moving them,
-      ADR-0434; the face, the assign dialog and a MIDI pedal wait for the
-      interface)
+      ADR-0434; the face and the assign dialog wait for the interface; a MIDI
+      pedal moves a rig's macro in Sound ▸ MIDI pedal…, ADR-0441)
 - [ ] One assign dialog: a right click on any knob assigns it to a macro, a
       snapshot, a lane of the lower panel or a MIDI pedal (ADR-0199), with a
       range

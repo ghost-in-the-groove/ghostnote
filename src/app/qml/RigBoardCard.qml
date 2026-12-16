@@ -39,6 +39,8 @@ Rectangle {
     property bool cursor: false
     property bool held: false
     property bool opened: false
+    /// The pointer has the card and is carrying it somewhere.
+    property bool dragging: false
 
     readonly property bool isBlock: type === "block"
     readonly property color hue: isBlock ? Theme.categoryHue(category) : Theme.inkSoft
@@ -52,8 +54,9 @@ Rectangle {
     height: Theme.boardCardHeight
     radius: Theme.radiusCard
     color: card.cursor ? Theme.accentWash : Theme.surface
-    border.width: card.cursor && card.held || card.opened ? 2 : 1
-    border.color: card.cursor && card.held ? Theme.accentInk
+    border.width: card.cursor && card.held || card.opened || card.dragging ? 2 : 1
+    border.color: card.dragging ? Theme.accentInk
+                  : card.cursor && card.held ? Theme.accentInk
                                            : card.opened ? card.hue
                                            : card.cursor ? Qt.alpha(Theme.accentInk, 0.55)
                                                          : Theme.line

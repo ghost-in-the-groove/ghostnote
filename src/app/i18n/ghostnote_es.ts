@@ -207,6 +207,53 @@
     </message>
 </context>
 <context>
+    <name>BlockBar</name>
+    <message>
+        <source>Favourites</source>
+        <translation>Favoritos</translation>
+    </message>
+    <message>
+        <source>Show the bar of blocks</source>
+        <translation>Mostrar la barra de bloques</translation>
+    </message>
+    <message>
+        <source>Fold the bar of blocks away</source>
+        <translation>Plegar la barra de bloques</translation>
+    </message>
+    <message>
+        <source>Categories of blocks</source>
+        <translation>Categorías de bloques</translation>
+    </message>
+    <message>
+        <source>Search blocks</source>
+        <translation>Buscar bloques</translation>
+    </message>
+    <message>
+        <source>Blocks to add: %1</source>
+        <translation>Bloques para añadir: %1</translation>
+    </message>
+    <message>
+        <source>Blocks to add</source>
+        <translation>Bloques para añadir</translation>
+    </message>
+    <message>
+        <source>Left and Right move, Enter adds after the chosen block, F stars</source>
+        <translation>Izquierda y derecha mueven, Intro añade tras el bloque elegido, F lo marca como favorito</translation>
+    </message>
+    <message>
+        <source>No block matches &quot;%1&quot;</source>
+        <translation>Ningún bloque coincide con «%1»</translation>
+    </message>
+    <message>
+        <source>Star a block with F or the star on its chip to keep it here</source>
+        <translation>Marca un bloque con F o con la estrella de su ficha para tenerlo aquí</translation>
+    </message>
+    <message>
+        <source>Drop to remove</source>
+        <translation>Suelta para quitar</translation>
+    </message>
+</context>
+<context>
     <name>CommandBar</name>
     <message>
         <source>Pause</source>
@@ -3119,6 +3166,14 @@
         <translation>Elige antes un bloque del rig.</translation>
     </message>
     <message>
+        <source>Add a block after the selected one</source>
+        <translation>Añadir un bloque tras el seleccionado</translation>
+    </message>
+    <message>
+        <source>The rig holds as many blocks as it may.</source>
+        <translation>El rig ya tiene todos los bloques que admite.</translation>
+    </message>
+    <message>
         <source>Move the block earlier</source>
         <translation>Mover el bloque antes</translation>
     </message>
@@ -3133,6 +3188,18 @@
     <message>
         <source>This block is already last.</source>
         <translation>Este bloque ya es el último.</translation>
+    </message>
+    <message>
+        <source>Connect the block to…</source>
+        <translation>Conectar el bloque a…</translation>
+    </message>
+    <message>
+        <source>No block it may feed</source>
+        <translation>Ningún bloque al que pueda alimentar</translation>
+    </message>
+    <message>
+        <source>Add a path beside the block</source>
+        <translation>Añadir un camino junto al bloque</translation>
     </message>
     <message>
         <source>Remove the block</source>
@@ -9073,6 +9140,61 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RigBoardDrag</name>
+    <message>
+        <source>Drop on a cable or on a block</source>
+        <translation>Suelta sobre un cable o sobre un bloque</translation>
+    </message>
+    <message>
+        <source>%1 stands there already</source>
+        <translation>%1 ya está ahí</translation>
+    </message>
+    <message>
+        <source>The rig&apos;s output takes what its last block gives; drop on a block&apos;s input</source>
+        <translation>La salida del rig toma lo que da su último bloque; suelta sobre la entrada de un bloque</translation>
+    </message>
+    <message>
+        <source>. Drop it on another input, or take the block out</source>
+        <translation>. Suéltalo sobre otra entrada o quita el bloque</translation>
+    </message>
+    <message>
+        <source>It stands there already</source>
+        <translation>Ya está ahí</translation>
+    </message>
+    <message>
+        <source>%1 and %2</source>
+        <translation>%1 y %2</translation>
+    </message>
+    <message>
+        <source>Add %1 between %2</source>
+        <translation>Añadir %1 entre %2</translation>
+    </message>
+    <message>
+        <source>Put %1 between %2</source>
+        <translation>Poner %1 entre %2</translation>
+    </message>
+    <message>
+        <source>Keep %1 here</source>
+        <translation>Dejar %1 aquí</translation>
+    </message>
+    <message>
+        <source>Drop to remove %1</source>
+        <translation>Suelta para quitar %1</translation>
+    </message>
+    <message>
+        <source>Connect %1 to %2</source>
+        <translation>Conectar %1 a %2</translation>
+    </message>
+    <message>
+        <source>Take the cable from %1 to %2</source>
+        <translation>Llevar el cable de %1 a %2</translation>
+    </message>
+    <message>
+        <source>Drop to take the cable away</source>
+        <translation>Suelta para quitar el cable</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RigBoardModel</name>
     <message>
         <source> and </source>
@@ -9117,6 +9239,46 @@
     <message>
         <source>Output, from %1</source>
         <translation>Salida, desde %1</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Filter and wah</source>
+        <translation>Filtro y wah</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Modulation</source>
+        <translation>Modulación</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Retardo</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverberación</translation>
+    </message>
+    <message>
+        <source>Amp</source>
+        <translation>Amplificador</translation>
+    </message>
+    <message>
+        <source>Cabinet</source>
+        <translation>Pantalla</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>Utilidad</translation>
     </message>
 </context>
 <context>
@@ -9336,6 +9498,14 @@
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>That block takes as many cables as it has inputs.</source>
+        <translation>Ese bloque toma tantos cables como entradas tiene.</translation>
     </message>
     <message>
         <source>Put the caret on a track first.</source>

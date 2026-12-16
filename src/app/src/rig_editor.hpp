@@ -87,6 +87,9 @@ class RigEditor : public EffectEditor {
     /// each a map of `name` (as the command line names it), `title` and
     /// `description`.
     Q_PROPERTY(QVariantList builtins READ builtins CONSTANT)
+    /// The kinds of block the board's bar and Sound ▸ Rig offer, by category:
+    /// each a map of `title` and `kinds` (each a map of `kind` and `name`).
+    Q_PROPERTY(QVariantList blockCategories READ blockCategories CONSTANT)
     /// The view kept from one run to the next: "quick:<identifier>" of the
     /// open block under the strip, or empty for none; "board:<identifier>"
     /// when the board is shown (0 for no block open). Setting it opens that
@@ -156,6 +159,7 @@ public:
     }
     [[nodiscard]] static int most() noexcept { return static_cast<int>(core::kMaxRigBlocks); }
     [[nodiscard]] static QVariantList builtins();
+    [[nodiscard]] static QVariantList blockCategories();
     [[nodiscard]] QString view() const;
     void setView(const QString& view);
     [[nodiscard]] bool board() const noexcept { return board_; }
@@ -210,6 +214,62 @@ public:
     /// Forgets where the player put the blocks on the board, which lays them
     /// out again: "Lay out rig". Returns whether it changed anything.
     Q_INVOKABLE bool layOut();
+    /// What a gesture of the board or a command of Sound ▸ Rig asks of the
+    /// rig's graph (ADR-0441, section 6): each is one of core's edits of a
+    /// rig, one undo step, the same call whoever asks. Blocks and cables are
+    /// named as the rig names them. A cable is the one block `into` takes
+    /// (core::RigCable, its source and the input it enters); with `into` none
+    /// the cable is the one that goes into the rig's output, which no block
+    /// takes.
+    struct BoardEdit {
+        enum class Kind : std::uint8_t {
+            Insert,       ///< a block of `effect` into the cable
+            MoveOnto,     ///< `block`, taken out of its place, into the cable
+            Connect,      ///< the cable added into `into`
+            MoveCableEnd, ///< the cable of `into` now enters `to`, at input `toPort`
+            RemoveCable,  ///< the cable of `into` taken away
+            AddPath,      ///< a split before `block` and a mix after `last`
+            Place,        ///< `block` at `cell`, or where the board lays it out
+            Remove,       ///< `block` taken out, its neighbours joined
+        };
+        Kind kind = Kind::Insert;
+        core::EffectKind effect = core::EffectKind::Utility;
+        core::RigBlockId block = 0;
+        core::RigBlockId last = 0;
+        std::optional<core::RigBlockId> into = std::nullopt;
+        core::RigCable cable{};
+        core::RigBlockId to = 0;
+        std::uint8_t toPort = 0;
+        std::optional<core::BoardCell> cell = std::nullopt;
+    };
+    /// Whether an edit would change the rig and, when the song would refuse
+    /// it, why (core's reason, as a sentence); nothing is changed.
+    struct BoardVerdict {
+        bool changes = false;
+        QString why;
+    };
+    [[nodiscard]] BoardVerdict checkBoardEdit(const BoardEdit& wanted) const;
+    /// Makes the edit as one undo step; an edit the song refuses is told
+    /// through the document. A block inserted becomes the current one.
+    /// Returns whether the song changed.
+    bool applyBoardEdit(const BoardEdit& wanted);
+    /// Puts a block of `kind` (its name in the native format) after block
+    /// `row` of the rig's list: into the cable that leaves its first output;
+    /// -1 is after the rig's input and a row at or past the end the cable into
+    /// the rig's output: "Add block". It becomes the current one.
+    bool addAfter(const QString& kind, int row);
+    /// The same after the current block; with none, last.
+    Q_INVOKABLE bool addAfterCurrent(const QString& kind);
+    /// The blocks the current block may feed besides those it feeds: each a
+    /// map of `row`, `id`, `name` and `port` (the input it would enter).
+    Q_INVOKABLE [[nodiscard]] QVariantList connectTargets() const;
+    /// Connects the current block to block `row`: "Connect blocks". Returns
+    /// whether the song changed.
+    Q_INVOKABLE bool connectCurrentTo(int row);
+    /// Puts a split and a mix around the current block, a path beside it:
+    /// "Add path". Returns whether the song changed.
+    Q_INVOKABLE bool addPathAroundCurrent();
+
     /// Moves block `from` to be block `to` of the rig's order, the others
     /// keeping theirs: "Move block". The current block stays current.
     Q_INVOKABLE void move(int from, int to);

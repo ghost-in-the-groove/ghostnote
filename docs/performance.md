@@ -3624,3 +3624,29 @@ The view costs one more pair of points on the hub while it is open (about
 inactive and its items ask for nothing while hidden. The first open of the
 multiband's, the limiter's, the transient shaper's and the utility's views was
 not timed or weighed.
+
+**2026-12-16, the board edited with the pointer (ADR-0441, section 6, slice 21).**
+The `release` preset on the reference machine, `ghostnote.py bench --
+"[rigview]"` (Catch2, 100 samples, mean), the rigs of the layout's table above.
+The new row is a whole frame of a block dragged in from the bar: the place it
+would take (`dropPlace()`, the nearest cable) and the cables' vertices written
+again with that cable lit.
+
+| Measured | 8 blocks | 24 blocks | Budget (24) |
+|---|---|---|---|
+| a frame of a drag: the same vertices again, one cable following the pointer | 6.6 us | 17.8 us | 2 ms with the frame |
+| a frame of a block dragged over the cables: place, lit cable, vertices | 6.7 us | 19.2 us | 2 ms with the frame |
+| what is under a point (`boardHit()`) | 0.8 us | 2.4 us | |
+
+- **A frame of a drag is under a hundredth of the budget**: the board's work
+  is a hit test and the vertices written over the same buffer; the node, the
+  buffer and the cards are not made again (the tests `the cables in a drag's
+  hand are written over the same node` and `a block dragged in from the bar
+  goes into the cable it is over` count nodes made, vertex writes and the
+  changes the model tells its views: none for a frame).
+- **The song is asked only when the target changes**: the edit is built as
+  the drop would build it and thrown away (one copy of the rig, at most 24
+  blocks), once for each cable or card the pointer reaches, never for each
+  frame. The bar's chips are made for what it holds (about 40 kinds at most,
+  fewer for a category) and its tab is kept as a string of kinds with the
+  settings.

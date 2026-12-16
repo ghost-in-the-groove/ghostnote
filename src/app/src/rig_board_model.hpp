@@ -164,6 +164,25 @@ public:
     Q_INVOKABLE bool toggleCursor();
     /// Takes the cursor's block out of the rig: "Remove block".
     Q_INVOKABLE bool removeCursor();
+    /// Adds a block of `kind` (its name in the native format) after the card
+    /// the cursor is on: into the cable that leaves it; after the input for
+    /// the input, last for the output or no cursor: "Add block". The block
+    /// becomes the cursor's.
+    Q_INVOKABLE bool addAfterCursor(const QString& kind);
+    /// The kinds of block the bar offers, each a map of `kind` (its name in
+    /// the native format), `name` and `category` (a BoardCategory as a number),
+    /// by category and then by name; a split and a mix are not among them, a
+    /// path is added as a whole.
+    Q_INVOKABLE [[nodiscard]] static QVariantList blockKinds();
+    /// The categories' names, in the order of BoardCategory.
+    Q_INVOKABLE [[nodiscard]] static QStringList categoryNames();
+    /// The places on card `node` where a cable may be taken or dropped: each a
+    /// map of `x`, `y` (on the board), `input`, `port` and `used`.
+    Q_INVOKABLE [[nodiscard]] QVariantList pinsOf(int node) const;
+    /// How many times the cards or the cables changed shape: a card came,
+    /// went or moved, or a cable changed. A drag in course is given up when it
+    /// does.
+    [[nodiscard]] int revision() const noexcept { return revision_; }
 
     // ---- QAbstractListModel ----------------------------------------------------------------
     [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -179,6 +198,8 @@ signals:
     /// The cards or the cables moved, came, went or turned into another
     /// kind of signal (one or two lines): the cables are to be drawn again.
     void cablesChanged();
+    /// The cards or the cables changed shape (revision()).
+    void revisionChanged();
 
 private:
     /// What a card keeps: all the model answers of a row.
@@ -231,6 +252,7 @@ private:
     int cursor_ = -1;
     QRectF cursorRect_;
     int routed_ = 0;
+    int revision_ = 0;
     // What the cables were routed from, to tell whether an edit moved any.
     struct Shape {
         std::size_t from = 0;

@@ -129,8 +129,9 @@ namespace {
 // A song of four tracks, a rig on the first two, and a pedal watching it.
 struct Stage {
     SongToEdit song{"quartet.gp4"};
-    PedalController pedal;
+    // Before the pedal: it lets go as it goes, and the document tells `told`.
     std::vector<ScoreDocument::RigPreview> told; // what playback was handed, in order
+    PedalController pedal;
 
     Stage() {
         pedal.setDocument(&song.score);

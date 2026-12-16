@@ -7,6 +7,10 @@ qt_standard_project_setup(REQUIRES 6.12
 # Painting of display lists and the list models the views show, in a library
 # of their own so that tests link them without the QML application.
 add_library(ghostnote_app_view STATIC
+  src/chat_keys.cpp
+  src/chat_keys.hpp
+  src/chat_server.cpp
+  src/chat_server.hpp
   src/chord_explorer_model.cpp
   src/chord_explorer_model.hpp
   src/chord_library_model.cpp
@@ -83,6 +87,11 @@ add_library(ghostnote_app_view STATIC
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
 target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update ghostnote::chat PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
+if(WIN32)
+  target_link_libraries(ghostnote_app_view PRIVATE advapi32)
+elseif(APPLE)
+  target_link_libraries(ghostnote_app_view PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 ghostnote_own_source_warnings(ghostnote_app_view)
 
 # The app icon (ADR-0064), drawn from icons/ghostnote.svg (and icons/ghostnote-small.svg

@@ -4,11 +4,8 @@
 #include <ghostnote/chat/acp.hpp>
 
 #include "common.hpp"
-#include <CLI/CLI.hpp>
-
-#if __has_include("loop_replay.hpp")
 #include "loop_replay.hpp"
-#endif
+#include <CLI/CLI.hpp>
 
 #include <fstream>
 #include <iostream>
@@ -106,16 +103,12 @@ void addChatReplay(CLI::App& app, Context& context) {
     command->add_option("--prompt", options->prompt, "The player's words");
     auto* allow = command->add_flag("--allow", options->allow, "Allow each recorded request once");
     command->add_flag("--cancel", options->cancel, "Cancel on the first request")->excludes(allow);
-#if __has_include("loop_replay.hpp")
     command->add_flag("--loop", options->loop, "Replay a streamed server reply");
-#endif
     command->callback([&context, options] {
-#if __has_include("loop_replay.hpp")
         if (options->loop) {
             context.exitCode = replayLoop(options->file, context.json);
             return;
         }
-#endif
         context.exitCode = replay(*options, context.json);
     });
 }

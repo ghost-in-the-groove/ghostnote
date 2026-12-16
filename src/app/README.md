@@ -412,6 +412,16 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   `app.smoke_theme_*` check, one test a theme; an unknown id is refused with
   the list.
 
+## Chat servers
+
+Opening the picker probes only the local Ollama (11434), LM Studio (1234)
+and llama.cpp (8080) ports, without credentials. A custom address names
+the full chat completions endpoint. Enter the context size when the server
+does not report one. Redirects are refused. For an endpoint with a key,
+Ghostnote uses the system keychain (ADR-0453). Linux needs
+`/usr/bin/secret-tool` from libsecret for persistence. Without a working
+keychain the key lasts for this run.
+
 ## Tests
 
 `ghostnote_app_tests` (`tests/app/`, `app.Score painter: ...`) paints display lists

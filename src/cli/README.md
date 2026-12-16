@@ -1180,3 +1180,15 @@ Run it with `python scripts/ghostnote.py cli -- <args>`. Conventions:
   `cli.edit_rejects_*` cases check the message each step fails with.
 
 - **May depend on:** every Ghostnote module except `app`. **Must not include:** Qt.
+
+### Replay a streamed completion
+
+`ghostnote-cli --json chat-replay --loop tests/chat/streams/read.sse`
+consumes a recorded server stream. Each `data:` line is a completion chunk
+or `[DONE]`. Lines starting with `prompt: ` and `reply: ` supply player text
+and tool replies. `cancel` stops a turn. An optional initial `address: ` line
+tests destination checks. The command sends nothing and executes no tool.
+The trace includes the outgoing requests, calls and answer. A turn allows
+16 calls. Before a request, older tool results are shortened first, then
+whole turns are removed. The window estimate counts three UTF-8 bytes per
+token including JSON, with one eighth reserved for the answer (ADR-0452).

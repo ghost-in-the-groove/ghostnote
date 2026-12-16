@@ -8,6 +8,7 @@
 #pragma once
 
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/saturation_curve.hpp>
 
 #include "effect_parts.hpp"
 #include "oversampler.hpp"
@@ -21,20 +22,9 @@
 
 namespace ghostnote::audio::detail {
 
-/// The curve the shaper bends the sound along.
-enum class Curve : std::uint8_t {
-    /// x / sqrt(1 + x^2): as smooth as tanh, its antiderivative sqrt(1 + x^2)
-    /// (Vicanek).
-    Soft,
-    /// Clipped at -1 and 1.
-    Hard,
-    /// sin x: rises to 1 at pi/2, then folds back down, again and again the
-    /// harder it is driven; its antiderivative -cos x.
-    Fold,
-    /// x rounded to the nearest whole number: a staircase, the steps of a
-    /// sound kept with few bits.
-    Steps,
-};
+/// The curve the shaper bends the sound along: core's, so that the window
+/// draws the very curves the processor runs (ADR-0444).
+using Curve = core::ShaperCurve;
 
 /// sin x for any finite x, within 1e-7: the turn taken off in double
 /// precision, then the odd Taylor series to x^13 over a quarter turn. Several
@@ -281,15 +271,14 @@ inline constexpr double kTonePivot = 1500.0;
 /// The level match's reference: a sine of this amplitude (-12 dBFS) keeps
 /// its RMS level through the curve. An estimate: louder or quieter sounds,
 /// and the filters, move it.
-inline constexpr double kMatchedLevel = 0.25;
+inline constexpr double kMatchedLevel = core::kMatchedLevel;
 
 /// The points of a sine's period the level match takes.
-inline constexpr int kMatchPoints = 64;
+inline constexpr int kMatchPoints = core::kMatchPoints;
 
-/// What `settings` make the shaped sound's gain at kMatchedLevel: the makeup
-/// that keeps its level, from `points` points of a sine.
-[[nodiscard]] double matchedMakeup(Curve curve, double drive, double bias,
-                                   int points = kMatchPoints) noexcept;
+/// The makeup that keeps the shaped sound's level at kMatchedLevel, from `points`
+/// points of a sine: core's, which the window's curve is made from too.
+using core::matchedMakeup;
 
 /// The makeup `settings` ask for at `drive`, as their matched, perDrive,
 /// mostMakeup and mostLift say, the level match from `points` points.

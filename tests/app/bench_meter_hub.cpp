@@ -7,12 +7,14 @@
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/core/compressor_curve.hpp>
+#include <ghostnote/core/saturation_curve.hpp>
 
 #include "audio_controller.hpp"
 #include "compressor_geometry.hpp"
 #include "effect_chain_editor.hpp"
 #include "geometry_node.hpp"
 #include "meter_hub.hpp"
+#include "saturation_geometry.hpp"
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -325,5 +327,126 @@ TEST_CASE("Meter hub benchmarks: a compressor's view", "[!benchmark][app][meters
                 " dot and guides %.1f us, curve %.1f us, curve worked out %.1f us,"
                 " value it does not depend on %.2f us\n",
                 kFrames, historyFrame, dotFrame, curveFrame, take, untouched);
+    delete node;
+}
+
+// The saturation's view (ADR-0444): the hub's tick with the chain's point and
+// the one before the saturation, then what a frame writes (the curve, the dot
+// and guides, the harmonics' bars) and what a value moved costs core.
+TEST_CASE("Meter hub benchmarks: a saturation's view", "[!benchmark][app][meters][saturation][.]") {
+    auto made = std::make_unique<BenchDevice>();
+    BenchDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    AudioController audio([&made] { return std::move(made); });
+    score.newSong(QStringLiteral("electric-guitar"));
+    audio.setDocument(&score);
+    REQUIRE(settle([&score] { return !score.busy() && score.sequence() != nullptr; }));
+    for (int measure = 0; measure < 4; ++measure) {
+        score.caretToMeasure(measure);
+        score.typeDigit(5);
+        REQUIRE(settle([&score] { return !score.busy(); }));
+    }
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&score);
+    REQUIRE(chain.add(QStringLiteral("saturation")));
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    const auto id = static_cast<ghostnote::core::EffectId>(chain.currentId());
+    const auto place = ghostnote::core::ChainPlace::ofTrack(0);
+    ghostnote::app::MeterHub hub;
+    hub.setTransport(&audio);
+    audio.togglePlayback();
+    REQUIRE(settle([&audio] { return audio.playingSong(); }));
+
+    constexpr int kTicks = 240;
+    std::printf("\nMeter hub: one tick with a saturation's view, %d ticks\n", kTicks);
+    const auto measure = [&](const char* what) {
+        std::vector<double> ticks;
+        for (int t = 0; t < kTicks; ++t) {
+            if (t % 60 == 0) {
+                audio.seek(0.0);
+                QCoreApplication::processEvents();
+            }
+            device.play(static_cast<double>(ghostnote::app::MeterHub::kInterval) / 1000.0);
+            hub.tick();
+            ticks.push_back(microseconds(hub.lastTick()));
+        }
+        std::ranges::sort(ticks);
+        const double mean =
+            std::accumulate(ticks.begin(), ticks.end(), 0.0) / static_cast<double>(ticks.size());
+        std::printf("  %s: median %.1f us, mean %.1f us, 95th %.1f us\n", what,
+                    ticks[ticks.size() / 2], mean, ticks[(ticks.size() * 95) / 100]);
+    };
+    hub.ask(MeterPoint::ofTrack(0));
+    hub.ask(MeterPoint::master());
+    measure("the chain's point and the master");
+    hub.ask(MeterPoint::before(place, id));
+    measure("the same and the level before the saturation");
+    hub.letGo(MeterPoint::before(place, id));
+    hub.letGo(MeterPoint::ofTrack(0));
+    hub.letGo(MeterPoint::master());
+    CHECK(hub.meters() == 0);
+
+    std::vector<ghostnote::app::ArcVertex> vertices;
+    QSGGeometryNode* node = ghostnote::app::newGeometryNode(QSGGeometry::DrawTriangleStrip);
+    const QColor colour(0x40, 0x80, 0xc0, 0x80);
+    constexpr int kFrames = 2000;
+    const auto time = [&](auto&& work) {
+        std::vector<double> times;
+        for (int i = 0; i < kFrames; ++i) {
+            const auto start = std::chrono::steady_clock::now();
+            work();
+            times.push_back(microseconds(std::chrono::steady_clock::now() - start));
+        }
+        std::ranges::sort(times);
+        return times[times.size() / 2];
+    };
+    const ghostnote::app::SaturationAxes axes{.width = 200.0, .height = 200.0, .top = 2.0};
+    ghostnote::core::SaturationCurve curve;
+    ghostnote::core::SaturationHarmonics harmonics;
+    auto effect = ghostnote::core::Effect::of(ghostnote::core::EffectKind::Saturation);
+    static_cast<void>(curve.take(effect.values, ghostnote::core::SaturationBand::Mid));
+    static_cast<void>(harmonics.take(curve.shape(), -12.0));
+    const double dotFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendSaturationGuides(vertices, axes, 120.0, 80.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        vertices.clear();
+        ghostnote::app::appendDisc(vertices, 120.0, 80.0, 3.5);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+        vertices.clear();
+        ghostnote::app::appendDisc(vertices, 80.0, 120.0, 3.5);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double curveFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendSaturationCurve(vertices, curve.output(), axes, 1.75);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double barsFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendHarmonicBars(vertices, harmonics.levels(), 0, 8, 200.0, 120.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    // A value moved: core works the curve and the harmonics out again; one
+    // they do not depend on.
+    double drive = 6.0;
+    const double take = time([&] {
+        drive = drive < 36.0 ? drive + 0.1 : 6.0;
+        effect.values[ghostnote::core::SaturationParameter::kDrive] = drive;
+        static_cast<void>(curve.take(effect.values, ghostnote::core::SaturationBand::Mid));
+    });
+    double level = -30.0;
+    const double harmonicsTake = time([&] {
+        level = level < -6.0 ? level + 0.5 : -30.0;
+        static_cast<void>(harmonics.take(curve.shape(), level));
+    });
+    const double untouched = time([&] {
+        effect.values[ghostnote::core::SaturationParameter::kTone] += 0.001;
+        static_cast<void>(curve.take(effect.values, ghostnote::core::SaturationBand::Mid));
+    });
+    std::printf("Saturation view, median of %d: dot and guides %.1f us, curve %.1f us (513"
+                " points), harmonics' bars %.1f us, curve worked out %.1f us, harmonics worked"
+                " out %.1f us, value it does not depend on %.2f us\n",
+                kFrames, dotFrame, curveFrame, barsFrame, take, harmonicsTake, untouched);
     delete node;
 }

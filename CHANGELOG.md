@@ -493,6 +493,13 @@ writes songs.
   something did, and `rigs` says when the gain set into a rig reached its limit
   or the instrument is silent.
 
+The rig's cost is on view: each block's card, on the board and in the strip,
+says its share of one core, measured while the song plays and "about" while it
+is stopped, and "Not timed yet" for a block this computer has not timed; the
+status bar says the song's share and its dropouts while the song has a rig; a
+block or the input that clipped lights until it is clicked, and the level
+block says why it is greyed. A hidden Rig tab reads nothing.
+
 ### The app
 
 - Every undo step name from core is declared once (`edit_names.hpp`), tuning preset names share one translation table between the document and the tuner (`translations.hpp`), and the app's translation tests verify complete coverage in `ghostnote_es.ts`.

@@ -23,7 +23,7 @@ class RigLoad : public QObject {
     QML_ELEMENT
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
-    Q_PROPERTY(ghostnote::app::AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
+    Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
     /// The song has a rig on some track.
     Q_PROPERTY(bool present READ present NOTIFY changed)
     /// What it says, and what its tip says.

@@ -9,6 +9,7 @@
 
 #include <ghostnote/core/rig.hpp>
 
+#include "audio_controller.hpp"
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -22,7 +23,6 @@
 namespace ghostnote::app {
 
 class RigEditor;
-class AudioController;
 
 /// Made by a `RigEditor`, one each (`RigEditor::costs`). Interface thread only.
 class RigCosts : public QObject {

@@ -2284,7 +2284,8 @@ TEST_CASE("The controller passes on a rig's clips and levels, and a reset clears
     CHECK(c.clips().over() > 0);
     c.rig.audio.resetRigClips(0, c.rigId(), static_cast<gcore::RigBlockId>(c.blockId()));
     CHECK(c.clips().over() == 0);
-    c.rig.device.play(0.1);
+    c.rig.audio.seek(0.0);
+    c.rig.device.play(0.2);
     CHECK(c.clips().over() > 0);
     c.rig.audio.resetRigClips(0, c.rigId());
     CHECK(c.clips().over() == 0);

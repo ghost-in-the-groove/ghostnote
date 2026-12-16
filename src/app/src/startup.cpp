@@ -37,6 +37,7 @@
 #include "rig_board_drag.hpp"
 #include "rig_board_model.hpp"
 #include "rig_browser.hpp"
+#include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
 #include "score_page.hpp"
@@ -3833,6 +3834,16 @@ void Startup::queueLowerPanel() {
               "its Rig tab has no card to add a block");
         check(findItem(window_->contentItem(), QStringLiteral("rigEffectsDoor")) != nullptr,
               "its Rig tab has no door to the effects");
+        // Its costs (ADR-0441, section 8): asked for while the tab shows a rig, a card
+        // says what it costs, and the status bar says the song's share.
+        check(rig->costs() != nullptr && rig->costs()->wanted(),
+              "its Rig tab does not ask for the rig's costs while it is shown");
+        const auto* cost = findItem(window_->contentItem(), QStringLiteral("effectCost"));
+        check(cost == nullptr || !cost->property("text").toString().isEmpty(),
+              "a card of its Rig tab has a cost with no words");
+        const auto* load = findItem(window_->contentItem(), QStringLiteral("rigLoadNote"));
+        check(load != nullptr && load->isVisible() && !load->property("text").toString().isEmpty(),
+              "its status bar says nothing of the song's rig");
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
         return true;

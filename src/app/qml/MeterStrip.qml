@@ -68,12 +68,17 @@ Item {
             height: Math.max(0, root.barsHeight - 8)
             colour: Theme.faint
         }
+        FontMetrics {
+            id: numberMetrics
+
+            font.pixelSize: Theme.fontCaption - 1
+        }
         Repeater {
             // Every 12 dB in a short meter, every labelled tick in a tall one,
             // and no two numbers on top of one another: where the room is
             // short, every other one, from the top.
             model: {
-                const gap = Theme.fontCaption + 3;
+                const gap = Math.ceil(numberMetrics.height) + 1;
                 const kept = [];
                 let last = -gap;
                 for (const tick of decibelScale.ticks) {

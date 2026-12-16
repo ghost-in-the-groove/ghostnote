@@ -700,6 +700,8 @@ on; `none` takes the change away, ADR-0410 section 5, ADR-0432),
 last; an `octaver` or a `whammy` goes to the rig's input, the only place it
 may stand, ADR-0410 section 7), `block-remove <track> <rig> <block>` (the cables through it joined),
 `block-move <track> <rig> <block> before <block>|last`,
+`block-move <track> <rig> <block> onto input|<block>[:<port>] <block>[:<port>]`
+(the block taken out of its place, its neighbours joined, and put into that cable, forgetting its cell; ADR-0441),
 `block-set <track> <rig> <block> <parameter> <value|on|off>`,
 `block-follow <track> <rig> <block> <parameter> notes|wah|whammy-bar|none` (the parameter
 follows the track's notes, 0 for its minimum between them and its maximum
@@ -747,7 +749,8 @@ step and refused, naming the reason, when it would close a loop, write a
 cable twice, leave a block taking nothing or pass the limits above (ADR-0441):
 `block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]`
 (a block into that cable: the cable now runs into it and out of it into the
-block), `cable-connect <track> <rig> input|<block>[:<port>] <block>[:<port>]`
+block), `block-insert <track> <rig> <kind> output` (a block into the cable that goes into the rig's
+output: after the last block, refused for an `octaver` or a `whammy`), `cable-connect <track> <rig> input|<block>[:<port>] <block>[:<port>]`
 (as `cable-add`, and where the cable comes from a block that stands later it
 moves the block and what it feeds to behind that one),
 `cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] from input|<block>[:<port>]`

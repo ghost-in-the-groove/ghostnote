@@ -27,12 +27,14 @@
 #include "measuring.hpp"
 #include "meter_hub.hpp"
 #include "mix_lane_item.hpp"
+#include "multiband_editor.hpp"
 #include "notes_lane_item.hpp"
 #include "panel_layout.hpp"
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
 #include "reverb_editor.hpp"
+#include "rig_board_drag.hpp"
 #include "rig_board_model.hpp"
 #include "rig_browser.hpp"
 #include "rig_editor.hpp"
@@ -122,6 +124,10 @@ constexpr qint64 kStepTimeoutMilliseconds = 30000;
 // How long a screenshot waits for animations once the window is ready.
 constexpr qint64 kSettleMilliseconds = 900;
 constexpr int kTickMilliseconds = 30;
+// How long a step waits for what it expects to be drawn before the check draws a
+// frame itself, and how often it does while the wait goes on.
+constexpr qint64 kDrawAfterMilliseconds = 400;
+constexpr qint64 kDrawEveryMilliseconds = 400;
 // How often `--type-notes` types a note: a quick hand on the digits.
 constexpr int kNotePaceMilliseconds = 200;
 // The title of the song app.smoke_recovery_crash leaves a copy of.
@@ -2912,6 +2918,7 @@ void Startup::queueLowerPanel() {
         check(popup != nullptr, "the recording options did not open");
         if (popup != nullptr) {
             if (!popup->property("opened").toBool()) {
+                againWhy_ = QStringLiteral("the recording options' popup is not open");
                 again_ = true;
                 return false;
             }
@@ -2934,6 +2941,12 @@ void Startup::queueLowerPanel() {
             MixLaneView::paints() <= before->mixPaints ||
             NotesLaneView::paints() <= before->notesPaints ||
             DynamicsLaneView::paints() <= before->dynamicsPaints) {
+            againWhy_ = QStringLiteral("painted since the panel opened: ruler %1, mix lane %2, "
+                                       "notes lane %3, dynamics lane %4")
+                            .arg(TimeRuler::paints() - before->rulerPaints)
+                            .arg(MixLaneView::paints() - before->mixPaints)
+                            .arg(NotesLaneView::paints() - before->notesPaints)
+                            .arg(DynamicsLaneView::paints() - before->dynamicsPaints);
             again_ = true;
             return false;
         }
@@ -3721,6 +3734,72 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the utility added was not undone, or its view stayed open");
+        // A multiband's own view next (ADR-0450).
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("multiband")), "its Effects tab added no multiband");
+            chain->setOpenId(chain->currentId());
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* display = findItem(window_->contentItem(), QStringLiteral("multibandDisplay"));
+        auto* low = findItem(window_->contentItem(), QStringLiteral("multibandLowCrossover"));
+        auto* high = findItem(window_->contentItem(), QStringLiteral("multibandHighCrossover"));
+        auto* gain = findItem(window_->contentItem(), QStringLiteral("multibandGain"));
+        auto* knob = findItem(window_->contentItem(), QStringLiteral("multibandKnob"));
+        auto* band =
+            window_->findChild<ghostnote::app::MultibandEditor*>(QStringLiteral("multibandEditor"));
+        if (display == nullptr || low == nullptr || high == nullptr || gain == nullptr ||
+            knob == nullptr || band == nullptr || !display->isVisible() ||
+            display->width() <= 0.0 || display->height() <= 0.0) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(band->active() && band->bands() == 3, "the multiband's view shows no multiband");
+        // Its sound before and after it, and its reduction, ask while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the multiband's view asks for no spectrum inside its chain");
+            }
+            check(hub->askers(ghostnote::audio::MeterPoint::ofTrack(
+                      static_cast<std::size_t>(chain->track()))) >= 1,
+                  "the multiband's view asks for no gain reduction");
+        }
+        check(low->activeFocusOnTab() && high->activeFocusOnTab() && gain->activeFocusOnTab(),
+              "a multiband's handle is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        using Band = ghostnote::app::MultibandEditor;
+        band->grab(Band::LowCrossover);
+        band->move(Band::LowCrossover, 0.3, 0.0);
+        band->cancel(Band::LowCrossover);
+        check(score_->undoName() == lastStep, "a multiband's crossover given up changed the song");
+        band->grab(Band::LowCrossover);
+        band->move(Band::LowCrossover, 0.3, 0.0);
+        band->release(Band::LowCrossover);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the multiband's crossover dragged changed nothing");
+        score_->undo();
+        band->grab(Band::MidGain);
+        band->move(Band::MidGain, 0.0, 0.3);
+        band->release(Band::MidGain);
+        check(score_->undoName() == ScoreDocument::tr("Change effect") &&
+                  score_->undoName() != lastStep,
+              "the multiband's gain dragged changed nothing");
+        score_->undo();
+        // A band picked shows its own knobs.
+        band->setSelected(2);
+        check(band->selected() == 2, "a multiband's band was not picked");
+        score_->undo();
+        check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
+              "the multiband added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;
@@ -3889,6 +3968,98 @@ void Startup::queueLowerPanel() {
         check(model->cursor() == rig->current() + 1 && model->cursorOnBlock(),
               "the board's cursor is not on the block chosen");
         check(model->step(1) && rig->current() == 1, "Right did not follow the cable");
+        return true;
+    });
+    // Its pointer (ADR-0441, section 6), with synthetic events: a card dragged to
+    // a free cell is one undo step and keeps the cell; Escape before letting go
+    // leaves the rig as it was; the bar of blocks is under the board; a block
+    // dragged from it into a cable is one step more.
+    const auto dragOnBoard = [this](bool escape, bool fromBar) {
+        auto* board = findItem(window_->contentItem(), QStringLiteral("rigBoardSurface"));
+        auto* model =
+            window_->findChild<ghostnote::app::RigBoardModel*>(QStringLiteral("rigBoardModel"));
+        if (board == nullptr || model == nullptr) {
+            return false;
+        }
+        const auto sendMouse = [this](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, at, at, window_->mapToGlobal(at),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &event);
+        };
+        QPointF from;
+        QPointF to;
+        if (fromBar) {
+            auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
+            if (chip == nullptr) {
+                return false;
+            }
+            from = chip->mapToScene(QPointF(chip->width() / 2, chip->height() / 2));
+            // Over the cable that leaves the card the cursor is on.
+            to = board->mapToScene(model->cursorRect().center() +
+                                   QPointF(model->columnPitch() / 2, 0.0));
+        } else {
+            if (!model->select(2)) {
+                return false;
+            }
+            const QRectF card = model->cursorRect();
+            from = board->mapToScene(card.center());
+            to = from + QPointF(0.0, 3.0 * model->rowPitch());
+        }
+        sendMouse(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        for (int step = 1; step <= 10; ++step) {
+            sendMouse(QEvent::MouseMove, from + (to - from) * (step / 10.0), Qt::LeftButton);
+        }
+        if (escape) {
+            pressKey(Qt::Key_Escape);
+        }
+        sendMouse(QEvent::MouseButtonRelease, to, Qt::NoButton);
+        return true;
+    };
+    steps_.emplace_back([this, check, dragOnBoard] {
+        auto* bar = findItem(window_->contentItem(), QStringLiteral("blockBar"));
+        auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
+        if (bar == nullptr || chip == nullptr || !bar->isVisible() || !chip->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const auto* rig =
+            window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        gripSong_ = score_->song();
+        check(rig != nullptr && rig->boardRig() != nullptr, "the board shows no rig");
+        check(dragOnBoard(true, false), "the board's card could not be taken");
+        return true;
+    });
+    steps_.emplace_back([this, check, dragOnBoard] {
+        check(score_->song() == gripSong_, "Escape in a card's drag left the rig changed");
+        auto* drag =
+            window_->findChild<ghostnote::app::RigBoardDrag*>(QStringLiteral("rigBoardDrag"));
+        check(drag != nullptr && !drag->active(), "Escape left the drag going");
+        check(dragOnBoard(false, false), "the board's card could not be taken again");
+        return true;
+    });
+    steps_.emplace_back([this, check, dragOnBoard] {
+        check(score_->song() != gripSong_ &&
+                  score_->undoName() == translateEditName(core::edit_names::kPlaceBlock),
+              "a card dragged to a free cell did not make one \"Place block\" step");
+        const auto* rig =
+            window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        const core::Rig* shown = rig != nullptr ? rig->boardRig() : nullptr;
+        check(shown != nullptr && shown->blocks.size() > 1 && shown->blocks[1].at.has_value(),
+              "the card dragged did not keep its cell");
+        score_->undo();
+        check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
+              "one undo did not give the card's drag back");
+        check(dragOnBoard(false, true), "the bar's block could not be taken");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        check(score_->undoName() == translateEditName(core::edit_names::kAddBlock),
+              "a block dragged from the bar did not make one \"Add block\" step");
+        score_->undo();
+        check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
+              "one undo did not give the bar's block back");
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         rig->setBoard(false);
         return true;
     });
@@ -4914,6 +5085,25 @@ void Startup::queueCommands() {
     });
 }
 
+// A window the system does not present (behind another, covered, on a locked
+// screen) gets no frames from Qt Quick's vsync-driven updates, though the steps
+// wait for pages, lanes and popups to be drawn: a step that has waited a moment
+// has a frame drawn here, synchronously, as a screenshot does. A window that is
+// shown gets its frames as always and this does nothing.
+void Startup::drawAFrameIfWaiting(qint64 since) {
+    if (!options_.checking() || window_ == nullptr || since < 0) {
+        return;
+    }
+    const qint64 now = clock_.elapsed();
+    if (now - since < kDrawAfterMilliseconds ||
+        (drawnAt_ >= 0 && now - drawnAt_ < kDrawEveryMilliseconds)) {
+        return;
+    }
+    drawnAt_ = now;
+    ++framesDrawn_;
+    static_cast<void>(window_->grabWindow());
+}
+
 void Startup::tick() {
     // The panel closes again once the smoke test clicks the score; it must
     // have opened at some point.
@@ -4971,9 +5161,21 @@ void Startup::tick() {
         const bool settled =
             laidOut && !score_->busy() && score_->status() == ScoreDocument::Status::Ready;
         if (!settled) {
+            drawAFrameIfWaiting(stepStarted_);
             if (clock_.elapsed() - stepStarted_ > kStepTimeoutMilliseconds) {
                 finish(false,
-                       QStringLiteral("timed out waiting for layout at step %1").arg(stepsRun_));
+                       QStringLiteral("timed out waiting for layout at step %1 (layouts asked "
+                                      "%2 of %3, laid out %4, busy %5, pages %6, painted "
+                                      "%7 of %8 needed, bands painting %9)")
+                           .arg(stepsRun_)
+                           .arg(score_ != nullptr ? score_->layoutWork().asked : 0)
+                           .arg(layoutsAskedBefore_)
+                           .arg(laidOut_ ? 1 : 0)
+                           .arg(score_ != nullptr && score_->busy() ? 1 : 0)
+                           .arg(score_ != nullptr ? score_->pageCount() : 0)
+                           .arg(pagesUpdated())
+                           .arg(paintsBefore_ + 1)
+                           .arg(ScorePage::paintingCount()));
             }
             return;
         }
@@ -5013,7 +5215,10 @@ void Startup::tick() {
             again_ = false;
             if (againSince_ < 0) {
                 againSince_ = clock_.elapsed();
-            } else if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
+            } else {
+                drawAFrameIfWaiting(againSince_);
+            }
+            if (clock_.elapsed() - againSince_ > kStepTimeoutMilliseconds) {
                 finish(false, againWhy_.isEmpty()
                                   ? QStringLiteral("timed out retrying step %1").arg(stepsRun_)
                                   : QStringLiteral("timed out retrying step %1: %2")
@@ -6285,6 +6490,10 @@ void Startup::finish(bool ok, const QString& detail) {
     // the count of layouts they expect is off on one platform, this says where.
     if (!layoutSteps_.isEmpty()) {
         std::printf("layouts after steps:%s\n", qPrintable(layoutSteps_));
+    }
+    // The frames the check drew itself, because the system presented none.
+    if (framesDrawn_ > 0) {
+        std::printf("frames drawn by the check: %d\n", framesDrawn_);
     }
     // Which TLS backend a package carries, for its smoke test's log.
     if (options_.smokeTest) {

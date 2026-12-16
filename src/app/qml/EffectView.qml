@@ -8,8 +8,9 @@
 // (SaturationView, ADR-0444), a reverb its decay and tail (ReverbView,
 // ADR-0446), a delay its repeats (DelayView, ADR-0446), a limiter its levels and
 // ceiling (LimiterView, ADR-0449), a transient shaper its followers and
-// response (TransientView), a utility its image and lows (UtilityView), and a
-// capture's or a cabinet's block the files it plays (CaptureView, CabinetView).
+// response (TransientView), a utility its image and lows (UtilityView), a
+// multiband its bands, crossovers and gain reduction (MultibandView, ADR-0450)
+// and a capture's or a cabinet's block the files it plays (CaptureView, CabinetView).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -235,14 +236,33 @@ Item {
         }
     }
 
+    // A multiband's bands and crossovers, made only while one is open.
+    Loader {
+        id: multibandLoader
+
+        objectName: "multibandViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.55)) : 0
+        active: root.editor.openKind === "multiband"
+        visible: active
+        sourceComponent: MultibandView {
+            objectName: "multibandView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
         y: header.height + curveLoader.height + compressorLoader.height + saturationLoader.height
            + reverbLoader.height + delayLoader.height + limiterLoader.height
-           + transientLoader.height + utilityLoader.height + captureLoader.height
-           + cabinetLoader.height
+           + transientLoader.height + utilityLoader.height + multibandLoader.height
+           + captureLoader.height + cabinetLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

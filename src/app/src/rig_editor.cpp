@@ -15,6 +15,8 @@
 
 #include "effect_view.hpp"
 #include "mix_lane.hpp"
+#include "rig_board_layout.hpp"
+#include "rig_board_model.hpp"
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
@@ -153,6 +155,24 @@ void RigEditor::setDocument(ScoreDocument* document) {
 
 int RigEditor::track() const noexcept {
     return track_;
+}
+
+QString RigEditor::meterPoint(const QString& /*chainPoint*/, const QString& side) const {
+    if (!hasRig() || openId() <= 0 ||
+        (side != QLatin1StringView("before") && side != QLatin1StringView("after"))) {
+        return {};
+    }
+    return QStringLiteral("track:%1:rig:%2:%3:%4")
+        .arg(track())
+        .arg(rigId())
+        .arg(side)
+        .arg(openId());
+}
+
+QString RigEditor::reductionPoint(const QString& /*chainPoint*/) const {
+    return hasRig() && openId() > 0
+               ? QStringLiteral("track:%1:rig:%2:out").arg(track()).arg(rigId())
+               : QString();
 }
 
 int RigEditor::rigId() const noexcept {
@@ -1123,6 +1143,211 @@ void RigEditor::move(int from, int to) {
     edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return core::moveRigBlock(song, at, of, *block, before);
     });
+}
+
+QVariantList RigEditor::blockCategories() {
+    const QStringList titles = RigBoardModel::categoryNames();
+    QVariantList categories;
+    for (qsizetype c = 0; c < titles.size(); ++c) {
+        QVariantList kinds;
+        for (const QVariant& entry : RigBoardModel::blockKinds()) {
+            const QVariantMap kind = entry.toMap();
+            if (kind.value(QStringLiteral("category")).toInt() == c) {
+                kinds.push_back(
+                    QVariantMap{{QStringLiteral("kind"), kind.value(QStringLiteral("kind"))},
+                                {QStringLiteral("name"), kind.value(QStringLiteral("name"))}});
+            }
+        }
+        categories.push_back(
+            QVariantMap{{QStringLiteral("title"), titles[c]}, {QStringLiteral("kinds"), kinds}});
+    }
+    return categories;
+}
+
+// ---- The board's edits ---------------------------------------------------------------
+
+namespace {
+
+std::unique_ptr<core::Command> boardCommand(const core::Song& song, std::size_t track,
+                                            core::RigId rig, const RigEditor::BoardEdit& edit) {
+    using Kind = RigEditor::BoardEdit::Kind;
+    switch (edit.kind) {
+    case Kind::Insert:
+        return edit.into ? core::insertRigBlockOnCable(song, track, rig, edit.effect, *edit.into,
+                                                       edit.cable)
+                         : core::appendRigBlock(song, track, rig, edit.effect);
+    case Kind::MoveOnto:
+        return edit.into ? core::moveRigBlockOntoCable(song, track, rig, edit.block, *edit.into,
+                                                       edit.cable)
+                         : core::moveRigBlock(song, track, rig, edit.block, std::nullopt);
+    case Kind::Connect:
+        return core::connectRigBlocks(song, track, rig, edit.into.value_or(0), edit.cable);
+    case Kind::MoveCableEnd:
+        return core::moveRigCableTarget(song, track, rig, edit.into.value_or(0), edit.cable,
+                                        edit.to, edit.toPort);
+    case Kind::RemoveCable:
+        return core::removeRigCable(song, track, rig, edit.into.value_or(0), edit.cable);
+    case Kind::AddPath:
+        return core::addRigPath(song, track, rig, edit.block, edit.last);
+    case Kind::Place:
+        return core::placeRigBlock(song, track, rig, edit.block, edit.cell);
+    case Kind::Remove:
+        return core::removeRigBlock(song, track, rig, edit.block);
+    }
+    return nullptr;
+}
+
+// The input of block `block` of `rig` a new cable would enter: the first of a
+// mix's inputs nothing enters yet, port 0 of a block that sums; none when a mix
+// takes four already.
+std::optional<std::uint8_t> freeInput(const core::Rig& rig, const RigBoard& board,
+                                      std::size_t block) {
+    const std::uint8_t inputs = board.nodes[RigBoard::nodeOfBlock(block)].inputs;
+    if (inputs <= 1) {
+        return std::uint8_t{0};
+    }
+    unsigned used = 0;
+    for (const core::RigCable& cable : core::cablesInto(rig, block)) {
+        used |= 1U << cable.toPort;
+    }
+    for (std::uint8_t port = 0; port < inputs; ++port) {
+        if ((used & (1U << port)) == 0) {
+            return port;
+        }
+    }
+    return std::nullopt;
+}
+
+// The edit that puts a block of `kind` after block `row`: into the cable
+// that leaves its first output (the input's for -1), or the one into the output.
+RigEditor::BoardEdit insertAfter(const core::Rig& rig, core::EffectKind kind, int row) {
+    RigEditor::BoardEdit edit{.kind = RigEditor::BoardEdit::Kind::Insert, .effect = kind};
+    const RigBoard board = rigBoardLayout(rig, false);
+    if (row >= static_cast<int>(board.blocks())) {
+        return edit; // into the output's cable
+    }
+    const std::size_t node =
+        row < 0 ? RigBoard::input() : RigBoard::nodeOfBlock(static_cast<std::size_t>(row));
+    if (const std::optional<std::size_t> cable = board.firstCableFrom(node)) {
+        const BoardCable& wire = board.cables[*cable];
+        if (wire.to != board.output()) {
+            edit.into = board.nodes[wire.to].id;
+            edit.cable = wire.cable;
+        }
+    }
+    return edit;
+}
+
+} // namespace
+
+RigEditor::BoardVerdict RigEditor::checkBoardEdit(const BoardEdit& wanted) const {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    if (song == nullptr || !shown_) {
+        return {};
+    }
+    try {
+        return {.changes = boardCommand(*song, shown_->track, shown_->rig, wanted) != nullptr,
+                .why = {}};
+    } catch (const std::exception& refused) {
+        QString why = QString::fromUtf8(refused.what());
+        if (!why.isEmpty()) {
+            why[0] = why[0].toUpper();
+        }
+        return {.changes = false, .why = why};
+    }
+}
+
+bool RigEditor::applyBoardEdit(const BoardEdit& wanted) {
+    const core::Rig* rig = rigNow();
+    const core::RigBlockId fresh = rig != nullptr ? rig->nextBlock : 0;
+    const bool changed = this->edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+        return boardCommand(song, at, of, wanted);
+    });
+    if (changed && wanted.kind == BoardEdit::Kind::Insert) {
+        setCurrent(rowOfId(fresh));
+    }
+    return changed;
+}
+
+bool RigEditor::addAfter(const QString& kind, int row) {
+    const std::optional<core::EffectKind> made =
+        core::parseName<core::EffectKind>(kind.toStdString());
+    const core::Rig* rig = rigNow();
+    if (!made || rig == nullptr) {
+        return false;
+    }
+    if (full()) {
+        document_->refuse(tr("A rig holds %n blocks at most.", "", most()));
+        return false;
+    }
+    return applyBoardEdit(insertAfter(*rig, *made, row));
+}
+
+bool RigEditor::addAfterCurrent(const QString& kind) {
+    return addAfter(kind, current() >= 0 ? current() : count());
+}
+
+QVariantList RigEditor::connectTargets() const {
+    QVariantList targets;
+    const core::Rig* rig = rigNow();
+    const int row = current();
+    if (rig == nullptr || row < 0 || static_cast<std::size_t>(row) >= rig->blocks.size()) {
+        return targets;
+    }
+    const RigBoard board = rigBoardLayout(*rig, false);
+    for (std::size_t b = 0; b < rig->blocks.size(); ++b) {
+        if (b == static_cast<std::size_t>(row)) {
+            continue;
+        }
+        const std::optional<std::uint8_t> port = freeInput(*rig, board, b);
+        if (!port) {
+            continue;
+        }
+        core::RigCable cable =
+            core::RigCable::ofBlock(rig->blocks[static_cast<std::size_t>(row)].id);
+        cable.toPort = *port;
+        const BoardEdit edit{
+            .kind = BoardEdit::Kind::Connect, .into = rig->blocks[b].id, .cable = cable};
+        if (!checkBoardEdit(edit).changes) {
+            continue;
+        }
+        targets.push_back(QVariantMap{
+            {QStringLiteral("row"), static_cast<int>(b)},
+            {QStringLiteral("id"), static_cast<int>(rig->blocks[b].id)},
+            {QStringLiteral("name"),
+             tr("%1 (%2)").arg(formatEffectName(rig->blocks[b].effect.kind)).arg(b + 1)},
+            {QStringLiteral("port"), static_cast<int>(*port)},
+        });
+    }
+    return targets;
+}
+
+bool RigEditor::connectCurrentTo(int row) {
+    const core::Rig* rig = rigNow();
+    const int from = current();
+    if (rig == nullptr || from < 0 || row < 0 || row == from ||
+        static_cast<std::size_t>(from) >= rig->blocks.size() ||
+        static_cast<std::size_t>(row) >= rig->blocks.size()) {
+        return false;
+    }
+    const RigBoard board = rigBoardLayout(*rig, false);
+    const std::optional<std::uint8_t> port = freeInput(*rig, board, static_cast<std::size_t>(row));
+    if (!port) {
+        document_->refuse(tr("That block takes as many cables as it has inputs."));
+        return false;
+    }
+    core::RigCable cable = core::RigCable::ofBlock(rig->blocks[static_cast<std::size_t>(from)].id);
+    cable.toPort = *port;
+    return applyBoardEdit({.kind = BoardEdit::Kind::Connect,
+                           .into = rig->blocks[static_cast<std::size_t>(row)].id,
+                           .cable = cable});
+}
+
+bool RigEditor::addPathAroundCurrent() {
+    const std::optional<core::RigBlockId> block =
+        current() >= 0 ? blockAt(static_cast<std::size_t>(current())) : std::nullopt;
+    return block &&
+           applyBoardEdit({.kind = BoardEdit::Kind::AddPath, .block = *block, .last = *block});
 }
 
 void RigEditor::moveTo(int row, int part, int slot) {

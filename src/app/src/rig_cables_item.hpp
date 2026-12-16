@@ -9,9 +9,11 @@
 // when the cables or its look change.
 #pragma once
 
+#include "rig_board_drag.hpp"
 #include "rig_board_geometry.hpp"
 #include "rig_board_model.hpp"
 #include <QColor>
+#include <QList>
 #include <QMetaObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -38,6 +40,9 @@ class RigCablesItem : public QQuickItem {
     Q_PROPERTY(qreal feather READ feather WRITE setFeather NOTIFY lookChanged)
     Q_PROPERTY(qreal stereoGap READ stereoGap WRITE setStereoGap NOTIFY lookChanged)
     Q_PROPERTY(qreal taper READ taper WRITE setTaper NOTIFY lookChanged)
+    /// The drag in course: the cable it draws is drawn after the board's, and
+    /// the cable a block would go into is lit (RigBoardDrag).
+    Q_PROPERTY(ghostnote::app::RigBoardDrag* drag READ drag WRITE setDrag NOTIFY dragChanged)
     /// The cable lit, by its place in the board's cables; -1 for none.
     Q_PROPERTY(int litCable READ litCable WRITE setLitCable NOTIFY lookChanged)
     /// How many times the node was made and its vertices written (tests and
@@ -64,6 +69,8 @@ public:
     void setStereoGap(qreal pixels);
     [[nodiscard]] qreal taper() const noexcept { return taper_; }
     void setTaper(qreal pixels);
+    [[nodiscard]] RigBoardDrag* drag() const noexcept { return drag_; }
+    void setDrag(RigBoardDrag* drag);
     [[nodiscard]] int litCable() const noexcept { return litCable_; }
     void setLitCable(int cable);
     [[nodiscard]] int nodesMade() const noexcept { return nodesMade_; }
@@ -71,6 +78,7 @@ public:
 
 signals:
     void boardChanged();
+    void dragChanged();
     void lookChanged();
 
 protected:
@@ -81,7 +89,9 @@ private:
     void look(Value& member, const Value& value);
 
     QPointer<RigBoardModel> board_;
+    QPointer<RigBoardDrag> drag_;
     QMetaObject::Connection connection_;
+    QList<QMetaObject::Connection> dragConnections_;
     QColor mono_{0x80, 0x80, 0x80};
     QColor stereo_{0x80, 0x80, 0x80};
     QColor lit_{Qt::white};
@@ -95,6 +105,8 @@ private:
     std::atomic<int> nodesMade_ = 0;
     std::atomic<int> writes_ = 0;
     std::vector<BoardVertex> vertices_;
+    // The board's routes and the cable being dragged, while one is.
+    std::vector<CableRoute> routes_;
 };
 
 } // namespace ghostnote::app

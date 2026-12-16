@@ -436,7 +436,27 @@ writes songs.
   hears a list in running order, "Overdrive, on, 2 of 6, from Gate, to Crunch
   amp". A board wider than its room scrolls and keeps the chosen block in sight.
   Sound > Rig > Lay out the board again forgets the places blocks were put in.
-  Moving blocks, drawing cables and the bar of blocks are not there yet.
+- The board is edited with the pointer, and each gesture is also a command.
+  A bar of blocks at the bottom of the board has a tab for the blocks starred
+  (kept with the player's settings) and one for each category, a search field
+  over all of them, and folds away, remembering it; a block is dragged from it or
+  added after the one chosen with Enter or a double click. A block always goes
+  into a cable: while one is dragged the nearest cable lights and shows the place
+  it would take, and dropped on a card it goes after it; the cable into the
+  rig's output has its own edit (`block-insert TRACK RIG KIND output`). A card dragged to a free cell keeps it, the sound unchanged;
+  dragged onto a cable it is taken out of its place and put there, its old
+  neighbours joined (`block-move ... onto`); dragged onto the bar, which says
+  "Drop to remove", it is taken out. A cable drawn from an output to a later
+  block's input adds a path; a cable taken by its end moves to another input, or
+  goes when dropped on nothing; a cable to an earlier block reorders the list
+  when that is possible. What the song would refuse (a fifth path, a loop, a
+  block left with no way in or out, a cell taken, an octaver away from the
+  input) is told by the pointer before the drop, never in a dialog after, and
+  Escape gives everything back; an undo or a change of rig during a drag
+  gives it up. Each is one undo step. Sound > Rig has "Add a block after the
+  selected one" (by category), "Connect the block to...", "Add a path beside the
+  block", beside the commands that move and take blocks out, and all are in the
+  command palette.
 - The Rig tab has a browser of rigs, opened by the rig's name in the tab's top
   row, Sound > Rig > Choose a rig or the command palette: over the strip, not a
   dialog, so the score stays in view and playback goes on. Ghostnote's six rigs
@@ -732,6 +752,16 @@ writes songs.
   them back, and the wheel and the arrows move them. The followers are the
   processor's own, run on the interface thread: nothing is added to the audio
   thread. `ghostnote-cli transient-curve` prints the shaper's response.
+- A multiband's full view draws the spectrum of the sound before and after it
+  split into its bands: the crossovers are vertical lines dragged across it, each
+  band's gain is a handle on its column dragged up and down, and the gain
+  reduction each band takes off hangs from that line as it plays, as the meters
+  read it. A band picked, by a click, its chip or the arrows, shows its threshold,
+  ratio and gain as knobs beside the display, with the depth. The handles are
+  heard as they move, one undo step when let go, Escape gives them back, and the
+  wheel and the arrows move them; the crossovers keep to their parameters' ranges
+  and can meet at 1 kHz. In the Rig tab the views of a block now read the block's
+  own sound and gain reduction.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

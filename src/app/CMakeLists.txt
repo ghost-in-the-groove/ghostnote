@@ -18,6 +18,7 @@ add_library(ghostnote_app_view STATIC
   src/reverb_geometry.cpp
   src/delay_geometry.cpp
   src/transient_geometry.cpp
+  src/multiband_geometry.cpp
   src/decibel_scale.cpp
   src/dynamics_lane.cpp
   src/effect_view.cpp
@@ -120,7 +121,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/PanelNames.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/PanelNames.qml qml/BlockBarState.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -208,6 +209,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigStrip.qml
     qml/RigBoard.qml
     qml/RigBoardCard.qml
+    qml/BlockBar.qml
+    qml/BlockBarState.qml
     qml/RigSnapshots.qml
     qml/RigMacros.qml
     qml/RigPathsCard.qml
@@ -220,6 +223,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ReverbView.qml
     qml/DelayView.qml
     qml/LimiterView.qml
+    qml/MultibandView.qml
     qml/TransientView.qml
     qml/UtilityView.qml
     qml/CaptureView.qml
@@ -274,6 +278,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_strip_model.cpp
     src/rig_board_model.hpp
     src/rig_board_model.cpp
+    src/rig_board_drag.hpp
+    src/rig_board_drag.cpp
     src/rig_cables_item.hpp
     src/rig_cables_item.cpp
     src/compressor_editor.hpp
@@ -298,6 +304,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/limiter_editor.cpp
     src/limiter_items.hpp
     src/limiter_items.cpp
+    src/multiband_editor.hpp
+    src/multiband_editor.cpp
+    src/multiband_items.hpp
+    src/multiband_items.cpp
     src/transient_editor.hpp
     src/transient_editor.cpp
     src/transient_items.hpp

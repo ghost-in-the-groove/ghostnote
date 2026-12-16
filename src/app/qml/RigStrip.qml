@@ -464,6 +464,7 @@ Item {
             objectName: "rigView"
             editor: root.editor
             files: root.editor.files
+            meters: root.meters
             tint: root.tint
         }
     }

@@ -1922,6 +1922,43 @@ std::unique_ptr<Command> insertRigBlockOnCable(const Song& song, std::size_t tra
     return edited(track, std::move(found.rigs), std::string(edit_names::kAddBlock));
 }
 
+std::unique_ptr<Command> appendRigBlock(const Song& song, std::size_t track, RigId rig,
+                                        EffectKind kind) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    // With no cable written it takes the block before it: the last one.
+    target.blocks.push_back(newRigBlock(target, kind));
+    tidyRigCables(target);
+    return edited(track, std::move(found.rigs), std::string(edit_names::kAddBlock));
+}
+
+std::unique_ptr<Command> moveRigBlockOntoCable(const Song& song, std::size_t track, RigId rig,
+                                               RigBlockId block, RigBlockId into,
+                                               const RigCable& cable) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    const std::size_t from = blockAt(target, block);
+    std::vector<RigCable> asked = cablesInto(target, blockAt(target, into));
+    (void)wireOf(asked, into, cable);
+    if (into == block || cable.from == block) {
+        return nullptr; // it stands there already
+    }
+    RigBlock moved = target.blocks[from];
+    takeOutRigBlock(target, from);
+    const std::size_t at = blockAt(target, into);
+    std::vector<RigCable> cables = cablesInto(target, at);
+    const auto wire = wireOf(cables, into, cable);
+    moved.from = {RigCable{.from = cable.from, .fromPort = cable.fromPort, .toPort = 0}};
+    moved.at.reset();
+    RigCable joined = RigCable::ofBlock(moved.id);
+    joined.toPort = cable.toPort;
+    *wire = joined;
+    target.blocks[at].from = std::move(cables);
+    target.blocks.insert(target.blocks.begin() + static_cast<std::ptrdiff_t>(at), std::move(moved));
+    tidyRigCables(target);
+    return edited(track, std::move(found.rigs), std::string(edit_names::kMoveBlock));
+}
+
 std::unique_ptr<Command> connectRigBlocks(const Song& song, std::size_t track, RigId rig,
                                           RigBlockId into, const RigCable& cable) {
     FoundRig found = rigsWith(song, track, rig);

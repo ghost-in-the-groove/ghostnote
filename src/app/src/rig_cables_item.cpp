@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <utility>
 
 namespace ghostnote::app {
 
@@ -44,6 +45,36 @@ void RigCablesItem::setBoard(RigBoardModel* board) {
     dirty_ = true;
     update();
     emit boardChanged();
+}
+
+void RigCablesItem::setDrag(RigBoardDrag* drag) {
+    if (drag == drag_) {
+        return;
+    }
+    for (const QMetaObject::Connection& connection : std::as_const(dragConnections_)) {
+        QObject::disconnect(connection);
+    }
+    dragConnections_.clear();
+    drag_ = drag;
+    if (drag_) {
+        // The cable being drawn follows the pointer; a lit cable changes only
+        // with what the drop would do.
+        dragConnections_.append(connect(drag_, &RigBoardDrag::moved, this, [this] {
+            if (drag_ && drag_->drawing()) {
+                dirty_ = true;
+                update();
+            }
+        }));
+        for (const auto signal : {&RigBoardDrag::verdictChanged, &RigBoardDrag::activeChanged}) {
+            dragConnections_.append(connect(drag_, signal, this, [this] {
+                dirty_ = true;
+                update();
+            }));
+        }
+    }
+    dirty_ = true;
+    update();
+    emit dragChanged();
 }
 
 // Sets a member of the look and draws again when it changed.
@@ -94,8 +125,7 @@ QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
         return node;
     }
     dirty_ = false;
-    const std::span<const CableRoute> routes =
-        board_ ? board_->routes() : std::span<const CableRoute>();
+    std::span<const CableRoute> routes = board_ ? board_->routes() : std::span<const CableRoute>();
     const CableLook drawn{.mono = colourOf(mono_),
                           .stereo = colourOf(stereo_),
                           .lit = colourOf(lit_),
@@ -103,9 +133,20 @@ QSGNode* RigCablesItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
                           .feather = static_cast<float>(feather_),
                           .stereoGap = static_cast<float>(gap_),
                           .taper = static_cast<float>(taper_)};
-    const std::optional<std::size_t> lit =
+    std::optional<std::size_t> lit =
         litCable_ >= 0 ? std::optional<std::size_t>(static_cast<std::size_t>(litCable_))
                        : std::nullopt;
+    if (drag_ && drag_->active()) {
+        if (const std::optional<CableRoute> inHand = drag_->route()) {
+            // The cable in the hand, after the board's, lit.
+            routes_.assign(routes.begin(), routes.end());
+            routes_.push_back(*inHand);
+            routes = routes_;
+            lit = routes_.size() - 1;
+        } else if (drag_->lit() >= 0) {
+            lit = static_cast<std::size_t>(drag_->lit());
+        }
+    }
     if (vertices_.capacity() < cableVertexBound(routes)) {
         vertices_.reserve(cableVertexBound(routes));
     }

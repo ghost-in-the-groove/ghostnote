@@ -109,6 +109,7 @@ private:
     void queueUpdates();
     void queuePlainText();
     [[nodiscard]] QString overlappingBars() const;
+    void drawAFrameIfWaiting(qint64 since);
 
     QPointer<QQuickWindow> window_;
     StartupOptions options_;
@@ -126,6 +127,8 @@ private:
     bool again_ = false;     ///< set by a step that must run again on the next tick
     QString againWhy_;       ///< what a step running again waits for, if it says
     qint64 againSince_ = -1; ///< when that step first asked to run again
+    qint64 drawnAt_ = -1;    ///< when the check last drew a frame itself
+    int framesDrawn_ = 0;    ///< frames the check drew itself, for the report
     bool laidOut_ = false;
     int paintsBefore_ = 0;
     std::uint64_t layoutsAskedBefore_ = 0; ///< by the step that runs: one waits only for those

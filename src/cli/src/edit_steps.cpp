@@ -1110,11 +1110,15 @@ std::unique_ptr<Command> blockRemoveStep(const Song& song, const Step& step) {
 }
 
 // block-move <track> <rig> <block> before <block>|last
+//     | onto input|<block>[:<port>] <block>[:<port>]
 std::unique_ptr<Command> blockMoveStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
     const RigBlockId block = blockOf(step, 3);
-    (void)step.word(4);
+    if (step.word(4) == "onto") {
+        const auto [cable, into] = cableOf(step, 5);
+        return moveRigBlockOntoCable(song, track, rig, block, into, cable);
+    }
     return moveRigBlock(song, track, rig, block, placeOf(step, 4));
 }
 
@@ -1707,10 +1711,14 @@ std::unique_ptr<Command> cableMoveStep(const Song& song, const Step& step) {
 }
 
 // block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]
+//     | output
 std::unique_ptr<Command> blockInsertStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
     const EffectKind kind = effectKindOf(step, 3);
+    if (step.word(4) == "output" && !step.has(5)) {
+        return appendRigBlock(song, track, rig, kind);
+    }
     const auto [cable, into] = cableOf(step, 4);
     return insertRigBlockOnCable(song, track, rig, kind, into, cable);
 }
@@ -3413,7 +3421,8 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockRemoveStep},
     {.verb = "block-move",
      .section = Section::Rigs,
-     .forms = {"block-move <track> <rig> <block> before <block>|last"},
+     .forms = {"block-move <track> <rig> <block> before <block>|last",
+               "block-move <track> <rig> <block> onto input|<block>[:<port>] <block>[:<port>]"},
      .run = &blockMoveStep},
     {.verb = "block-set",
      .section = Section::Rigs,
@@ -3544,7 +3553,8 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &cableMoveStep},
     {.verb = "block-insert",
      .section = Section::Rigs,
-     .forms = {"block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]"},
+     .forms = {"block-insert <track> <rig> <kind> input|<block>[:<port>] <block>[:<port>]",
+               "block-insert <track> <rig> <kind> output"},
      .run = &blockInsertStep},
     {.verb = "path-add",
      .section = Section::Rigs,

@@ -136,7 +136,7 @@ TEST_CASE("chat: view and transport validate a whole request before changing the
     app::DocumentSet documents;
     openSong(documents, QStringLiteral("electric-guitar"));
     auto& score = *documents.current();
-    app::AudioController audio;
+    AudioController audio;
     audio.setDocument(&score);
     app::ChatHost host(documents, &audio, permitEdits);
     host.beginTurn("Show measure four");

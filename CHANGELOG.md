@@ -573,6 +573,26 @@ writes songs.
   The assignments are kept with the pedal's presses, in the settings of the
   machine. `ghostnote-cli pedal --macro 1="cc 74 ch 1 from 0 to 100"` tells
   the value each message gives.
+- The Rig tab shows a rig's macros and snapshots. The macros are named knobs
+  beside the strip and the Input section's trim is a knob too; each is heard
+  while dragged, is one undo step at the end and lets go on Escape, when the
+  view closes, when the rig changes and when the editor goes. A row above the
+  strip says Rig or one snapshot: the caret chooses it by the change of rig in
+  force there, and another one picked is heard in its place (a line says
+  "Heard instead of ...", with "Use it from here", which writes the change at
+  the caret, and "Back"). "+" stores the rig as it stands in the first free
+  slot and shows it; a snapshot's menu renames, stores over and clears it, and
+  "+" is greyed with the reason when the slots are full. With a snapshot shown,
+  a knob turned or a switch pressed is written into that snapshot (one undo
+  step) and takes a filled dot; its menu, and the command palette, have "Back to
+  the rig's value" and "Give it to the whole rig". What a snapshot cannot hold
+  changes the rig, and says "for the whole rig" beside the control. A value
+  says what moves it: the number of the macro that drives it and the stretch it
+  moves it over, a lane that changes it during the song, or the notes, wah or
+  whammy bar it follows, in its accessible name too. A chip of the rig that
+  sounds where a track has several carries a dot. In the command line,
+  `snapshot-values` writes several values of a block into a snapshot as one
+  step and `snapshot-reset` empties one, keeping its name.
 - An equaliser's full view shows its curve: the bands as nodes on it, the
   spectrum before and after it filled behind, and a piano along the bottom. A
   press on the curve adds a band where it falls (a cut at either end, a shelf

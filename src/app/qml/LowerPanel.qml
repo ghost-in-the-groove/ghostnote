@@ -636,8 +636,22 @@ Rectangle {
                             text: modelData.name
                             on: modelData.shown
                             tip: modelData.note
-                            Accessible.name: qsTr("Rig %1, %2").arg(modelData.name).arg(modelData.note)
+                            Accessible.name: modelData.playing
+                                             ? qsTr("Rig %1, %2, the song plays it here").arg(modelData.name).arg(modelData.note)
+                                             : qsTr("Rig %1, %2").arg(modelData.name).arg(modelData.note)
                             onClicked: root.rig.showRig(modelData.id)
+
+                            // The rig that sounds at the caret.
+                            Rectangle {
+                                visible: parent.modelData.playing
+                                x: parent.width - width - 3
+                                y: 3
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: Theme.accentInk
+                                Accessible.ignored: true
+                            }
                         }
                     }
                 }

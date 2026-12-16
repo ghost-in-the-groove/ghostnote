@@ -904,6 +904,8 @@ ApplicationWindow {
 
         objectName: "rigEditor"
         document: score
+        // A snapshot picked in place of the song's is heard through it.
+        audio: audio
 
         /// Shows the rig: the Rig panel, wherever it is.
         function show() {
@@ -3032,6 +3034,31 @@ ApplicationWindow {
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
                             enabled: rigEditor.current >= 0
                             onTriggered: rigEditor.remove(rigEditor.current)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            objectName: "storeSnapshotItem"
+                            command: "rig.snapshotStore"
+                            text: qsTr("Store a snapshot")
+                            disabledReason: !window.hasScore ? menuBar.songHint : !rigEditor.hasRig ? qsTr("Choose a rig for the track first.") : rigEditor.storeReason
+                            enabled: rigEditor.canStore
+                            onTriggered: rigEditor.storeSnapshot()
+                        }
+                        AppMenuItem {
+                            objectName: "snapshotBackItem"
+                            command: "rig.snapshotBack"
+                            text: qsTr("Back to the rig's value")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Turn a knob with a snapshot shown first.")
+                            enabled: rigEditor.touchedHeld
+                            onTriggered: rigEditor.takeBackTouched()
+                        }
+                        AppMenuItem {
+                            objectName: "snapshotGiveItem"
+                            command: "rig.snapshotGive"
+                            text: qsTr("Give it to the whole rig")
+                            disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Turn a knob with a snapshot shown first.")
+                            enabled: rigEditor.touchedGives
+                            onTriggered: rigEditor.giveTouchedToRig()
                         }
                     }
                     AppMenu {

@@ -190,6 +190,13 @@
 <context>
     <name>ghostnote::app::RigEditor</name>
     <message numerus="yes">
+        <source>A rig holds %n snapshots at most. Clear one to store another.</source>
+        <translation>
+            <numerusform>A rig holds %n snapshot at most. Clear one to store another.</numerusform>
+            <numerusform>A rig holds %n snapshots at most. Clear one to store another.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>A rig holds %n blocks at most.</source>
         <translation>
             <numerusform>A rig holds %n block at most.</numerusform>

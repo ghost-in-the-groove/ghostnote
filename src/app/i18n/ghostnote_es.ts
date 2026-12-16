@@ -1169,6 +1169,29 @@
     </message>
 </context>
 <context>
+    <name>Knob</name>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>for the whole rig</source>
+        <translation>para todo el rig</translation>
+    </message>
+    <message>
+        <source>Back to the rig&apos;s value</source>
+        <translation>Volver al valor del rig</translation>
+    </message>
+    <message>
+        <source>Give it to the whole rig</source>
+        <translation>Dárselo a todo el rig</translation>
+    </message>
+    <message>
+        <source>A macro&apos;s value stays in the snapshot.</source>
+        <translation>El valor de un macro se queda en la snapshot.</translation>
+    </message>
+</context>
+<context>
     <name>KnobField</name>
     <message>
         <source>%1, type a value</source>
@@ -1394,6 +1417,10 @@
     <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Rig %1, %2, the song plays it here</source>
+        <translation>Rig %1, %2, la canción lo toca aquí</translation>
     </message>
     <message>
         <source>Rig %1, %2</source>
@@ -2926,6 +2953,26 @@
         <translation>Quitar el bloque</translation>
     </message>
     <message>
+        <source>Store a snapshot</source>
+        <translation>Guardar una snapshot</translation>
+    </message>
+    <message>
+        <source>Choose a rig for the track first.</source>
+        <translation>Elige antes un rig para la pista.</translation>
+    </message>
+    <message>
+        <source>Back to the rig&apos;s value</source>
+        <translation>Volver al valor del rig</translation>
+    </message>
+    <message>
+        <source>Turn a knob with a snapshot shown first.</source>
+        <translation>Gira antes un mando con una snapshot a la vista.</translation>
+    </message>
+    <message>
+        <source>Give it to the whole rig</source>
+        <translation>Dárselo a todo el rig</translation>
+    </message>
+    <message>
         <source>Soundbank</source>
         <translation>Banco de sonido</translation>
     </message>
@@ -4052,6 +4099,13 @@
     </message>
 </context>
 <context>
+    <name>RigMacros</name>
+    <message>
+        <source>Macros</source>
+        <translation>Macros</translation>
+    </message>
+</context>
+<context>
     <name>RigMiniCard</name>
     <message>
         <source>%1, block %2 of %3, off</source>
@@ -4112,6 +4166,69 @@
     </message>
 </context>
 <context>
+    <name>RigSnapshots</name>
+    <message>
+        <source>Snapshots</source>
+        <translation>Snapshots</translation>
+    </message>
+    <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
+        <source>The rig as it stands, without a snapshot</source>
+        <translation>El rig tal como está, sin snapshot</translation>
+    </message>
+    <message>
+        <source>Rig, shown</source>
+        <translation>Rig, a la vista</translation>
+    </message>
+    <message>
+        <source>%1: the song plays it here</source>
+        <translation>%1: la canción la toca aquí</translation>
+    </message>
+    <message>
+        <source>Snapshot %1, the song plays it here</source>
+        <translation>Snapshot %1, la canción la toca aquí</translation>
+    </message>
+    <message>
+        <source>Snapshot %1</source>
+        <translation>Snapshot %1</translation>
+    </message>
+    <message>
+        <source>Store the rig as it stands as a snapshot</source>
+        <translation>Guardar el rig tal como está como snapshot</translation>
+    </message>
+    <message>
+        <source>Store a snapshot</source>
+        <translation>Guardar una snapshot</translation>
+    </message>
+    <message>
+        <source>Use it from here</source>
+        <translation>Usarla desde aquí</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Cambiar nombre…</translation>
+    </message>
+    <message>
+        <source>Store the rig as it stands over it</source>
+        <translation>Guardar encima el rig tal como está</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Vaciar</translation>
+    </message>
+    <message>
+        <source>Name of the snapshot</source>
+        <translation>Nombre de la snapshot</translation>
+    </message>
+</context>
+<context>
     <name>RigStrip</name>
     <message>
         <source>Input</source>
@@ -4136,18 +4253,6 @@
     <message>
         <source>Rig %1</source>
         <translation>Rig %1</translation>
-    </message>
-    <message>
-        <source>Trim, %1 dB</source>
-        <translation>Ajuste, %1 dB</translation>
-    </message>
-    <message>
-        <source>Trim</source>
-        <translation>Ajuste</translation>
-    </message>
-    <message>
-        <source>%1 dB</source>
-        <translation>%1 dB</translation>
     </message>
     <message>
         <source>Choose an amp</source>
@@ -8198,12 +8303,67 @@
         <source>from measure %1</source>
         <translation>desde el compás %1</translation>
     </message>
+    <message>
+        <source>Heard instead of %1</source>
+        <translation>Suena en lugar de %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>A rig holds %n snapshots at most. Clear one to store another.</source>
+        <translation>
+            <numerusform>Un rig guarda %n snapshot como máximo. Vacía una para guardar otra.</numerusform>
+            <numerusform>Un rig guarda %n snapshots como máximo. Vacía una para guardar otra.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Macro %1</source>
+        <translation>Macro %1</translation>
+    </message>
+    <message>
+        <source>its own value in %1</source>
+        <translation>su propio valor en %1</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Ajuste</translation>
+    </message>
+    <message>
+        <source>for the whole rig</source>
+        <translation>para todo el rig</translation>
+    </message>
+    <message>
+        <source>moved by macro %1, %2</source>
+        <translation>movido por el macro %1, %2</translation>
+    </message>
+    <message>
+        <source>changes during the song</source>
+        <translation>cambia durante la canción</translation>
+    </message>
+    <message>
+        <source>follows the notes</source>
+        <translation>sigue las notas</translation>
+    </message>
+    <message>
+        <source>follows the wah marks</source>
+        <translation>sigue las marcas de wah</translation>
+    </message>
+    <message>
+        <source>follows the whammy bar</source>
+        <translation>sigue la palanca</translation>
+    </message>
+    <message>
+        <source>Snapshot %1</source>
+        <translation>Snapshot %1</translation>
+    </message>
     <message numerus="yes">
         <source>A rig holds %n blocks at most.</source>
         <translation>
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Macro %1 moves this: turn the macro.</source>
+        <translation>El macro %1 mueve esto: gira el macro.</translation>
     </message>
 </context>
 <context>

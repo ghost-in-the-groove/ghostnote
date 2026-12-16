@@ -167,3 +167,22 @@ name = 'rig_block_kind_unknown'
 run = 'edit --in {out}/cli-rig-values.ghost "block-kind 0 1 3 banjo"'
 exit = 2
 stderr = 'banjo'
+
+# A snapshot's values as one step, and a snapshot stored as the rig stands
+# (ADR-0441): the Utility block's gain and width, then gain back to the rig's own.
+[[case]]
+name = 'rig_snapshot_values_song'
+run = '--json edit --out {out}/cli-rig-snapshot-values.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Cards" "block-add 0 1 utility" "snapshot-store 0 1 0 Lead" "snapshot-values 0 1 0 1 gain -6 width 150" "snapshot-values 0 1 0 1 gain 0"'
+json_has = '{"undo":{"count":7}}'
+makes = 'cli-rig-snapshot-values.ghost'
+
+[[case]]
+name = 'rig_snapshot_as_rig'
+run = '--json edit --in {out}/cli-rig-snapshot-values.ghost "snapshot-reset 0 1 0"'
+json_has = '{"undo":{"count":1}}'
+
+[[case]]
+name = 'rig_snapshot_values_needs_a_value'
+run = 'edit --in {out}/cli-rig-snapshot-values.ghost "snapshot-values 0 1 0 1 gain"'
+exit = 2
+stderr = 'needs a value after it'

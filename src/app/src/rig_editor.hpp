@@ -8,6 +8,7 @@
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "audio_controller.hpp"
 #include "effect_editor.hpp"
 #include "rig_strip.hpp"
 #include "rig_strip_model.hpp"
@@ -19,6 +20,9 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -42,6 +46,18 @@ namespace ghostnote::app {
 /// the editor goes. Without a document, a song or a rig it is empty and its
 /// edits do nothing. What the frame reads and writes of a block is the base's
 /// (EffectEditor).
+///
+/// Macros and snapshots (ADR-0441, section 5). The row of snapshots says Rig or
+/// one snapshot of the rig, the one the rig change in force at the caret names
+/// unless the player picked another, and every card and knob shows the rig's
+/// values as that snapshot has them. A knob turned with a snapshot shown is
+/// written into the snapshot, one undo step, whatever it cannot hold going to
+/// the rig; a macro the same. A snapshot picked that the song does not play at
+/// the caret is heard in its place through the audition of the audio
+/// controller, a rig and a snapshot asked for again at every change of what is
+/// shown, because while an audition is on the song's rig is not what plays:
+/// a knob turned there is heard by asking for the audition again with the value
+/// in the rig it is made of, which the audition's own wait of 120 ms spaces.
 class RigEditor : public EffectEditor {
     Q_OBJECT
     QML_ELEMENT
@@ -74,6 +90,34 @@ class RigEditor : public EffectEditor {
     /// open block, or empty for none. Setting it opens that block of the rig
     /// shown.
     Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
+    /// The audio controller that hears a snapshot picked in place of the one
+    /// the song plays (ADR-0441, section 5); without one a pick is shown and
+    /// not heard.
+    Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
+    /// The rig's snapshots in the order of their slots, each a map of `slot`,
+    /// `name`, `shown` (the one the strip shows) and `playing` (the one the
+    /// song plays at the caret).
+    Q_PROPERTY(QVariantList snapshots READ snapshots NOTIFY snapshotsChanged)
+    /// The slot of the snapshot shown; -1 for the rig as it stands, and its name.
+    Q_PROPERTY(int snapshot READ snapshot NOTIFY snapshotsChanged)
+    Q_PROPERTY(QString snapshotName READ snapshotName NOTIFY snapshotsChanged)
+    /// "Heard instead of <what the song plays>" while a snapshot (or the rig)
+    /// the song does not play at the caret is heard in its place; empty
+    /// otherwise.
+    Q_PROPERTY(QString heardInstead READ heardInstead NOTIFY snapshotsChanged)
+    /// Whether a snapshot can be stored, and why not when it cannot.
+    Q_PROPERTY(bool canStore READ canStore NOTIFY snapshotsChanged)
+    Q_PROPERTY(QString storeReason READ storeReason NOTIFY snapshotsChanged)
+    /// The rig's macros in the order of their slots, each as a knob reads it
+    /// (a map of `name`, `rigKnob` "macro", `slot`, `position`, `initial`,
+    /// `origin`, `min`, `max`, `steps`, `unit`, `choices`, `place` -1 and
+    /// `mark`), as the snapshot shown has them; and the trim's knob.
+    Q_PROPERTY(QVariantList macros READ macros NOTIFY macrosChanged)
+    Q_PROPERTY(QVariantMap trimKnob READ trimKnob NOTIFY macrosChanged)
+    /// Whether the knob touched last holds its own value in the snapshot shown
+    /// (it can be taken back), and whether it can be given to the whole rig.
+    Q_PROPERTY(bool touchedHeld READ touchedHeld NOTIFY marksChanged)
+    Q_PROPERTY(bool touchedGives READ touchedGives NOTIFY marksChanged)
 
 public:
     explicit RigEditor(QObject* parent = nullptr);
@@ -95,6 +139,18 @@ public:
     [[nodiscard]] static QVariantList builtins();
     [[nodiscard]] QString view() const;
     void setView(const QString& view);
+    [[nodiscard]] AudioController* audio() const noexcept { return audio_; }
+    void setAudio(AudioController* audio);
+    [[nodiscard]] QVariantList snapshots() const { return snapshots_; }
+    [[nodiscard]] int snapshot() const noexcept { return snapshot_ ? *snapshot_ : -1; }
+    [[nodiscard]] QString snapshotName() const;
+    [[nodiscard]] QString heardInstead() const { return instead_; }
+    [[nodiscard]] bool canStore() const;
+    [[nodiscard]] QString storeReason() const;
+    [[nodiscard]] QVariantList macros() const { return macros_; }
+    [[nodiscard]] QVariantMap trimKnob() const { return trimKnob_; }
+    [[nodiscard]] bool touchedHeld() const;
+    [[nodiscard]] bool touchedGives() const;
 
     /// The model of section `part` of the strip (StripSection), made the
     /// first time it is asked for and kept; it follows the rig from then on.
@@ -129,12 +185,53 @@ public:
     /// band's values (EffectEditor::editBand()).
     bool editBand(const BandEdit& edit) override;
 
+    // ---- Snapshots (ADR-0441, section 5) ------------------------------------------
+    /// Shows snapshot `slot` of the rig, or with -1 the rig as it stands, in
+    /// place of the one the caret's rig change names: until the caret moves
+    /// to another change or another track, the snapshot is heard instead of
+    /// the song's. The one the song plays at the caret asks for no audition.
+    Q_INVOKABLE void pickSnapshot(int slot);
+    /// Gives the song's own snapshot back: the audition ends.
+    Q_INVOKABLE void back();
+    /// Writes the change of rig at the caret's measure that plays what is
+    /// heard instead: one step, "Change rig changes". Returns whether it did.
+    Q_INVOKABLE bool useFromHere();
+    /// Stores the rig as it stands in the first free slot and shows it: "Store
+    /// snapshot". Returns whether it did.
+    Q_INVOKABLE bool storeSnapshot();
+    /// Names snapshot `slot` `name`; makes it as the rig stands (it holds
+    /// nothing of its own, the changes that name it go on naming it); frees it.
+    Q_INVOKABLE void renameSnapshot(int slot, const QString& name);
+    Q_INVOKABLE void storeOver(int slot);
+    Q_INVOKABLE void clearSnapshot(int slot);
+    /// Takes back the touched knob's own value in the snapshot shown, or gives
+    /// it to the whole rig (takeBack(), giveToRig()).
+    Q_INVOKABLE void takeBackTouched();
+    Q_INVOKABLE void giveTouchedToRig();
+    /// The pointer is over rig macro `slot`, or left it (-1): the open block's
+    /// knobs it moves are lit.
+    Q_INVOKABLE void lightRigMacro(int slot);
+
+    // ---- The rig's macros and trim as knobs (EffectEditor) -------------------------
+    [[nodiscard]] QString rigKnobText(const QString& knob, int which, double value) const override;
+    bool previewRigKnob(const QString& knob, int which, double value) override;
+    void endRigKnob(const QString& knob, int which) override;
+    void commitRigKnob(const QString& knob, int which, double value) override;
+    void takeBack(const QString& knob, int which) override;
+    void giveToRig(const QString& knob, int which) override;
+    void touchKnob(const QString& knob, int which) override;
+
 signals:
     void documentChanged();
     /// The track or the rig shown changed.
     void placeChanged();
     /// The track's rigs, the shown rig's name or its trim changed.
     void rigsChanged();
+    void audioChanged();
+    /// The snapshots, the one shown or what is heard instead changed.
+    void snapshotsChanged();
+    /// The rig's macros or its trim, as the snapshot shown has them, changed.
+    void macrosChanged();
 
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
@@ -155,8 +252,51 @@ private:
         friend bool operator==(const Shown&, const Shown&) = default;
     };
 
+    /// What the caret's track plays at the caret: the rig in force and the
+    /// snapshot of the change that named it.
+    struct Force {
+        const core::Rig* rig = nullptr;
+        std::optional<std::uint8_t> snapshot;
+    };
+    [[nodiscard]] static Force forceAt(const core::Track& held, std::size_t measure);
+    /// The caret's track and measure when it is on a track, else none.
+    [[nodiscard]] Force forceNow() const;
+    /// The rig as the player hears it with snapshot `slot` (or none) in force:
+    /// its blocks' values and switches as the snapshot and the macros give them.
+    [[nodiscard]] static core::Rig viewOf(const core::Rig& rig, std::optional<std::uint8_t> slot);
+    /// The rig as the card and knobs show it: the song's, or its view.
+    [[nodiscard]] const core::Rig* viewNow() const;
+
     /// Reads the song again and tells the views what changed, row by row.
     void sync();
+    /// The snapshots, the macros, the marks and the audition, from what sync()
+    /// found.
+    void syncSnapshots(const std::optional<Shown>& shown, const core::Rig* rig, const Force& force);
+    void syncMacros(const core::Rig* rig);
+    void syncMarks();
+    void syncAudition(const core::Rig* rig);
+    /// The song's own edit of what a knob writes, as the core command, or null
+    /// when nothing would change; it throws what core throws. One that is
+    /// refused here (a macro moves the parameter) throws too.
+    [[nodiscard]] std::unique_ptr<core::Command>
+    valueCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
+                 std::size_t parameter, double value) const;
+    [[nodiscard]] std::unique_ptr<core::Command> macroCommand(const core::Song& song,
+                                                              std::size_t track, core::RigId rig,
+                                                              int slot, double position) const;
+    [[nodiscard]] std::unique_ptr<core::Command>
+    trimCommand(const core::Song& song, std::size_t track, core::RigId rig, double decibels) const;
+    /// The rig as it would be after `make`'s edit, or none when the edit
+    /// changes nothing or is refused.
+    template <typename Make>
+    [[nodiscard]] std::optional<core::Rig> rigAfter(Make make) const;
+    /// Hears `heard`, the rig after a knob's edit, in place of the song's:
+    /// while a snapshot is heard instead of the song's, by asking for the
+    /// audition again; reports whether it did.
+    bool hearInAudition(std::optional<core::Rig> heard);
+    /// Asks the audio controller for what is shown again, with the rig as the
+    /// song holds it, after a drag that was given up.
+    void restoreAudition();
     /// The rig the caret's track shows now, with the song's pinned choice
     /// kept or let go: none for a track with no rig. `onTrack` says whether
     /// the caret is on a track at all.
@@ -193,6 +333,43 @@ private:
     std::array<RigStripModel*, kStripSections> strips_{};
     // The knobs handed to playback and not yet let go.
     std::vector<audio::RigKnob> held_;
+
+    // ---- Snapshots -----------------------------------------------------------------
+    // What the player picked in the row of snapshots: the snapshot (none for
+    // the rig as it stands) over what the caret's change named, for the rig and
+    // the track it was picked on. It goes when the caret moves to another
+    // change, another rig or track, and when another song opens.
+    struct Pick {
+        std::optional<std::uint8_t> slot;
+        Shown shown;
+        core::RigId over = 0;
+        std::optional<std::uint8_t> overSnapshot;
+    };
+    std::optional<Pick> pick_;
+    // The snapshot shown, and the one the song plays at the caret for the rig
+    // shown (none when it is another rig or the change names none).
+    std::optional<std::uint8_t> snapshot_;
+    std::optional<std::uint8_t> forced_;
+    // What the row says of the snapshot heard instead, empty for none.
+    QString instead_;
+    QVariantList snapshots_;
+    QVariantList macros_;
+    QVariantMap trimKnob_;
+    // The shown rig with the snapshot's values, while it differs from the song's
+    // (the rig has macros or a snapshot is shown).
+    std::optional<core::Rig> view_;
+    // The knob touched last: its kind ("" for a parameter of the open block)
+    // and its place or slot.
+    QString touchedKnob_;
+    int touchedWhich_ = -1;
+    bool touched_ = false;
+
+    // ---- The audition of what is heard instead --------------------------------------
+    QPointer<AudioController> audio_;
+    // This editor asked for an audition and has not given it up.
+    bool audioAsked_ = false;
+    // A knob is being heard through the audition: no other request replaces it.
+    int hearingAudition_ = 0;
 };
 
 } // namespace ghostnote::app

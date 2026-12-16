@@ -737,7 +737,7 @@ private:
         item.endThickness = kLineThickness;
         item.role = Role::Bend;
         item.voice = currentVoice();
-        item.measure = measure_;
+        item.measure = static_cast<std::uint32_t>(measure_);
         markVoice(currentVoice());
         list_.curves.push_back(item);
     }

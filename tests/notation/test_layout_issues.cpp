@@ -97,7 +97,10 @@ DisplayList page() {
 }
 
 GlyphItem glyph(Glyph which, Role role, Point origin, std::size_t measure = 0) {
-    return GlyphItem{.glyph = which, .origin = origin, .role = role, .measure = measure};
+    return GlyphItem{.origin = origin,
+                     .measure = static_cast<std::uint32_t>(measure),
+                     .glyph = which,
+                     .role = role};
 }
 
 TextItem text(std::string words, Role role, Point origin, double size = 1.0) {

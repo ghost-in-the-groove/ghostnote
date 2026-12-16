@@ -20,6 +20,7 @@ and `kMaxDecodedSamples`).
 | `fuzz_flac` | RFC 9639 FLAC audio decoder | `decodeFlac()` | `corpus/fuzz_flac/` |
 | `fuzz_nam` | What a capture (`.nam`) says of itself | `describeCapture()` | `corpus/fuzz_nam/` |
 | `fuzz_acp` | Recorded ACP messages | `AcpClient::receive()` | `corpus/fuzz_acp/` |
+| `fuzz_mcp` | Recorded MCP requests | `McpServer::receive()` | `corpus/fuzz_mcp/` |
 
 ## Building and running
 

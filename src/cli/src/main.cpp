@@ -8,6 +8,7 @@
 
 #include "chat_replay.hpp"
 #include "common.hpp"
+#include "mcp_commands.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -183,6 +184,7 @@ int main(int argc, char** argv) {
     registerChordFilterCommands(app, context);
     registerChordFingeringCommands(app, context);
     addEditCommands(app, context);
+    addMcpCommands(app, context);
     addEffectCommands(app, context);
     addMeterCommands(app, context);
     addFileCommands(app, context);

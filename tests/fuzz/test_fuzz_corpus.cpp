@@ -34,7 +34,7 @@ struct TargetSpec {
     FuzzFn run;
 };
 
-constexpr std::array<TargetSpec, 12> kTargets{{
+constexpr std::array<TargetSpec, 13> kTargets{{
     {"fuzz_gp3_5", &ghostnote::fuzz::gp35},
     {"fuzz_gpx", &ghostnote::fuzz::gpx},
     {"fuzz_gp6_8", &ghostnote::fuzz::gp68},
@@ -47,6 +47,7 @@ constexpr std::array<TargetSpec, 12> kTargets{{
     {"fuzz_flac", &ghostnote::fuzz::flac},
     {"fuzz_nam", &ghostnote::fuzz::nam},
     {"fuzz_acp", &ghostnote::fuzz::acp},
+    {"fuzz_mcp", &ghostnote::fuzz::mcp},
 }};
 
 std::vector<std::uint8_t> readBytes(const std::filesystem::path& path) {

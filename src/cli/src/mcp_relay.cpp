@@ -64,11 +64,26 @@ std::filesystem::path discovery() {
 
 #if defined(_WIN32)
 
-bool writeAll(HANDLE to, std::string_view bytes) {
+// A synchronous read on a named pipe can hold up the write of the very
+// request it is waiting to hear back about. Give each direction its own
+// event. Only the inherited standard handles use synchronous operations.
+bool completed(HANDLE handle, BOOL ok, OVERLAPPED* pending, DWORD& count) {
+    if (!pending) {
+        return ok && count;
+    }
+    return (ok || GetLastError() == ERROR_IO_PENDING) &&
+           GetOverlappedResult(handle, pending, &count, TRUE) && count;
+}
+
+bool writeAll(HANDLE to, std::string_view bytes, HANDLE event) {
     while (!bytes.empty()) {
         DWORD written = 0;
-        if (!WriteFile(to, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) ||
-            !written) {
+        OVERLAPPED operation{};
+        operation.hEvent = event;
+        auto* pending = event ? &operation : nullptr;
+        const auto ok =
+            WriteFile(to, bytes.data(), static_cast<DWORD>(bytes.size()), &written, pending);
+        if (!completed(to, ok, pending, written)) {
             return false;
         }
         bytes.remove_prefix(written);
@@ -78,12 +93,19 @@ bool writeAll(HANDLE to, std::string_view bytes) {
 
 // Standard handles can be synchronous pipes. Interrupt the other direction
 // when either closes, even if the caller is still holding its stdin open.
-void forward(std::stop_token stop, HANDLE from, HANDLE to) {
+void forward(std::stop_token stop, HANDLE from, HANDLE to, HANDLE readEvent, HANDLE writeEvent) {
     std::array<char, kBuffer> buffer;
-    DWORD count = 0;
-    while (!stop.stop_requested() &&
-           ReadFile(from, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr) &&
-           count && !stop.stop_requested() && writeAll(to, {buffer.data(), count})) {
+    while (!stop.stop_requested()) {
+        OVERLAPPED operation{};
+        operation.hEvent = readEvent;
+        auto* pending = readEvent ? &operation : nullptr;
+        DWORD count = 0;
+        const auto ok =
+            ReadFile(from, buffer.data(), static_cast<DWORD>(buffer.size()), &count, pending);
+        if (!completed(from, ok, pending, count) || stop.stop_requested() ||
+            !writeAll(to, {buffer.data(), count}, writeEvent)) {
+            return;
+        }
     }
 }
 
@@ -91,25 +113,34 @@ bool relay(const std::string& name, const std::string& handshake) {
     if (!name.starts_with(R"(\\.\pipe\ghostnote-)")) {
         return false;
     }
-    const HANDLE pipe =
-        CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                    SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+    const HANDLE pipe = CreateFileA(
+        name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) {
         return false;
     }
-    const bool ready = writeAll(pipe, handshake);
+    const HANDLE readEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    const HANDLE writeEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    const bool ready = readEvent && writeEvent && writeAll(pipe, handshake, writeEvent);
     if (ready) {
-        std::jthread input(forward, GetStdHandle(STD_INPUT_HANDLE), pipe);
-        std::jthread output(forward, pipe, GetStdHandle(STD_OUTPUT_HANDLE));
+        std::jthread input(forward, GetStdHandle(STD_INPUT_HANDLE), pipe, nullptr, writeEvent);
+        std::jthread output(forward, pipe, GetStdHandle(STD_OUTPUT_HANDLE), readEvent, nullptr);
         HANDLE threads[] = {input.native_handle(), output.native_handle()};
         WaitForMultipleObjects(2, threads, FALSE, INFINITE);
         input.request_stop();
         output.request_stop();
         // A read may start between the stop check and the cancellation.
         do {
+            CancelIoEx(pipe, nullptr);
             CancelSynchronousIo(threads[0]);
             CancelSynchronousIo(threads[1]);
         } while (WaitForMultipleObjects(2, threads, TRUE, 10) == WAIT_TIMEOUT);
+    }
+    if (readEvent) {
+        CloseHandle(readEvent);
+    }
+    if (writeEvent) {
+        CloseHandle(writeEvent);
     }
     CloseHandle(pipe);
     return ready;

@@ -4074,6 +4074,78 @@ void Startup::queueLowerPanel() {
               "the strip came back with the board still made");
         return true;
     });
+    // Its files (ADR-0441, section 7): a cabinet's view says what its response
+    // is, with its curve, and offers a second; a capture block with no file
+    // offers to choose one; neither reads anything once closed.
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (rig == nullptr) {
+            again_ = true;
+            return false;
+        }
+        for (int row = 0; row < rig->count(); ++row) {
+            if (rig->data(rig->index(row), ghostnote::app::RigEditor::KindRole).toString() ==
+                QStringLiteral("cabinet")) {
+                rig->setCurrent(row);
+                rig->setOpenId(rig->currentId());
+                return true;
+            }
+        }
+        check(false, "the built-in rig has no cabinet to show the files of");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("cabinetView"));
+        auto* curve = findItem(window_->contentItem(), QStringLiteral("fileCardCurve"));
+        if (rig == nullptr || view == nullptr || !view->isVisible() || curve == nullptr ||
+            !curve->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const ghostnote::app::RigFiles* files = rig->files();
+        check(files->active() && files->kind() == QStringLiteral("cabinet") &&
+                  files->files().size() == 1,
+              "a cabinet's view does not hold its response");
+        check(findItem(window_->contentItem(), QStringLiteral("fileCardTitle")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("cabinetChoose")) != nullptr,
+              "a cabinet's view does not name its response or offer a second");
+        auto* licence = findItem(window_->contentItem(), QStringLiteral("fileCard_licence"));
+        check(licence != nullptr && licence->activeFocusOnTab(),
+              "a response's licence cannot be reached by Tab");
+        // A capture block added, with no file yet: its view offers to choose one.
+        const int blocksBefore = rig->count();
+        check(rig->add(QStringLiteral("capture"),
+                       static_cast<int>(ghostnote::app::StripSection::Amp)) &&
+                  rig->count() == blocksBefore + 1,
+              "a capture block could not be added");
+        for (int row = 0; row < rig->count(); ++row) {
+            if (rig->data(rig->index(row), ghostnote::app::RigEditor::KindRole).toString() ==
+                QStringLiteral("capture")) {
+                rig->setCurrent(row);
+                rig->setOpenId(rig->currentId());
+            }
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("captureView"));
+        auto* choose = findItem(window_->contentItem(), QStringLiteral("captureChoose"));
+        if (rig == nullptr || view == nullptr || !view->isVisible() || choose == nullptr ||
+            !choose->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->files()->kind() == QStringLiteral("capture") && rig->files()->files().isEmpty(),
+              "a capture block with no file shows one");
+        check(choose->activeFocusOnTab(),
+              "the button that chooses a capture cannot be reached by Tab");
+        score_->undo(); // the capture block goes, and its view with it
+        rig->setCurrent(0);
+        rig->setOpenId(rig->currentId());
+        return true;
+    });
     steps_.emplace_back([this, check] {
         auto* view = findItem(window_->contentItem(), QStringLiteral("rigView"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));

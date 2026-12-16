@@ -8,8 +8,9 @@
 // (SaturationView, ADR-0444), a reverb its decay and tail (ReverbView,
 // ADR-0446), a delay its repeats (DelayView, ADR-0446), a limiter its levels and
 // ceiling (LimiterView, ADR-0449), a transient shaper its followers and
-// response (TransientView), a utility its image and lows (UtilityView) and a
-// multiband its bands, crossovers and gain reduction (MultibandView, ADR-0450).
+// response (TransientView), a utility its image and lows (UtilityView), a
+// multiband its bands, crossovers and gain reduction (MultibandView, ADR-0450)
+// and a capture's or a cabinet's block the files it plays (CaptureView, CabinetView).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -26,6 +27,8 @@ Item {
     /// for an equaliser's spectra.
     property MeterHub meters: null
     property string chainPoint
+    /// The files of the rig, for a capture's or a cabinet's view (ADR-0441).
+    property RigFiles files: null
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("%1, all its values").arg(root.editor.openName)
@@ -191,6 +194,48 @@ Item {
         }
     }
 
+    // A capture's file and what it is, made only while one is open.
+    Loader {
+        id: captureLoader
+
+        objectName: "captureViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(120, Math.min(item ? item.implicitHeight : 200,
+                                                (root.height - header.height) * 0.62)) : 0
+        active: root.editor.openKind === "capture" && root.files !== null
+        visible: active
+        sourceComponent: CaptureView {
+            objectName: "captureView"
+            editor: root.editor
+            files: root.files
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
+    // A cabinet's responses and their curves, made only while one is open.
+    Loader {
+        id: cabinetLoader
+
+        objectName: "cabinetViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(120, Math.min(item ? item.implicitHeight : 200,
+                                                (root.height - header.height) * 0.62)) : 0
+        active: root.editor.openKind === "cabinet" && root.files !== null
+        visible: active
+        sourceComponent: CabinetView {
+            objectName: "cabinetView"
+            editor: root.editor
+            files: root.files
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     // A multiband's bands and crossovers, made only while one is open.
     Loader {
         id: multibandLoader
@@ -217,6 +262,7 @@ Item {
         y: header.height + curveLoader.height + compressorLoader.height + saturationLoader.height
            + reverbLoader.height + delayLoader.height + limiterLoader.height
            + transientLoader.height + utilityLoader.height + multibandLoader.height
+           + captureLoader.height + cabinetLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

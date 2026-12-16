@@ -24,6 +24,7 @@
 
 #include "common.hpp"
 #include "json_writer.hpp"
+#include "rig_library_commands.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -1659,8 +1660,9 @@ void addEffectCommands(CLI::App& app, Context& context) {
     });
 
     const auto addRigCosts = [](CLI::App& rigCommand, RigsOptions& options, bool withBudget) {
+        // rigs may list the player's library instead of a song's rigs.
         rigCommand.add_option("file", options.file, "A .ghost file or any file import reads")
-            ->required();
+            ->required(!withBudget);
         rigCommand.add_option("--costs", options.costs,
                               "The file the timings of rig-probe are kept in: shows the predicted "
                               "costs and the size each automatic capture plays");
@@ -1679,17 +1681,29 @@ void addEffectCommands(CLI::App& app, Context& context) {
         }
     };
     auto rigsOptions = std::make_shared<RigsOptions>();
-    auto* rigs = app.add_subcommand("rigs", "List a song's rigs: their blocks and cables");
-    rigs->preparse_callback(
-        [rigs, rigsOptions, addRigCosts, attached = std::make_shared<bool>(false)](std::size_t) {
-            if (*attached) {
-                return;
-            }
-            *attached = true;
-            addRigCosts(*rigs, *rigsOptions, true);
-        });
-    rigs->callback(
-        [&context, rigsOptions] { context.exitCode = runRigs(context.json, *rigsOptions); });
+    auto libraryOptions = std::make_shared<RigLibraryOptions>();
+    auto* rigs = app.add_subcommand(
+        "rigs", "List a song's rigs: their blocks and cables, or with --library the player's own");
+    rigs->preparse_callback([rigs, rigsOptions, libraryOptions, addRigCosts,
+                             attached = std::make_shared<bool>(false)](std::size_t) {
+        if (*attached) {
+            return;
+        }
+        *attached = true;
+        addRigCosts(*rigs, *rigsOptions, true);
+        addRigLibraryOptions(*rigs, *libraryOptions);
+    });
+    rigs->callback([&context, rigsOptions, libraryOptions] {
+        if (!libraryOptions->folder.empty()) {
+            context.exitCode = rigsOptions->file.empty()
+                                   ? runRigLibrary(context.json, *libraryOptions)
+                                   : usageError("rigs takes a file or --library, not both");
+        } else if (rigsOptions->file.empty()) {
+            context.exitCode = usageError("rigs takes a .ghost file, or --library FOLDER");
+        } else {
+            context.exitCode = runRigs(context.json, *rigsOptions);
+        }
+    });
 
     auto probeOptions = std::make_shared<RigsOptions>();
     auto* rigProbe =

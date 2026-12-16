@@ -409,6 +409,14 @@ writes songs.
   it stay (`rig-replace`); a track's rigs can be put in another order, the first
   being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
   style and a gain tag, which `ghostnote-cli effects` lists.
+- The player's own rigs are `.ghostrig` files in a `rigs` folder, beside an
+  index that holds each file's name, tags, size and date, so that listing them
+  opens only a file that is new or changed; a damaged or missing index is
+  built again, a file that cannot be read stays in the list with its reason,
+  and two rigs of one name are both kept and told apart. A rig file may carry
+  a style and a gain tag, which travel with it; favourites and recents are the
+  player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
+  lists, filters and edits them.
 - A guitar rig can be heard on a track before it is chosen: the transport plays
   the song with that rig on the track while it plays, with the song unchanged
   and nothing to undo, and an edit made meanwhile is heard in it too. A request

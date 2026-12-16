@@ -36,6 +36,7 @@ add_executable(ghostnote-cli
   src/play_report.cpp
   src/read_commands.cpp
   src/render_commands.cpp
+  src/rig_library_commands.cpp
   src/song_report.cpp
   src/theory_commands.cpp
   src/update_commands.cpp)

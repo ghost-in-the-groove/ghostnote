@@ -57,6 +57,7 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
    | `src/io` | std, core, files, miniz, pugixml, yyjson | Qt, JUCE |
    | `src/notation` | std, core, files, yyjson | Qt, JUCE |
    | `src/update` | std, core, yyjson | Qt, JUCE, FluidSynth |
+   | `src/steps` | std, core, files, io, notation | Qt, JUCE |
    | `src/cli` | std, all modules but app | Qt, JUCE, FluidSynth |
    | `src/app` | std, core, files, audio, io, notation, update, Qt | JUCE, FluidSynth |
 

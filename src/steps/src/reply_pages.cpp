@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "reply_pages.hpp"
+#include <ghostnote/steps/reply_pages.hpp>
 
 #include <algorithm>
 #include <numeric>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 ReplyPage replyPage(std::span<const std::size_t> sizes, std::size_t from, std::size_t bytes,
                     std::size_t fixed) {
@@ -26,4 +26,4 @@ ReplyPage replyPage(std::span<const std::size_t> sizes, std::size_t from, std::s
         .from = from, .end = end, .more = sizes.size() - end, .moreBytes = leftBytes - taken};
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

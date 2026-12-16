@@ -9,9 +9,9 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/names.hpp>
 
-#include "edit_steps.hpp"
-#include "names.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 
@@ -31,10 +31,6 @@
 #include <vector>
 
 using Catch::Matchers::Message;
-using ghostnote::cli::runStep;
-using ghostnote::cli::stepForms;
-using ghostnote::cli::StepState;
-using ghostnote::cli::StepSyntaxError;
 using ghostnote::core::BeatEffects;
 using ghostnote::core::Document;
 using ghostnote::core::Hairpin;
@@ -43,6 +39,10 @@ using ghostnote::core::JumpTo;
 using ghostnote::core::Song;
 using ghostnote::core::Strum;
 using ghostnote::core::Tempo;
+using ghostnote::steps::runStep;
+using ghostnote::steps::stepForms;
+using ghostnote::steps::StepState;
+using ghostnote::steps::StepSyntaxError;
 
 namespace {
 
@@ -205,11 +205,11 @@ TEST_CASE("Edit steps: a malformed step says how it is written and the words all
 
     const auto preset = syntaxErrorOf(run, "add-track guitar");
     REQUIRE(preset);
-    CHECK(preset->valid() == ghostnote::cli::instrumentPresetIds());
+    CHECK(preset->valid() == ghostnote::steps::instrumentPresetIds());
 
     const auto key = syntaxErrorOf(run, "key 0 H major");
     REQUIRE(key);
-    CHECK(key->valid() == ghostnote::cli::keyNames());
+    CHECK(key->valid() == ghostnote::steps::keyNames());
 
     const auto duration = syntaxErrorOf(run, "duration 3");
     REQUIRE(duration);
@@ -223,7 +223,7 @@ TEST_CASE("Edit steps: a malformed step says how it is written and the words all
     CHECK(syntaxErrorOf(run, "explode")->valid().empty());
 
     // Every verb the help lists, and only those.
-    for (const std::string_view verb : ghostnote::cli::stepVerbs()) {
+    for (const std::string_view verb : ghostnote::steps::stepVerbs()) {
         CAPTURE(verb);
         CHECK(std::ranges::count_if(stepForms(), [verb](std::string_view form) {
                   return form.starts_with(verb) &&
@@ -270,7 +270,7 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
     // takes in each of its first places, the places before it zero, and in
     // the places after a name it takes.
     std::vector<std::string> steps;
-    for (const std::string_view verb : ghostnote::cli::stepVerbs()) {
+    for (const std::string_view verb : ghostnote::steps::stepVerbs()) {
         std::string step(verb);
         for (int place = 1; place <= 4; ++place) {
             steps.push_back(step + " zzz");
@@ -331,7 +331,7 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
           "[cli][edit][help]") {
     // ADR-0232: edit --help SECTION lists a section's forms; together the
     // sections list every form, each once, in the order of the declarations.
-    const auto& sections = ghostnote::cli::stepSections();
+    const auto& sections = ghostnote::steps::stepSections();
     std::vector<std::string_view> names;
     std::vector<std::string_view> forms;
     std::vector<std::string_view> verbs;
@@ -359,8 +359,8 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
     std::ranges::sort(all);
     CHECK(forms == all);
     std::ranges::sort(verbs);
-    std::vector<std::string_view> known(ghostnote::cli::stepVerbs().begin(),
-                                        ghostnote::cli::stepVerbs().end());
+    std::vector<std::string_view> known(ghostnote::steps::stepVerbs().begin(),
+                                        ghostnote::steps::stepVerbs().end());
     std::ranges::sort(known);
     CHECK(verbs == known);
     CHECK(sections.back().verbs.empty()); // the notation has no step of its own
@@ -368,7 +368,7 @@ TEST_CASE("Edit steps: the help by sections holds every step once, in the table'
 
 TEST_CASE("Edit steps: the notation section's example is a measure the write step takes",
           "[cli][edit][help]") {
-    const std::string_view notes = ghostnote::cli::stepSections().back().notes;
+    const std::string_view notes = ghostnote::steps::stepSections().back().notes;
     const auto example = notes.find("Example: ");
     REQUIRE(example != std::string_view::npos);
     const std::string_view step = notes.substr(example + 9);

@@ -88,7 +88,7 @@ target_compile_definitions(ghostnote_notation_tests PRIVATE GHOSTNOTE_FONT_DIR="
 
 # The steps of `ghostnote-cli edit` against a song, without the executable; the
 # compact notation read back on the corpus files (ADR-0231).
-ghostnote_add_unit_tests(cli LIBRARIES ghostnote_cli_steps ghostnote_cli_json ghostnote::io ghostnote::audio)
+ghostnote_add_unit_tests(cli LIBRARIES ghostnote::steps ghostnote_cli_json ghostnote::io ghostnote::audio)
 target_sources(ghostnote_cli_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/cli/src/play_report.cpp")
 # lock-breaks lays the song out with the music font.
 target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
@@ -115,7 +115,7 @@ target_include_directories(ghostnote_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/s
 # libsndfile encodes the sampler's and the FLAC decoder's input, as in the tests;
 # FluidSynth plays the SoundFont rows.
 target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::audio_fluid ghostnote::audio_nam ghostnote::core ghostnote::io
-  ghostnote::notation ghostnote_cli_steps SndFile::sndfile Catch2::Catch2WithMain)
+  ghostnote::notation ghostnote::steps SndFile::sndfile Catch2::Catch2WithMain)
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)
 

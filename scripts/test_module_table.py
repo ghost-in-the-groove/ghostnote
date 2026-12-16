@@ -91,7 +91,8 @@ class WhatTheTableDerives(unittest.TestCase):
     def test_the_guard_may_include_what_a_module_links_through_others(self) -> None:
         self.assertEqual(table.allowed_includes("core"), set())
         self.assertEqual(table.allowed_includes("audio_juce"), {"core", "files", "audio"})
-        self.assertEqual(table.allowed_includes("cli"), {"core", "files", "audio", "io", "notation", "update"})
+        self.assertEqual(table.allowed_includes("steps"), {"core", "files", "io", "notation"})
+        self.assertEqual(table.allowed_includes("cli"), {"core", "files", "audio", "io", "notation", "update", "steps"})
         self.assertEqual(table.allowed_includes("app"), {"core", "files", "audio", "io", "notation", "update"})
 
     def test_the_guard_checks_a_backend_before_its_parent(self) -> None:
@@ -116,7 +117,7 @@ class WhatTheTableDerives(unittest.TestCase):
         self.assertNotIn("src/app/**", files["sanitize.yml"])
         self.assertIn("      - src/update/**\n", files["sanitize.yml"])
         self.assertNotIn("src/notation/**", files["fuzz.yml"])
-        self.assertIn("src/(core|files|audio|io|notation|update|cli)/", files["callgrind.yml"])
+        self.assertIn("src/(core|files|audio|io|notation|update|steps|cli)/", files["callgrind.yml"])
 
     def test_a_new_module_is_one_row(self) -> None:
         row = table.Module("dsp", uses=("core",), never=("Qt", "JUCE"))

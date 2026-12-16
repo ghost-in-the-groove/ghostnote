@@ -359,10 +359,10 @@ Item {
         objectName: "reverbLegend"
         x: tailDisplay.x
         y: tailDisplay.y + tailDisplay.height + 14
-        spacing: 14
+        spacing: 10
 
         Repeater {
-            model: [{ "name": qsTr("Lows"), "hz": "100 Hz", "thick": 1.25, "opacity": 0.6 },
+            model: [{ "name": qsTr("Lows"), "hz": "100", "thick": 1.25, "opacity": 0.6 },
                     { "name": qsTr("Mids"), "hz": "1k", "thick": 2.25, "opacity": 1.0 },
                     { "name": qsTr("Highs"), "hz": "8k", "thick": 1.25, "opacity": 0.6 }]
 
@@ -376,7 +376,7 @@ Item {
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 14
+                    width: 12
                     height: entry.modelData.thick
                     color: root.lineColour
                     opacity: entry.modelData.opacity

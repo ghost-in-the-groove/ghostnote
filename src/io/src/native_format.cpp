@@ -1402,6 +1402,8 @@ public:
 
     /// What the song last read held that this Ghostnote leaves out.
     [[nodiscard]] std::vector<std::string>& warnings() { return warnings_; }
+    // Whether a warning says something that writing it again would lose.
+    [[nodiscard]] bool leftOut() const noexcept { return warnings_.size() > kept_; }
 
 private:
     class Scope {
@@ -3582,8 +3584,10 @@ std::expected<RigImport, FormatError> readRigJson(std::string& json, const Asset
     try {
         Reader reader(entries);
         RigImport result{.rig = reader.readRigFile(yyjson_doc_get_root(doc)), .warnings = {}};
+        result.leftOut = reader.leftOut();
         if (auto warning = newerWarning(reader.generator())) {
             result.warnings.push_back(std::move(*warning));
+            result.leftOut = true;
         }
         for (std::string& warning : reader.warnings()) {
             result.warnings.push_back(std::move(warning));

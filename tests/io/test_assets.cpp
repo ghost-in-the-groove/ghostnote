@@ -536,5 +536,6 @@ TEST_CASE("rig file: a missing file travels by its name", "[io][native][asset]")
     REQUIRE(read.has_value());
     CHECK(read->rig == rig);
     CHECK(read->warnings.size() == 2);
+    CHECK_FALSE(read->leftOut);
     CHECK(entriesOf(io::encodeRigFile(read->rig)) == entriesOf(bytes));
 }

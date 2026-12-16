@@ -233,7 +233,7 @@ void ChatSocket::read(QLocalSocket& socket) {
             client->authenticated = true;
             continue;
         }
-        const auto result =
+        auto result =
             client->server.receive({line.constData(), static_cast<std::size_t>(line.size())});
         if (result.empty() && !client->tokens.empty()) {
             retire(client->takeRetired(false));
@@ -241,18 +241,20 @@ void ChatSocket::read(QLocalSocket& socket) {
         if (socket.state() != QLocalSocket::ConnectedState) {
             return;
         }
-        send(socket, result);
+        send(socket, std::move(result));
     }
     if (socket.bytesAvailable() >= (client->authenticated ? kLineLimit : token_.size() + 2)) {
         socket.abort();
     }
 }
 
-void ChatSocket::send(QLocalSocket& socket, const std::string& answer) {
+void ChatSocket::send(QLocalSocket& socket, std::string answer) {
     if (!answer.empty()) {
+        // A single write also delivers the terminator. Otherwise a waiting
+        // client can wake up twice for every response.
+        answer.push_back('\n');
         const auto count = static_cast<qint64>(answer.size());
-        if (socket.bytesToWrite() > 8 * kLineLimit || socket.write(answer.data(), count) != count ||
-            socket.write("\n", 1) != 1) {
+        if (socket.bytesToWrite() > 8 * kLineLimit || socket.write(answer.data(), count) != count) {
             socket.abort();
         }
     }
@@ -296,9 +298,9 @@ bool ChatSocket::answer(const QString& id, bool allow) {
         const auto client = connection;
         QPointer<QLocalSocket> peer = socket;
         std::erase(client->tokens, token);
-        const auto reply = client->server.answer(token, allow);
+        auto reply = client->server.answer(token, allow);
         if (peer && peer->state() == QLocalSocket::ConnectedState) {
-            send(*peer, reply);
+            send(*peer, std::move(reply));
         }
         return true;
     }

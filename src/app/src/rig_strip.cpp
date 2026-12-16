@@ -227,7 +227,9 @@ RigStrip rigStrip(const core::Rig& rig) {
             ++q;
         }
         if (q == p + 1 && !routes(rig.blocks[p].effect.kind)) {
-            all.push_back(StripEntry{.block = p});
+            StripEntry card;
+            card.block = p;
+            all.push_back(std::move(card));
         } else {
             // A router with no stretch round it (a split whose paths are not
             // both taken) is a stretch of its own.

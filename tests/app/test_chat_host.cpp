@@ -5,6 +5,8 @@
 #include "chat_host.hpp"
 #include "document_set.hpp"
 #include "score_document.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
@@ -17,9 +19,20 @@ bool permitEdits(const chat::ToolRequest& request) {
     return request.kind != chat::Kind::Files;
 }
 
+void openSong(app::DocumentSet& documents, const QString& preset) {
+    documents.newSong(preset);
+    auto* score = documents.current();
+    QElapsedTimer clock;
+    clock.start();
+    while (score->busy() && clock.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+    }
+    REQUIRE(score->status() == app::ScoreDocument::Status::Ready);
+}
+
 TEST_CASE("chat: a batch takes the player's place and reaches the score only once") {
     app::DocumentSet documents;
-    documents.newSong(QStringLiteral("electric-guitar"));
+    openSong(documents, QStringLiteral("electric-guitar"));
     auto& score = *documents.current();
     score.caretToMeasure(2);
     score.setCaretVoice(2);
@@ -41,8 +54,9 @@ TEST_CASE("chat: a batch takes the player's place and reaches the score only onc
     const auto sequences = score.sequenceWork().asked;
     CHECK(chat::callTool(host, "edit", R"({"steps":["append-measures 2","bad-step"]})").error);
     CHECK(changes == 0);
-    REQUIRE_FALSE(chat::callTool(host, "edit",
-                     R"({"steps":["append-measures 2","section 8 Ending"]})").error);
+    REQUIRE_FALSE(
+        chat::callTool(host, "edit", R"({"steps":["append-measures 2","section 8 Ending"]})")
+            .error);
     CHECK(score.caretMeasure() == 2);
     CHECK(score.session().caret() == caret);
     CHECK(score.measureCount() == 10);
@@ -63,7 +77,7 @@ TEST_CASE("chat: a batch takes the player's place and reaches the score only onc
 
 TEST_CASE("chat: a failed turn can only reverse its own newest step") {
     app::DocumentSet documents;
-    documents.newSong(QStringLiteral("electric-guitar"));
+    openSong(documents, QStringLiteral("electric-guitar"));
     auto& score = *documents.current();
     app::ChatHost host(documents, nullptr, permitEdits);
     host.beginTurn("Longer");
@@ -95,7 +109,7 @@ TEST_CASE("chat: a failed turn can only reverse its own newest step") {
         CHECK(score.measureCount() == 8);
     }
     SECTION("Switching tabs cannot redirect the second edit") {
-        documents.newSong(QStringLiteral("flute"));
+        openSong(documents, QStringLiteral("flute"));
         REQUIRE(extend().error);
         CHECK(documents.current()->measureCount() == 8);
     }
@@ -103,9 +117,9 @@ TEST_CASE("chat: a failed turn can only reverse its own newest step") {
 
 TEST_CASE("chat: tools see the other songs in tab order and respect permissions") {
     app::DocumentSet documents;
-    documents.newSong(QStringLiteral("flute"));
-    documents.newSong(QStringLiteral("electric-guitar"));
-    documents.newSong(QStringLiteral("drum-kit"));
+    openSong(documents, QStringLiteral("flute"));
+    openSong(documents, QStringLiteral("electric-guitar"));
+    openSong(documents, QStringLiteral("drum-kit"));
     documents.setCurrentIndex(1);
     app::ChatHost host(documents);
     const auto sources = host.sources();
@@ -120,7 +134,7 @@ TEST_CASE("chat: tools see the other songs in tab order and respect permissions"
 
 TEST_CASE("chat: view and transport validate a whole request before changing the window") {
     app::DocumentSet documents;
-    documents.newSong(QStringLiteral("electric-guitar"));
+    openSong(documents, QStringLiteral("electric-guitar"));
     auto& score = *documents.current();
     app::AudioController audio;
     audio.setDocument(&score);

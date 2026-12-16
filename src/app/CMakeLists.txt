@@ -243,6 +243,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
+    src/chat_host.hpp
+    src/chat_host.cpp
     src/rig_timings.hpp
     src/rig_timings.cpp
     src/key_names.hpp
@@ -369,6 +371,8 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   Qt6::Concurrent
   Qt6::Network
   ghostnote_app_view
+  ghostnote::chat
+  ghostnote::steps
   ghostnote::files
   ghostnote::io
   ghostnote::notation

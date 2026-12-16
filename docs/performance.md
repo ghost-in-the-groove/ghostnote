@@ -2776,6 +2776,60 @@ of its samples, taken while other builds shared the machine.
   with the view's loader off, which is what `main` shows), and a screen of a real
   density.
 
+
+**2026-12-16, the reverb's and the delay's own views (ADR-0446, ADR-0413 PR 8).** The
+figures are from the `dev` preset (Debug), offscreen, in the smoke run's window, by
+the method of the saturation's view above: two runs of one tree, one with the two views'
+`Loader`s switched off (the full views as they were, knobs only) and one as it
+ships, each run five times, alternating; each run opens a reverb and then a delay in
+the Effects tab and times each from the view opened to the first frame of the whole
+window swapped, with the private bytes that open added. The per-change figures are the
+hidden `"Reverb and delay view benchmarks"` case in `tests/app/bench_meter_hub.cpp`
+(Debug as well), median of 2000 samples, taken while other builds shared the machine.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| a reverb's full view opened (median of the five runs) | 78.9 ms, 0.67 MiB | 137.8 ms, 1.52 MiB |
+| a delay's full view opened (second open of the run) | 139.6 ms, 0.36 MiB | 150.3 ms, 0.81 MiB |
+| the decay curve worked out again for one value moved (99 frequencies) | | 1.03 ms |
+| the same for one frequency (what `reverbDecay()` did, once for each point) | | 124 us |
+| the curve's strip written again (96 points) | | 272 us |
+| the crossovers' lines | | 1.6 us |
+| the tail's grid and pre-delay | | 5.1 us |
+| the delay's repeats worked out again for one value moved (30 repeats) | | 1.5 us |
+| a value neither depends on | | 0.3 us |
+| the repeats' bars, both sides | | 26 us |
+| the repeats' ticks | | 21 us |
+| the repeats' grid | | 31 us |
+
+- **Opening the reverb's view costs about 60 ms and 0.85 MiB in Debug**, the first open
+  of its component and its two display items; the delay's costs about 10 ms and 0.45 MiB
+  (its own component, the shared machinery already loaded by the first open). The runs
+  spread by 30 ms and by up to a MiB either way, so the figures are the orders, not
+  the digits.
+- **Nothing is made while the view is closed and nothing runs on a timer.** Neither view
+  asks the meter hub for a point: a reverb's tail and a delay's repeats are what the
+  values make of one sound, so the views add no copy of the audio and no tick, and a
+  frame paints again only when a value, the tempo or the window's size changes.
+- **A reverb's curve costs a millisecond a move while a handle is dragged**, in Debug,
+  on the interface's thread; it is `reverbDecayCurve()`, which designs each line's
+  filters once for all the frequencies instead of once for each (99 times 124 us would
+  be 12 ms). `reverbDecay()` is the same code at one frequency and costs what it did.
+  The curve is worked out again only when the type, the space, the decay, the lows' and
+  highs' shares or the crossovers change (the mix, the width and the pre-delay are a
+  comparison); the pre-delay at the tempo is arithmetic.
+- **A delay's repeats cost core 1.5 us to work out again** and are held, 30 of them, in
+  a fixed array of the view's editor; the bars are rewritten in 26 us only when they
+  change, which is while a handle is dragged or a value moved.
+- **The processors are the same**: the audio tests of the reverb and the delay pass
+  unchanged, and the audio tests in `test_reverb_curve.cpp` and `test_delay_repeats.cpp` hold what
+  the views draw to what the processors do (the curve to `reverbDecay()` point by point, the
+  repeats to an impulse's own echoes, and the cuts' loss to a sine through the loop).
+- **Not measured**: the `release` preset (all the figures are Debug's), against a
+  separate build of `main` (the first column is this branch with the loaders off,
+  which is what `main` shows), and a screen of another density than the one pictured
+  (1.5 times, in Spanish and the dark theme).
+
 **2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
 12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the
 card, taken out of the strip. The figures are from the `dev` preset (Debug),

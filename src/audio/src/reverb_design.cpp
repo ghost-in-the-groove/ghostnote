@@ -11,6 +11,7 @@
 #include <complex>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <span>
 
 namespace ghostnote::audio {
@@ -187,25 +188,41 @@ ReverbLoops reverbLoops(core::ReverbType type, double size, double rate) noexcep
 
 } // namespace detail
 
-double reverbDecay(const core::Effect& effect, double sampleRate, double frequency) noexcept {
+double reverbPreDelay(const core::Effect& effect, double secondsPerWhole) noexcept {
+    const std::span<const double> values = effect.values;
+    const std::optional<core::Fraction> note = core::tempoSyncLength(
+        static_cast<core::TempoSync>(values[core::ReverbParameter::kPreDelayNote]));
+    const double seconds = note ? note->toDouble() * secondsPerWhole
+                                : values[core::ReverbParameter::kPreDelay] / 1000.0;
+    return std::min(seconds, kMostReverbPreDelay);
+}
+
+void reverbDecayCurve(const core::Effect& effect, double sampleRate,
+                      std::span<const double> frequencies, std::span<double> seconds) noexcept {
     const std::span<const double> values = effect.values;
     const auto type = static_cast<core::ReverbType>(values[core::ReverbParameter::kType]);
     const detail::ReverbDecays decays = detail::reverbDecays(values);
     const double size = detail::reverbSize(values[core::ReverbParameter::kSpace]);
+    const std::size_t n = std::min(frequencies.size(), seconds.size());
     // The loops lose energy side by side: their losses per second averaged.
-    double perSecond = 0.0;
+    // Each loop's filters are designed once, whatever the frequencies asked.
+    std::ranges::fill(seconds.first(n), 0.0);
     std::size_t count = 0;
     if (type == core::ReverbType::Plate) {
         for (std::size_t h = 0; h < 2; ++h) {
             const detail::PlateLoop loop = detail::plateLoop(h, size, sampleRate);
-            const double lost =
-                -detail::shelvesDb(detail::plateFilter(loop, decays, sampleRate), frequency,
-                                   sampleRate) -
-                detail::sectionDb(detail::absorbentFilter(loop.modulated, decays, sampleRate, 1.0),
-                                  frequency, sampleRate) -
-                detail::sectionDb(detail::absorbentFilter(loop.allpass, decays, sampleRate, 1.0),
-                                  frequency, sampleRate);
-            perSecond += lost * sampleRate / (loop.delays + loop.modulated + loop.allpass);
+            const detail::Shelves shelves = detail::plateFilter(loop, decays, sampleRate);
+            const detail::Section modulated =
+                detail::absorbentFilter(loop.modulated, decays, sampleRate, 1.0);
+            const detail::Section allpass =
+                detail::absorbentFilter(loop.allpass, decays, sampleRate, 1.0);
+            const double rate = sampleRate / (loop.delays + loop.modulated + loop.allpass);
+            for (std::size_t i = 0; i < n; ++i) {
+                const double lost = -detail::shelvesDb(shelves, frequencies[i], sampleRate) -
+                                    detail::sectionDb(modulated, frequencies[i], sampleRate) -
+                                    detail::sectionDb(allpass, frequencies[i], sampleRate);
+                seconds[i] += lost * rate;
+            }
             ++count;
         }
     } else {
@@ -214,12 +231,24 @@ double reverbDecay(const core::Effect& effect, double sampleRate, double frequen
             const double samples = loops.samples[l];
             const detail::Section filter =
                 detail::absorbentFilter(samples, decays, sampleRate, 1.0);
-            perSecond += -detail::sectionDb(filter, frequency, sampleRate) * sampleRate / samples;
+            for (std::size_t i = 0; i < n; ++i) {
+                seconds[i] +=
+                    -detail::sectionDb(filter, frequencies[i], sampleRate) * sampleRate / samples;
+            }
             ++count;
         }
     }
-    perSecond /= static_cast<double>(count);
-    return perSecond > 0.0 ? 60.0 / perSecond : 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double perSecond = seconds[i] / static_cast<double>(count);
+        seconds[i] = perSecond > 0.0 ? 60.0 / perSecond : 0.0;
+    }
+}
+
+double reverbDecay(const core::Effect& effect, double sampleRate, double frequency) noexcept {
+    double seconds = 0.0;
+    reverbDecayCurve(effect, sampleRate, std::span<const double>(&frequency, 1),
+                     std::span<double>(&seconds, 1));
+    return seconds;
 }
 
 } // namespace ghostnote::audio

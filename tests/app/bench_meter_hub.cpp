@@ -6,14 +6,18 @@
 // timed on its own.
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/output_device.hpp>
+#include <ghostnote/audio/reverb.hpp>
 #include <ghostnote/core/compressor_curve.hpp>
+#include <ghostnote/core/delay_repeats.hpp>
 #include <ghostnote/core/saturation_curve.hpp>
 
 #include "audio_controller.hpp"
 #include "compressor_geometry.hpp"
+#include "delay_geometry.hpp"
 #include "effect_chain_editor.hpp"
 #include "geometry_node.hpp"
 #include "meter_hub.hpp"
+#include "reverb_geometry.hpp"
 #include "saturation_geometry.hpp"
 #include "score_document.hpp"
 #include <QCoreApplication>
@@ -448,5 +452,118 @@ TEST_CASE("Meter hub benchmarks: a saturation's view", "[!benchmark][app][meters
                 " points), harmonics' bars %.1f us, curve worked out %.1f us, harmonics worked"
                 " out %.1f us, value it does not depend on %.2f us\n",
                 kFrames, dotFrame, curveFrame, barsFrame, take, harmonicsTake, untouched);
+    delete node;
+}
+
+// The reverb's and the delay's views (ADR-0446): what a frame writes (the decay
+// curve, the tail's lines, the repeats' bars) and what a value moved costs
+// the audio and core libraries. Neither view asks the hub for a point.
+TEST_CASE("Reverb and delay view benchmarks", "[!benchmark][app][reverb][delay][.]") {
+    std::vector<ghostnote::app::ArcVertex> vertices;
+    QSGGeometryNode* node = ghostnote::app::newGeometryNode(QSGGeometry::DrawTriangleStrip);
+    const QColor colour(0x40, 0x80, 0xc0, 0x80);
+    constexpr int kFrames = 2000;
+    const auto time = [&](auto&& work) {
+        std::vector<double> times;
+        for (int i = 0; i < kFrames; ++i) {
+            const auto start = std::chrono::steady_clock::now();
+            work();
+            times.push_back(microseconds(std::chrono::steady_clock::now() - start));
+        }
+        std::ranges::sort(times);
+        return times[times.size() / 2];
+    };
+    using ghostnote::core::EffectKind;
+    auto reverb = ghostnote::core::Effect::of(EffectKind::Reverb);
+    const ghostnote::app::DecayAxes decay{.width = 300.0, .height = 120.0};
+    std::vector<double> frequencies(ghostnote::app::kDecayPoints + 3);
+    for (std::size_t i = 0; i < ghostnote::app::kDecayPoints; ++i) {
+        frequencies[i] = ghostnote::app::decayPointHz(i);
+    }
+    frequencies[ghostnote::app::kDecayPoints] = 100.0;
+    frequencies[ghostnote::app::kDecayPoints + 1] = 1000.0;
+    frequencies[ghostnote::app::kDecayPoints + 2] = 8000.0;
+    std::vector<double> seconds(frequencies.size());
+    std::vector<float> curve(ghostnote::app::kDecayPoints);
+    const double decayWorked = time([&] {
+        reverb.values[ghostnote::core::ReverbParameter::kDecay] += 0.01;
+        ghostnote::audio::reverbDecayCurve(reverb, 48000.0, frequencies, seconds);
+    });
+    for (std::size_t i = 0; i < curve.size(); ++i) {
+        curve[i] = static_cast<float>(seconds[i]);
+    }
+    const double oneFrequency =
+        time([&] { static_cast<void>(ghostnote::audio::reverbDecay(reverb, 48000.0, 1000.0)); });
+    const double curveFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendDecayCurve(vertices, curve, decay, 1.75);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double crossoverFrame = time([&] {
+        vertices.clear();
+        const std::array<double, 2> crossovers{250.0, 4000.0};
+        ghostnote::app::appendCrossovers(vertices, decay, crossovers, 1.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const ghostnote::app::TailAxes tail{.width = 300.0, .height = 120.0, .span = 5.0};
+    const double tailFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendTailGrid(vertices, tail, 1.0);
+        ghostnote::app::appendTailGap(vertices, tail, 0.01);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double untouched = time([&] {
+        reverb.values[ghostnote::core::ReverbParameter::kMix] += 0.001;
+        static_cast<void>(reverb.values[ghostnote::core::ReverbParameter::kMix]);
+    });
+    std::printf(
+        "Reverb view, median of %d: the curve worked out for a value moved (%zu frequencies) %.1f "
+        "us,"
+        " one frequency %.1f us, the curve's strip %.1f us, the crossovers %.1f us, the tail's grid"
+        " and gap %.1f us (a value it does not depend on is not worked out: %.2f us to compare)\n",
+        kFrames, frequencies.size(), decayWorked, oneFrequency, curveFrame, crossoverFrame,
+        tailFrame, untouched);
+
+    auto delay = ghostnote::core::Effect::of(EffectKind::Delay);
+    delay.values[ghostnote::core::DelayParameter::kFeedback] = 60.0;
+    delay.values[ghostnote::core::DelayParameter::kMode] = 1.0;
+    delay.values[ghostnote::core::DelayParameter::kHighCut] = 4000.0;
+    ghostnote::core::DelayRepeats repeats;
+    static_cast<void>(repeats.take(delay.values, 2.0));
+    const ghostnote::app::RepeatAxes axes{
+        .width = 600.0, .height = 120.0, .span = 8.0, .beat = 0.5};
+    double feedback = 20.0;
+    const double repeatsWorked = time([&] {
+        feedback = feedback < 90.0 ? feedback + 0.1 : 20.0;
+        delay.values[ghostnote::core::DelayParameter::kFeedback] = feedback;
+        static_cast<void>(repeats.take(delay.values, 2.0));
+    });
+    const double sameTake = time([&] {
+        delay.values[ghostnote::core::DelayParameter::kWidth] += 0.001;
+        static_cast<void>(repeats.take(delay.values, 2.0));
+    });
+    const double barsFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendRepeatBars(vertices, repeats.repeats(), axes, false);
+        ghostnote::app::appendRepeatBars(vertices, repeats.repeats(), axes, true);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double ticksFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendRepeatTicks(vertices, repeats.repeats(), axes, true);
+        ghostnote::app::appendRepeatTicks(vertices, repeats.repeats(), axes, false);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    const double gridFrame = time([&] {
+        vertices.clear();
+        ghostnote::app::appendRepeatGrid(vertices, axes, 1.0);
+        ghostnote::app::fillGeometryNode(node, vertices, colour);
+    });
+    std::printf(
+        "Delay view, median of %d: the repeats worked out for a value moved (%zu repeats)"
+        " %.1f us, a value they do not depend on %.2f us, the bars (both sides) %.1f us, the"
+        " ticks %.1f us, the grid %.1f us\n",
+        kFrames, repeats.repeats().size(), repeatsWorked, sameTake, barsFrame, ticksFrame,
+        gridFrame);
     delete node;
 }

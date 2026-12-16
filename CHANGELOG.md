@@ -622,6 +622,19 @@ writes songs.
   back. The curve is made of the numbers the saturation runs, for every style,
   drive, mix and output. `ghostnote-cli saturation-curve` prints it and its
   harmonics.
+- A reverb's full view draws how long its tail lasts at each frequency, from
+  20 Hz to 20 kHz, with handles for the decay, the lows' and the highs' share
+  of it and the two crossovers, and beside it the tail falling over time for
+  the lows, the middle and the highs, after the pre-delay. A delay's full view
+  draws its repeats on the song's grid: each a bar at its time and level, the
+  beats and sixteenths of the tempo at the caret behind them, the right side
+  paler in ping-pong, and a tick where the cuts have taken the highs or the
+  lows. Dragging the first repeat sideways sets the time (to the nearest note
+  value when it follows the tempo), and the height of the second sets the
+  feedback. The handles are heard as they move, one undo step when let go,
+  Escape gives them back, and the wheel and the arrows move them. The numbers
+  are the processors' own. `ghostnote-cli reverb-decay` and `delay-repeats`
+  print them.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

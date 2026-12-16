@@ -11,6 +11,7 @@
 #include <QJsonValue>
 #include <QString>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <stdexcept>
@@ -91,7 +92,7 @@ void ChatHost::beginTurn(std::string_view request) {
     target_ = documents_.current();
     documentNumber_ = target_->documentNumber();
     run_ = {};
-    measures_.clear();
+    measures_.reset();
     active_ = true;
     QString title = qstring(request).simplified().left(64);
     if (!title.isEmpty() && title.back().isHighSurrogate()) {
@@ -100,14 +101,19 @@ void ChatHost::beginTurn(std::string_view request) {
     name_ = title.isEmpty() ? "Chat: edit" : "Chat: " + title.toStdString();
 }
 
+bool ChatHost::canUndoTurn() const {
+    return undoTarget_ && undoTarget_->documentNumber() == undoDocument_ &&
+           undoTarget_->editRevision() == undoRevision_ && undoTarget_->canUndo();
+}
+
 bool ChatHost::undoTurn() {
-    if (!target_ || target_->documentNumber() != documentNumber_ || run_.revision == 0 ||
-        target_->editRevision() != run_.revision || !target_->canUndo()) {
+    if (!canUndoTurn()) {
         return false;
     }
-    target_->undo();
-    run_.revision = 0;
-    measures_.clear();
+    auto* score = undoTarget_.data();
+    undoTarget_.clear();
+    score->undo();
+    measures_.reset();
     return true;
 }
 
@@ -162,10 +168,54 @@ bool ChatHost::allow(const chat::ToolRequest& request) const {
 void ChatHost::apply(std::unique_ptr<core::Command> change,
                      std::span<const steps::MeasureSpan> measures) {
     auto& score = current();
+    const bool continuing = run_.revision != 0 && score.editRevision() == run_.revision;
     if (!active_ || !score.executeEdit(std::move(change), run_)) {
         throw std::runtime_error("Could not apply the edit to the current song");
     }
-    measures_.assign(measures.begin(), measures.end());
+    undoTarget_ = target_;
+    undoDocument_ = documentNumber_;
+    undoRevision_ = run_.revision;
+    if (!continuing || run_.measures.kind == core::IndexMove::Kind::Unknown) {
+        measures_.reset();
+    }
+    if (!measures_ && measures.empty()) {
+        return;
+    }
+    if (!measures_) {
+        measures_ = std::make_shared<ScoreDocument::Highlights>();
+    }
+    auto& ranges = *measures_;
+    // A later call can move the places the earlier calls changed. Drop a
+    // removed range, or trim it to the measures that remain.
+    const auto move = run_.measures;
+    if (move.moves()) {
+        std::size_t kept = 0;
+        for (auto range : ranges) {
+            const auto first = move.follow(range.first);
+            const auto last = move.follow(range.last);
+            if (!first && !last) {
+                continue;
+            }
+            range.first = first.value_or(move.at);
+            range.last = last ? *last : move.at - 1;
+            ranges[kept++] = range;
+        }
+        ranges.resize(kept);
+    }
+    ranges.insert(ranges.end(), measures.begin(), measures.end());
+    std::ranges::sort(ranges, {}, &steps::MeasureSpan::first);
+    std::size_t count = 0;
+    for (const auto range : ranges) {
+        if (count && range.first <= ranges[count - 1].last + 1) {
+            ranges[count - 1].last = std::max(ranges[count - 1].last, range.last);
+        } else {
+            ranges[count++] = range;
+        }
+    }
+    ranges.resize(count);
+    if (!ranges.empty() && score.editRevision() == run_.revision) {
+        score.highlight(measures_);
+    }
 }
 
 chat::Reply ChatHost::window(std::string_view tool, std::string_view arguments) {

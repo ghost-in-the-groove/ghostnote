@@ -129,8 +129,9 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         std::shared_ptr<TrackRigs> rigs;
         if (!track.rigs().empty()) {
             const double probe =
-                options.inputGain ? options.inputGain(instrument, programsOf(instrument, changes))
-                                  : 1.0;
+                options.inputGain
+                    ? options.inputGain(t, instrument, programsOf(instrument, changes))
+                    : 1.0;
             std::vector<PlayedRig> played;
             for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
                 const core::Rig& rig = track.rigs()[r];

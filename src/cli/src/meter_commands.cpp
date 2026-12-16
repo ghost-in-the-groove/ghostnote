@@ -3,11 +3,13 @@
 // master, buses or tracks metered through the same rings the app's meters
 // read, every frame and the readings worked out as a meter would.
 #include <ghostnote/audio/meters.hpp>
+#include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "common.hpp"
@@ -69,6 +71,7 @@ struct Metered {
     double shortTermMax = -kInfinity;
     std::array<float, audio::kMeteredEffects> reductionMax{};
     std::size_t effects = 0;
+    std::array<core::RigBlockId, audio::kMeteredEffects> blocks{}; // at a rig's output
     // Band by band (multiband dynamics, ADR-0389), and how many bands.
     std::array<std::array<float, audio::kMeteredBands>, audio::kMeteredEffects> bandMax{};
     std::array<std::size_t, audio::kMeteredEffects> bands{};
@@ -92,12 +95,73 @@ std::expected<MeterPoint, Failure> chainOf(std::string_view text, const core::So
     if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
         return std::unexpected(Failure{
             .message = std::format("--at: not a point of the mix: {}", text),
-            .hint = std::format("--at master|reverb|delay|<track>[:before|after:<effect id>], the "
-                                "tracks from 0 to {}",
+            .hint = std::format("--at master|reverb|delay|<track>[:before|after:<effect id>] or "
+                                "<track>:rig:<rig id>:in|out|before:<block id>|after:<block id>, "
+                                "the tracks from 0 to {}",
                                 song.trackCount() == 0 ? 0 : song.trackCount() - 1),
             .valid = {"master", "reverb", "delay"}});
     }
     return MeterPoint::ofTrack(track);
+}
+
+// An identifier written out in full, from 1.
+std::optional<std::uint32_t> idOf(std::string_view text) {
+    std::uint32_t id = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
+    return error == std::errc{} && end == text.data() + text.size() && id != 0 ? std::optional(id)
+                                                                               : std::nullopt;
+}
+
+// `--at`'s point in a rig of track `track` (ADR-0448), `inside` what follows
+// "<track>:rig:": "1:in", "1:out", "1:before:3" or "1:after:3".
+std::expected<MeterPoint, Failure> rigPointOf(std::string_view text, std::string_view inside,
+                                              std::size_t track, const core::Song& song) {
+    const auto cut = [&inside]() {
+        const std::size_t colon = inside.find(':');
+        const std::string_view part = inside.substr(0, colon);
+        inside = colon == std::string_view::npos ? std::string_view{} : inside.substr(colon + 1);
+        return part;
+    };
+    const std::optional<std::uint32_t> rigId = idOf(cut());
+    const std::string_view side = cut();
+    const bool whole = (side == "in" || side == "out") && inside.empty();
+    const std::optional<std::uint32_t> blockId =
+        side == "before" || side == "after" ? idOf(inside) : std::nullopt;
+    if (!rigId || (!whole && !blockId)) {
+        return std::unexpected(
+            Failure{.message = std::format("--at: not a point in a rig: {}", text),
+                    .hint = "--at <track>:rig:<rig id>:in, :out, :before:<block id> or "
+                            ":after:<block id>, the identifiers as rigs lists them",
+                    .valid = {"in", "out", "before", "after"}});
+    }
+    const std::vector<core::Rig>& rigs = song.track(track).rigs();
+    const core::Rig* rig = core::findRig(rigs, *rigId);
+    std::vector<std::string> ids;
+    if (rig == nullptr) {
+        for (const core::Rig& each : rigs) {
+            ids.push_back(std::to_string(each.id));
+        }
+        return std::unexpected(
+            Failure{.message = std::format("--at: track {} has no rig {}", track, *rigId),
+                    .hint = "the identifiers are those rigs lists",
+                    .valid = std::move(ids)});
+    }
+    if (whole) {
+        return side == "in" ? MeterPoint::rigInput(track, *rigId)
+                            : MeterPoint::rigOutput(track, *rigId);
+    }
+    if (rig->find(*blockId) == nullptr) {
+        for (const core::RigBlock& block : rig->blocks) {
+            ids.push_back(std::to_string(block.id));
+        }
+        return std::unexpected(
+            Failure{.message = std::format("--at: rig {} of track {} has no block {}", *rigId,
+                                           track, *blockId),
+                    .hint = "the identifiers are those rigs lists",
+                    .valid = std::move(ids)});
+    }
+    return side == "before" ? MeterPoint::beforeBlock(track, *rigId, *blockId)
+                            : MeterPoint::afterBlock(track, *rigId, *blockId);
 }
 
 // `--at`'s point: a chain's end, or inside it before or after an effect
@@ -111,6 +175,11 @@ std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::So
     const std::string_view inside = text.substr(colon + 1);
     const std::size_t second = inside.find(':');
     const std::string_view side = inside.substr(0, second);
+    if (side == "rig" && chain->kind == MeterPoint::Kind::Track) {
+        return rigPointOf(
+            text, second == std::string_view::npos ? std::string_view{} : inside.substr(second + 1),
+            chain->track, song);
+    }
     const std::string_view idText =
         second == std::string_view::npos ? std::string_view{} : inside.substr(second + 1);
     core::EffectId id = 0;
@@ -177,6 +246,7 @@ int runMeters(bool json, const MeterOptions& options) {
 
     const audio::Sequence sequence(song);
     audio::Player player(rate, options.block);
+    player.setCaptureSource(audio::namCaptures());
     player.load(song, sequence);
     const double from = std::min(options.from, player.duration());
     // To the end of the song and a second of what rings on, unless asked.
@@ -222,6 +292,7 @@ int runMeters(bool json, const MeterOptions& options) {
             for (std::size_t e = 0; e < m.last.effects; ++e) {
                 m.reductionMax[e] = std::max(m.reductionMax[e], m.last.gainReduction[e]);
                 m.bands[e] = std::max(m.bands[e], m.last.bands[e]);
+                m.blocks[e] = m.last.blocks[e];
                 for (std::size_t b = 0; b < m.last.bands[e]; ++b) {
                     m.bandMax[e][b] = std::max(m.bandMax[e][b], m.last.bandReduction[e][b]);
                 }
@@ -267,8 +338,13 @@ int runMeters(bool json, const MeterOptions& options) {
                 level(r.peakHeld), level(r.truePeakHeld), r.correlation);
             std::cout << std::format("  frames {}, missed {}\n", r.frames, r.dropped);
             for (std::size_t e = 0; e < m.effects; ++e) {
-                std::cout << std::format("  effect {} took off up to {:.1f} dB", e,
-                                         m.reductionMax[e]);
+                if (m.blocks[e] != 0 && m.reductionMax[e] == 0.0f) {
+                    continue; // a rig holds many blocks that take nothing off
+                }
+                std::cout << std::format(
+                    "  {} {} took off up to {:.1f} dB", m.blocks[e] != 0 ? "block" : "effect",
+                    m.blocks[e] != 0 ? m.blocks[e] : static_cast<std::uint32_t>(e),
+                    m.reductionMax[e]);
                 if (m.bands[e] > 1) {
                     std::cout << ", by band";
                     for (std::size_t b = 0; b < m.bands[e]; ++b) {
@@ -315,6 +391,14 @@ int runMeters(bool json, const MeterOptions& options) {
             out.value(m.reductionMax[e]);
         }
         out.endArray();
+        if (m.point.insideRig()) {
+            // Whose each is, at the rig's output.
+            out.key("blocks").beginArray();
+            for (std::size_t e = 0; e < m.effects; ++e) {
+                out.value(m.blocks[e]);
+            }
+            out.endArray();
+        }
         out.key("bandReduction").beginArray();
         for (std::size_t e = 0; e < m.effects; ++e) {
             out.beginArray();
@@ -356,7 +440,8 @@ void addMeterCommands(CLI::App& app, Context& context) {
     command->add_option("--at", options->at,
                         "What to meter, again for more: master (the default), reverb, delay or a "
                         "track's number (before its fader); inside a chain, before or after an "
-                        "effect by its identifier: 0:before:3, master:after:1");
+                        "effect by its identifier: 0:before:3, master:after:1; in a rig: "
+                        "0:rig:1:in, 0:rig:1:out, 0:rig:1:before:3, 0:rig:1:after:3");
     command->add_option("--from", options->from, "Seconds into the song to start from (0)")
         ->check(CLI::Range(0.0, 86400.0));
     command

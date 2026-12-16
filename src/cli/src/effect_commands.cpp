@@ -874,12 +874,26 @@ void printRig(const core::Rig& rig, bool first, const RigExtras& extras = {}) {
             line += std::format(
                 " the sound measures {:.1f} dB, brought to the reference by {:+.1f} dB;",
                 extras.level->measuredDb, 20.0 * std::log10(extras.level->gain));
+            if (extras.level->silent) {
+                line = "    level into the rig: the sound is silent, nothing to bring to the "
+                       "reference;";
+            } else if (extras.level->limited) {
+                line += " as far as it goes, the reference not reached;";
+            }
         }
         std::cout << std::format("{} trim {:+.1f} dB\n", line, rig.trim);
     }
     if (extras.clips) {
-        std::cout << std::format("    clips: {} at the input, {} before its captures\n",
-                                 extras.clips->input, extras.clips->captures);
+        std::string line = std::format("    clips: {} at the input", extras.clips->input);
+        for (std::size_t b = 0; b < extras.clips->blocks.size(); ++b) {
+            const audio::BlockClips& block = extras.clips->blocks[b];
+            const core::EffectKind kind = rig.blocks[b].effect.kind;
+            line += std::format(", {} from {} {}", block.over, block.block, core::nameOf(kind));
+            if (kind == core::EffectKind::Capture) {
+                line += std::format(" ({} into it)", block.captured);
+            }
+        }
+        std::cout << line << '\n';
     }
     if (extras.measured) {
         double total = 0.0;
@@ -1052,14 +1066,25 @@ void writeRig(JsonWriter& out, const core::Rig& rig, const RigExtras& extras = {
             .beginObject()
             .field("measuredDb", extras.level->measuredDb)
             .field("gainDb", 20.0 * std::log10(extras.level->gain))
+            .field("limited", extras.level->limited)
+            .field("silent", extras.level->silent)
             .endObject();
     }
     if (extras.clips) {
         out.key("clips")
             .beginObject()
             .field("input", extras.clips->input)
-            .field("captures", extras.clips->captures)
-            .endObject();
+            .key("blocks")
+            .beginArray();
+        for (std::size_t b = 0; b < extras.clips->blocks.size(); ++b) {
+            const audio::BlockClips& block = extras.clips->blocks[b];
+            out.beginObject().field("id", block.block).field("over", block.over);
+            if (rig.blocks[b].effect.kind == core::EffectKind::Capture) {
+                out.field("captured", block.captured);
+            }
+            out.endObject();
+        }
+        out.endArray().endObject();
     }
     if (extras.measured) {
         double total = 0.0;
@@ -1215,7 +1240,7 @@ int runRigs(bool json, const RigsOptions& options) {
     const auto extrasFor = [&](const core::Track& track, std::size_t t, std::size_t r) {
         RigExtras extras = extrasOf(song, t, r, options.rate, store ? &*store : nullptr, &choices);
         // The probe is of the track's instrument: each rig it plays takes
-        // that level (ADR-0432). Clips are the track's, its rigs summed.
+        // that level (ADR-0432).
         const std::vector<std::size_t> plays = core::usedRigs(track.rigs(), track.rigChanges());
         if (levels[t] && std::ranges::find(plays, r) != plays.end()) {
             extras.level = levels[t];
@@ -1225,11 +1250,9 @@ int runRigs(bool json, const RigsOptions& options) {
                 extras.measured = each.costs;
             }
         }
-        if (r == 0 && options.clips) {
-            for (const audio::RigClips& each : clipped) {
-                if (each.track == t) {
-                    extras.clips = each;
-                }
+        for (const audio::RigClips& each : clipped) {
+            if (options.clips && each.track == t && each.rig == track.rigs()[r].id) {
+                extras.clips = each;
             }
         }
         return extras;
@@ -1730,7 +1753,8 @@ void addEffectCommands(CLI::App& app, Context& context) {
                             "The share of one core the rigs may take, in percent (50)")
                 ->check(CLI::Range(0.01, 800.0));
             rigCommand.add_flag("--clips", options.clips,
-                                "Render the song and count the samples its rigs clip");
+                                "Render the song and count the samples its rigs clip, "
+                                "block by block");
             rigCommand.add_flag("--measure", options.measure,
                                 "Render the song and time each block of the rigs it plays: "
                                 "its share of a core, as the audio thread measures it");

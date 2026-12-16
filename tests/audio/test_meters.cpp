@@ -2,13 +2,16 @@
 // The meters (ADR-0386): the ring the audio thread fills, the analysis a
 // meter works out from it, and a player's meters of its master, buses and
 // tracks.
+#include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sample_ring.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -25,6 +28,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -51,6 +55,9 @@ using ghostnote::core::InstrumentKind;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
+using ghostnote::core::RigBlock;
+using ghostnote::core::RigBlockId;
+using ghostnote::core::RigCable;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
@@ -123,6 +130,37 @@ Song duo() {
     s.track(0).setMix(TrackMix{.volume = 0.5, .pan = -0.5});
     s.track(1).setMix(TrackMix{.volume = 0.5, .pan = 0.3});
     return s;
+}
+
+RigBlock blockOf(RigBlockId id, EffectKind kind, std::vector<RigCable> from = {}) {
+    return {.id = id, .effect = Effect::of(kind), .from = std::move(from)};
+}
+
+// A utility of `gain` dB as block `id`.
+RigBlock gainOf(RigBlockId id, double gain, std::vector<RigCable> from = {}) {
+    RigBlock block = blockOf(id, EffectKind::Utility, std::move(from));
+    block.effect.values[ghostnote::core::UtilityParameter::kGain] = gain;
+    return block;
+}
+
+ghostnote::core::Rig rigOf(std::vector<RigBlock> blocks, ghostnote::core::RigId id = 1) {
+    ghostnote::core::Rig rig{.id = id, .name = "Rig", .blocks = std::move(blocks)};
+    for (const RigBlock& block : rig.blocks) {
+        rig.nextBlock = std::max(rig.nextBlock, block.id + 1);
+    }
+    return rig;
+}
+
+// A meter of each of `points`, all of which must be given.
+std::vector<Meter> metersOf(Player& player, const std::vector<MeterPoint>& points) {
+    std::vector<Meter> meters;
+    for (const MeterPoint& point : points) {
+        std::optional<Meter> meter = player.meter(point);
+        REQUIRE(meter.has_value());
+        CHECK(meter->point() == point);
+        meters.push_back(std::move(*meter));
+    }
+    return meters;
 }
 
 // Plays `frames` of `player` in blocks of `block`, reading each of `meters`
@@ -629,6 +667,316 @@ TEST_CASE("Meters: points inside a chain, before and after an effect, follow it"
     const MeterReading before8 = again[1].read();
     REQUIRE(std::isfinite(before8.peakHeld));
     CHECK_THAT(before3.peakHeld, WithinAbs(before8.peakHeld + 6.0, 0.01));
+}
+
+TEST_CASE("Meters: points in a rig, around a block on each of its paths", "[audio][meters][rig]") {
+    // The organ, mono, split whole to a path 12 dB down and one 6 dB up, and
+    // mixed; its own chain holds an effect of the same identifier as a block
+    // (ADR-0448). In blocks of 300, over a chunk of the rig's.
+    const ChainPlace organ = ChainPlace::ofTrack(0);
+    Song song = duo();
+    song.setRigs(
+        0, {rigOf({blockOf(1, EffectKind::Split, {RigCable::ofInput()}),
+                   gainOf(2, -12.0, {{.from = 1}}), gainOf(3, 6.0, {{.from = 1, .fromPort = 1}}),
+                   blockOf(4, EffectKind::Mix, {{.from = 2}, {.from = 3, .toPort = 1}}),
+                   gainOf(5, -3.0, {{.from = 4}})})});
+    Effect own = Effect::of(EffectKind::Utility);
+    own.id = 2;
+    own.values[ghostnote::core::UtilityParameter::kGain] = -20.0;
+    song.setEffects(organ, {own});
+    CHECK(MeterPoint::beforeBlock(0, 1, 2).insideRig());
+    CHECK_FALSE(MeterPoint::beforeBlock(0, 1, 2).insideChain());
+    CHECK_FALSE(MeterPoint::beforeBlock(0, 1, 2) == MeterPoint::before(organ, 2));
+    CHECK(MeterPoint::rigOutput(0, 1).place() == organ);
+
+    Player player(kRate, 300);
+    player.load(song, Sequence(song));
+    std::vector<Meter> meters =
+        metersOf(player, {MeterPoint::rigInput(0, 1), MeterPoint::beforeBlock(0, 1, 1),
+                          MeterPoint::afterBlock(0, 1, 1), MeterPoint::beforeBlock(0, 1, 2),
+                          MeterPoint::afterBlock(0, 1, 2), MeterPoint::beforeBlock(0, 1, 3),
+                          MeterPoint::afterBlock(0, 1, 3), MeterPoint::beforeBlock(0, 1, 4),
+                          MeterPoint::afterBlock(0, 1, 4), MeterPoint::afterBlock(0, 1, 5),
+                          MeterPoint::rigOutput(0, 1), MeterPoint::before(organ, 2),
+                          MeterPoint::after(organ, 2), MeterPoint::ofTrack(0)});
+    player.play();
+    static_cast<void>(play(player, 48000, 300, meters, 4));
+    std::vector<MeterReading> r;
+    for (Meter& meter : meters) {
+        r.push_back(meter.read());
+        CHECK(r.back().frames == 48000);
+        CHECK(r.back().dropped == 0);
+    }
+    const double in = r[0].peakHeld;
+    REQUIRE(std::isfinite(in));
+    CHECK(r[1].peakHeld == in);
+    CHECK(r[2].peakHeld == in); // a split's first output, whole
+    CHECK(r[3].peakHeld == in);
+    CHECK_THAT(r[4].peakHeld, WithinAbs(in - 12.0, 0.01));
+    CHECK(r[5].peakHeld == in);
+    CHECK_THAT(r[6].peakHeld, WithinAbs(in + 6.0, 0.01));
+    // Mono paths into a mix: half of each on either side.
+    const double mixed =
+        in + decibels(0.5 * (std::pow(10.0, -12.0 / 20.0) + std::pow(10.0, 6.0 / 20.0)));
+    CHECK_THAT(r[7].peakHeld, WithinAbs(mixed, 0.01));
+    CHECK_THAT(r[8].peakHeld, WithinAbs(mixed, 0.01));
+    CHECK_THAT(r[9].peakHeld, WithinAbs(mixed - 3.0, 0.01));
+    CHECK(r[10].peakHeld == r[9].peakHeld);
+    CHECK(r[10].integrated == r[9].integrated);
+    CHECK(r[11].peakHeld == r[10].peakHeld); // the rig's output reaches the chain
+    CHECK_THAT(r[12].peakHeld, WithinAbs(mixed - 23.0, 0.01));
+    CHECK(r[13].peakHeld == r[12].peakHeld);
+    for (std::size_t i = 0; i < r.size(); ++i) {
+        const std::size_t carried = i == 10 ? 5 : i == 13 ? 1 : 0;
+        CHECK(r[i].effects == carried);
+    }
+    CHECK(r[10].blocks[0] == 1);
+    CHECK(r[10].blocks[4] == 5);
+    CHECK(r[13].blocks[0] == 0); // the chain's effects are named by effectIds()
+}
+
+TEST_CASE("Meters: a rig's input after its trim, its blocks at the width they run at",
+          "[audio][meters][rig]") {
+    // A delay makes two sides of the mono organ, half on each; an overdrive
+    // sums them again.
+    Song song = duo();
+    ghostnote::core::Rig rig =
+        rigOf({gainOf(1, 0.0), blockOf(2, EffectKind::Delay), blockOf(3, EffectKind::Overdrive)});
+    rig.blocks[1].effect.values[ghostnote::core::DelayParameter::kMix] = 0.0;
+    song.setRigs(0, {rig});
+    const std::vector<MeterPoint> points{
+        MeterPoint::rigInput(0, 1), MeterPoint::afterBlock(0, 1, 1),
+        MeterPoint::beforeBlock(0, 1, 2), MeterPoint::afterBlock(0, 1, 2),
+        MeterPoint::beforeBlock(0, 1, 3)};
+    const auto peaks = [&points](const Song& played) {
+        Player player(kRate, 256);
+        player.load(played, Sequence(played));
+        std::vector<Meter> meters = metersOf(player, points);
+        player.play();
+        static_cast<void>(play(player, 24000, 256, meters, 4));
+        std::vector<double> held;
+        for (Meter& meter : meters) {
+            held.push_back(meter.read().peakHeld);
+        }
+        return held;
+    };
+    const std::vector<double> flat = peaks(song);
+    REQUIRE(std::isfinite(flat[0]));
+    CHECK(flat[1] == flat[0]);
+    CHECK_THAT(flat[2], WithinAbs(flat[0] + decibels(0.5), 0.01));
+    CHECK_THAT(flat[3], WithinAbs(flat[2], 0.01));
+    CHECK_THAT(flat[4], WithinAbs(flat[0], 0.01));
+
+    rig.trim = -6.0;
+    song.setRigs(0, {rig});
+    CHECK_THAT(peaks(song)[0], WithinAbs(flat[0] - 6.0, 0.01));
+}
+
+TEST_CASE("Meters: a rig's output carries what each of its blocks takes off",
+          "[audio][meters][rig]") {
+    // A gate shut to its range of 10 dB, a compressor and a limiter.
+    using G = ghostnote::core::GateParameter;
+    using C = ghostnote::core::CompressorParameter;
+    using L = ghostnote::core::LimiterParameter;
+    RigBlock gate = blockOf(6, EffectKind::Gate);
+    gate.effect.values[G::kMode] = static_cast<double>(ghostnote::core::GateMode::Level);
+    gate.effect.values[G::kThreshold] = 0.0;
+    gate.effect.values[G::kRange] = -10.0;
+    RigBlock compressor = blockOf(3, EffectKind::Compressor);
+    compressor.effect.values[C::kThreshold] = -40.0;
+    RigBlock limiter = blockOf(9, EffectKind::Limiter);
+    limiter.effect.values[L::kCeiling] = -24.0;
+    limiter.effect.values[L::kGain] = 12.0;
+
+    // The engine alone, on a sine: the same compressor in a chain takes off
+    // the same.
+    ghostnote::audio::Rig engine(rigOf({gate, compressor, limiter}), kRate, false);
+    const Effect alone = compressor.effect;
+    ghostnote::audio::EffectChain chain(std::span<const Effect>(&alone, 1), kRate);
+    ghostnote::audio::EffectTap tap{.after = true};
+    std::vector<float> held(256);
+    std::vector<float> heldRight(256);
+    const auto shut = static_cast<float>(std::pow(10.0, -10.0 / 20.0));
+    for (std::size_t b = 0; b < 40; ++b) {
+        std::vector<float> left(256);
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            const double phase =
+                2.0 * std::numbers::pi * 220.0 * static_cast<double>((256 * b) + i) / kRate;
+            left[i] = static_cast<float>(0.5 * std::sin(phase));
+        }
+        std::vector<float> other = left;
+        for (float& x : other) {
+            x *= shut; // as the gate leaves it
+        }
+        tap.left = held;
+        tap.right = heldRight;
+        tap.frames = 0;
+        REQUIRE(engine.tap(tap, 0));
+        engine.process(left, {});
+        engine.untap();
+        chain.process(other, {});
+        CHECK(tap.frames == 256);
+        CHECK(std::ranges::equal(held, left));
+        REQUIRE(engine.reductions().size() == 3);
+        CHECK_THAT(static_cast<double>(engine.reductions()[0][0]), WithinAbs(10.0, 0.01));
+        CHECK_THAT(static_cast<double>(engine.reductions()[1][0]),
+                   WithinAbs(static_cast<double>(chain.gainReduction(0)), 0.01));
+    }
+    CHECK(chain.gainReduction(0) > 1.0f);
+    CHECK(engine.reductions()[2][0] > 1.0f);
+
+    // And through a player's meter.
+    Song song = duo();
+    song.setRigs(1, {rigOf({gate, compressor, limiter})});
+    Player player(kRate, 512);
+    player.load(song, Sequence(song));
+    std::vector<Meter> meters =
+        metersOf(player, {MeterPoint::rigOutput(1, 1), MeterPoint::afterBlock(1, 1, 3)});
+    player.play();
+    std::vector<Meter> none;
+    static_cast<void>(play(player, 4096, 512, none));
+    const MeterReading reading = meters[0].read();
+    REQUIRE(reading.effects == 3);
+    CHECK(reading.blocks[0] == 6);
+    CHECK(reading.blocks[1] == 3);
+    CHECK(reading.blocks[2] == 9);
+    CHECK_THAT(static_cast<double>(reading.gainReduction[0]), WithinAbs(10.0, 0.01));
+    CHECK(reading.gainReduction[1] > 1.0f);
+    CHECK(reading.bandReduction[1][0] == reading.gainReduction[1]);
+    CHECK(reading.bands[1] == 1);
+    CHECK(reading.blocks[3] == 0);
+    CHECK(meters[1].read().effects == 0);
+
+    // Bypassed while it plays, the compressor takes nothing off.
+    compressor.effect.bypassed = true;
+    song.setRigs(1, {rigOf({gate, compressor, limiter})});
+    REQUIRE(player.updateEffects(song));
+    static_cast<void>(play(player, 1024, 512, meters));
+    static_cast<void>(play(player, 4096, 512, none));
+    const MeterReading bypassed = meters[0].read();
+    CHECK(bypassed.gainReduction[0] > 1.0f);
+    CHECK(bypassed.gainReduction[1] == 0.0f);
+}
+
+TEST_CASE("Meters: a rig's points follow its track's changes of rig, the one not played silent",
+          "[audio][meters][rig]") {
+    Song song = duo();
+    song.setRigs(0, {rigOf({gainOf(1, -6.0)}), rigOf({gainOf(1, -12.0)}, 2)});
+    song.setRigChanges(0, {{.measure = 1, .rig = 2}});
+    const Sequence sequence(song);
+    const auto half = static_cast<std::size_t>(sequence.duration() * kRate / 2.0);
+    Player player(kRate, 256);
+    player.load(song, sequence);
+    std::vector<Meter> meters =
+        metersOf(player, {MeterPoint::afterBlock(0, 1, 1), MeterPoint::afterBlock(0, 2, 1),
+                          MeterPoint::rigOutput(0, 2), MeterPoint::rigInput(0, 7)});
+    player.play();
+    static_cast<void>(play(player, half - 4800, 256, meters, 4));
+    CHECK(std::isfinite(meters[0].read().peakHeld));
+    const MeterReading asleep = meters[1].read();
+    CHECK(asleep.peakHeld == -kInfinity); // asleep until the change
+    CHECK(asleep.frames == half - 4800);
+    CHECK(meters[2].read().effects == 1);
+    static_cast<void>(play(player, 9600, 256, meters, 4));
+    static_cast<void>(meters[0].read());
+    static_cast<void>(play(player, 4800, 256, meters, 100));
+    CHECK(meters[0].read().peak == -kInfinity);
+    CHECK(std::isfinite(meters[1].read().peak));
+    CHECK(std::isfinite(meters[2].read().peak));
+    CHECK(meters[3].read().peakHeld == -kInfinity); // a rig the track has not
+    for (Meter& meter : meters) {
+        CHECK(meter.read().frames == half + 9600);
+    }
+}
+
+TEST_CASE("Meters: a point around a block that went away is silent, and finds it again",
+          "[audio][meters][rig]") {
+    // A song loaded again while it plays, the block gone and another in its
+    // place, then back somewhere else; then the rig gone.
+    Song song = duo();
+    song.setRigs(0, {rigOf({gainOf(1, -3.0), gainOf(2, -6.0)})});
+    Player player(kRate, 256);
+    player.load(song, Sequence(song));
+    player.setLoop(0.0, 1.0);
+    std::vector<Meter> none;
+    std::vector<Meter> meters =
+        metersOf(player, {MeterPoint::beforeBlock(0, 1, 2), MeterPoint::rigOutput(0, 1)});
+    player.play();
+    // The last readings of 0.6 s, their peaks the most of it: a song loaded
+    // stops its notes, and the next starts within half a second.
+    const auto readings = [&]() {
+        std::array<MeterReading, 2> last;
+        std::array<double, 2> peaks{-kInfinity, -kInfinity};
+        for (std::size_t step = 0; step < 6; ++step) {
+            static_cast<void>(play(player, 4800, 256, none));
+            for (std::size_t i = 0; i < last.size(); ++i) {
+                last[i] = meters[i].read();
+                peaks[i] = std::max(peaks[i], last[i].peak);
+            }
+        }
+        last[0].peak = peaks[0];
+        last[1].peak = peaks[1];
+        return last;
+    };
+    const std::array<MeterReading, 2> first = readings();
+    REQUIRE(std::isfinite(first[0].peak));
+    CHECK(first[1].blocks[1] == 2);
+
+    Song edited = song;
+    edited.setRigs(0, {rigOf({gainOf(1, -3.0), gainOf(5, -6.0)})});
+    player.load(edited, Sequence(edited));
+    const std::array<MeterReading, 2> gone = readings();
+    CHECK(gone[0].peak == -kInfinity);
+    CHECK(std::isfinite(gone[1].peak));
+    CHECK(gone[1].blocks[1] == 5);
+
+    edited.setRigs(0, {rigOf({gainOf(5, -6.0), gainOf(1, -3.0), gainOf(2, -6.0)})});
+    player.load(edited, Sequence(edited));
+    CHECK(std::isfinite(readings()[0].peak));
+
+    edited.setRigs(0, {});
+    player.load(edited, Sequence(edited));
+    const std::array<MeterReading, 2> without = readings();
+    CHECK(without[0].peak == -kInfinity);
+    CHECK(without[1].peak == -kInfinity);
+    CHECK(without[1].effects == 0);
+
+    // Undone; paused, it falls silent and every frame still comes.
+    player.load(song, Sequence(song));
+    CHECK(std::isfinite(readings()[0].peak));
+    const std::uint64_t before = meters[0].read().frames;
+    player.pause();
+    static_cast<void>(play(player, 96000, 256, meters));
+    const MeterReading paused = readings()[0];
+    CHECK(paused.peak == -kInfinity);
+    CHECK(paused.frames == before + 124800);
+}
+
+TEST_CASE("Meters: a rig sounds the same whether or not its points are read",
+          "[audio][meters][rig]") {
+    Song song = duo();
+    song.setRigs(0, {rigOf({blockOf(1, EffectKind::Split, {RigCable::ofInput()}),
+                            blockOf(2, EffectKind::Overdrive, {{.from = 1}}),
+                            blockOf(3, EffectKind::Compressor, {{.from = 1, .fromPort = 1}}),
+                            blockOf(4, EffectKind::Mix, {{.from = 2}, {.from = 3, .toPort = 1}}),
+                            blockOf(5, EffectKind::Delay, {{.from = 4}})})});
+    const Sequence sequence(song);
+    Player plain(kRate, 512);
+    plain.load(song, sequence);
+    Player metered(kRate, 512);
+    metered.load(song, sequence);
+    std::vector<MeterPoint> points{MeterPoint::rigInput(0, 1), MeterPoint::rigOutput(0, 1)};
+    for (RigBlockId block = 1; block <= 5; ++block) {
+        points.push_back(MeterPoint::beforeBlock(0, 1, block));
+        points.push_back(MeterPoint::afterBlock(0, 1, block));
+    }
+    std::vector<Meter> meters = metersOf(metered, points);
+    std::vector<Meter> none;
+    plain.play();
+    metered.play();
+    const std::vector<float> one = play(plain, 48000, 512, none);
+    const std::vector<float> other = play(metered, 48000, 512, meters);
+    CHECK(std::ranges::equal(one, other));
 }
 
 TEST_CASE("Meters: a meter read too late misses frames and says how many", "[audio][meters]") {

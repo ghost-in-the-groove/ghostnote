@@ -117,11 +117,27 @@ public:
     /// its captures.
     void setCostStore(std::shared_ptr<const CostStore> costs, double budget = kRigBudget);
 
-    /// Control thread: what the rigs of the song loaded last have clipped so
-    /// far, at their input and before their captures (ADR-0410, section 12),
-    /// read from atomics the audio thread adds to. One for each track that
-    /// plays a rig.
+    /// Control thread: what each rig the song loaded last plays has clipped,
+    /// at its input and block by block (ADR-0448), by track then in the order
+    /// of its rigs, read from atomics the audio thread adds to all along. It
+    /// stands until resetRigClips(), whatever is edited meanwhile: a rig made
+    /// anew for a change of its blocks goes on from the counts of those it
+    /// keeps. Allocates.
     [[nodiscard]] std::vector<RigClips> rigClips() const;
+
+    /// Control thread (lock-free, never waits): rig `rig` of track `track`
+    /// counts its clips from 0 again: those of the block whose identifier is
+    /// `only`, those at its input for 0, or with none all of them. What clips
+    /// meanwhile is counted before or after, never lost.
+    void resetRigClips(std::size_t track, core::RigId rig,
+                       std::optional<core::RigBlockId> only = std::nullopt) noexcept;
+
+    /// Control thread: the level into each rig the song loaded last plays:
+    /// what the probe of its track's instrument measured, the gain it set and
+    /// whether that reached its limit or found a silent sound (InputLevel),
+    /// and the player's trim, as last loaded or handed over by
+    /// updateEffects(). In the order of rigClips(). Allocates.
+    [[nodiscard]] std::vector<RigLevel> rigLevels() const;
 
     /// Starts or resumes playback; from the start when it stopped at the end.
     void play() noexcept;
@@ -300,8 +316,10 @@ public:
 
     /// Control thread: a meter of `point` (ADR-0386), read on any one
     /// thread: the audio thread copies the point's frames for it from its
-    /// next block on, and stops once it is gone. A track or a bus the song
-    /// does not play reads silence. None when 16 meters read already.
+    /// next block on, and stops once it is gone. A track, a bus or a rig the
+    /// song does not play reads silence, as does a point around an effect or
+    /// a block that is gone, until it is back. None when 16 meters read
+    /// already.
     [[nodiscard]] std::optional<Meter> meter(MeterPoint point);
 
     /// Control thread (lock-free, never waits): the identifiers (ADR-0415)

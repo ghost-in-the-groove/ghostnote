@@ -30,15 +30,19 @@ namespace ghostnote::app {
 /// A point as the window writes it: "master", "reverb", "delay" or
 /// "track:<n>" (the song's track n, from 0), after its chain; any of those
 /// followed by ":before:<id>" or ":after:<id>", before or after the effect
-/// whose identifier is id in that chain (ADR-0424); none for anything else,
-/// an empty text included.
+/// whose identifier is id in that chain (ADR-0424). In a rig of a track
+/// (ADR-0448): "track:<n>:rig:<rig>:in" and ":out", its input and its output,
+/// and "track:<n>:rig:<rig>:before:<block>" and ":after:<block>", around one
+/// of its blocks, each by its identifier. None for anything else, an empty
+/// text included.
 [[nodiscard]] std::optional<audio::MeterPoint> meterPointOf(const QString& text);
 
 /// What the hub read of a point at its last tick.
 struct MeterLevels {
     audio::MeterReading reading;
     /// The identifiers of the effects whose reduction `reading` carries, place
-    /// by place (Player::effectIds()), for its first `reading.effects`.
+    /// by place (Player::effectIds()), for its first `reading.effects`; at a
+    /// rig's output, those of its blocks (audio::MeterReading::blocks).
     std::array<core::EffectId, audio::kMeteredEffects> ids{};
     /// Whether the hub reads the point: false before its first tick, and from
     /// the tick that stops it (playback paused and silent) on.

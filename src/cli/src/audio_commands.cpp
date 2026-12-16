@@ -1237,13 +1237,26 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
         eventCount += file.eventCount;
         log.insert(log.end(), file.log.begin(), file.log.end());
     }
-    // What each rig clipped, by track: a stem and the mix render a rig alike,
-    // so the most of them.
-    std::map<std::size_t, audio::RigClips> clips;
+    // What the rigs of each track clipped, summed: a stem and the mix render a
+    // rig alike, so the most of them. `rigs --clips` tells them by block.
+    struct Clipped {
+        std::uint64_t input = 0;
+        std::uint64_t blocks = 0;
+        std::uint64_t captures = 0;
+    };
+    std::map<std::size_t, Clipped> clips;
     for (const audio::ExportFile& file : files) {
+        std::map<std::size_t, Clipped> ofFile;
         for (const audio::RigClips& each : file.rigClips) {
-            audio::RigClips& kept = clips.try_emplace(each.track, each).first->second;
+            Clipped& sum = ofFile[each.track];
+            sum.input += each.input;
+            sum.blocks += each.over();
+            sum.captures += each.captured();
+        }
+        for (const auto& [track, each] : ofFile) {
+            Clipped& kept = clips[track];
             kept.input = std::max(kept.input, each.input);
+            kept.blocks = std::max(kept.blocks, each.blocks);
             kept.captures = std::max(kept.captures, each.captures);
         }
     }
@@ -1354,6 +1367,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                 out.key("rigClips")
                     .beginObject()
                     .field("input", found->second.input)
+                    .field("blocks", found->second.blocks)
                     .field("captures", found->second.captures)
                     .endObject();
             }

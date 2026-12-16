@@ -359,17 +359,23 @@ MeterTaps::MeterTaps(double sampleRate, std::size_t maxBlockFrames)
 
 namespace {
 
-// A point as a key holds it, the effect it listens around aside: its kind in
-// the low four bits of a byte, where in its chain in the next two.
+// A point as a key holds it, the effect or the rig and the block it listens
+// around aside: its kind in the low four bits of a byte, where in its chain or
+// its rig in the next two.
 constexpr std::uint64_t kInsideShift = 4;
 
-MeterPoint pointFrom(std::uint64_t key, core::EffectId effect) noexcept {
+MeterPoint pointFrom(std::uint64_t key, core::EffectId effect, core::RigId rig,
+                     core::RigBlockId block) noexcept {
     const auto byte = static_cast<std::uint8_t>((key >> 32U) & 0xFFU);
     MeterPoint point;
     point.kind = static_cast<MeterPoint::Kind>(byte & 0x0FU);
     point.inside = static_cast<MeterPoint::Inside>((byte >> kInsideShift) & 0x03U);
     point.track = static_cast<std::size_t>(key & 0xFFFF'FFFFU);
-    point.effect = point.insideChain() ? effect : 0;
+    if (point.inside != MeterPoint::Inside::No) {
+        point.effect = effect;
+        point.rig = rig;
+        point.block = block;
+    }
     return point;
 }
 
@@ -396,13 +402,15 @@ std::optional<Meter> MeterTaps::meter(const std::shared_ptr<MeterTaps>& taps, Me
         // Asked for before the tap's bit is set, so that the audio thread
         // never sees the bit without the point.
         Tap& tap = *taps->taps_[t];
-        if (point.insideChain() && tap.insideLeft.empty()) {
+        if (point.inside != MeterPoint::Inside::No && tap.insideLeft.empty()) {
             // Made once and never moved: a block of the audio thread's may
             // still be copying into them for a meter gone before.
             tap.insideLeft.assign(taps->blockFrames_, 0.0f);
             tap.insideRight.assign(taps->blockFrames_, 0.0f);
         }
         tap.effect.store(point.effect, std::memory_order_relaxed);
+        tap.rig.store(point.rig, std::memory_order_relaxed);
+        tap.block.store(point.block, std::memory_order_relaxed);
         ++tap.generation;
         const std::uint64_t want = key(point, tap.generation);
         const std::size_t dropped = tap.ring.dropped();
@@ -440,21 +448,78 @@ MeterTaps::Block MeterTaps::begin() noexcept {
             // A meter that has just taken the tap: its frames start here.
             tap.served = want;
             tap.point = pointOf(want);
-            tap.inside = pointFrom(want, tap.effect.load(std::memory_order_relaxed));
+            tap.inside = pointFrom(want, tap.effect.load(std::memory_order_relaxed),
+                                   tap.rig.load(std::memory_order_relaxed),
+                                   tap.block.load(std::memory_order_relaxed));
             tap.since.store(tap.ring.written(), std::memory_order_relaxed);
             for (std::array<std::atomic<float>, kMeteredBands>& effect : tap.reduction) {
                 for (std::atomic<float>& reduction : effect) {
                     reduction.store(0.0f, std::memory_order_relaxed);
                 }
             }
+            for (std::atomic<core::RigBlockId>& named : tap.blocks) {
+                named.store(0, std::memory_order_relaxed);
+            }
             tap.serving.store(want, std::memory_order_release);
         }
         block.reading_ |= 1U << t;
-        if (tap.inside.insideChain()) {
+        if (tap.inside.inside != MeterPoint::Inside::No) {
             block.inside_ |= 1U << t;
         }
     }
     return block;
+}
+
+namespace {
+
+// The deepest of what `deepest` holds since the meter last read it and
+// `reduction`: the reader only ever puts 0 back, so this gives up after at
+// most one more try. Released, so that a reader that takes it sees the
+// identifier stored before it.
+void raise(std::atomic<float>& deepest, float reduction) noexcept {
+    float held = deepest.load(std::memory_order_relaxed);
+    while (reduction > held &&
+           !deepest.compare_exchange_strong(held, reduction, std::memory_order_release,
+                                            std::memory_order_relaxed)) {
+    }
+}
+
+} // namespace
+
+void MeterTaps::Block::hookOnRig(Tap& tap, Rig* rig) noexcept {
+    tap.hookedRig = nullptr;
+    if (rig == nullptr) {
+        return; // a rig the track does not play: silence
+    }
+    tap.link = {.effect = 0,
+                .after = tap.inside.inside == MeterPoint::Inside::After,
+                .left = std::span(tap.insideLeft),
+                .right = std::span(tap.insideRight),
+                .frames = 0,
+                .next = nullptr};
+    if (rig->tap(tap.link, tap.inside.block)) {
+        tap.hookedRig = rig;
+    }
+}
+
+void MeterTaps::Block::takeReductions(Tap& tap) noexcept {
+    const Rig& rig = *tap.hookedRig;
+    const std::size_t blocks = std::min(rig.blockIds().size(), kMeteredEffects);
+    for (std::size_t e = 0; e < blocks; ++e) {
+        const core::RigBlockId id = rig.blockIds()[e];
+        if (tap.blocks[e].load(std::memory_order_relaxed) != id) {
+            for (std::atomic<float>& reduction : tap.reduction[e]) {
+                reduction.store(0.0f, std::memory_order_relaxed);
+            }
+            tap.blocks[e].store(id, std::memory_order_release);
+        }
+        const std::size_t bands = std::min(rig.bands(e), kMeteredBands);
+        for (std::size_t b = 0; b < bands; ++b) {
+            raise(tap.reduction[e][b], rig.reductions()[e][b]);
+        }
+        tap.bands[e].store(bands, std::memory_order_relaxed);
+    }
+    tap.effects.store(blocks, std::memory_order_relaxed);
 }
 
 void MeterTaps::Block::hookOn(Tap& tap, const ChainFound& found) noexcept {
@@ -488,17 +553,10 @@ void MeterTaps::Block::feed(MeterPoint point, std::span<const float> left,
         }
         tap.ring.writeFrames(left, right, left.size());
         const std::size_t effects = std::min(chain.size(), kMeteredEffects);
-        // The deepest since the meter last read it: the reader only ever
-        // puts 0 back, so this gives up after at most one more try.
         for (std::size_t e = 0; e < effects; ++e) {
             const std::size_t bands = std::min(chain.bands(e), kMeteredBands);
             for (std::size_t b = 0; b < bands; ++b) {
-                const float reduction = chain.bandReduction(e, b);
-                std::atomic<float>& deepest = tap.reduction[e][b];
-                float held = deepest.load(std::memory_order_relaxed);
-                while (reduction > held && !deepest.compare_exchange_strong(
-                                               held, reduction, std::memory_order_relaxed)) {
-                }
+                raise(tap.reduction[e][b], chain.bandReduction(e, b));
             }
             tap.bands[e].store(bands, std::memory_order_relaxed);
         }
@@ -512,9 +570,18 @@ void MeterTaps::Block::end(std::size_t frames) noexcept {
         const auto t = static_cast<std::size_t>(std::countr_zero(rest));
         Tap& tap = *taps_->taps_[t];
         std::size_t copied = 0;
-        if (tap.hooked != nullptr) {
-            tap.hooked->untap();
+        const bool rigs = tap.hookedRig != nullptr && tap.link.after && tap.inside.block == 0;
+        if (rigs) {
+            takeReductions(tap);
+        }
+        if (tap.hooked != nullptr || tap.hookedRig != nullptr) {
+            if (tap.hooked != nullptr) {
+                tap.hooked->untap();
+            } else {
+                tap.hookedRig->untap();
+            }
             tap.hooked = nullptr;
+            tap.hookedRig = nullptr;
             copied = std::min(tap.link.frames, frames);
             tap.ring.writeFrames(std::span(tap.insideLeft).first(copied),
                                  std::span(tap.insideRight).first(copied), copied);
@@ -522,7 +589,9 @@ void MeterTaps::Block::end(std::size_t frames) noexcept {
         if (copied < frames) {
             tap.ring.writeFrames({}, {}, frames - copied);
         }
-        tap.effects.store(0, std::memory_order_relaxed);
+        if (!rigs) {
+            tap.effects.store(0, std::memory_order_relaxed);
+        }
         fed_ |= 1U << t;
     }
     for (std::uint32_t rest = reading_ & ~fed_; rest != 0; rest &= rest - 1) {
@@ -592,12 +661,20 @@ MeterReading Meter::read() {
     MeterReading reading = analysis_->take();
     reading.effects = tap.effects.load(std::memory_order_relaxed);
     for (std::size_t e = 0; e < reading.effects; ++e) {
+        const core::RigBlockId block = tap.blocks[e].load(std::memory_order_acquire);
         reading.bands[e] = tap.bands[e].load(std::memory_order_relaxed);
         float deepest = 0.0f;
         for (std::size_t b = 0; b < reading.bands[e]; ++b) {
-            const float taken = tap.reduction[e][b].exchange(0.0f, std::memory_order_relaxed);
+            const float taken = tap.reduction[e][b].exchange(0.0f, std::memory_order_acquire);
             reading.bandReduction[e][b] = taken;
             deepest = std::max(deepest, taken);
+        }
+        reading.blocks[e] = block;
+        if (tap.blocks[e].load(std::memory_order_relaxed) != block) {
+            // Another block took the place meanwhile: whose it was is not
+            // known, so it is nobody's.
+            reading.bandReduction[e] = {};
+            deepest = 0.0f;
         }
         reading.gainReduction[e] = deepest;
     }

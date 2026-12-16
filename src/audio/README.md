@@ -103,7 +103,11 @@ Five targets with different rules:
   (ADR-0424), is fed by an `EffectTap` the chain copies frames into before
   or after the effect, which the audio thread finds by its identifier at
   each block (`MeterTaps::Block::hook()`), following it when the song loads
-  again with the chain reordered; with no such point asked for, no tap runs;
+  again with the chain reordered; with no such point asked for, no tap runs.
+  A point inside a rig, `MeterPoint::rigInput(track, rig)`, `rigOutput()`,
+  `beforeBlock()` or `afterBlock()` (ADR-0448), is fed the same way by the rig
+  (`Rig::tap()`), on any of its paths; its output carries what each block
+  takes off, named by `MeterReading::blocks`;
 - sound banks (ADR-0043): a `SoundBank` gives each track a `TrackSound`, the
   real-time-safe interface the renderer and the player strike notes on.
   `builtinBank()` wraps the built-in `Synth`; `RenderOptions::bank` and
@@ -628,9 +632,13 @@ the same instrument does not probe again. `Rig::setInputLevel()` holds that
 gain times the player's trim (`core::Rig::trim`), fixed, so that playback and
 a render agree; a trim edited is handed over live with the rig's values
 (`Rig::update()`), and one dragged is held in its place (`Rig::holdTrim()`).
-The rig counts the samples that clip at its input and before each capture
-(`inputClips()`, `captureClips()`) with atomics any thread reads;
-`Player::rigClips()` and `OfflineRenderer::rigClips()` give a song's.
+The rig counts the samples above full scale at its input, in what each block
+gives and before each capture (`Rig::clips()`, ADR-0448) with atomics any
+thread reads; `Player::rigClips()` and `OfflineRenderer::rigClips()` give a
+song's by rig and block, and they stand, also through an edit that makes the
+rig anew, until `Player::resetRigClips()`. `Player::rigLevels()` gives what the
+probe found for each rig, the gain it set, whether that reached its limit or
+the sound was silent, and the trim.
 
 ## Real-time rule
 

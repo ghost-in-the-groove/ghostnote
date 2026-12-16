@@ -5,6 +5,7 @@
 // time to sequence and load it, and the memory it holds once loaded) and per
 // second of playback. The figures are recorded in docs/performance.md
 // (python scripts/ghostnote.py bench -- "[rigmacros]").
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/fraction.hpp>
@@ -20,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -173,6 +175,48 @@ TEST_CASE("rig macro benchmarks", "[benchmark][audio][rigmacros]") {
     movingPlayer->play();
     BENCHMARK("1 s of 8 guitars through a standing rig each (512-frame blocks)") {
         return second(*plainPlayer, left, right);
+    };
+    // Points in the rig of the first guitar (ADR-0448), with nobody reading:
+    // the audio thread's side alone, its rings filled once and then only
+    // counting what they drop; then read as a view would.
+    const auto metered = [&](const std::vector<audio::MeterPoint>& points,
+                             std::vector<audio::Meter>& meters) {
+        auto player = loaded(plain, plainSequence);
+        for (const audio::MeterPoint& point : points) {
+            std::optional<audio::Meter> meter = player->meter(point);
+            REQUIRE(meter.has_value());
+            meters.push_back(std::move(*meter));
+        }
+        player->setLoop(0.0, 60.0);
+        player->play();
+        return player;
+    };
+    const auto readSecond = [&](audio::Player& player, std::vector<audio::Meter>& meters) {
+        for (int b = 0; b < 94; ++b) {
+            player.render(left, right);
+            if (b % 10 == 9) {
+                for (audio::Meter& meter : meters) {
+                    static_cast<void>(meter.read());
+                }
+            }
+        }
+        return left[0];
+    };
+    std::vector<audio::Meter> around;
+    const auto aroundPlayer = metered(
+        {audio::MeterPoint::beforeBlock(0, 1, 2), audio::MeterPoint::afterBlock(0, 1, 2)}, around);
+    BENCHMARK("1 s of them, before and after a block of one rig metered, nobody reading") {
+        return second(*aroundPlayer, left, right);
+    };
+    BENCHMARK("1 s of them, before and after a block of one rig metered, read every 100 ms") {
+        return readSecond(*aroundPlayer, around);
+    };
+    std::vector<audio::Meter> whole;
+    const auto wholePlayer =
+        metered({audio::MeterPoint::rigInput(0, 1), audio::MeterPoint::rigOutput(0, 1)}, whole);
+    BENCHMARK("1 s of them, the input and output of one rig metered with what its blocks take "
+              "off, nobody reading") {
+        return second(*wholePlayer, left, right);
     };
     BENCHMARK("1 s of 8 guitars with macros and a snapshot change every 4 measures") {
         return second(*movingPlayer, left, right);

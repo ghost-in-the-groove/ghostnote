@@ -200,6 +200,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | banda | band | `EqBand` | One filter of an equaliser: a shape (bell, low or high shelf, low or high cut, notch), a frequency, a gain, a Q and, for a cut, a slope of 12 to 48 dB per octave; counted from 0 (ADR-0341) |
 | compresor | compressor | `EffectKind::Compressor` | An effect that turns the sound down by a ratio once it goes over a threshold, softly through its knee, after an attack and until a release; at a ratio of infinity, a limiter (ADR-0343) |
 | reducción de ganancia | gain reduction | `EffectChain::gainReduction()` | How many dB a compressor takes off the sound; the most of its last block, for the meters (ADR-0343) |
+| punto de medida | meter point | `MeterPoint` | A place in the song a meter reads: the master, a bus, a track, around an effect of a chain (ADR-0424), or in a rig its input, its output or around a block (ADR-0448) |
+| recortes (de un rig) | rig clips | `RigClips`, `BlockClips` | The samples above full scale at a rig's input, in what each block gives and before each capture, counted until reset (ADR-0448) |
 | central de medidores | meter hub | `MeterHub` | The window's one reader of the player's meters: one meter a point however many displays show it, read 30 times a second only while a display shows and the song plays or a tail sounds (ADR-0413) |
 | carácter (del compresor) | character | `CompressorCharacter` | How a compressor works: clean, glue, punch or opto, each its own curve and timing (ADR-0343) |
 | latencia (de un efecto) | latency | `EffectChain::latency()` | The frames by which an effect delays the sound it gives back: a lookahead, an oversampling filter (ADR-0343) |

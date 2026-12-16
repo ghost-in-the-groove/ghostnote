@@ -164,7 +164,8 @@ OfflineRenderer::OfflineRenderer(const core::Song& song, const Sequence& sequenc
          .captures = options_.captures.get(),
          .captureChoices = &choices,
          .inputGain =
-             [&](const core::Instrument& instrument, const std::vector<int>& programs) {
+             [&](std::size_t, const core::Instrument& instrument,
+                 const std::vector<int>& programs) {
                  return levels->of(*bank, instrument, programs).gain;
              }},
         [&](std::size_t t, const core::Instrument& instrument,
@@ -439,9 +440,7 @@ std::vector<RigClips> OfflineRenderer::rigClips() const {
     std::vector<RigClips> out;
     for (const TrackPlayer& player : players_) {
         if (player.engine.rigs) {
-            out.push_back({.track = player.engine.index,
-                           .input = player.engine.rigs->inputClips(),
-                           .captures = player.engine.rigs->captureClips()});
+            detail::TrackRigs::clips(player.engine.rigs->rigs(), player.engine.index, out);
         }
     }
     return out;

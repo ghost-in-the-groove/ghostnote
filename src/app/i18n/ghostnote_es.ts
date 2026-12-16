@@ -352,6 +352,147 @@
     </message>
 </context>
 <context>
+    <name>ChatPane</name>
+    <message>
+        <source>Chat history</source>
+        <translation>Historial de chats</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Eliminar chat</translation>
+    </message>
+    <message>
+        <source>Delete all chats</source>
+        <translation>Eliminar todos los chats</translation>
+    </message>
+    <message>
+        <source>Delete all chats?</source>
+        <translation>¿Eliminar todos los chats?</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>New chat</source>
+        <translation>Nuevo chat</translation>
+    </message>
+    <message>
+        <source>Chat settings</source>
+        <translation>Ajustes del chat</translation>
+    </message>
+    <message>
+        <source>Close chat</source>
+        <translation>Cerrar el chat</translation>
+    </message>
+    <message>
+        <source>Choose a service</source>
+        <translation>Elegir un servicio</translation>
+    </message>
+    <message>
+        <source>Messages go to %1</source>
+        <translation>Los mensajes se envían a %1</translation>
+    </message>
+    <message>
+        <source>Choose a service before sending a message.</source>
+        <translation>Elige un servicio antes de enviar un mensaje.</translation>
+    </message>
+    <message>
+        <source>Ask about a passage or describe an edit.</source>
+        <translation>Pregunta por un pasaje o describe un cambio.</translation>
+    </message>
+    <message>
+        <source>Allow this action?</source>
+        <translation>¿Permitir esta acción?</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Denegar</translation>
+    </message>
+    <message>
+        <source>Allow once</source>
+        <translation>Permitir una vez</translation>
+    </message>
+    <message>
+        <source>Always in this chat</source>
+        <translation>Siempre en este chat</translation>
+    </message>
+    <message>
+        <source>Current place</source>
+        <translation>Posición actual</translation>
+    </message>
+    <message>
+        <source>Undo turn</source>
+        <translation>Deshacer turno</translation>
+    </message>
+    <message>
+        <source>Ask about the score</source>
+        <translation>Pregunta sobre la partitura</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Enviar</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPicker</name>
+    <message>
+        <source>Choose where to send messages</source>
+        <translation>Elige dónde enviar los mensajes</translation>
+    </message>
+    <message>
+        <source>Chat completions URL</source>
+        <translation>URL de respuestas del chat</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modelo</translation>
+    </message>
+    <message>
+        <source>Context</source>
+        <translation>Contexto</translation>
+    </message>
+    <message>
+        <source>Context size in tokens</source>
+        <translation>Tamaño del contexto en tokens</translation>
+    </message>
+    <message>
+        <source>Optional API key</source>
+        <translation>Clave de API opcional</translation>
+    </message>
+    <message>
+        <source>Use server</source>
+        <translation>Usar servidor</translation>
+    </message>
+</context>
+<context>
+    <name>ChatThread</name>
+    <message>
+        <source>You</source>
+        <translation>Tú</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Respuesta</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Acción</translation>
+    </message>
+    <message>
+        <source>Ghostnote</source>
+        <translation>Ghostnote</translation>
+    </message>
+    <message>
+        <source>Show or hide details</source>
+        <translation>Mostrar u ocultar detalles</translation>
+    </message>
+</context>
+<context>
     <name>CommandBar</name>
     <message>
         <source>Pause</source>
@@ -3130,6 +3271,10 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
     </message>
@@ -4183,6 +4328,10 @@
     <message>
         <source>Song and track</source>
         <translation>Canción y pista</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Tuner</source>
@@ -7221,18 +7370,50 @@
     </message>
 </context>
 <context>
-    <name>ghostnote::app::ChatServer</name>
+    <name>ghostnote::app::ChatController</name>
     <message>
-        <source>Check the chat address and key.</source>
-        <translation>Comprueba la dirección del chat y la clave.</translation>
+        <source>The key will only be available until the application closes.</source>
+        <translation>La clave solo estará disponible hasta que cierres la aplicación.</translation>
     </message>
     <message>
-        <source>Use HTTPS or a server on this machine.</source>
-        <translation>Usa HTTPS o un servidor en este equipo.</translation>
+        <source>%1 bytes sent</source>
+        <translation>%1 bytes enviados</translation>
     </message>
     <message>
-        <source>The chat server did not accept the request.</source>
-        <translation>El servidor del chat no ha aceptado la solicitud.</translation>
+        <source>The selected program could not be found.</source>
+        <translation>No se ha encontrado el programa elegido.</translation>
+    </message>
+    <message>
+        <source>Enter a secure address, a model and a context size.</source>
+        <translation>Indica una dirección segura, un modelo y un tamaño de contexto.</translation>
+    </message>
+    <message>
+        <source>Open a score to start a conversation.</source>
+        <translation>Abre una partitura para iniciar una conversación.</translation>
+    </message>
+    <message>
+        <source>An intervening edit prevented a full undo.</source>
+        <translation>Un cambio intermedio ha impedido deshacer todo el turno.</translation>
+    </message>
+    <message>
+        <source>Stopped. Completed edits are still in the score.</source>
+        <translation>Se ha detenido el turno. La partitura conserva los cambios ya realizados.</translation>
+    </message>
+    <message>
+        <source>Undid the turn.</source>
+        <translation>Se ha deshecho el turno.</translation>
+    </message>
+    <message>
+        <source>This turn is no longer the latest edit.</source>
+        <translation>Hay cambios posteriores a este turno.</translation>
+    </message>
+    <message>
+        <source>%1 input, %2 output tokens</source>
+        <translation>%1 tokens de entrada, %2 de salida</translation>
+    </message>
+    <message>
+        <source>Start a new chat to continue.</source>
+        <translation>Inicia un chat nuevo para continuar.</translation>
     </message>
 </context>
 <context>
@@ -7252,6 +7433,21 @@
     <message>
         <source>The chat program exited unexpectedly.</source>
         <translation>El programa de chat se cerró inesperadamente.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ChatServer</name>
+    <message>
+        <source>Check the chat address and key.</source>
+        <translation>Comprueba la dirección del chat y la clave.</translation>
+    </message>
+    <message>
+        <source>Use HTTPS or a server on this machine.</source>
+        <translation>Usa HTTPS o un servidor en este equipo.</translation>
+    </message>
+    <message>
+        <source>The chat server did not accept the request.</source>
+        <translation>El servidor del chat no ha aceptado la solicitud.</translation>
     </message>
 </context>
 <context>

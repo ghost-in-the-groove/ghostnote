@@ -208,15 +208,22 @@ Item {
 
                         // The trim, which the rig adds to the level coming
                         // into it: a knob, whole-rig whatever snapshot shows.
-                        Knob {
-                            objectName: "rigTrim"
+                        Item {
                             visible: section.index === 0
-                            width: visible ? implicitWidth : 0
-                            compact: root.viewing
-                            editor: root.editor
-                            parameter: root.editor.trimKnob
-                            value: root.editor.trimKnob.position ?? 0
-                            tint: root.tint
+                            width: visible ? trim.implicitWidth : 0
+                            height: root.cardHeight
+
+                            Knob {
+                                id: trim
+
+                                objectName: "rigTrim"
+                                anchors.verticalCenter: parent.verticalCenter
+                                compact: root.viewing
+                                editor: root.editor
+                                parameter: root.editor.trimKnob
+                                value: root.editor.trimKnob.position ?? 0
+                                tint: root.tint
+                            }
                         }
 
                         Repeater {

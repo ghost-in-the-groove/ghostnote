@@ -14,10 +14,13 @@ Item {
     property color tint: Theme.accent
 
     /// The room a knob takes: its width and its height with the space after it.
-    readonly property int cellWidth: 76 + 6
-    readonly property int cellHeight: 84 + 6
-    /// How many columns the macros need for the height there is.
-    readonly property int columns: Math.max(1, Math.ceil(editor.macros.length * cellHeight / Math.max(cellHeight, height - 12)))
+    property real knobHeight: 54
+    readonly property int cellWidth: 52 + 6
+    readonly property real cellHeight: knobHeight + 6
+    /// How many columns the macros need for the height there is: as many rows
+    /// as fit, the rest beside them.
+    readonly property int rows: Math.max(1, Math.floor((height - 12) / cellHeight))
+    readonly property int columns: Math.max(1, Math.ceil(editor.macros.length / rows))
 
     implicitWidth: columns * cellWidth + 16
 
@@ -41,6 +44,8 @@ Item {
         Repeater {
             model: root.editor.macros
 
+            onItemAdded: (index, item) => root.knobHeight = item.implicitHeight
+
             delegate: Knob {
                 id: knob
 
@@ -49,6 +54,7 @@ Item {
                 readonly property bool pointed: knob.hovered || knob.activeFocus
 
                 objectName: "rigMacro"
+                compact: true
                 editor: root.editor
                 parameter: knob.modelData
                 value: knob.modelData.position ?? 0

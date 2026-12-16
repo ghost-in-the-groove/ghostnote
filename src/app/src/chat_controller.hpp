@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <ghostnote/chat/message_context.hpp>
+
 #include "audio_controller.hpp"
 #include "chat_host.hpp"
 #include "chat_log.hpp"
@@ -26,6 +28,7 @@ class ChatController : public QObject {
     Q_PROPERTY(QVariantList choices READ choices NOTIFY choicesChanged)
     Q_PROPERTY(QString ask READ ask NOTIFY changed)
     Q_PROPERTY(bool repeatable READ repeatable NOTIFY changed)
+    Q_PROPERTY(int contextScope MEMBER contextScope_ NOTIFY changed)
     Q_PROPERTY(QString instructions MEMBER instructions_ NOTIFY changed)
     Q_PROPERTY(QStringList askTools MEMBER askTools_ NOTIFY changed)
     Q_PROPERTY(QVariantList options MEMBER options_ NOTIFY changed)
@@ -51,6 +54,8 @@ public:
     Q_INVOKABLE QStringList history() const { return log_.titles(); }
     Q_INVOKABLE void openHistory(int index);
     Q_INVOKABLE void removeHistory(int index);
+    Q_INVOKABLE QString previewContext(const QString& prompt) const;
+    Q_INVOKABLE QStringList contextSuggestions(const QString& prefix) const;
     Q_INVOKABLE bool send(const QString& prompt);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void undo();
@@ -75,6 +80,8 @@ private:
     void request(QString title, bool repeatable, std::function<void(bool)> respond);
     void clearConversation();
     bool allowed(const chat::ToolRequest& request) const;
+    int contextScope_ = 1;
+    chat::MessageContext context_;
     ChatLog log_;
     ChatServer server_;
     std::unique_ptr<ChatHost> host_;

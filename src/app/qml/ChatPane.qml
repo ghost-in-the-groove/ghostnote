@@ -31,7 +31,9 @@ Rectangle {
         case "chat.stop": controller.stop(); break;
         case "chat.undo": controller.undo(); break;
         case "chat.settings": settings.open(); break;
-        case "chat.context": break;
+        case "chat.context":
+            controller.contextScope = (controller.contextScope + 1) % 4;
+            break;
         case "chat.send":
             if (canSend && controller.send(input.text.trim()))
                 input.clear();
@@ -53,6 +55,27 @@ Rectangle {
         id: settings
         anchors.centerIn: parent
         Label { text: controller.usage }
+    }
+    AppDialog {
+        id: preview
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Context for this message")
+        standardButtons: Dialog.Close
+        width: Math.min(Theme.scaled(560), parent ? parent.width - 24 : Theme.scaled(560))
+        height: Math.min(Theme.scaled(440), parent ? parent.height - 24 : Theme.scaled(440))
+        onAboutToShow: content.text = controller.previewContext(input.text)
+        onClosed: content.clear()
+        contentItem: ScrollView {
+            clip: true
+            TextArea {
+                id: content
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                wrapMode: TextEdit.WrapAnywhere
+                Accessible.name: preview.title
+            }
+        }
     }
     Popup {
         id: history
@@ -173,7 +196,30 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("Current place"); color: Theme.inkSoft; Layout.fillWidth: true }
+            Button {
+                objectName: "chatContext"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                readonly property int scope: controller.contextScope
+                readonly property ScoreDocument score: pane.songs.current
+                readonly property string track: score.trackNames[score.caretTrack] ?? ""
+                text: scope === 0 ? qsTr("No context")
+                      : scope === 1 ? qsTr("%1 · m%2").arg(track).arg(score.caretMeasure + 1)
+                      : scope === 2 ? qsTr("Track · %1").arg(track) : qsTr("Whole song")
+                contentItem: PlainLabel {
+                    text: parent.text
+                    color: Theme.ink
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Accessible.name: qsTr("Change context, currently %1").arg(text)
+                onClicked: pane.run("chat.context")
+            }
+            TextButton {
+                text: qsTr("Preview")
+                enabled: controller.contextScope !== 0
+                onClicked: preview.open()
+            }
             IconButton { iconPath: Icons.undo; tip: qsTr("Undo turn"); enabled: pane.canUndo; onClicked: controller.undo() }
         }
         ScrollView {
@@ -192,6 +238,25 @@ Rectangle {
                     else
                         pane.run("chat.send");
                 }
+            }
+        }
+        Picker {
+            id: completions
+            Layout.fillWidth: true
+            readonly property string prefix: {
+                const match = input.text.slice(0, input.cursorPosition).match(/(?:^|\s)(@[^\s]*)$/);
+                return match ? match[1] : "";
+            }
+            visible: count > 0
+            model: prefix.length > 0 && controller.contextScope > 0 ? controller.contextSuggestions(prefix) : []
+            Accessible.name: qsTr("Insert a track, section or measure")
+            onActivated: index => {
+                const item = completions.textAt(index);
+                const start = input.cursorPosition - prefix.length;
+                input.remove(start, input.cursorPosition);
+                input.insert(start, item + " ");
+                input.cursorPosition = start + item.length + 1;
+                input.forceActiveFocus();
             }
         }
         Button {

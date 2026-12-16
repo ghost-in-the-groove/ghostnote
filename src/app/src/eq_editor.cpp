@@ -5,7 +5,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
 
-#include "effect_chain_editor.hpp"
+#include "effect_editor.hpp"
 #include <QLocale>
 #include <QVariantList>
 
@@ -76,11 +76,11 @@ EqEditor::EqEditor(QObject* parent)
 
 EqEditor::~EqEditor() = default;
 
-EffectChainEditor* EqEditor::editor() const noexcept {
+EffectEditor* EqEditor::editor() const noexcept {
     return editor_;
 }
 
-void EqEditor::setEditor(EffectChainEditor* editor) {
+void EqEditor::setEditor(EffectEditor* editor) {
     if (editor == editor_) {
         return;
     }
@@ -93,10 +93,9 @@ void EqEditor::setEditor(EffectChainEditor* editor) {
     }
     editor_ = editor;
     if (editor_) {
+        connections_.push_back(connect(editor_, &EffectEditor::openChanged, this, &EqEditor::sync));
         connections_.push_back(
-            connect(editor_, &EffectChainEditor::openChanged, this, &EqEditor::sync));
-        connections_.push_back(
-            connect(editor_, &EffectChainEditor::openValuesChanged, this, &EqEditor::sync));
+            connect(editor_, &EffectEditor::openValuesChanged, this, &EqEditor::sync));
     }
     emit editorChanged();
     sync();

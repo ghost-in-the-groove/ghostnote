@@ -9,7 +9,7 @@ import Ghostnote.App
 Item {
     id: root
 
-    required property EffectChainEditor editor
+    required property EffectEditor editor
     property color tint: Theme.accent
     /// Where the preset and A/B go (ADR-0413, sections 6 and 7): items put
     /// here sit between the name and the reset.

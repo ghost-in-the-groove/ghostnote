@@ -493,11 +493,7 @@
     </message>
 </context>
 <context>
-    <name>EffectChain</name>
-    <message>
-        <source>Effects</source>
-        <translation>Efectos</translation>
-    </message>
+    <name>EffectCard</name>
     <message>
         <source>%1, effect %2 of %3, off</source>
         <translation>%1, efecto %2 de %3, anulado</translation>
@@ -541,6 +537,13 @@
     <message>
         <source>Open %1</source>
         <translation>Abrir %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectChain</name>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
     </message>
     <message>
         <source>Add effect</source>

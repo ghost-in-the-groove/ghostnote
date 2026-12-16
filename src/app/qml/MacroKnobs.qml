@@ -10,7 +10,7 @@ import Ghostnote.App
 Row {
     id: root
 
-    required property EffectChainEditor editor
+    required property EffectEditor editor
     /// The macros as the editor gives them (the card's `macros` role).
     required property var macros
     /// The track's hue, or the accent on a bus.

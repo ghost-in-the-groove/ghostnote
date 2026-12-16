@@ -184,3 +184,112 @@ TEST_CASE("Atomic writes: a write gives up, saying why, when the other writer ne
     // The other writer's file is left to it.
     CHECK(std::filesystem::exists(temporaryOf(path)));
 }
+
+#if defined(_WIN32)
+
+namespace {
+
+// The file a save replaces, held open as an antivirus scanner, an indexer or a
+// sync client holds it: read and written by others, but not to be deleted or
+// renamed over while it is open.
+class HeldLikeAScanner {
+public:
+    explicit HeldLikeAScanner(const std::filesystem::path& path) {
+        file_ = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        REQUIRE(file_ != INVALID_HANDLE_VALUE);
+    }
+    HeldLikeAScanner(const HeldLikeAScanner&) = delete;
+    HeldLikeAScanner& operator=(const HeldLikeAScanner&) = delete;
+    HeldLikeAScanner(HeldLikeAScanner&&) = delete;
+    HeldLikeAScanner& operator=(HeldLikeAScanner&&) = delete;
+    ~HeldLikeAScanner() { letGo(); }
+
+    void letGo() {
+        if (file_ != INVALID_HANDLE_VALUE) {
+            CloseHandle(file_);
+            file_ = INVALID_HANDLE_VALUE;
+        }
+    }
+
+private:
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+};
+
+void write(const std::filesystem::path& path, std::string_view text) {
+    writeFileAtomically(path, text);
+}
+
+} // namespace
+
+TEST_CASE("Atomic writes: a save waits for a file held for a moment and then replaces it",
+          "[io][save]") {
+    const auto path = temporaryPath("ghostnote-test-held-destination.bin");
+    const RemovedAfter removed(path);
+    const RemovedAfter removedTemporary(temporaryOf(path));
+    write(path, "the old file");
+
+    HeldLikeAScanner scanner(path);
+    std::atomic<bool> done{false};
+    std::string failure;
+    std::thread writer([&path, &done, &failure] {
+        try {
+            write(path, "the new file");
+        } catch (const std::exception& error) {
+            failure = error.what();
+        }
+        done = true;
+    });
+    std::this_thread::sleep_for(300ms);
+    const bool waited = !done;
+    // Nothing is replaced while it is held, and the old file is whole.
+    const std::string whileHeld = contentOf(path);
+    scanner.letGo();
+    writer.join();
+
+    CHECK(waited);
+    CHECK(whileHeld == "the old file");
+    CHECK(failure.empty()); // the expansion shows the message
+    CHECK(contentOf(path) == "the new file");
+    CHECK_FALSE(std::filesystem::exists(temporaryOf(path)));
+}
+
+TEST_CASE("Atomic writes: a save that finds the file held for good fails, the old file whole",
+          "[io][save]") {
+    const auto path = temporaryPath("ghostnote-test-never-released.bin");
+    const RemovedAfter removed(path);
+    const RemovedAfter removedTemporary(temporaryOf(path));
+    write(path, "the old file");
+
+    const HeldLikeAScanner scanner(path);
+    const auto began = std::chrono::steady_clock::now();
+    CHECK_THROWS_WITH(write(path, "the new file"),
+                      Catch::Matchers::ContainsSubstring("cannot replace"));
+    const auto took = std::chrono::steady_clock::now() - began;
+
+    // It tried for a short while, not for ever.
+    CHECK(took < 10s);
+    CHECK(contentOf(path) == "the old file");
+    CHECK_FALSE(std::filesystem::exists(temporaryOf(path)));
+}
+
+TEST_CASE("Atomic writes: a file that may not be replaced fails at once, the old file whole",
+          "[io][save]") {
+    const auto path = temporaryPath("ghostnote-test-read-only.bin");
+    const RemovedAfter removed(path);
+    const RemovedAfter removedTemporary(temporaryOf(path));
+    write(path, "the old file");
+    REQUIRE(SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_READONLY) != 0);
+
+    const auto began = std::chrono::steady_clock::now();
+    CHECK_THROWS_WITH(write(path, "the new file"),
+                      Catch::Matchers::ContainsSubstring("cannot replace"));
+    const auto took = std::chrono::steady_clock::now() - began;
+    SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+    CHECK(took < 1s);
+    CHECK(contentOf(path) == "the old file");
+    CHECK_FALSE(std::filesystem::exists(temporaryOf(path)));
+}
+
+#endif

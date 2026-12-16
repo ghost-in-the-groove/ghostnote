@@ -11,7 +11,8 @@
 
 namespace ghostnote::app {
 
-void KnobSweep::appendArc(ArcMesh& mesh, double size, double thickness, double from, double to) {
+void KnobSweep::appendArc(ArcMesh& mesh, double size, double thickness, double from, double to,
+                          double offset) {
     const double first = std::clamp(std::min(from, to), 0.0, 1.0);
     const double last = std::clamp(std::max(from, to), 0.0, 1.0);
     if (!(last > first) || !(size >= 1.0) || !(thickness >= 1.0)) {
@@ -20,6 +21,7 @@ void KnobSweep::appendArc(ArcMesh& mesh, double size, double thickness, double f
     const auto steps = static_cast<std::size_t>(
         std::max(1.0, std::ceil((last - first) * kDegrees / kStepDegrees)));
     const double centre = size / 2.0;
+    const auto at = static_cast<float>(centre + offset);
     // The outer feather inside the knob's square.
     const double middle = centre - (thickness / 2.0) - static_cast<double>(kFeather);
     const auto half = static_cast<float>(thickness / 2.0);
@@ -39,8 +41,8 @@ void KnobSweep::appendArc(ArcMesh& mesh, double size, double thickness, double f
         const auto cosine = static_cast<float>(std::cos(angle));
         const auto sine = static_cast<float>(std::sin(angle));
         for (std::size_t r = 0; r < radii.size(); ++r) {
-            mesh.vertices.push_back({.x = static_cast<float>(centre) + (radii.at(r) * cosine),
-                                     .y = static_cast<float>(centre) + (radii.at(r) * sine),
+            mesh.vertices.push_back({.x = at + (radii.at(r) * cosine),
+                                     .y = at + (radii.at(r) * sine),
                                      .alpha = kAlpha.at(r)});
         }
     }

@@ -202,6 +202,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectChain.qml
     qml/RigPane.qml
     qml/RigStrip.qml
+    qml/RigSnapshots.qml
+    qml/RigMacros.qml
     qml/RigPathsCard.qml
     qml/RigMiniCard.qml
     qml/EffectHeader.qml

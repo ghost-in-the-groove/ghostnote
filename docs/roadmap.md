@@ -1642,6 +1642,12 @@ it still needs headless and its pull requests in order: ADR-0441.
         paths as one wider card, "+" per section, the door to the Effects and
         back, an empty state, a rig's equaliser edited as the chain's; the
         chooser from a browser, the macros' face and A/B wait for later slices
+  - [x] The macros and the snapshots of a rig on screen (ADR-0441): the macros
+        and the trim as knobs beside the strip, the row of snapshots (the caret
+        chooses; another is heard in place, used from here or given up; "+",
+        rename, store over, clear), a knob turned with one shown written into
+        it, and the marks of what moves a value; the assign dialog and the
+        lanes wait for later slices
 - [ ] The board, as MOD Desktop's pedalboards: the same rig as pedals, amps and
       cabinets on a canvas joined by visible cables, in Ghostnote's own look
   - [ ] Blocks dragged in from a bar at the bottom, a tab per category (drive,

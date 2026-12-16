@@ -3308,6 +3308,36 @@ process moves by a few MiB either way, so it is only an order of magnitude.
   go of after the edit, on Escape, when the view closes, when the rig shown
   changes and when it goes.
 
+**2026-12-16, the macros and the snapshots (ADR-0441, pull request 14).** The
+same machine, preset and window as above; 12 runs of the smoke test, the time
+from choosing the Crunch rig to the row of snapshots, the four macro knobs and
+the trim knob being on screen and the step seeing them (its polling is part of
+it), and the change in private bytes over the same span.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the tab opened with the Crunch rig chosen, now with the row of snapshots, four macro knobs and the trim knob | 495 ms (420 to 559) | within plus or minus 3 MiB of noise in either direction, about 0.3 MiB expected |
+
+- **The 190 ms over the 302 ms of the first slice are not all this slice's**:
+  the two measure to different points (the first, the strip drawn; this, the
+  strip, the row and the macros found by a step that polls), and the machine
+  was shared with other builds. What the slice adds when the tab opens is one
+  `RigSnapshots` (a row of chips, a `Flow`), one `RigMacros` (four compact
+  knobs) and a knob in the Input section where a card stood: some twenty items.
+- **Nothing is made while the tab is closed.** The row and the macros are
+  `Loader`s that are active only while the track has a rig, inside the tab's
+  own `Loader`; the snapshot's menu and its rename box, and a knob's menu, are
+  made when first asked for. The smoke test's closed-panel step still sees no
+  meter asking for a point.
+- **The editor keeps one more copy of the rig shown**, `view_`: the rig with
+  the values of the snapshot and of the macros substituted, which the cards and
+  knobs read. It is a copy of one rig (a few KiB: at most 24 blocks and 8
+  snapshots), made again on a caret move, an edit or a change of the pick, as
+  the rows were; no pass over the song is added. A knob dragged while a
+  snapshot is heard in place asks the audio for a rig again at most every 120 ms
+  (the audition's own wait), and a rig that is the one already heard asks for
+  nothing.
+
 **2026-12-16, the board's layout and cables (ADR-0441, pull request 19).**
 Reference machine, the `release` preset, `ghostnote.py bench -- "[rigview]"`
 (`tests/app/bench_rig_board.cpp`; Catch2, 100 samples, mean): a rig of 8

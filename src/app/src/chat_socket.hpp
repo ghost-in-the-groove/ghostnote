@@ -6,6 +6,7 @@
 #include <QLocalServer>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <functional>
@@ -22,6 +23,7 @@ namespace ghostnote::app {
 class ChatSocket final : public QObject {
 public:
     using Ask = std::function<bool(const QString& id, const chat::ToolRequest&)>;
+    using Retire = std::function<void(const QString& id)>;
     explicit ChatSocket(chat::Host& host, QObject* parent = nullptr);
     ~ChatSocket() override;
 
@@ -33,10 +35,16 @@ public:
     [[nodiscard]] bool external() const { return !file_.isEmpty(); }
     [[nodiscard]] bool setExternal(bool enabled, const QString& file = {});
     void setAsk(Ask ask) { ask_ = std::move(ask); }
+    /// Called when a deferred request goes away without an answer from the UI.
+    void setRetire(Retire retire) { retire_ = std::move(retire); }
+    void denyPending();
+    [[nodiscard]] bool pending(const QString& id) const;
+    /// False if the caller cancelled or disconnected before the decision.
     [[nodiscard]] bool answer(const QString& id, bool allow);
 
 private:
     struct Client;
+    void retire(const QStringList& ids);
     void accept();
     void read(QLocalSocket& socket);
     static void send(QLocalSocket& socket, const std::string& answer);
@@ -46,6 +54,7 @@ private:
     QByteArray token_;
     QString file_;
     Ask ask_;
+    Retire retire_;
     std::uint64_t next_ = 0;
     std::unordered_map<QLocalSocket*, std::shared_ptr<Client>> clients_;
 };

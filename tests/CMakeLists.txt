@@ -151,7 +151,9 @@ if(TARGET ghostnote)
     LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
+  add_dependencies(ghostnote_app_tests ghostnote-cli)
   target_compile_definitions(ghostnote_app_tests PRIVATE
+    GHOSTNOTE_CHAT_CLI="$<TARGET_FILE:ghostnote-cli>"
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"

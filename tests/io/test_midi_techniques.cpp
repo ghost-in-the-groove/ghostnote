@@ -72,8 +72,6 @@ struct Heard {
     int channel = 0;
     int key = 0;
     Technique technique = Technique::Plain;
-
-    friend bool operator==(const Heard&, const Heard&) = default;
 };
 
 struct Decoded {

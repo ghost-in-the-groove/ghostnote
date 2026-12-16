@@ -438,6 +438,61 @@
     </message>
 </context>
 <context>
+    <name>CompressorView</name>
+    <message>
+        <source>Compressor</source>
+        <translation>Compresor</translation>
+    </message>
+    <message>
+        <source>Level in, level out and gain reduction</source>
+        <translation>Nivel de entrada, nivel de salida y reducción de ganancia</translation>
+    </message>
+    <message>
+        <source>The last eight seconds</source>
+        <translation>Los últimos ocho segundos</translation>
+    </message>
+    <message>
+        <source>Reduction %1 dB</source>
+        <translation>Reducción %1 dB</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Reduction</source>
+        <translation>Reducción</translation>
+    </message>
+    <message>
+        <source>Compressor transfer curve</source>
+        <translation>Curva de transferencia del compresor</translation>
+    </message>
+    <message>
+        <source>Level in across, level out up, in dB</source>
+        <translation>Nivel de entrada en horizontal, nivel de salida en vertical, en dB</translation>
+    </message>
+    <message>
+        <source>Threshold, %1</source>
+        <translation>Umbral, %1</translation>
+    </message>
+    <message>
+        <source>Ratio, %1</source>
+        <translation>Relación, %1</translation>
+    </message>
+    <message>
+        <source>Drag it on the curve, or use the arrows or the wheel</source>
+        <translation>Arrástralo por la curva, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>Threshold %1   Ratio %2   Takes off %3 dB at 0</source>
+        <translation>Umbral %1   Relación %2   Quita %3 dB a 0</translation>
+    </message>
+</context>
+<context>
     <name>EffectChain</name>
     <message>
         <source>Effects</source>

@@ -1482,14 +1482,14 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         amount a control of its own (ADR-0412)
   - [ ] Then: proportional Q, a band on the left, right, mid or side, dynamic
         bands, the other tracks' spectra to see where they clash
-- [ ] The compressor, working as Pro-C does
+- [x] The compressor, working as Pro-C does
   - [x] Threshold, ratio up to infinity, attack, release, knee, range, mix and
         makeup with auto gain; feedforward, the gain worked out in decibels from
         a smooth detector (Giannoulis, Massberg and Reiss) (ADR-0343; from
         `ghostnote-cli` until the chain's interface)
-  - [ ] The input, output and gain reduction scrolling under the controls; the
+  - [x] The input, output and gain reduction scrolling under the controls; the
         transfer curve with the live level on it; one scale for both and the
-        meters
+        meters (ADR-0442)
   - [x] A release that follows the music; a side-chain high-pass, heard on
         demand; stereo link (ADR-0343; heard on demand: ADR-0412)
   - [x] Three or four characters of Ghostnote's own (clean, glue, punch, opto),

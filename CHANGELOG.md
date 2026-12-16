@@ -517,6 +517,13 @@ writes songs.
   `ghostnote-cli meters --at 0:before:3` meters what reaches an effect, and
   `:after:3` what leaves it. A band added takes the first free one past the
   four the equaliser's macros use.
+- A compressor's full view shows what it does: the level in, the level out and
+  the gain reduction scrolling past for the last eight seconds, and beside
+  them its transfer curve with the live level on it as a dot. The threshold
+  and the ratio are handles on the curve, dragged, turned with the wheel or
+  moved with the arrows, heard as they move and one undo step when let go.
+  The curve is the one the compressor runs, for every character, makeup and
+  mix. `ghostnote-cli compressor-curve` prints it.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

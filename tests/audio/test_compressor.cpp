@@ -7,6 +7,7 @@
 // characters that differ, the gain reduction it reports, and its output
 // whatever the blocks.
 #include <ghostnote/audio/effect_chain.hpp>
+#include <ghostnote/core/compressor_curve.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -987,4 +988,33 @@ TEST_CASE("Compressor: coloured or listening, its output does not depend on the 
     run(chain, silence, silenceRight);
     CHECK(std::ranges::all_of(silence, [](float x) { return x == 0.0f; }));
     CHECK_FALSE(chain.awake());
+}
+
+TEST_CASE("Compressor: the curve a window draws is the gain the processor settles to",
+          "[audio][effects][compressor]") {
+    // Core's compressorOutput() is what the view draws (ADR-0413): the
+    // processor's steady gain must agree with it for every character, knee,
+    // ratio, makeup, auto makeup, mix and range.
+    const auto character = static_cast<double>(GENERATE(0, 1, 2, 3));
+    const double ratio = GENERATE(2.0, 6.0, kInfinity);
+    const double knee = GENERATE(0.0, 9.0);
+    const double mix = GENERATE(100.0, 50.0);
+    const double autoMakeup = GENERATE(0.0, 1.0);
+    const Effect effect = compressor({{P::kThreshold, -24.0},
+                                      {P::kRatio, ratio},
+                                      {P::kKnee, knee},
+                                      {P::kRange, 18.0},
+                                      {P::kMakeup, 1.5},
+                                      {P::kAutoMakeup, autoMakeup},
+                                      {P::kMix, mix},
+                                      {P::kCharacter, character},
+                                      {P::kAttack, 1.0},
+                                      {P::kRelease, 20.0}});
+    double worst = 0.0;
+    for (const double level : {-50.0, -30.0, -24.0, -18.0, -10.0, -3.0}) {
+        const double heard = settledGainDb(effect, level);
+        const double drawn = ghostnote::core::compressorOutput(effect.values, level) - level;
+        worst = std::max(worst, std::abs(heard - drawn));
+    }
+    CHECK(worst < 0.05);
 }

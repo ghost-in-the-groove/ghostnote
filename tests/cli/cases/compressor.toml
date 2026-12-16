@@ -181,3 +181,38 @@ name = 'compressor_listen_gradual'
 run = 'edit --in {out}/cli-compressor.ghost "effect-change 0 0 listen 0 on gradual"'
 exit = 1
 stderr = "compressor's listen changes at once, not gradually"
+
+# Its transfer curve as its view draws it (ADR-0413): threshold -40, a
+# limiter, a hard knee, so that every level above -40 dB comes out at -40.
+[[case]]
+name = 'compressor_curve'
+run = 'compressor-curve {out}/cli-compressor.ghost 0 1 --points 4'
+stdout = ['^compressor 1 of 0: threshold -40 dB, knee 0 dB, makeup 0 dB\n',
+          '\n   -60\.0 dB in  -60\.0 dB out,   0\.0 dB off\n',
+          '\n   -20\.0 dB in  -40\.0 dB out,  20\.0 dB off\n',
+          '\n     0\.0 dB in  -40\.0 dB out,  40\.0 dB off\n$']
+
+[[case]]
+name = 'compressor_curve_no_compressor'
+run = 'compressor-curve {out}/cli-compressor.ghost master 1 --points 3'
+exit = 1
+stderr = 'the chain of master has no compressor 1'
+
+[[case]]
+name = 'compressor_curve_json_track'
+run = '--json compressor-curve {out}/cli-compressor.ghost 0 1 --points 3'
+json_has = '{"at":"0","effect":1,"threshold":-40,"knee":0,"range":60,"makeup":0}'
+stdout = '"curve":\[\{"in":-60,"out":-60,"reduction":0\},\{"in":-30,"out":-40,"reduction":10\},\{"in":0,"out":-40,"reduction":40\}\]'
+
+# The character's knee, the auto makeup and the mix are in it, as in the
+# processor.
+[[case]]
+name = 'compressor_curve_character'
+run = '--json compressor-curve {out}/cli-compressor-more.ghost 0 1 --points 2'
+json_has = '{"makeup":12}'
+
+[[case]]
+name = 'compressor_curve_no_chain'
+run = 'compressor-curve {out}/cli-compressor.ghost bus 1'
+exit = 2
+stderr = ['compressor-curve: not a chain: bus', 'valid: master, reverb, delay']

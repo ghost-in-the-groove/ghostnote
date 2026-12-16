@@ -460,6 +460,14 @@ ApplicationWindow {
         });
     }
 
+    function runChat(command: string) {
+        panelLayout.show("chat");
+        Qt.callLater(() => {
+            if (chatPaneLoader.status === Loader.Ready)
+                chatPaneLoader.item.run(command);
+        });
+    }
+
     function toggleTuner() {
         togglePanel("tuner");
     }
@@ -1368,6 +1376,8 @@ ApplicationWindow {
     // tablature editors, or Ctrl+Shift+P.
     CommandPalette {
         id: commandPalette
+
+        onChatRequested: prompt => window.openChat(prompt)
 
         menus: menuBar
         document: score
@@ -2452,6 +2462,71 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         chosen: panelLayout.chat.open
                         onTriggered: window.togglePanel("chat")
+                    }
+                    AppMenu {
+                        title: qsTr("Chat actions")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+
+                        AppMenuItem {
+                            command: "chat.new"
+                            text: qsTr("New chat")
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.history"
+                            text: qsTr("Chat history")
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.context"
+                            text: qsTr("Change chat context")
+                            enabled: window.hasScore
+                            disabledReason: menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.send"
+                            text: qsTr("Send message")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canSend
+                            disabledReason: window.hasScore ? qsTr("Write a message and choose a destination first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.stop"
+                            text: qsTr("Stop reply")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canStop
+                            disabledReason: window.hasScore ? qsTr("No reply is in progress.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.undo"
+                            text: qsTr("Undo chat changes")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canUndo
+                            disabledReason: window.hasScore ? qsTr("There are no chat changes to undo.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.settings"
+                            text: qsTr("Chat settings")
+                            enabled: window.hasScore
+                            disabledReason: menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
                     }
                     AppMenuItem {
                         command: "view.tuner"

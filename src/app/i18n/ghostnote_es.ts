@@ -315,6 +315,14 @@
 <context>
     <name>CommandPalette</name>
     <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Ask in the chat</source>
+        <translation>Preguntar en el chat</translation>
+    </message>
+    <message>
         <source>Open or start a song first.</source>
         <translation>Abre o empieza una canción primero.</translation>
     </message>
@@ -2093,6 +2101,54 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Stop the current reply first.</source>
+        <translation>Detén primero la respuesta en curso.</translation>
+    </message>
+    <message>
+        <source>Chat actions</source>
+        <translation>Acciones del chat</translation>
+    </message>
+    <message>
+        <source>New chat</source>
+        <translation>Nuevo chat</translation>
+    </message>
+    <message>
+        <source>Chat history</source>
+        <translation>Historial del chat</translation>
+    </message>
+    <message>
+        <source>Change chat context</source>
+        <translation>Cambiar el contexto del chat</translation>
+    </message>
+    <message>
+        <source>Send message</source>
+        <translation>Enviar mensaje</translation>
+    </message>
+    <message>
+        <source>Write a message and choose a destination first.</source>
+        <translation>Escribe un mensaje y elige un destino primero.</translation>
+    </message>
+    <message>
+        <source>Stop reply</source>
+        <translation>Detener respuesta</translation>
+    </message>
+    <message>
+        <source>No reply is in progress.</source>
+        <translation>No hay ninguna respuesta en curso.</translation>
+    </message>
+    <message>
+        <source>Undo chat changes</source>
+        <translation>Deshacer los cambios del chat</translation>
+    </message>
+    <message>
+        <source>There are no chat changes to undo.</source>
+        <translation>No hay cambios del chat que deshacer.</translation>
+    </message>
+    <message>
+        <source>Chat settings</source>
+        <translation>Ajustes del chat</translation>
+    </message>
     <message>
         <source>Open or start a song first.</source>
         <translation>Abre o crea una canción primero.</translation>

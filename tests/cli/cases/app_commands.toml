@@ -10,6 +10,8 @@ name = 'app_commands_list'
 run = 'app-commands'
 stdout = [
   '\nedit\.pasteAsNew +paste <m> \[track <t>\] insert\n',
+  '\nchat\.ask +needs the window: view\n',
+  '\nchat\.stop +needs the window: view\n',
   '\nsound\.play +needs the window: playing \(ghostnote-cli play\)\n',
   '\neffect\.\* +effect <name>\n',
   '\n\d+ commands: \d+ by steps, \d+ need the window\n$',

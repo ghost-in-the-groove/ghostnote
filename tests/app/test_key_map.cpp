@@ -65,6 +65,18 @@ TEST_CASE("key map: every key of the defaults runs one command and none types") 
     CHECK_FALSE(keys.anyChosen());
 }
 
+TEST_CASE("key map: chat actions can be bound without taking a key by default") {
+    KeyMap keys;
+    for (const char* action : {"view.chat", "chat.new", "chat.history", "chat.context", "chat.send",
+                               "chat.stop", "chat.undo", "chat.settings"}) {
+        const auto id = QString::fromLatin1(action);
+        CHECK(keys.keys(id).isEmpty());
+        keys.addKey(id, "Ctrl+H");
+        CHECK(keys.owner("Ctrl+H") == id);
+        keys.removeKey(id, "Ctrl+H");
+    }
+}
+
 TEST_CASE("key map: keys that type or move in the score are refused") {
     const KeyMap keys;
     for (const char* key : {"H",

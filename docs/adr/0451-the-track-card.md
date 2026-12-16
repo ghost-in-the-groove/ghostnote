@@ -40,9 +40,12 @@ track's sends had no control in the window at all.
   another reduces half a decibel more, and the first dynamics effect while none
   has. A track with no dynamics effect gives it no point, so nothing is asked.
 - **A send is a door to the bus's chain**, where the track's send is now set: the
-  tool row of the Effects tab shows, on the reverb or the delay bus, a fader for
-  the caret's track's send ("Change sends", one undo step on release), the first
-  control for a send in the window. A send of 0 shows no door on the card.
+  strip of the reverb or the delay bus has a row at its top with a fader for the
+  caret's track's send ("Change sends", one undo step on release), the first control
+  for a send in the window. It is in the strip, not the panel's tool row, which has
+  no room in a panel as narrow as the song panel leaves it (the lower panel is
+  about 570 px beside the song panel and the note palette in a 1200 px window).
+  A send of 0 shows no door on the card.
 - **The doors** are `Main.qml`'s `effectChain.showEffect(track, id)` and
   `showSend(track, bus)`: they move the caret to the track, open the effect (the
   window's `view`, "track:<id>") or the bus's chain, and show the Effects panel.

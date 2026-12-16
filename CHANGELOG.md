@@ -489,7 +489,7 @@ writes songs.
 - The song panel's Track tab shows the track's effects at a glance: a small curve of its
   equalisers that are on, the gain its dynamics take off, and its sends to the reverb and the
   delay, each opening that effect in the Effects tab; a send is set there too, with a fader in
-  the tool row of a bus's chain.
+  a row at the top of a bus's strip.
 - Every undo step name from core is declared once (`edit_names.hpp`), tuning preset names share one translation table between the document and the tuner (`translations.hpp`), and the app's translation tests verify complete coverage in `ghostnote_es.ts`.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.

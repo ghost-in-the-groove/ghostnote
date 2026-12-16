@@ -11,6 +11,17 @@ prepare X.Y.Z` turns Unreleased into a version's section
 The first preview: a tablature and score editor that opens, plays, edits and
 writes songs.
 
+### Chat
+
+- Open Chat from the right rail to ask about a passage or edit the score
+  in words. Choose a service and preview the context before sending.
+  Mention a measure range with `@m12-16`, a track or a section.
+- Review requests in the panel. Undo a turn while it is the latest edit.
+  The score highlights changed measures until the next edit or Escape.
+  Conversation history stays in the application's data folder.
+- Share score tools with another local program from Chat settings, or run
+  `ghostnote-cli mcp --in song.ghost` to work on a file in memory.
+
 ### Files
 
 - A save waits up to two seconds, on Windows, for a file that something else

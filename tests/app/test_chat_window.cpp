@@ -47,7 +47,7 @@ TEST_CASE("chat: render draws a bounded passage without changing the displayed s
     CHECK(chat::callTool(host, "render", R"({"first":4,"last":3})").error);
     CHECK(chat::callTool(host, "render", R"({"tracks":[1]})").error);
     CHECK(chat::callTool(host, "render", R"({"tracks":[0,0]})").error);
-    score.appendMeasures(1);
+    score.setMeasureCount(9);
     CHECK(chat::callTool(host, "render", R"({"first":0,"last":8})").error);
 }
 

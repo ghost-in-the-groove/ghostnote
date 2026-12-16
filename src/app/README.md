@@ -19,6 +19,10 @@ document's session and a separate clipboard. A turn is tied to that tab and
 song. `ScoreDocument::EditRun` joins consecutive calls before the window sees
 the edit, and a failed turn can undo only its own latest revision. View and
 transport requests go through the document and its audio controller.
+`src/chat_window.hpp` paints up to eight measures into a PNG at most 1024
+pixels across. File requests need consent every time. Saving in place uses
+the current native file, and the window asks the player to choose any other
+file through its existing dialogs.
 
 | File | What it does |
 |---|---|

@@ -163,8 +163,8 @@ TEST_CASE("Curated fuzz seeds parse as valid inputs for their readers", "[fuzz][
         REQUIRE(rig.has_value());
         CHECK(rig->warnings.empty());
         // A capture gone and a response damaged: both said, the song kept.
-        const auto lost =
-            ghostnote::io::readNative(readBytes(fuzzCorpusDir / "fuzz_ghost" / "rig-files-lost.ghost"));
+        const auto lost = ghostnote::io::readNative(
+            readBytes(fuzzCorpusDir / "fuzz_ghost" / "rig-files-lost.ghost"));
         REQUIRE(lost.has_value());
         CHECK(lost->warnings.size() == 2);
     }

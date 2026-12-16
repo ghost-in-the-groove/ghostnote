@@ -190,8 +190,8 @@ TEST_CASE("native assets: a file that cannot be read stays in the song without i
 
     // In its place, with all that is said of it; the blocks' own switches as
     // the player left them.
-    const auto expected = songWith(firstMissing ? missed(first) : first,
-                                   secondMissing ? missed(second) : second);
+    const auto expected =
+        songWith(firstMissing ? missed(first) : first, secondMissing ? missed(second) : second);
     CHECK(read->song.track(0).rigs() == expected.track(0).rigs());
     CHECK_FALSE(blockOf(read->song, 0).effect.bypassed);
 
@@ -230,9 +230,8 @@ TEST_CASE("native assets: a file whose entry is damaged in the archive is missin
     const auto second = response(noise, "Far");
     std::vector<std::uint8_t> bytes = io::encodeNative(songWith(first, second));
     const std::string_view central = "PK\x01\x02";
-    const auto directory = std::ranges::search(bytes, central, [](std::uint8_t a, char b) {
-        return a == static_cast<std::uint8_t>(b);
-    });
+    const auto directory = std::ranges::search(
+        bytes, central, [](std::uint8_t a, char b) { return a == static_cast<std::uint8_t>(b); });
     REQUIRE(std::ranges::distance(bytes.begin(), directory.begin()) > 200);
     *(directory.begin() - 150) ^= 0x5AU; // inside the second file
     const auto read = io::readNative(bytes);

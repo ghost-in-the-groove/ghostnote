@@ -182,8 +182,8 @@ public:
                   .gearType = textOf(data.metadata, "gear_type"),
                   .toneType = textOf(data.metadata, "tone_type"),
                   .architecture = std::string(core::assetText(data.architecture)),
-                  .rate = data.expected_sample_rate > 0.0 ? data.expected_sample_rate
-                                                          : kCaptureRate,
+                  .rate =
+                      data.expected_sample_rate > 0.0 ? data.expected_sample_rate : kCaptureRate,
                   .twoSizes = twoSizes};
         if (model_->HasLoudness()) {
             loudness_ = model_->GetLoudness();

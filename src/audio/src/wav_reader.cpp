@@ -163,9 +163,9 @@ std::expected<Found, std::string> findSamples(std::span<const std::byte> bytes,
             }
             if (sampleRate < detail::kMinAudioSampleRate ||
                 sampleRate > detail::kMaxAudioSampleRate) {
-                return std::unexpected(std::format(
-                    "sample rate {} Hz is out of range ({} to {} Hz)", sampleRate,
-                    detail::kMinAudioSampleRate, detail::kMaxAudioSampleRate));
+                return std::unexpected(
+                    std::format("sample rate {} Hz is out of range ({} to {} Hz)", sampleRate,
+                                detail::kMinAudioSampleRate, detail::kMaxAudioSampleRate));
             }
             const std::size_t width = bits / 8U;
             const std::size_t frames = size / width / channels;

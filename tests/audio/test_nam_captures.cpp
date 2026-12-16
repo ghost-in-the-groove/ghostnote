@@ -204,9 +204,8 @@ std::string whyNot(const std::string& text) {
 
 TEST_CASE("NAM captures: a file is described as the capture prepared of it is",
           "[audio][capture][nam]") {
-    for (const std::string& text :
-         {smallCapture(7, -9.5), ghostnote::testing::twoSizeCapture(),
-          ghostnote::testing::a2Capture(3, 5)}) {
+    for (const std::string& text : {smallCapture(7, -9.5), ghostnote::testing::twoSizeCapture(),
+                                    ghostnote::testing::a2Capture(3, 5)}) {
         const auto about = audio::describeCapture(bytesOf(text));
         REQUIRE(about.has_value());
         CHECK(*about == prepared(text, 48000.0)->about());
@@ -237,8 +236,8 @@ TEST_CASE("NAM captures: what a file says is read wherever it stands in it",
     CHECK(about->toneType == "crunch");
     CHECK(about->architecture == "LSTM");
     CHECK(about->rate == 44100.5);
-    const auto unknown = audio::describeCapture(
-        bytesOf(R"({"version":"1","architecture":"LSTM","config":{},"weights":[],"sample_rate":-1})"));
+    const auto unknown = audio::describeCapture(bytesOf(
+        R"({"version":"1","architecture":"LSTM","config":{},"weights":[],"sample_rate":-1})"));
     REQUIRE(unknown.has_value());
     CHECK(unknown->rate == 48000.0);
 }

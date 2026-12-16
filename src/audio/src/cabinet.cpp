@@ -89,9 +89,8 @@ std::expected<Read, std::string> readResponse(const core::Asset& file) {
 std::vector<core::AssetRef> heldFiles(std::span<const core::AssetRef> files) {
     std::vector<core::AssetRef> held;
     held.reserve(files.size());
-    std::ranges::copy_if(files, std::back_inserter(held), [](const core::AssetRef& file) {
-        return file && !file->missing();
-    });
+    std::ranges::copy_if(files, std::back_inserter(held),
+                         [](const core::AssetRef& file) { return file && !file->missing(); });
     return held;
 }
 

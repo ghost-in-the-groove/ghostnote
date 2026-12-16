@@ -661,9 +661,8 @@ private:
             out_.beginArray();
             for (const AssetRef& file : block.files) {
                 out_.string(hexOf(file->hash()));
-                const auto listed = std::ranges::find_if(assets_, [&](const AssetRef& one) {
-                    return one->hash() == file->hash();
-                });
+                const auto listed = std::ranges::find_if(
+                    assets_, [&](const AssetRef& one) { return one->hash() == file->hash(); });
                 if (listed == assets_.end()) {
                     assets_.push_back(file);
                 } else if ((*listed)->missing() && !file->missing()) {
@@ -2217,9 +2216,9 @@ private:
                 warnKept(std::format("{}: the file {} could not be read ({}): it is kept in the "
                                      "song by its name and hash, and the sound goes past it",
                                      path_.toString(),
-                                     name.empty() ? hexOf(*hash).substr(0, 12)
-                                                  : std::format("{} ({})", name,
-                                                                hexOf(*hash).substr(0, 12)),
+                                     name.empty()
+                                         ? hexOf(*hash).substr(0, 12)
+                                         : std::format("{} ({})", name, hexOf(*hash).substr(0, 12)),
                                      file.why));
             }
             if (file.asset->kind() == blockFiles(kind).kind) {

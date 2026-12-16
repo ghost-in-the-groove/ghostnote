@@ -215,9 +215,9 @@ TEST_CASE("Asset: bytes checked against a hash", "[core][asset]") {
     REQUIRE(same != nullptr);
     CHECK(*same == *whole);
     CHECK(Asset::ofHash(whole->hash(), bytesOf("RIFF....WAVF"), whole->about()) == nullptr);
-    CHECK_THROWS_AS(Asset::ofHash(whole->hash(), std::vector<std::uint8_t>(kMaxAssetBytes + 1),
-                                  whole->about()),
-                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        Asset::ofHash(whole->hash(), std::vector<std::uint8_t>(kMaxAssetBytes + 1), whole->about()),
+        std::invalid_argument);
 }
 
 TEST_CASE("Asset: a text too long is cut between characters", "[core][asset]") {
@@ -366,8 +366,7 @@ TEST_CASE("Rig: what the song does not say of a missing file, the one found says
     CHECK(about.licence == "CC-BY-4.0");
 }
 
-TEST_CASE("Rig: a file given to one block reaches the others that miss it",
-          "[core][asset][rig]") {
+TEST_CASE("Rig: a file given to one block reaches the others that miss it", "[core][asset][rig]") {
     const auto a = response("a", "Close");
     const auto b = response("b", "Far");
     Document doc(songWithFiles(missed(a), missed(b)));
@@ -404,8 +403,7 @@ TEST_CASE("Rig: a file given to one block reaches the others that miss it",
     CHECK(doc.song() == before);
 }
 
-TEST_CASE("Rig: a missing file that comes in takes the bytes the song has",
-          "[core][asset][rig]") {
+TEST_CASE("Rig: a missing file that comes in takes the bytes the song has", "[core][asset][rig]") {
     const auto a = response("a", "Close");
     const auto b = response("b", "Far");
     Document doc(songWithFiles(a, b));

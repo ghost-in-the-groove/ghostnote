@@ -492,7 +492,8 @@ TEST_CASE("Rig cost: a block whose file is missing costs nothing and chooses not
     CHECK(cost.share == 0.0);
     CHECK(cost.unmeasured == 0);
     song.setRigs(0, rigs);
-    const audio::CaptureChoices choices = audio::chooseCaptureSizes(song, kRate, &store, 0.5, false);
+    const audio::CaptureChoices choices =
+        audio::chooseCaptureSizes(song, kRate, &store, 0.5, false);
     REQUIRE(choices.choices.size() == 1);
     CHECK(choices.choices[0].track == 1);
     CHECK(choices.choices[0].size == Size::Full); // all the room is its own

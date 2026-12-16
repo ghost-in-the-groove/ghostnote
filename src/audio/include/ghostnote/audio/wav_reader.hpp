@@ -32,9 +32,9 @@ struct WavAudio {
 struct WavInfo {
     std::uint32_t sampleRate = 0;
     std::uint16_t channels = 0;
-    std::uint16_t bits = 0;  ///< of one sample
-    std::size_t frames = 0;  ///< samples of each channel
-    bool floating = false;   ///< stored as floats rather than integers
+    std::uint16_t bits = 0; ///< of one sample
+    std::size_t frames = 0; ///< samples of each channel
+    bool floating = false;  ///< stored as floats rather than integers
 
     [[nodiscard]] double seconds() const noexcept {
         return sampleRate == 0 ? 0.0

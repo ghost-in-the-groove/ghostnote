@@ -337,6 +337,21 @@ TEST_CASE("rig board: the editor's current block is the cursor", "[app][rig]") {
 TEST_CASE("rig board: the arrows follow the cables and change path", "[app][rig]") {
     Shown shown;
     shown.addPath(0, 1); // a split, two paths, a mix, over the amp and the cabinet
+    // A block on the path that went straight through.
+    {
+        const core::Rig& held = shown.rig();
+        const auto mix = std::ranges::find(held.blocks, core::EffectKind::Mix,
+                                           [](const core::RigBlock& block) {
+                                               return block.effect.kind;
+                                           });
+        REQUIRE(mix != held.blocks.end());
+        const auto bare = std::ranges::find_if(mix->from, [](const core::RigCable& cable) {
+            return cable.fromPort == 1 && cable.from.has_value();
+        });
+        REQUIRE(bare != mix->from.end());
+        REQUIRE(shown.score().executeEdit(core::insertRigBlockOnCable(
+            *shown.score().song(), 0, held.id, core::EffectKind::Delay, mix->id, *bare)));
+    }
     const core::Rig& rig = shown.rig();
     const app::RigBoard laid = app::rigBoardLayout(rig, false);
     REQUIRE(laid.nodes.size() == rig.blocks.size() + 2);

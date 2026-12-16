@@ -2008,7 +2008,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
 - [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left
 - [x] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
-- [ ] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
+- [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
 - [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
@@ -2033,7 +2033,7 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [x] [IT-08](editor-plan.md#it-08-explain-and-preview-the-two-retuning-choices) Explain and preview the two retuning choices
 - [x] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
 - [x] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
-- [ ] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
+- [x] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
 - [ ] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates
 
 ## Milestone 9E - Chord explorer and harmony

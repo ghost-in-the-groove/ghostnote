@@ -66,6 +66,7 @@ add_library(ghostnote_core STATIC
   src/instrument.cpp
   src/lyrics.cpp
   src/measure.cpp
+  src/measure_batch.cpp
   src/note_edits.cpp
   src/open_string_editor.cpp
   src/mix_changes.cpp
@@ -85,6 +86,7 @@ add_library(ghostnote_core STATIC
   src/song.cpp
   src/song_extend.cpp
   src/song_template.cpp
+  src/song_templates.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
   src/tempo_edit.cpp

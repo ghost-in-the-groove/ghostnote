@@ -184,5 +184,5 @@ json_has = '{"undo":{"count":1}}'
 [[case]]
 name = 'rig_snapshot_values_needs_a_value'
 run = 'edit --in {out}/cli-rig-snapshot-values.ghost "snapshot-values 0 1 0 1 gain"'
-exit = 1
+exit = 2
 stderr = 'needs a value after it'

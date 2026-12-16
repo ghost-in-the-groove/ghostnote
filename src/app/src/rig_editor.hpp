@@ -93,7 +93,7 @@ class RigEditor : public EffectEditor {
     /// The audio controller that hears a snapshot picked in place of the one
     /// the song plays (ADR-0441, section 5); without one a pick is shown and
     /// not heard.
-    Q_PROPERTY(ghostnote::app::AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
+    Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY audioChanged)
     /// The rig's snapshots in the order of their slots, each a map of `slot`,
     /// `name`, `shown` (the one the strip shows) and `playing` (the one the
     /// song plays at the caret).

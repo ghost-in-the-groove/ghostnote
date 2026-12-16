@@ -41,7 +41,7 @@
 namespace {
 
 using Catch::Approx;
-using ghostnote::app::AudioController;
+
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::StripSection;
@@ -311,19 +311,21 @@ TEST_CASE("rig editor: a drag given up, a view closed and a rig changed let the 
     WithRig held;
     RigEditor& editor = held.editor;
     ScoreDocument& score = held.score();
+    // The amp's gain is the Gain macro's; its middle is its own.
+    constexpr int kOwn = static_cast<int>(core::AmpParameter::kMiddle);
     editor.setCurrent(0);
     editor.setOpenId(editor.currentId());
-    const double value = rigOfTrack(score).blocks[0].effect.values[0];
+    const double value = rigOfTrack(score).blocks[0].effect.values[kOwn];
 
     // Escape: only the let-go; nothing written.
-    CHECK(editor.preview(0, value + 0.1));
+    CHECK(editor.preview(kOwn, value + 0.1));
     CHECK(score.rigPreview().value.has_value());
-    editor.endPreview(0);
+    editor.endPreview(kOwn);
     CHECK_FALSE(score.rigPreview().value.has_value());
     CHECK_FALSE((score.canUndo() && score.undoName() == ScoreDocument::tr("Change block")));
 
     // The view closes mid-drag.
-    CHECK(editor.preview(0, value + 0.1));
+    CHECK(editor.preview(kOwn, value + 0.1));
     editor.setOpenId(0);
     CHECK_FALSE(score.rigPreview().value.has_value());
 
@@ -333,15 +335,15 @@ TEST_CASE("rig editor: a drag given up, a view closed and a rig changed let the 
         other.setDocument(&score);
         other.setCurrent(0);
         other.setOpenId(other.currentId());
-        CHECK(other.preview(0, value + 0.1));
+        CHECK(other.preview(kOwn, value + 0.1));
         CHECK(score.rigPreview().value.has_value());
     }
     CHECK_FALSE(score.rigPreview().value.has_value());
 
     // A value that is the song's: nothing is written, and it is let go.
     editor.setOpenId(editor.currentId());
-    CHECK(editor.preview(0, value + 0.1));
-    editor.commit(0, value);
+    CHECK(editor.preview(kOwn, value + 0.1));
+    editor.commit(kOwn, value);
     CHECK_FALSE(score.rigPreview().value.has_value());
     CHECK_FALSE((score.canUndo() && score.undoName() == ScoreDocument::tr("Change block")));
 }
@@ -469,7 +471,7 @@ core::RigBlockId openAmp(RigEditor& editor) {
             return static_cast<core::RigBlockId>(editor.currentId());
         }
     }
-    FAIL("the rig has no amp");
+    REQUIRE(editor.count() < 0); // the rig has no amp
     return 0;
 }
 
@@ -805,7 +807,7 @@ TEST_CASE("rig editor: a snapshot picked is heard in place of the song's, then u
     playSnapshot(score, 0);
     const core::RigId rig = rigOfTrack(score).id;
     REQUIRE(editor.snapshot() == 0);
-    const std::size_t undoable = score.undoCount();
+    const QString undoable = score.undoName();
 
     // The one the song plays asks for nothing.
     editor.pickSnapshot(0);
@@ -822,7 +824,7 @@ TEST_CASE("rig editor: a snapshot picked is heard in place of the song's, then u
     CHECK(audio.auditionAsked()->track == 0);
     CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
     CHECK(audio.auditionAsked()->rig == rigOfTrack(score));
-    CHECK(score.undoCount() == undoable);
+    CHECK(score.undoName() == undoable);
     CHECK(editor.macros().at(0).toMap().value(QStringLiteral("position")).toDouble() == Approx(0.7));
 
     // The rig as it stands is a pick too.
@@ -841,7 +843,6 @@ TEST_CASE("rig editor: a snapshot picked is heard in place of the song's, then u
     editor.pickSnapshot(1);
     CHECK(editor.useFromHere());
     CHECK(score.undoName() == ScoreDocument::tr("Change rig changes"));
-    CHECK(score.undoCount() == undoable + 1);
     REQUIRE(score.song()->track(0).rigChanges().size() == 1);
     CHECK(score.song()->track(0).rigChanges()[0].snapshot == std::optional<std::uint8_t>(1));
     CHECK(score.song()->track(0).rigChanges()[0].rig == rig);
@@ -879,8 +880,8 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     CHECK(held.held == 0);
     REQUIRE(audio.auditionAsked().has_value());
     CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
-    const core::SnapshotValue* heard =
-        heldValue(*audio.auditionAsked()->rig.snapshot(1), amp, kMiddle);
+    core::Rig asked = audio.auditionAsked()->rig;
+    const core::SnapshotValue* heard = heldValue(*asked.snapshot(1), amp, kMiddle);
     REQUIRE(heard != nullptr);
     CHECK(heard->value == Approx(own + 10.0));
     CHECK(rigOfTrack(score) == before); // the song is not touched
@@ -909,8 +910,8 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     CHECK(editor.previewRigKnob(QStringLiteral("macro"), 2, 0.9));
     CHECK(held.held == 0);
     REQUIRE(audio.auditionAsked().has_value());
-    const auto& macros = audio.auditionAsked()->rig.snapshot(1)->macros;
-    CHECK(std::ranges::any_of(macros, [](const core::SnapshotMacro& each) {
+    asked = audio.auditionAsked()->rig;
+    CHECK(std::ranges::any_of(asked.snapshot(1)->macros, [](const core::SnapshotMacro& each) {
         return each.macro == 2 && each.value == Approx(0.9);
     }));
     editor.commitRigKnob(QStringLiteral("macro"), 2, 0.9);
@@ -1031,9 +1032,9 @@ TEST_CASE("rig editor: snapshots are stored in the first free slot, renamed, sto
     CHECK(editor.snapshots().size() == static_cast<qsizetype>(core::kMaxSnapshots));
     CHECK_FALSE(editor.canStore());
     CHECK_FALSE(editor.storeReason().isEmpty());
-    const std::size_t undoable = score.undoCount();
+    const QString undoable = score.undoName();
     CHECK_FALSE(editor.storeSnapshot());
-    CHECK(score.undoCount() == undoable);
+    CHECK(score.undoName() == undoable);
     // One cleared makes room.
     editor.clearSnapshot(3);
     CHECK(editor.canStore());

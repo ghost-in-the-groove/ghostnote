@@ -19,7 +19,7 @@ Rectangle {
     onOutsideChanged: showOutside = false
     required property DocumentSet songs
     required property AudioController transport
-    readonly property bool canSend: !showOutside && !controller.busy && input.text.trim().length > 0
+    readonly property bool canSend: !showOutside && !controller.historyOnly && !controller.busy && input.text.trim().length > 0
                                     && controller.destination.length > 0
     readonly property bool canStop: controller.busy
     readonly property bool canUndo: shown.canUndo
@@ -184,7 +184,8 @@ Rectangle {
             font.pixelSize: Theme.fontSmall
             textFormat: Text.PlainText
             visible: !pane.showOutside
-            text: controller.destination ? qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination)
+            text: controller.historyOnly ? qsTr("This chat is read-only. Start a new chat to send a message.")
+                  : controller.destination ? qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination)
                                          : qsTr("Choose a service before sending a message.")
         }
         Button {
@@ -199,6 +200,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: pane.shown.messages
+            controller: pane.shown
             Label {
                 anchors.centerIn: parent
                 width: parent.width
@@ -282,7 +284,7 @@ Rectangle {
             TextArea {
                 id: input
                 objectName: "chatInput"
-                enabled: !pane.showOutside
+                enabled: !pane.showOutside && !controller.historyOnly
                 placeholderText: qsTr("Ask about the score")
                 Accessible.name: placeholderText
                 wrapMode: TextEdit.Wrap

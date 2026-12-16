@@ -6,6 +6,7 @@ import Ghostnote.App
 
 ListView {
     id: thread
+    required property ChatController controller
 
     clip: true
     reuseItems: true
@@ -20,6 +21,7 @@ ListView {
     delegate: ColumnLayout {
         id: line
 
+        required property int index
         required property string speaker
         required property string bodyText
         required property string details
@@ -37,6 +39,12 @@ ListView {
                 color: line.speaker === "player" ? Theme.accentText : Theme.inkSoft
                 font.pixelSize: Theme.fontSmall
                 font.bold: true
+            }
+            IconButton {
+                visible: line.index === thread.controller.undoRow
+                iconPath: Icons.undo
+                tip: qsTr("Undo turn")
+                onClicked: thread.controller.undo()
             }
             IconButton {
                 visible: line.details.length > 0

@@ -182,7 +182,8 @@ void ChatController::attach(DocumentSet* documents, AudioController* audio) {
     });
 }
 QString ChatController::usage() const {
-    return tr("%1 bytes sent").arg(bytes_) + QStringLiteral("  ") + usage_;
+    const auto sent = tr("%1 bytes sent").arg(bytes_);
+    return usage_.isEmpty() ? sent : sent + QStringLiteral("  ") + usage_;
 }
 void ChatController::discover() {
     if (active_) {
@@ -278,6 +279,7 @@ void ChatController::clearConversation() {
     asks_.clear();
     permissions_.conversation = false;
     readOnly_ = false;
+    undoRow_ = -1;
     options_.clear();
     log_.clear();
     bytes_ = 0;
@@ -302,6 +304,7 @@ void ChatController::openHistory(int index) {
     }
     clearConversation();
     if (!log_.load(index)) {
+        newChat();
         return;
     }
     if (!log_.session.isEmpty()) {
@@ -354,7 +357,7 @@ bool ChatController::send(const QString& prompt) {
         return false;
     }
     if (readOnly_) {
-        newChat();
+        return false;
     }
     try {
         const auto context = asText(context_.compose(*host_, prompt.toStdString(), contextScope_));
@@ -387,6 +390,17 @@ void ChatController::finish() {
     }
     asks_.clear();
     host_->finishTurn();
+    if (host_->turnEdited()) {
+        std::size_t count = 0;
+        for (const auto& range : host_->lastMeasures()) {
+            count += range.last - range.first + 1;
+        }
+        undoRow_ = log_.rowCount();
+        log_.append(QStringLiteral("edit"),
+                    count ? tr("Measures edited: %1").arg(count) : tr("Score edited"), usage());
+    } else {
+        log_.append(QStringLiteral("usage"), usage());
+    }
     emit changed();
 }
 void ChatController::fail(const QString& error) {

@@ -473,6 +473,10 @@
         <source>Send</source>
         <translation>Enviar</translation>
     </message>
+    <message>
+        <source>This chat is read-only. Start a new chat to send a message.</source>
+        <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+    </message>
 </context>
 <context>
     <name>ChatPicker</name>
@@ -684,6 +688,10 @@
     <message>
         <source>Show or hide details</source>
         <translation>Mostrar u ocultar detalles</translation>
+    </message>
+    <message>
+        <source>Undo turn</source>
+        <translation>Deshacer turno</translation>
     </message>
 </context>
 <context>
@@ -7680,6 +7688,14 @@
     <message>
         <source>Start a new chat to continue.</source>
         <translation>Inicia un chat nuevo para continuar.</translation>
+    </message>
+    <message>
+        <source>Measures edited: %1</source>
+        <translation>Compases editados: %1</translation>
+    </message>
+    <message>
+        <source>Score edited</source>
+        <translation>Partitura modificada</translation>
     </message>
 </context>
 <context>

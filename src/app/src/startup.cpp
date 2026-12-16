@@ -5451,7 +5451,13 @@ bool Startup::measureChat() {
                 return true;
             }
             chatAnswered_ = true;
-            controller->answer(true, false);
+            const auto number = controller->requestNumber();
+            controller->decide(number + 1, true, true);
+            if (controller->requestNumber() != number) {
+                finish(false, QStringLiteral("a stale approval changed the recorded turn"));
+                return true;
+            }
+            controller->decide(number, true, false);
             return true;
         }
         if (controller->busy() || score_->busy()) {
@@ -5459,9 +5465,13 @@ bool Startup::measureChat() {
         }
         auto* messages = controller->messages();
         const auto last = messages->index(messages->rowCount() - 1, 0);
-        if (!chatAnswered_ || !score_->editedSong() || score_->measureCount() == 0 ||
+        const auto reply = messages->index(messages->rowCount() - 2, 0);
+        if (!last.isValid() || controller->undoRow() != last.row() ||
+            messages->data(last, ChatLog::Speaker).toString() != QStringLiteral("edit") ||
+            !chatAnswered_ || !score_->editedSong() || score_->measureCount() == 0 ||
             score_->editedSong()->measureHeader(0).section != "Recorded intro" ||
-            messages->data(last, ChatLog::Body).toString() != QStringLiteral("Marked the intro.")) {
+            messages->data(reply, ChatLog::Body).toString() !=
+                QStringLiteral("Marked the intro.")) {
             finish(false, QStringLiteral("the recorded turn did not complete"));
             return true;
         }

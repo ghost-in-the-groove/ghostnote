@@ -37,12 +37,16 @@ class ChatController : public QObject {
     Q_PROPERTY(bool externalEnabled MEMBER externalEnabled_ NOTIFY externalChanged)
     Q_PROPERTY(QString externalCommand READ externalCommand CONSTANT)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    Q_PROPERTY(int undoRow READ undoRow NOTIFY changed)
+    Q_PROPERTY(bool historyOnly READ historyOnly NOTIFY changed)
     Q_PROPERTY(QVariantList options MEMBER options_ NOTIFY changed)
 public:
     explicit ChatController(QObject* parent = nullptr);
     ~ChatController() override;
     QAbstractItemModel* messages() { return &log_; }
     bool canUndo() const { return host_ && !readOnly_ && !active_ && host_->canUndoTurn(); }
+    bool historyOnly() const { return readOnly_; }
+    int undoRow() const { return canUndo() ? undoRow_ : -1; }
     QStringList askTools() const { return permissions_.askTools; }
     void setAskTools(QStringList tools) {
         if (permissions_.askTools != tools) {
@@ -136,6 +140,7 @@ private:
     bool local_ = false;
     bool grant_ = false;
     std::optional<chat::Kind> denied_;
+    int undoRow_ = -1;
     bool readOnly_ = false;
     qint64 bytes_ = 0;
     QString usage_;

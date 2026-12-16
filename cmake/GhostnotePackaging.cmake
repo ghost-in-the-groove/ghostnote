@@ -27,19 +27,27 @@ if(WIN32)
 endif()
 
 # vcpkg builds its libraries as DLLs on Windows, and $<TARGET_RUNTIME_DLLS>
-# names only the ones Ghostnote links to, not what they load in turn (FluidSynth
-# loads libsndfile, which loads its codecs). Every DLL vcpkg built goes next to
-# the executables instead; other platforms link vcpkg's libraries statically.
+# names only the ones Ghostnote links to directly (libfluidsynth-3, miniz,
+# pugixml, sndfile, yyjson), not the codecs libsndfile loads in turn. Install
+# only those named transitive runtime DLLs instead of globbing vcpkg's bin
+# folder (leaving out unused libraries such as FLAC++, vorbisfile, out123 and
+# syn123, and build tools such as yasm and pkgconf, ADR-0251). Other platforms
+# link vcpkg's libraries statically.
 if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-  set(_ghostnote_vcpkg_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+  set(_ghostnote_vcpkg_bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
   if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    string(APPEND _ghostnote_vcpkg_dir "/debug")
+    string(APPEND _ghostnote_vcpkg_bin "/debug")
   endif()
-  file(GLOB _ghostnote_vcpkg_dlls "${_ghostnote_vcpkg_dir}/bin/*.dll")
-  # Not what the program loads: the tools vcpkg built mpg123 and LAME with
-  # (yasm, pkgconf) and mpg123's player and synthesizer libraries (ADR-0251).
-  list(FILTER _ghostnote_vcpkg_dlls EXCLUDE REGEX "/(yasm|yasmstd|pkgconf-[0-9]+|out123|syn123)[.]dll$")
-  install(FILES ${_ghostnote_vcpkg_dlls} DESTINATION "${CMAKE_INSTALL_BINDIR}")
+  string(APPEND _ghostnote_vcpkg_bin "/bin")
+  install(FILES
+    "${_ghostnote_vcpkg_bin}/FLAC.dll"
+    "${_ghostnote_vcpkg_bin}/libmp3lame.dll"
+    "${_ghostnote_vcpkg_bin}/mpg123.dll"
+    "${_ghostnote_vcpkg_bin}/ogg.dll"
+    "${_ghostnote_vcpkg_bin}/opus.dll"
+    "${_ghostnote_vcpkg_bin}/vorbis.dll"
+    "${_ghostnote_vcpkg_bin}/vorbisenc.dll"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
 
 if(WIN32)

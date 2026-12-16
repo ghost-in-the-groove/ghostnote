@@ -2420,15 +2420,19 @@ ApplicationWindow {
                         AppMenuItem {
                             command: "chat.new"
                             text: qsTr("New chat")
-                            enabled: window.hasScore
-                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
                             onTriggered: window.runChat(command)
                         }
                         AppMenuItem {
                             command: "chat.history"
                             text: qsTr("Chat history")
-                            enabled: window.hasScore
-                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
                             onTriggered: window.runChat(command)
                         }
                         AppMenuItem {

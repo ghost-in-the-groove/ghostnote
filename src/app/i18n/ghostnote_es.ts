@@ -2102,6 +2102,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Stop the current reply first.</source>
+        <translation>Detén primero la respuesta en curso.</translation>
+    </message>
+    <message>
         <source>Chat actions</source>
         <translation>Acciones del chat</translation>
     </message>

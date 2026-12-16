@@ -3600,8 +3600,8 @@ std::vector<audio::SfzLayerSpec> sfzLayersAround(const QObject* document) {
     if (const auto* controller = root->findChild<const AudioController*>()) {
         const auto add = [&layers](const QString& file, audio::SfzTracks tracks) {
             if (!file.isEmpty()) {
-                layers.push_back({.path = std::filesystem::path(file.toStdU16String()),
-                                  .tracks = tracks});
+                layers.push_back(
+                    {.path = std::filesystem::path(file.toStdU16String()), .tracks = tracks});
             }
         };
         add(controller->bassSfz(), audio::SfzTracks::Basses);
@@ -3644,8 +3644,9 @@ void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItS
                     }
                 }
                 std::vector<std::string> warnings =
-                    stringChannels ? io::exportMidiAsPlayedFile(song, performance, pitch, path, options)
-                                   : io::exportMidiAsPlayedFile(song, performance, path, options);
+                    stringChannels
+                        ? io::exportMidiAsPlayedFile(song, performance, pitch, path, options)
+                        : io::exportMidiAsPlayedFile(song, performance, path, options);
                 warnings.insert(warnings.end(), unread.begin(), unread.end());
                 return warnings;
             });
@@ -3662,10 +3663,10 @@ void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItS
     }
 }
 
-void ScoreDocument::exportSong(const QString& local, const QString& format,
-                               std::function<std::vector<std::string>(
-                                   const core::Song&, const std::filesystem::path&)>
-                                   write) {
+void ScoreDocument::exportSong(
+    const QString& local, const QString& format,
+    std::function<std::vector<std::string>(const core::Song&, const std::filesystem::path&)>
+        write) {
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
                   tr("Could not export %1: %2").arg(local, tr("There is no song to export.")));

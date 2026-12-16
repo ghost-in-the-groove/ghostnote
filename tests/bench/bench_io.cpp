@@ -303,14 +303,14 @@ TEST_CASE("MIDI benchmarks, a channel a string", "[benchmark][io]") {
     const ghostnote::io::MidiOptions keyed{.techniques = {library, library}};
     const ghostnote::io::MidiOptions keyedStrings{.stringChannels = true,
                                                   .techniques = {library, library}};
-    std::printf("two guitars with techniques as it sounds: %zu bytes with no library, %zu with "
-                "keyswitches; a channel a string: %zu bytes with no library, %zu with keyswitches\n",
-                ghostnote::io::exportMidiAsPlayed(marked, markedNotes).data.size(),
-                ghostnote::io::exportMidiAsPlayed(marked, markedNotes, keyed).data.size(),
-                ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, strings)
-                    .data.size(),
-                ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, keyedStrings)
-                    .data.size());
+    std::printf(
+        "two guitars with techniques as it sounds: %zu bytes with no library, %zu with "
+        "keyswitches; a channel a string: %zu bytes with no library, %zu with keyswitches\n",
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, keyed).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, strings).data.size(),
+        ghostnote::io::exportMidiAsPlayed(marked, markedNotes, markedPitch, keyedStrings)
+            .data.size());
     BENCHMARK("export two guitars with techniques as MIDI as it sounds, programs") {
         return ghostnote::io::exportMidiAsPlayed(marked, markedNotes).data.size();
     };

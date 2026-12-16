@@ -591,9 +591,10 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                         const bool bassCarried =
                             played &&
                             carried[static_cast<std::size_t>(
-                                be.bassTechnique == core::BassTechnique::Tap    ? core::Technique::Tap
-                                : be.bassTechnique == core::BassTechnique::Slap ? core::Technique::Slap
-                                                                                : core::Technique::Pop)];
+                                be.bassTechnique == core::BassTechnique::Tap ? core::Technique::Tap
+                                : be.bassTechnique == core::BassTechnique::Slap
+                                    ? core::Technique::Slap
+                                    : core::Technique::Pop)];
                         drop(be.bassTechnique != core::BassTechnique::None && !bassCarried,
                              "bass techniques (tap, slap, pop) dropped");
                     }
@@ -892,11 +893,13 @@ private:
             // The key may still be held from a technique just before.
             for (std::size_t i = head_; i < pressed_.size(); ++i) {
                 if (pressed_[i].key == key) {
-                    out.events.push_back(channel(tick, detail::kNoteOff, pressed_[i].channel, key, 64));
+                    out.events.push_back(
+                        channel(tick, detail::kNoteOff, pressed_[i].channel, key, 64));
                     pressed_[i].key = -1;
                 }
             }
-            out.events.push_back(channel(tick, detail::kNoteOn, channelNumber, key, kSwitchVelocity));
+            out.events.push_back(
+                channel(tick, detail::kNoteOn, channelNumber, key, kSwitchVelocity));
             pressed_.push_back({.off = tick + length_, .key = key, .channel = channelNumber});
             channelKey_[index] = key;
             allKey_ = key;
@@ -1074,8 +1077,8 @@ void addPlayedNotes(MidiTrack& track, int channelNumber,
         const std::int64_t start = placed.tickAt(note.start);
         const std::int64_t end = std::max(placed.tickAt(note.end), start + 1);
         maxEndTick = std::max(maxEndTick, end);
-        edges.push_back({start, true, note.key, note.velocity,
-                         static_cast<std::uint8_t>(note.touch())});
+        edges.push_back(
+            {start, true, note.key, note.velocity, static_cast<std::uint8_t>(note.touch())});
         edges.push_back({end, false, note.key, 0});
     }
     emitEdges(track, channelNumber, edges, maxEndTick, true, articulator);
@@ -1959,10 +1962,9 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
                     ? &options.techniques[t]
                     : nullptr;
             if (t < options.techniques.size() && !options.techniques[t].any() &&
-                std::ranges::any_of(options.techniques[t].controls,
-                                    [](const core::TechniqueControl& control) {
-                                        return control.found();
-                                    })) {
+                std::ranges::any_of(
+                    options.techniques[t].controls,
+                    [](const core::TechniqueControl& control) { return control.found(); })) {
                 trackWarnings[t].add(track.name(),
                                      "library keyswitches not written: none brings plain notes "
                                      "back");
@@ -1976,14 +1978,15 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
             }
             // Written only for a track with a note that has a technique it can write.
             if (possible) {
-                const std::span<const std::uint32_t> trackNotes = std::span(performedBy).subspan(
-                    performedFirst[t], performedFirst[t + 1] - performedFirst[t]);
+                const std::span<const std::uint32_t> trackNotes =
+                    std::span(performedBy)
+                        .subspan(performedFirst[t], performedFirst[t + 1] - performedFirst[t]);
                 if (std::ranges::any_of(trackNotes, [&](std::uint32_t index) {
                         return carried[static_cast<std::size_t>((*performance)[index].touch())];
                     })) {
-                    articulator.emplace(table, programs,
-                                        programTimeline(song, t, program, played, timing),
-                                        mine.size(), std::max<std::int64_t>(1, timing.division / 16));
+                    articulator.emplace(
+                        table, programs, programTimeline(song, t, program, played, timing),
+                        mine.size(), std::max<std::int64_t>(1, timing.division / 16));
                 }
             }
         }

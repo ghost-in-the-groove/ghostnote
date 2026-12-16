@@ -90,8 +90,8 @@ core::TrackTechniques controlsOf(const SfzTechniques& found) {
 
 } // namespace
 
-std::vector<core::TrackTechniques>
-trackTechniques(const core::Song& song, std::span<const SfzLibrary> libraries) {
+std::vector<core::TrackTechniques> trackTechniques(const core::Song& song,
+                                                   std::span<const SfzLibrary> libraries) {
     std::vector<core::TrackTechniques> tables(song.trackCount());
     for (std::size_t t = 0; t < tables.size(); ++t) {
         const core::Instrument& instrument = song.track(t).instrument();

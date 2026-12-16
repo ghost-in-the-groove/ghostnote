@@ -1063,7 +1063,8 @@ SfzTechniques findTechniques(const SfzProgram& program) {
             technique = &found.pop;
         } else if (names(region.swLabel, {"tap"})) {
             technique = &found.tapping;
-        } else if (region.swLast == started || names(region.swLabel, {"sustain", "normal", "open", "plain"})) {
+        } else if (region.swLast == started ||
+                   names(region.swLabel, {"sustain", "normal", "open", "plain"})) {
             // The keyswitch of plain notes, which brings them back (ADR-0445).
             technique = &found.plain;
         }

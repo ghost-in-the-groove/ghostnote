@@ -44,9 +44,10 @@ core::Track trackOf(const char* name, core::InstrumentKind kind, int program) {
 
 } // namespace
 
-TEST_CASE("SFZ techniques: the keyswitches a library names for its techniques are found, and the one "
-          "that brings plain notes back",
-          "[audio][sfz][midi]") {
+TEST_CASE(
+    "SFZ techniques: the keyswitches a library names for its techniques are found, and the one "
+    "that brings plain notes back",
+    "[audio][sfz][midi]") {
     const SfzTechniques found =
         techniquesOf("<global> sw_lokey=24 sw_hikey=30 sw_default=24 lokey=40 hikey=80\n"
                      "<group> sw_last=24 sw_label=Sustain\n<region> sample=*sine\n"
@@ -65,8 +66,9 @@ TEST_CASE("SFZ techniques: the keyswitches a library names for its techniques ar
     CHECK(found.pop.keyswitch == 30);
 }
 
-TEST_CASE("SFZ techniques: plain notes' keyswitch is the default one, else one named for plain notes",
-          "[audio][sfz][midi]") {
+TEST_CASE(
+    "SFZ techniques: plain notes' keyswitch is the default one, else one named for plain notes",
+    "[audio][sfz][midi]") {
     // The default keyswitch has no name that says it: it is the one.
     const SfzTechniques byDefault =
         techniquesOf("<global> sw_default=26\n"
@@ -74,12 +76,14 @@ TEST_CASE("SFZ techniques: plain notes' keyswitch is the default one, else one n
                      "<group> sw_last=27 sw_label=Palm Mute\n<region> sample=*sine\n");
     CHECK(byDefault.plain.keyswitch == 26);
     // Without a default, a name does it.
-    const SfzTechniques byName = techniquesOf("<group> sw_last=24 sw_label=Open\n<region> sample=*sine\n"
-                                              "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n");
+    const SfzTechniques byName =
+        techniquesOf("<group> sw_last=24 sw_label=Open\n<region> sample=*sine\n"
+                     "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n");
     CHECK(byName.plain.keyswitch == 24);
     CHECK(byName.palmMute.keyswitch == 25);
     // A technique's own name is not a way back: no plain keyswitch to find.
-    const SfzTechniques none = techniquesOf("<group> sw_last=25 sw_label=Open Palm Mute\n<region> sample=*sine\n");
+    const SfzTechniques none =
+        techniquesOf("<group> sw_last=25 sw_label=Open Palm Mute\n<region> sample=*sine\n");
     CHECK_FALSE(none.plain.found());
     CHECK(none.palmMute.keyswitch == 25);
     // A library with no keyswitches has no techniques.
@@ -127,14 +131,16 @@ TEST_CASE("SFZ techniques: each track gets the controls of the library that play
     song.addTrack(trackOf("Guitar", core::InstrumentKind::Fretted, 29));
     song.addTrack(trackOf("Bass", core::InstrumentKind::Fretted, 33));
     song.addTrack(trackOf("Piano", core::InstrumentKind::Keyboard, 0));
-    song.addTrack(core::Track("Drums", core::Instrument{.name = "Drums",
-                                                         .kind = core::InstrumentKind::Percussion},
-                              {core::Staff(core::Clef::Percussion, core::Tuning::preset("guitar"))}));
-    const SfzTechniques palm = techniquesOf("<group> sw_last=24 sw_label=Sustain\n<region> sample=*sine\n"
-                                            "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n");
-    const SfzTechniques slap = techniquesOf("<group> sw_last=20 sw_label=Open\n<region> sample=*sine\n"
-                                            "<group> sw_last=21 sw_label=Slap\n<region> sample=*sine\n"
-                                            "<group> sw_last=22 sw_label=Pop\n<region> sample=*sine\n");
+    song.addTrack(core::Track(
+        "Drums", core::Instrument{.name = "Drums", .kind = core::InstrumentKind::Percussion},
+        {core::Staff(core::Clef::Percussion, core::Tuning::preset("guitar"))}));
+    const SfzTechniques palm =
+        techniquesOf("<group> sw_last=24 sw_label=Sustain\n<region> sample=*sine\n"
+                     "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n");
+    const SfzTechniques slap =
+        techniquesOf("<group> sw_last=20 sw_label=Open\n<region> sample=*sine\n"
+                     "<group> sw_last=21 sw_label=Slap\n<region> sample=*sine\n"
+                     "<group> sw_last=22 sw_label=Pop\n<region> sample=*sine\n");
     const SfzTechniques knob = techniquesOf("<region> sample=*sine\n");
     const std::vector<SfzLibrary> libraries{{.tracks = SfzTracks::Pitched, .techniques = palm},
                                             {.tracks = SfzTracks::Basses, .techniques = slap}};
@@ -153,7 +159,8 @@ TEST_CASE("SFZ techniques: each track gets the controls of the library that play
     CHECK_FALSE(tables[1].carries(Technique::PalmMute));
     // Drums are nobody's.
     CHECK_FALSE(tables[3].any());
-    // A library with no keyswitch or controller brings nothing; a keyswitch with no way back is not carried.
+    // A library with no keyswitch or controller brings nothing; a keyswitch with no way back is not
+    // carried.
     const auto bare = ghostnote::audio::trackTechniques(
         song, std::vector<SfzLibrary>{{.tracks = SfzTracks::Guitars, .techniques = knob}});
     CHECK_FALSE(bare[0].any());

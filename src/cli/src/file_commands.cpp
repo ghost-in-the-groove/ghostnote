@@ -324,8 +324,8 @@ struct ExportOptions {
     std::string file;
     std::string out;
     bool force = false;
-    bool stringChannels = false; // MIDI: a channel a string (ADR-0258)
-    bool asItSounds = false;     // MIDI: the notes as playback plays them (ADR-0440)
+    bool stringChannels = false;  // MIDI: a channel a string (ADR-0258)
+    bool asItSounds = false;      // MIDI: the notes as playback plays them (ADR-0440)
     std::vector<std::string> sfz; // MIDI as it sounds: the libraries whose keyswitches it writes
 };
 

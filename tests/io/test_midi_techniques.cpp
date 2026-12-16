@@ -27,8 +27,8 @@ namespace {
 
 namespace core = ghostnote::core;
 namespace detail = ghostnote::io::detail;
-using core::Beat;
 using core::BassTechnique;
+using core::Beat;
 using core::Duration;
 using core::Note;
 using core::NoteValue;
@@ -78,16 +78,17 @@ struct Heard {
 
 struct Decoded {
     std::vector<Heard> notes;
-    std::size_t switches = 0;     // keyswitch notes and controller changes
-    std::size_t programs = 0;     // program changes after the first of each channel
+    std::size_t switches = 0;      // keyswitch notes and controller changes
+    std::size_t programs = 0;      // program changes after the first of each channel
     bool switchRightBefore = true; // each keyswitch is followed by a note at its tick
-    std::set<int> keys;           // the keys struck
+    std::set<int> keys;            // the keys struck
 };
 
 // The notes of `track` as a sampler with `table` would read them (a keyswitch is
 // not a note: it chooses the technique of the notes after it on its channel), or,
 // without a table, as a General MIDI player would (a program is a technique).
-Decoded decode(const detail::MidiFile& file, std::size_t track, const core::TrackTechniques* table) {
+Decoded decode(const detail::MidiFile& file, std::size_t track,
+               const core::TrackTechniques* table) {
     Decoded decoded;
     std::map<int, Technique> byKey;
     if (table != nullptr) {
@@ -156,9 +157,8 @@ Decoded decode(const detail::MidiFile& file, std::size_t track, const core::Trac
 
 // The techniques playback gives the notes of track `t`, by time then key, as the
 // file carries them: a technique `carried` says is not written is played plain.
-std::vector<std::pair<int, Technique>>
-performed(const Sequence& sequence, std::uint32_t t,
-          const std::vector<Technique>& carried) {
+std::vector<std::pair<int, Technique>> performed(const Sequence& sequence, std::uint32_t t,
+                                                 const std::vector<Technique>& carried) {
     std::vector<core::PerformedNote> notes = sequence.performance();
     std::erase_if(notes, [t](const core::PerformedNote& note) { return note.track != t; });
     std::ranges::stable_sort(notes, [](const core::PerformedNote& a, const core::PerformedNote& b) {
@@ -268,10 +268,10 @@ Exported exportOf(const Song& song, const ghostnote::io::MidiOptions& options) {
                  .result = {},
                  .file = {}};
     const auto notes = out.sequence.performance();
-    out.result = options.stringChannels
-                     ? ghostnote::io::exportMidiAsPlayed(song, notes, out.sequence.performedPitch(),
-                                                         options)
-                     : ghostnote::io::exportMidiAsPlayed(song, notes, options);
+    out.result =
+        options.stringChannels
+            ? ghostnote::io::exportMidiAsPlayed(song, notes, out.sequence.performedPitch(), options)
+            : ghostnote::io::exportMidiAsPlayed(song, notes, options);
     out.file = parse(out.result.data);
     return out;
 }
@@ -371,8 +371,7 @@ TEST_CASE("Export as it sounds with keyswitches, a channel a string: each string
     }
     CHECK(channels.size() > 3);
     // A note is struck once, on the channel of its string, whatever it is.
-    const Exported plain =
-        exportOf(guitar.song, {.threads = 1, .stringChannels = true});
+    const Exported plain = exportOf(guitar.song, {.threads = 1, .stringChannels = true});
     CHECK(decode(plain.file, 1, nullptr).notes.size() == heard.notes.size());
 }
 
@@ -385,8 +384,8 @@ TEST_CASE("Export as it sounds with keyswitches: a track whose notes have no tec
                      beatOf(NoteValue::Half, {guitar.note(3, 0)})});
     const core::TrackTechniques library = fullLibrary();
     for (const bool strings : {false, true}) {
-        const Exported with =
-            exportOf(guitar.song, {.threads = 1, .stringChannels = strings, .techniques = {library}});
+        const Exported with = exportOf(
+            guitar.song, {.threads = 1, .stringChannels = strings, .techniques = {library}});
         const Exported without = exportOf(guitar.song, {.threads = 1, .stringChannels = strings});
         CHECK(with.result.data == without.result.data);
     }
@@ -396,8 +395,8 @@ TEST_CASE("Export as it sounds with keyswitches: two tracks with two libraries, 
           "[io][midi][played][techniques]") {
     Played guitar;
     fillWithTechniques(guitar);
-    const std::size_t bass = guitar.song.addTrack(
-        core::Track::fromPreset(*core::findInstrumentPreset("electric-bass")));
+    const std::size_t bass =
+        guitar.song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-bass")));
     Note palm = guitar.song.track(bass).staff(0).frettedNote(4, 3);
     palm.effects.palmMute = true;
     guitar.song.track(bass).staff(0).measure(0).voices[0].beats = {
@@ -420,8 +419,7 @@ TEST_CASE("Export as it sounds with keyswitches: two tracks with two libraries, 
     const Decoded guitarHeard = decode(out.file, 1, &guitarLibrary);
     const Decoded bassHeard = decode(out.file, 2, &bassLibrary);
     const auto guitarWant = performed(out.sequence, 0, kAll);
-    const auto bassWant = performed(
-        out.sequence, 1, {Technique::Slap, Technique::Pop});
+    const auto bassWant = performed(out.sequence, 1, {Technique::Slap, Technique::Pop});
     REQUIRE(guitarHeard.notes.size() == guitarWant.size());
     REQUIRE(bassHeard.notes.size() == bassWant.size());
     for (std::size_t i = 0; i < guitarWant.size(); ++i) {
@@ -480,9 +478,10 @@ TEST_CASE("Export as it sounds with keyswitches: keyswitches that cannot return 
     CHECK(programs.notes[1].technique == Technique::PalmMute);
 }
 
-TEST_CASE("Export as it sounds with no library: General MIDI's muted guitar and harmonics programs, "
-          "taken back after the note",
-          "[io][midi][played][techniques]") {
+TEST_CASE(
+    "Export as it sounds with no library: General MIDI's muted guitar and harmonics programs, "
+    "taken back after the note",
+    "[io][midi][played][techniques]") {
     Played guitar;
     fillWithTechniques(guitar);
     for (const bool strings : {false, true}) {
@@ -490,8 +489,8 @@ TEST_CASE("Export as it sounds with no library: General MIDI's muted guitar and 
         const Exported out = exportOf(guitar.song, {.threads = 1, .stringChannels = strings});
         const Decoded heard = decode(out.file, 1, nullptr);
         // A dead note and a tap have no program: they play as plain notes.
-        const auto expected = performed(
-            out.sequence, 0, {Technique::PalmMute, Technique::Harmonic});
+        const auto expected =
+            performed(out.sequence, 0, {Technique::PalmMute, Technique::Harmonic});
         std::multiset<std::pair<int, Technique>> want(expected.begin(), expected.end());
         std::multiset<std::pair<int, Technique>> got;
         for (const Heard& note : heard.notes) {
@@ -515,9 +514,10 @@ TEST_CASE("Export as it sounds with no library: General MIDI's muted guitar and 
     CHECK(heard.notes[3].technique == Technique::Plain);
 }
 
-TEST_CASE("Export as it sounds with no library: a bass slaps and pops on General MIDI's slap basses, "
-          "and goes back to its own program",
-          "[io][midi][played][techniques]") {
+TEST_CASE(
+    "Export as it sounds with no library: a bass slaps and pops on General MIDI's slap basses, "
+    "and goes back to its own program",
+    "[io][midi][played][techniques]") {
     Played bass("electric-bass");
     bass.beats(0, {bassBeat(NoteValue::Quarter, {bass.note(4, 0)}, BassTechnique::Slap),
                    bassBeat(NoteValue::Quarter, {bass.note(4, 2)}, BassTechnique::Pop),

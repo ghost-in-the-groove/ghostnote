@@ -3669,13 +3669,21 @@ The test rejects a larger reply budget or a different number of calls.
 | Explain a passage | 1 | 213 |
 | Clear a validation issue | 2 | 424 |
 
-On Windows, the release build of `bench -- "[chat]"` took **296 µs** on
+On Windows, the release build of `bench -- "[chat]"` took **293 µs** on
 average to return the first page of four measures across all 20 tracks
 of the 500-measure song (100 samples, 2026-12-16). The limit is 5 ms.
 
-Writing one measure and undoing it took 2.08 µs directly and 8.89 ms
-through the tool. Laying out eight visible measures after the edit took
-64.1 µs. The tool costs much more than that layout. Its reply compares
-the songs and validates all 160,000 notes both before and after the edit.
-The benchmark includes this work and the handover of the steps, with no
-window, transport or network.
+| Operation | Original | Skip unchanged staves |
+|---|---:|---:|
+| Read four measures | 296 µs | 293 µs |
+| Write one measure and undo directly | 2.08 µs | 2.27 µs |
+| Write one measure and undo through the tool | 8.89 ms | 0.59 ms |
+| Lay out eight visible measures | 64.1 µs | 60.6 µs |
+
+The original reply validated all 160,000 notes twice. When the meter and
+measure count agree, the comparison now skips matching staves in the two
+songs. It checks every measure of a changed staff because a tuning or tie
+can affect later measures. The edit benchmark includes parsing, staging,
+the change summary and handover of the steps. It excludes the window,
+transport and network. Preparing a reply still costs more than making the
+edit directly.

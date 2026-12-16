@@ -3936,121 +3936,6 @@
     </message>
 </context>
 <context>
-    <name>SaturationView</name>
-    <message>
-        <source>Lows</source>
-        <translation>Graves</translation>
-    </message>
-    <message>
-        <source>Mids</source>
-        <translation>Medios</translation>
-    </message>
-    <message>
-        <source>Highs</source>
-        <translation>Agudos</translation>
-    </message>
-    <message>
-        <source>Rest</source>
-        <translation>Resto</translation>
-    </message>
-    <message>
-        <source>1st</source>
-        <translation>1.º</translation>
-    </message>
-    <message>
-        <source>2nd</source>
-        <translation>2.º</translation>
-    </message>
-    <message>
-        <source>3rd</source>
-        <translation>3.º</translation>
-    </message>
-    <message>
-        <source>4th</source>
-        <translation>4.º</translation>
-    </message>
-    <message>
-        <source>5th</source>
-        <translation>5.º</translation>
-    </message>
-    <message>
-        <source>6th</source>
-        <translation>6.º</translation>
-    </message>
-    <message>
-        <source>7th</source>
-        <translation>7.º</translation>
-    </message>
-    <message>
-        <source>8th</source>
-        <translation>8.º</translation>
-    </message>
-    <message>
-        <source>none</source>
-        <translation>ninguno</translation>
-    </message>
-    <message>
-        <source>Saturation</source>
-        <translation>Saturación</translation>
-    </message>
-    <message>
-        <source>Curve of the whole sound, %1</source>
-        <translation>Curva de todo el sonido, %1</translation>
-    </message>
-    <message>
-        <source>Curve of the %1 band, %2</source>
-        <translation>Curva de la banda %1, %2</translation>
-    </message>
-    <message>
-        <source>Saturation transfer curve</source>
-        <translation>Curva de transferencia de la saturación</translation>
-    </message>
-    <message>
-        <source>Sample in across, sample out up</source>
-        <translation>Muestra de entrada en horizontal, muestra de salida en vertical</translation>
-    </message>
-    <message>
-        <source>Drive, %1</source>
-        <translation>Saturación, %1</translation>
-    </message>
-    <message>
-        <source>Drag it on the curve, or use the arrows or the wheel: up and right raise it</source>
-        <translation>Arrástralo por la curva, o usa las flechas o la rueda: arriba y derecha la suben</translation>
-    </message>
-    <message>
-        <source>D</source>
-        <translation>S</translation>
-    </message>
-    <message>
-        <source>Drive %1</source>
-        <translation>Saturación %1</translation>
-    </message>
-    <message>
-        <source>Harmonics of a sine at %1 dB, the level now</source>
-        <translation>Armónicos de una senoide a %1 dB, el nivel actual</translation>
-    </message>
-    <message>
-        <source>Harmonics of a sine at %1 dB</source>
-        <translation>Armónicos de una senoide a %1 dB</translation>
-    </message>
-    <message>
-        <source>Harmonics added by the saturation</source>
-        <translation>Armónicos que añade la saturación</translation>
-    </message>
-    <message>
-        <source>Drive %1   Bends from %2 dB</source>
-        <translation>Saturación %1   Se curva desde %2 dB</translation>
-    </message>
-    <message>
-        <source>This band is not heard: it is muted or left out by a solo</source>
-        <translation>Esta banda no se oye: está silenciada o la deja fuera un solo</translation>
-    </message>
-    <message>
-        <source>The curve is the shaper alone: tone, cuts, dynamics and the style&apos;s filters are not on it</source>
-        <translation>La curva es solo la del deformador: el tono, los cortes, la dinámica y los filtros del estilo no están en ella</translation>
-    </message>
-</context>
-<context>
     <name>RigMiniCard</name>
     <message>
         <source>%1, block %2 of %3, off</source>
@@ -4202,6 +4087,121 @@
     <message>
         <source>Remove</source>
         <translation>Quitar</translation>
+    </message>
+</context>
+<context>
+    <name>SaturationView</name>
+    <message>
+        <source>Lows</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Mids</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Highs</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Rest</source>
+        <translation>Resto</translation>
+    </message>
+    <message>
+        <source>1st</source>
+        <translation>1.º</translation>
+    </message>
+    <message>
+        <source>2nd</source>
+        <translation>2.º</translation>
+    </message>
+    <message>
+        <source>3rd</source>
+        <translation>3.º</translation>
+    </message>
+    <message>
+        <source>4th</source>
+        <translation>4.º</translation>
+    </message>
+    <message>
+        <source>5th</source>
+        <translation>5.º</translation>
+    </message>
+    <message>
+        <source>6th</source>
+        <translation>6.º</translation>
+    </message>
+    <message>
+        <source>7th</source>
+        <translation>7.º</translation>
+    </message>
+    <message>
+        <source>8th</source>
+        <translation>8.º</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ninguno</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Curve of the whole sound, %1</source>
+        <translation>Curva de todo el sonido, %1</translation>
+    </message>
+    <message>
+        <source>Curve of the %1 band, %2</source>
+        <translation>Curva de la banda %1, %2</translation>
+    </message>
+    <message>
+        <source>Saturation transfer curve</source>
+        <translation>Curva de transferencia de la saturación</translation>
+    </message>
+    <message>
+        <source>Sample in across, sample out up</source>
+        <translation>Muestra de entrada en horizontal, muestra de salida en vertical</translation>
+    </message>
+    <message>
+        <source>Drive, %1</source>
+        <translation>Saturación, %1</translation>
+    </message>
+    <message>
+        <source>Drag it on the curve, or use the arrows or the wheel: up and right raise it</source>
+        <translation>Arrástralo por la curva, o usa las flechas o la rueda: arriba y derecha la suben</translation>
+    </message>
+    <message>
+        <source>D</source>
+        <translation>S</translation>
+    </message>
+    <message>
+        <source>Drive %1</source>
+        <translation>Saturación %1</translation>
+    </message>
+    <message>
+        <source>Harmonics of a sine at %1 dB, the level now</source>
+        <translation>Armónicos de una senoide a %1 dB, el nivel actual</translation>
+    </message>
+    <message>
+        <source>Harmonics of a sine at %1 dB</source>
+        <translation>Armónicos de una senoide a %1 dB</translation>
+    </message>
+    <message>
+        <source>Harmonics added by the saturation</source>
+        <translation>Armónicos que añade la saturación</translation>
+    </message>
+    <message>
+        <source>Drive %1   Bends from %2 dB</source>
+        <translation>Saturación %1   Se curva desde %2 dB</translation>
+    </message>
+    <message>
+        <source>This band is not heard: it is muted or left out by a solo</source>
+        <translation>Esta banda no se oye: está silenciada o la deja fuera un solo</translation>
+    </message>
+    <message>
+        <source>The curve is the shaper alone: tone, cuts, dynamics and the style&apos;s filters are not on it</source>
+        <translation>La curva es solo la del deformador: el tono, los cortes, la dinámica y los filtros del estilo no están en ella</translation>
     </message>
 </context>
 <context>

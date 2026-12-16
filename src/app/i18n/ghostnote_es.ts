@@ -2358,6 +2358,18 @@
         <translation>Tema oscuro</translation>
     </message>
     <message>
+        <source>Lower panel width</source>
+        <translation>Ancho del panel inferior</translation>
+    </message>
+    <message>
+        <source>Score width</source>
+        <translation>Ancho de la partitura</translation>
+    </message>
+    <message>
+        <source>Full window width</source>
+        <translation>Ancho completo de la ventana</translation>
+    </message>
+    <message>
         <source>Piano roll lanes</source>
         <translation>Pistas del piano roll</translation>
     </message>
@@ -2483,6 +2495,14 @@
     <message>
         <source>Make the window taller to show the lower panel.</source>
         <translation>Haz la ventana más alta para mostrar el panel inferior.</translation>
+    </message>
+    <message>
+        <source>All lower panel tabs are in windows of their own.</source>
+        <translation>Todas las pestañas del panel inferior están en ventanas propias.</translation>
+    </message>
+    <message>
+        <source>No tab is docked at the bottom.</source>
+        <translation>No hay ninguna pestaña acoplada abajo.</translation>
     </message>
     <message>
         <source>MP3 audio (*.mp3)</source>
@@ -2932,10 +2952,6 @@
     <message>
         <source>Effects</source>
         <translation>Efectos</translation>
-    </message>
-    <message>
-        <source>Lower panel across the whole window</source>
-        <translation>Panel inferior a todo el ancho de la ventana</translation>
     </message>
     <message>
         <source>Panels</source>
@@ -5529,6 +5545,14 @@
     <message>
         <source>Hide the lower panel</source>
         <translation>Ocultar el panel inferior</translation>
+    </message>
+    <message>
+        <source>All lower panel tabs are in windows of their own</source>
+        <translation>Todas las pestañas del panel inferior están en ventanas propias</translation>
+    </message>
+    <message>
+        <source>No tab is docked at the bottom</source>
+        <translation>No hay ninguna pestaña acoplada abajo</translation>
     </message>
     <message>
         <source>Show the lower panel</source>

@@ -227,6 +227,9 @@ public:
     Q_INVOKABLE void zoomOut();
     /// The whole song across the width, from its start.
     Q_INVOKABLE void showWholeSong();
+    /// Updates the width and fits the whole song at once, avoiding transient
+    /// intermediate spans while resizing.
+    Q_INVOKABLE void fitToWidth(double width);
     /// Shows `seconds` (at the written tempo) a third of the way in.
     Q_INVOKABLE void showAt(double seconds);
     /// Shows where written `measure` first plays, a third of the way in.

@@ -2559,10 +2559,11 @@ void Startup::queueMadeOnFirstUse() {
     });
 }
 
-// The lower panel's other ways in: the chevron at the corner of the status bar
-// opens and closes it, a double click on its top edge folds and unfolds it, and
-// "across the whole window" makes it as wide as the window with the right dock
-// above it.
+// The lower panel's other ways in: the chevron at the centre of the seam above
+// the status bar opens and closes it (up when closed, down when open),
+// restoring the last tab and height; a double click on its top edge folds and
+// unfolds it; and the width choice switches between score width (default) and
+// full window width. A tab moved to another window is handled cleanly.
 void Startup::queueLowerPanelEdges() {
     const auto check = [this](bool ok, const char* what) {
         if (!ok && failure_.isEmpty()) {
@@ -2583,6 +2584,34 @@ void Startup::queueLowerPanelEdges() {
     steps_.emplace_back([this, check, click] {
         const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
         check(state != nullptr && !state->property("open").toBool(), "it was open before");
+        check(state != nullptr && !state->property("fullWidth").toBool(),
+              "clean profile did not default to score width");
+        const auto* scoreWidthItem =
+            window_->findChild<QObject*>(QStringLiteral("lowerPanelScoreWidthMenuItem"));
+        const auto* fullWidthItem =
+            window_->findChild<QObject*>(QStringLiteral("lowerPanelFullWidthMenuItem"));
+        check(scoreWidthItem != nullptr && scoreWidthItem->property("chosen").toBool(),
+              "Score width is not explicitly selected on a clean profile");
+        check(fullWidthItem != nullptr && !fullWidthItem->property("chosen").toBool(),
+              "Full window width is selected on a clean profile");
+        auto* chevron = findItem(window_->contentItem(), QStringLiteral("lowerPanelChevron"));
+        auto* statusBar = findItem(window_->contentItem(), QStringLiteral("statusBar"));
+        check(chevron != nullptr && statusBar != nullptr, "missing status bar or chevron");
+        if (chevron != nullptr && statusBar != nullptr) {
+            const QRectF cRect =
+                chevron->mapRectToScene(QRectF(0.0, 0.0, chevron->width(), chevron->height()));
+            const QRectF sRect = statusBar->mapRectToScene(
+                QRectF(0.0, 0.0, statusBar->width(), statusBar->height()));
+            check(std::abs(cRect.center().x() - sRect.center().x()) <= 1.5,
+                  "the chevron is not centred above the status bar");
+            check(cRect.top() < sRect.top() && cRect.bottom() > sRect.top(),
+                  "the chevron does not sit on the seam above the status bar");
+            if (auto* icon =
+                    chevron->findChild<QObject*>(QStringLiteral("lowerPanelChevronIcon"))) {
+                check(icon->property("path").toString().contains(QStringLiteral("M7 14")),
+                      "closed chevron does not point up");
+            }
+        }
         check(click("lowerPanelChevron"), "the status bar has no chevron");
         return true;
     });
@@ -2590,10 +2619,21 @@ void Startup::queueLowerPanelEdges() {
         auto* shown = panel();
         const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
         check(state != nullptr && state->property("open").toBool(), "the chevron did not open it");
+        auto* chevron = findItem(window_->contentItem(), QStringLiteral("lowerPanelChevron"));
+        if (chevron != nullptr) {
+            if (auto* icon =
+                    chevron->findChild<QObject*>(QStringLiteral("lowerPanelChevronIcon"))) {
+                check(icon->property("path").toString().contains(QStringLiteral("M7 10")),
+                      "open chevron does not point down");
+            }
+        }
         if (shown == nullptr || !shown->isVisible() || shown->height() <= 0.0) {
             again_ = true;
             return false;
         }
+        // Score width leaves the side panels beside it.
+        check(shown->width() < window_->contentItem()->width() - 1.0,
+              "default score width spanned the whole window");
         *openHeight = shown->height();
         QMetaObject::invokeMethod(shown, "toggleFold"); // the edge's double click
         return true;
@@ -2609,6 +2649,28 @@ void Startup::queueLowerPanelEdges() {
     steps_.emplace_back([this, check, panel, openHeight, click] {
         auto* shown = panel();
         if (shown == nullptr || std::abs(shown->height() - *openHeight) > 1.0) {
+            again_ = true;
+            return false;
+        }
+        // Switch tab to tracks and change height, then close and reopen via chevron.
+        setLowerPanel("tab", QStringLiteral("tracks"));
+        setLowerPanel("height", 260);
+        check(click("lowerPanelChevron"), "chevron failed to close");
+        return true;
+    });
+    steps_.emplace_back([this, check, click] {
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && !state->property("open").toBool(), "chevron did not close it");
+        check(click("lowerPanelChevron"), "chevron failed to reopen");
+        return true;
+    });
+    steps_.emplace_back([this, check, panel, click] {
+        auto* shown = panel();
+        const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
+        check(state != nullptr && state->property("open").toBool(), "chevron did not reopen it");
+        check(state != nullptr && state->property("tab").toString() == QStringLiteral("tracks"),
+              "reopen did not restore last tab");
+        if (shown == nullptr || std::abs(shown->height() - 260.0) > 1.0) {
             again_ = true;
             return false;
         }
@@ -2636,17 +2698,59 @@ void Startup::queueLowerPanelEdges() {
         const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
         check(state != nullptr && state->property("fullWidth").toBool(),
               "the choice is not kept in the window's state");
-        setLowerPanel("fullWidth", false);
+        auto* scoreWidthItem =
+            window_->findChild<QObject*>(QStringLiteral("lowerPanelScoreWidthMenuItem"));
+        auto* fullWidthItem =
+            window_->findChild<QObject*>(QStringLiteral("lowerPanelFullWidthMenuItem"));
+        check(fullWidthItem != nullptr && fullWidthItem->property("chosen").toBool(),
+              "Full window width menu item not chosen");
+        check(scoreWidthItem != nullptr && !scoreWidthItem->property("chosen").toBool(),
+              "Score width menu item still chosen");
+        if (scoreWidthItem != nullptr) {
+            QMetaObject::invokeMethod(scoreWidthItem, "triggered");
+        }
         return true;
     });
-    steps_.emplace_back([this, panel] {
+    steps_.emplace_back([this, check, panel] {
         auto* shown = panel();
         if (shown == nullptr || shown->width() >= window_->contentItem()->width() - 1.0) {
             again_ = true;
             return false;
         }
+        // Detach the active tab ("tracks") to another window: bottom closes and falls back cleanly.
+        auto* layout = window_->findChild<PanelLayout*>();
+        check(layout != nullptr, "missing panel layout");
+        if (layout != nullptr) {
+            layout->detach(QStringLiteral("tracks"));
+            check(!layout->bottom()->open(), "detaching tracks left bottom open");
+            check(layout->bottom()->chosen() == QStringLiteral("piano-roll"),
+                  "detaching tracks did not select remaining docked tab");
+            auto* chevron = findItem(window_->contentItem(), QStringLiteral("lowerPanelChevron"));
+            check(chevron != nullptr && chevron->isEnabled(),
+                  "chevron disabled while docked tabs remain");
+            layout->detach(QStringLiteral("piano-roll"));
+            layout->detach(QStringLiteral("instrument"));
+            layout->detach(QStringLiteral("rig"));
+            layout->detach(QStringLiteral("effects"));
+            check(chevron != nullptr && !chevron->isEnabled(),
+                  "chevron remained enabled with all bottom tabs in other windows");
+            layout->reset();
+        }
         setLowerPanel("open", false);
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("height", WindowState::kLowerPanelHeight);
         return true;
+    });
+    steps_.emplace_back([this] {
+        for (QWindow* top : QGuiApplication::topLevelWindows()) {
+            auto* quick = qobject_cast<QQuickWindow*>(top);
+            if (quick != nullptr && quick->isVisible() &&
+                !quick->property("panel").toString().isEmpty()) {
+                again_ = true;
+                return false;
+            }
+        }
+        return false;
     });
 }
 

@@ -1083,6 +1083,35 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
                                                                  std::size_t slot, RigBlockId block,
                                                                  std::size_t parameter);
 
+/// Replaces rig `rig` by `with`, in place and keeping its identifier, so that
+/// the rig changes of the song that name it stay (ADR-0441): the rig takes
+/// `with`'s name, trim, blocks, macros and snapshots. `with`'s own lanes are
+/// timed for another song and go; each macro of `with` takes the lane the old
+/// rig's macro in the same slot had (Ghostnote's rigs use the same four slots),
+/// and a lane of the old rig that no slot of `with` takes, or one of its
+/// blocks, goes (lanesLostByReplacing() counts them). A rig change that names a
+/// snapshot slot `with` has not is kept and plays the rig as it stands, as when
+/// the snapshot is cleared (clearRigSnapshot()). One step, "Change rig"; null
+/// when the rig would be as it is. Throws std::out_of_range for a missing track
+/// or rig and std::invalid_argument, naming the reason, when `with` is not a
+/// rig a track may hold.
+[[nodiscard]] std::unique_ptr<Command> replaceRig(const Song& song, std::size_t track, RigId rig,
+                                                  Rig with);
+
+/// How many lanes of rig `rig` replaceRig() with `with` takes away: those of
+/// its blocks and of its macros in a slot `with` has no macro in, which hold
+/// at least one change. Throws std::out_of_range for a missing track or rig.
+[[nodiscard]] std::size_t lanesLostByReplacing(const Song& song, std::size_t track, RigId rig,
+                                               const Rig& with);
+
+/// Puts the track's rigs in the order of `order`, which names each of them
+/// once; the first is the sound from the start of the song: "Reorder rigs".
+/// Null when they stand so. Throws std::out_of_range for a missing track and
+/// std::invalid_argument for an identifier that is not the track's, one named
+/// twice or one left out.
+[[nodiscard]] std::unique_ptr<Command> reorderRigs(const Song& song, std::size_t track,
+                                                   std::span<const RigId> order);
+
 /// Forgets where every block of the rig was put, for the board to lay them out
 /// again: "Lay out rig"; null when none was put.
 [[nodiscard]] std::unique_ptr<Command> layOutRig(const Song& song, std::size_t track, RigId rig);

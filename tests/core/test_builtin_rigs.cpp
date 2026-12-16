@@ -81,3 +81,25 @@ TEST_CASE("Built-in rigs: the bass is on the bass cabinet", "[core][rig][builtin
         }
     }
 }
+
+TEST_CASE("Built-in rigs: each has a style and a gain tag from the closed lists",
+          "[core][rig][builtin]") {
+    for (const core::BuiltinRig& each : core::builtinRigs()) {
+        CAPTURE(each.name);
+        CHECK_FALSE(core::nameOf(each.style).empty());
+        CHECK_FALSE(core::nameOf(each.gain).empty());
+        // Their names read back as the tags.
+        CHECK(core::parseName<core::RigStyle>(core::nameOf(each.style)) == each.style);
+        CHECK(core::parseName<core::RigGain>(core::nameOf(each.gain)) == each.gain);
+    }
+    // Each style is the one of the rig that is named for it.
+    for (const core::RigStyle style : core::enumValues<core::RigStyle>()) {
+        const auto found = core::findBuiltinRig(core::nameOf(style));
+        REQUIRE(found.has_value());
+        CHECK(core::builtinRigs()[*found].style == style);
+    }
+    CHECK(core::builtinRigs()[*core::findBuiltinRig("clean")].gain == core::RigGain::Low);
+    CHECK(core::builtinRigs()[*core::findBuiltinRig("crunch")].gain == core::RigGain::Medium);
+    CHECK(core::builtinRigs()[*core::findBuiltinRig("metal")].gain == core::RigGain::High);
+    CHECK_FALSE(core::parseName<core::RigStyle>("jazz").has_value());
+}

@@ -391,6 +391,11 @@ writes songs.
   MusicXML export now stop where playback strikes the note again (over a short
   measure or a measure rest), and a tie after a measure repeat is no longer
   reported as tied from nothing.
+- A guitar rig can be replaced in place by another, one of Ghostnote's or one
+  from a file, keeping its identifier so the rig changes of the song that name
+  it stay (`rig-replace`); a track's rigs can be put in another order, the first
+  being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
+  style and a gain tag, which `ghostnote-cli effects` lists.
 
 ### The app
 

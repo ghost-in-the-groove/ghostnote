@@ -8047,6 +8047,14 @@
         <translation>Dar a todo el rig</translation>
     </message>
     <message>
+        <source>Change rig</source>
+        <translation>Cambiar rig</translation>
+    </message>
+    <message>
+        <source>Reorder rigs</source>
+        <translation>Reordenar rigs</translation>
+    </message>
+    <message>
         <source>Write measure</source>
         <translation>Escribir compás</translation>
     </message>

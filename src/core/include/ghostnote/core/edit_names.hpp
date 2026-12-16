@@ -141,6 +141,8 @@ inline constexpr std::string_view kLayOutRig = "Lay out rig";
 inline constexpr std::string_view kResetBlock = "Reset block";
 inline constexpr std::string_view kChangeBlockKind = "Change block kind";
 inline constexpr std::string_view kGiveToRig = "Give to the whole rig";
+inline constexpr std::string_view kChangeRig = "Change rig";
+inline constexpr std::string_view kReorderRigs = "Reorder rigs";
 
 inline constexpr std::string_view kWriteMeasure = "Write measure";
 inline constexpr std::string_view kTranspose = "Transpose";
@@ -273,6 +275,8 @@ inline constexpr std::array kCoreEditNames{
     kResetBlock,
     kChangeBlockKind,
     kGiveToRig,
+    kChangeRig,
+    kReorderRigs,
     kWriteMeasure,
     kTranspose,
     kChooseStringsAndFrets,

@@ -3497,6 +3497,43 @@ void Startup::queueLowerPanel() {
         rig->setOpenId(rig->currentId());
         return true;
     });
+    // Its macros and snapshots (ADR-0441, section 5): the macros as knobs, the
+    // trim a knob, the row of snapshots; one picked is heard in place of the
+    // song's and says so, and "Back" gives it up.
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* row = findItem(window_->contentItem(), QStringLiteral("rigSnapshots"));
+        auto* macro = findItem(window_->contentItem(), QStringLiteral("rigMacro"));
+        auto* trim = findItem(window_->contentItem(), QStringLiteral("rigTrim"));
+        auto* store = findItem(window_->contentItem(), QStringLiteral("snapshotStore"));
+        if (rig == nullptr || row == nullptr || macro == nullptr || trim == nullptr ||
+            store == nullptr || !row->isVisible() || !macro->isVisible() || !trim->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->macros().size() == 4 && rig->snapshots().size() == 2,
+              "its Rig tab does not hold the rig's macros and snapshots");
+        check(macro->activeFocusOnTab() && trim->activeFocusOnTab() && store->isEnabled(),
+              "its macros, trim or store button cannot be reached");
+        rig->pickSnapshot(1);
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* notice = findItem(window_->contentItem(), QStringLiteral("snapshotNotice"));
+        if (rig == nullptr || notice == nullptr || !notice->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->snapshot() == 1 && !rig->heardInstead().isEmpty(),
+              "a snapshot picked says nothing of being heard instead");
+        check(findItem(window_->contentItem(), QStringLiteral("snapshotUse")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("snapshotBack")) != nullptr,
+              "a snapshot picked has no doors out");
+        rig->back();
+        check(!notice->isVisible() && rig->snapshot() == -1, "Back did not give the snapshot up");
+        return true;
+    });
     steps_.emplace_back([this, check] {
         auto* view = findItem(window_->contentItem(), QStringLiteral("rigView"));
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));

@@ -1504,6 +1504,72 @@ std::unique_ptr<Command> setRigSnapshotSwitch(const Song& song, std::size_t trac
     return edited(track, std::move(found.rigs), std::string(edit_names::kChangeSnapshot));
 }
 
+std::unique_ptr<Command> setRigSnapshotValues(const Song& song, std::size_t track, RigId rig,
+                                              std::size_t slot, RigBlockId block,
+                                              std::span<const ParameterValue> values) {
+    FoundRig found = rigsWith(song, track, rig);
+    Rig& target = found.rig();
+    RigSnapshot& snapshot = snapshotAt(target, slot);
+    const std::size_t place = blockAt(target, block);
+    Effect& effect = target.blocks[place].effect;
+    const std::span<const EffectParameter> parameters = effectParameters(effect.kind);
+    for (const ParameterValue& set : values) {
+        if (set.parameter >= parameters.size()) {
+            throw std::out_of_range(
+                std::format("a {} has no parameter {}", nameOf(effect.kind), set.parameter));
+        }
+        if (macroDriving(target, block, set.parameter).macro != nullptr) {
+            throw std::invalid_argument(std::format("a macro drives {}'s {}: turn the macro",
+                                                    nameOf(effect.kind), set.parameter));
+        }
+    }
+    bool changed = false;
+    for (const ParameterValue& set : values) {
+        const double kept = clampParameterValue(parameters[set.parameter], set.value);
+        double& own = effect.values[set.parameter];
+        const auto held = std::ranges::find_if(snapshot.values, [&](const SnapshotValue& each) {
+            return each.block == block && each.parameter == set.parameter;
+        });
+        if (!rigParameterMoves(effect.kind, set.parameter)) {
+            // Not a thing a snapshot holds: the rig's own, for the whole rig.
+            if (own != kept) {
+                own = kept;
+                changed = true;
+            }
+        } else if (kept == own) {
+            if (held != snapshot.values.end()) {
+                snapshot.values.erase(held);
+                changed = true;
+            }
+        } else if (held != snapshot.values.end()) {
+            if (held->value != kept) {
+                held->value = kept;
+                changed = true;
+            }
+        } else {
+            snapshot.values.push_back({.block = block, .parameter = set.parameter, .value = kept});
+            changed = true;
+        }
+    }
+    if (!changed) {
+        return nullptr;
+    }
+    return edited(track, std::move(found.rigs), std::string(edit_names::kChangeSnapshot));
+}
+
+std::unique_ptr<Command> resetRigSnapshot(const Song& song, std::size_t track, RigId rig,
+                                          std::size_t slot) {
+    FoundRig found = rigsWith(song, track, rig);
+    RigSnapshot& snapshot = snapshotAt(found.rig(), slot);
+    if (snapshot.values.empty() && snapshot.macros.empty() && snapshot.switches.empty()) {
+        return nullptr;
+    }
+    snapshot.values.clear();
+    snapshot.macros.clear();
+    snapshot.switches.clear();
+    return edited(track, std::move(found.rigs), std::string(edit_names::kStoreSnapshot));
+}
+
 std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track, RigId rig,
                                           std::size_t slot) {
     FoundRig found = rigsWith(song, track, rig);

@@ -83,9 +83,11 @@ void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) 
             into.push_back(static_cast<double>(block.files.size()));
             for (const ghostnote::core::AssetRef& file : block.files) {
                 // The first six bytes of its digest: a file swapped for
-                // another changes them, and fit in a double exactly.
+                // another changes them, and fit in a double exactly. One that
+                // is missing has the digest of the same file found, and plays
+                // nothing (ADR-0447).
                 double digest = 0.0;
-                if (file) {
+                if (file && !file->missing()) {
                     for (std::size_t i = 0; i < 6; ++i) {
                         digest = digest * 256.0 + file->hash()[i];
                     }
@@ -1255,6 +1257,15 @@ int AudioController::auditionTrack() const {
         return static_cast<int>(pendingAudition_->track);
     }
     return audition_ ? static_cast<int>(audition_->track) : -1;
+}
+
+std::optional<AudioController::AuditionAsked> AudioController::auditionAsked() const {
+    const std::shared_ptr<const Audition>& asked = pendingAudition_ ? pendingAudition_ : audition_;
+    if (!asked) {
+        return std::nullopt;
+    }
+    return AuditionAsked{
+        .track = static_cast<int>(asked->track), .rig = asked->rig, .snapshot = asked->snapshot};
 }
 
 QString AudioController::listenProblem(int track) const {

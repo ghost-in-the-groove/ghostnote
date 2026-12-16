@@ -71,6 +71,18 @@ void KnobDialItem::setColour(const QColor& colour) {
     set(colour_, colour);
 }
 
+void KnobDialItem::setRangeFrom(double from) {
+    set(rangeFrom_, from);
+}
+
+void KnobDialItem::setRangeTo(double to) {
+    set(rangeTo_, to);
+}
+
+void KnobDialItem::setRangeColour(const QColor& colour) {
+    set(rangeColour_, colour);
+}
+
 void KnobDialItem::setPointer(const QColor& colour) {
     set(pointer_, colour);
 }
@@ -110,7 +122,7 @@ QSGNode* KnobDialItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data
     thread_local ArcMesh mesh;
     mesh.vertices.clear();
     mesh.indices.clear();
-    std::array<Stretch, 5> stretches{};
+    std::array<Stretch, 6> stretches{};
     std::size_t parts = 0;
     const auto close = [&](const QColor& colour) {
         stretches.at(parts++) = Stretch{.end = mesh.vertices.size(), .colour = colour};
@@ -133,6 +145,12 @@ QSGNode* KnobDialItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data
     close(track_);
     KnobSweep::appendArc(mesh, size, thickness_, from_, to_);
     close(colour_);
+    // The range of a macro, a thin arc inside the ring.
+    if (rangeColour_.alpha() > 0) {
+        const double inset = (thickness_ * 2.0) + 3.0;
+        KnobSweep::appendArc(mesh, size - inset, 1.5, rangeFrom_, rangeTo_, inset / 2.0);
+    }
+    close(rangeColour_);
     if (pointer_.alpha() > 0 && size >= 1.0) {
         const double angle =
             (KnobSweep::kStartDegrees + (std::clamp(to_, 0.0, 1.0) * KnobSweep::kDegrees)) *

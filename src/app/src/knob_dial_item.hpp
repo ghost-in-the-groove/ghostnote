@@ -15,7 +15,9 @@ namespace ghostnote::app {
 
 /// A knob's dial: its ring (KnobSweep), the whole sweep faint and over it
 /// the arc from `from` to `to` (shares of the sweep), the pointer at `to`,
-/// and behind them a disc three pixels wider than the dial with its edge
+/// inside the ring a thin arc from `rangeFrom` to `rangeTo` in `rangeColour`
+/// (the range a macro takes the parameter through; none for a colour with no
+/// opacity), and behind them a disc three pixels wider than the dial with its edge
 /// (the hover and the keyboard's focus). One node of coloured triangles,
 /// made again when a value, a colour or the size changes: a knob dragged
 /// costs well under a thousand vertices a frame.
@@ -33,6 +35,9 @@ class KnobDialItem : public QQuickItem {
     Q_PROPERTY(double thickness READ thickness WRITE setThickness NOTIFY changed)
     Q_PROPERTY(QColor track READ track WRITE setTrack NOTIFY changed)
     Q_PROPERTY(QColor colour READ colour WRITE setColour NOTIFY changed)
+    Q_PROPERTY(double rangeFrom READ rangeFrom WRITE setRangeFrom NOTIFY changed)
+    Q_PROPERTY(double rangeTo READ rangeTo WRITE setRangeTo NOTIFY changed)
+    Q_PROPERTY(QColor rangeColour READ rangeColour WRITE setRangeColour NOTIFY changed)
     Q_PROPERTY(QColor pointer READ pointer WRITE setPointer NOTIFY changed)
     Q_PROPERTY(QColor halo READ halo WRITE setHalo NOTIFY changed)
     Q_PROPERTY(QColor edge READ edge WRITE setEdge NOTIFY changed)
@@ -59,6 +64,12 @@ public:
     void setTrack(const QColor& colour);
     [[nodiscard]] QColor colour() const { return colour_; }
     void setColour(const QColor& colour);
+    [[nodiscard]] double rangeFrom() const noexcept { return rangeFrom_; }
+    void setRangeFrom(double from);
+    [[nodiscard]] double rangeTo() const noexcept { return rangeTo_; }
+    void setRangeTo(double to);
+    [[nodiscard]] QColor rangeColour() const { return rangeColour_; }
+    void setRangeColour(const QColor& colour);
     [[nodiscard]] QColor pointer() const { return pointer_; }
     void setPointer(const QColor& colour);
     [[nodiscard]] QColor halo() const { return halo_; }
@@ -105,6 +116,9 @@ private:
     double thickness_ = 3.0;
     QColor track_{Qt::lightGray};
     QColor colour_{Qt::gray};
+    double rangeFrom_ = 0.0;
+    double rangeTo_ = 0.0;
+    QColor rangeColour_{Qt::transparent};
     QColor pointer_{Qt::transparent};
     QColor halo_{Qt::transparent};
     QColor edge_{Qt::transparent};

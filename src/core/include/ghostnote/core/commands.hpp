@@ -924,6 +924,12 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
                                                             RigBlockId block,
                                                             std::optional<bool> bypassed);
 
+/// Makes snapshot `slot` as the rig stands: it keeps its name and holds no
+/// value, macro or switch of its own, so the rig changes that name it go on
+/// naming it: "Store snapshot". Null when it holds none already.
+[[nodiscard]] std::unique_ptr<Command> resetRigSnapshot(const Song& song, std::size_t track,
+                                                        RigId rig, std::size_t slot);
+
 /// Frees snapshot `slot`; the rig changes that named it play the rig as it
 /// stands, in the same undo step: "Clear snapshot".
 [[nodiscard]] std::unique_ptr<Command> clearRigSnapshot(const Song& song, std::size_t track,

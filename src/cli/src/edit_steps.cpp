@@ -1396,6 +1396,39 @@ std::unique_ptr<Command> snapshotSetStep(const Song& song, const Step& step) {
                                none ? std::nullopt : std::optional<double>(value));
 }
 
+// snapshot-values <track> <rig> <slot> <block> <parameter> <value> [<parameter> <value>]...:
+// several values of a block in a snapshot as one step (ADR-0441).
+std::unique_ptr<Command> snapshotValuesStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const std::uint8_t slot = slotOf(step, 3, kMaxSnapshots, "snapshot");
+    const RigBlockId block = blockOf(step, 4);
+    const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
+    const std::span<const EffectParameter> known = effectParameters(kind);
+    std::vector<ParameterValue> values;
+    for (std::size_t i = 5; step.has(i); i += 2) {
+        if (!step.has(i + 1)) {
+            throw StepSyntaxError(
+                std::format("snapshot-values: {} needs a value after it", step.word(i)));
+        }
+        const std::size_t parameter = parameterOf(step, i, kind);
+        values.push_back(
+            {.parameter = parameter,
+             .value = parameterValueOf(step, i + 1, known[parameter], readingAt(song, 0))});
+    }
+    if (values.empty()) {
+        throw StepSyntaxError("snapshot-values: needs a parameter and a value");
+    }
+    return setRigSnapshotValues(song, track, rig, slot, block, values);
+}
+
+// snapshot-reset <track> <rig> <slot>: the snapshot keeps its name and holds nothing of its own.
+std::unique_ptr<Command> snapshotResetStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    return resetRigSnapshot(song, track, rig, slotOf(step, 3, kMaxSnapshots, "snapshot"));
+}
+
 // snapshot-give <track> <rig> <slot> <block> <parameter>: the snapshot's value of
 // the parameter becomes the rig's own, for every snapshot that holds none
 // (ADR-0441).
@@ -3416,6 +3449,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
                "snapshot-set <track> <rig> <slot> macro <macro> <0..1|none>",
                "snapshot-set <track> <rig> <slot> switch <block> bypass|play|none"},
      .run = &snapshotSetStep},
+    {.verb = "snapshot-values",
+     .section = Section::Rigs,
+     .forms = {"snapshot-values <track> <rig> <slot> <block> <parameter> <value> ..."},
+     .run = &snapshotValuesStep},
+    {.verb = "snapshot-reset",
+     .section = Section::Rigs,
+     .forms = {"snapshot-reset <track> <rig> <slot>"},
+     .run = &snapshotResetStep},
     {.verb = "snapshot-give",
      .section = Section::Rigs,
      .forms = {"snapshot-give <track> <rig> <slot> <block> <parameter>"},

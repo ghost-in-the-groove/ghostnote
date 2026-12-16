@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 #include <utility>
 
 namespace ghostnote::chat {
@@ -159,12 +160,17 @@ AcpBatch AcpClient::permission(const Message& message) {
     if (std::ranges::find(pending_, ask.id, &Permission::id) != pending_.end()) {
         return finish("error", "Duplicate permission request");
     }
-    auto it = yyjson_arr_iter_with(member(message.params, "options"));
+    auto* options = member(message.params, "options");
+    if (yyjson_arr_size(options) > 32) {
+        return send(decision(ask.id));
+    }
+    std::set<std::string_view> ids;
+    auto it = yyjson_arr_iter_with(options);
     while (auto* option = yyjson_arr_iter_next(&it)) {
         const auto id = text(member(option, "optionId"));
         const auto kind = text(member(option, "kind"));
-        if (id.empty() || id.size() > 1024) {
-            continue;
+        if (id.empty() || id.size() > 1024 || !ids.insert(id).second) {
+            return send(decision(ask.id));
         }
         if (kind == "allow_once") {
             ask.allow = id;

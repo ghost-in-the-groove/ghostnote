@@ -74,12 +74,44 @@ stderr = 'error: no MIDI input no-such-input'
 [[case]]
 name = 'pedal_messages'
 run = '--json pedal --map "play-pause=cc 64 ch 1" --map "next-page=note 60 ch 1" --messages "B0 40 7F" "B0 40 7F" "B0 40 00" "B0 40 7F" "90 3C 40" "B0 01 7F"'
-json = '{"messages":[{"message":"B0 40 7F","trigger":"cc 64 ch 1","action":"play-pause"},{"message":"B0 40 7F","trigger":"cc 64 ch 1"},{"message":"B0 40 00"},{"message":"B0 40 7F","trigger":"cc 64 ch 1","action":"play-pause"},{"message":"90 3C 40","trigger":"note 60 ch 1","action":"next-page"},{"message":"B0 01 7F","trigger":"cc 1 ch 1"}]}'
+json = '{"messages":[{"message":"B0 40 7F","trigger":"cc 64 ch 1","action":"play-pause","source":"cc 64 ch 1"},{"message":"B0 40 7F","trigger":"cc 64 ch 1","source":"cc 64 ch 1"},{"message":"B0 40 00","source":"cc 64 ch 1"},{"message":"B0 40 7F","trigger":"cc 64 ch 1","action":"play-pause","source":"cc 64 ch 1"},{"message":"90 3C 40","trigger":"note 60 ch 1","action":"next-page"},{"message":"B0 01 7F","trigger":"cc 1 ch 1","source":"cc 1 ch 1"}]}'
 
 [[case]]
 name = 'pedal_messages_text'
 run = 'pedal --map "previous-page=program 3 ch 2" --messages "C1 03" "C0 03"'
 stdout = 'C1 03: program 3 ch 2, previous-page\r?\nC0 03: program 3 ch 1\r?\n'
+
+# An expression pedal's sweep moves a macro by its range, inverted when the toe
+# is below the heel; another channel, a note and a controller that is not bound
+# move nothing; a pitch bend and a pressure are sources too.
+[[case]]
+name = 'pedal_macro_values'
+run = '--json pedal --macro "2=cc 11 ch 1" --macro "5=cc 11 ch 2 from 100 to 0" --macro "0=bend ch 1 from 25 to 75" --messages "B0 0B 00" "B0 0B 7F" "B1 0B 00" "E0 7F 7F" "B0 0C 7F" "90 3C 40" "D0 40"'
+json = '{"messages":[{"message":"B0 0B 00","source":"cc 11 ch 1","macro":2,"value":0},{"message":"B0 0B 7F","source":"cc 11 ch 1","macro":2,"value":1},{"message":"B1 0B 00","source":"cc 11 ch 2","macro":5,"value":1},{"message":"E0 7F 7F","source":"bend ch 1","macro":0,"value":0.75},{"message":"B0 0C 7F","source":"cc 12 ch 1"},{"message":"90 3C 40","trigger":"note 60 ch 1"},{"message":"D0 40","source":"pressure ch 1"}]}'
+
+[[case]]
+name = 'pedal_macro_text'
+run = 'pedal --macro "1=pressure ch 1 from 20 to 80" --messages "D0 7F"'
+stdout = 'D0 7F: pressure ch 1, macro 1 = 0.8\r?\n'
+
+# One source does one thing: the macro learned for a controller takes it from
+# the action that it pressed, and the other way round.
+[[case]]
+name = 'pedal_macro_takes_the_controller'
+run = '--json pedal --map "play-pause=cc 64 ch 1" --macro "3=cc 64 ch 1" --messages "B0 40 7F"'
+json = '{"messages":[{"message":"B0 40 7F","trigger":"cc 64 ch 1","source":"cc 64 ch 1","macro":3,"value":1}]}'
+
+[[case]]
+name = 'pedal_rejects_macro'
+run = 'pedal --macro "8=cc 11 ch 1" --messages "B0 0B 7F"'
+exit = 2
+stderr = '--macro: "8=cc 11 ch 1" is not SLOT=SOURCE'
+
+[[case]]
+name = 'pedal_rejects_macro_source'
+run = 'pedal --macro "1=note 60 ch 1" --messages "B0 0B 7F"'
+exit = 2
+stderr = '--macro: "1=note 60 ch 1" is not SLOT=SOURCE'
 
 [[case]]
 name = 'pedal_rejects_map'

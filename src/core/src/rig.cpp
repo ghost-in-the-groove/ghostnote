@@ -880,6 +880,23 @@ std::vector<std::size_t> usedRigs(std::span<const Rig> rigs, std::span<const Rig
     return used;
 }
 
+const Rig* rigInForceAt(std::span<const Rig> rigs, std::span<const RigChange> changes,
+                        std::size_t measure) noexcept {
+    if (rigs.empty()) {
+        return nullptr;
+    }
+    const Rig* now = &rigs.front();
+    for (const RigChange& change : changes) {
+        if (change.measure > measure) {
+            break;
+        }
+        if (const Rig* named = findRig(rigs, change.rig)) {
+            now = named;
+        }
+    }
+    return now;
+}
+
 std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
                                            std::span<const RigChange> wasChanges,
                                            std::span<const Rig> isRigs,

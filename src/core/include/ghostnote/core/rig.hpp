@@ -377,6 +377,13 @@ struct RigChange {
 [[nodiscard]] std::vector<std::size_t> usedRigs(std::span<const Rig> rigs,
                                                 std::span<const RigChange> changes);
 
+/// The rig in force at the start of `measure` (ADR-0410, section 5): the last
+/// of `changes` (in order) at or before that measure that names a rig of
+/// `rigs`, else the first rig; a change inside the measure counts for all of
+/// it, as the Rig tab shows. Null for a track with no rig.
+[[nodiscard]] const Rig* rigInForceAt(std::span<const Rig> rigs, std::span<const RigChange> changes,
+                                      std::size_t measure) noexcept;
+
 /// The measures where the rig changes a score draws differ between two
 /// versions of a track (`wasRigs` and `wasChanges`, then `isRigs` and
 /// `isChanges`): one added, taken away, to another rig or snapshot, or to a

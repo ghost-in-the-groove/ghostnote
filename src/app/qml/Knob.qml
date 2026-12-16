@@ -60,7 +60,7 @@ FocusScope {
     /// The pointer is over the dial.
     readonly property bool hovered: dial.hovered
 
-    readonly property int place: parameter.place
+    readonly property int place: parameter.place ?? -1
     /// A choice: whole values, a step a notch.
     readonly property bool stepped: parameter.steps > 0
     /// The value heard: the song's, or the one being turned.
@@ -274,7 +274,7 @@ FocusScope {
     Keys.onMenuPressed: openMenu()
 
     Accessible.role: Accessible.Dial
-    Accessible.name: parameter.name
+    Accessible.name: parameter.name ?? ""
     Accessible.description: markText.length > 0 ? qsTr("%1, %2").arg(valueText).arg(markText)
                                                : valueText
     Accessible.focusable: true
@@ -308,7 +308,7 @@ FocusScope {
         // A compact knob has no line for its value: it takes the name's
         // while it is turned, pointed at or focused.
         text: root.compact && (root.held || root.hovered || root.activeFocus) ? root.valueText
-                                                                              : root.parameter.name
+                                                                              : (root.parameter.name ?? "")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font: Theme.figuresCaption

@@ -24,8 +24,8 @@ Item {
     readonly property int footRoom: 18
     readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18)
     /// The point inside the chain before the open saturation: "<chain>:before:<id>".
-    readonly property string beforePoint: root.chainPoint.length > 0 && root.editor.openId > 0
-        ? root.chainPoint + ":before:" + root.editor.openId : ""
+    readonly property string beforePoint: root.editor.openId > 0
+        ? root.editor.meterPoint(root.chainPoint, "before") : ""
     readonly property var bandNames: sat.bands === 3 ? [qsTr("Lows"), qsTr("Mids"), qsTr("Highs")]
                                                       : [qsTr("Lows"), qsTr("Rest")]
     readonly property var harmonicNames: [qsTr("1st"), qsTr("2nd"), qsTr("3rd"), qsTr("4th"),

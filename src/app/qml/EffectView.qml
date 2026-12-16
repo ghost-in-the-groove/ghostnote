@@ -6,7 +6,9 @@
 // curve over them (EqView, ADR-0424), a compressor its levels and its transfer
 // curve (CompressorView, ADR-0442), a saturation its curve and harmonics
 // (SaturationView, ADR-0444), a reverb its decay and tail (ReverbView,
-// ADR-0446), a delay its repeats (DelayView, ADR-0446).
+// ADR-0446), a delay its repeats (DelayView, ADR-0446), a limiter its levels and
+// ceiling (LimiterView, ADR-0449), a transient shaper its followers and
+// response (TransientView) and a utility its image and lows (UtilityView).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -131,12 +133,70 @@ Item {
         }
     }
 
+    // A limiter's levels and ceiling, made only while one is open.
+    Loader {
+        id: limiterLoader
+
+        objectName: "limiterViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(150, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        active: root.editor.openKind === "limiter"
+        visible: active
+        sourceComponent: LimiterView {
+            objectName: "limiterView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
+    // A transient shaper's followers and response, made only while one is open.
+    Loader {
+        id: transientLoader
+
+        objectName: "transientViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        active: root.editor.openKind === "transient-shaper"
+        visible: active
+        sourceComponent: TransientView {
+            objectName: "transientView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
+    // A utility's image and lows, made only while one is open.
+    Loader {
+        id: utilityLoader
+
+        objectName: "utilityViewLoader"
+        y: header.height
+        width: parent.width
+        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        active: root.editor.openKind === "utility"
+        visible: active
+        sourceComponent: UtilityView {
+            objectName: "utilityView"
+            editor: root.editor
+            meters: root.meters
+            chainPoint: root.chainPoint
+            tint: root.tint
+        }
+    }
+
     Flickable {
         id: body
 
         objectName: "effectViewBody"
         y: header.height + curveLoader.height + compressorLoader.height + saturationLoader.height
-           + reverbLoader.height + delayLoader.height
+           + reverbLoader.height + delayLoader.height + limiterLoader.height
+           + transientLoader.height + utilityLoader.height
         width: parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: width

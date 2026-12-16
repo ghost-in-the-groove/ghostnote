@@ -7,6 +7,7 @@
 // the same output whatever the blocks.
 #include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/transient_curve.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -652,4 +653,41 @@ TEST_CASE("Transient shaper: the lows left alone turned on, moved and off make n
     // Its level stays: the crossover's two parts add up to an allpass.
     CHECK(std::abs(amplitudeAt(out, kFrequency, 1.2, 1.4) - static_cast<double>(kAmplitude)) <
           0.01);
+}
+
+TEST_CASE("Transient shaper: the gain it applies is the one core's followers ask for",
+          "[audio][effects][transient-shaper][view]") {
+    // What a window draws of the followers (core::TransientFollowers, run over
+    // the frames before the effect) is what the processor does: the gain it
+    // gives each sample of a pluck is core's, within the approximate log it
+    // runs, and it is the same at another speed.
+    for (const double speed : {100.0, 250.0}) {
+        const Effect effect = shaper({{P::kAttack, 12.0}, {P::kSustain, -9.0}, {P::kSpeed, speed}});
+        const Frames in = pluck(-12.0, 20.0);
+        const Frames out = through(effect, in);
+        const ghostnote::core::TransientSteps steps =
+            ghostnote::core::TransientSteps::at(speed, kRate);
+        ghostnote::core::TransientFollowers followers;
+        std::size_t compared = 0;
+        std::size_t acting = 0;
+        double worst = 0.0;
+        for (std::size_t i = 0; i < in.left.size(); ++i) {
+            const double x = static_cast<double>(in.left[i]);
+            ghostnote::core::advanceFollowers(followers, steps, x * x);
+            if (std::abs(x) < 0.02) {
+                continue;
+            }
+            const double wanted = ghostnote::core::transientGainDb(
+                ghostnote::core::followersDifferenceDb(followers), 12.0, -9.0);
+            const double heard = db(static_cast<double>(out.left[i]) / x);
+            worst = std::max(worst, std::abs(heard - wanted));
+            acting += wanted != 0.0 ? 1 : 0;
+            ++compared;
+        }
+        INFO(std::format("speed {}: {} samples, {} acting, worst {:.4f} dB", speed, compared,
+                         acting, worst));
+        CHECK(compared > 1000);
+        CHECK(acting > 100);
+        CHECK(worst < 0.05);
+    }
 }

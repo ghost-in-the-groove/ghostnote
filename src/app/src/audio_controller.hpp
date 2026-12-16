@@ -8,6 +8,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include "output_device_session.hpp"
+#include "rig_timings.hpp"
 #include "score_document.hpp"
 #include <QObject>
 #include <QPointer>
@@ -156,6 +157,17 @@ public:
     /// Block timings recorded by the output device since playback started, or
     /// empty (`count == 0`) while no device has rendered active blocks.
     [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const;
+
+    /// The timings of the kinds of block the song's rigs use on this machine
+    /// (ADR-0441, sections 8 and 10): measured while nothing plays and the
+    /// window is idle, kept with the settings, handed to the players for the
+    /// size of their automatic captures, and asked for a rig's predicted cost
+    /// (`RigTimings::predictedCost()`) with `RigTimings::changed()` when they
+    /// change. Never null.
+    [[nodiscard]] ghostnote::app::RigTimings* rigTimings() const noexcept { return timings_.get(); }
+    /// Puts other timings in place of its own, which a test makes with the
+    /// clock and the probe of its own.
+    void setRigTimings(std::unique_ptr<ghostnote::app::RigTimings> timings);
 
     /// The output device chosen: its driver type and name, empty for the
     /// system's default.
@@ -433,6 +445,11 @@ private:
     void previewMix();
     void previewEffect();
     void previewRig();
+    /// Tells the timings what they need of the transport: the song, the
+    /// device's rate and whether something plays or is about to.
+    void followTimings();
+    /// Gives the players the timings as they are now.
+    void handTimings();
     /// What the player is to play for `song`: `song` itself, or its audition's
     /// song (core::songWithRig(), kept for the last two songs asked about);
     /// null, ending the audition, when it cannot be had.
@@ -505,6 +522,7 @@ private:
     QPointer<ghostnote::app::ScoreDocument> document_;
     QPointer<ghostnote::app::RecordingController> recordingController_;
     ghostnote::app::OutputDeviceSession device_;
+    std::unique_ptr<ghostnote::app::RigTimings> timings_;
     bool playWhenOpen_ = false; // start playback once the device opens
     std::unique_ptr<ghostnote::audio::Player> player_;
     /// Songs prepared for player_ on a worker: only the newest is published

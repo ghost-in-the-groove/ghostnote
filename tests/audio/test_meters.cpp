@@ -13,6 +13,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/transient_curve.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -1096,4 +1097,69 @@ TEST_CASE("Meters: left and right sample peaks are independent and restart at ea
     CHECK(next.leftPeak == -std::numeric_limits<double>::infinity());
     CHECK_THAT(next.rightPeak, WithinAbs(-12.0412, 0.001));
     CHECK(next.peak == next.rightPeak);
+}
+
+TEST_CASE("Meters: a transient shaper's followers are core's, run over the frames read",
+          "[audio][meters][transient-shaper]") {
+    // A burst that decays, as the point before a shaper might hear it.
+    constexpr std::size_t kFrames = 48000;
+    std::vector<float> frames(2 * kFrames, 0.0f);
+    for (std::size_t i = 4800; i < kFrames; ++i) {
+        const double t = static_cast<double>(i - 4800) / kRate;
+        const auto x = static_cast<float>(0.5 * std::exp(-t * 20.0) *
+                                          std::sin(2.0 * std::numbers::pi * 196.0 * t));
+        frames[2 * i] = frames[(2 * i) + 1] = x;
+    }
+    const ghostnote::audio::FollowerSettings settings{
+        .speed = 100.0, .link = 100.0, .attack = 9.0, .sustain = -6.0};
+
+    // Not asked for: nothing.
+    MeterAnalysis plain(kRate);
+    plain.add(frames);
+    CHECK_FALSE(plain.take().followers.listening);
+
+    // Asked for, read a block at a time as a hub does: the same as core's
+    // followers run over the same frames, taking the highest each follower
+    // reached and the gain furthest from none.
+    MeterAnalysis analysis(kRate);
+    analysis.follow(settings);
+    const auto steps = ghostnote::core::TransientSteps::at(settings.speed, kRate);
+    ghostnote::core::TransientFollowers followers;
+    constexpr std::size_t kBlock = 1600; // 33 ms
+    for (std::size_t at = 0; at < kFrames; at += kBlock) {
+        const std::size_t n = std::min(kBlock, kFrames - at);
+        double fastest = 0.0;
+        double slowest = 0.0;
+        double asked = 0.0;
+        for (std::size_t i = at; i < at + n; ++i) {
+            const double x = static_cast<double>(frames[2 * i]);
+            ghostnote::core::advanceFollowers(followers, steps, x * x);
+            fastest = std::max(fastest, followers.fast);
+            slowest = std::max(slowest, followers.slow);
+            const double gain =
+                ghostnote::core::transientGainDb(ghostnote::core::followersDifferenceDb(followers),
+                                                 settings.attack, settings.sustain);
+            if (std::abs(gain) > std::abs(asked)) {
+                asked = gain;
+            }
+        }
+        analysis.add(std::span(frames).subspan(2 * at, 2 * n));
+        const MeterReading reading = analysis.take();
+        REQUIRE(reading.followers.listening);
+        CHECK_THAT(reading.followers.fast, WithinAbs(ghostnote::core::followerDb(fastest), 1e-9));
+        CHECK_THAT(reading.followers.slow, WithinAbs(ghostnote::core::followerDb(slowest), 1e-9));
+        CHECK_THAT(reading.followers.gain, WithinAbs(asked, 1e-9));
+    }
+    // The start raised the fast follower over the slow, and the shaper asked
+    // for the attack then (checked above block by block; here that it did).
+    MeterAnalysis again(kRate);
+    again.follow(settings);
+    again.add(std::span(frames).first(2 * 6400));
+    const MeterReading start = again.take();
+    CHECK(start.followers.gain > 0.0);
+    CHECK(start.followers.difference > ghostnote::core::kTransientDeadDb);
+    // Turned off again: nothing in the reading.
+    again.follow(std::nullopt);
+    again.add(std::span(frames).first(2 * 1600));
+    CHECK_FALSE(again.take().followers.listening);
 }

@@ -632,6 +632,18 @@ writes songs.
   sounds where a track has several carries a dot. In the command line,
   `snapshot-values` writes several values of a block into a snapshot as one
   step and `snapshot-reset` empties one, keeping its name.
+- The app times the kinds of block a song's rigs use (a capture at both sizes,
+  a cabinet, an amp, a reverb, a rotary speaker, a multiband, an oversampled
+  compressor) on its own, once, so that an automatic capture plays its larger
+  size where the song's rigs fit within half a core and a rig's cost can be
+  told before it is chosen. It does so only when the song has a rig, nothing
+  plays and nothing has been pressed for 30 seconds, one block at a time on a
+  worker of its own, and gives a block up the moment playback starts. The
+  timings are kept in the settings with the processor, its cores and the build
+  they were taken on, read back at the next start, timed again for another
+  sample rate, and forgotten on another machine; a settings entry that reads
+  badly is ignored. Until a capture's cost is known it plays Light, as before,
+  and the larger size is chosen the next time a song is prepared.
 - An equaliser's full view shows its curve: the bands as nodes on it, the
   spectrum before and after it filled behind, and a piano along the bottom. A
   press on the curve adds a band where it falls (a cut at either end, a shelf
@@ -675,6 +687,20 @@ writes songs.
   Escape gives them back, and the wheel and the arrows move them. The numbers
   are the processors' own. `ghostnote-cli reverb-decay` and `delay-repeats`
   print them.
+- A limiter's full view draws the level coming out and the gain reduction
+  scrolling past the level before it, with the ceiling as a line across them
+  that is dragged up and down, and beside them the momentary and integrated
+  loudness and the true peak against the ceiling. A transient shaper's draws the
+  level with its two followers, the stretches where its attack and its sustain act
+  and the gain it asks for, and beside them its response with a dot where the
+  followers stand and the attack and the sustain as handles on it. A utility's
+  draws the stereo image with the width as its edge, where the correlation of the
+  sides stands before and after it, and the frequency below which the lows are
+  mono on a logarithmic axis, with gain, swap, phase and mono lit when they act.
+  The handles are heard as they move, one undo step when let go, Escape gives
+  them back, and the wheel and the arrows move them. The followers are the
+  processor's own, run on the interface thread: nothing is added to the audio
+  thread. `ghostnote-cli transient-curve` prints the shaper's response.
 - An effect's knob costs about half the time and memory it did to make, so
   the cards' macros and an effect's full view show sooner; an equaliser's
   full view opens in about two thirds of the time, its untouched sections

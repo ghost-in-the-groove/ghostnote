@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 namespace ghostnote::audio {
@@ -122,6 +123,33 @@ inline constexpr std::size_t kMeteredBands = 3;
 /// The gain reduction of one effect, band by band, in dB.
 using BandReductions = std::array<float, kMeteredBands>;
 
+/// What a meter listens for besides levels: the followers of a transient
+/// shaper (ADR-0449), run over the frames it reads with core's own detector
+/// (core::TransientFollowers) and the shaper's values, so that what a window
+/// draws of them is what the processor has. Worked out on the reader's thread
+/// and only while set (Meter::follow()); the audio thread does nothing for it.
+struct FollowerSettings {
+    double speed = 100.0; ///< %, as the shaper's `speed`
+    double link = 100.0;  ///< %, as its `link`
+    double attack = 0.0;  ///< dB, its `attack`
+    double sustain = 0.0; ///< dB, its `sustain`
+
+    friend bool operator==(const FollowerSettings&, const FollowerSettings&) = default;
+};
+
+/// What the followers did over the frames since the last reading, in dB full
+/// scale: the highest each reached, and the gain the shaper asks for at the
+/// moment it asked the most, in either direction. Silence reads -120 dB and 0.
+struct FollowerReading {
+    bool listening = false; ///< a meter set to follow produced it
+    double fast = 0.0;
+    double slow = 0.0;
+    double gain = 0.0;
+    /// How far above the slow follower the fast one stood then, in dB: the
+    /// frame of that gain's, or the last frame's when none was asked.
+    double difference = 0.0;
+};
+
 /// What a meter reads. Levels in dB (LUFS for loudness, dBFS for the sample
 /// peak, dBTP for the true peak); -inf where there is nothing to measure.
 struct MeterReading {
@@ -155,6 +183,9 @@ struct MeterReading {
     /// the rig was when it played; 0 at any other point, whose effects
     /// Player::effectIds() names.
     std::array<core::RigBlockId, kMeteredEffects> blocks{};
+    /// The transient shaper's followers over the frames of this reading, when
+    /// the meter was set to follow them (Meter::follow()).
+    FollowerReading followers;
 };
 
 /// The bands of a spectrum: third octaves (IEC 61260) centred from 20 Hz to
@@ -182,6 +213,11 @@ public:
 
     /// Adds interleaved stereo frames, any number at a time.
     void add(std::span<const float> interleaved);
+
+    /// Runs a transient shaper's followers over the frames added from now
+    /// on, `settings` its values, or none at all (ADR-0449). New settings
+    /// keep the followers where they are; the first start them from silence.
+    void follow(const std::optional<FollowerSettings>& settings);
 
     /// Counts `frames` that never came (a reader too late, ADR-0386): the
     /// readings go on from the frames after them.
@@ -223,6 +259,10 @@ public:
 
     /// The spectrum of the last frames read (MeterAnalysis::spectrum()).
     void spectrum(std::span<float, kSpectrumBands> bands);
+
+    /// Has the readings carry a transient shaper's followers from now on
+    /// (MeterAnalysis::follow()); none for `std::nullopt`.
+    void follow(const std::optional<FollowerSettings>& settings);
 
 private:
     friend class detail::MeterTaps;

@@ -14,9 +14,13 @@
 #include "compressor_items.hpp"
 #include "effect_chain_editor.hpp"
 #include "eq_items.hpp"
+#include "limiter_items.hpp"
 #include "meter_bars_item.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "transient_editor.hpp"
+#include "transient_items.hpp"
+#include "utility_items.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QQuickItem>
@@ -597,4 +601,131 @@ TEST_CASE("Meter hub: a compressor's history and curve read the points inside it
     CHECK(rig.hub.askers(after) == 0);
     CHECK(rig.hub.asked() == 0);
     CHECK(history.history().size() == kept);
+}
+
+TEST_CASE("Meter hub: a transient shaper's view has the followers run over the point before it",
+          "[app][meters][transient-shaper]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("transient-shaper")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    chain.setOpenId(chain.currentId());
+    const int id = chain.openId();
+    REQUIRE(id > 0);
+    chain.commit(static_cast<int>(ghostnote::core::TransientShaperParameter::kAttack), 9.0);
+    ghostnote::app::TransientEditor shaper;
+    shaper.setEditor(&chain);
+    REQUIRE(shaper.active());
+
+    QQuickWindow window;
+    window.resize(400, 200);
+    QQuickItem panel(window.contentItem());
+    const QString before = QStringLiteral("track:0:before:%1").arg(id);
+    ghostnote::app::TransientHistoryItem history(&panel);
+    history.setSize({300, 160});
+    history.setHub(&rig.hub);
+    history.setPoint(before);
+    history.setEditor(&shaper);
+    ghostnote::app::TransientResponseItem response(&panel);
+    response.setSize({160, 160});
+    response.setHub(&rig.hub);
+    response.setPoint(before);
+    response.setEditor(&shaper);
+    const MeterPoint point = MeterPoint::before(ghostnote::core::ChainPlace::ofTrack(0),
+                                                static_cast<ghostnote::core::EffectId>(id));
+
+    // Hidden: nothing asked for, nothing held.
+    CHECK(rig.hub.asked() == 0);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    CHECK(rig.hub.askers(point) == 2);
+    CHECK(history.history().size() == 0);
+
+    // Played: the readings carry the followers, the history gathers a reading a
+    // tick, and they were run with the shaper's values (the attack is 9 dB).
+    REQUIRE(rig.plays());
+    for (int i = 0; i < 12; ++i) {
+        rig.tick();
+    }
+    const auto* levels = rig.hub.levels(point);
+    REQUIRE(levels != nullptr);
+    CHECK(levels->reading.followers.listening);
+    CHECK(history.history().size() > 0);
+    bool heard = false;
+    for (std::size_t i = 0; i < history.history().size(); ++i) {
+        heard = heard || history.history().at(i).fast > -100.0f;
+    }
+    CHECK(heard);
+    // A value dragged changes what the meters run with, at the next tick.
+    shaper.grab(ghostnote::app::TransientEditor::Attack);
+    shaper.move(ghostnote::app::TransientEditor::Attack, 0.0, 0.5); // 0 dB
+    rig.tick();
+    shaper.cancel(ghostnote::app::TransientEditor::Attack);
+    // Its panel hidden: every point let go, the history kept.
+    const std::size_t kept = history.history().size();
+    panel.setVisible(false);
+    CHECK(rig.hub.askers(point) == 0);
+    CHECK(rig.hub.asked() == 0);
+    CHECK(history.history().size() == kept);
+}
+
+TEST_CASE("Meter hub: the limiter's numbers and the utility's correlation read their points",
+          "[app][meters][limiter][utility]") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    ghostnote::app::EffectChainEditor chain;
+    chain.setDocument(&rig.score);
+    REQUIRE(chain.add(QStringLiteral("limiter")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    const int limiterId = chain.currentId();
+    REQUIRE(chain.add(QStringLiteral("utility")));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    const int utilityId = chain.currentId();
+    REQUIRE(limiterId > 0);
+    REQUIRE(utilityId > 0);
+
+    QQuickWindow window;
+    window.resize(400, 200);
+    QQuickItem panel(window.contentItem());
+    ghostnote::app::MeterNumbersItem numbers(&panel);
+    numbers.setHub(&rig.hub);
+    numbers.setPoint(QStringLiteral("track:0:after:%1").arg(limiterId));
+    ghostnote::app::UtilityCorrelationItem correlation(&panel);
+    correlation.setSize({200, 20});
+    correlation.setHub(&rig.hub);
+    correlation.setPoint(QStringLiteral("track:0:after:%1").arg(utilityId));
+    correlation.setBefore(QStringLiteral("track:0:before:%1").arg(utilityId));
+    ghostnote::app::MeterAskItem askBefore(&panel);
+    askBefore.setHub(&rig.hub);
+    askBefore.setPoint(QStringLiteral("track:0:before:%1").arg(utilityId));
+    const MeterPoint after = MeterPoint::after(ghostnote::core::ChainPlace::ofTrack(0),
+                                               static_cast<ghostnote::core::EffectId>(limiterId));
+
+    CHECK(rig.hub.asked() == 0);
+    window.show();
+    REQUIRE(settle([&window] { return window.isExposed() || window.isVisible(); }));
+    CHECK(rig.hub.askers(after) == 1);
+    CHECK(std::isinf(numbers.peak()));
+
+    REQUIRE(rig.plays());
+    bool heard = false;
+    for (int i = 0; i < 40 && !heard; ++i) {
+        rig.tick(0.1);
+        heard = std::isfinite(numbers.truePeak());
+    }
+    REQUIRE(heard);
+    // The numbers are the point's own readings.
+    const auto* levels = rig.hub.levels(after);
+    REQUIRE(levels != nullptr);
+    CHECK(numbers.truePeak() <= levels->reading.truePeakHeld + 1e-9);
+    CHECK(numbers.peak() <= levels->reading.peakHeld + 1e-9);
+    // The utility's: both correlations are read.
+    CHECK(correlation.lit());
+    CHECK(correlation.afterNow() >= -1.0);
+    CHECK(correlation.afterNow() <= 1.0);
+    // Hidden: every point let go.
+    panel.setVisible(false);
+    CHECK(rig.hub.asked() == 0);
 }

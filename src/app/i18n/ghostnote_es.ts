@@ -1397,6 +1397,89 @@
     </message>
 </context>
 <context>
+    <name>LimiterView</name>
+    <message>
+        <source>Limiter</source>
+        <translation>Limitador</translation>
+    </message>
+    <message>
+        <source>Level out and gain reduction</source>
+        <translation>Nivel de salida y reducción de ganancia</translation>
+    </message>
+    <message>
+        <source>The last eight seconds, with the ceiling as a line</source>
+        <translation>Los últimos ocho segundos, con el techo como una línea</translation>
+    </message>
+    <message>
+        <source>Ceiling, %1</source>
+        <translation>Techo, %1</translation>
+    </message>
+    <message>
+        <source>Drag it up or down, or use the arrows or the wheel</source>
+        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Antes</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Reduction</source>
+        <translation>Reducción</translation>
+    </message>
+    <message>
+        <source>Ceiling</source>
+        <translation>Techo</translation>
+    </message>
+    <message>
+        <source>Loudness and peaks out</source>
+        <translation>Sonoridad y picos de salida</translation>
+    </message>
+    <message>
+        <source>Momentary</source>
+        <translation>Momentánea</translation>
+    </message>
+    <message>
+        <source>LUFS</source>
+        <translation>LUFS</translation>
+    </message>
+    <message>
+        <source>Integrated</source>
+        <translation>Integrada</translation>
+    </message>
+    <message>
+        <source>True peak</source>
+        <translation>Pico real</translation>
+    </message>
+    <message>
+        <source>dBTP</source>
+        <translation>dBTP</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Play to read the peaks</source>
+        <translation>Reproduce para leer los picos</translation>
+    </message>
+    <message>
+        <source>The true peak is over the ceiling</source>
+        <translation>El pico real supera el techo</translation>
+    </message>
+    <message>
+        <source>Held under the ceiling</source>
+        <translation>Retenido bajo el techo</translation>
+    </message>
+</context>
+<context>
     <name>LowerPanel</name>
     <message>
         <source>%1 %</source>
@@ -5754,6 +5837,69 @@
     </message>
 </context>
 <context>
+    <name>TransientView</name>
+    <message>
+        <source>Transient shaper</source>
+        <translation>Moldeador de transitorios</translation>
+    </message>
+    <message>
+        <source>Level, its fast and slow followers and the gain asked for</source>
+        <translation>Nivel, sus seguidores rápido y lento y la ganancia pedida</translation>
+    </message>
+    <message>
+        <source>The last eight seconds</source>
+        <translation>Los últimos ocho segundos</translation>
+    </message>
+    <message>
+        <source>Gain %1 dB</source>
+        <translation>Ganancia %1 dB</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivel</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Attack</source>
+        <translation>Ataque</translation>
+    </message>
+    <message>
+        <source>Sustain</source>
+        <translation>Sostenimiento</translation>
+    </message>
+    <message>
+        <source>Transient shaper response</source>
+        <translation>Respuesta del moldeador de transitorios</translation>
+    </message>
+    <message>
+        <source>How far the fast follower stands over the slow one across, the gain up, in dB</source>
+        <translation>A lo ancho, cuánto supera el seguidor rápido al lento; hacia arriba, la ganancia, en dB</translation>
+    </message>
+    <message>
+        <source>Attack, %1</source>
+        <translation>Ataque, %1</translation>
+    </message>
+    <message>
+        <source>Sustain, %1</source>
+        <translation>Sostenimiento, %1</translation>
+    </message>
+    <message>
+        <source>Drag it up or down, or use the arrows or the wheel</source>
+        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>Attack %1   Sustain %2</source>
+        <translation>Ataque %1   Sostenimiento %2</translation>
+    </message>
+</context>
+<context>
     <name>TunerController</name>
     <message>
         <source>Chromatic</source>
@@ -5981,6 +6127,105 @@
     <message>
         <source>Download</source>
         <translation>Descargar</translation>
+    </message>
+</context>
+<context>
+    <name>UtilityView</name>
+    <message>
+        <source>Utility</source>
+        <translation>Utilidad</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Drag it across, or use the arrows or the wheel</source>
+        <translation>Arrástralo de lado a lado, o usa las flechas o la rueda</translation>
+    </message>
+    <message>
+        <source>Stereo image, width %1</source>
+        <translation>Imagen estéreo, anchura %1</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Anchura</translation>
+    </message>
+    <message>
+        <source>Width %1</source>
+        <translation>Anchura %1</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <translation>I</translation>
+    </message>
+    <message>
+        <source>R</source>
+        <translation>D</translation>
+    </message>
+    <message>
+        <source>Correlation of the sides, before and after</source>
+        <translation>Correlación de los lados, antes y después</translation>
+    </message>
+    <message>
+        <source>Opposed at the left, the same at the right</source>
+        <translation>Opuestos a la izquierda, iguales a la derecha</translation>
+    </message>
+    <message>
+        <source>Opposed</source>
+        <translation>Opuestos</translation>
+    </message>
+    <message>
+        <source>Correlation, before and after</source>
+        <translation>Correlación, antes y después</translation>
+    </message>
+    <message>
+        <source>The same</source>
+        <translation>Iguales</translation>
+    </message>
+    <message>
+        <source>Lows mono below %1</source>
+        <translation>Graves en mono por debajo de %1</translation>
+    </message>
+    <message>
+        <source>Lows not made mono</source>
+        <translation>Graves sin pasar a mono</translation>
+    </message>
+    <message>
+        <source>Lows in mono below</source>
+        <translation>Graves en mono por debajo de</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>no</translation>
+    </message>
+    <message>
+        <source>Lows mono below: off</source>
+        <translation>Graves en mono: no</translation>
+    </message>
+    <message>
+        <source>Gain %1</source>
+        <translation>Ganancia %1</translation>
+    </message>
+    <message>
+        <source>Swap</source>
+        <translation>Intercambiar</translation>
+    </message>
+    <message>
+        <source>Phase inverted</source>
+        <translation>Fase invertida</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>%1, on</source>
+        <translation>%1, activado</translation>
+    </message>
+    <message>
+        <source>%1, off</source>
+        <translation>%1, desactivado</translation>
     </message>
 </context>
 <context>

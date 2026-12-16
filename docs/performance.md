@@ -1392,11 +1392,46 @@ sound, in blocks of 128 at 48 kHz), as a share of one core.
 | eq, gate, utility, transient shaper | 0.005 % or less | no |
 
 The captures (1.6 to 6.7 %, above) and the cabinets (by the length of the
-response) are kept too. The probe takes about three quarters of a second
-a block timed (a warm-up and three runs of a quarter of a second), so a
-song of a capture at both sizes, an amp and a reverb takes about three
-seconds; it is run when the machine is idle, once per rate and block size,
-and kept.
+response) are kept too. The probe runs a warm-up and three runs over a
+quarter of a second of sound, which the engine works through faster than it
+plays (the timings the app keeps, below, say how long that takes); it is run
+when the machine is idle, once per rate and block size, and kept.
+
+## The timings the app keeps
+
+**2026-12-16, ADR-0441 slice 10.** The app times the kinds of block a song's
+rigs use itself (`RigTimings`, `src/app/src/rig_timings.hpp`): only when the
+song has a rig and the device's rate is known, nothing plays and no key or
+button has been pressed for 30 seconds, one block at a time on a thread pool
+of its own at the lowest priority, giving a block up the moment playback
+starts (the measurement looks at a flag every eight blocks), and keeps the
+results in the settings with the machine's identity.
+
+`dev` build (unoptimised, so an upper bound for the `release` one; `release`
+was not built for this), `ghostnote-cli rig-probe --again` on a song of one
+guitar through an amp, a capture of two sizes, a reverb, a rotary speaker and a
+multiband (six timings, as the app takes them), process start included (35 ms),
+three runs: 0.84, 1.32 and 1.30 s, that is 0.15 to 0.22 s a block; a second
+probe of the same file, with nothing to time, 39 ms. The quarter of a second
+the ADR spoke of is sound, not time: the engine works through it faster than it
+plays, and a block that is given up stops within eight blocks of 128 frames. A
+song with every kind a rig can hold is a few seconds of one worker's time, once
+for each machine, build and rate.
+
+`tests/app/test_rig_timings.cpp` (`ghostnote_app_tests "[cost]"`, hidden), `dev`
+build, three runs, the interface thread when there is nothing to time:
+
+| What | Cost |
+|---|---|
+| a song with no rig opened or edited (`setSong()`, no timer, no filter, no worker) | 145 to 162 ns |
+| an edit of a song with eight rigs, waiting for the quiet (the timer and the filter already there) | 184 to 200 ns |
+| a look at the song's eight rigs once the quiet has come, with everything known (on the worker) | 2.3 to 3.0 ms, once |
+
+A song with no rig, a device not known or an app that has not allowed it keeps
+nothing running: the timer and the application's event filter, which sees every
+key and mouse event, are there only while a block waits to be timed, and are
+taken away once a look found nothing left. A song edited asks for one more look
+after its quiet, which finds the known blocks in the store.
 
 ## What a layer of an octaver or a whammy costs
 
@@ -2829,6 +2864,38 @@ hidden `"Reverb and delay view benchmarks"` case in `tests/app/bench_meter_hub.c
   separate build of `main` (the first column is this branch with the loaders off,
   which is what `main` shows), and a screen of another density than the one pictured
   (1.5 times, in Spanish and the dark theme).
+
+**2026-12-16, the limiter's, the transient shaper's and the utility's own views (ADR-0449,
+ADR-0413 PR 9).** The figures are the `dev` preset's (Debug), median of 240 hub ticks and of
+2000 timed frames, from the hidden `"Meter hub benchmarks: a transient shaper's view and the
+limiter's numbers"` case in `tests/app/bench_meter_hub.cpp`, with other builds sharing the machine.
+
+| Measured | Figure |
+|---|---|
+| one hub tick, the chain's point and the master | 2.32 ms |
+| the same and the point before the shaper | 5.71 ms |
+| the same with the followers run over that point | 5.96 ms (0.25 ms more) |
+| the shaper's history, seven nodes (240 samples) | 782 us |
+| the shaper's response curve (161 points) | 145 us |
+
+- **The followers cost the interface thread, never the audio thread.** `MeterAnalysis::follow()`
+  runs core's two followers over the frames the meter already reads for the point before the
+  shaper, and only while a view has set it (`MeterHub::listen()`); with no view open nothing is
+  set and the meters do what they did. The audio thread publishes nothing new, so the real-time
+  tests are unchanged, and a block inside a rig reads the same way through its own point.
+- **A point read for a view costs about 3.4 ms a tick in Debug** (the second row against the
+  first), which is the meters' own analysis of one more stereo point (loudness, true peak,
+  correlation); the followers add about 0.25 ms to that. All of it ends when the view closes.
+- **The limiter and the utility add no analysis of their own**: the limiter reads the
+  points and the gain reduction the compressor's history reads, and its numbers are the
+  momentary, integrated and true-peak values of the reading already made; the utility reads
+  the correlation of the points before and after.
+- **The processor is the same arithmetic**: `audio.Transient shaper` holds the gain it
+  applies to core's within 0.05 dB for two speeds, and `audio.Meters` holds the followers
+  to core's run over the same frames.
+- **Not measured**: the first open of each view with and without it (time and private
+  bytes), the `release` preset, and a picture of each at a real window's size, which the
+  smoke run's offscreen window does not give.
 
 **2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
 12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the

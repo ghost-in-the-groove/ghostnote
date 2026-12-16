@@ -149,3 +149,33 @@ makes = 'cli-shaper-lows-changes.ghost'
 name = 'transient_shaper_lows_changes_listed'
 run = 'effects {out}/cli-shaper-lows-changes.ghost'
 stdout = '\n    measure 0: lows 0 Hz\n    measure 0 at 1/2: lows 200 Hz, gradual\n'
+
+# Its response as its view draws it (ADR-0449): the attack 9 dB and the sustain
+# -6 dB set above, the gain asked for at each difference of the followers.
+[[case]]
+name = 'transient_shaper_curve'
+run = 'transient-curve {out}/cli-shaper.ghost 0 1 --points 5'
+stdout = ['^transient shaper 1 of 0: attack 9 dB \(all the way in at 5\.8 dB\), sustain -6 dB \(at -3\.3 dB\), dead zone \+-0\.8 dB\n',
+          '\n   -10\.0 dB apart  -6\.00 dB gain\n',
+          '\n    -5\.0 dB apart  -6\.00 dB gain\n',
+          '\n     0\.0 dB apart   0\.00 dB gain\n',
+          '\n     5\.0 dB apart   7\.56 dB gain\n',
+          '\n    10\.0 dB apart   9\.00 dB gain\n$']
+
+[[case]]
+name = 'transient_shaper_curve_json'
+run = '--json transient-curve {out}/cli-shaper.ghost 0 1 --points 3'
+json_has = '{"at":"0","effect":1,"attack":9,"sustain":-6,"deadZone":0.8,"attackFull":5.8,"sustainFull":-3.3}'
+stdout = '"curve":\[\{"difference":-10,"gain":-6\},\{"difference":0,"gain":0\},\{"difference":10,"gain":9\}\]'
+
+[[case]]
+name = 'transient_shaper_curve_no_shaper'
+run = 'transient-curve {out}/cli-shaper.ghost master 1 --points 3'
+exit = 1
+stderr = 'the chain of master has no transient shaper 1'
+
+[[case]]
+name = 'transient_shaper_curve_no_chain'
+run = 'transient-curve {out}/cli-shaper.ghost bus 1'
+exit = 2
+stderr = ['transient-curve: not a chain: bus', 'valid: master, reverb, delay']

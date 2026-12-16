@@ -77,7 +77,7 @@ TEST_CASE("Delay geometry: the grid has the levels, every beat, and the sixteent
     // The beats are brighter than the sixteenths.
     std::size_t bright = 0;
     for (std::size_t i = 12; i < out.size(); i += 2) {
-        bright += out[i].alpha > 0.5f ? 1 : 0;
+        bright += out[i].alpha > 0.5f ? 1U : 0U;
     }
     CHECK(bright == 9);
     // Narrower: only the beats.

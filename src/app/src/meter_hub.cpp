@@ -33,6 +33,38 @@ std::optional<audio::MeterPoint> meterPointOf(const QString& text) {
     if (!chain || parts.size() == used) {
         return chain;
     }
+    // In a rig of the track: ":rig:<id>:in", ":rig:<id>:out", or with a block
+    // ":rig:<id>:before:<block>" or ":rig:<id>:after:<block>".
+    if (parts[used] == QLatin1StringView("rig")) {
+        const qsizetype left = parts.size() - used;
+        if (chain->kind != MeterPoint::Kind::Track || (left != 3 && left != 4)) {
+            return std::nullopt;
+        }
+        bool ok = false;
+        const uint rig = parts[used + 1].toUInt(&ok);
+        if (!ok || rig == 0) {
+            return std::nullopt;
+        }
+        const QStringView side = parts[used + 2];
+        if (left == 3) {
+            if (side == QLatin1StringView("in")) {
+                return MeterPoint::rigInput(chain->track, rig);
+            }
+            return side == QLatin1StringView("out")
+                       ? std::optional(MeterPoint::rigOutput(chain->track, rig))
+                       : std::nullopt;
+        }
+        const uint block = parts[used + 3].toUInt(&ok);
+        if (!ok || block == 0) {
+            return std::nullopt;
+        }
+        if (side == QLatin1StringView("before")) {
+            return MeterPoint::beforeBlock(chain->track, rig, block);
+        }
+        return side == QLatin1StringView("after")
+                   ? std::optional(MeterPoint::afterBlock(chain->track, rig, block))
+                   : std::nullopt;
+    }
     // Inside the chain: ":before:<id>" or ":after:<id>".
     if (parts.size() != used + 2) {
         return std::nullopt;
@@ -237,7 +269,10 @@ void MeterHub::tick() {
         MeterLevels& levels = point.levels;
         levels.reading = point.meter->read();
         levels.ids.fill(0);
-        if (levels.reading.effects > 0 && transport_) {
+        if (point.point.insideRig()) {
+            // A rig's blocks come named with the reading.
+            levels.ids = levels.reading.blocks;
+        } else if (levels.reading.effects > 0 && transport_) {
             static_cast<void>(transport_->effectIds(point.point.place(), levels.ids));
         }
         levels.live = true;

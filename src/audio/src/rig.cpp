@@ -42,6 +42,19 @@ void sum(std::span<float> left, std::span<const float> right) noexcept {
     }
 }
 
+// The place in EffectTap::effect of a tap of the rig's own input or output.
+constexpr std::size_t kWholeRig = std::numeric_limits<std::size_t>::max();
+
+// Copies `left` and `right` (empty for mono frames, which go to both sides)
+// into `tap` after the frames it holds, as far as it has room.
+void copyInto(EffectTap& tap, std::span<const float> left, std::span<const float> right) noexcept {
+    const std::size_t from = std::min(tap.frames, tap.left.size());
+    const std::size_t n = std::min(left.size(), tap.left.size() - from);
+    std::ranges::copy(left.first(n), tap.left.subspan(from).begin());
+    std::ranges::copy((right.empty() ? left : right).first(n), tap.right.subspan(from).begin());
+    tap.frames += n;
+}
+
 // The key of an output: 0 for the rig's input, 1 + 2b + port for block b's.
 constexpr std::size_t outputKey(std::size_t block, std::size_t port) noexcept {
     return 1 + (2 * block) + port;
@@ -283,6 +296,22 @@ const core::Rig& standingOf(const core::Rig& rig, std::optional<core::Rig>& own)
 
 } // namespace
 
+std::uint64_t RigClips::captured() const noexcept {
+    std::uint64_t sum = 0;
+    for (const BlockClips& block : blocks) {
+        sum += block.captured;
+    }
+    return sum;
+}
+
+std::uint64_t RigClips::over() const noexcept {
+    std::uint64_t sum = 0;
+    for (const BlockClips& block : blocks) {
+        sum += block.over;
+    }
+    return sum;
+}
+
 Rig::Rig() noexcept = default;
 
 Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
@@ -294,6 +323,11 @@ Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
     const core::Rig& rig = standingOf(given, own);
     setInputLevel(1.0, rig.trim, true);
     spent_.assign(blocks_, 0);
+    deepest_.resize(blocks_);
+    over_.reserve(blocks_ + 1);
+    for (std::size_t b = 0; b <= blocks_; ++b) {
+        over_.push_back(std::make_shared<std::atomic<std::uint64_t>>(0));
+    }
     const std::size_t n = rig.blocks.size();
     const std::size_t keys = outputKey(n, 0);
     // How many inputs still take each output; the rig's output takes the
@@ -451,6 +485,7 @@ Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
     for (Step& step : steps_) {
         if (step.op == Op::Chain) {
             step.chain = EffectChain(effects[chain++], sampleRate, {}, tempi);
+            step.chain.countOver(std::span(over_).subspan(step.first, step.count));
             if (exporting) {
                 step.chain.forExport();
             }
@@ -735,7 +770,7 @@ const Rig::Step* Rig::routerOf(std::size_t block) const noexcept {
 }
 
 std::size_t Rig::keep(const Rig& donor, const core::Rig& given) {
-    if (donor.sampleRate_ != sampleRate_) {
+    if (donor.sampleRate_ != sampleRate_ || over_.empty() || donor.over_.empty()) {
         return 0;
     }
     std::optional<core::Rig> own;
@@ -744,6 +779,9 @@ std::size_t Rig::keep(const Rig& donor, const core::Rig& given) {
         return 0; // not the rig it was made of
     }
     std::size_t kept = 0;
+    // What clipped stays told: the same counts, which the donor may still be
+    // adding to. The chains find them where they were.
+    over_.back() = donor.over_.back();
     for (std::size_t b = 0; b < blocks_; ++b) {
         const auto found = std::ranges::find(donor.ids_, ids_[b]);
         if (found == donor.ids_.end()) {
@@ -754,6 +792,7 @@ std::size_t Rig::keep(const Rig& donor, const core::Rig& given) {
         if (donor.kinds_[from] != kind) {
             continue;
         }
+        over_[b] = donor.over_[from];
         const core::Effect& effect = rig.blocks[b].effect;
         if (kind == core::EffectKind::Split || kind == core::EffectKind::Mix) {
             Step* mine = routerOf(b);
@@ -836,8 +875,10 @@ bool Rig::holdsKinds(const core::Rig& rig) const noexcept {
         return false;
     }
     for (std::size_t b = 0; b < blocks_; ++b) {
-        if (rig.blocks[b].effect.kind != kinds_[b] || rig.blocks[b].from != cables_[b] ||
-            followsOf(rig.blocks[b]) != follows_[b]) {
+        // By identifier too: what is held, metered, timed and counted of a
+        // block is found by it, so one put in another's place is another.
+        if (rig.blocks[b].id != ids_[b] || rig.blocks[b].effect.kind != kinds_[b] ||
+            rig.blocks[b].from != cables_[b] || followsOf(rig.blocks[b]) != follows_[b]) {
             return false;
         }
     }
@@ -1277,6 +1318,9 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
         }
         case Op::Split:
         case Op::Mix: {
+            if (taps_ != nullptr) {
+                copyAround(step, false, n);
+            }
             const auto start = timing_ != nullptr ? std::chrono::steady_clock::now()
                                                   : std::chrono::steady_clock::time_point{};
             if (step.op == Op::Split) {
@@ -1289,6 +1333,16 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                    std::chrono::steady_clock::now() - start)
                                                    .count());
+            }
+            if (taps_ != nullptr) {
+                copyAround(step, true, n);
+            }
+            if (step.op == Op::Mix) {
+                const std::uint64_t over = detail::overFullScale(leftOf(step.buffer, n)) +
+                                           detail::overFullScale(rightOf(step.buffer, n));
+                if (over != 0) {
+                    over_[step.first]->fetch_add(over, std::memory_order_relaxed);
+                }
             }
             break;
         }
@@ -1315,12 +1369,6 @@ void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
     }
     ran_ = true;
     const std::size_t n = left.size();
-    std::uint64_t over = 0;
-    const auto count = [&over](std::span<const float> side) noexcept {
-        for (const float x : side) {
-            over += static_cast<std::uint64_t>(std::abs(x) > 1.0f);
-        }
-    };
     if (to == gainNow_) {
         if (to != 1.0f) {
             for (float& x : left) {
@@ -1343,16 +1391,16 @@ void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
         }
         gainNow_ = to;
     }
-    count(left);
-    count(right);
-    if (over != 0) {
-        inputClips_.value.fetch_add(over, std::memory_order_relaxed);
+    const std::uint64_t over = detail::overFullScale(left) + detail::overFullScale(right);
+    if (over != 0 && !over_.empty()) {
+        over_.back()->fetch_add(over, std::memory_order_relaxed);
     }
 }
 
 void Rig::setInputLevel(double probeGain, double trimDb, bool now) noexcept {
     const auto gain = static_cast<float>(probeGain * std::pow(10.0, trimDb / 20.0));
     probeGain_.value.store(probeGain, std::memory_order_relaxed);
+    trim_.value.store(trimDb, std::memory_order_relaxed);
     gainTo_.value.store(gain, std::memory_order_relaxed);
     if (now) {
         gainNow_ = gain;
@@ -1381,6 +1429,123 @@ std::uint64_t Rig::captureClips() const noexcept {
     return sum;
 }
 
+RigClips Rig::clips(std::size_t track, core::RigId rig) const {
+    RigClips all{.track = track, .rig = rig, .input = inputClips()};
+    all.blocks.reserve(blocks_);
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        all.blocks.push_back({.block = ids_[b], .over = overClips(b), .captured = captureClips(b)});
+    }
+    return all;
+}
+
+void Rig::resetClips(std::optional<core::RigBlockId> only) noexcept {
+    if (over_.empty()) {
+        return;
+    }
+    if (!only || *only == 0) {
+        over_.back()->store(0, std::memory_order_relaxed);
+    }
+    for (std::size_t b = 0; b < blocks_; ++b) {
+        if (only && *only != ids_[b]) {
+            continue;
+        }
+        over_[b]->store(0, std::memory_order_relaxed);
+        const auto [chain, place] = placeOf(b);
+        if (detail::CaptureBlock* capture = chain != nullptr ? chain->capture(place) : nullptr) {
+            capture->resetClips();
+        }
+    }
+}
+
+std::size_t Rig::bands(std::size_t block) const noexcept {
+    const auto [chain, place] = placeOf(block);
+    return chain != nullptr ? chain->bands(place) : 1;
+}
+
+bool Rig::tap(EffectTap& tap, core::RigBlockId block) noexcept {
+    if (block == 0) {
+        tap.effect = kWholeRig;
+        if (tap.after) {
+            std::ranges::fill(deepest_, BandReductions{});
+            for (Step& step : steps_) {
+                if (step.op == Op::Chain) {
+                    step.chain.reductionsInto(std::span(deepest_).subspan(step.first, step.count));
+                }
+            }
+        }
+    } else {
+        const auto found = std::ranges::find(ids_, block);
+        if (found == ids_.end()) {
+            return false;
+        }
+        const auto b = static_cast<std::size_t>(found - ids_.begin());
+        if (const auto [chain, place] = placeOf(b); chain != nullptr) {
+            tap.effect = place;
+            chain->tap(&tap);
+            return true;
+        }
+        tap.effect = b; // a split or a mix
+    }
+    tap.next = taps_;
+    taps_ = &tap;
+    return true;
+}
+
+void Rig::untap() noexcept {
+    taps_ = nullptr;
+    for (Step& step : steps_) {
+        if (step.op == Op::Chain) {
+            step.chain.untap();
+            step.chain.reductionsInto({});
+        }
+    }
+}
+
+void Rig::copyWhole(bool after, std::span<const float> left,
+                    std::span<const float> right) noexcept {
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        if (tap->effect == kWholeRig && tap->after == after) {
+            copyInto(*tap, left, right);
+        }
+    }
+}
+
+void Rig::copyAround(const Step& step, bool after, std::size_t n) noexcept {
+    for (EffectTap* tap = taps_; tap != nullptr; tap = tap->next) {
+        if (tap->effect != step.first || tap->after != after) {
+            continue;
+        }
+        if (step.op == Op::Split || after) {
+            copyInto(*tap, leftOf(step.buffer, n),
+                     step.wide ? rightOf(step.buffer, n) : std::span<float>());
+            continue;
+        }
+        // What reaches a mix: its inputs together, at no level and no pan of
+        // its own, as it gives them when bypassed.
+        const std::size_t from = std::min(tap->frames, tap->left.size());
+        const std::size_t room = std::min(n, tap->left.size() - from);
+        const std::span<float> left = tap->left.subspan(from, room);
+        const std::span<float> right = tap->right.subspan(from, room);
+        std::ranges::fill(left, 0.0f);
+        std::ranges::fill(right, 0.0f);
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            if ((step.used & (1U << port)) == 0) {
+                continue;
+            }
+            const bool wide = step.intoWide[port];
+            const float share = wide ? 1.0f : 0.5f;
+            const std::span<const float> fromLeft = leftOf(step.into[port], n);
+            const std::span<const float> fromRight =
+                wide ? std::span<const float>(rightOf(step.into[port], n)) : fromLeft;
+            for (std::size_t i = 0; i < room; ++i) {
+                left[i] += share * fromLeft[i];
+                right[i] += share * fromRight[i];
+            }
+        }
+        tap->frames += room;
+    }
+}
+
 template <typename Run>
 void Rig::runChunks(std::span<float> left, std::span<float> right, Run&& run) noexcept {
     // Its blocks timed only while it is measured: off, one relaxed load.
@@ -1397,18 +1562,25 @@ void Rig::runChunks(std::span<float> left, std::span<float> right, Run&& run) no
 template <typename Run>
 void Rig::runTimed(std::span<float> left, std::span<float> right, Run&& run) noexcept {
     takeInput(left, right);
+    if (taps_ != nullptr) {
+        // A mono sound's right side holds nothing yet.
+        copyWhole(false, left, stereoIn_ ? right : std::span<float>());
+    }
     if (!chunked_) {
         runPlan(left, right, [&run](EffectChain& chain, std::span<float> l, std::span<float> r) {
             run(chain, l, r, std::size_t{0});
         });
-        return;
+    } else {
+        for (std::size_t at = 0; at < left.size(); at += kChunk) {
+            const std::size_t n = std::min(kChunk, left.size() - at);
+            runPlan(left.subspan(at, n), right.empty() ? right : right.subspan(at, n),
+                    [&run, at](EffectChain& chain, std::span<float> l, std::span<float> r) {
+                        run(chain, l, r, at);
+                    });
+        }
     }
-    for (std::size_t at = 0; at < left.size(); at += kChunk) {
-        const std::size_t n = std::min(kChunk, left.size() - at);
-        runPlan(left.subspan(at, n), right.empty() ? right : right.subspan(at, n),
-                [&run, at](EffectChain& chain, std::span<float> l, std::span<float> r) {
-                    run(chain, l, r, at);
-                });
+    if (taps_ != nullptr) {
+        copyWhole(true, left, stereoOut_ ? right : std::span<float>());
     }
 }
 

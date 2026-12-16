@@ -430,6 +430,13 @@ writes songs.
   with the song stopped Listen plays the caret's measure and the three after it
   and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
   same, as the song after `rig-replace` renders.
+- `ghostnote-cli meters` listens inside a guitar rig: at its input after the
+  trim and at its output (`--at 0:rig:1:in`, `0:rig:1:out`), and before and
+  after a block on any of its paths (`0:rig:1:before:3`, `0:rig:1:after:3`);
+  the output says how much each compressor, limiter and gate of the rig takes
+  off. `rigs --clips` says which block went over full scale, not only that
+  something did, and `rigs` says when the gain set into a rig reached its limit
+  or the instrument is silent.
 
 ### The app
 
@@ -565,6 +572,20 @@ writes songs.
   a chain's has, writing its bands as values; a band held alone is not heard
   in a rig yet. The Effects tab has a card, "Rig: Crunch", that opens the Rig
   tab, and the strip's last card opens the Effects.
+- A MIDI pedal's values move a rig's macro: in Sound ▸ MIDI pedal…, each macro
+  of the rig at the caret's track has a Learn that takes the next movement of a
+  controller, a pitch bend or a pressure, a range (the macro's value at the
+  pedal's heel and at its toe, inverted when the toe is lower) and a bar with
+  its value. A movement is heard at once, as a macro turned on the screen is,
+  and never written: no undo step and no mark of change. The macro stays where
+  the pedal left it until the caret goes to another rig or track, another song
+  opens, an audition starts, the input or its assignment goes, or the macro is
+  turned by hand; with no rig, no macro in the slot or an audition on, the
+  dialog says why nothing moves. One controller does one thing: learning it
+  for a macro takes it from the action it pressed, and the other way round.
+  The assignments are kept with the pedal's presses, in the settings of the
+  machine. `ghostnote-cli pedal --macro 1="cc 74 ch 1 from 0 to 100"` tells
+  the value each message gives.
 - The Rig tab shows a rig's macros and snapshots. The macros are named knobs
   beside the strip and the Input section's trim is a knob too; each is heard
   while dragged, is one undo step at the end and lets go on Escape, when the

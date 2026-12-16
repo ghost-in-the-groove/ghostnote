@@ -890,6 +890,9 @@ limits.
           `ghostnote-cli midi-inputs` and `pedal` (ADR-0199)
     - [x] In the app: Sound ▸ MIDI pedal…, to choose the input and learn each
           action; Page Down and Page Up turn the pages
+    - [x] A pedal's values move a rig's macro: a controller, pitch bend or
+          pressure learned from its movement, a range and an invert, heard
+          and never written, `ghostnote-cli pedal --macro` (ADR-0441, ADR-0199)
   - [x] A speed trainer that raises or lowers the speed of the loop pass after pass
     - [x] The schedule, the next pass's song taken as the loop goes back to A,
           and `ghostnote-cli trainer` (ADR-0195)
@@ -1669,8 +1672,8 @@ it still needs headless and its pull requests in order: ADR-0441.
       tone, ambience and level mapped; the board shows and edits their targets;
       hovering over one lights the knobs it moves (in the model, the format,
       the sequencer, `ghostnote-cli`, lanes and snapshots moving them,
-      ADR-0434; the face, the assign dialog and a MIDI pedal wait for the
-      interface)
+      ADR-0434; the face and the assign dialog wait for the interface; a MIDI
+      pedal moves a rig's macro in Sound ▸ MIDI pedal…, ADR-0441)
 - [ ] One assign dialog: a right click on any knob assigns it to a macro, a
       snapshot, a lane of the lower panel or a MIDI pedal (ADR-0199), with a
       range
@@ -1707,8 +1710,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         at the right thing (ADR-0410, section 2)
   - [ ] The level into the rig matched to what its amp and captures were made
         for, whatever the instrument's loudness; a clip or a mismatch said
-        (matched, and clips counted, in playback and `ghostnote-cli`, ADR-0410,
-        section 12; saying so in the window waits for the interface)
+        (matched, clips counted by block and the probe's limit told, in playback
+        and `ghostnote-cli`, ADR-0410 section 12, ADR-0448; saying so in the
+        window waits for the interface)
   - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
         has the same, into the same rig the board shows, the rest told (ADR-0433;
         the sounds a Sound automation switches to wait for the rig changes)

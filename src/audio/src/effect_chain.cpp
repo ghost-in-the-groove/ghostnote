@@ -527,6 +527,24 @@ std::size_t nextSilent(std::span<const float> left, std::span<const float> right
     return n;
 }
 
+std::uint64_t overFullScale(std::span<const float> side) noexcept {
+    const std::size_t n = side.size();
+    f4::F4 most = f4::all(0.0f);
+    std::size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        most = f4::larger(most, f4::magnitude(f4::loadu(side.data() + i)));
+    }
+    float peak = f4::largest(most);
+    for (; i < n; ++i) {
+        peak = std::max(peak, std::abs(side[i]));
+    }
+    if (!(peak > 1.0f)) {
+        return 0;
+    }
+    return static_cast<std::uint64_t>(
+        std::ranges::count_if(side, [](float x) { return std::abs(x) > 1.0f; }));
+}
+
 std::optional<std::size_t> firstSound(std::span<const float> left,
                                       std::span<const float> right) noexcept {
     for (std::size_t i = 0; i < left.size(); ++i) {
@@ -1027,6 +1045,29 @@ void EffectChain::copyToTaps(std::size_t effect, bool after, std::span<const flo
     }
 }
 
+void EffectChain::noteRun(std::size_t effect, std::span<const float> left,
+                          std::span<const float> right) noexcept {
+    const detail::EffectProcessor& ran = *effects_[effect];
+    // One that leaves the sound as it is goes over nothing and takes nothing
+    // off: what reached it did.
+    if (!ran.active()) {
+        return;
+    }
+    if (over_ != nullptr) {
+        const std::uint64_t over = detail::overFullScale(left) + detail::overFullScale(right);
+        if (over != 0) {
+            over_[effect]->fetch_add(over, std::memory_order_relaxed);
+        }
+    }
+    if (deepest_ != nullptr) {
+        BandReductions& deepest = deepest_[effect];
+        const std::size_t bands = std::min(ran.bands(), kMeteredBands);
+        for (std::size_t b = 0; b < bands; ++b) {
+            deepest[b] = std::max(deepest[b], ran.bandReduction(b));
+        }
+    }
+}
+
 void EffectChain::run(std::span<float> left, std::span<float> right) noexcept {
     if (taps_ == nullptr || effects_.empty()) {
         runEffects(left, right);
@@ -1143,6 +1184,9 @@ void EffectChain::runEffects(std::span<float> left, std::span<float> right) noex
                 }
                 if (taps_ != nullptr) {
                     copyToTaps(e, true, left, right, at, count);
+                }
+                if (over_ != nullptr || deepest_ != nullptr) {
+                    noteRun(e, left.subspan(at, count), runRight);
                 }
             }
         }

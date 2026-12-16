@@ -202,9 +202,182 @@ TEST_CASE("input level: a silent sound gets no gain and a faint one a bounded on
     const ScaledBank silent(0.0f);
     const audio::InputLevel none = audio::probeInputLevel(silent, guitar, programs);
     CHECK(none.gain == 1.0);
+    CHECK(none.silent);
+    CHECK_FALSE(none.limited);
     const ScaledBank faint(1.0e-4f);
     const audio::InputLevel more = audio::probeInputLevel(faint, guitar, programs);
     CHECK(dbOf(more.gain) == Catch::Approx(audio::kMaxProbeGainDb).margin(1e-9));
+    CHECK(more.limited);
+    CHECK_FALSE(more.silent);
+    const audio::InputLevel within = audio::probeInputLevel(ScaledBank(0.25f), guitar, programs);
+    CHECK_FALSE(within.limited);
+    CHECK_FALSE(within.silent);
+}
+
+TEST_CASE("input level: the player tells what each rig's probe found and its trim",
+          "[audio][input-level][player]") {
+    core::Song song = songOf(1, -3.0);
+    const audio::Sequence sequence(song);
+    audio::Player player(kRate, 512);
+    CHECK(player.rigLevels().empty());
+    player.setSoundBank(std::make_shared<ScaledBank>(0.25f));
+    player.load(song, sequence);
+    const std::vector<audio::RigLevel> levels = player.rigLevels();
+    REQUIRE(levels.size() == 1);
+    CHECK(levels[0].track == 0);
+    CHECK(levels[0].rig == 1);
+    CHECK(levels[0].trimDb == -3.0);
+    CHECK_FALSE(levels[0].probe.limited);
+    CHECK(levels[0].probe.measuredDb + dbOf(levels[0].probe.gain) ==
+          Catch::Approx(audio::kRigReferenceDb).margin(1e-9));
+
+    // A trim handed over while it plays is told too.
+    song.setRigs(0, {rigWithUtility(2.5)});
+    REQUIRE(player.updateEffects(song));
+    CHECK(player.rigLevels()[0].trimDb == 2.5);
+
+    // A bank too faint for the probe's gain, and one that is silent.
+    player.setSoundBank(std::make_shared<ScaledBank>(1.0e-4f));
+    player.load(song, sequence);
+    CHECK(player.rigLevels()[0].probe.limited);
+    player.setSoundBank(std::make_shared<ScaledBank>(0.0f));
+    player.load(song, sequence);
+    CHECK(player.rigLevels()[0].probe.silent);
+    CHECK(player.rigLevels()[0].probe.gain == 1.0);
+}
+
+TEST_CASE("input level: a rig's clips name the block that went over, until reset",
+          "[audio][input-level][clips]") {
+    // 0.5 in: 12 dB up gives 2 (over), a bypassed block passes that on, a
+    // neutral one too, and 12 dB down brings it back inside.
+    using U = core::UtilityParameter;
+    const auto utility = [](core::RigBlockId id, double gain, bool bypassed = false) {
+        core::RigBlock block{.id = id, .effect = core::Effect::of(core::EffectKind::Utility)};
+        block.effect.values[U::kGain] = gain;
+        block.effect.bypassed = bypassed;
+        return block;
+    };
+    core::Rig rig{.id = 1, .name = "Rig"};
+    rig.blocks = {utility(4, 12.0), utility(2, 6.0, true), utility(7, 0.0), utility(1, -12.0)};
+    rig.nextBlock = 8;
+    audio::Rig engine(rig, kRate, false);
+    const std::size_t frames = 1000;
+    std::vector<float> left(frames, 0.5f);
+    engine.process(left, {});
+    audio::RigClips clips = engine.clips(3, 1);
+    CHECK(clips.track == 3);
+    CHECK(clips.rig == 1);
+    CHECK(clips.input == 0);
+    CHECK(clips.over() == frames);
+    CHECK(clips.captured() == 0);
+    CHECK(clips.blocks ==
+          std::vector<audio::BlockClips>{
+              {.block = 4, .over = frames}, {.block = 2}, {.block = 7}, {.block = 1}});
+
+    // A signal back inside leaves it told; the input and the block are then
+    // reset each on its own.
+    engine.setInputLevel(4.0, 0.0, true);
+    std::ranges::fill(left, 0.5f);
+    engine.process(left, {});
+    engine.setInputLevel(1.0, 0.0, true);
+    std::ranges::fill(left, 0.1f);
+    engine.process(left, {});
+    clips = engine.clips(3, 1);
+    CHECK(clips.input == frames);
+    CHECK(clips.blocks[0].over == 2 * frames);
+    CHECK(clips.blocks[1].over == 0);
+    engine.resetClips(core::RigBlockId{0});
+    CHECK(engine.inputClips() == 0);
+    CHECK(engine.overClips(0) == 2 * frames);
+    engine.resetClips(core::RigBlockId{2});
+    CHECK(engine.overClips(0) == 2 * frames);
+
+    // Made anew with a block added before it, the rig goes on counting for
+    // the blocks it kept; what the one before it clips meanwhile is counted
+    // there too.
+    core::Rig more = rig;
+    more.blocks.insert(more.blocks.begin(), utility(8, -1.0));
+    audio::Rig made(more, kRate, false);
+    CHECK(made.keep(engine, more) == 4);
+    CHECK(made.overClips(0) == 0);
+    CHECK(made.overClips(1) == 2 * frames);
+    std::ranges::fill(left, 0.9f);
+    made.process(left, {});
+    CHECK(made.overClips(1) == 3 * frames);
+    CHECK(engine.overClips(0) == 3 * frames);
+    made.resetClips();
+    CHECK(made.clips(0, 1).over() == 0);
+    CHECK(engine.clips(0, 1).over() == 0);
+}
+
+TEST_CASE("input level: the clips of a block on a path, and of the mix it ends in",
+          "[audio][input-level][clips]") {
+    // 0.8 down two paths, one of them 12 dB up: over by itself, and in the
+    // mix, which gives half of each path on either side (1.99).
+    const auto blockOf = [](core::RigBlockId id, core::EffectKind kind,
+                            std::vector<core::RigCable> from) {
+        return core::RigBlock{.id = id, .effect = core::Effect::of(kind), .from = std::move(from)};
+    };
+    core::Rig rig{.id = 1, .name = "Rig"};
+    rig.blocks = {
+        blockOf(1, core::EffectKind::Split, {core::RigCable::ofInput()}),
+        blockOf(2, core::EffectKind::Utility, {{.from = 1}}),
+        blockOf(3, core::EffectKind::Utility, {{.from = 1, .fromPort = 1}}),
+        blockOf(4, core::EffectKind::Mix, {{.from = 2}, {.from = 3, .toPort = 1}}),
+    };
+    rig.blocks[2].effect.values[core::UtilityParameter::kGain] = 12.0;
+    rig.nextBlock = 5;
+    audio::Rig engine(rig, kRate, false);
+    const std::size_t frames = 600; // more than a chunk of 256
+    std::vector<float> left(frames, 0.8f);
+    std::vector<float> right(frames);
+    engine.process(left, right);
+    const audio::RigClips clips = engine.clips(0, 1);
+    CHECK(clips.input == 0);
+    CHECK(clips.blocks == std::vector<audio::BlockClips>{{.block = 1},
+                                                         {.block = 2},
+                                                         {.block = 3, .over = frames},
+                                                         {.block = 4, .over = 2 * frames}});
+}
+
+TEST_CASE("input level: the player's clips by rig and block stand through an edit, until reset",
+          "[audio][input-level][clips][player]") {
+    core::Song song = songOf(2);
+    core::Rig loud = rigWithUtility();
+    loud.blocks[0].effect.values[core::UtilityParameter::kGain] = 24.0;
+    song.setRigs(1, {loud});
+    audio::Player player(kRate, 512);
+    player.load(song, audio::Sequence(song));
+    player.play();
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    for (int b = 0; b < 40; ++b) {
+        player.render(left, right);
+    }
+    const std::vector<audio::RigClips> clips = player.rigClips();
+    REQUIRE(clips.size() == 2);
+    CHECK(clips[0].blocks == std::vector<audio::BlockClips>{{.block = 1}});
+    CHECK(clips[1].track == 1);
+    CHECK(clips[1].input == 0);
+    REQUIRE(clips[1].blocks[0].over > 0);
+
+    // A block added before it: the rig is made anew, and still tells it.
+    loud.blocks.insert(loud.blocks.begin(),
+                       {.id = 2, .effect = core::Effect::of(core::EffectKind::Utility)});
+    loud.nextBlock = 3;
+    song.setRigs(1, {loud});
+    player.load(song, audio::Sequence(song));
+    const std::vector<audio::RigClips> after = player.rigClips();
+    REQUIRE(after[1].blocks.size() == 2);
+    CHECK(after[1].blocks[0].over == 0);
+    CHECK(after[1].blocks[1].over >= clips[1].blocks[0].over);
+
+    player.resetRigClips(1, 9); // no such rig
+    player.resetRigClips(5, 1); // no such track
+    player.resetRigClips(0, 1);
+    CHECK(player.rigClips()[1].over() > 0);
+    player.resetRigClips(1, 1, core::RigBlockId{1});
+    CHECK(player.rigClips()[1].over() == 0);
 }
 
 TEST_CASE("input level: two banks of different loudness arrive at the same level",

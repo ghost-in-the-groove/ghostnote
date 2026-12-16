@@ -229,10 +229,12 @@ struct EngineOptions {
     /// The size each automatic capture plays (chooseCaptureSizes()); none,
     /// and they play Light.
     const CaptureChoices* captureChoices = nullptr;
-    /// The probe's gain into the rig of a track of `instrument` playing
-    /// `programs` (InputLevel::gain, ADR-0410 section 12), asked once for each
-    /// track that plays a rig, off the audio thread; none, and 1.
-    std::function<double(const core::Instrument& instrument, const std::vector<int>& programs)>
+    /// The probe's gain into the rigs of the song's track `t`, of
+    /// `instrument` playing `programs` (InputLevel::gain, ADR-0410 section
+    /// 12), asked once for each track that plays a rig, off the audio
+    /// thread; none, and 1.
+    std::function<double(std::size_t t, const core::Instrument& instrument,
+                         const std::vector<int>& programs)>
         inputGain{};
 };
 

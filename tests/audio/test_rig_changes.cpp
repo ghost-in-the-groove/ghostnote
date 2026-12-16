@@ -421,7 +421,8 @@ TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and c
         s, sequence,
         {.sampleRate = kRate,
          .blockFrames = 512,
-         .inputGain = [](const core::Instrument&, const std::vector<int>&) { return 0.5; }},
+         .inputGain = [](std::size_t, const core::Instrument&,
+                         const std::vector<int>&) { return 0.5; }},
         [](std::size_t, const core::Instrument& instrument, const std::vector<int>&) {
             return std::shared_ptr<audio::TrackSound>(
                 audio::builtinBank()->sound(instrument, kRate));
@@ -448,8 +449,12 @@ TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and c
                      std::span(&piece, 1));
         frames += 512;
     }
-    const std::uint64_t clips = rigs.inputClips();
-    CHECK(clips == rigs.rigs()[0].rig->inputClips() + rigs.rigs()[1].rig->inputClips());
+    std::vector<audio::RigClips> told;
+    detail::TrackRigs::clips(rigs.rigs(), 0, told);
+    REQUIRE(told.size() == 2);
+    CHECK(told[0].rig == 1);
+    CHECK(told[1].rig == 2);
+    const std::uint64_t clips = told[0].input + told[1].input;
     CHECK(clips <= frames);
     CHECK(clips >= frames - 64);
     CHECK(rigs.rigs()[0].rig->inputClips() > 0);

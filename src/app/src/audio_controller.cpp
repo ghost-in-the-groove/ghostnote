@@ -676,18 +676,78 @@ void AudioController::previewRig() {
         return;
     }
     // The track plays another rig while it is auditioned: a hand on the
-    // song's rig is heard when the audition ends.
+    // song's rig is heard when the audition ends. Where the audition is the
+    // song's rig with other values, the hand is on the rig the player has.
+    std::shared_ptr<const ghostnote::core::Song> audited;
     if (audition_ && audition_->track == preview.knob.track) {
-        return;
+        audited = auditionHoldSong(preview.knob);
+        if (!audited) {
+            return;
+        }
     }
     if (std::ranges::find(heldKnobs_, preview.knob) == heldKnobs_.end()) {
         heldKnobs_.push_back(preview.knob);
     }
+    const ghostnote::core::Song& song = audited ? *audited : *document_->song();
     for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
         if (player != nullptr) {
-            static_cast<void>(player->previewRig(*document_->song(), preview.knob, *preview.value));
+            static_cast<void>(player->previewRig(song, preview.knob, *preview.value));
         }
     }
+}
+
+namespace {
+
+// Whether `heard` is `rig` with other values: the same blocks, files, cables,
+// macros and lanes, differing only in what a hand turns on a knob (a block's
+// values, a macro's value, the trim, the snapshots' values).
+bool withOtherValues(const ghostnote::core::Rig& rig, const ghostnote::core::Rig& heard) {
+    if (rig.blocks.size() != heard.blocks.size() || rig.macros.size() != heard.macros.size()) {
+        return false;
+    }
+    ghostnote::core::Rig same = heard;
+    same.trim = rig.trim;
+    same.snapshots = rig.snapshots;
+    for (std::size_t block = 0; block < same.blocks.size(); ++block) {
+        same.blocks[block].effect.values = rig.blocks[block].effect.values;
+    }
+    for (std::size_t macro = 0; macro < same.macros.size(); ++macro) {
+        same.macros[macro].value = rig.macros[macro].value;
+    }
+    return same == rig;
+}
+
+} // namespace
+
+// The rig the player has for the track is the audition's once it is loaded.
+// A knob of the song's rig is that rig's knob only when the audition is that
+// rig with other values: a snapshot heard in its place, or a knob turned in
+// it. The song is looked up in as the player's is, with the audition's rig.
+std::shared_ptr<const ghostnote::core::Song>
+AudioController::auditionHoldSong(const ghostnote::audio::RigKnob& knob) {
+    const std::shared_ptr<const Audition>& loaded = auditionLoaded_;
+    if (!loaded || loaded->track != knob.track || !document_ || !document_->song()) {
+        return nullptr;
+    }
+    const std::shared_ptr<const ghostnote::core::Song>& song = document_->song();
+    if (holdSong_.from != song || holdSong_.by != loaded) {
+        holdSong_ = {.from = song, .by = loaded, .song = nullptr, .values = false};
+        try {
+            holdSong_.song = std::make_shared<const ghostnote::core::Song>(
+                ghostnote::core::songWithRig(*song, loaded->track, loaded->rig, loaded->snapshot));
+            const ghostnote::core::Rig& heard = holdSong_.song->track(loaded->track).rigs().front();
+            const ghostnote::core::Rig* own =
+                ghostnote::core::findRig(song->track(loaded->track).rigs(), heard.id);
+            holdSong_.values = own != nullptr && withOtherValues(*own, heard);
+        } catch (const std::exception&) {
+            holdSong_.song = nullptr;
+        }
+    }
+    if (!holdSong_.values || holdSong_.song == nullptr ||
+        holdSong_.song->track(knob.track).rigs().front().id != knob.rig) {
+        return nullptr;
+    }
+    return holdSong_.song;
 }
 
 // The edit a drag ended in may still be on its way to the player: its
@@ -697,10 +757,13 @@ void AudioController::letRigsGo(bool now) {
     if (lettingGo_.empty()) {
         return;
     }
+    // A hand on a rig heard in place of the song's lets go once the player
+    // plays the audition asked last, which has the value the hand gave it.
     const bool onItsWay =
         player_ && document_ && document_->song() &&
-        (preparing_.busy() || (loaded_ && (loaded_ != document_->sequence() ||
-                                           document_->sequenceSong() != document_->song())));
+        (preparing_.busy() || pendingAudition_ || (audition_ && audition_ != auditionLoaded_) ||
+         (loaded_ &&
+          (loaded_ != document_->sequence() || document_->sequenceSong() != document_->song())));
     if (onItsWay && !now) {
         return;
     }
@@ -1239,6 +1302,7 @@ void AudioController::auditionRig(int track, ghostnote::core::Rig rig,
             auditionTimer_.stop();
             emit auditionChanged();
         }
+        letRigsGo(); // a hand that let go waited for the audition
         return;
     }
     pendingAudition_ = std::move(asked);
@@ -1255,10 +1319,18 @@ void AudioController::applyAudition() {
     }
     std::shared_ptr<const Audition> asked = std::move(pendingAudition_);
     pendingAudition_.reset();
+    // The same rig with other values keeps the knobs a hand holds in it: they
+    // are the values asked, which are heard once the song is published.
+    const bool sameRig = audition_ && audition_->track == asked->track &&
+                         audition_->snapshot == asked->snapshot &&
+                         withOtherValues(audition_->rig, asked->rig);
     audition_ = std::move(asked);
     auditioned_ = {};
     auditionedNext_ = 0;
-    releaseKnobsOf(audition_->track);
+    holdSong_ = {};
+    if (!sameRig) {
+        releaseKnobsOf(audition_->track);
+    }
     emit auditionChanged();
     if (player_ && document_ && document_->song() && document_->sequence()) {
         loadSequence();
@@ -1276,10 +1348,14 @@ void AudioController::dropAudition(const QString& why, bool reload) {
     auditionTimer_.stop();
     const bool asked = audition_ != nullptr;
     const bool was = asked || pendingAudition_;
+    if (asked) {
+        releaseKnobsOf(audition_->track); // a hand on the audition's rig
+    }
     audition_.reset();
     pendingAudition_.reset();
     auditioned_ = {};
     auditionedNext_ = 0;
+    holdSong_ = {};
     endListening(true);
     if (!was) {
         return;

@@ -2,9 +2,11 @@
 // A chain of mixing effects as the audio thread runs it (ADR-0340).
 #pragma once
 
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -188,6 +190,21 @@ public:
         spent_ = spent.empty() ? nullptr : spent.data();
     }
 
+    /// Control thread, before it runs: each sample an effect that changes the
+    /// sound gives above full scale is added to its count in `counts` (one an
+    /// effect, in order, which outlives the chain): a rig's clips by block
+    /// (ADR-0448). A chain given none counts nothing.
+    void countOver(std::span<const std::shared_ptr<std::atomic<std::uint64_t>>> counts) noexcept {
+        over_ = counts.empty() ? nullptr : counts.data();
+    }
+
+    /// Audio thread: raises `deepest` (one an effect, in order) to the most
+    /// each effect takes off each of its bands as it runs from now on, in dB,
+    /// until it is given an empty span: what a rig's meter reads (ADR-0448).
+    void reductionsInto(std::span<BandReductions> deepest) noexcept {
+        deepest_ = deepest.empty() ? nullptr : deepest.data();
+    }
+
     /// Its effect `effect` when it is a cabinet (core::EffectKind::Cabinet),
     /// for the thread that offers it its response (detail::Cabinet::offer());
     /// null for any other kind.
@@ -337,6 +354,10 @@ private:
     // of effect `effect` before (`after` false) or after it ran.
     void copyToTaps(std::size_t effect, bool after, std::span<const float> left,
                     std::span<const float> right, std::size_t at, std::size_t count) noexcept;
+    // Once effect `effect` ran over `left` and `right`: counts what it gave
+    // above full scale, and raises the most it took off, where they are kept.
+    void noteRun(std::size_t effect, std::span<const float> left,
+                 std::span<const float> right) noexcept;
     // Notes its latency from `left`'s first frame on, when it follows it.
     void noteLatency(const float* left) noexcept;
     // Gives each effect that changes during the song its values at the
@@ -385,6 +406,12 @@ private:
     // Where each effect's time is added while its rig is measured; null
     // otherwise (timeInto()).
     std::uint64_t* spent_ = nullptr;
+    // Where the samples each effect gives above full scale are counted, in a
+    // rig; null otherwise (countOver()).
+    const std::shared_ptr<std::atomic<std::uint64_t>>* over_ = nullptr;
+    // Where the most each effect takes off is kept while a meter reads it;
+    // null otherwise (reductionsInto()).
+    BandReductions* deepest_ = nullptr;
     // Asleep for having nothing to compute while sound goes through, with
     // lanes: what a lane moves is glided to, not jumped to.
     bool passing_ = false;

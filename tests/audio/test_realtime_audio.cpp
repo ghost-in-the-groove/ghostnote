@@ -1026,6 +1026,144 @@ TEST_CASE("Rig realtime: its blocks timed while measured, without allocations or
     runFor(40);
 }
 
+// A rig of two paths whose blocks reduce, widen and clip, for the meters;
+// `limited` with the limiter its identifier 6 names.
+ghostnote::core::Rig meteredRig(bool limited) {
+    namespace core = ghostnote::core;
+    const auto blockOf = [](core::RigBlockId id, core::EffectKind kind,
+                            std::vector<core::RigCable> from) {
+        return core::RigBlock{.id = id, .effect = core::Effect::of(kind), .from = std::move(from)};
+    };
+    core::Rig rig{.id = 1, .name = "Rig"};
+    rig.blocks = {
+        blockOf(1, core::EffectKind::Gate, {core::RigCable::ofInput()}),
+        blockOf(2, core::EffectKind::Split, {{.from = 1}}),
+        blockOf(3, core::EffectKind::Amp, {{.from = 2}}),
+        blockOf(4, core::EffectKind::Compressor, {{.from = 2, .fromPort = 1}}),
+        blockOf(5, core::EffectKind::Mix, {{.from = 3}, {.from = 4, .toPort = 1}}),
+    };
+    if (limited) {
+        rig.blocks.push_back(blockOf(6, core::EffectKind::Limiter, {{.from = 5}}));
+    }
+    rig.blocks.push_back(blockOf(7, core::EffectKind::Utility, {{.from = limited ? 6U : 5U}}));
+    rig.blocks.back().effect.values[core::UtilityParameter::kGain] = 24.0;
+    rig.nextBlock = 8;
+    return rig;
+}
+
+TEST_CASE("Player realtime: points in a rig asked and dropped, and its clips, without "
+          "allocations or locks",
+          "[audio][realtime][player][meters][rig]") {
+    // ADR-0448: every point of a rig read in turn while it plays, the rig
+    // made anew without one of its blocks, kept quiet, and its clips reset.
+    using ghostnote::audio::Meter;
+    using ghostnote::audio::MeterPoint;
+    Song song = builtinSong();
+    const ghostnote::core::Rig rig = meteredRig(true);
+    song.setRigs(1, {rig});
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    std::optional<Meter> in = player.meter(MeterPoint::rigInput(1, 1));
+    std::optional<Meter> out = player.meter(MeterPoint::rigOutput(1, 1));
+    REQUIRE(in.has_value());
+    REQUIRE(out.has_value());
+    player.play();
+    float peak = 0.0f;
+    for (const ghostnote::core::RigBlock& block : rig.blocks) {
+        std::optional<Meter> before = player.meter(MeterPoint::beforeBlock(1, 1, block.id));
+        std::optional<Meter> after = player.meter(MeterPoint::afterBlock(1, 1, block.id));
+        REQUIRE(before.has_value());
+        REQUIRE(after.has_value());
+        peak = std::max(peak, renderBlocksRealtime(player, left, right, 4800, 256));
+        CHECK(before->read().frames == 4800);
+        CHECK(after->read().frames == 4800);
+        static_cast<void>(in->read());
+        CHECK(out->read().effects == rig.blocks.size());
+    }
+    CHECK(peak > 0.001f);
+    CHECK(player.rigClips().at(0).over() > 0);
+    std::optional<Meter> limiter = player.meter(MeterPoint::afterBlock(1, 1, 6));
+    REQUIRE(limiter.has_value());
+    Song edited = song;
+    edited.setRigs(1, {meteredRig(false)});
+    player.load(edited, Sequence(edited));
+    static_cast<void>(renderBlocksRealtime(player, left, right, 4800, 256));
+    player.resetRigClips(1, 1);
+    CHECK(std::isinf(limiter->read().peak));
+    TrackMix quiet = edited.track(1).mix();
+    quiet.mute = true;
+    edited.track(1).setMix(quiet);
+    player.updateMix(edited);
+    static_cast<void>(renderBlocksRealtime(player, left, right, 4800, 256));
+    static_cast<void>(out->read());
+    static_cast<void>(renderBlocksRealtime(player, left, right, 4800, 256));
+    CHECK(std::isinf(out->read().peak)); // a track kept quiet runs no rig
+}
+
+TEST_CASE("Player realtime: a rig's points and clips read on one thread while another renders",
+          "[audio][realtime][player][meters][rig]") {
+    // For ThreadSanitizer: meters taken and let go, clips read and reset and
+    // songs with and without a block handed over, the rig running all along.
+    using ghostnote::audio::Meter;
+    using ghostnote::audio::MeterPoint;
+    using ghostnote::core::RigBlockId;
+    Song song = builtinSong();
+    song.setRigs(1, {meteredRig(true)});
+    Song other = song;
+    other.setRigs(1, {meteredRig(false)});
+    const Sequence sequence(song);
+    const Sequence otherSequence(other);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    player.setLoop(0.0, 1.0);
+    player.play();
+    std::atomic<bool> done{false};
+    std::thread audio([&] {
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        while (!done.load()) {
+            renderRealtime(player, left, right);
+        }
+    });
+    std::optional<Meter> out = player.meter(MeterPoint::rigOutput(1, 1));
+    bool given = out.has_value();
+    bool named = true;
+    for (int step = 0; given && step < 300; ++step) {
+        const auto block = static_cast<RigBlockId>(1 + (step % 7));
+        std::optional<Meter> around =
+            player.meter(step % 2 == 0 ? MeterPoint::beforeBlock(1, 1, block)
+                                       : MeterPoint::afterBlock(1, 1, block));
+        given = around.has_value();
+        std::this_thread::yield();
+        if (around) {
+            static_cast<void>(around->read());
+        }
+        const ghostnote::audio::MeterReading reading = out->read();
+        for (std::size_t e = 0; e < reading.effects; ++e) {
+            // Only the gate, the compressor and the limiter take anything off.
+            const RigBlockId id = reading.blocks[e];
+            named = named && (reading.gainReduction[e] == 0.0f || id == 1 || id == 4 || id == 6);
+        }
+        static_cast<void>(player.rigClips());
+        if (step % 9 == 8) {
+            player.resetRigClips(1, 1);
+        }
+        if (step % 20 == 10) {
+            player.load(other, otherSequence);
+        } else if (step % 20 == 0) {
+            player.load(song, sequence);
+        }
+        player.tidy();
+    }
+    done.store(true);
+    audio.join();
+    CHECK(given);
+    CHECK(named);
+}
+
 TEST_CASE("Player realtime: a rig's knobs held and let go while playing, without allocations or "
           "locks",
           "[audio][realtime][player][rig][preview]") {

@@ -57,6 +57,37 @@ struct MeasuredRig {
     std::uint64_t dropped = 0;           ///< readings lost: not read for too long
 };
 
+/// What one block of a rig clipped since it was made or reset
+/// (Player::resetRigClips(), ADR-0448).
+struct BlockClips {
+    core::RigBlockId block = 0;
+    /// The samples it gave above full scale. None for a block that leaves the
+    /// sound as it is (bypassed, at neutral settings, with no file), which
+    /// passes on what another made, nor for a split.
+    std::uint64_t over = 0;
+    /// For a capture, the samples that reached it above full scale after its
+    /// own input: past what it was captured with.
+    std::uint64_t captured = 0;
+
+    friend bool operator==(const BlockClips&, const BlockClips&) = default;
+};
+
+/// What a rig a track plays clipped (ADR-0410, section 12): samples above
+/// full scale.
+struct RigClips {
+    std::size_t track = 0; ///< the song's track
+    core::RigId rig = 0;
+    std::uint64_t input = 0;          ///< at its input, after the probe's gain and the trim
+    std::vector<BlockClips> blocks{}; ///< each block's, in the rig's order
+
+    /// The sum of its blocks' BlockClips::captured.
+    [[nodiscard]] std::uint64_t captured() const noexcept;
+    /// The sum of its blocks' BlockClips::over.
+    [[nodiscard]] std::uint64_t over() const noexcept;
+
+    friend bool operator==(const RigClips&, const RigClips&) = default;
+};
+
 /// What a rig reads from the score (ADR-0427): the notes lane of its track,
 /// and how early its sound is made (EngineTrack::early), which a gate or a
 /// parameter that follows the notes reads them by.
@@ -273,14 +304,56 @@ public:
     /// Any thread: the samples that reached the rig's input above full scale,
     /// after its input gain, and those that reached a capture block (block
     /// `block` of the rig; 0 for any other kind) above full scale after its
-    /// own input, since it was made. The audio thread counts them with
-    /// atomics, as the meters are kept (ADR-0386).
+    /// own input, since it was made or reset. The audio thread counts them
+    /// with atomics, as the meters are kept (ADR-0386).
     [[nodiscard]] std::uint64_t inputClips() const noexcept {
-        return inputClips_.value.load(std::memory_order_relaxed);
+        return over_.empty() ? 0 : over_.back()->load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t captureClips(std::size_t block) const noexcept;
     /// The sum of captureClips() over its blocks.
     [[nodiscard]] std::uint64_t captureClips() const noexcept;
+    /// Any thread: the samples block `block` of the rig gave above full scale
+    /// (BlockClips::over). A rig made anew in place of one (keep()) goes on
+    /// counting for the blocks both hold, so that what clipped before an edit
+    /// stays told after it.
+    [[nodiscard]] std::uint64_t overClips(std::size_t block) const noexcept {
+        return block < blocks_ ? over_[block]->load(std::memory_order_relaxed) : 0;
+    }
+    /// Any thread: all of them, as those of rig `rig` of track `track`.
+    /// Allocates.
+    [[nodiscard]] RigClips clips(std::size_t track, core::RigId rig) const;
+    /// Any thread: counts from 0 again: the block whose identifier is `only`,
+    /// the rig's input for 0, or with none its input and every block. What
+    /// the audio thread counts meanwhile is never lost: it is counted before
+    /// or after.
+    void resetClips(std::optional<core::RigBlockId> only = std::nullopt) noexcept;
+
+    /// Any thread: the player's trim as set (setInputLevel()), in dB.
+    [[nodiscard]] double trim() const noexcept {
+        return trim_.value.load(std::memory_order_relaxed);
+    }
+
+    /// The identifiers of its blocks, in order.
+    [[nodiscard]] std::span<const core::RigBlockId> blockIds() const noexcept { return ids_; }
+
+    /// Audio thread: the frames it runs from now on are copied into `tap` too
+    /// (EffectTap, its `effect` filled in here), until untap(), for a meter
+    /// (ADR-0448): those before or after (`tap.after`) the block whose
+    /// identifier is `block`, on whichever path it is, or, for 0, the rig's
+    /// input once its gain is applied, or its output. Frames are copied at the
+    /// width they have there, mono ones to both sides. Before a mix, its
+    /// inputs together as a bypassed one would mix them; after a split, its
+    /// first output. A tap of the output also has the most each block takes
+    /// off kept (reductions()). Returns false, taking nothing, for a block it
+    /// lacks. The taps are the caller's and must outlive untap().
+    bool tap(EffectTap& tap, core::RigBlockId block) noexcept;
+    /// Audio thread: copies into no tap any more.
+    void untap() noexcept;
+    /// Audio thread: the most each block took off since its output was last
+    /// tapped, in dB, band by band; 0 for a block that reduces nothing.
+    [[nodiscard]] std::span<const BandReductions> reductions() const noexcept { return deepest_; }
+    /// How many bands block `block` has (EffectChain::bands()).
+    [[nodiscard]] std::size_t bands(std::size_t block) const noexcept;
 
     /// Control thread, before it runs: its blocks are to be exported
     /// (EffectChain::forExport()).
@@ -381,6 +454,10 @@ private:
     // The same, its blocks timed or not as runChunks() set it.
     template <typename Run>
     void runTimed(std::span<float> left, std::span<float> right, Run&& run) noexcept;
+    // Copies `n` frames from around a split or a mix into its taps.
+    void copyAround(const Step& step, bool after, std::size_t n) noexcept;
+    // Copies the rig's input or its output into its taps.
+    void copyWhole(bool after, std::span<const float> left, std::span<const float> right) noexcept;
     // Applies the input gain, counting what clips (audio thread).
     void takeInput(std::span<float> left, std::span<float> right) noexcept;
     // The left and right of buffer `b` for `n` frames.
@@ -461,8 +538,8 @@ private:
     // Whether `held` is the file and quality `key` asks for, at any size an
     // automatic quality is given.
     [[nodiscard]] static bool sameCapture(const CaptureKey& held, const CaptureKey& key) noexcept;
-    // Whether it holds `rig`'s blocks' kinds in the same order, with the
-    // same cables.
+    // Whether it holds `rig`'s blocks, their identifiers and kinds in the
+    // same order, with the same cables.
     [[nodiscard]] bool holdsKinds(const core::Rig& rig) const noexcept;
     // The chain block `block` runs in and its place there; null for a split
     // or a mix.
@@ -499,7 +576,15 @@ private:
     Cell<double> probeGain_{1.0};
     Cell<double> heldTrim_{std::numeric_limits<double>::quiet_NaN()};
     bool ran_ = false; // audio thread: it took its input before
-    Cell<std::uint64_t> inputClips_{0};
+    Cell<double> trim_{0.0};
+    // The samples each block gave above full scale, then those at the input:
+    // shared with the rig made in its place (keep()).
+    std::vector<std::shared_ptr<std::atomic<std::uint64_t>>> over_;
+    // Audio thread: the taps of its input, its output, its splits and its
+    // mixes (those of other blocks are their chains'), none mostly, and the
+    // most each block took off while its output is tapped.
+    EffectTap* taps_ = nullptr;
+    std::vector<BandReductions> deepest_;
     // Its blocks timed while it runs (measure()): the flag, and the ring of
     // readings, each the frames then every block's nanoseconds, made once.
     struct CostRing;

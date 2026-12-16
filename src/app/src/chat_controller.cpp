@@ -170,6 +170,7 @@ void ChatController::setOption(const QString& id, const QString& value) {
     }
 }
 void ChatController::clearConversation() {
+    context_.reset();
     if (process_) {
         process_->stop();
     }
@@ -227,6 +228,27 @@ void ChatController::removeHistory(int index) {
         newChat();
     }
 }
+QString ChatController::previewContext(const QString& prompt) const {
+    try {
+        return host_ ? asText(context_.preview(*host_, prompt.toStdString(), contextScope_))
+                     : QString{};
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+QStringList ChatController::contextSuggestions(const QString& prefix) const {
+    QStringList items;
+    if (host_ && contextScope_ && prefix.startsWith('@')) {
+        try {
+            for (const auto& suggestion : context_.suggestions(*host_, prefix.toStdString())) {
+                items.append(asText(suggestion));
+            }
+        } catch (const std::exception&) {
+            return {};
+        }
+    }
+    return items;
+}
 bool ChatController::send(const QString& prompt) {
     if (active_ || !host_ || prompt.trimmed().isEmpty() || destination_.isEmpty()) {
         return false;
@@ -235,8 +257,7 @@ bool ChatController::send(const QString& prompt) {
         newChat();
     }
     try {
-        const auto context =
-            asText(chat::contextHeader(*host_) + "\n" + chat::songSummary(host_->song()));
+        const auto context = asText(context_.compose(*host_, prompt.toStdString(), contextScope_));
         host_->beginTurn(prompt.toStdString());
         active_ = true;
         bytes_ = 0;
@@ -251,6 +272,7 @@ bool ChatController::send(const QString& prompt) {
         }
         return true;
     } catch (const std::exception&) {
+        context_.rollback();
         fail(tr("Open a score to start a conversation."));
         return false;
     }
@@ -263,6 +285,9 @@ void ChatController::finish() {
     emit changed();
 }
 void ChatController::fail(const QString& error) {
+    if (active_) {
+        context_.rollback();
+    }
     if (active_ && !host_->failTurn()) {
         log_.append(QStringLiteral("notice"), tr("An intervening edit prevented a full undo."));
     }
@@ -275,6 +300,7 @@ void ChatController::stop() {
     if (!active_) {
         return;
     }
+    context_.rollback();
     finish();
     if (local_) {
         server_.cancel();

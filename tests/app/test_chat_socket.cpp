@@ -17,6 +17,11 @@ using namespace ghostnote;
 
 struct TestHost final : chat::Host {
     core::Song open;
+    int calls = 0;
+    chat::Reply window(std::string_view, std::string_view) override {
+        ++calls;
+        return {"Done"};
+    }
     const core::Song& song() const override { return open; }
     void apply(std::unique_ptr<core::Command>, std::span<const steps::MeasureSpan>) override {
         FAIL("No edit expected");
@@ -50,6 +55,80 @@ TEST_CASE("chat: the local server drops a wrong token without a reply") {
     CHECK_FALSE(server.listening());
     REQUIRE(server.start());
     CHECK(server.token() != token);
+}
+
+TEST_CASE("chat: cancelled and disconnected socket requests retire only their own prompts") {
+    TestHost host;
+    QStringList asked;
+    QStringList retired;
+    app::ChatSocket server(host);
+    server.setAsk([&](const QString& id, const chat::ToolRequest&) {
+        asked.append(id);
+        return true;
+    });
+    server.setRetire([&](const QString& id) {
+        CHECK_FALSE(server.pending(id));
+        retired.append(id);
+    });
+    REQUIRE(server.start());
+    const auto connectClient = [&](QLocalSocket& client) {
+        client.connectToServer(server.name());
+        REQUIRE(client.waitForConnected());
+        client.write(server.token().toUtf8() + '\n');
+        client.write(
+            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})"
+            "\n");
+        REQUIRE(waitFor([&] { return client.canReadLine(); }));
+        REQUIRE(
+            QJsonDocument::fromJson(client.readLine()).object().contains(QStringLiteral("result")));
+    };
+    constexpr auto ask =
+        R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"file","arguments":{"action":"save"}}})"
+        "\n";
+    QLocalSocket first;
+    QLocalSocket second;
+    connectClient(first);
+    connectClient(second);
+    first.write(ask);
+    REQUIRE(waitFor([&] { return asked.size() == 1; }));
+    second.write(ask);
+    REQUIRE(waitFor([&] { return asked.size() == 2; }));
+    CHECK(server.pending(asked[0]));
+    CHECK(server.pending(asked[1]));
+    first.write(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}})"
+                "\n");
+    first.write(ask);
+    REQUIRE(waitFor([&] { return asked.size() == 3; }));
+    REQUIRE(retired == QStringList{asked[0]});
+    CHECK_FALSE(server.answer(asked[0], true));
+    CHECK(server.pending(asked[2]));
+    second.abort();
+    REQUIRE(waitFor([&] { return retired.size() == 2; }));
+    CHECK(retired[1] == asked[1]);
+    CHECK_FALSE(server.answer(asked[1], true));
+    CHECK(host.calls == 0);
+    CHECK(server.answer(asked[2], true));
+    CHECK_FALSE(server.pending(asked[2]));
+    CHECK_FALSE(server.answer(asked[2], true));
+    CHECK(host.calls == 1);
+    REQUIRE(waitFor([&] { return first.canReadLine(); }));
+    CHECK(first.readLine().contains("Done"));
+
+    first.write(ask);
+    REQUIRE(waitFor([&] { return asked.size() == 4; }));
+    server.denyPending();
+    REQUIRE(retired.size() == 3);
+    CHECK(retired.back() == asked[3]);
+    CHECK_FALSE(server.answer(asked[3], true));
+    REQUIRE(waitFor([&] { return first.canReadLine(); }));
+    CHECK(first.readLine().contains("Permission denied"));
+    first.write(ask);
+    REQUIRE(waitFor([&] { return asked.size() == 5; }));
+    server.stop();
+    REQUIRE(retired.size() == 4);
+    CHECK(retired.back() == asked[4]);
+    CHECK_FALSE(server.answer(asked[4], true));
+    CHECK(host.calls == 1);
 }
 
 TEST_CASE("chat: the real relay keeps a connection for repeated calls and stops with it") {

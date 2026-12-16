@@ -285,23 +285,36 @@ void ChatServer::post(const std::string& body) {
         request.setRawHeader("Authorization", "Bearer " + key_);
     }
     const bool local = address_.host() == "localhost" || QHostAddress(address_.host()).isLoopback();
-    request_ = manager(local)->post(request, QByteArray::fromStdString(body));
-    request_->setReadBufferSize(64 * 1024);
-    connect(request_, &QNetworkReply::readyRead, this, [this] {
-        const auto bytes = request_->readAll();
-        if (success(request_)) {
+    auto* active = manager(local)->post(request, QByteArray::fromStdString(body));
+    request_ = active;
+    active->setReadBufferSize(64 * 1024);
+    const auto consume = [this, active] {
+        if (request_ != active || active->bytesAvailable() == 0) {
+            return;
+        }
+        const auto bytes = active->readAll();
+        if (success(active)) {
             deliver(loop_->feed(
                 std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))));
         }
-    });
-    connect(request_, &QNetworkReply::finished, this, [this] {
-        if (!success(request_)) {
+    };
+    connect(active, &QNetworkReply::readyRead, this, consume);
+    connect(active, &QNetworkReply::finished, this, [this, active, consume] {
+        if (request_ != active) {
+            return;
+        }
+        if (!success(active)) {
             cancel();
             emit failed(tr("The chat server did not accept the request."));
             return;
         }
-        discardReply();
-        deliver(loop_->finish());
+        // Drain any final bytes before closing the stream. Delivering a
+        // tool call can synchronously start a different request.
+        consume();
+        if (request_ == active) {
+            discardReply();
+            deliver(loop_->finish());
+        }
     });
     emit sent(static_cast<qint64>(body.size()));
 }

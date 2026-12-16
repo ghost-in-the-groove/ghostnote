@@ -137,7 +137,11 @@ struct Stage {
         QObject::connect(&song.score, &ScoreDocument::rigPreviewed,
                          [this] { told.push_back(song.score.rigPreview()); });
         REQUIRE(song.score.editedSong()->trackCount() >= 3);
-        REQUIRE(song.score.editedSong()->measureCount() >= 4);
+        // Room for a change of rig a few measures in.
+        auto more = core::insertMeasures(*song.score.editedSong(),
+                                         song.score.editedSong()->measureCount(), 4);
+        REQUIRE(more != nullptr);
+        REQUIRE(song.score.executeEdit(std::move(more)));
         addRig(0, "crunch");
         addRig(1, "lead");
         told.clear();

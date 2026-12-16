@@ -351,15 +351,13 @@ void PedalController::flush() {
     if (pendingSlots_ == 0) {
         return;
     }
-    const std::uint8_t slots = std::exchange(pendingSlots_, 0);
-    bool flipped = false;
+    const std::uint8_t waiting = std::exchange(pendingSlots_, 0);
     for (std::size_t slot = 0; slot < kMacros; ++slot) {
-        if ((slots & (1U << slot)) == 0) {
+        if ((waiting & (1U << slot)) == 0) {
             continue;
         }
         const double value = pending_[slot];
         last_[slot] = value;
-        const bool was = held_[slot].active;
         const Reach reach = reachOf(slot);
         if (reach.why == Why::None) {
             if (held_[slot].active && held_[slot].knob != reach.knob) {
@@ -369,12 +367,8 @@ void PedalController::flush() {
         } else {
             letGo(slot);
         }
-        flipped = flipped || was != held_[slot].active;
     }
-    emit macroValuesChanged();
-    if (flipped) {
-        emit macrosChanged();
-    }
+    emit macroValuesChanged(); // the bars, and which of them the pedal holds
 }
 
 void PedalController::hold(std::size_t slot, double value, const audio::RigKnob& knob) {
@@ -416,12 +410,20 @@ void PedalController::letAllGo() {
     }
     pendingSlots_ = 0;
     if (any) {
-        emit macrosChanged();
         emit macroValuesChanged();
     }
 }
 
 void PedalController::recheck(bool force) {
+    // With nothing held, nothing learned and no dialog reading, the caret and
+    // the edits are none of its business.
+    const auto reading = [this](auto signal) {
+        return isSignalConnected(QMetaMethod::fromSignal(signal));
+    };
+    if (heldSlots() == 0 && !map_.movesMacros() && !reading(&PedalController::macrosChanged) &&
+        !reading(&PedalController::macroValuesChanged)) {
+        return;
+    }
     bool flipped = false;
     for (std::size_t slot = 0; slot < kMacros; ++slot) {
         if (!held_[slot].active) {
@@ -443,8 +445,8 @@ void PedalController::recheck(bool force) {
                     .rig = place.rig != nullptr ? place.rig->id : core::RigId{0}};
     const bool moved = now.why != shown_.why || now.track != shown_.track || now.rig != shown_.rig;
     shown_ = now;
-    if (flipped || ((force || moved) &&
-                    isSignalConnected(QMetaMethod::fromSignal(&PedalController::macrosChanged)))) {
+    if ((force || moved) &&
+        isSignalConnected(QMetaMethod::fromSignal(&PedalController::macrosChanged))) {
         emit macrosChanged();
     }
     if (flipped ||
@@ -466,7 +468,6 @@ void PedalController::handTurned() {
         }
     }
     if (taken) {
-        emit macrosChanged();
         emit macroValuesChanged();
     }
 }
@@ -530,6 +531,14 @@ QVariantList PedalController::macros() const {
         });
     }
     return list;
+}
+
+int PedalController::heldSlots() const noexcept {
+    int mask = 0;
+    for (std::size_t slot = 0; slot < kMacros; ++slot) {
+        mask |= held_[slot].active ? (1 << slot) : 0;
+    }
+    return mask;
 }
 
 QVariantList PedalController::macroValues() const {

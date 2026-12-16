@@ -174,7 +174,13 @@ Five targets with different rules:
   how a pass's song is made (ADR-0404);
 - `PedalMap`, `PedalTrigger`, `pressOf()` and `MidiMessage`: what a foot
   pedal's MIDI messages press, and the action (play or pause, next or
-  previous page) each press asks for, once per press (ADR-0199);
+  previous page) each press asks for, once per press (ADR-0199); and
+  `PedalSource`, `PedalMacro` and `sourceOf()`/`positionOf()`: a controller
+  (below 120), a pitch bend or a channel pressure that moves a rig's macro
+  slot by a range in whole percent at the heel and the toe, inverted when the
+  toe is lower, every message moving it, one source doing one thing
+  (`PedalMap::bindMacro()`, `move()`; ADR-0441). A pair of controllers making
+  a 14-bit value is not read;
 - `Player`, the same in real time: songs are handed to the audio thread through
   atomic pointers and the transport is a set of atomics (ADR-0019); a song can
   be prepared on another thread (`preparer()`, `PreparedSong`) and published

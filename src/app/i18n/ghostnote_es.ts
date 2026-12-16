@@ -3631,6 +3631,22 @@
 <context>
     <name>PedalController</name>
     <message>
+        <source>Open a song to move the macros of its rigs.</source>
+        <translation>Abre una canción para mover las macros de sus rigs.</translation>
+    </message>
+    <message>
+        <source>The track at the caret has no rig, so it has no macro to move.</source>
+        <translation>La pista del cursor no tiene rig, así que no hay ninguna macro que mover.</translation>
+    </message>
+    <message>
+        <source>A rig is being auditioned: the pedal moves nothing until that ends.</source>
+        <translation>Se está probando un rig: el pedal no mueve nada hasta que termine.</translation>
+    </message>
+    <message>
+        <source>The rig at the caret has no macro in this place.</source>
+        <translation>El rig del cursor no tiene ninguna macro en este lugar.</translation>
+    </message>
+    <message>
         <source>The MIDI input is not connected.</source>
         <translation>La entrada MIDI no está conectada.</translation>
     </message>
@@ -3692,6 +3708,74 @@
     <message>
         <source>Clear</source>
         <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Macros</source>
+        <translation>Macros</translation>
+    </message>
+    <message>
+        <source>A controller, a pitch bend or a pressure moves a macro of the rig at the caret, heard as it moves and never written. It stays where the pedal left it until the caret goes to another rig, the macro is turned by hand or the song changes.</source>
+        <translation>Un controlador, una inflexión de tono o una presión mueve una macro del rig del cursor: se oye al moverla y nunca se escribe. Se queda donde la dejó el pedal hasta que el cursor pasa a otro rig, se gira la macro a mano o cambia la canción.</translation>
+    </message>
+    <message>
+        <source>The rig at the caret has no macro.</source>
+        <translation>El rig del cursor no tiene ninguna macro.</translation>
+    </message>
+    <message>
+        <source>Macro %1</source>
+        <translation>Macro %1</translation>
+    </message>
+    <message>
+        <source>Move the pedal…</source>
+        <translation>Mueve el pedal…</translation>
+    </message>
+    <message>
+        <source>Cancel learning %1</source>
+        <translation>Cancelar el aprendizaje de %1</translation>
+    </message>
+    <message>
+        <source>Learn a controller for %1</source>
+        <translation>Aprender un controlador para %1</translation>
+    </message>
+    <message>
+        <source>Clear the controller of %1</source>
+        <translation>Quitar el controlador de %1</translation>
+    </message>
+    <message>
+        <source>Heel</source>
+        <translation>Talón</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>%1 with the pedal up, in percent</source>
+        <translation>%1 con el pedal arriba, en porcentaje</translation>
+    </message>
+    <message>
+        <source>Toe</source>
+        <translation>Punta</translation>
+    </message>
+    <message>
+        <source>%1 with the pedal down, in percent</source>
+        <translation>%1 con el pedal abajo, en porcentaje</translation>
+    </message>
+    <message>
+        <source>Invert</source>
+        <translation>Invertir</translation>
+    </message>
+    <message>
+        <source>Invert %1</source>
+        <translation>Invertir %1</translation>
+    </message>
+    <message>
+        <source>Value of %1</source>
+        <translation>Valor de %1</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 por ciento</translation>
     </message>
 </context>
 <context>

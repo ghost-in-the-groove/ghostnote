@@ -559,6 +559,20 @@ writes songs.
   a chain's has, writing its bands as values; a band held alone is not heard
   in a rig yet. The Effects tab has a card, "Rig: Crunch", that opens the Rig
   tab, and the strip's last card opens the Effects.
+- A MIDI pedal's values move a rig's macro: in Sound ▸ MIDI pedal…, each macro
+  of the rig at the caret's track has a Learn that takes the next movement of a
+  controller, a pitch bend or a pressure, a range (the macro's value at the
+  pedal's heel and at its toe, inverted when the toe is lower) and a bar with
+  its value. A movement is heard at once, as a macro turned on the screen is,
+  and never written: no undo step and no mark of change. The macro stays where
+  the pedal left it until the caret goes to another rig or track, another song
+  opens, an audition starts, the input or its assignment goes, or the macro is
+  turned by hand; with no rig, no macro in the slot or an audition on, the
+  dialog says why nothing moves. One controller does one thing: learning it
+  for a macro takes it from the action it pressed, and the other way round.
+  The assignments are kept with the pedal's presses, in the settings of the
+  machine. `ghostnote-cli pedal --macro 1="cc 74 ch 1 from 0 to 100"` tells
+  the value each message gives.
 - An equaliser's full view shows its curve: the bands as nodes on it, the
   spectrum before and after it filled behind, and a piano along the bottom. A
   press on the curve adds a band where it falls (a cut at either end, a shelf

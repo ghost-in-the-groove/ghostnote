@@ -209,6 +209,7 @@ AppDialog {
                 readonly property int heel: (root.pedal.rangeVersion, root.pedal.macroHeel(slot))
                 readonly property int toe: (root.pedal.rangeVersion, root.pedal.macroToe(slot))
                 readonly property real value: root.pedal.macroValues[slot] ?? 0
+                readonly property bool held: ((root.pedal.heldSlots >> slot) & 1) === 1
 
                 width: ListView.view.width - 12
                 spacing: 4
@@ -224,7 +225,7 @@ AppDialog {
                     }
                     Label {
                         Layout.preferredWidth: 120
-                        text: macro.learning ? qsTr("Move the pedal…")
+                        text: macro.learning ? qsTr("Move the pedalâ€¦")
                                              : macro.assigned ? macro.modelData.controller
                                                               : qsTr("Nothing")
                         color: macro.learning ? Theme.accentInk
@@ -321,7 +322,7 @@ AppDialog {
                             width: parent.width * Math.max(0, Math.min(1, macro.value))
                             height: parent.height
                             radius: parent.radius
-                            color: macro.modelData.held ? Theme.accent : Theme.inkSoft
+                            color: macro.held ? Theme.accent : Theme.inkSoft
                         }
                     }
                 }

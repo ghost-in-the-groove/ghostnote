@@ -76,6 +76,8 @@ class PedalController : public QObject {
     /// value is what plays) and `problem` (why it moves nothing; empty when
     /// it does).
     Q_PROPERTY(QVariantList macros READ macros NOTIFY macrosChanged)
+    /// The slots the pedal holds, a bit each from slot 0.
+    Q_PROPERTY(int heldSlots READ heldSlots NOTIFY macroValuesChanged)
     /// Counts each time a macro's range changed, for the readers of
     /// macroHeel() and macroToe().
     Q_PROPERTY(int rangeVersion READ rangeVersion NOTIFY macroRangesChanged)
@@ -120,6 +122,7 @@ public:
     void setAuditioning(bool auditioning);
     [[nodiscard]] QVariantList macros() const;
     [[nodiscard]] QVariantList macroValues() const;
+    [[nodiscard]] int heldSlots() const noexcept;
     [[nodiscard]] int rangeVersion() const noexcept { return rangeVersion_; }
     /// The value in whole percent the macro in `slot` has with the pedal up
     /// and down: 0 and 100 for a slot with no controller.
@@ -231,7 +234,7 @@ private:
     struct Shown {
         Why why = Why::NoSong;
         std::size_t track = 0;
-        core::RigId rig = 0;
+        ghostnote::core::RigId rig = 0;
     };
     Shown shown_{};
     int rangeVersion_ = 0;

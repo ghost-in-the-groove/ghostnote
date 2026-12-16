@@ -932,11 +932,14 @@ ApplicationWindow {
     }
 
     // A foot pedal through MIDI (ADR-0199): its presses play, pause and turn
-    // the pages, as Space, Page Down and Page Up do.
+    // the pages, as Space, Page Down and Page Up do; its values move the macros
+    // of the rig at the caret (ADR-0441).
     PedalController {
         id: footPedal
 
         remember: window.rememberSettings
+        document: score
+        auditioning: audio.auditioning
         onPressed: action => window.pedalPressed(action)
     }
 

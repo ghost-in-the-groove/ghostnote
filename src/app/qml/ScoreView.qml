@@ -538,6 +538,9 @@ Item {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
+        } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
+            root.document.clearHighlights();
+            event.accepted = true;
         } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;
         }
@@ -1059,6 +1062,33 @@ Item {
                                     color: Theme.pageDark
                                            ? Qt.alpha(Theme.pageAccentInk, root.looping ? 0.6 : 0.35)
                                            : Qt.alpha(Theme.pageAccent, root.looping ? 0.4 : 0.22)
+                                }
+                            }
+
+                            // Changes to the score leave the player's selection alone.
+                            Repeater {
+                                model: root.document.hasHighlights && root.document.selectionRevision >= 0
+                                       ? root.document.highlightBoxes(sheet.index) : []
+
+                                delegate: Rectangle {
+                                    required property rect modelData
+                                    readonly property real scale: root.unit * root.shownZoom
+
+                                    objectName: "changedMeasure"
+                                    Accessible.ignored: true
+                                    x: modelData.x * scale
+                                    y: modelData.y * scale
+                                    width: modelData.width * scale
+                                    height: modelData.height * scale
+                                    radius: 3
+                                    color: Qt.alpha(Theme.pageAccent, Theme.pageDark ? 0.18 : 0.09)
+
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: 2
+                                        color: Theme.pageAccentInk
+                                    }
                                 }
                             }
 

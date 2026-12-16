@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "chat_controller.hpp"
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -21,7 +24,7 @@ QString describe(const chat::ToolRequest& request) {
     for (const auto& path : request.paths) {
         title += QLatin1Char('\n') + asText(path);
     }
-    if (request.kind == chat::Kind::Change) {
+    if (request.kind == chat::Kind::Change || request.kind == chat::Kind::Files) {
         title += QLatin1Char('\n') + asText(request.arguments);
     }
     return title;
@@ -56,6 +59,67 @@ ChatController::~ChatController() {
         stop();
     }
     process_.reset();
+}
+QString ChatController::externalCommand() const {
+    QString path = QCoreApplication::applicationDirPath() + QStringLiteral("/ghostnote-cli");
+#ifdef Q_OS_WIN
+    path += QStringLiteral(".exe");
+#endif
+    return QStringLiteral("\"%1\" mcp").arg(QDir::toNativeSeparators(path));
+}
+void ChatController::restorePermissions(const QString& identity) {
+    serviceKey_ =
+        QStringLiteral("chat/edit/") +
+        QString::fromLatin1(
+            QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+    permissions_.service = QSettings().value(serviceKey_, false).toBool();
+}
+void ChatController::setServiceEdits(bool enabled) {
+    if (serviceKey_.isEmpty() || active_) {
+        return;
+    }
+    permissions_.service = enabled;
+    permissions_.conversation = false;
+    QSettings().setValue(serviceKey_, enabled);
+    emit changed();
+}
+bool ChatController::listen(DocumentSet* documents, AudioController* audio) {
+    if (!documents || host_) {
+        return false;
+    }
+    destination_ = tr("From outside");
+    log_.provider = destination_;
+    host_ = std::make_unique<ChatHost>(*documents, audio, [this](const chat::ToolRequest& r) {
+        if (!asks_.empty()) {
+            return false;
+        }
+        host_->beginTurn(r.name);
+        log_.append(QStringLiteral("tool"), asText(r.name), asText(r.arguments));
+        emit outsideRequest();
+        return permissions_.allows(r.kind, r.name);
+    });
+    host_->setFileDialog([this](const QString& action, const QString& format) {
+        emit fileRequested(action, format);
+        return true;
+    });
+    socket_ = std::make_unique<ChatSocket>(*host_);
+    socket_->setAsk([this](const QString& id, const chat::ToolRequest& r) {
+        if (!asks_.empty()) {
+            return false;
+        }
+        request(describe(r), r.kind == chat::Kind::Change, [this, id](bool yes) {
+            (void)socket_->answer(id, yes);
+            host_->finishTurn();
+        });
+        return true;
+    });
+    connect(documents, &DocumentSet::currentChanged, this, [this] {
+        if (!asks_.empty()) {
+            answer(false, false);
+        }
+        permissions_.conversation = false;
+    });
+    return socket_->setExternal(true);
 }
 void ChatController::attach(DocumentSet* documents, AudioController* audio) {
     if (!documents || host_) {
@@ -108,6 +172,8 @@ void ChatController::select(ChatProgram program, const QString& session) {
     program_ = std::move(program);
     local_ = false;
     destination_ = program_.name;
+    restorePermissions(QStringLiteral("acp/") + program_.executable + QChar(0) +
+                       program_.arguments.join(QChar(0)));
     process_->configure(program_, session);
     emit changed();
 }
@@ -156,6 +222,7 @@ void ChatController::chooseServer(const QString& url, const QString& model, int 
     if (!key.isEmpty()) {
         server_.setKey(key.toUtf8());
     }
+    restorePermissions(QStringLiteral("server/") + url + QChar(0) + model);
     destination_ = QUrl(url).host() + QStringLiteral(" · ") + model;
     emit changed();
 }
@@ -170,12 +237,13 @@ void ChatController::setOption(const QString& id, const QString& value) {
     }
 }
 void ChatController::clearConversation() {
+    context_.reset();
     if (process_) {
         process_->stop();
     }
     server_.cancel();
     asks_.clear();
-    allowEdits_ = false;
+    permissions_.conversation = false;
     readOnly_ = false;
     options_.clear();
     log_.clear();
@@ -227,6 +295,27 @@ void ChatController::removeHistory(int index) {
         newChat();
     }
 }
+QString ChatController::previewContext(const QString& prompt) const {
+    try {
+        return host_ ? asText(context_.preview(*host_, prompt.toStdString(), contextScope_))
+                     : QString{};
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+QStringList ChatController::contextSuggestions(const QString& prefix) const {
+    QStringList items;
+    if (host_ && contextScope_ && prefix.startsWith('@')) {
+        try {
+            for (const auto& suggestion : context_.suggestions(*host_, prefix.toStdString())) {
+                items.append(asText(suggestion));
+            }
+        } catch (const std::exception&) {
+            return {};
+        }
+    }
+    return items;
+}
 bool ChatController::send(const QString& prompt) {
     if (active_ || !host_ || prompt.trimmed().isEmpty() || destination_.isEmpty()) {
         return false;
@@ -235,8 +324,7 @@ bool ChatController::send(const QString& prompt) {
         newChat();
     }
     try {
-        const auto context =
-            asText(chat::contextHeader(*host_) + "\n" + chat::songSummary(host_->song()));
+        const auto context = asText(context_.compose(*host_, prompt.toStdString(), contextScope_));
         host_->beginTurn(prompt.toStdString());
         active_ = true;
         bytes_ = 0;
@@ -247,10 +335,13 @@ bool ChatController::send(const QString& prompt) {
         if (local_) {
             server_.start(context, prompt);
         } else {
-            process_->start(context, prompt);
+            const auto payload =
+                instructions_.isEmpty() ? prompt : instructions_ + QStringLiteral("\n\n") + prompt;
+            process_->start(context, payload);
         }
         return true;
     } catch (const std::exception&) {
+        context_.rollback();
         fail(tr("Open a score to start a conversation."));
         return false;
     }
@@ -263,6 +354,9 @@ void ChatController::finish() {
     emit changed();
 }
 void ChatController::fail(const QString& error) {
+    if (active_) {
+        context_.rollback();
+    }
     if (active_ && !host_->failTurn()) {
         log_.append(QStringLiteral("notice"), tr("An intervening edit prevented a full undo."));
     }
@@ -275,6 +369,7 @@ void ChatController::stop() {
     if (!active_) {
         return;
     }
+    context_.rollback();
     finish();
     if (local_) {
         server_.cancel();
@@ -284,27 +379,25 @@ void ChatController::stop() {
     log_.append(QStringLiteral("notice"), tr("Stopped. Completed edits are still in the score."));
 }
 void ChatController::undo() {
-    if (!active_ && host_) {
+    if (!active_ && host_ && !readOnly_) {
         log_.append(QStringLiteral("notice"), host_->undoTurn()
                                                   ? tr("Undid the turn.")
                                                   : tr("This turn is no longer the latest edit."));
         emit changed();
     }
 }
-bool ChatController::allowed(const chat::ToolRequest& r) const {
+bool ChatController::allowed(const chat::ToolRequest& r) {
     if (!active_) {
         return false;
     }
-    if (grant_) {
+    if (!local_) {
+        log_.append(QStringLiteral("tool"), asText(r.name), asText(r.arguments));
+    }
+    if (std::exchange(grant_, false) || permissions_.allows(r.kind, r.name)) {
         return true;
     }
-    if (r.kind == chat::Kind::Files) {
-        return false;
-    }
-    if (askTools_.contains(asText(r.name))) {
-        return false;
-    }
-    return r.kind != chat::Kind::Change || allowEdits_;
+    denied_ = r.kind;
+    return false;
 }
 void ChatController::request(QString title, bool repeat, std::function<void(bool)> respond) {
     asks_.push_back({std::move(title), repeat, std::move(respond)});
@@ -316,8 +409,9 @@ void ChatController::answer(bool yes, bool remember) {
     }
     auto pending = std::move(asks_.front());
     asks_.pop_front();
-    if (pending.repeatable && yes && remember) {
-        allowEdits_ = true;
+    if (pending.repeatable && yes && remember &&
+        !permissions_.askTools.contains(QStringLiteral("edit"))) {
+        permissions_.conversation = true;
     }
     pending.respond(yes);
     emit changed();
@@ -326,21 +420,10 @@ void ChatController::tool(chat::LoopCall call) {
     if (!active_) {
         return;
     }
+    denied_.reset();
     const auto reply = chat::callTool(*host_, call.name, call.arguments);
-    if (reply.error && reply.text == "Permission denied" && !grant_) {
-        bool repeat = call.name == "edit";
-        if (repeat) {
-            const auto steps = QJsonDocument::fromJson(QByteArray::fromStdString(call.arguments))
-                                   .object()
-                                   .value("steps")
-                                   .toArray();
-            for (const auto& step : steps) {
-                if (!steps::stepAccess(step.toString().toStdString()).path.empty()) {
-                    repeat = false;
-                    break;
-                }
-            }
-        }
+    if (denied_) {
+        const bool repeat = *denied_ == chat::Kind::Change;
         const auto title = asText(call.name) + QLatin1Char('\n') + asText(call.arguments);
         request(title, repeat, [this, call = std::move(call)](bool yes) {
             if (!yes) {

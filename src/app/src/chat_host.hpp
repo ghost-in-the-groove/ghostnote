@@ -38,8 +38,13 @@ public:
     void finishTurn() noexcept { active_ = false; }
     /// False when some of the turn's work had to stay to preserve another edit.
     [[nodiscard]] bool failTurn();
+    [[nodiscard]] bool turnEdited() const noexcept { return run_.revision != 0; }
+    [[nodiscard]] bool canUndoTurn() const;
     [[nodiscard]] bool undoTurn();
-    [[nodiscard]] std::span<const steps::MeasureSpan> lastMeasures() const { return measures_; }
+    [[nodiscard]] std::span<const steps::MeasureSpan> lastMeasures() const {
+        return measures_ ? std::span<const steps::MeasureSpan>(*measures_)
+                         : std::span<const steps::MeasureSpan>{};
+    }
 
     [[nodiscard]] const core::Song& song() const override;
     [[nodiscard]] steps::StepState stepState() const override;
@@ -64,7 +69,10 @@ private:
     ScoreDocument::EditRun run_;
     bool active_ = false;
     std::string name_ = "Chat: edit";
-    std::vector<steps::MeasureSpan> measures_;
+    std::shared_ptr<ScoreDocument::Highlights> measures_;
+    QPointer<ScoreDocument> undoTarget_;
+    std::uint64_t undoDocument_ = 0;
+    std::uint64_t undoRevision_ = 0;
     QMetaObject::Connection rangeEnd_;
 };
 

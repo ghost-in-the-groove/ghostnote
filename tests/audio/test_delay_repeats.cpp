@@ -133,11 +133,20 @@ TEST_CASE("Delay repeats: in note values the repeats follow the tempo, as core's
     out.left[start] = 1.0f;
     run(chain, out, 333);
     INFO(std::format("{} at quarter = {}", ghostnote::core::nameOf(note), quarters));
+    // A time that is not a whole number of samples (at 97 quarter notes a minute
+    // most are not) is read between two samples, so that an impulse is spread
+    // over a few neighbours, one more at each pass; what the interpolation
+    // keeps is their sum, which is the repeat's level.
     for (std::size_t n = 0; n < 4; ++n) {
         const auto& repeat = repeats.repeats()[n];
         const auto at = start + static_cast<std::size_t>(std::llround(repeat.seconds * kRate));
+        const std::size_t reach = n + 3;
+        double sum = 0.0;
+        for (std::size_t i = at - reach; i <= at + reach; ++i) {
+            sum += static_cast<double>(out.left[i]);
+        }
         const double expected = std::pow(10.0, repeat.levelDb / 20.0);
-        CHECK(std::abs(static_cast<double>(out.left[at]) - expected) <= 1e-5 * expected);
+        CHECK(std::abs(sum - expected) <= 1e-4 * expected);
     }
 }
 

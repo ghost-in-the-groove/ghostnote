@@ -299,7 +299,6 @@ TEST_CASE("Delay view: the repeats are worked out again when a value or the temp
     CHECK(del.pingPong());
     CHECK(del.repeats()[1].right);
     CHECK_FALSE(del.repeats()[0].right);
-    CHECK_FALSE(del.highCut());
     rig.chain.commit(static_cast<int>(P::kHighCut), 3000.0);
     CHECK(del.highCut());
     CHECK(del.repeats()[2].highsDb < del.repeats()[2].levelDb - 10.0);

@@ -457,6 +457,15 @@ writes songs.
   selected one" (by category), "Connect the block to...", "Add a path beside the
   block", beside the commands that move and take blocks out, and all are in the
   command palette.
+  The reasons a drop is refused are told in the player's language (each has a
+  code in core, `RigRefusal`, and its words in the app, in English and Spanish).
+  The cable into the rig's output can be taken by its end too: every block
+  feeds the last one, so it shows why it can go nowhere. Several blocks are
+  chosen together with Shift+click or Shift+arrows, and "Add a path beside the
+  blocks chosen" wraps them all in a split and a mix. A drag that nears an edge
+  scrolls the board, and a drag on its bare ground moves the view. In a short
+  panel with a block's full view open the bar of blocks folds by itself, and a
+  click on its button opens it anyway.
 - The Rig tab has a browser of rigs, opened by the rig's name in the tab's top
   row, Sound > Rig > Choose a rig or the command palette: over the strip, not a
   dialog, so the score stays in view and playback goes on. Ghostnote's six rigs

@@ -51,8 +51,32 @@ Item {
     }
     onPinNodeChanged: refreshPins()
 
+    /// Where the pointer was last, in the window, while a drag lasts: the board
+    /// scrolls by itself when it nears an edge, and the drag follows.
+    property point lastScene: Qt.point(0, 0)
+    /// How near the edge of the board's room, in pixels, scrolls it, and the
+    /// most it scrolls in one tick.
+    readonly property real edgeReach: 36
+    readonly property real edgeSpeed: 16
+
+    /// How far to scroll along one axis for a pointer `at` of a room `size` long:
+    /// none in the middle, more the nearer the edge, and none where the content
+    /// has no more to show that way.
+    function edgePush(at: real, size: real, offset: real, content: real): real {
+        let push = 0;
+        if (at < root.edgeReach)
+            push = -root.edgeSpeed * (1 - Math.max(0, at) / root.edgeReach);
+        else if (at > size - root.edgeReach)
+            push = root.edgeSpeed * (1 - Math.max(0, size - at) / root.edgeReach);
+        const room = content - size;
+        if (push < 0 && offset <= 0 || push > 0 && offset >= room)
+            return 0;
+        return Math.max(-offset, Math.min(room - offset, push));
+    }
+
     /// The pointer, or a chip of the bar, took the drag to this point of the window.
     function dragTo(scene: point) {
+        root.lastScene = scene;
         const at = surface.mapFromItem(null, scene.x, scene.y);
         const over = bar.contains(bar.mapFromItem(null, scene.x, scene.y));
         root.overBar = over;
@@ -79,18 +103,20 @@ Item {
     activeFocusOnTab: true
 
     Keys.onPressed: event => {
+        // Shift keeps where the choice was, so several blocks are chosen together.
+        const several = (event.modifiers & Qt.ShiftModifier) !== 0;
         switch (event.key) {
         case Qt.Key_Left:
-            board.step(0);
+            several ? board.extendStep(0) : board.step(0);
             break;
         case Qt.Key_Right:
-            board.step(1);
+            several ? board.extendStep(1) : board.step(1);
             break;
         case Qt.Key_Up:
-            board.step(2);
+            several ? board.extendStep(2) : board.step(2);
             break;
         case Qt.Key_Down:
-            board.step(3);
+            several ? board.extendStep(3) : board.step(3);
             break;
         case Qt.Key_Return:
         case Qt.Key_Enter:
@@ -119,6 +145,28 @@ Item {
         sequence: "Escape"
         enabled: drag.active
         onActivated: drag.cancel()
+    }
+
+    // Near an edge a drag scrolls the board, 30 times a second; it runs only
+    // then.
+    Timer {
+        id: edgeScroll
+
+        objectName: "rigEdgeScroll"
+        readonly property point at: scroller.mapFromItem(null, root.lastScene.x, root.lastScene.y)
+        readonly property real pushX: root.edgePush(at.x, scroller.width, scroller.contentX,
+                                                    scroller.contentWidth)
+        readonly property real pushY: root.edgePush(at.y, scroller.height, scroller.contentY,
+                                                    scroller.contentHeight)
+
+        interval: 33
+        repeat: true
+        running: drag.active && !root.overBar && (pushX !== 0 || pushY !== 0)
+        onTriggered: {
+            scroller.contentX += pushX;
+            scroller.contentY += pushY;
+            root.dragTo(root.lastScene);
+        }
     }
 
     RigBoardDrag {
@@ -191,7 +239,14 @@ Item {
             // A drag: a card, a cable's end or an output's cable taken at the
             // press, then carried (RigBoardDrag); nothing is there to take on
             // the bare ground.
+            // On the bare ground it moves the view instead, as dragging a page does.
             DragHandler {
+                id: grab
+
+                property bool panning: false
+                property point panFrom: Qt.point(0, 0)
+                property point panScene: Qt.point(0, 0)
+
                 target: null
                 acceptedButtons: Qt.LeftButton
                 onActiveChanged: {
@@ -199,15 +254,33 @@ Item {
                         root.pointed = true;
                         root.forceActiveFocus();
                         root.pointed = false;
-                        if (drag.begin(centroid.pressPosition.x, centroid.pressPosition.y))
+                        if (drag.begin(centroid.pressPosition.x, centroid.pressPosition.y)) {
                             root.dragTo(centroid.scenePosition);
+                        } else {
+                            // `panScene` is where the press was, in the window.
+                            const press = surface.mapToItem(null, centroid.pressPosition.x,
+                                                            centroid.pressPosition.y);
+                            panning = true;
+                            panFrom = Qt.point(scroller.contentX, scroller.contentY);
+                            panScene = Qt.point(press.x, press.y);
+                        }
                     } else {
+                        panning = false;
                         drag.drop();
                     }
                 }
                 onCentroidChanged: {
-                    if (active && drag.active)
+                    if (!active)
+                        return;
+                    if (drag.active) {
                         root.dragTo(centroid.scenePosition);
+                    } else if (panning) {
+                        const to = centroid.scenePosition;
+                        scroller.contentX = Math.max(0, Math.min(scroller.contentWidth - scroller.width,
+                                                                 panFrom.x - (to.x - panScene.x)));
+                        scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+                                                                 panFrom.y - (to.y - panScene.y)));
+                    }
                 }
             }
             // The pins of the card under the pointer show.
@@ -221,7 +294,16 @@ Item {
                         root.hover = -1;
                 }
             }
+            // Shift+click adds the blocks between to those chosen.
             TapHandler {
+                acceptedModifiers: Qt.ShiftModifier
+                onTapped: point => {
+                    if (!board.extend(board.nodeAt(point.position.x, point.position.y)))
+                        root.choose(board.nodeAt(point.position.x, point.position.y));
+                }
+            }
+            TapHandler {
+                acceptedModifiers: Qt.NoModifier
                 onTapped: point => root.choose(board.nodeAt(point.position.x, point.position.y))
                 onDoubleTapped: point => {
                     root.choose(board.nodeAt(point.position.x, point.position.y));
@@ -392,6 +474,7 @@ Item {
         width: parent.width
         board: board
         drag: drag
+        squeezed: root.viewing && root.height < Theme.boardTallEnough
         removing: root.overBar && drag.what === "card"
         onDragMoved: scene => root.dragTo(scene)
     }

@@ -59,6 +59,12 @@ RigEditor::RigEditor(QObject* parent) : EffectEditor(parent) {
     connect(this, &RigEditor::placeChanged, this, &RigEditor::clearNotice);
     // The view of the open block going lets go of what was heard through it.
     connect(this, &EffectEditor::openChanged, this, &RigEditor::letAllGo);
+    // Choosing another block on its own gives a range up.
+    connect(this, &EffectEditor::currentChanged, this, [this] {
+        if (!extending_) {
+            clearRange();
+        }
+    });
     // Another block's parameters carry other marks, and no knob is touched yet.
     connect(this, &EffectEditor::openChanged, this, [this] {
         touched_ = false;
@@ -394,6 +400,9 @@ void RigEditor::sync() {
     if (placed != canLayOut_) {
         canLayOut_ = placed;
         emit layoutChanged();
+    }
+    if (rangeStart_ != 0) {
+        emit rangeChanged(); // the rows moved, or the block went
     }
     emit rigSynced();
 }
@@ -1046,7 +1055,7 @@ bool RigEditor::edit(Make make) {
     try {
         command = make(*song, shown_->track, shown_->rig);
     } catch (const std::exception& refused) {
-        document_->refuse(QString::fromUtf8(refused.what()));
+        document_->refuse(refusalText(refused));
         return false;
     }
     return command && document_->executeEdit(std::move(command));
@@ -1237,12 +1246,61 @@ RigEditor::BoardVerdict RigEditor::checkBoardEdit(const BoardEdit& wanted) const
         return {.changes = boardCommand(*song, shown_->track, shown_->rig, wanted) != nullptr,
                 .why = {}};
     } catch (const std::exception& refused) {
-        QString why = QString::fromUtf8(refused.what());
-        if (!why.isEmpty()) {
-            why[0] = why[0].toUpper();
-        }
-        return {.changes = false, .why = why};
+        return {.changes = false, .why = refusalText(refused)};
     }
+}
+
+QString RigEditor::refusalText(core::RigRefusal why) {
+    using core::RigRefusal;
+    switch (why) {
+    case RigRefusal::MadeAtSource:
+        return tr(
+            "A block made from the notes stands at the rig's input, before every other block");
+    case RigRefusal::OneOfAKind:
+        return tr("A rig holds only one block of this kind");
+    case RigRefusal::ReachesNoOutput:
+        return tr("A block would be left reaching no output");
+    case RigRefusal::TooManyPaths:
+        return tr("A rig runs at most %1 paths side by side").arg(core::kMaxRigPaths);
+    case RigRefusal::TooManyBlocks:
+        return tr("A rig holds at most %1 blocks").arg(core::kMaxRigBlocks);
+    case RigRefusal::NoIdentifier:
+        return tr("This rig has no room left for new blocks");
+    case RigRefusal::NoSuchCable:
+        return tr("The block takes no such cable");
+    case RigRefusal::LastCable:
+        return tr("A block needs at least one cable in");
+    case RigRefusal::Loop:
+        return tr("That cable would make a loop: a block would feed itself");
+    case RigRefusal::CableTaken:
+        return tr("That cable is there already");
+    case RigRefusal::NotBefore:
+        return tr("A cable can only come from a block that stands before the one it enters");
+    case RigRefusal::BoardCell:
+        return tr("That place is too far from the board's corner");
+    case RigRefusal::NoOutputPort:
+        return tr("That block has no such output");
+    case RigRefusal::NoInputPort:
+        return tr("That block has no such input");
+    case RigRefusal::PathOrder:
+        return tr("A path goes beside blocks from the first to the last");
+    case RigRefusal::PathRoom:
+        return tr("A path needs a split and a mix, and the rig has no room for them");
+    case RigRefusal::Other:
+        break;
+    }
+    return tr("The rig would not hold together");
+}
+
+QString RigEditor::refusalText(const std::exception& refused) {
+    if (const auto* coded = dynamic_cast<const core::RigRefused*>(&refused)) {
+        return refusalText(coded->why());
+    }
+    QString words = QString::fromUtf8(refused.what());
+    if (!words.isEmpty()) {
+        words[0] = words[0].toUpper();
+    }
+    return words;
 }
 
 bool RigEditor::applyBoardEdit(const BoardEdit& wanted) {
@@ -1334,8 +1392,57 @@ bool RigEditor::connectCurrentTo(int row) {
 bool RigEditor::addPathAroundCurrent() {
     const std::optional<core::RigBlockId> block =
         current() >= 0 ? blockAt(static_cast<std::size_t>(current())) : std::nullopt;
-    return block &&
-           applyBoardEdit({.kind = BoardEdit::Kind::AddPath, .block = *block, .last = *block});
+    if (!block) {
+        return false;
+    }
+    core::RigBlockId first = *block;
+    core::RigBlockId last = *block;
+    if (const int from = rangeFrom(); from >= 0) {
+        first = *blockAt(static_cast<std::size_t>(from));
+        last = *blockAt(static_cast<std::size_t>(rangeTo()));
+    }
+    const bool made =
+        applyBoardEdit({.kind = BoardEdit::Kind::AddPath, .block = first, .last = last});
+    if (made) {
+        clearRange();
+    }
+    return made;
+}
+
+int RigEditor::rangeFrom() const noexcept {
+    const int start = rangeStart_ != 0 ? rowOfId(rangeStart_) : -1;
+    return start < 0 || current() < 0 || start == current() ? -1 : std::min(start, current());
+}
+
+int RigEditor::rangeTo() const noexcept {
+    const int start = rangeStart_ != 0 ? rowOfId(rangeStart_) : -1;
+    return start < 0 || current() < 0 || start == current() ? -1 : std::max(start, current());
+}
+
+bool RigEditor::extendTo(int row) {
+    const std::optional<core::RigBlockId> target =
+        row >= 0 ? blockAt(static_cast<std::size_t>(row)) : std::nullopt;
+    if (!target) {
+        return false;
+    }
+    if (rangeStart_ == 0 && current() >= 0) {
+        if (const std::optional<core::RigBlockId> was =
+                blockAt(static_cast<std::size_t>(current()))) {
+            rangeStart_ = *was;
+        }
+    }
+    extending_ = true;
+    setCurrent(row);
+    extending_ = false;
+    emit rangeChanged();
+    return true;
+}
+
+void RigEditor::clearRange() {
+    if (rangeStart_ != 0) {
+        rangeStart_ = 0;
+        emit rangeChanged();
+    }
 }
 
 void RigEditor::moveTo(int row, int part, int slot) {

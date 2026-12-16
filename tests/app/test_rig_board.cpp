@@ -1097,7 +1097,7 @@ TEST_CASE("rig board: a cable taken by its end moves, goes, or is refused", "[ap
         REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
         pointAt(drag, {.x = pin.x, .y = pin.y + 300.0f});
         CHECK(drag.refused());
-        CHECK(drag.message().contains(QStringLiteral("takes nothing else")));
+        CHECK(drag.message().contains(QStringLiteral("at least one cable")));
         CHECK(drag.message().contains(QStringLiteral("take the block out")));
         CHECK_FALSE(drag.drop());
         CHECK(shown.rig() == before);
@@ -1248,4 +1248,70 @@ TEST_CASE("rig board: the cables in a drag's hand are written over the same node
     drag.cancel();
     CHECK(cables.draw(node.get()) == node.get());
     CHECK(verticesOf(node.get()) == count);
+}
+
+TEST_CASE("rig board: the cable into the rig's output is taken by its end, and goes nowhere else",
+          "[app][rig]") {
+    Shown shown;
+    const core::Rig before = shown.rig();
+    app::RigBoardDrag drag;
+    drag.setBoard(&shown.board);
+    const app::RigBoard& board = shown.board.board();
+    const app::BoardMetrics& metrics = shown.board.metrics();
+    const app::BoardPoint pin = app::inputPin(board, metrics, board.output(), 0);
+    REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+    CHECK(drag.what() == QStringLiteral("cable"));
+    CHECK(drag.drawing());
+    // On the first block's input: every block feeds the last, so it would be a loop.
+    pointAt(drag, app::inputPin(board, metrics, 1, 0));
+    CHECK(drag.refused());
+    CHECK(drag.message().contains(QStringLiteral("loop")));
+    // On nothing: the output keeps a cable, and says why.
+    pointAt(drag, {.x = pin.x + 40.0f, .y = pin.y + 300.0f});
+    CHECK(drag.refused());
+    CHECK(drag.message().contains(QStringLiteral("output must take a cable")));
+    CHECK_FALSE(drag.drop());
+    CHECK(shown.rig() == before);
+    // Back on the output where it was: nothing to do, nothing refused.
+    REQUIRE(drag.begin(static_cast<qreal>(pin.x), static_cast<qreal>(pin.y)));
+    pointAt(drag, {.x = pin.x - 1.0f, .y = pin.y});
+    CHECK_FALSE(drag.refused());
+    CHECK_FALSE(drag.drop());
+}
+
+TEST_CASE("rig board: several blocks chosen together get a path around them", "[app][rig]") {
+    Shown shown;
+    const core::Rig before = shown.rig();
+    REQUIRE(before.blocks.size() >= 3);
+    // Shift+click and Shift+arrows keep where the choice was.
+    REQUIRE(shown.board.select(1));
+    CHECK(shown.editor.rangeFrom() == -1);
+    REQUIRE(shown.board.extend(3));
+    CHECK(shown.editor.rangeFrom() == 0);
+    CHECK(shown.editor.rangeTo() == 2);
+    CHECK_FALSE(shown.flag(0, RigBoardModel::InRangeRole));
+    CHECK(shown.flag(1, RigBoardModel::InRangeRole));
+    CHECK(shown.flag(2, RigBoardModel::InRangeRole));
+    CHECK(shown.flag(3, RigBoardModel::InRangeRole));
+    CHECK_FALSE(shown.flag(4, RigBoardModel::InRangeRole));
+    // An end is no block: it does not join.
+    CHECK_FALSE(shown.board.extend(0));
+    // Plain choosing gives the range up; extending by arrow takes it up again.
+    REQUIRE(shown.board.select(2));
+    CHECK(shown.editor.rangeFrom() == -1);
+    CHECK_FALSE(shown.flag(1, RigBoardModel::InRangeRole));
+    REQUIRE(shown.board.select(1));
+    REQUIRE(shown.board.extendStep(1));
+    CHECK(shown.editor.rangeFrom() == 0);
+    CHECK(shown.editor.rangeTo() == 1);
+    REQUIRE(shown.board.extendStep(1));
+    CHECK(shown.editor.rangeTo() == 2);
+    // The path goes around all three, as one step that one undo takes back.
+    REQUIRE(shown.editor.addPathAroundCurrent());
+    CHECK(shown.score().undoName() == app::ScoreDocument::tr("Add path"));
+    CHECK(shown.rig().blocks.size() == before.blocks.size() + 2);
+    CHECK(core::rigPaths(shown.rig()) == 2);
+    CHECK(shown.editor.rangeFrom() == -1);
+    shown.score().undo();
+    CHECK(shown.rig() == before);
 }

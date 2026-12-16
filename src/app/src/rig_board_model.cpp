@@ -108,6 +108,8 @@ void RigBoardModel::setEditor(RigEditor* editor) {
         connections_.append(connect(editor, &RigEditor::rigSynced, this, &RigBoardModel::refresh));
         connections_.append(
             connect(editor, &EffectEditor::currentChanged, this, &RigBoardModel::followEditor));
+        connections_.append(
+            connect(editor, &RigEditor::rangeChanged, this, [this] { refreshRange(false); }));
     }
     refresh();
     emit editorChanged();
@@ -214,6 +216,21 @@ void RigBoardModel::refresh() {
         emit revisionChanged();
     }
     followEditor();
+    refreshRange(true);
+}
+
+void RigBoardModel::refreshRange(bool force) {
+    const int from = editor_ ? editor_->rangeFrom() : -1;
+    const int to = editor_ ? editor_->rangeTo() : -1;
+    if (!force && from == rangeFrom_ && to == rangeTo_) {
+        return;
+    }
+    const bool had = rangeFrom_ >= 0;
+    rangeFrom_ = from;
+    rangeTo_ = to;
+    if ((had || from >= 0) && !cards_.empty()) {
+        emit dataChanged(index(0), index(static_cast<int>(cards_.size()) - 1), {InRangeRole});
+    }
 }
 
 void RigBoardModel::apply(std::vector<Card> fresh) {
@@ -353,9 +370,18 @@ bool RigBoardModel::select(int node) {
     // The editor's current block is the one the commands act on; an end is no
     // block, so none is current while the cursor is on one.
     cursorKey_ = key;
+    editor_->clearRange();
     editor_->setCurrent(card.role == BoardRole::Block ? card.row : -1);
     moveCursorTo(key);
     return true;
+}
+
+std::optional<std::size_t> RigBoardModel::neighbour(int direction) const {
+    const BoardNeighbours& near = board_.neighbours[static_cast<std::size_t>(cursor_)];
+    return direction == 0   ? near.left
+           : direction == 1 ? near.right
+           : direction == 2 ? near.up
+                            : near.down;
 }
 
 bool RigBoardModel::step(int direction) {
@@ -365,12 +391,25 @@ bool RigBoardModel::step(int direction) {
     if (cursor_ < 0) {
         return select(blocks() > 0 ? 1 : 0);
     }
-    const BoardNeighbours& near = board_.neighbours[static_cast<std::size_t>(cursor_)];
-    const std::optional<std::size_t>& target = direction == 0   ? near.left
-                                               : direction == 1 ? near.right
-                                               : direction == 2 ? near.up
-                                                                : near.down;
+    const std::optional<std::size_t> target = neighbour(direction);
     return target && select(static_cast<int>(*target));
+}
+
+bool RigBoardModel::extend(int node) {
+    if (node < 0 || static_cast<std::size_t>(node) >= cards_.size() || editor_ == nullptr ||
+        !cursorOnBlock()) {
+        return false;
+    }
+    const Card& card = cards_[static_cast<std::size_t>(node)];
+    return card.role == BoardRole::Block && editor_->extendTo(card.row);
+}
+
+bool RigBoardModel::extendStep(int direction) {
+    if (!cursorOnBlock()) {
+        return false;
+    }
+    const std::optional<std::size_t> target = neighbour(direction);
+    return target && extend(static_cast<int>(*target));
 }
 
 bool RigBoardModel::openCursor() {
@@ -522,6 +561,9 @@ QVariant RigBoardModel::data(const QModelIndex& index, int role) const {
         return -1.0;
     case ClippedRole:
         return false;
+    case InRangeRole:
+        return card.role == BoardRole::Block && rangeFrom_ >= 0 && card.row >= rangeFrom_ &&
+               card.row <= rangeTo_;
     default:
         break;
     }
@@ -535,6 +577,7 @@ QHash<int, QByteArray> RigBoardModel::roleNames() const {
         {BypassedRole, "bypassed"}, {AudibleRole, "audible"}, {MovesRole, "moves"},
         {MissingRole, "missing"},   {XRole, "cardX"},         {YRole, "cardY"},
         {SpeechRole, "speech"},     {ShareRole, "share"},     {ClippedRole, "clipped"},
+        {InRangeRole, "inRange"},
     };
 }
 

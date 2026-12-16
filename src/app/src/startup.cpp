@@ -30,6 +30,7 @@
 #include "qml_network.hpp"
 #include "quit_as_crash.hpp"
 #include "recent_scores.hpp"
+#include "rig_editor.hpp"
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
@@ -3375,6 +3376,54 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the compressor added was not undone, or its view stayed open");
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("open", false);
+        return true;
+    });
+    // The Rig tab (ADR-0441): a track with no rig says what to do, a built-in
+    // rig shows as cards, a block opens to its view, and undo takes it back.
+    steps_.emplace_back([this, check] {
+        setLowerPanel("open", true);
+        setLowerPanel("tab", QStringLiteral("rig"));
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* empty = findItem(window_->contentItem(), QStringLiteral("rigEmpty"));
+        if (rig == nullptr || empty == nullptr || !empty->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->ready() && !rig->hasRig(), "its Rig tab has a rig on a track with none");
+        check(rig->loadBuiltin(QStringLiteral("crunch")) && rig->hasRig(),
+              "its Rig tab chose no built-in rig");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* strip = findItem(window_->contentItem(), QStringLiteral("rigCards"));
+        auto* card = findItem(window_->contentItem(), QStringLiteral("effectCard"));
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (strip == nullptr || card == nullptr || rig == nullptr || !card->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(strip->isVisible() && rig->count() > 0, "its Rig tab shows no card for the rig");
+        check(findItem(window_->contentItem(), QStringLiteral("rigAdd")) != nullptr,
+              "its Rig tab has no card to add a block");
+        check(findItem(window_->contentItem(), QStringLiteral("rigEffectsDoor")) != nullptr,
+              "its Rig tab has no door to the effects");
+        rig->setCurrent(0);
+        rig->setOpenId(rig->currentId());
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* view = findItem(window_->contentItem(), QStringLiteral("rigView"));
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (view == nullptr || rig == nullptr || !view->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->open() == 0, "the rig's block did not open to its view");
+        rig->setOpenId(0);
+        score_->undo();
+        check(!rig->hasRig() && rig->count() == 0, "the rig chosen was not undone");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;

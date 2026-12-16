@@ -52,6 +52,35 @@ bool EffectEditor::editOpen(const OpenEdit& /*make*/) {
     return false;
 }
 
+bool EffectEditor::editBand(const BandEdit& edit) {
+    using Kind = BandEdit::Kind;
+    return editOpen([&edit](const core::Song& song, core::ChainPlace place, std::size_t index) {
+        switch (edit.kind) {
+        case Kind::Add:
+            return core::addEqBand(song, place, index, edit.value);
+        case Kind::Change:
+            return core::changeEqBand(song, place, index, edit.band, edit.value);
+        case Kind::Remove:
+            break;
+        }
+        return core::removeEqBand(song, place, index, edit.band);
+    });
+}
+
+void EffectEditor::hearEnd(core::EffectId id, std::size_t parameter, bool edited) {
+    if (edited) {
+        return; // the edited song replaces what was heard
+    }
+    const core::Effect* effect = effectWithId(id);
+    if (effect == nullptr || parameter >= effect->values.size()) {
+        return;
+    }
+    const std::span<const core::EffectParameter> parameters = core::effectParameters(effect->kind);
+    if (parameter < parameters.size()) {
+        hearValue(id, parameter, effectLaneClampValue(parameters[parameter], effect->values[parameter]));
+    }
+}
+
 void EffectEditor::setCurrent(int current) {
     const int chosen = rows_.empty() ? -1 : std::clamp(current, -1, count() - 1);
     currentId_ = chosen < 0 ? 0 : rows_[static_cast<std::size_t>(chosen)].id;
@@ -395,10 +424,14 @@ bool EffectEditor::preview(int parameter, double value) {
 }
 
 void EffectEditor::endPreview(int parameter) {
-    const core::Effect* effect = openEffect();
-    if (effect != nullptr && parameter >= 0 &&
-        static_cast<std::size_t>(parameter) < effect->values.size()) {
-        preview(parameter, effect->values[static_cast<std::size_t>(parameter)]);
+    if (parameter >= 0 && openEffect() != nullptr) {
+        hearEnd(openId_, static_cast<std::size_t>(parameter), false);
+    }
+}
+
+void EffectEditor::gestureDone(int parameter) {
+    if (parameter >= 0 && openEffect() != nullptr) {
+        hearEnd(openId_, static_cast<std::size_t>(parameter), true);
     }
 }
 
@@ -408,11 +441,11 @@ void EffectEditor::commit(int parameter, double value) {
         return;
     }
     const double kept = effectLaneClampValue(*spec, value);
-    if (!writeValue(openId_, static_cast<std::size_t>(parameter), kept)) {
-        // Nothing changed (the drag came back where it started) or it was
-        // refused: playback hears the song's value again.
-        endPreview(parameter);
-    }
+    // The edit first, then what was heard is over: nothing changed (the drag
+    // came back where it started) or it was refused, and playback hears the
+    // song's value again.
+    const bool changed = writeValue(openId_, static_cast<std::size_t>(parameter), kept);
+    hearEnd(openId_, static_cast<std::size_t>(parameter), changed);
 }
 
 // ---- Macros (ADR-0413, ADR-0417) -----------------------------------------------
@@ -498,17 +531,16 @@ void EffectEditor::endMacroPreview(int effectId, int macro) {
         return;
     }
     // Every parameter the macro could have set goes back to the song's value.
-    const core::Macro& chosen = table[static_cast<std::size_t>(macro)];
-    const auto back = [&](std::size_t parameter) {
-        if (parameter < effect->values.size()) {
-            hearValue(static_cast<core::EffectId>(effectId), parameter, effect->values[parameter]);
-        }
-    };
-    for (const core::MacroMove& move : chosen.moves) {
-        back(move.parameter);
+    endMacroHearing(static_cast<core::EffectId>(effectId),
+                    table[static_cast<std::size_t>(macro)], false);
+}
+
+void EffectEditor::endMacroHearing(core::EffectId id, const core::Macro& macro, bool edited) {
+    for (const core::MacroMove& move : macro.moves) {
+        hearEnd(id, move.parameter, edited);
     }
-    for (const core::MacroSetting& setting : chosen.setup) {
-        back(setting.parameter);
+    for (const core::MacroSetting& setting : macro.setup) {
+        hearEnd(id, setting.parameter, edited);
     }
 }
 
@@ -530,12 +562,12 @@ void EffectEditor::commitMacro(int effectId, int macro, double position) {
         endMacroPreview(effectId, macro);
         return;
     }
-    if (!writeMacro(static_cast<core::EffectId>(effectId), static_cast<std::size_t>(macro),
-                    position)) {
-        // Nothing changed (the drag came back where it started), or it was
-        // refused: playback hears the song's values again.
-        endMacroPreview(effectId, macro);
-    }
+    // The edit first, then what was heard is over (nothing changed, or it was
+    // refused: playback hears the song's values again).
+    const bool changed = writeMacro(static_cast<core::EffectId>(effectId),
+                                    static_cast<std::size_t>(macro), position);
+    endMacroHearing(static_cast<core::EffectId>(effectId), table[static_cast<std::size_t>(macro)],
+                    changed);
 }
 
 void EffectEditor::lightMacro(int effectId, int macro) {
@@ -627,6 +659,8 @@ QVariant EffectEditor::data(const QModelIndex& index, int role) const {
         return static_cast<int>(row.macroCount);
     case MacrosRole:
         return macrosOf(row);
+    case RowRole:
+        return index.row();
     default:
         return {};
     }
@@ -642,6 +676,7 @@ QHash<int, QByteArray> EffectEditor::roleNames() const {
         {EffectIdRole, "effectId"},
         {MacroCountRole, "macroCount"},
         {MacrosRole, "macros"},
+        {RowRole, "row"},
     };
 }
 

@@ -15,7 +15,11 @@ Rectangle {
 
     /// What the card reads and writes: the strip's editor, and the card's row.
     required property EffectEditor editor
+    /// The card's place in the strip it is shown in, and its row of the editor
+    /// (the two are the same in a chain; a rig's strip shows its blocks
+    /// section by section).
     required property int index
+    required property int row
     required property string kind
     required property string name
     required property bool bypassed
@@ -40,7 +44,7 @@ Rectangle {
     property bool metering: false
     property string chainPoint
 
-    readonly property bool current: card.editor.current === index
+    readonly property bool current: card.editor.current === row
     readonly property bool opened: card.editor.openId === effectId
 
     /// The card asks for its menu, under `anchor` or at the pointer for none.
@@ -65,9 +69,9 @@ Rectangle {
     // Tab reaches each card: Space chooses it, the menu key opens its
     // menu (ADR-0235).
     activeFocusOnTab: true
-    Keys.onSpacePressed: card.editor.current = card.index
-    Keys.onReturnPressed: card.editor.current = card.index
-    Keys.onEnterPressed: card.editor.current = card.index
+    Keys.onSpacePressed: card.editor.current = card.row
+    Keys.onReturnPressed: card.editor.current = card.row
+    Keys.onEnterPressed: card.editor.current = card.row
     Keys.onMenuPressed: card.openMenu()
     Keys.onPressed: event => {
         if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
@@ -77,9 +81,9 @@ Rectangle {
     }
     Accessible.role: Accessible.ListItem
     Accessible.name: card.bypassed ? qsTr("%1, effect %2 of %3, off").arg(card.name)
-                                     .arg(card.index + 1).arg(card.editor.count)
+                                     .arg(card.row + 1).arg(card.editor.count)
                                    : qsTr("%1, effect %2 of %3").arg(card.name)
-                                     .arg(card.index + 1).arg(card.editor.count)
+                                     .arg(card.row + 1).arg(card.editor.count)
     Accessible.selected: card.current
 
     // The line the sound takes from the card before.
@@ -95,7 +99,7 @@ Rectangle {
     // While a view is open, a card chosen shows its own.
     TapHandler {
         onTapped: {
-            card.editor.current = card.index;
+            card.editor.current = card.row;
             if (card.viewing)
                 card.editor.openId = card.effectId;
         }
@@ -110,7 +114,7 @@ Rectangle {
         cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
         onActiveChanged: {
             if (active) {
-                card.editor.current = card.index;
+                card.editor.current = card.row;
                 card.dragBegan();
             } else {
                 card.dragEnded();
@@ -133,8 +137,8 @@ Rectangle {
         tip: card.bypassed ? qsTr("Turn %1 on").arg(card.name)
                            : qsTr("Turn %1 off").arg(card.name)
         onClicked: {
-            card.editor.current = card.index;
-            card.editor.setBypassed(card.index, !card.bypassed);
+            card.editor.current = card.row;
+            card.editor.setBypassed(card.row, !card.bypassed);
         }
     }
     PlainLabel {
@@ -217,7 +221,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 6
         visible: !card.viewing
-        text: card.index + 1
+        text: card.row + 1
         font.pixelSize: Theme.fontCaption
         color: Theme.faint
         Accessible.ignored: true
@@ -234,7 +238,7 @@ Rectangle {
         text: qsTr("Open")
         Accessible.name: qsTr("Open %1").arg(card.name)
         onClicked: {
-            card.editor.current = card.index;
+            card.editor.current = card.row;
             card.editor.openId = card.effectId;
         }
     }

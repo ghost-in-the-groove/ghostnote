@@ -35,7 +35,7 @@ TEST_CASE("Panel layout: each panel starts at its edge", "[app][panels]") {
     const PanelLayout layout;
     CHECK(layout.left()->panels() == list({"note-effects"}));
     CHECK(layout.right()->panels() == list({"song", "tuner"}));
-    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "effects"}));
+    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     // The note effects show; the right and the bottom are closed, ready to
     // show the song panel and the piano roll.
     CHECK(layout.left()->shown() == QStringLiteral("note-effects"));
@@ -108,7 +108,7 @@ TEST_CASE("Panel layout: a panel moves to another edge", "[app][panels]") {
     // Shown, it shows at its new edge; its old edge closes.
     layout.moveTo(QStringLiteral("piano-roll"), QStringLiteral("right"), 0);
     CHECK(layout.right()->panels() == list({"piano-roll", "song", "tuner"}));
-    CHECK(layout.bottom()->panels() == list({"tracks", "instrument", "effects"}));
+    CHECK(layout.bottom()->panels() == list({"tracks", "instrument", "rig", "effects"}));
     CHECK(layout.pianoRoll()->place() == QStringLiteral("right"));
     CHECK(layout.right()->shown() == QStringLiteral("piano-roll"));
     CHECK_FALSE(layout.bottom()->open());
@@ -251,7 +251,7 @@ TEST_CASE("Panel layout: a state read back keeps only what it knows", "[app][pan
         R"("panels":{"tracks":{"width":5,"geometry":[1,2,0,4]}}})"));
     CHECK(layout.left()->panels() == list({"tuner", "note-effects"}));
     CHECK(layout.right()->panels() == list({"song"}));
-    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "effects"}));
+    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     CHECK(layout.left()->shown() == QStringLiteral("tuner"));
     CHECK(layout.detachedPanels() == list({"effects"}));
     CHECK(layout.tracks()->width() == PanelLayout::kNarrowest);
@@ -271,7 +271,7 @@ TEST_CASE("Panel layout: putting the panels back", "[app][panels]") {
     layout.reset();
     CHECK(layout.left()->panels() == list({"note-effects"}));
     CHECK(layout.right()->panels() == list({"song", "tuner"}));
-    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "effects"}));
+    CHECK(layout.bottom()->panels() == list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     CHECK(layout.detachedPanels().isEmpty());
     CHECK(layout.pianoRoll()->width() == 0);
     // Where its window was is kept for the next time it has one.

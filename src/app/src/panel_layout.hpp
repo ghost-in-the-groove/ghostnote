@@ -129,7 +129,7 @@ private:
 ///
 /// The panels are known here, each with the edge it starts at:
 /// "note-effects" at the left; "song" and "tuner" at the right; "tracks",
-/// "piano-roll", "instrument" and "effects" at the bottom.
+/// "piano-roll", "instrument", "rig" and "effects" at the bottom.
 ///
 /// `state` holds all of it as text for the window's state: read back, a
 /// panel it does not name docks where it starts, and what it names that is
@@ -145,6 +145,7 @@ class PanelLayout : public QObject {
     Q_PROPERTY(PanelEntry* tracks READ tracks CONSTANT)
     Q_PROPERTY(PanelEntry* pianoRoll READ pianoRoll CONSTANT)
     Q_PROPERTY(PanelEntry* instrument READ instrument CONSTANT)
+    Q_PROPERTY(PanelEntry* rig READ rig CONSTANT)
     Q_PROPERTY(PanelEntry* effects READ effects CONSTANT)
     /// Every panel's name, in the order they are listed.
     Q_PROPERTY(QStringList names READ names CONSTANT)
@@ -165,13 +166,14 @@ public:
         const char* name;
         Place place;
     };
-    static constexpr std::array<Home, 7> kPanels{{
+    static constexpr std::array<Home, 8> kPanels{{
         {"note-effects", Place::left},
         {"song", Place::right},
         {"tuner", Place::right},
         {"tracks", Place::bottom},
         {"piano-roll", Place::bottom},
         {"instrument", Place::bottom},
+        {"rig", Place::bottom},
         {"effects", Place::bottom},
     }};
     /// The least and the most width kept for a panel at the left or the right.
@@ -189,7 +191,8 @@ public:
     [[nodiscard]] PanelEntry* tracks() const { return entries_[3]; }
     [[nodiscard]] PanelEntry* pianoRoll() const { return entries_[4]; }
     [[nodiscard]] PanelEntry* instrument() const { return entries_[5]; }
-    [[nodiscard]] PanelEntry* effects() const { return entries_[6]; }
+    [[nodiscard]] PanelEntry* rig() const { return entries_[6]; }
+    [[nodiscard]] PanelEntry* effects() const { return entries_[7]; }
     [[nodiscard]] QStringList names() const;
     [[nodiscard]] QStringList detachedPanels() const { return detachedPanels_; }
     [[nodiscard]] bool roomy() const noexcept { return roomy_; }

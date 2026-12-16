@@ -66,12 +66,13 @@ MODULES: dict[str, Module] = {
     "notation": Module("notation", uses=("core", "files"), third_party=("yyjson",), never=("Qt", "JUCE")),
     "update": Module("update", uses=("core",), third_party=("yyjson",), never=("Qt", "JUCE", "FluidSynth")),
     "steps": Module("steps", uses=("core", "files", "io", "notation"), never=("Qt", "JUCE")),
+    "chat": Module("chat", uses=("core", "notation", "steps"), third_party=("yyjson",), never=("Qt", "JUCE")),
     "cli": Module("cli", uses=("core", "files", "audio", "audio_juce", "audio_fluid", "audio_nam", "audio_sndfile", "io",
-                               "notation", "update", "steps"),
+                               "notation", "update", "steps", "chat"),
                   never=("Qt", "JUCE", "FluidSynth"),
                   targets=("ghostnote-cli", "ghostnote_cli_json")),
     "app": Module("app", uses=("files", "audio", "audio_juce", "audio_fluid", "audio_nam", "audio_sndfile", "io", "notation",
-                               "update"),
+                               "update", "chat"),
                   third_party=("Qt",), never=("JUCE", "FluidSynth"),
                   targets=("ghostnote", "ghostnote_app_qml", "ghostnote_app_view", "ghostnote_app_icon")),
 }
@@ -93,9 +94,10 @@ TEST_FOLDERS: dict[str, FolderTests] = {
     "notation": FolderTests(("notation", "io")),
     "update": FolderTests(("update",)),
     "files": FolderTests(("files",)),
+    "chat": FolderTests(("chat",)),
     "cli": FolderTests(("cli", "steps"), runs_cli=True, dirs=("snapshots",)),
     "app": FolderTests(("app",), runs_cli=True),
-    "fuzz": FolderTests(("io", "audio", "audio_nam"),
+    "fuzz": FolderTests(("io", "audio", "audio_nam", "chat"),
                         targets=("ghostnote_fuzz_harnesses", "ghostnote_fuzz_corpus_tests")),
 }
 

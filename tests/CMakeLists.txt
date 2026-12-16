@@ -98,6 +98,7 @@ target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${C
 ghostnote_add_unit_tests(update LIBRARIES ghostnote::update)
 find_package(yyjson CONFIG REQUIRED)
 ghostnote_add_unit_tests(chat LIBRARIES ghostnote::chat yyjson::yyjson)
+target_compile_definitions(ghostnote_chat_tests PRIVATE GHOSTNOTE_CHAT_DIR="${PROJECT_SOURCE_DIR}/tests/chat")
 target_include_directories(ghostnote_chat_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/chat/src")
 ghostnote_add_unit_tests(files LIBRARIES ghostnote::files)
 target_compile_definitions(ghostnote_update_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")

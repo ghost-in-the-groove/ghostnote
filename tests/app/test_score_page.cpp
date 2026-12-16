@@ -66,9 +66,15 @@ TEST_CASE("Score page: metadata keeps the rendered staff lines visible", "[app]"
     component.loadFromModule("Ghostnote.App", "ScoreView");
     INFO(component.errorString().toStdString());
     REQUIRE(component.isReady());
+    // A view that fits its zoom to the width it is given zooms from its
+    // first zoom to the fitted one over a few frames, and each page paints
+    // again once the zoom has settled (a timer, which paintingCount() does not
+    // see), after the baseline below. The test is about the bands, not the
+    // zoom: the view keeps the zoom it is made with.
     std::unique_ptr<QObject> object(component.createWithInitialProperties(
         {{QStringLiteral("document"), QVariant::fromValue(&document)},
-         {QStringLiteral("editor"), QVariant::fromValue(&editor)}}));
+         {QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("fit"), QString()}}));
     auto* view = qobject_cast<QQuickItem*>(object.get());
     REQUIRE(view);
     view->setParentItem(window.contentItem());
@@ -77,6 +83,7 @@ TEST_CASE("Score page: metadata keeps the rendered staff lines visible", "[app]"
         return !document.busy() && ScorePage::paintingCount() == 0;
     };
     REQUIRE(settle(ready));
+    REQUIRE_FALSE(view->property("settling").toBool());
     const auto original = document.bands(0);
     REQUIRE(original);
     REQUIRE_FALSE(original->bands.empty());

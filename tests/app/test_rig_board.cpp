@@ -340,10 +340,9 @@ TEST_CASE("rig board: the arrows follow the cables and change path", "[app][rig]
     // A block on the path that went straight through.
     {
         const core::Rig& held = shown.rig();
-        const auto mix = std::ranges::find(held.blocks, core::EffectKind::Mix,
-                                           [](const core::RigBlock& block) {
-                                               return block.effect.kind;
-                                           });
+        const auto mix =
+            std::ranges::find(held.blocks, core::EffectKind::Mix,
+                              [](const core::RigBlock& block) { return block.effect.kind; });
         REQUIRE(mix != held.blocks.end());
         const auto bare = std::ranges::find_if(mix->from, [](const core::RigCable& cable) {
             return cable.fromPort == 1 && cable.from.has_value();

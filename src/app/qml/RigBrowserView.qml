@@ -663,6 +663,8 @@ FocusScope {
 
             property string style
             property string gain
+            /// The files that go with the rig, and their licences.
+            property string carried
 
             objectName: "rigSavePopup"
             parent: root
@@ -674,6 +676,7 @@ FocusScope {
                 saveName.text = root.editor.rigName;
                 save.style = "";
                 save.gain = "";
+                save.carried = root.editor.files.carriedText();
                 saveName.forceActiveFocus();
                 saveName.selectAll();
             }
@@ -735,6 +738,15 @@ FocusScope {
                             onClicked: save.gain = on ? "" : modelData.value
                         }
                     }
+                }
+                PlainLabel {
+                    objectName: "rigSaveFiles"
+                    visible: save.carried.length > 0
+                    width: 300
+                    wrapMode: Text.WordWrap
+                    text: save.carried
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
                 }
                 Row {
                     spacing: 8

@@ -267,6 +267,7 @@ Item {
                     cursor: board.cursor === index
                     held: root.activeFocus
                     opened: isBlock && root.editor.openId === blockId
+                    missingName: root.editor.files.missingNames[String(blockId)] ?? ""
                     dragging: drag.active && drag.what === "card" && drag.node === index
                     // The card in the hand follows the pointer; the others stand.
                     x: dragging ? drag.cardPos.x : cardX
@@ -379,6 +380,7 @@ Item {
         sourceComponent: EffectView {
             objectName: "rigView"
             editor: root.editor
+            files: root.editor.files
             tint: root.tint
         }
     }

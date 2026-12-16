@@ -28,9 +28,9 @@
 
 namespace ghostnote::app {
 
-class EffectChainEditor;
+class EffectEditor;
 
-/// The open equaliser of an EffectChainEditor, as its view shows and edits it
+/// The open equaliser of an EffectEditor, as its view shows and edits it
 /// (ADR-0424): one row a band in use, in band order, each a node.
 ///
 /// Every gesture is one undo step of core's edits of a band ("Add band",
@@ -47,9 +47,9 @@ class EffectChainEditor;
 class EqEditor : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_chain_editor.hpp")
+    Q_MOC_INCLUDE("effect_editor.hpp")
     Q_PROPERTY(
-        ghostnote::app::EffectChainEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
+        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
     /// Whether the chain's editor has an equaliser open.
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
@@ -100,8 +100,8 @@ public:
     EqEditor(EqEditor&&) = delete;
     EqEditor& operator=(EqEditor&&) = delete;
 
-    [[nodiscard]] EffectChainEditor* editor() const noexcept;
-    void setEditor(EffectChainEditor* editor);
+    [[nodiscard]] EffectEditor* editor() const noexcept;
+    void setEditor(EffectEditor* editor);
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] int count() const noexcept { return static_cast<int>(rows_.size()); }
     [[nodiscard]] int selected() const noexcept { return selected_; }
@@ -233,7 +233,7 @@ private:
     [[nodiscard]] EqAxes axes() const noexcept;
     [[nodiscard]] double nodeY(const core::EqBand& value) const noexcept;
 
-    QPointer<EffectChainEditor> editor_;
+    QPointer<EffectEditor> editor_;
     std::vector<QMetaObject::Connection> connections_;
     bool active_ = false;
     std::vector<std::size_t> rows_; // the bands in use, in order

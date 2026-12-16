@@ -122,215 +122,26 @@ Item {
 
         ScrollBar.horizontal: Scroll {}
 
-        delegate: Rectangle {
-            id: card
-
-            objectName: "effectCard"
-
-            required property int index
-            required property string kind
-            required property string name
-            required property bool bypassed
-            required property bool moves
-            required property bool audible
-
-            required property int effectId
-            required property var macros
-
-            readonly property bool current: root.editor.current === index
-            readonly property bool opened: root.editor.openId === effectId
-
-            function openMenu() {
-                root.openCardMenu(card.index, moreButton);
-            }
-
+        delegate: EffectCard {
+            editor: root.editor
             width: root.cardWidth
             height: root.cardHeight
-            radius: Theme.radiusCard
-            color: card.current ? Theme.accentWash : Theme.surface
-            border.width: card.activeFocus || card.opened ? 2 : 1
-            border.color: card.activeFocus ? Theme.accentInk
-                                           : card.opened ? root.tint
-                                           : card.current ? Qt.alpha(Theme.accentInk, 0.55)
-                                                          : Theme.line
-            opacity: root.dragFrom === card.index ? 0.45 : 1
-            // Tab reaches each card: Space chooses it, the menu key opens its
-            // menu (ADR-0235).
-            activeFocusOnTab: true
-            Keys.onSpacePressed: root.editor.current = card.index
-            Keys.onReturnPressed: root.editor.current = card.index
-            Keys.onEnterPressed: root.editor.current = card.index
-            Keys.onMenuPressed: card.openMenu()
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
-                    card.openMenu();
-                    event.accepted = true;
-                }
-            }
-            Accessible.role: Accessible.ListItem
-            Accessible.name: card.bypassed ? qsTr("%1, effect %2 of %3, off").arg(card.name)
-                                             .arg(card.index + 1).arg(root.editor.count)
-                                           : qsTr("%1, effect %2 of %3").arg(card.name)
-                                             .arg(card.index + 1).arg(root.editor.count)
-            Accessible.selected: card.current
+            viewing: root.viewing
+            faces: root.faces
+            tint: root.tint
+            gap: root.gap
+            dimmed: root.dragFrom === index
+            meters: root.meters
+            metering: root.metering
+            chainPoint: root.chainPoint
 
-            // The line the sound takes from the card before.
-            Rectangle {
-                visible: card.index > 0
-                x: -root.gap
-                y: 20
-                width: root.gap
-                height: 1
-                color: Theme.faint
+            onMenuRequested: anchor => root.openCardMenu(index, anchor)
+            onDragBegan: {
+                root.dragFrom = index;
+                root.dropSlot = index;
             }
-
-            // While a view is open, a card chosen shows its own.
-            TapHandler {
-                onTapped: {
-                    root.editor.current = card.index;
-                    if (root.viewing)
-                        root.editor.openId = card.effectId;
-                }
-            }
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: root.openCardMenu(card.index, null)
-            }
-            DragHandler {
-                target: null
-                yAxis.enabled: false
-                cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
-                onActiveChanged: {
-                    if (active) {
-                        root.editor.current = card.index;
-                        root.dragFrom = card.index;
-                        root.dropSlot = card.index;
-                    } else {
-                        root.drop();
-                    }
-                }
-                onCentroidChanged: {
-                    if (active)
-                        root.dropSlot = root.slotAt(centroid.scenePosition.x);
-                }
-            }
-
-            IconButton {
-                objectName: "effectPower"
-                x: 4
-                y: 4
-                implicitWidth: 32
-                implicitHeight: 32
-                iconPath: Icons.power
-                checked: !card.bypassed
-                tip: card.bypassed ? qsTr("Turn %1 on").arg(card.name)
-                                   : qsTr("Turn %1 off").arg(card.name)
-                onClicked: {
-                    root.editor.current = card.index;
-                    root.editor.setBypassed(card.index, !card.bypassed);
-                }
-            }
-            PlainLabel {
-                x: 40
-                width: card.width - 40 - (root.viewing ? 4 : 36)
-                y: 4
-                height: 32
-                verticalAlignment: Text.AlignVCenter
-                text: card.name
-                elide: Text.ElideRight
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: card.bypassed ? Theme.inkSoft : Theme.ink
-            }
-            IconButton {
-                id: moreButton
-
-                objectName: "effectMore"
-                visible: !root.viewing
-                x: card.width - width - 4
-                y: 4
-                implicitWidth: 32
-                implicitHeight: 32
-                iconPath: Icons.more
-                tip: qsTr("%1 menu").arg(card.name)
-                onClicked: card.openMenu()
-            }
-            // The macros: up to four knobs, each moving several parameters
-            // (ADR-0417); made only while the cards have room for them.
-            MacroKnobs {
-                objectName: "effectMacros"
-                x: 8
-                y: 42
-                editor: root.editor
-                macros: root.faces ? card.macros : []
-                tint: root.tint
-                opacity: card.bypassed ? 0.55 : 1
-            }
-            // What a compressor, a limiter or a multiband takes off, band by
-            // band, read from the chain's point (ADR-0413).
-            ReductionMeter {
-                id: reduction
-
-                objectName: "effectReduction"
-                visible: root.metering
-                         && (card.kind === "compressor" || card.kind === "limiter"
-                             || card.kind === "multiband")
-                x: 40
-                y: Math.min(36, card.height - height - 2)
-                width: card.width - 48
-                height: card.kind === "multiband" ? 5 : 3
-                hub: root.meters
-                point: root.chainPoint
-                effectId: card.effectId
-                colour: card.bypassed ? Theme.faint : root.tint
-                track: Qt.alpha(Theme.ink, 0.08)
-                hot: Theme.danger
-                Accessible.role: Accessible.Indicator
-                Accessible.name: qsTr("%1 takes off %2 dB").arg(card.name)
-                                 .arg(reduction.reduction.toFixed(1))
-            }
-            // What the card cannot show yet, in a word.
-            PlainLabel {
-                visible: !root.viewing
-                x: root.faces ? 30 : 12
-                y: root.faces ? card.height - height - 6 : 44
-                width: card.width - (root.faces ? 30 + 70 : 24)
-                wrapMode: Text.Wrap
-                maximumLineCount: root.faces ? 1 : 2
-                elide: Text.ElideRight
-                text: card.bypassed ? qsTr("Off: the sound goes past it")
-                                    : !card.audible ? qsTr("Changes nothing yet")
-                                                    : card.moves ? qsTr("Changes during the song")
-                                                                 : ""
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
-            }
-            PlainLabel {
-                x: 12
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 6
-                visible: !root.viewing
-                text: card.index + 1
-                font.pixelSize: Theme.fontCaption
-                color: Theme.faint
-                Accessible.ignored: true
-            }
-            // The door to its full view (ADR-0413).
-            TextButton {
-                objectName: "effectOpen"
-                visible: !root.viewing
-                anchors.right: parent.right
-                anchors.rightMargin: 6
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 4
-                implicitHeight: 24
-                text: qsTr("Open")
-                Accessible.name: qsTr("Open %1").arg(card.name)
-                onClicked: {
-                    root.editor.current = card.index;
-                    root.editor.openId = card.effectId;
-                }
-            }
+            onDragMoved: sceneX => root.dropSlot = root.slotAt(sceneX)
+            onDragEnded: root.drop()
         }
 
         // The card that adds an effect, after the last; with none, the

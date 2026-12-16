@@ -10,7 +10,7 @@ import Ghostnote.App
 Item {
     id: root
 
-    required property EffectChainEditor editor
+    required property EffectEditor editor
     /// The window's meters; none, nothing scrolls.
     property MeterHub meters: null
     /// The point after the chain, as the meters name it ("track:2").

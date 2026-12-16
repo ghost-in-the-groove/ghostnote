@@ -12,7 +12,7 @@ import Ghostnote.App
 Item {
     id: root
 
-    required property EffectChainEditor editor
+    required property EffectEditor editor
     /// The track's hue, or the accent on a bus.
     property color tint: Theme.accent
     /// What the knobs are drawn in: faint while the effect is off.

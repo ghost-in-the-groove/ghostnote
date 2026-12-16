@@ -2,7 +2,7 @@
 #include "compressor_editor.hpp"
 
 #include "decibel_scale.hpp"
-#include "effect_chain_editor.hpp"
+#include "effect_editor.hpp"
 #include <QVariantList>
 
 #include <algorithm>
@@ -45,11 +45,11 @@ CompressorEditor::CompressorEditor(QObject* parent) : QObject(parent) {
 
 CompressorEditor::~CompressorEditor() = default;
 
-EffectChainEditor* CompressorEditor::editor() const noexcept {
+EffectEditor* CompressorEditor::editor() const noexcept {
     return editor_;
 }
 
-void CompressorEditor::setEditor(EffectChainEditor* editor) {
+void CompressorEditor::setEditor(EffectEditor* editor) {
     if (editor == editor_) {
         return;
     }
@@ -63,9 +63,9 @@ void CompressorEditor::setEditor(EffectChainEditor* editor) {
     editor_ = editor;
     if (editor_) {
         connections_.push_back(
-            connect(editor_, &EffectChainEditor::openChanged, this, &CompressorEditor::sync));
+            connect(editor_, &EffectEditor::openChanged, this, &CompressorEditor::sync));
         connections_.push_back(
-            connect(editor_, &EffectChainEditor::openValuesChanged, this, &CompressorEditor::sync));
+            connect(editor_, &EffectEditor::openValuesChanged, this, &CompressorEditor::sync));
     }
     emit editorChanged();
     sync();

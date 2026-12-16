@@ -21,9 +21,9 @@
 
 namespace ghostnote::app {
 
-class EffectChainEditor;
+class EffectEditor;
 
-/// The open compressor of an EffectChainEditor, as its view shows and edits
+/// The open compressor of an EffectEditor, as its view shows and edits
 /// it. A handle dragged is heard at once through Player::previewEffect() (a
 /// store on the player, no song copied) and the song changes only when it is
 /// let go: one "Change effect", as a knob turned is (ADR-0413, section 3).
@@ -33,9 +33,9 @@ class EffectChainEditor;
 class CompressorEditor : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_chain_editor.hpp")
+    Q_MOC_INCLUDE("effect_editor.hpp")
     Q_PROPERTY(
-        ghostnote::app::EffectChainEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
+        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
     /// Whether the chain's editor has a compressor open.
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     /// The highest level out the display shows, in dB: 0, 6, 12, 24 or 36,
@@ -74,8 +74,8 @@ public:
     CompressorEditor(CompressorEditor&&) = delete;
     CompressorEditor& operator=(CompressorEditor&&) = delete;
 
-    [[nodiscard]] EffectChainEditor* editor() const noexcept;
-    void setEditor(EffectChainEditor* editor);
+    [[nodiscard]] EffectEditor* editor() const noexcept;
+    void setEditor(EffectEditor* editor);
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] double top() const noexcept { return top_; }
     [[nodiscard]] double threshold() const noexcept;
@@ -147,7 +147,7 @@ private:
     void commit();
     void refit();
 
-    QPointer<EffectChainEditor> editor_;
+    QPointer<EffectEditor> editor_;
     std::vector<QMetaObject::Connection> connections_;
     bool active_ = false;
     std::vector<double> shown_;

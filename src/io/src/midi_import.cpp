@@ -29,6 +29,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -1397,6 +1398,14 @@ std::vector<int> voiceSubdivisions(const MeasureInfo& measure, const std::vector
                                    const Grids& staffGrids) {
     const Fraction cell = measure.cell();
     const std::size_t count = measure.cellCount();
+    // A point on the barline or beyond is in no cell: when all are, nothing
+    // is inside and every cell keeps its whole grid.
+    const Fraction length = cell * Fraction(static_cast<std::int64_t>(count));
+    if (std::ranges::all_of(points, [&](const Fraction& point) {
+            return point == Fraction(0) || point >= length;
+        })) {
+        return std::vector<int>(count, 1);
+    }
     std::vector<std::vector<Fraction>> inside(count);
     for (const Fraction& point : points) {
         const Fraction steps = point / cell;
@@ -1763,24 +1772,40 @@ core::NoteTiming noteTimingOf(std::int64_t rawStartTick, std::int64_t rawEndTick
 // one and the fret there lies on the neck (`offStrings` tells of one that
 // does not).
 void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool percussion,
-                const std::vector<MeasureInfo>& measures, const Grids& grids,
-                const StaffLoudness& loudness, int division, core::Staff& staff, bool& offStrings,
-                detail::SharedBudget::Local& budget) {
+                const std::vector<MeasureInfo>& measures, const std::set<std::size_t>& retuned,
+                const Grids& grids, const StaffLoudness& loudness, int division, core::Staff& staff,
+                bool& offStrings, detail::SharedBudget::Local& budget) {
     std::size_t next = 0;
-    // The tuning in force, followed measure by measure (staff.tuningAt() would
-    // look back from each).
-    const core::Tuning* tuning = staff.tuning() ? &*staff.tuning() : nullptr;
-    for (std::size_t m = 0; m < measures.size(); ++m) {
-        const MeasureInfo& measure = measures[m];
-        if (const auto& change = std::as_const(staff).measure(m).tuning; change && tuning) {
-            tuning = &*change;
+    // The tuning in force at a measure: the last change at or before it, found
+    // among the few measures that hold one (staff.tuningAt() would look back
+    // through every measure).
+    const auto tuningAt = [&](std::size_t m) -> const core::Tuning* {
+        const auto after = retuned.upper_bound(m);
+        if (after == retuned.begin()) {
+            return staff.tuning() ? &*staff.tuning() : nullptr;
         }
+        return &*std::as_const(staff).measure(*std::prev(after)).tuning;
+    };
+    // The work follows the chords, not the measures: a measure with none stays
+    // a measure rest, and the loop jumps over the empty stretches to the
+    // measure of the next chord and stops after the last (a far event in a
+    // small file is a hundred thousand measures).
+    for (std::size_t m = 0; m < measures.size() && next < chords.size(); ++m) {
+        const MeasureInfo& measure = measures[m];
         while (next < chords.size() && chords[next].end <= measure.start) {
             ++next;
         }
-        if (next >= chords.size() || chords[next].start >= measure.end()) {
+        if (next >= chords.size()) {
+            break;
+        }
+        if (chords[next].start >= measure.end()) {
+            const std::size_t target = measureAt(measures, chords[next].start);
+            if (target > m + 1) {
+                m = target - 1;
+            }
             continue; // nothing here: an empty voice (a measure rest)
         }
+        const core::Tuning* tuning = tuningAt(m);
         std::vector<Fraction> points;
         for (std::size_t c = next; c < chords.size() && chords[c].start < measure.end(); ++c) {
             points.push_back(std::max(chords[c].start, measure.start) - measure.start);
@@ -1807,6 +1832,9 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
             }
             bool tied = chord.start < measure.start;
             const std::size_t struck = measureAt(measures, chord.start);
+            if (!tied) { // its first measure: a note never released costs a beat in each
+                budget.shared().checkMeasuresPerNote(measureAt(measures, chord.end) - struck + 1);
+            }
             for (const Duration& d : spellRhythm(measure, subdivisions, start - measure.start,
                                                  end - measure.start, false)) {
                 budget.shared().checkBeatsPerVoice(beats.size() + 1);
@@ -2110,6 +2138,8 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
     std::vector<std::vector<PlacedPedalling>> pedals(staffCount);
     bool shortened = false;
     bool offStrings = false;
+    // The measures of each staff that carry a change of tuning, in order.
+    std::vector<std::set<std::size_t>> retuned(staffCount);
     // A guitar's later tunings, from the measure each falls in (ADR-0257).
     for (const auto& [tick, tuning] : source.retunings) {
         const Fraction at(tick, 4 * std::int64_t{division});
@@ -2126,8 +2156,14 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                 warnings.add(name, "tuning changes to another number of strings dropped", m);
                 break;
             }
-            if (*staff.tuningAt(m) != tuning) {
+            const auto after = retuned[s].upper_bound(m);
+            const core::Tuning& inForce =
+                after == retuned[s].begin()
+                    ? *staff.tuning()
+                    : *std::as_const(staff).measure(*std::prev(after)).tuning;
+            if (inForce != tuning) {
                 staff.measure(m).tuning = core::SharedOptional<core::Tuning>(tuning);
+                retuned[s].insert(m);
             }
         }
     }
@@ -2162,8 +2198,8 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
             for (std::size_t v = 0; v < hands.size(); ++v) {
                 const Voices placed =
                     assignVoices(drumHits(std::move(hands[v]), measures), shortened);
-                writeVoice(placed[0], v, true, measures, grids, loudness, division, result.staff(s),
-                           offStrings, localBudget);
+                writeVoice(placed[0], v, true, measures, retuned[s], grids, loudness, division,
+                           result.staff(s), offStrings, localBudget);
             }
             continue;
         }
@@ -2193,8 +2229,8 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         const StaffLoudness loudness = staffLoudness(strikes, measures);
         const Voices placed = assignVoices(std::move(notes), shortened);
         for (std::size_t v = 0; v < placed.size(); ++v) {
-            writeVoice(placed[v], v, false, measures, grids, loudness, division, result.staff(s),
-                       offStrings, localBudget);
+            writeVoice(placed[v], v, false, measures, retuned[s], grids, loudness, division,
+                       result.staff(s), offStrings, localBudget);
         }
         placeLyrics(result.staff(s), lyrics[s], grids, measures, name, warnings);
         pedals[s].reserve(source.pedals.size());

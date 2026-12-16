@@ -1,0 +1,4 @@
+prompt: Stop
+data: {"choices":[{"index":0,"delta":{"content":"Partial"}}]}
+
+cancel

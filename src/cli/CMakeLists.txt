@@ -55,3 +55,4 @@ if(WIN32)
   # The DLLs of the libraries it links (vcpkg builds them as DLLs on Windows).
   install(FILES $<TARGET_RUNTIME_DLLS:ghostnote-cli> DESTINATION "${GHOSTNOTE_INSTALL_TOOLS_DIR}")
 endif()
+target_sources(ghostnote-cli PRIVATE src/loop_replay.cpp)

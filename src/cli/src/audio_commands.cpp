@@ -1003,8 +1003,8 @@ void writePath(JsonWriter& json, std::string_view name, const std::string& path)
 }
 
 constexpr const char* kSfzHelp =
-    "Play tracks with this SFZ instrument: every track but the percussion ones, or with "
-    "guitars= or basses= only those. Repeatable; a later one takes its tracks from the earlier";
+    "Play tracks with this SFZ instrument: all but the percussion ones, or with guitars= "
+    "or basses= only those. Repeatable; a later one takes its tracks from the earlier";
 
 struct RenderAudioOptions {
     std::string file;
@@ -1065,8 +1065,8 @@ std::expected<core::Rig, Failure> auditionedRig(const std::string& named) {
 std::optional<Failure> auditionOn(core::Song& song, const RenderAudioOptions& options) {
     std::size_t track = 0;
     const std::string& text = options.audition[0];
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
-    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
+    const auto [stop, parsed] = std::from_chars(text.data(), text.data() + text.size(), track);
+    if (parsed != std::errc{} || stop != text.data() + text.size() || track >= song.trackCount()) {
         return Failure{.message = std::format("--audition: no track {} (the song has {}, from 0)",
                                               text, song.trackCount())};
     }
@@ -2210,35 +2210,35 @@ void addAudioCommands(CLI::App& app, Context& context) {
                           "List the note events dispatched, with their sample frames");
     renderAudio
         ->add_option("--format", rendering->format,
-                     "wav16 or wav24 (integers, dithered), wav32f (32-bit floats), flac16 or "
-                     "flac24 (lossless, dithered), mp3 or ogg (Ogg Vorbis); by default the one "
-                     "--out's extension names, else wav16")
+                     "wav16, wav24 (integers, dithered), wav32f (floats), flac16, flac24 "
+                     "(lossless, dithered), mp3 or ogg (Vorbis); default: --out's "
+                     "extension, else wav16")
         ->check(CLI::IsMember({"wav16", "wav24", "wav32f", "flac16", "flac24", "mp3", "ogg"}));
     renderAudio
         ->add_option("--quality", rendering->quality,
-                     "mp3 and ogg: from 0 (smallest) to 1 (best); 0.8 for MP3 and 0.6 for "
-                     "Vorbis by default")
+                     "mp3 and ogg: 0 (smallest) to 1 (best); 0.8 for MP3, 0.6 for Vorbis "
+                     "by default")
         ->check(CLI::Range(0.0, 1.0));
     renderAudio->add_flag("--no-dither", rendering->noDither,
-                          "Round to 16 or 24 bits without dither: the same samples always "
-                          "make the same file");
+                          "Round without dither: the same samples always make the same "
+                          "file");
     auto* renderMeasures =
         renderAudio
             ->add_option("--measures", rendering->measures,
                          "Only written measures FIRST to LAST (from 1), as they play the "
-                         "first time, the tail after them")
+                         "first time")
             ->expected(2)
             ->type_name("FIRST LAST");
     renderAudio
         ->add_option("--loop-named", rendering->loopNamed,
-                     "Only the song's loop of this name, as it plays the first time")
+                     "Only the song's loop of this name, as it plays once")
         ->excludes(renderMeasures);
     renderAudio->add_flag("--stems", rendering->stems,
-                          "One file per track heard (mute and solo), named after --out and the "
-                          "track, instead of the mix");
+                          "One file per track heard (mute and solo), named after --out and "
+                          "the track");
     renderAudio->add_flag("--no-master", rendering->noMaster,
-                          "Leave out the master's chain, the soft limiter every mix goes "
-                          "through: the tracks summed and nothing else");
+                          "Leave out the master's chain, the soft limiter: the tracks "
+                          "summed and nothing else");
     renderAudio
         ->add_option("--normalize", rendering->normalize,
                      "peak: the largest sample at --target dBFS (-1 by default); loudness: "
@@ -2247,24 +2247,21 @@ void addAudioCommands(CLI::App& app, Context& context) {
         ->check(CLI::IsMember({"peak", "loudness"}));
     renderAudio
         ->add_option("--target", rendering->target,
-                     "The peak in dBFS or the loudness in LUFS that --normalize brings the "
-                     "audio to")
+                     "The peak in dBFS or loudness in LUFS --normalize aims at")
         ->check(CLI::Range(-70.0, 0.0));
     renderAudio
         ->add_option("--ceiling", rendering->ceiling,
-                     "With --normalize loudness: the true peak in dBTP the gain stops at (-1 by "
+                     "With --normalize loudness: the true peak ceiling in dBTP (-1 by "
                      "default)")
         ->check(CLI::Range(-24.0, 0.0));
     renderAudio
         ->add_option("--audition", rendering->audition,
-                     "Play the song with a rig on a track throughout, as the window hears a "
-                     "rig before it is chosen: the track, from 0, and builtin:NAME or a "
-                     "rig file; the render of the song after rig-replace (or rig-load for a "
-                     "track with no rig)")
+                     "A rig on a track throughout, as the window hears it: the track "
+                     "from 0, and builtin:NAME or a rig file")
         ->expected(2)
         ->type_name("TRACK RIG");
     renderAudio->add_option("--audition-snapshot", rendering->auditionSnapshot,
-                            "With --audition: play the rig from this snapshot slot");
+                            "With --audition: the rig's snapshot slot");
     addPracticeOptions(*renderAudio, rendering->practice);
     attachRecordingOptionsLazily(renderAudio, rendering);
     renderAudio->callback(

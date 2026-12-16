@@ -11,6 +11,7 @@ add_library(ghostnote_io STATIC
   src/archive.cpp
   src/chord_library_io.cpp
   src/compression.cpp
+  src/rig_library_io.cpp
   src/musicxml.cpp
   src/musicxml_parts.cpp
   src/musicxml_export.cpp

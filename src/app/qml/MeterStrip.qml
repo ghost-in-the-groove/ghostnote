@@ -57,25 +57,47 @@ Item {
         height: parent.height
 
         DecibelScale {
-            id: scale
+            // Not `scale`: inside the labels' delegate, an item's own scale
+            // property is found before this id, and the labels stood at NaN.
+            id: decibelScale
 
+            objectName: "meterScale"
             x: parent.width - width
             y: bars.y
             width: 5
             height: Math.max(0, root.barsHeight - 8)
             colour: Theme.faint
         }
+        FontMetrics {
+            id: numberMetrics
+
+            font.pixelSize: Theme.fontCaption - 1
+        }
         Repeater {
-            // Every 12 dB in a short meter, every labelled tick in a tall one.
-            model: scale.ticks.filter(tick => tick.labelled
-                                      && (scale.height >= 220 || tick.decibels % 12 === 0))
+            // Every 12 dB in a short meter, every labelled tick in a tall one,
+            // and no two numbers on top of one another: where the room is
+            // short, every other one, from the top.
+            model: {
+                const gap = Math.ceil(numberMetrics.height) + 1;
+                const kept = [];
+                let last = -gap;
+                for (const tick of decibelScale.ticks) {
+                    if (!tick.labelled || (decibelScale.height < 220 && tick.decibels % 12 !== 0)
+                            || tick.at - last < gap)
+                        continue;
+                    kept.push(tick);
+                    last = tick.at;
+                }
+                return kept;
+            }
 
             delegate: PlainLabel {
                 required property var modelData
 
+                objectName: "meterScaleLabel"
                 x: 0
-                width: scaleColumn.width - scale.width - 2
-                y: scale.y + modelData.at - height / 2
+                width: scaleColumn.width - decibelScale.width - 2
+                y: decibelScale.y + modelData.at - height / 2
                 horizontalAlignment: Text.AlignRight
                 text: modelData.label
                 font.pixelSize: Theme.fontCaption - 1

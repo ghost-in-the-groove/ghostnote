@@ -3361,3 +3361,63 @@ process moves by a few MiB either way, so it is only an order of magnitude.
   and keeps the knobs held in a vector of at most a few entries, which it lets
   go of after the edit, on Escape, when the view closes, when the rig shown
   changes and when it goes.
+
+**2026-12-16, the macros and the snapshots (ADR-0441, pull request 14).** The
+same machine, preset and window as above; 12 runs of the smoke test, the time
+from choosing the Crunch rig to the row of snapshots, the four macro knobs and
+the trim knob being on screen and the step seeing them (its polling is part of
+it), and the change in private bytes over the same span.
+
+| Measured | Time | Memory |
+|---|---|---|
+| the tab opened with the Crunch rig chosen, now with the row of snapshots, four macro knobs and the trim knob | 495 ms (420 to 559) | within plus or minus 3 MiB of noise in either direction, about 0.3 MiB expected |
+
+- **The 190 ms over the 302 ms of the first slice are not all this slice's**:
+  the two measure to different points (the first, the strip drawn; this, the
+  strip, the row and the macros found by a step that polls), and the machine
+  was shared with other builds. What the slice adds when the tab opens is one
+  `RigSnapshots` (a row of chips, a `Flow`), one `RigMacros` (four compact
+  knobs) and a knob in the Input section where a card stood: some twenty items.
+- **Nothing is made while the tab is closed.** The row and the macros are
+  `Loader`s that are active only while the track has a rig, inside the tab's
+  own `Loader`; the snapshot's menu and its rename box, and a knob's menu, are
+  made when first asked for. The smoke test's closed-panel step still sees no
+  meter asking for a point.
+- **The editor keeps one more copy of the rig shown**, `view_`: the rig with
+  the values of the snapshot and of the macros substituted, which the cards and
+  knobs read. It is a copy of one rig (a few KiB: at most 24 blocks and 8
+  snapshots), made again on a caret move, an edit or a change of the pick, as
+  the rows were; no pass over the song is added. A knob dragged while a
+  snapshot is heard in place asks the audio for a rig again at most every 120 ms
+  (the audition's own wait), and a rig that is the one already heard asks for
+  nothing.
+
+**2026-12-16, the board's layout and cables (ADR-0441, pull request 19).**
+Reference machine, the `release` preset, `ghostnote.py bench -- "[rigview]"`
+(`tests/app/bench_rig_board.cpp`; Catch2, 100 samples, mean): a rig of 8
+blocks (a split into two paths and their mix, a gate, a drive, the amp and
+a cabinet; 10 cables) and the largest the model allows, 24 blocks in four
+paths (28 cables), over a mono sound so that some cables are stereo and one
+narrows.
+
+| Measured | 8 blocks | 24 blocks | Budget (24) |
+|---|---|---|---|
+| lay out and route the cables (`rigBoardLayout()`, `routeCables()`) | 3.4 µs | 11.4 µs | 50 µs |
+| write the cables' vertices (`writeCableVertices()`) | 5.8 µs | 10.8 µs | |
+| a frame of a drag: the same vertices again, one cable following the pointer | 6.3 µs | 11.2 µs | 2 ms with the frame |
+| what is under a point (`boardHit()`) | 0.5 µs | 1.4 µs | |
+| the cables' vertices | 496, 5.8 KiB | 1480, 17.3 KiB | |
+
+- **The layout and the routes fit a fifth of the budget**: a handful of small
+  vectors (nodes, cables, neighbours, links, widths from `rigWidths()`), no
+  search over the song, a cell compared by a linear scan of at most 26 nodes.
+- **A drag allocates nothing once the buffer has its size**: the vertices are
+  written into the caller's vector, cleared and refilled in place; the test
+  `a drag changes the vertices and allocates nothing` checks that its data
+  pointer and capacity stand through 50 frames. A cable that is level is two
+  points, one that changes row 10 to 18; a line is 6 vertices a point and 4
+  to join its three strips, stereo cables two lines, `cableVertexBound()` is
+  the most for a buffer to reserve (5040 for the largest rig, 59 KiB).
+- **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
+  links (counted from the sizes of the structures, not measured), the routes
+  1 KiB and the vertices 17 KiB, all freed with the tab.

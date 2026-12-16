@@ -350,6 +350,14 @@ public:
     [[nodiscard]] bool auditionHeard() const { return audition_ && audition_ == auditionLoaded_; }
     /// The track being auditioned, or -1.
     [[nodiscard]] int auditionTrack() const;
+    /// What auditionRig() was asked for last and not given up: the track, the
+    /// rig and the snapshot slot, while it waits, is prepared or is heard.
+    struct AuditionAsked {
+        int track = -1;
+        ghostnote::core::Rig rig;
+        std::optional<std::uint8_t> snapshot;
+    };
+    [[nodiscard]] std::optional<AuditionAsked> auditionAsked() const;
     /// Why track `track` cannot be listened to at the caret (listenToAudition()),
     /// empty when it can: it plays no note in the caret's measure and the
     /// three after it, or there is no song or caret.

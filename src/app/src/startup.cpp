@@ -3145,6 +3145,42 @@ void Startup::queueLowerPanel() {
               "its Effects tab shows no meters, or no gain reduction on its compressor");
         check(countItems(meterStrip, QStringLiteral("levelMeter")) == 2,
               "its meters are not the track's and the master's");
+        // The numbers of the decibel scale stand beside their own ticks, one
+        // above the other without touching: an id named like an Item's own
+        // property once put them all at the top.
+        auto* decibelScale = findItem(meterStrip, QStringLiteral("meterScale"));
+        QList<QQuickItem*> scaleLabels;
+        const auto collectLabels = [&scaleLabels](const auto& self, QQuickItem* each) -> void {
+            if (each->objectName() == QLatin1String("meterScaleLabel")) {
+                scaleLabels.push_back(each);
+            }
+            for (QQuickItem* child : each->childItems()) {
+                self(self, child);
+            }
+        };
+        collectLabels(collectLabels, meterStrip);
+        check(decibelScale != nullptr && scaleLabels.size() >= 2,
+              "the meters' decibel scale has no numbers");
+        if (decibelScale != nullptr) {
+            const QVariantList ticks = decibelScale->property("ticks").toList();
+            QQuickItem* above = nullptr;
+            for (QQuickItem* label : scaleLabels) {
+                double at = -1.0;
+                for (const QVariant& tick : ticks) {
+                    const QVariantMap each = tick.toMap();
+                    if (each.value(QStringLiteral("label")).toString() ==
+                        label->property("text").toString()) {
+                        at = each.value(QStringLiteral("at")).toDouble();
+                    }
+                }
+                const double centre = label->y() + label->height() / 2;
+                check(at >= 0.0 && std::abs(centre - (decibelScale->y() + at)) < 1.0,
+                      "a number of the meters' decibel scale is not beside its tick");
+                check(above == nullptr || label->y() >= above->y() + above->height(),
+                      "two numbers of the meters' decibel scale touch");
+                above = label;
+            }
+        }
         check(meterHub != nullptr && meterHub->transport() != nullptr && meterHub->asked() == 2 &&
                   meterHub->askers(ghostnote::audio::MeterPoint::ofTrack(0)) == 2 &&
                   !meterHub->running() && meterHub->meters() == 0,
@@ -3553,6 +3589,43 @@ void Startup::queueLowerPanel() {
               "its Rig tab has no door to the effects");
         rig->setCurrent(0);
         rig->setOpenId(rig->currentId());
+        return true;
+    });
+    // Its macros and snapshots (ADR-0441, section 5): the macros as knobs, the
+    // trim a knob, the row of snapshots; one picked is heard in place of the
+    // song's and says so, and "Back" gives it up.
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* row = findItem(window_->contentItem(), QStringLiteral("rigSnapshots"));
+        auto* macro = findItem(window_->contentItem(), QStringLiteral("rigMacro"));
+        auto* trim = findItem(window_->contentItem(), QStringLiteral("rigTrim"));
+        auto* store = findItem(window_->contentItem(), QStringLiteral("snapshotStore"));
+        if (rig == nullptr || row == nullptr || macro == nullptr || trim == nullptr ||
+            store == nullptr || !row->isVisible() || !macro->isVisible() || !trim->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->macros().size() == 4 && rig->snapshots().size() == 2,
+              "its Rig tab does not hold the rig's macros and snapshots");
+        check(macro->activeFocusOnTab() && trim->activeFocusOnTab() && store->isEnabled(),
+              "its macros, trim or store button cannot be reached");
+        rig->pickSnapshot(1);
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* notice = findItem(window_->contentItem(), QStringLiteral("snapshotNotice"));
+        if (rig == nullptr || notice == nullptr || !notice->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->snapshot() == 1 && !rig->heardInstead().isEmpty(),
+              "a snapshot picked says nothing of being heard instead");
+        check(findItem(window_->contentItem(), QStringLiteral("snapshotUse")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("snapshotBack")) != nullptr,
+              "a snapshot picked has no doors out");
+        rig->back();
+        check(!notice->isVisible() && rig->snapshot() == -1, "Back did not give the snapshot up");
         return true;
     });
     steps_.emplace_back([this, check] {

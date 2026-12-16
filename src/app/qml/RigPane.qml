@@ -2,7 +2,8 @@
 // What the lower panel's Rig tab shows (ADR-0441): the strip of the rig in
 // force at the caret's track, or, for a track with no rig, a line that says it
 // plays its instrument alone and the rigs that come with the program to start
-// from. The strip is made only while the track has a rig to show.
+// from. The strip, the macros beside it and the row of snapshots over it are made
+// only while the track has a rig to show.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -22,9 +23,46 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Rig")
 
+    // The row of snapshots, then the strip with the macros beside it; made only
+    // while the track has a rig to show.
     Loader {
+        id: snapshotsLoader
+
+        objectName: "rigSnapshotsLoader"
+        x: 10
+        y: 6
+        width: parent.width - 20
+        height: item ? item.implicitHeight : 0
+        active: root.editor.hasRig
+        visible: active
+        sourceComponent: RigSnapshots {
+            objectName: "rigSnapshots"
+            editor: root.editor
+        }
+    }
+    Loader {
+        id: macrosLoader
+
+        objectName: "rigMacrosLoader"
+        anchors.right: parent.right
+        y: strip.y
+        width: active && item ? item.implicitWidth : 0
+        height: strip.height
+        active: root.editor.hasRig && root.editor.macros.length > 0
+        visible: active
+        sourceComponent: RigMacros {
+            objectName: "rigMacros"
+            editor: root.editor
+            tint: root.editor.track >= 0 ? Theme.trackHue(root.editor.track) : Theme.accent
+        }
+    }
+    Loader {
+        id: strip
+
         objectName: "rigStripLoader"
-        anchors.fill: parent
+        y: snapshotsLoader.y + snapshotsLoader.height + 4
+        width: parent.width - macrosLoader.width
+        height: Math.max(0, parent.height - y)
         active: root.editor.hasRig
         visible: active
         sourceComponent: RigStrip {

@@ -88,6 +88,16 @@ class EffectEditor : public QAbstractListModel {
     /// the macro under the pointer moves, to light in the full view; empty
     /// when none is (lightMacro()).
     Q_PROPERTY(QVariantList lit READ lit NOTIFY litChanged)
+    /// What moves each parameter of the open effect besides the hand, by the
+    /// parameter's place: each a map of `macro` (the slot of the macro that
+    /// drives it, from 1; 0 for none), `macroName`, `from` and `to` (its range,
+    /// as shares of the knob's travel), `snapshot` (the snapshot shown holds its
+    /// own value), `lane` (it changes during the song), `follows` ("notes",
+    /// "wah" or empty), `whole` (a snapshot is shown and cannot hold it: what
+    /// is turned is the whole rig's) and `text` (those, in words). A map with
+    /// none of them is empty; a chain's effects have none (ADR-0441,
+    /// section 2).
+    Q_PROPERTY(QVariantList openMarks READ openMarks NOTIFY marksChanged)
 
 public:
     enum Role : int {
@@ -177,6 +187,29 @@ public:
     /// the open one.
     Q_INVOKABLE void lightMacro(int effectId, int macro);
     [[nodiscard]] QVariantList lit() const;
+    [[nodiscard]] QVariantList openMarks() const { return openMarks_; }
+
+    // ---- Knobs that are not an effect's own (ADR-0441) ----------------------------
+    // A rig's macros and its trim are knobs of the strip's frame too, named by
+    // the kind of knob ("macro", "trim") and its slot; a chain has none.
+
+    /// The knob as it is written at `value`, empty for none.
+    Q_INVOKABLE [[nodiscard]] virtual QString rigKnobText(const QString& knob, int which,
+                                                          double value) const;
+    /// The knob being dragged: playback hears `value`. Returns whether it was handed over.
+    Q_INVOKABLE virtual bool previewRigKnob(const QString& knob, int which, double value);
+    /// The drag given up: playback hears the song's value again.
+    Q_INVOKABLE virtual void endRigKnob(const QString& knob, int which);
+    /// The knob let go at `value`: one undo step, then what was heard is over.
+    Q_INVOKABLE virtual void commitRigKnob(const QString& knob, int which, double value);
+    /// What a snapshot's own value of a knob does (the open effect's parameter
+    /// `which` for an empty `knob`): it goes, so the knob shows the rig's value
+    /// again; or it becomes the rig's own.
+    Q_INVOKABLE virtual void takeBack(const QString& knob, int which);
+    Q_INVOKABLE virtual void giveToRig(const QString& knob, int which);
+    /// The knob the player touched last, which the commands "Back to the rig's
+    /// value" and "Give it to the whole rig" act on.
+    Q_INVOKABLE virtual void touchKnob(const QString& knob, int which);
 
     /// Turns the open effect off or on: one undo step.
     Q_INVOKABLE void setOpenBypassed(bool bypassed);
@@ -235,6 +268,8 @@ signals:
     /// from one run to the next holds.
     void viewChanged();
     void litChanged();
+    /// The marks of the open effect's parameters changed.
+    void marksChanged();
 
 protected:
     // What a card shows of an effect.
@@ -302,6 +337,12 @@ protected:
     /// The row of the effect of identifier `id`; -1 for none.
     [[nodiscard]] int rowOfId(core::EffectId id) const noexcept;
     [[nodiscard]] core::EffectId openEffectId() const noexcept { return openId_; }
+    /// The marks of the open effect's parameters, by place, as openMarks says
+    /// them; none by default. An editor with marks answers them here, and tells
+    /// the views through setMarks().
+    void setMarks(QVariantList marks);
+    /// The parameters the pointer's macro lights in the open view.
+    void setLit(QVariantList lit);
 
 private:
     /// The macros of `row` as the card's knobs read them: a list of maps of
@@ -331,6 +372,7 @@ private:
     // sections were made for, and what the view reads.
     core::EffectId openId_ = 0;
     QVariantList lit_;
+    QVariantList openMarks_;
     std::optional<core::EffectKind> openKind_;
     QVariantList openSections_;
     QVariantList openValues_;

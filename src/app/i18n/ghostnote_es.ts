@@ -525,85 +525,6 @@
     </message>
 </context>
 <context>
-    <name>DelayView</name>
-    <message>
-        <source>First repeat, time</source>
-        <translation>Primer eco, tiempo</translation>
-    </message>
-    <message>
-        <source>Second repeat, feedback</source>
-        <translation>Segundo eco, realimentación</translation>
-    </message>
-    <message>
-        <source>silent</source>
-        <translation>en silencio</translation>
-    </message>
-    <message>
-        <source>Delay</source>
-        <translation>Retardo</translation>
-    </message>
-    <message>
-        <source>Repeats of a sound, over the beats at %1 a minute: from the left, then the right</source>
-        <translation>Ecos de un sonido, sobre los tiempos a %1 por minuto: primero por la izquierda, luego por la derecha</translation>
-    </message>
-    <message>
-        <source>Repeats of a sound, over the beats at %1 a minute</source>
-        <translation>Ecos de un sonido, sobre los tiempos a %1 por minuto</translation>
-    </message>
-    <message>
-        <source>Delay repeats</source>
-        <translation>Ecos del retardo</translation>
-    </message>
-    <message>
-        <source>repeat %1 at %2 ms, %3</source>
-        <translation>eco %1 a los %2 ms, %3</translation>
-    </message>
-    <message>
-        <source>Time across, level up: %1</source>
-        <translation>Tiempo en horizontal, nivel en vertical: %1</translation>
-    </message>
-    <message>
-        <source>%1, %2</source>
-        <translation>%1, %2</translation>
-    </message>
-    <message>
-        <source>Drag it along the beats, or use the arrows or the wheel: right is a longer time</source>
-        <translation>Arrástralo sobre los tiempos, o usa las flechas o la rueda: a la derecha, más tiempo</translation>
-    </message>
-    <message>
-        <source>Drag it up or down, or use the arrows or the wheel: up raises the feedback</source>
-        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda: arriba sube la realimentación</translation>
-    </message>
-    <message>
-        <source>T</source>
-        <translation>T</translation>
-    </message>
-    <message>
-        <source>F</source>
-        <translation>R</translation>
-    </message>
-    <message>
-        <source>Time %1</source>
-        <translation>Tiempo %1</translation>
-    </message>
-    <message>
-        <source>Feedback %1</source>
-        <translation>Realimentación %1</translation>
-    </message>
-    <message>
-        <source>Every %1 ms   Feedback %2</source>
-        <translation>Cada %1 ms   Realimentación %2</translation>
-    </message>
-    <message>
-        <source>Ticks: what the cuts leave of the highs (8 kHz) and the lows (100 Hz)</source>
-        <translation>Marcas: lo que los cortes dejan de los agudos (8 kHz) y de los graves (100 Hz)</translation>
-    </message>
-    <message>
-        <source>The bars are the loop&apos;s gain and cuts: the character, wow, glide and duck are not on them</source>
-        <translation>Las barras son la ganancia y los cortes del bucle: el carácter, el wow, el glide y el duck no cuentan en ellas</translation>
-    </message>
-</context>
-<context>
     <name>EffectCard</name>
     <message>
         <source>%1, effect %2 of %3, off</source>
@@ -1248,6 +1169,29 @@
     </message>
 </context>
 <context>
+    <name>Knob</name>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>for the whole rig</source>
+        <translation>para todo el rig</translation>
+    </message>
+    <message>
+        <source>Back to the rig&apos;s value</source>
+        <translation>Volver al valor del rig</translation>
+    </message>
+    <message>
+        <source>Give it to the whole rig</source>
+        <translation>Dárselo a todo el rig</translation>
+    </message>
+    <message>
+        <source>A macro&apos;s value stays in the snapshot.</source>
+        <translation>El valor de un macro se queda en la snapshot.</translation>
+    </message>
+</context>
+<context>
     <name>KnobField</name>
     <message>
         <source>%1, type a value</source>
@@ -1473,6 +1417,10 @@
     <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Rig %1, %2, the song plays it here</source>
+        <translation>Rig %1, %2, la canción lo toca aquí</translation>
     </message>
     <message>
         <source>Rig %1, %2</source>
@@ -3005,6 +2953,26 @@
         <translation>Quitar el bloque</translation>
     </message>
     <message>
+        <source>Store a snapshot</source>
+        <translation>Guardar una snapshot</translation>
+    </message>
+    <message>
+        <source>Choose a rig for the track first.</source>
+        <translation>Elige antes un rig para la pista.</translation>
+    </message>
+    <message>
+        <source>Back to the rig&apos;s value</source>
+        <translation>Volver al valor del rig</translation>
+    </message>
+    <message>
+        <source>Turn a knob with a snapshot shown first.</source>
+        <translation>Gira antes un mando con una snapshot a la vista.</translation>
+    </message>
+    <message>
+        <source>Give it to the whole rig</source>
+        <translation>Dárselo a todo el rig</translation>
+    </message>
+    <message>
         <source>Soundbank</source>
         <translation>Banco de sonido</translation>
     </message>
@@ -4047,94 +4015,10 @@
     </message>
 </context>
 <context>
-    <name>ReverbView</name>
+    <name>RigMacros</name>
     <message>
-        <source>Decay</source>
-        <translation>Caída</translation>
-    </message>
-    <message>
-        <source>Low decay</source>
-        <translation>Caída de graves</translation>
-    </message>
-    <message>
-        <source>High decay</source>
-        <translation>Caída de agudos</translation>
-    </message>
-    <message>
-        <source>Low crossover</source>
-        <translation>Cruce de graves</translation>
-    </message>
-    <message>
-        <source>High crossover</source>
-        <translation>Cruce de agudos</translation>
-    </message>
-    <message>
-        <source>Reverb</source>
-        <translation>Reverberación</translation>
-    </message>
-    <message>
-        <source>Seconds to fall 60 dB, by frequency</source>
-        <translation>Segundos en caer 60 dB, por frecuencia</translation>
-    </message>
-    <message>
-        <source>Reverb decay by frequency</source>
-        <translation>Caída de la reverberación por frecuencia</translation>
-    </message>
-    <message>
-        <source>Frequency across, seconds to fall 60 dB up</source>
-        <translation>Frecuencia en horizontal, segundos en caer 60 dB en vertical</translation>
-    </message>
-    <message>
-        <source>%1, %2</source>
-        <translation>%1, %2</translation>
-    </message>
-    <message>
-        <source>Drag it along the curve, or use the arrows or the wheel: right raises it</source>
-        <translation>Arrástralo sobre la curva, o usa las flechas o la rueda: a la derecha sube</translation>
-    </message>
-    <message>
-        <source>Drag it up or down, or use the arrows or the wheel: up raises it</source>
-        <translation>Arrástralo arriba o abajo, o usa las flechas o la rueda: arriba sube</translation>
-    </message>
-    <message>
-        <source>%1 %2</source>
-        <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>The tail: level against time</source>
-        <translation>La cola: nivel frente al tiempo</translation>
-    </message>
-    <message>
-        <source>Reverb tail</source>
-        <translation>Cola de la reverberación</translation>
-    </message>
-    <message>
-        <source>Pre-delay %1, then the lows fall 60 dB in %2, the middle in %3 and the highs in %4</source>
-        <translation>Pre-retardo %1; luego los graves caen 60 dB en %2, los medios en %3 y los agudos en %4</translation>
-    </message>
-    <message>
-        <source>Lows</source>
-        <translation>Graves</translation>
-    </message>
-    <message>
-        <source>Mids</source>
-        <translation>Medios</translation>
-    </message>
-    <message>
-        <source>Highs</source>
-        <translation>Agudos</translation>
-    </message>
-    <message>
-        <source>%1 (%2) %3</source>
-        <translation>%1 (%2) %3</translation>
-    </message>
-    <message>
-        <source>Pre-delay %1, following the tempo</source>
-        <translation>Pre-retardo %1, según el tempo</translation>
-    </message>
-    <message>
-        <source>Pre-delay %1</source>
-        <translation>Pre-retardo %1</translation>
+        <source>Macros</source>
+        <translation>Macros</translation>
     </message>
 </context>
 <context>
@@ -4198,6 +4082,69 @@
     </message>
 </context>
 <context>
+    <name>RigSnapshots</name>
+    <message>
+        <source>Snapshots</source>
+        <translation>Snapshots</translation>
+    </message>
+    <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
+        <source>The rig as it stands, without a snapshot</source>
+        <translation>El rig tal como está, sin snapshot</translation>
+    </message>
+    <message>
+        <source>Rig, shown</source>
+        <translation>Rig, a la vista</translation>
+    </message>
+    <message>
+        <source>%1: the song plays it here</source>
+        <translation>%1: la canción la toca aquí</translation>
+    </message>
+    <message>
+        <source>Snapshot %1, the song plays it here</source>
+        <translation>Snapshot %1, la canción la toca aquí</translation>
+    </message>
+    <message>
+        <source>Snapshot %1</source>
+        <translation>Snapshot %1</translation>
+    </message>
+    <message>
+        <source>Store the rig as it stands as a snapshot</source>
+        <translation>Guardar el rig tal como está como snapshot</translation>
+    </message>
+    <message>
+        <source>Store a snapshot</source>
+        <translation>Guardar una snapshot</translation>
+    </message>
+    <message>
+        <source>Use it from here</source>
+        <translation>Usarla desde aquí</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Cambiar nombre…</translation>
+    </message>
+    <message>
+        <source>Store the rig as it stands over it</source>
+        <translation>Guardar encima el rig tal como está</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Vaciar</translation>
+    </message>
+    <message>
+        <source>Name of the snapshot</source>
+        <translation>Nombre de la snapshot</translation>
+    </message>
+</context>
+<context>
     <name>RigStrip</name>
     <message>
         <source>Input</source>
@@ -4222,18 +4169,6 @@
     <message>
         <source>Rig %1</source>
         <translation>Rig %1</translation>
-    </message>
-    <message>
-        <source>Trim, %1 dB</source>
-        <translation>Ajuste, %1 dB</translation>
-    </message>
-    <message>
-        <source>Trim</source>
-        <translation>Ajuste</translation>
-    </message>
-    <message>
-        <source>%1 dB</source>
-        <translation>%1 dB</translation>
     </message>
     <message>
         <source>Choose an amp</source>
@@ -4355,7 +4290,7 @@
     </message>
     <message>
         <source>Curve of the %1 band, %2</source>
-        <translation>Curva de la banda %1, %2</translation>
+        <translation>Curva de la banda de %1, %2</translation>
     </message>
     <message>
         <source>Saturation transfer curve</source>
@@ -8284,12 +8219,67 @@
         <source>from measure %1</source>
         <translation>desde el compás %1</translation>
     </message>
+    <message>
+        <source>Heard instead of %1</source>
+        <translation>Suena en lugar de %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>A rig holds %n snapshots at most. Clear one to store another.</source>
+        <translation>
+            <numerusform>Un rig guarda %n snapshot como máximo. Vacía una para guardar otra.</numerusform>
+            <numerusform>Un rig guarda %n snapshots como máximo. Vacía una para guardar otra.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Macro %1</source>
+        <translation>Macro %1</translation>
+    </message>
+    <message>
+        <source>its own value in %1</source>
+        <translation>su propio valor en %1</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Ajuste</translation>
+    </message>
+    <message>
+        <source>for the whole rig</source>
+        <translation>para todo el rig</translation>
+    </message>
+    <message>
+        <source>moved by macro %1, %2</source>
+        <translation>movido por el macro %1, %2</translation>
+    </message>
+    <message>
+        <source>changes during the song</source>
+        <translation>cambia durante la canción</translation>
+    </message>
+    <message>
+        <source>follows the notes</source>
+        <translation>sigue las notas</translation>
+    </message>
+    <message>
+        <source>follows the wah marks</source>
+        <translation>sigue las marcas de wah</translation>
+    </message>
+    <message>
+        <source>follows the whammy bar</source>
+        <translation>sigue la palanca</translation>
+    </message>
+    <message>
+        <source>Snapshot %1</source>
+        <translation>Snapshot %1</translation>
+    </message>
     <message numerus="yes">
         <source>A rig holds %n blocks at most.</source>
         <translation>
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Macro %1 moves this: turn the macro.</source>
+        <translation>El macro %1 mueve esto: gira el macro.</translation>
     </message>
 </context>
 <context>

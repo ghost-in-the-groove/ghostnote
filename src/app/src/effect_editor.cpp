@@ -591,15 +591,44 @@ void EffectEditor::lightMacro(int effectId, int macro) {
             }
         }
     }
+    setLit(std::move(lit));
+}
+
+QVariantList EffectEditor::lit() const {
+    return lit_;
+}
+
+void EffectEditor::setLit(QVariantList lit) {
     if (lit != lit_) {
         lit_ = std::move(lit);
         emit litChanged();
     }
 }
 
-QVariantList EffectEditor::lit() const {
-    return lit_;
+void EffectEditor::setMarks(QVariantList marks) {
+    if (marks != openMarks_) {
+        openMarks_ = std::move(marks);
+        emit marksChanged();
+    }
 }
+
+QString EffectEditor::rigKnobText(const QString& /*knob*/, int /*which*/, double /*value*/) const {
+    return {};
+}
+
+bool EffectEditor::previewRigKnob(const QString& /*knob*/, int /*which*/, double /*value*/) {
+    return false;
+}
+
+void EffectEditor::endRigKnob(const QString& /*knob*/, int /*which*/) {}
+
+void EffectEditor::commitRigKnob(const QString& /*knob*/, int /*which*/, double /*value*/) {}
+
+void EffectEditor::takeBack(const QString& /*knob*/, int /*which*/) {}
+
+void EffectEditor::giveToRig(const QString& /*knob*/, int /*which*/) {}
+
+void EffectEditor::touchKnob(const QString& /*knob*/, int /*which*/) {}
 
 void EffectEditor::setOpenBypassed(bool bypassed) {
     if (const int at = open(); at >= 0) {

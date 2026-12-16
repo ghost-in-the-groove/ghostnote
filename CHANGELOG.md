@@ -409,6 +409,14 @@ writes songs.
   it stay (`rig-replace`); a track's rigs can be put in another order, the first
   being the sound from the start (`rig-order`). Ghostnote's own rigs carry a
   style and a gain tag, which `ghostnote-cli effects` lists.
+- The player's own rigs are `.ghostrig` files in a `rigs` folder, beside an
+  index that holds each file's name, tags, size and date, so that listing them
+  opens only a file that is new or changed; a damaged or missing index is
+  built again, a file that cannot be read stays in the list with its reason,
+  and two rigs of one name are both kept and told apart. A rig file may carry
+  a style and a gain tag, which travel with it; favourites and recents are the
+  player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
+  lists, filters and edits them.
 - A guitar rig can be heard on a track before it is chosen: the transport plays
   the song with that rig on the track while it plays, with the song unchanged
   and nothing to undo, and an edit made meanwhile is heard in it too. A request
@@ -551,6 +559,26 @@ writes songs.
   a chain's has, writing its bands as values; a band held alone is not heard
   in a rig yet. The Effects tab has a card, "Rig: Crunch", that opens the Rig
   tab, and the strip's last card opens the Effects.
+- The Rig tab shows a rig's macros and snapshots. The macros are named knobs
+  beside the strip and the Input section's trim is a knob too; each is heard
+  while dragged, is one undo step at the end and lets go on Escape, when the
+  view closes, when the rig changes and when the editor goes. A row above the
+  strip says Rig or one snapshot: the caret chooses it by the change of rig in
+  force there, and another one picked is heard in its place (a line says
+  "Heard instead of ...", with "Use it from here", which writes the change at
+  the caret, and "Back"). "+" stores the rig as it stands in the first free
+  slot and shows it; a snapshot's menu renames, stores over and clears it, and
+  "+" is greyed with the reason when the slots are full. With a snapshot shown,
+  a knob turned or a switch pressed is written into that snapshot (one undo
+  step) and takes a filled dot; its menu, and the command palette, have "Back to
+  the rig's value" and "Give it to the whole rig". What a snapshot cannot hold
+  changes the rig, and says "for the whole rig" beside the control. A value
+  says what moves it: the number of the macro that drives it and the stretch it
+  moves it over, a lane that changes it during the song, or the notes, wah or
+  whammy bar it follows, in its accessible name too. A chip of the rig that
+  sounds where a track has several carries a dot. In the command line,
+  `snapshot-values` writes several values of a block into a snapshot as one
+  step and `snapshot-reset` empties one, keeping its name.
 - An equaliser's full view shows its curve: the bands as nodes on it, the
   spectrum before and after it filled behind, and a piano along the bottom. A
   press on the curve adds a band where it falls (a cut at either end, a shelf

@@ -50,6 +50,12 @@ add_library(ghostnote_app_view STATIC
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
+  src/rig_library_model.cpp
+  src/rig_library_model.hpp
+  src/rig_board_geometry.cpp
+  src/rig_board_geometry.hpp
+  src/rig_board_layout.cpp
+  src/rig_board_layout.hpp
   src/rig_strip.cpp
   src/rig_strip.hpp
   src/score_key_rules.cpp
@@ -74,7 +80,7 @@ add_library(ghostnote_app_view STATIC
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
-target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update PRIVATE ghostnote::io Qt6::Concurrent Qt6::Network)
+target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
 ghostnote_own_source_warnings(ghostnote_app_view)
 
 # The app icon (ADR-0064), drawn from icons/ghostnote.svg (and icons/ghostnote-small.svg
@@ -198,6 +204,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectChain.qml
     qml/RigPane.qml
     qml/RigStrip.qml
+    qml/RigSnapshots.qml
+    qml/RigMacros.qml
     qml/RigPathsCard.qml
     qml/RigMiniCard.qml
     qml/EffectHeader.qml

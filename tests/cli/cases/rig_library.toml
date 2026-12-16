@@ -1,0 +1,110 @@
+# End-to-end cases of ghostnote-cli: the player's own rigs, the rig files of a
+# folder beside their index (ADR-0441, section 4): `rigs --library FOLDER`
+# lists them, tagged, searched and filtered, and edits them.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+# Two rigs to put in libraries: Amp (from rig_assets) and Lead.
+[[case]]
+name = 'rig_library_make_song'
+run = '--json edit --out {out}/cli-rig-library.ghost "add-track electric-guitar" "append-measures 1" "rig-add 0 Lead" "rig-add 0 Crunch"'
+json_has = '{"undo":{"count":4}}'
+makes = 'cli-rig-library.ghost'
+
+[[case]]
+name = 'rig_library_make_lead'
+run = '--json rig-save {out}/cli-rig-library.ghost 0 1 {out}/cli-lead.ghostrig'
+json_has = '{"rig":"Lead"}'
+makes = 'cli-lead.ghostrig'
+
+[[case]]
+name = 'rig_library_make_crunch'
+run = '--json rig-save {out}/cli-rig-library.ghost 0 2 {out}/cli-crunch.ghostrig'
+json_has = '{"rig":"Crunch"}'
+makes = 'cli-crunch.ghostrig'
+
+# A folder that is not there is an empty library, and is not made.
+[[case]]
+name = 'rig_library_empty'
+run = '--json rigs --library {out}/rig-library-none'
+json = '{"total":0,"shown":0,"opened":0,"rigs":[]}'
+
+# Added, tagged, marked: listed with all of it, and with their sizes.
+[[case]]
+name = 'rig_library_add_and_tag'
+script = 'rig_library_case.py {build} {out}/rig-library-a --json rigs --library {out}/rig-library-a --add {out}/cli-lead.ghostrig --add {out}/cli-crunch.ghostrig --add {out}/cli-amp.ghostrig --tags Lead.ghostrig lead high --tags Crunch.ghostrig crunch medium --favourite Crunch.ghostrig'
+json = '{"total":3,"shown":3}'
+json_has = [
+  '{"name":"Amp","rigName":"Amp","file":"Amp.ghostrig","style":null,"gain":null,"favourite":false,"recent":0}',
+  '{"name":"Crunch","file":"Crunch.ghostrig","style":"crunch","gain":"medium","favourite":true}',
+  '{"name":"Lead","file":"Lead.ghostrig","style":"lead","gain":"high"}'
+]
+
+# Two with one name are both kept and told apart.
+[[case]]
+name = 'rig_library_same_name'
+script = 'rig_library_case.py {build} {out}/rig-library-b --json rigs --library {out}/rig-library-b --add {out}/cli-lead.ghostrig --add {out}/cli-lead.ghostrig'
+json = '{"total":2}'
+json_has = [
+  '{"name":"Lead","file":"Lead.ghostrig"}',
+  '{"name":"Lead (2)","rigName":"Lead","file":"Lead 2.ghostrig"}'
+]
+
+# The filters.
+[[case]]
+name = 'rig_library_filters'
+script = 'rig_library_case.py {build} {out}/rig-library-c --json rigs --library {out}/rig-library-c --add {out}/cli-lead.ghostrig --add {out}/cli-crunch.ghostrig --tags Lead.ghostrig lead high --tags Crunch.ghostrig crunch medium --favourite Lead.ghostrig --use Crunch.ghostrig --gain high --favourites'
+json = '{"total":2,"shown":1,"rigs":[{"file":"Lead.ghostrig","favourite":true}]}'
+
+[[case]]
+name = 'rig_library_filter_recent_and_search'
+script = 'rig_library_case.py {build} {out}/rig-library-d --json rigs --library {out}/rig-library-d --add {out}/cli-lead.ghostrig --add {out}/cli-crunch.ghostrig --use Crunch.ghostrig --recent'
+json = '{"total":2,"shown":1,"rigs":[{"file":"Crunch.ghostrig","recent":1}]}'
+
+[[case]]
+name = 'rig_library_search'
+script = 'rig_library_case.py {build} {out}/rig-library-e rigs --library {out}/rig-library-e --add {out}/cli-lead.ghostrig --add {out}/cli-crunch.ghostrig --search CRU'
+stdout = ['1 of 2 rigs', 'Crunch \(Crunch.ghostrig\)']
+absent = 'Lead \('
+
+# Rename and remove; the second listing is from the index and opens nothing.
+[[case]]
+name = 'rig_library_rename_remove'
+script = 'rig_library_case.py {build} {out}/rig-library-f --json rigs --library {out}/rig-library-f --add {out}/cli-lead.ghostrig --add {out}/cli-crunch.ghostrig --rename Lead.ghostrig "Solo / lead" --remove Crunch.ghostrig'
+json = '{"total":1,"shown":1,"rigs":[{"name":"Solo / lead","file":"Lead.ghostrig"}]}'
+makes = 'rig-library-f'
+
+[[case]]
+name = 'rig_library_warm_opens_nothing'
+run = '--json rigs --library {out}/rig-library-f'
+json = '{"total":1,"opened":0,"rebuilt":false,"rigs":[{"name":"Solo / lead","file":"Lead.ghostrig"}]}'
+
+# Mistakes.
+[[case]]
+name = 'rig_library_bad_style'
+run = 'rigs --library {out}/rig-library-g --style loud'
+exit = 2
+stderr = 'no style loud'
+
+[[case]]
+name = 'rig_library_unknown_file'
+run = 'rigs --library {out}/rig-library-g --remove nothing.ghostrig'
+exit = 1
+stderr = 'no rig file nothing.ghostrig in the library'
+
+[[case]]
+name = 'rig_library_not_a_rig'
+run = 'rigs --library {out}/rig-library-g --add {out}/cli-rig-assets.ghost'
+exit = 1
+stderr = 'not a Ghostnote rig file'
+
+[[case]]
+name = 'rig_library_and_a_song'
+run = 'rigs {out}/cli-rig-assets.ghost --library {out}/rig-library-g'
+exit = 2
+stderr = 'not both'
+
+[[case]]
+name = 'rig_library_nothing_to_list'
+run = 'rigs'
+exit = 2
+stderr = '--library'

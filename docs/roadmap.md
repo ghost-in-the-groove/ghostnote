@@ -1643,6 +1643,12 @@ it still needs headless and its pull requests in order: ADR-0441.
         paths as one wider card, "+" per section, the door to the Effects and
         back, an empty state, a rig's equaliser edited as the chain's; the
         chooser from a browser, the macros' face and A/B wait for later slices
+  - [x] The macros and the snapshots of a rig on screen (ADR-0441): the macros
+        and the trim as knobs beside the strip, the row of snapshots (the caret
+        chooses; another is heard in place, used from here or given up; "+",
+        rename, store over, clear), a knob turned with one shown written into
+        it, and the marks of what moves a value; the assign dialog and the
+        lanes wait for later slices
 - [ ] The board, as MOD Desktop's pedalboards: the same rig as pedals, amps and
       cabinets on a canvas joined by visible cables, in Ghostnote's own look
   - [ ] Blocks dragged in from a bar at the bottom, a tab per category (drive,
@@ -1677,8 +1683,13 @@ it still needs headless and its pull requests in order: ADR-0441.
         copied with a click; presets for each pedal, the amp and the cabinet too
         (the presets, the designed cabinets and the six rigs with their macros
         and snapshots are in the model, the format and `ghostnote-cli`, ADR-0436,
-        ADR-0437; their list, the copy with a click and saving a copy by name
-        wait for the interface)
+        ADR-0437; their list and the copy with a click wait for the interface)
+  - [x] The player's own rigs as files in a library: a `rigs` folder beside an
+        index of names, tags, favourites, recents and each file's size and date,
+        so that listing opens none that did not change; saving a rig, or a
+        built-in one as a copy, with its files, rename, remove, tags
+        (`rigs --library`, ADR-0441); the browser that shows them waits for the
+        interface
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

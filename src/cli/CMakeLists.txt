@@ -19,6 +19,7 @@ add_executable(ghostnote-cli
   src/effect_commands.cpp
   src/meter_commands.cpp
   src/mcp_commands.cpp
+  src/mcp_relay.cpp
   src/file_commands.cpp
   src/font_commands.cpp
   src/pedal_commands.cpp

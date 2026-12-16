@@ -8,6 +8,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -217,7 +218,17 @@ public:
     /// Forgets the redo branch without changing the song or its revision.
     void discardRedo() noexcept;
 
-    /// What the last execute(), undo() or redo() changed; everything before
+    /// Undo all applied commands, return them in execution order and forget
+    /// the redo branch (ADR-0452). For replay on a copy of the starting song.
+    /// Throws std::logic_error if history limits have dropped any steps.
+    [[nodiscard]] std::vector<std::unique_ptr<Command>> takeSteps();
+
+    /// Join the last two applied steps under one name, keeping the current
+    /// revision and redo branch. Returns false if the step immediately before
+    /// the newest is missing or is not the caller's previous revision.
+    [[nodiscard]] bool joinNewest(std::uint64_t previousRevision, std::string name);
+
+    /// What the last execute(), undo(), redo() or takeSteps() changed; everything before
     /// any of them.
     [[nodiscard]] Changes lastChanges() const noexcept { return lastChanges_; }
 

@@ -2694,6 +2694,29 @@ in `tests/app/bench_meter_hub.cpp` (Debug as well), median of its samples.
   `main` (the first column is this branch with the view's loader off, which is
   what `main` shows), and a screen of a real density.
 
+**2026-12-16, the frame of the effects over any list of effects (ADR-0441, slice
+12).** `EffectEditor` is the base of `EffectChainEditor` and `EffectCard.qml` is the
+card, taken out of the strip. The figures are from the `dev` preset (Debug),
+offscreen, in the smoke run's window, by the method of the compressor's view
+above: the first open of a compressor's full view in that window, timed from the
+view opened to a frame of the whole window drawn, with the private bytes that
+open added. `main` (before) and this branch (after) were built in turn and each
+run 12 times; the median of the 12.
+
+| Measured | Before | After |
+|---|---|---|
+| the compressor's full view opened | 94.2 ms, 0.9 MiB | 94.8 ms, 0.9 MiB |
+
+- **Opening an effect costs what it did**: the difference is inside the noise of
+  the runs (93 to 127 ms in both; a run of each added a few hundred KiB more or
+  less). The rows, the open view and the knobs are the same code run through one
+  virtual call to the chain for each write or preview, which a knob drag or an
+  edit does once, not once a frame.
+- **A card is the same item as before**: `EffectCard.qml` holds the delegate as it
+  was, with the strip's own state passed in as properties; the cards are made
+  and changed one by one as they were.
+- **Not measured**: the `release` preset, and a rig's strip, which does not exist yet.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

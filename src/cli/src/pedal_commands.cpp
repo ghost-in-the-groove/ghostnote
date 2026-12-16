@@ -226,8 +226,8 @@ void addPedalCommands(CLI::App& app, Context& context) {
 
     auto options = std::make_shared<PedalOptions>();
     auto* pedal = app.add_subcommand(
-        "pedal", "What a MIDI pedal's messages press, ask for and move (ADR-0199): the "
-                 "messages given or heard from an input");
+        "pedal", "What a MIDI pedal's messages press, ask for and move: the messages "
+                 "given or heard from an input (ADR-0199, ADR-0441)");
     pedal->add_option("--map", options->map,
                       "ACTION=TRIGGER: play-pause, next-page or previous-page, and what presses "
                       "it, such as \"cc 64 ch 1\", \"note 60 ch 10\" or \"program 3 ch 1\"");

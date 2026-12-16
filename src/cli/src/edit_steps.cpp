@@ -1517,6 +1517,35 @@ std::unique_ptr<Command> fileFindStep(const Song& song, const Step& step) {
                           "block-file <track> <rig> <block> 1|2 <path> gives a block another file");
 }
 
+// file-about <track> <rig> <block> 1|2 name|author|licence <text> (ADR-0441): what
+// the file in that place is called, who made it or its licence, as the player
+// says; empty text clears it. One undo step; the same file in another block keeps
+// what it says.
+std::unique_ptr<Command> fileAboutStep(const Song& song, const Step& step) {
+    const std::size_t track = step.index(1);
+    const RigId rig = rigOf(step, 2);
+    const RigBlockId block = blockOf(step, 3);
+    const auto place = step.number<std::size_t>(4);
+    const std::vector<core::AssetRef>& files = rigBlockAt(song, track, rig, block).files;
+    if (place < 1 || place > files.size()) {
+        throw StepSyntaxError(std::format("file-about: the block has {} files, not {}",
+                                          files.size(), place));
+    }
+    core::AssetAbout about = files[place - 1]->about();
+    std::string text = step.has(6) ? step.rawRest(6) : std::string();
+    if (step.word(5) == "name") {
+        about.name = std::move(text);
+    } else if (step.word(5) == "author") {
+        about.author = std::move(text);
+    } else if (step.word(5) == "licence") {
+        about.licence = std::move(text);
+    } else {
+        throw StepSyntaxError("file-about: say name, author or licence", {"name", "author", "licence"},
+                              "file-about <track> <rig> <block> 1|2 name|author|licence <text>");
+    }
+    return core::describeRigBlockFile(song, track, rig, block, place - 1, std::move(about));
+}
+
 // block-file <track> <rig> <block> 1|2 <path>|none (ADR-0414): the file a
 // block plays in that place, named after the file; none takes it away.
 std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
@@ -3477,6 +3506,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Rigs,
      .forms = {"file-find <path>"},
      .run = &fileFindStep},
+    {.verb = "file-about",
+     .section = Section::Rigs,
+     .forms = {"file-about <track> <rig> <block> 1|2 name|author|licence [<text>]"},
+     .run = &fileAboutStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
      .forms = {"rig-load <track> <path>|builtin:<name>"},

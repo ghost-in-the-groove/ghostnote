@@ -528,6 +528,15 @@ private:
     std::size_t start_ = 0;
 };
 
+MZ_TIME_T fixedEntryTime() {
+    std::tm local{};
+    local.tm_year = 80;
+    local.tm_mon = 0;
+    local.tm_mday = 1;
+    local.tm_isdst = -1;
+    return std::mktime(&local);
+}
+
 } // namespace
 
 template <class Bytes>
@@ -550,10 +559,12 @@ Bytes writeZip(std::span<const ZipEntry> entries) {
     if (mz_zip_writer_init(&zip, 0) == 0) {
         throw std::runtime_error("cannot create the zip archive");
     }
-    // Every entry is read through the same callback, dated now as
-    // mz_zip_writer_add_mem() dates its entries, with its sizes in its header
-    // (no data descriptor after it).
-    const MZ_TIME_T now = std::time(nullptr);
+    // Every entry is read through the same callback, with its sizes in its
+    // header (no data descriptor after it), and dated 1980-01-01 00:00:00, the
+    // earliest date a zip holds: a clock date would make two saves of one song
+    // differ (ADR-0447). miniz turns the time into local time, so the time
+    // comes from mktime() with the same fields: the zone cannot move it.
+    const MZ_TIME_T now = fixedEntryTime();
     bool written = true;
     for (const ZipEntry& entry : entries) {
         const std::string name(entry.name);

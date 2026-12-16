@@ -21,6 +21,7 @@
 
 #include "audio_controller.hpp"
 #include "effect_chain_editor.hpp"
+#include "rig_timings.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "start_times.hpp"
@@ -2096,4 +2097,97 @@ TEST_CASE("AudioController::auditionMidi plays short tone when stopped without a
     REQUIRE(rig.startsPlaying());
     rig.audio.auditionMidi(64);
     CHECK(rig.device.tones() == 2);
+}
+
+// ---- The timings of the rigs' blocks (ADR-0441, sections 8 and 10) ----------------
+
+TEST_CASE("The song's rigs are timed while nothing plays, and Play gives a block up",
+          "[app][rig][timings]") {
+    namespace core = ghostnote::core;
+    using ghostnote::app::RigTimings;
+    using ghostnote::app::RigTimingsEnvironment;
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    constexpr auto kQuiet = std::chrono::milliseconds(30000);
+    std::atomic<long long> now{0};
+    std::atomic<int> started{0};
+    std::atomic<int> probed{0};
+    std::atomic<bool> hold{false};
+    std::atomic<bool> gaveUp{false};
+    const QTemporaryDir folder;
+    RigTimingsEnvironment env;
+    env.enabled = true;
+    env.clock = [&now] {
+        return std::chrono::steady_clock::time_point(std::chrono::milliseconds(now.load()));
+    };
+    env.probe = [&](const core::RigBlock&, double rate, ghostnote::audio::CaptureSize,
+                    const std::atomic<bool>& stop) -> std::optional<double> {
+        ++started;
+        if (rate != 48000.0) {
+            return std::nullopt;
+        }
+        if (hold) {
+            while (!stop.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            gaveUp = true;
+            return std::nullopt;
+        }
+        ++probed;
+        return 0.004;
+    };
+    env.machine = "Test processor";
+    env.settingsFile = folder.filePath("settings.ini");
+    env.quiet = kQuiet;
+    env.poll = std::chrono::milliseconds(2);
+    env.watchInput = false;
+    rig.audio.setRigTimings(std::make_unique<RigTimings>(env));
+    RigTimings& timings = *rig.audio.rigTimings();
+
+    // A song with no rig times nothing, whatever the device.
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.audio.togglePlayback();
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    now += kQuiet.count() * 2;
+    pump(60);
+    CHECK(started == 0);
+    CHECK_FALSE(timings.pending());
+
+    // A rig of an amp and a reverb: two blocks to time, the song stopped, the
+    // quiet long passed: the first is timed as soon as the song has the rig,
+    // and the probe does not answer until it is told to stop.
+    hold = true;
+    const auto edit = [&rig](std::unique_ptr<core::Command> command) {
+        REQUIRE(command != nullptr);
+        REQUIRE(rig.score.executeEdit(std::move(command)));
+    };
+    edit(core::addRig(*rig.score.song(), 0, "Test"));
+    const core::RigId id = rig.score.song()->track(0).rigs().front().id;
+    edit(core::addRigBlock(*rig.score.song(), 0, id, core::EffectKind::Amp));
+    edit(core::addRigBlock(*rig.score.song(), 0, id, core::EffectKind::Reverb));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    CHECK(timings.pending());
+    CHECK(timings.sampleRate() == 48000.0);
+    REQUIRE(settle([&] { return started == 1; }));
+    CHECK(timings.measuring());
+    // Play: the block is given up at once, and nothing of it is kept.
+    rig.audio.togglePlayback();
+    REQUIRE(settle([&] { return gaveUp.load() && !timings.measuring(); }));
+    CHECK(timings.known() == 0);
+    // While it plays, nothing starts.
+    hold = false;
+    now += kQuiet.count() * 3;
+    pump(60);
+    CHECK(started == 1);
+    // Paused, and quiet again: both blocks are timed and handed over.
+    rig.audio.togglePlayback();
+    REQUIRE(settle([&rig] { return !rig.audio.playingSong(); }));
+    now += kQuiet.count();
+    REQUIRE(settle([&timings] { return !timings.pending(); }));
+    CHECK(probed == 2);
+    CHECK(timings.known() == 2);
+    const core::Rig& timed = rig.score.song()->track(0).rigs().front();
+    CHECK_FALSE(timings.predictedCost(timed).untimed);
+    CHECK(timings.predictedCost(timed).share == Catch::Approx(0.008));
 }

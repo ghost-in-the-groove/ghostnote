@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -30,6 +31,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace audio = ghostnote::audio;
@@ -413,6 +415,30 @@ TEST_CASE("Rig cost: a probe times what the store lacks, once", "[audio][rig-cos
     // Without a source a capture cannot be played, so it is not timed.
     rig.blocks.push_back(captureBlock(4, "A"));
     CHECK(audio::probeCosts(store, rig, kRate, nullptr).empty());
+}
+
+TEST_CASE("Rig cost: a measurement is given up at once when it is told to stop",
+          "[audio][rig-cost]") {
+    const core::RigBlock reverb{.id = 1, .effect = core::Effect::of(core::EffectKind::Reverb)};
+    std::atomic<bool> stop{false};
+    const auto share = audio::measureBlock(reverb, kRate, nullptr, Size::Light, &stop);
+    REQUIRE(share.has_value());
+    CHECK(*share > 0.0);
+    // Told before it starts, or while it runs: nothing is timed.
+    stop = true;
+    CHECK_FALSE(audio::measureBlock(reverb, kRate, nullptr, Size::Light, &stop).has_value());
+    stop = false;
+    std::thread stopper([&stop] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        stop = true;
+    });
+    const auto begin = std::chrono::steady_clock::now();
+    while (!stop.load()) {
+        static_cast<void>(audio::measureBlock(reverb, kRate, nullptr, Size::Light, &stop));
+    }
+    stopper.join();
+    // The last call that saw the flag came back within a warm-up and a few blocks.
+    CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(2));
 }
 
 TEST_CASE("Rig cost: the predicted cost is near the cost measured", "[audio][rig-cost]") {

@@ -1986,29 +1986,29 @@ of its twenty pull requests are in ADR-0452.
         a limit of tool calls a turn; streamed; stopped at any time
   - [x] Made for small models: the context window read from the server, the
         history trimmed to it, the oldest tool replies shortened first
-- [ ] The chat panel, opened from the strip of panels (`docs/chat-study.md`,
+- [x] The chat panel, opened from the strip of panels (`docs/chat-study.md`,
       section 7)
   - [x] A header with the agent picker, a new chat and the history; chats kept
         as text in the app's data, never in the song
   - [x] The chip of what goes with the message, removed or widened to the
         track or the song with a click; `@` naming a place or a track
         (`@m12-16`, `@Bass`, `@Chorus`)
-  - [ ] Each action of the agent one line with its undo, its calls unfolded
+  - [x] Each action of the agent one line with its undo, its calls unfolded
         on request; the measures it changed lit in the score; each turn one
         undo step named after the request, undone whole
   - [x] Permissions asked in the chat: allow once, always in this chat, deny;
         reading never asks; saving, exporting and opening files always ask
-  - [ ] Deep on demand (`docs/interface.md`, principle 6): the tokens and the
+  - [x] Deep on demand (`docs/interface.md`, principle 6): the tokens and the
         cost of each turn where the agent reports them, the bytes sent, the
         model, each tool's permission, the player's own instructions, the
         address for outside agents
   - [x] From the command palette, a sentence that is no command offers "Ask in
         the chat"; every action of the panel in the palette, with keys
-- [ ] Safe and private: nothing leaves the machine until the player picks an
+- [x] Safe and private: nothing leaves the machine until the player picks an
       agent and writes, and then only what the chip shows, the panel naming
       where it goes; a turn that fails leaves the song as it was; no telemetry,
       no account, no server of Ghostnote's
-- [ ] Tested with no network: a fake ACP agent and a fake server of the OpenAI
+- [x] Tested with no network: a fake ACP agent and a fake server of the OpenAI
       chat API replaying recorded turns; the MCP tools through `ghostnote-cli mcp
       --in FILE` in CTest; the panel in the app's smoke test
 

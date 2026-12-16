@@ -563,6 +563,22 @@ after undo has settled. The chat table subtracts the closed run's median
 private memory during the hold from each case's median. The idle table also
 gives CPU use, wake-ups and frames during the hold.
 
+**2026-12-16, Windows, development build.** Three runs per case with
+`scripts/usage.py --bin build/dev/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering. Medians on the large song follow. The private
+memory difference uses the unrounded medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 497.2 | – | 3.1 | 6.0 | 2.7 |
+| After a turn | 500.0 | 441.7 | 8.5 | 4.7 | 2.0 |
+
+The open panel stayed within 20 MiB but exceeded the 100 ms opening
+target in this build. The composer had focus during the hold. Median
+CPU use rounded to 0.00% of one core in all three cases. These figures
+exclude a hosted process.
+
 **2026-11-27, Windows package.** Before: the package of `main` that morning.
 After: with the release build optimised as MSVC's release (ADR-0144), the
 packages trimmed (ADR-0145), XML element text kept in its element on import,

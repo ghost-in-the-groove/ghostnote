@@ -63,6 +63,7 @@ class WindowState : public QObject {
     /// The effect whose full view the Effects tab showed (ADR-0413), as
     /// EffectChainEditor::view writes it ("track:3"); empty for none.
     Q_PROPERTY(QString lowerEffect MEMBER lowerEffect_ NOTIFY stateChanged)
+    Q_PROPERTY(QString lowerRig MEMBER lowerRig_ NOTIFY stateChanged)
     /// What the zoom follows: "page" (the page across the view up to the
     /// reading zoom, ADR-0133), "width", or "" for `zoom`, chosen by hand.
     Q_PROPERTY(QString zoomFit READ zoomFit WRITE setZoomFit NOTIFY stateChanged)
@@ -127,6 +128,7 @@ public:
     void setLowerPanelHeight(int height);
     [[nodiscard]] QString lowerLanes() const { return lowerLanes_; }
     [[nodiscard]] QString lowerEffect() const { return lowerEffect_; }
+    [[nodiscard]] QString lowerRig() const { return lowerRig_; }
     [[nodiscard]] QString zoomFit() const { return zoomFit_; }
     [[nodiscard]] int interfaceScale() const noexcept { return interfaceScale_; }
     void setInterfaceScale(int percent);
@@ -197,6 +199,7 @@ private:
     bool lowerPanelFullWidth_ = false;
     QString lowerLanes_;
     QString lowerEffect_;
+    QString lowerRig_;
     QString zoomFit_ = QStringLiteral("page");
     double zoom_ = 1.0;
     int interfaceScale_ = 100;

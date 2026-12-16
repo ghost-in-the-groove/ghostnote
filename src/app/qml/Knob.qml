@@ -41,6 +41,9 @@ FocusScope {
     property real shown: value
     /// A gesture is going on: a drag, the wheel or the keys.
     property bool held: false
+    /// Escape ended the gesture that is still going on: the rest of a drag
+    /// changes nothing.
+    property bool cancelled: false
     /// Where along its travel the drag is, from 0 to 1, unrounded.
     property real reach: 0
     /// The field a value is typed in, while it is open.
@@ -68,7 +71,7 @@ FocusScope {
     }
     /// Heard at once, kept in the song only once the gesture ends.
     function hear(v: real) {
-        if (v === shown)
+        if (cancelled || v === shown)
             return;
         shown = v;
         if (isMacro)
@@ -105,6 +108,20 @@ FocusScope {
             editor.commitMacro(parameter.effectId, parameter.macroPlace, shown);
         else
             editor.commit(place, shown);
+        shown = value;
+    }
+    /// Escape: the gesture is let go with nothing kept, and the knob shows
+    /// the song's value again; the rest of a drag in progress changes nothing.
+    function cancel() {
+        if (!held)
+            return;
+        settle.stop();
+        held = false;
+        cancelled = dial.dragging;
+        if (isMacro)
+            editor.endMacroPreview(parameter.effectId, parameter.macroPlace);
+        else
+            editor.endPreview(place);
         shown = value;
     }
     function openTyping() {
@@ -198,6 +215,16 @@ FocusScope {
     Accessible.onIncreaseAction: turn(1, false)
     Accessible.onDecreaseAction: turn(-1, false)
 
+    // Escape lets a gesture go without keeping it; there is a shortcut only
+    // while one is going on.
+    Loader {
+        active: root.held
+        sourceComponent: Shortcut {
+            sequence: "Escape"
+            onActivated: root.cancel()
+        }
+    }
+
     // A pause in the wheel or the keys keeps the value.
     Timer {
         id: settle
@@ -248,6 +275,7 @@ FocusScope {
         to: root.shareOf(root.shown)
 
         onDraggingChanged: {
+            root.cancelled = false;
             if (dragging) {
                 settle.stop();
                 root.held = true;

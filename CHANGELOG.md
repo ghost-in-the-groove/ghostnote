@@ -524,6 +524,21 @@ writes songs.
   limiter's or a multiband's card shows how much gain it takes off, band by
   band for the multiband. They read the sound only while they show and the
   song plays or a tail still sounds; paused and silent, they cost nothing.
+- A Rig tab in the lower panel, beside Effects (View ▸ Rig, Sound ▸ Rig): the
+  guitar rig of the caret's track as a strip of cards in a fixed order, Input,
+  Pedals, Amp, Cabinet and After the amp, wherever each block stands in the
+  rig, with the trim and a door to the Effects. A card turns its block off and
+  on, is dragged to where it should stand, opens a menu and has "Open", which
+  shows the block's full view under the strip; each is one undo step, and a
+  knob is heard as it turns, and let go (Escape too) without a trace if it is
+  given up. A stretch where the sound runs along several paths is one wider
+  "paths" card with a small card for each block. "+" at the end of each
+  section adds a block that belongs there. A track with no rig says so and
+  offers the rigs that come with the program; one with several shows a chip
+  for each in the tab's top row. A rig's equaliser has its curve and nodes as
+  a chain's has, writing its bands as values; a band held alone is not heard
+  in a rig yet. The Effects tab has a card, "Rig: Crunch", that opens the Rig
+  tab, and the strip's last card opens the Effects.
 - An equaliser's full view shows its curve: the bands as nodes on it, the
   spectrum before and after it filled behind, and a piano along the bottom. A
   press on the curve adds a band where it falls (a cut at either end, a shelf

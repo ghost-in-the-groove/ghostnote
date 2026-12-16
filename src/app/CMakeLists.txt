@@ -47,6 +47,8 @@ add_library(ghostnote_app_view STATIC
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
+  src/rig_strip.cpp
+  src/rig_strip.hpp
   src/score_key_rules.cpp
   src/score_painter.cpp
   src/section_passage_model.cpp
@@ -191,6 +193,10 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackTimeline.qml
     qml/EffectCard.qml
     qml/EffectChain.qml
+    qml/RigPane.qml
+    qml/RigStrip.qml
+    qml/RigPathsCard.qml
+    qml/RigMiniCard.qml
     qml/EffectHeader.qml
     qml/MeterStrip.qml
     qml/EffectView.qml
@@ -226,6 +232,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_editor.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
+    src/rig_editor.hpp
+    src/rig_editor.cpp
+    src/rig_strip_model.hpp
+    src/rig_strip_model.cpp
     src/compressor_editor.hpp
     src/compressor_editor.cpp
     src/compressor_items.hpp

@@ -130,6 +130,7 @@ Rectangle {
                 "tracks": "tracksRailButton",
                 "piano-roll": "pianoRollRailButton",
                 "instrument": "instrumentRailButton",
+                "rig": "rigRailButton",
                 "effects": "effectChainRailButton"
             })[modelData] ?? ""
         visible: modelData === "tuner" || root.hasScore

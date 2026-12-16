@@ -90,6 +90,26 @@
     </message>
 </context>
 <context>
+    <name>RigPathsCard</name>
+    <message numerus="yes">
+        <source>%n paths</source>
+        <translation>
+            <numerusform>%n path</numerusform>
+            <numerusform>%n paths</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>RigStrip</name>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>A rig holds %n block at most.</numerusform>
+            <numerusform>A rig holds %n blocks at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>SongPane</name>
     <message numerus="yes">
         <source>%n measure(s)</source>
@@ -164,6 +184,16 @@
         <translation>
             <numerusform>A chain holds %n effect at most.</numerusform>
             <numerusform>A chain holds %n effects at most.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RigEditor</name>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>A rig holds %n block at most.</numerusform>
+            <numerusform>A rig holds %n blocks at most.</numerusform>
         </translation>
     </message>
 </context>

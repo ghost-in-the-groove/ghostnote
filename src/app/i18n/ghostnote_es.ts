@@ -557,6 +557,14 @@
         </translation>
     </message>
     <message>
+        <source>Rig: %1</source>
+        <translation>Rig: %1</translation>
+    </message>
+    <message>
+        <source>Open the guitar rig %1</source>
+        <translation>Abrir el rig de guitarra %1</translation>
+    </message>
+    <message>
         <source>Put the caret on a track to see the effects its sound goes through.</source>
         <translation>Pon el cursor de edición en una pista para ver los efectos por los que pasa su sonido.</translation>
     </message>
@@ -1348,8 +1356,16 @@
         <translation>Pista</translation>
     </message>
     <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Rig %1, %2</source>
+        <translation>Rig %1, %2</translation>
     </message>
     <message>
         <source>Reverb bus</source>
@@ -2622,6 +2638,10 @@
         <translation>Instrumento</translation>
     </message>
     <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
@@ -2836,6 +2856,42 @@
     <message>
         <source>The master&apos;s effects</source>
         <translation>Los efectos del máster</translation>
+    </message>
+    <message>
+        <source>Choose a rig</source>
+        <translation>Elegir un rig</translation>
+    </message>
+    <message>
+        <source>Choose a track.</source>
+        <translation>Elige una pista.</translation>
+    </message>
+    <message>
+        <source>Turn the block on or off</source>
+        <translation>Activar o anular el bloque</translation>
+    </message>
+    <message>
+        <source>Select a block of the rig first.</source>
+        <translation>Elige antes un bloque del rig.</translation>
+    </message>
+    <message>
+        <source>Move the block earlier</source>
+        <translation>Mover el bloque antes</translation>
+    </message>
+    <message>
+        <source>This block is already first.</source>
+        <translation>Este bloque ya es el primero.</translation>
+    </message>
+    <message>
+        <source>Move the block later</source>
+        <translation>Mover el bloque después</translation>
+    </message>
+    <message>
+        <source>This block is already last.</source>
+        <translation>Este bloque ya es el último.</translation>
+    </message>
+    <message>
+        <source>Remove the block</source>
+        <translation>Quitar el bloque</translation>
     </message>
     <message>
         <source>Soundbank</source>
@@ -3502,6 +3558,10 @@
         <translation>Instrumento</translation>
     </message>
     <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
@@ -3873,6 +3933,160 @@
     <message>
         <source>Notes changing position: %1. For example, lowering a string from E to D moves its open E to fret 2.</source>
         <translation>Cambian de posición %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa al traste 2.</translation>
+    </message>
+</context>
+<context>
+    <name>RigMiniCard</name>
+    <message>
+        <source>%1, block %2 of %3, off</source>
+        <translation>%1, bloque %2 de %3, anulado</translation>
+    </message>
+    <message>
+        <source>%1, block %2 of %3</source>
+        <translation>%1, bloque %2 de %3</translation>
+    </message>
+    <message>
+        <source>Turn %1 on</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 off</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>Abrir %1</translation>
+    </message>
+</context>
+<context>
+    <name>RigPane</name>
+    <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
+        <source>%1 plays its instrument alone. Choose a rig to give it an amp and pedals; its sound then goes through them.</source>
+        <translation>%1 suena solo con su instrumento. Elige un rig para darle un amplificador y pedales; su sonido pasará por ellos.</translation>
+    </message>
+    <message>
+        <source>Put the caret on a track to see its guitar rig.</source>
+        <translation>Pon el cursor en una pista para ver su rig de guitarra.</translation>
+    </message>
+    <message>
+        <source>Choose the rig %1</source>
+        <translation>Elegir el rig %1</translation>
+    </message>
+</context>
+<context>
+    <name>RigPathsCard</name>
+    <message numerus="yes">
+        <source>%n paths</source>
+        <translation>
+            <numerusform>%n camino</numerusform>
+            <numerusform>%n caminos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Straight through</source>
+        <translation>Directo</translation>
+    </message>
+</context>
+<context>
+    <name>RigStrip</name>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Pedals</source>
+        <translation>Pedales</translation>
+    </message>
+    <message>
+        <source>Amp</source>
+        <translation>Amplificador</translation>
+    </message>
+    <message>
+        <source>Cabinet</source>
+        <translation>Pantalla</translation>
+    </message>
+    <message>
+        <source>After the amp</source>
+        <translation>Después del amplificador</translation>
+    </message>
+    <message>
+        <source>Rig %1</source>
+        <translation>Rig %1</translation>
+    </message>
+    <message>
+        <source>Trim, %1 dB</source>
+        <translation>Ajuste, %1 dB</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Ajuste</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>Choose an amp</source>
+        <translation>Elegir un amplificador</translation>
+    </message>
+    <message>
+        <source>Choose a cabinet</source>
+        <translation>Elegir una pantalla</translation>
+    </message>
+    <message>
+        <source>It gives the rig its tone and its gain.</source>
+        <translation>Da al rig su tono y su ganancia.</translation>
+    </message>
+    <message>
+        <source>It turns the amp&apos;s sound into a speaker&apos;s.</source>
+        <translation>Convierte el sonido del amplificador en el de un altavoz.</translation>
+    </message>
+    <message>
+        <source>Add a block to %1</source>
+        <translation>Añadir un bloque a %1</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Open the effects of the track</source>
+        <translation>Abrir los efectos de la pista</translation>
+    </message>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>Un rig admite %n bloque como máximo.</numerusform>
+            <numerusform>Un rig admite %n bloques como máximo.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Anular</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
     </message>
 </context>
 <context>
@@ -7737,6 +7951,28 @@
         <source>%1 s</source>
         <comment>recording sync timestamp in seconds</comment>
         <translation>%1 s</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RigEditor</name>
+    <message>
+        <source>not used yet</source>
+        <translation>aún sin usar</translation>
+    </message>
+    <message>
+        <source>from the start</source>
+        <translation>desde el principio</translation>
+    </message>
+    <message>
+        <source>from measure %1</source>
+        <translation>desde el compás %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>Un rig admite %n bloque como máximo.</numerusform>
+            <numerusform>Un rig admite %n bloques como máximo.</numerusform>
+        </translation>
     </message>
 </context>
 <context>

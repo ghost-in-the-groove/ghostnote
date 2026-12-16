@@ -1637,6 +1637,11 @@ it still needs headless and its pull requests in order: ADR-0441.
       switch and two or three main knobs; the rig's macros at the right; A/B
       between two settings; nothing to wire for a chain in a row; "Edit rig"
       opens the board
+  - [x] The Rig tab in the lower panel (ADR-0441): the quick view's strip in its
+        five sections from `rigStrip()`, a card's switch, drag, menu and "Open",
+        paths as one wider card, "+" per section, the door to the Effects and
+        back, an empty state, a rig's equaliser edited as the chain's; the
+        chooser from a browser, the macros' face and A/B wait for later slices
 - [ ] The board, as MOD Desktop's pedalboards: the same rig as pedals, amps and
       cabinets on a canvas joined by visible cables, in Ghostnote's own look
   - [ ] Blocks dragged in from a bar at the bottom, a tab per category (drive,

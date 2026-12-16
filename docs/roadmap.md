@@ -1426,7 +1426,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The caret's track's chain in the lower panel, beside the piano roll, left
         to right: effects added, removed, reordered and bypassed there, each
         edit heard as it is made (ADR-0413)
-  - [ ] The track card with a small EQ curve, a gain-reduction meter and its
+  - [x] The track card with a small EQ curve, a gain-reduction meter and its
         sends (ADR-0413, its eleventh pull request), carried into the separate
         Track panel in Milestone 9B
   - [ ] The song keeps them: settings in the model and the native format
@@ -1732,6 +1732,12 @@ it still needs headless and its pull requests in order: ADR-0441.
         out give the song's rig back; Listen with the song stopped; Save to my
         rigs, Open rig..., a dropped `.ghostrig`, and rename, tags, favourite
         and remove in a row's menu
+  - [x] Captures and cabinets in the window (ADR-0441, section 7): a `.nam` or a
+        response chosen or dropped is read, hashed, checked and described on
+        one worker and put in as one step; the capture's view with its author,
+        licence, gear, tone, sizes and why, the cabinet's with each response,
+        its curve and the mix, "Missing: name" with Find..., and the name,
+        author and licence edited
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the

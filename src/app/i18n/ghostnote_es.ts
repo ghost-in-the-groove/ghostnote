@@ -254,6 +254,104 @@
     </message>
 </context>
 <context>
+    <name>CabinetView</name>
+    <message>
+        <source>Cabinet</source>
+        <translation>Pantalla</translation>
+    </message>
+    <message>
+        <source>Choose an impulse response</source>
+        <translation>Elegir una respuesta de impulso</translation>
+    </message>
+    <message>
+        <source>Impulse responses (*.wav)</source>
+        <translation>Respuestas de impulso (*.wav)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>The mix of the two responses</source>
+        <translation>La mezcla de las dos respuestas</translation>
+    </message>
+    <message>
+        <source>The two mixed: %1 % of the second (the Blend knob below)</source>
+        <translation>Las dos mezcladas: %1 % de la segunda (el mando Mezcla de abajo)</translation>
+    </message>
+    <message>
+        <source>Frequency response of the two mixed</source>
+        <translation>Respuesta en frecuencia de las dos mezcladas</translation>
+    </message>
+    <message>
+        <source>Choose a response...</source>
+        <translation>Elegir una respuesta...</translation>
+    </message>
+    <message>
+        <source>Add a second response...</source>
+        <translation>Añadir una segunda respuesta...</translation>
+    </message>
+    <message>
+        <source>No response yet: this block passes the sound through.</source>
+        <translation>Aún no hay respuesta: este bloque deja pasar el sonido.</translation>
+    </message>
+</context>
+<context>
+    <name>CaptureView</name>
+    <message>
+        <source>Capture</source>
+        <translation>Captura</translation>
+    </message>
+    <message>
+        <source>Choose a capture</source>
+        <translation>Elegir una captura</translation>
+    </message>
+    <message>
+        <source>Captures (*.nam)</source>
+        <translation>Capturas (*.nam)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>No capture chosen</source>
+        <translation>No hay captura elegida</translation>
+    </message>
+    <message>
+        <source>No capture yet: this block passes the sound through.</source>
+        <translation>Aún no hay captura: este bloque deja pasar el sonido.</translation>
+    </message>
+    <message>
+        <source>Choose a capture...</source>
+        <translation>Elegir una captura...</translation>
+    </message>
+    <message>
+        <source>Size playing now</source>
+        <translation>Tamaño que suena ahora</translation>
+    </message>
+    <message>
+        <source>Quality: %1. Playing now: %2.</source>
+        <translation>Calidad: %1. Suena ahora: %2.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automática</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Ligera</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Completa</translation>
+    </message>
+    <message>
+        <source>This file holds one size, so Full changes nothing.</source>
+        <translation>Este archivo trae un solo tamaño, así que Completa no cambia nada.</translation>
+    </message>
+</context>
+<context>
     <name>CommandBar</name>
     <message>
         <source>Pause</source>
@@ -661,6 +759,10 @@
         <translation>%1, efecto %2 de %3</translation>
     </message>
     <message>
+        <source>Missing: %1. The sound goes past it.</source>
+        <translation>Falta: %1. El sonido pasa de largo.</translation>
+    </message>
+    <message>
         <source>Turn %1 on</source>
         <translation>Activar %1</translation>
     </message>
@@ -675,6 +777,10 @@
     <message>
         <source>%1 takes off %2 dB</source>
         <translation>%1 quita %2 dB</translation>
+    </message>
+    <message>
+        <source>Missing: %1</source>
+        <translation>Falta: %1</translation>
     </message>
     <message>
         <source>Off: the sound goes past it</source>
@@ -702,6 +808,26 @@
     <message>
         <source>Effects</source>
         <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>%1 sends to the reverb</source>
+        <translation>%1 envía a la reverb</translation>
+    </message>
+    <message>
+        <source>%1 sends to the delay</source>
+        <translation>%1 envía al delay</translation>
+    </message>
+    <message>
+        <source>Reverb send of %1: %2 %</source>
+        <translation>Envío a la reverb de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>Delay send of %1: %2 %</source>
+        <translation>Envío al delay de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
     </message>
     <message>
         <source>Add effect</source>
@@ -1204,6 +1330,128 @@
     <message>
         <source>Auto gain %1 dB</source>
         <translation>Ganancia automática %1 dB</translation>
+    </message>
+</context>
+<context>
+    <name>FileCard</name>
+    <message>
+        <source>Its bytes are not on this computer. The sound goes past this block. Find the file again, or choose another.</source>
+        <translation>Su contenido no está en este equipo. El sonido pasa de largo por este bloque. Busca el archivo de nuevo o elige otro.</translation>
+    </message>
+    <message>
+        <source>Reading the file...</source>
+        <translation>Leyendo el archivo...</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 tone</source>
+        <translation>Tono %1</translation>
+    </message>
+    <message>
+        <source>Plays Light and Full</source>
+        <translation>Suena Ligera y Completa</translation>
+    </message>
+    <message>
+        <source>Plays Light only</source>
+        <translation>Solo suena Ligera</translation>
+    </message>
+    <message>
+        <source>mono</source>
+        <translation>mono</translation>
+    </message>
+    <message>
+        <source>stereo</source>
+        <translation>estéreo</translation>
+    </message>
+    <message>
+        <source>%1 channels</source>
+        <translation>%1 canales</translation>
+    </message>
+    <message>
+        <source>%1 s · %2 kHz · %3 · %4-bit</source>
+        <translation>%1 s · %2 kHz · %3 · %4 bits</translation>
+    </message>
+    <message>
+        <source>Missing: %1</source>
+        <translation>Falta: %1</translation>
+    </message>
+    <message>
+        <source>Find...</source>
+        <translation>Buscar...</translation>
+    </message>
+    <message>
+        <source>Choose another...</source>
+        <translation>Elegir otro...</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Designed, not measured: %1</source>
+        <translation>Diseñada, no medida: %1</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Not stated</source>
+        <translation>Sin indicar</translation>
+    </message>
+    <message>
+        <source>Licence</source>
+        <translation>Licencia</translation>
+    </message>
+    <message>
+        <source>Licence not stated</source>
+        <translation>Licencia sin indicar</translation>
+    </message>
+    <message>
+        <source>Frequency response of %1</source>
+        <translation>Respuesta en frecuencia de %1</translation>
+    </message>
+</context>
+<context>
+    <name>FilesNotice</name>
+    <message>
+        <source>%1 (%2) is not %3 (%4), the file this song misses. Use it for %3 anyway?</source>
+        <translation>%1 (%2) no es %3 (%4), el archivo que falta en esta canción. ¿Usarlo para %3 de todos modos?</translation>
+    </message>
+    <message>
+        <source>Add %1 as a new %2 at %3?</source>
+        <translation>¿Añadir %1 como %2 nueva en %3?</translation>
+    </message>
+    <message>
+        <source>capture</source>
+        <translation>captura</translation>
+    </message>
+    <message>
+        <source>cabinet</source>
+        <translation>pantalla</translation>
+    </message>
+    <message>
+        <source>Use it</source>
+        <translation>Usarlo</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Añadir</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Ahora no</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Descartar</translation>
     </message>
 </context>
 <context>
@@ -4420,6 +4668,29 @@
     </message>
 </context>
 <context>
+    <name>ResponseCurve</name>
+    <message>
+        <source>Frequency response</source>
+        <translation>Respuesta en frecuencia</translation>
+    </message>
+    <message>
+        <source>From %1 to %2 dB, 62 Hz to 12 kHz</source>
+        <translation>De %1 a %2 dB, de 62 Hz a 12 kHz</translation>
+    </message>
+    <message>
+        <source>Not read yet</source>
+        <translation>Aún sin leer</translation>
+    </message>
+    <message>
+        <source>%1 kHz</source>
+        <translation>%1 kHz</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+</context>
+<context>
     <name>RetuneDialog</name>
     <message>
         <source>Keep fret positions</source>
@@ -4547,8 +4818,8 @@
         <translation>Anular %1</translation>
     </message>
     <message>
-        <source>File missing</source>
-        <translation>Falta el archivo</translation>
+        <source>Missing: %1</source>
+        <translation>Falta: %1</translation>
     </message>
     <message>
         <source>Off</source>
@@ -4980,6 +5251,34 @@
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Capture from a file...</source>
+        <translation>Captura desde un archivo...</translation>
+    </message>
+    <message>
+        <source>Cabinet from a response file...</source>
+        <translation>Pantalla desde un archivo de respuesta...</translation>
+    </message>
+    <message>
+        <source>Choose a capture</source>
+        <translation>Elegir una captura</translation>
+    </message>
+    <message>
+        <source>Choose an impulse response</source>
+        <translation>Elegir una respuesta de impulso</translation>
+    </message>
+    <message>
+        <source>Captures (*.nam)</source>
+        <translation>Capturas (*.nam)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Impulse responses (*.wav)</source>
+        <translation>Respuestas de impulso (*.wav)</translation>
     </message>
     <message>
         <source>Turn on</source>
@@ -5781,6 +6080,58 @@
     </message>
 </context>
 <context>
+    <name>TrackCard</name>
+    <message>
+        <source>%1. Open the equaliser</source>
+        <translation>%1. Abrir el ecualizador</translation>
+    </message>
+    <message>
+        <source>Equaliser: open it in the Effects tab</source>
+        <translation>Ecualizador: abrirlo en la pestaña Efectos</translation>
+    </message>
+    <message>
+        <source>EQ</source>
+        <comment>equaliser</comment>
+        <translation>EQ</translation>
+    </message>
+    <message>
+        <source>Gain reduction %1 dB. Open the effect that reduces most</source>
+        <translation>Reducción de ganancia de %1 dB. Abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>No gain reduction. Open the effect that reduces most</source>
+        <translation>Sin reducción de ganancia. Abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>Gain reduction: open the effect that reduces most</source>
+        <translation>Reducción de ganancia: abrir el efecto que más reduce</translation>
+    </message>
+    <message>
+        <source>Reduction</source>
+        <translation>Reducción</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>Reverb send %1 percent. Open it</source>
+        <translation>Envío a la reverb del %1 por ciento. Abrirlo</translation>
+    </message>
+    <message>
+        <source>Reverb %1 %</source>
+        <translation>Reverb %1 %</translation>
+    </message>
+    <message>
+        <source>Delay send %1 percent. Open it</source>
+        <translation>Envío al delay del %1 por ciento. Abrirlo</translation>
+    </message>
+    <message>
+        <source>Delay %1 %</source>
+        <translation>Delay %1 %</translation>
+    </message>
+</context>
+<context>
     <name>TrackColourPopup</name>
     <message>
         <source>%1 · %2</source>
@@ -6426,6 +6777,61 @@
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::AssetLoader</name>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1 %2.</source>
+        <translation>%1 %2.</translation>
+    </message>
+    <message>
+        <source>The file could not be read.</source>
+        <translation>No se pudo leer el archivo.</translation>
+    </message>
+    <message>
+        <source>%1 is a folder, not a file.</source>
+        <translation>%1 es una carpeta, no un archivo.</translation>
+    </message>
+    <message>
+        <source>%1 is neither a capture (.nam) nor a cabinet&apos;s response (.wav).</source>
+        <translation>%1 no es una captura (.nam) ni una respuesta de pantalla (.wav).</translation>
+    </message>
+    <message>
+        <source>%1 is not a capture: a capture&apos;s file ends in .nam.</source>
+        <translation>%1 no es una captura: el archivo de una captura termina en .nam.</translation>
+    </message>
+    <message>
+        <source>%1 is not a cabinet&apos;s response: a cabinet plays .wav files.</source>
+        <translation>%1 no es una respuesta de pantalla: una pantalla usa archivos .wav.</translation>
+    </message>
+    <message>
+        <source>%1 could not be opened: %2.</source>
+        <translation>%1 no se pudo abrir: %2.</translation>
+    </message>
+    <message>
+        <source>%1 is empty.</source>
+        <translation>%1 está vacío.</translation>
+    </message>
+    <message>
+        <source>%1 is %2 MiB; a file may be %3 MiB at most.</source>
+        <translation>%1 pesa %2 MiB; un archivo puede pesar %3 MiB como máximo.</translation>
+    </message>
+    <message>
+        <source>%1 could not be read: %2.</source>
+        <translation>%1 no se pudo leer: %2.</translation>
+    </message>
+    <message>
+        <source>%1 could not be used: %2.</source>
+        <translation>%1 no se pudo usar: %2.</translation>
+    </message>
+    <message>
+        <source>%1 could not be used.</source>
+        <translation>%1 no se pudo usar.</translation>
     </message>
 </context>
 <context>
@@ -9613,6 +10019,96 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RigFiles</name>
+    <message>
+        <source>Light</source>
+        <translation>Ligera</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Completa</translation>
+    </message>
+    <message>
+        <source>The Quality control says so.</source>
+        <translation>Lo indica el control Calidad.</translation>
+    </message>
+    <message>
+        <source>Exporting to a file plays the larger size.</source>
+        <translation>Al exportar a un archivo suena el tamaño mayor.</translation>
+    </message>
+    <message>
+        <source>This computer has not timed it yet, so the smaller size plays.</source>
+        <translation>Este equipo aún no lo ha medido, así que suena el tamaño menor.</translation>
+    </message>
+    <message>
+        <source>The song&apos;s rigs fit this computer&apos;s budget at the larger size.</source>
+        <translation>Los rigs de la canción caben en el presupuesto de este equipo con el tamaño mayor.</translation>
+    </message>
+    <message>
+        <source>The larger size would pass this computer&apos;s budget.</source>
+        <translation>El tamaño mayor pasaría el presupuesto de este equipo.</translation>
+    </message>
+    <message>
+        <source>The song does not play this rig yet; the size is chosen when it does.</source>
+        <translation>La canción aún no toca este rig; el tamaño se elige cuando lo toque.</translation>
+    </message>
+    <message>
+        <source>It plays nothing until its file is here.</source>
+        <translation>No suena nada hasta que su archivo esté aquí.</translation>
+    </message>
+    <message>
+        <source>Only a file on this computer can be used.</source>
+        <translation>Solo se puede usar un archivo de este equipo.</translation>
+    </message>
+    <message>
+        <source>The rig is gone, so %1 was not used.</source>
+        <translation>El rig ya no está, así que no se usó %1.</translation>
+    </message>
+    <message>
+        <source>The song was closed before %1 was read, so it was not used.</source>
+        <translation>La canción se cerró antes de leer %1, así que no se usó.</translation>
+    </message>
+    <message>
+        <source>The block was gone before %1 was read, so it was not used.</source>
+        <translation>El bloque ya no estaba antes de leer %1, así que no se usó.</translation>
+    </message>
+    <message>
+        <source>The block changed before %1 was read, so it was not used.</source>
+        <translation>El bloque cambió antes de leer %1, así que no se usó.</translation>
+    </message>
+    <message numerus="yes">
+        <source>A rig holds %n blocks at most.</source>
+        <translation>
+            <numerusform>Un rig admite %n bloque como máximo.</numerusform>
+            <numerusform>Un rig admite %n bloques como máximo.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the amp&apos;s place</source>
+        <translation>el lugar del ampli</translation>
+    </message>
+    <message>
+        <source>the cabinet&apos;s place</source>
+        <translation>el lugar de la pantalla</translation>
+    </message>
+    <message>
+        <source>The block was gone, so %1 was not used.</source>
+        <translation>El bloque ya no estaba, así que no se usó %1.</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Licence not stated</source>
+        <translation>Licencia sin indicar</translation>
+    </message>
+    <message>
+        <source>Its files go with it: %1.</source>
+        <translation>Sus archivos van con él: %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::ScoreDocument</name>
     <message>
         <source>Ukulele</source>
@@ -9853,6 +10349,22 @@
     <message>
         <source>Find file</source>
         <translation>Buscar archivo</translation>
+    </message>
+    <message>
+        <source>Name file</source>
+        <translation>Nombrar archivo</translation>
+    </message>
+    <message>
+        <source>Credit file</source>
+        <translation>Acreditar archivo</translation>
+    </message>
+    <message>
+        <source>Set file licence</source>
+        <translation>Fijar licencia del archivo</translation>
+    </message>
+    <message>
+        <source>Describe file</source>
+        <translation>Describir archivo</translation>
     </message>
     <message>
         <source>Set macro</source>
@@ -10784,6 +11296,41 @@
     <message>
         <source>Colour-blind safe</source>
         <translation>Para daltonismo</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::TrackCard</name>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>%1 kHz</source>
+        <translation>%1 kHz</translation>
+    </message>
+    <message>
+        <source>%1 dB</source>
+        <translation>%1 dB</translation>
+    </message>
+    <message>
+        <source>raises up to %1 around %2</source>
+        <translation>sube hasta %1 en torno a %2</translation>
+    </message>
+    <message>
+        <source>lowers down to %1 around %2</source>
+        <translation>baja hasta %1 en torno a %2</translation>
+    </message>
+    <message>
+        <source>Equaliser: flat</source>
+        <translation>Ecualizador: plano</translation>
+    </message>
+    <message>
+        <source>Equaliser: %1</source>
+        <translation>Ecualizador: %1</translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
     </message>
 </context>
 <context>

@@ -224,8 +224,14 @@ qt_add_qml_module(ghostnote_app_qml
     qml/DelayView.qml
     qml/LimiterView.qml
     qml/MultibandView.qml
+    qml/TrackCard.qml
     qml/TransientView.qml
     qml/UtilityView.qml
+    qml/CaptureView.qml
+    qml/CabinetView.qml
+    qml/FileCard.qml
+    qml/FilesNotice.qml
+    qml/ResponseCurve.qml
     qml/EqView.qml
     qml/MacroKnobs.qml
     qml/Knob.qml
@@ -245,6 +251,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/audio_controller.cpp
     src/rig_timings.hpp
     src/rig_timings.cpp
+    src/asset_loader.hpp
+    src/asset_loader.cpp
+    src/rig_files.hpp
+    src/rig_files.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp
@@ -299,6 +309,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/multiband_editor.cpp
     src/multiband_items.hpp
     src/multiband_items.cpp
+    src/track_card.hpp
+    src/track_card.cpp
+    src/track_card_items.hpp
+    src/track_card_items.cpp
     src/transient_editor.hpp
     src/transient_editor.cpp
     src/transient_items.hpp

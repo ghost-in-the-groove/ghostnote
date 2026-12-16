@@ -2,8 +2,9 @@
 // The app's commands and how ghostnote-cli reaches each (ADR-0233). That the
 // table holds every command the window has is held by the case
 // cli.app_commands_match_the_window, which reads the window's QML.
-#include "app_commands.hpp"
-#include "edit_steps.hpp"
+#include <ghostnote/steps/app_commands.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -14,8 +15,8 @@
 #include <string_view>
 #include <vector>
 
-using ghostnote::cli::AppCommand;
-using ghostnote::cli::appCommands;
+using ghostnote::steps::AppCommand;
+using ghostnote::steps::appCommands;
 
 namespace {
 
@@ -150,7 +151,7 @@ bool declared(std::string_view step) {
     std::erase(plain, '[');
     std::erase(plain, ']');
     const auto words = wordsOf(plain);
-    return std::ranges::any_of(ghostnote::cli::stepForms(), [&words](std::string_view form) {
+    return std::ranges::any_of(ghostnote::steps::stepForms(), [&words](std::string_view form) {
         return fits(wordsOf(form), words);
     });
 }
@@ -159,7 +160,7 @@ bool declared(std::string_view step) {
 
 TEST_CASE("App commands: each by steps there are, or in the window for a reason",
           "[cli][commands]") {
-    const auto reasons = ghostnote::cli::windowReasons();
+    const auto reasons = ghostnote::steps::windowReasons();
     std::set<std::string_view> ids;
     for (const AppCommand& command : appCommands()) {
         CAPTURE(command.id);

@@ -13,9 +13,9 @@
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/open.hpp>
 #include <ghostnote/io/text_tab.hpp>
+#include <ghostnote/steps/names.hpp>
 
 #include "common.hpp"
-#include "names.hpp"
 #include "song_report.hpp"
 #include <CLI/CLI.hpp>
 
@@ -35,6 +35,8 @@
 #include <vector>
 
 namespace ghostnote::cli {
+
+using steps::instrumentPresetIds;
 
 namespace {
 

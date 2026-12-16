@@ -4,10 +4,10 @@
 
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/steps/reply_pages.hpp>
+#include <ghostnote/steps/values.hpp>
 
 #include "json_writer.hpp"
-#include "reply_pages.hpp"
-#include "values.hpp"
 
 #include <cstddef>
 #include <expected>
@@ -23,6 +23,20 @@ class Option;
 } // namespace CLI
 
 namespace ghostnote::cli {
+
+using steps::Failure;
+using steps::kLeastReplyBytes;
+using steps::kMoreBytes;
+using steps::kMostReplyBytes;
+using steps::kReplyBytes;
+using steps::MeasureRange;
+using steps::readDuration;
+using steps::readKey;
+using steps::readMeasures;
+using steps::readTimeSignature;
+using steps::readTuning;
+using steps::ReplyPage;
+using steps::replyPage;
 
 inline constexpr int kExitOk = 0;
 inline constexpr int kExitError = 1;

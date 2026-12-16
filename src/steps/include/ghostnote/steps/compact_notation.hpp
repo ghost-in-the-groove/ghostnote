@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 /// A staff's measure: what a line of the notation writes.
 struct StaffMeasure {
@@ -75,4 +75,4 @@ struct ReadRange {
 /// many measures, empty, they give the measures read.
 [[nodiscard]] std::vector<std::string> readLines(const core::Song& song, const ReadRange& range);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

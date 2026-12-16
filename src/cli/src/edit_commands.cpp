@@ -7,11 +7,11 @@
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/steps/app_commands.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
-#include "app_commands.hpp"
 #include "common.hpp"
-#include "edit_steps.hpp"
-#include "song_changes.hpp"
 #include "song_report.hpp"
 #include <CLI/CLI.hpp>
 
@@ -30,6 +30,17 @@
 #include <vector>
 
 namespace ghostnote::cli {
+
+using steps::AppCommand;
+using steps::appCommands;
+using steps::MeasureSpan;
+using steps::runStep;
+using steps::SongChanges;
+using steps::songChanges;
+using steps::StepSection;
+using steps::stepSections;
+using steps::StepState;
+using steps::StepSyntaxError;
 
 namespace {
 

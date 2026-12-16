@@ -30,10 +30,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -587,35 +589,69 @@ TEST_CASE("asset loader: the worker answers the last file asked for", "[app][rig
 }
 
 TEST_CASE("rig files: loading an 8 MiB response and a capture [files]", "[.][app][rig][files]") {
-    QTemporaryDir dir;
-    REQUIRE(dir.isValid());
-    // The largest response: 8 MiB of 24-bit... here 32-bit float mono, 2M frames.
+    // Figures for docs/performance.md: what the worker does and what is left
+    // for the interface's thread. Hidden: run with `ghostnote_app_tests "[files]"`.
+    WithFiles with;
+    // The largest response: mono 32-bit float, as many frames as 8 MiB holds.
     const std::size_t frames = (core::kMaxAssetBytes - 4096) / 4;
-    const QString big =
-        writeFile(dir, QStringLiteral("big.wav"), responseBytes(1000.0, frames, 48000, 1));
-    // A capture of the largest size: the fixture's JSON with its weights repeated.
-    QFile source(fixture("../cli/fixtures/two-size.nam"));
+    const QString big = writeFile(with.dir, QStringLiteral("big.wav"),
+                                  responseBytes(1000.0, frames, 48000, 1));
+    // The largest capture: the fixture's JSON with its weights padded to 8 MiB.
+    QFile source(fixture("../fuzz/corpus/fuzz_nam/one-size.nam"));
     REQUIRE(source.open(QIODevice::ReadOnly));
-    const QByteArray text = source.readAll();
-    qint64 total = 0;
-    for (int run = 0; run < 3; ++run) {
-        const auto start = std::chrono::steady_clock::now();
-        const FileReading reading = ghostnote::app::readAssetFile(big, std::nullopt);
-        const auto elapsed =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                .count();
-        total += reading.asset ? 1 : 0;
-        std::printf("8 MiB response (%zu bytes): %.1f ms on the worker, asset %s\n",
-                    reading.asset ? reading.asset->bytes().size() : 0U, elapsed,
-                    reading.asset ? "made" : "refused");
+    QByteArray text = source.readAll();
+    const qsizetype weights = text.indexOf("\"weights\":[");
+    REQUIRE(weights > 0);
+    QByteArray padded = text.left(weights) + "\"weights\":[";
+    while (static_cast<std::size_t>(padded.size()) < core::kMaxAssetBytes - 4096) {
+        padded += "0.123456,";
     }
-    const auto start = std::chrono::steady_clock::now();
-    const FileReading capture = ghostnote::app::readAssetFile(
-        fixture("../cli/fixtures/two-size.nam"), core::AssetKind::Capture);
-    std::printf("capture (%lld bytes): %.2f ms on the worker\n",
-                static_cast<long long>(text.size()),
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                    .count());
-    CHECK(total > 0);
-    CHECK(capture.asset != nullptr);
+    padded += "0.5],\"sample_rate\":44100}";
+    const QString capture = writeFile(
+        with.dir, QStringLiteral("big.nam"),
+        std::vector<std::uint8_t>(padded.begin(), padded.end()));
+
+    const auto since = [](std::chrono::steady_clock::time_point start) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+            .count();
+    };
+    const int cabinet = with.addAndOpen("cabinet", StripSection::Cabinet);
+    const int amp = with.addAndOpen("capture", StripSection::Amp);
+    for (int run = 0; run < 5; ++run) {
+        auto start = std::chrono::steady_clock::now();
+        const FileReading response = ghostnote::app::readAssetFile(big, std::nullopt);
+        const double responseWorker = since(start);
+        REQUIRE(response.asset != nullptr);
+        start = std::chrono::steady_clock::now();
+        const FileReading net = ghostnote::app::readAssetFile(capture, std::nullopt);
+        const double captureWorker = since(start);
+        REQUIRE(net.asset != nullptr);
+        // On the interface's thread: the edit, and the view's refresh it causes
+        // (the block's own view is the one open).
+        with.editor.setOpenId(amp);
+        start = std::chrono::steady_clock::now();
+        REQUIRE(with.score().executeEdit(core::setRigBlockFile(
+            *with.score().song(), 0, with.rig().id, static_cast<core::RigBlockId>(amp), 0,
+            net.asset)));
+        const double captureEdit = since(start);
+        with.editor.setOpenId(cabinet);
+        start = std::chrono::steady_clock::now();
+        REQUIRE(with.score().executeEdit(core::setRigBlockFile(
+            *with.score().song(), 0, with.rig().id, static_cast<core::RigBlockId>(cabinet),
+            0, response.asset)));
+        const double responseEdit = since(start);
+        std::printf("run %d: 8 MiB response (%zu bytes) %.1f ms on the worker, edit %.2f ms on "
+                    "the interface thread; capture (%zu bytes) %.1f ms on the worker, edit "
+                    "%.2f ms\n",
+                    run, response.asset->bytes().size(), responseWorker,
+                    responseEdit, net.asset->bytes().size(), captureWorker, captureEdit);
+        const std::array<core::AssetRef, 1> one{response.asset};
+        start = std::chrono::steady_clock::now();
+        const ghostnote::app::BlockReading described =
+            ghostnote::app::describeAssets(one, 0.0, 48000.0);
+        std::printf("       describing the response again %.1f ms (curve %zu points)\n",
+                    since(start), described.mix.size());
+        with.score().undo();
+        with.score().undo();
+    }
 }

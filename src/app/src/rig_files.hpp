@@ -8,7 +8,6 @@
 
 #include "asset_loader.hpp"
 #include "audio_controller.hpp"
-#include "rig_editor.hpp"
 #include "score_document.hpp"
 #include <QList>
 #include <QPointer>
@@ -23,8 +22,15 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+
+namespace ghostnote::audio {
+class CostStore;
+}
 
 namespace ghostnote::app {
+
+class RigEditor;
 
 /// The files of the rig a RigEditor shows (QML `RigFiles`).
 ///
@@ -49,7 +55,7 @@ namespace ghostnote::app {
 class RigFiles : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(ghostnote::app::RigEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
+    Q_PROPERTY(QObject* editor READ editor WRITE setEditor NOTIFY editorChanged)
     /// The audio controller whose timings say the size a capture plays.
     Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY editorChanged)
     /// Whether the editor has a capture's or a cabinet's block open, and which:
@@ -81,13 +87,19 @@ class RigFiles : public QObject {
     Q_PROPERTY(QVariantMap difference READ difference NOTIFY offerChanged)
     /// How many places of the song miss a file.
     Q_PROPERTY(int missing READ missing NOTIFY filesChanged)
+    /// The shown rig's blocks that miss a file, by identifier (as text), each
+    /// with the name of the first file it misses: what a card says as
+    /// "Missing: name".
+    Q_PROPERTY(QVariantMap missingNames READ missingNames NOTIFY missingNamesChanged)
 
 public:
     explicit RigFiles(QObject* parent = nullptr);
     ~RigFiles() override;
 
-    [[nodiscard]] RigEditor* editor() const noexcept { return editor_; }
-    void setEditor(RigEditor* editor);
+    /// The RigEditor whose rig it loads files into (a QObject here, so that
+    /// the editor can hold the files it is the editor of).
+    [[nodiscard]] QObject* editor() const noexcept;
+    void setEditor(QObject* editor);
     [[nodiscard]] AudioController* audio() const noexcept { return audio_; }
     void setAudio(AudioController* audio);
 
@@ -102,6 +114,7 @@ public:
     [[nodiscard]] QVariantMap offer() const;
     [[nodiscard]] QVariantMap difference() const;
     [[nodiscard]] int missing() const noexcept { return missing_; }
+    [[nodiscard]] QVariantMap missingNames() const { return missingNames_; }
 
     /// Puts the file at `url` into file place `slot` of the open block: its
     /// place when there is one, or one past the last for another. A missing
@@ -130,6 +143,10 @@ public:
     Q_INVOKABLE bool describe(int slot, const QString& field, const QString& text);
     /// Takes file `slot` away from the open block.
     Q_INVOKABLE bool remove(int slot);
+    /// What goes with the rig shown when it is saved to share: its files by
+    /// name, each with its licence or "Licence not stated"; empty for a rig
+    /// with no file here.
+    Q_INVOKABLE [[nodiscard]] QString carriedText() const;
 
     /// The loader, for the tests that wait for it.
     [[nodiscard]] AssetLoader* loader() const noexcept { return loader_.get(); }
@@ -143,6 +160,7 @@ signals:
     void loadingChanged();
     void noticeChanged();
     void offerChanged();
+    void missingNamesChanged();
 
 private:
     // What a file asked for is for.
@@ -184,6 +202,10 @@ private:
                                      core::EffectKind kind, int part);
     bool run(std::unique_ptr<core::Command> command);
     void refresh();
+    void refreshMissingNames();
+    [[nodiscard]] QString sizeKey(const Open& open, double rate, const audio::CostStore* store) const;
+    [[nodiscard]] std::pair<QString, QString> sizeOf(const core::Song& held, const Open& open,
+                                                     double rate, const audio::CostStore* store) const;
     void closeView();
     void requestDescription(const Open& open);
     void setNotice(QString notice);
@@ -208,6 +230,7 @@ private:
     QVariantMap capture_;
     QVariantMap cabinet_;
     int missing_ = 0;
+    QVariantMap missingNames_;
     std::optional<Ask> ask_;
     std::uint64_t epoch_ = 1;
     QString notice_;
@@ -219,6 +242,8 @@ private:
     bool describing_ = false;
     std::uint64_t describeRequest_ = 0;
     QString describeKey_;
+    mutable QString sizeKey_; ///< what sizeShown_ was worked out for
+    mutable std::pair<QString, QString> sizeShown_;
     QString describedKey_;
     BlockReading described_;
     std::int64_t lastDescribeMicros_ = 0;

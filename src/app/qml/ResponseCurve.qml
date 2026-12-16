@@ -21,20 +21,20 @@ Item {
 
     readonly property int count: values ? values.length : 0
     // The vertical range: at least 30 dB, set to the values, in whole 6 dB steps.
-    readonly property real top: {
+    readonly property real peak: {
         let most = -1e9;
         for (let i = 0; i < count; ++i) {
             most = Math.max(most, values[i]);
         }
         return count > 0 ? Math.ceil((most + 1) / 6) * 6 : 6;
     }
-    readonly property real bottom: {
+    readonly property real floorDb: {
         let least = 1e9;
         for (let i = 0; i < count; ++i) {
             least = Math.min(least, values[i]);
         }
         const wanted = count > 0 ? Math.floor((least - 1) / 6) * 6 : -24;
-        return Math.min(wanted, top - 30);
+        return Math.min(wanted, peak - 30);
     }
     readonly property real plotX: 34
     readonly property real plotHeight: Math.max(0, height - 20)
@@ -45,14 +45,14 @@ Item {
         return plotX + (Math.log2(hertz / first) / span) * plotWidth;
     }
     function yOf(level) {
-        return (1 - (level - bottom) / (top - bottom)) * plotHeight;
+        return (1 - (level - floorDb) / (peak - floorDb)) * plotHeight;
     }
 
     implicitHeight: 96
     Accessible.role: Accessible.Chart
     Accessible.name: root.label
     Accessible.description: count > 0
-        ? qsTr("From %1 to %2 dB, 62 Hz to 12 kHz").arg(Math.round(bottom)).arg(Math.round(top))
+        ? qsTr("From %1 to %2 dB, 62 Hz to 12 kHz").arg(Math.round(floorDb)).arg(Math.round(peak))
         : qsTr("Not read yet")
 
     Rectangle {
@@ -67,12 +67,12 @@ Item {
 
     // The levels, every 12 dB.
     Repeater {
-        model: root.count > 0 ? Math.floor((root.top - root.bottom) / 12) + 1 : 0
+        model: root.count > 0 ? Math.floor((root.peak - root.floorDb) / 12) + 1 : 0
 
         delegate: Text {
             required property int index
 
-            readonly property real level: root.top - index * 12
+            readonly property real level: root.peak - index * 12
 
             x: 0
             width: root.plotX - 6

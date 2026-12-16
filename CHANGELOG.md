@@ -637,6 +637,27 @@ writes songs.
   drag pauses; it lets go without stepping back to the earlier value. A switch
   or a value that needs a reload is still heard by asking for the audition
   again.
+- The Rig tab loads and shows the files of a capture's and a cabinet's block.
+  A `.nam` or a `.wav` chosen from a dialog (a block's "Choose another...", the
+  strip's "Capture from a file..." and "Cabinet from a response file...") or
+  dropped on a block goes into it; dropped on the tab elsewhere it offers a new
+  block in the amp's or the cabinet's place. The file is read, hashed, checked
+  and described on one worker (a capture Ghostnote can play, or a WAV of a
+  response that holds sound, at most 8 MiB), so that the window never waits for
+  it; the edit is one undo step. A file that is damaged, too large, of the other
+  kind or not there says why and changes nothing, and a second file replaces one
+  that still waits. A capture's view gives its name, author, licence, the gear it
+  was made of, its tone type, whether it plays Light only or Light and Full, and
+  the size playing now with the reason; a cabinet's view gives each response's
+  name, length, rate and channels, its frequency response and, for two, the
+  mix; a designed cabinet says it is designed. No capture states a licence, so
+  the player does, and until then it reads "Licence not stated". The name, the
+  author and the licence can be edited, one step each. A file that is missing
+  shows as "Missing: name" on the card and in the view, and the sound goes
+  past it; "Find..." takes a file and gives it by its hash to every block that
+  misses it in one step, and a file that is another one is named as different
+  and used only if the player says so. In the command line, `file-about` says a
+  file's name, author or licence.
 - The app times the kinds of block a song's rigs use (a capture at both sizes,
   a cabinet, an amp, a reverb, a rotary speaker, a multiband, an oversampled
   compressor) on its own, once, so that an automatic capture plays its larger

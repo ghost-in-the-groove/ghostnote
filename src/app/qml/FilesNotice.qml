@@ -15,9 +15,12 @@ Rectangle {
     readonly property bool different: Object.keys(files.difference).length > 0
     readonly property bool noticed: files.notice.length > 0
     readonly property bool shown: offered || different || noticed
+    /// False where another place shows these (a block's view has its own).
+    property bool enabledHere: true
 
     implicitHeight: shown ? row.implicitHeight + 12 : 0
-    visible: shown
+    height: implicitHeight
+    visible: shown && enabledHere
     color: different || noticed ? Theme.dangerSurface : Theme.accentWash
     radius: Theme.radiusCard
     border.width: 1

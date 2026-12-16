@@ -11,6 +11,7 @@
 #include "audio_controller.hpp"
 #include "effect_editor.hpp"
 #include "rig_strip.hpp"
+#include "rig_files.hpp"
 #include "rig_strip_model.hpp"
 #include "score_document.hpp"
 #include <QPointer>
@@ -137,9 +138,13 @@ class RigEditor : public EffectEditor {
     /// the caret moves to another track or rig, after a while, or when
     /// dismissed.
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    /// The files the rig's blocks carry: loaded, described and found again
+    /// (ADR-0441, section 7), made the first time it is asked for.
+    Q_PROPERTY(ghostnote::app::RigFiles* files READ files CONSTANT)
 
 public:
     explicit RigEditor(QObject* parent = nullptr);
+    [[nodiscard]] RigFiles* files();
     ~RigEditor() override;
 
     [[nodiscard]] ScoreDocument* document() const noexcept { return document_; }
@@ -448,6 +453,7 @@ private:
 
     // ---- The audition of what is heard instead --------------------------------------
     QPointer<AudioController> audio_;
+    RigFiles* files_ = nullptr; // child; made by files()
     // This editor asked for an audition and has not given it up.
     bool audioAsked_ = false;
     // A knob is being heard through the audition: no other request replaces it.

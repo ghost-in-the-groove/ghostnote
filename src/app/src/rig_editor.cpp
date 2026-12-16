@@ -81,6 +81,15 @@ RigEditor::~RigEditor() {
     }
 }
 
+RigFiles* RigEditor::files() {
+    if (files_ == nullptr) {
+        files_ = new RigFiles(this);
+        files_->setEditor(this);
+        files_->setAudio(audio_);
+    }
+    return files_;
+}
+
 void RigEditor::setAudio(AudioController* audio) {
     if (audio_ == audio) {
         return;
@@ -93,6 +102,9 @@ void RigEditor::setAudio(AudioController* audio) {
     }
     audioAsked_ = false;
     audio_ = audio;
+    if (files_) {
+        files_->setAudio(audio_);
+    }
     if (audio_) {
         // The audition ended by something else (another song opened, a track
         // that is gone, a song that could not be prepared with it): what was

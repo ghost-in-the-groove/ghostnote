@@ -28,6 +28,8 @@ Rectangle {
     required property bool audible
     required property bool moves
     required property bool missing
+    /// The file it misses, by name (the board knows only that one is).
+    property string missingName: ""
     required property real cardX
     required property real cardY
     required property string speech
@@ -130,7 +132,7 @@ Rectangle {
         elide: Text.ElideRight
         font.pixelSize: Theme.fontCaption
         color: card.missing ? Theme.dangerInk : Theme.inkSoft
-        text: card.missing ? qsTr("File missing")
+        text: card.missing ? qsTr("Missing: %1").arg(card.missingName)
                            : card.bypassed ? qsTr("Off")
                            : card.share >= 0 ? qsTr("%1 %").arg(Math.round(card.share * 100))
                            : !card.audible ? qsTr("Changes nothing yet")

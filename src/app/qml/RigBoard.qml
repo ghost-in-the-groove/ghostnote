@@ -166,6 +166,7 @@ Item {
                     cursor: board.cursor === index
                     held: root.activeFocus
                     opened: isBlock && root.editor.openId === blockId
+                    missingName: root.editor.files.missingNames[String(blockId)] ?? ""
                     onSwitched: {
                         board.select(index);
                         board.toggleCursor();
@@ -186,6 +187,7 @@ Item {
         sourceComponent: EffectView {
             objectName: "rigView"
             editor: root.editor
+            files: root.editor.files
             tint: root.tint
         }
     }

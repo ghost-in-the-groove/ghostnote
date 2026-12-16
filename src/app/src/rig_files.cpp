@@ -9,12 +9,15 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 
+#include "rig_editor.hpp"
 #include "rig_strip.hpp"
 #include <QFileInfo>
+#include <QStringList>
 
 #include <algorithm>
 #include <exception>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -78,7 +81,12 @@ QString RigFiles::kind() const {
                                           : QString();
 }
 
-void RigFiles::setEditor(RigEditor* editor) {
+QObject* RigFiles::editor() const noexcept {
+    return editor_.data();
+}
+
+void RigFiles::setEditor(QObject* object) {
+    auto* editor = qobject_cast<RigEditor*>(object);
     if (editor_ == editor) {
         return;
     }
@@ -279,6 +287,79 @@ QVariantMap RigFiles::fileMap(const Open& open, std::size_t slot) const {
     return map;
 }
 
+// The key of what the size playing reads: the capture's place, and of every
+// block of the rigs the song plays its kind, state, quality, blend and files.
+QString RigFiles::sizeKey(const Open& open, double rate, const audio::CostStore* store) const {
+    QString key = QString::number(open.track) + QLatin1Char('.') + QString::number(open.rig->id) +
+                  QLatin1Char('.') + QString::number(open.block->id) + QLatin1Char('@') +
+                  QString::number(rate) + QLatin1Char('#') +
+                  QString::number(reinterpret_cast<quintptr>(store));
+    const core::Song* held = song();
+    if (held == nullptr) {
+        return key;
+    }
+    for (std::size_t t = 0; t < held->trackCount(); ++t) {
+        const core::Track& track = held->track(t);
+        for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
+            for (const core::RigBlock& block : track.rigs()[r].blocks) {
+                key += QLatin1Char('|');
+                key += QString::number(static_cast<int>(block.effect.kind));
+                key += block.effect.bypassed ? QLatin1Char('b') : QLatin1Char('p');
+                for (const core::AssetRef& file : block.files) {
+                    key += shortHash(file->hash());
+                    key += file->missing() ? QLatin1Char('-') : QLatin1Char('+');
+                }
+                if (block.effect.kind == core::EffectKind::Capture) {
+                    key += QString::number(
+                        static_cast<int>(block.effect.values[core::CaptureParameter::kQuality]));
+                } else if (block.effect.kind == core::EffectKind::Cabinet) {
+                    key += QString::number(block.effect.values[core::CabinetParameter::kBlend]);
+                }
+            }
+        }
+    }
+    return key;
+}
+
+std::pair<QString, QString> RigFiles::sizeOf(const core::Song& held, const Open& open, double rate,
+                                             const audio::CostStore* store) const {
+    QString size = tr("Light");
+    QString why;
+    bool found = false;
+    const audio::CaptureChoices choices =
+        audio::chooseCaptureSizes(held, rate, store, audio::kRigBudget, false);
+    for (const audio::CaptureChoice& choice : choices.choices) {
+        if (choice.track != open.track || choice.rig != open.rig->id ||
+            choice.block != open.block->id) {
+            continue;
+        }
+        found = true;
+        size = choice.size == audio::CaptureSize::Full ? tr("Full") : tr("Light");
+        switch (choice.why) {
+        case audio::CaptureWhy::Chosen:
+            why = tr("The Quality control says so.");
+            break;
+        case audio::CaptureWhy::Exporting:
+            why = tr("Exporting to a file plays the larger size.");
+            break;
+        case audio::CaptureWhy::Unmeasured:
+            why = tr("This computer has not timed it yet, so the smaller size plays.");
+            break;
+        case audio::CaptureWhy::Fits:
+            why = tr("The song's rigs fit this computer's budget at the larger size.");
+            break;
+        case audio::CaptureWhy::OverBudget:
+            why = tr("The larger size would pass this computer's budget.");
+            break;
+        }
+        break;
+    }
+    if (!found) {
+        why = tr("The song does not play this rig yet; the size is chosen when it does.");
+    }
+    return {size, why};
+}
+
 QVariantMap RigFiles::captureMap(const Open& open) const {
     QVariantMap map;
     const auto quality = static_cast<core::CaptureQuality>(
@@ -299,40 +380,19 @@ QVariantMap RigFiles::captureMap(const Open& open) const {
         audio_ && audio_->rigTimings() ? audio_->rigTimings()->store() : nullptr;
     const double rate =
         audio_ && audio_->rigTimings() ? audio_->rigTimings()->sampleRate() : kDefaultRate;
-    bool found = false;
+    // The size playing depends on every rig the song plays and costs a pass over
+    // them (a cabinet not held by the player is read again to be measured), so it
+    // is worked out again only when something it reads has changed.
+    const QString key = sizeKey(open, rate, store.get());
     if (held != nullptr && !open.block->files.empty() && !open.block->files.front()->missing()) {
-        const audio::CaptureChoices choices =
-            audio::chooseCaptureSizes(*held, rate, store.get(), audio::kRigBudget, false);
-        for (const audio::CaptureChoice& choice : choices.choices) {
-            if (choice.track != open.track || choice.rig != open.rig->id ||
-                choice.block != open.block->id) {
-                continue;
-            }
-            found = true;
-            size = choice.size == audio::CaptureSize::Full ? tr("Full") : tr("Light");
-            switch (choice.why) {
-            case audio::CaptureWhy::Chosen:
-                why = tr("The Quality control says so.");
-                break;
-            case audio::CaptureWhy::Exporting:
-                why = tr("Exporting to a file plays the larger size.");
-                break;
-            case audio::CaptureWhy::Unmeasured:
-                why = tr("This computer has not timed it yet, so the smaller size plays.");
-                break;
-            case audio::CaptureWhy::Fits:
-                why = tr("The song's rigs fit this computer's budget at the larger size.");
-                break;
-            case audio::CaptureWhy::OverBudget:
-                why = tr("The larger size would pass this computer's budget.");
-                break;
-            }
-            break;
+        if (key != sizeKey_) {
+            sizeKey_ = key;
+            sizeShown_ = sizeOf(*held, open, rate, store.get());
         }
-        if (!found) {
-            why = tr("The song does not play this rig yet; the size is chosen when it does.");
-        }
+        size = sizeShown_.first;
+        why = sizeShown_.second;
     } else {
+        sizeKey_.clear();
         why = tr("It plays nothing until its file is here.");
     }
     map.insert(QStringLiteral("size"), size);
@@ -342,7 +402,34 @@ QVariantMap RigFiles::captureMap(const Open& open) const {
     return map;
 }
 
+// The blocks of the rig shown that miss a file: a walk over its blocks, told
+// only when the answer changes.
+void RigFiles::refreshMissingNames() {
+    QVariantMap names;
+    const core::Song* held = song();
+    if (held != nullptr && editor_ && editor_->track() >= 0 &&
+        static_cast<std::size_t>(editor_->track()) < held->trackCount()) {
+        const core::Rig* rig = core::findRig(
+            held->track(static_cast<std::size_t>(editor_->track())).rigs(),
+            static_cast<core::RigId>(std::max(0, editor_->rigId())));
+        if (rig != nullptr) {
+            for (const core::RigBlock& block : rig->blocks) {
+                const auto lost = std::ranges::find_if(
+                    block.files, [](const core::AssetRef& file) { return file->missing(); });
+                if (lost != block.files.end()) {
+                    names.insert(QString::number(block.id), qs((*lost)->about().name));
+                }
+            }
+        }
+    }
+    if (names != missingNames_) {
+        missingNames_ = std::move(names);
+        emit missingNamesChanged();
+    }
+}
+
 void RigFiles::refresh() {
+    refreshMissingNames();
     const std::optional<Open> open = openBlock();
     if (!open) {
         closeView();
@@ -733,6 +820,37 @@ bool RigFiles::describe(int slot, const QString& field, const QString& text) {
         setNotice(QString::fromUtf8(refused.what()));
         return false;
     }
+}
+
+QString RigFiles::carriedText() const {
+    const core::Song* held = song();
+    if (held == nullptr || !editor_ || editor_->track() < 0 ||
+        static_cast<std::size_t>(editor_->track()) >= held->trackCount()) {
+        return {};
+    }
+    const core::Rig* rig = core::findRig(held->track(static_cast<std::size_t>(editor_->track())).rigs(),
+                                         static_cast<core::RigId>(std::max(0, editor_->rigId())));
+    if (rig == nullptr) {
+        return {};
+    }
+    QStringList names;
+    std::vector<core::Sha256> seen;
+    for (const core::RigBlock& block : rig->blocks) {
+        for (const core::AssetRef& file : block.files) {
+            // A designed cabinet is the program's, not carried; a missing file has no bytes.
+            if (file->missing() || core::builtinCabinetOf(*file) ||
+                std::ranges::find(seen, file->hash()) != seen.end()) {
+                continue;
+            }
+            seen.push_back(file->hash());
+            const core::AssetAbout& about = file->about();
+            names.push_back(tr("%1 (%2)").arg(qs(about.name),
+                                              about.licence.empty() ? tr("Licence not stated")
+                                                                    : qs(about.licence)));
+        }
+    }
+    return names.isEmpty() ? QString()
+                           : tr("Its files go with it: %1.").arg(names.join(QStringLiteral("; ")));
 }
 
 bool RigFiles::remove(int slot) {

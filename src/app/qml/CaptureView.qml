@@ -48,6 +48,16 @@ Item {
         objectName: "captureDrop"
         anchors.fill: parent
         keys: ["text/uri-list"]
+        // Only a capture or a response: a rig file goes on to the tab.
+        onEntered: drag => {
+            let wanted = false;
+            for (const url of drag.urls) {
+                const name = url.toString().toLowerCase();
+                if (name.endsWith(".nam") || name.endsWith(".wav"))
+                    wanted = true;
+            }
+            drag.accepted = wanted;
+        }
         onDropped: event => {
             if (event.hasUrls) {
                 root.files.drop(event.urls, root.editor.openId);

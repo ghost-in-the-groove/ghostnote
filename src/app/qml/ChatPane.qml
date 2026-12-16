@@ -51,10 +51,22 @@ Rectangle {
         id: picker
         controller: pane.chatSession
     }
-    Popup {
+    Loader {
         id: settings
-        anchors.centerIn: parent
-        Label { text: controller.usage }
+        active: false
+        function open() {
+            if (status === Loader.Ready)
+                item.open();
+            else
+                active = true;
+        }
+        sourceComponent: ChatSettings {
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            controller: pane.chatSession
+            onClosed: settings.active = false
+        }
+        onLoaded: item.open()
     }
     AppDialog {
         id: preview

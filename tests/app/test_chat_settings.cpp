@@ -14,7 +14,8 @@ TEST_CASE("Chat settings expose the current service without opting into outside 
     INFO(component.errorString().toStdString());
     REQUIRE(component.isReady());
     ghostnote::app::ChatController controller;
-    std::unique_ptr<QObject> settings(component.createWithInitialProperties({{"controller",QVariant::fromValue(&controller)}}));
+    std::unique_ptr<QObject> settings(
+        component.createWithInitialProperties({{"controller", QVariant::fromValue(&controller)}}));
     REQUIRE(settings);
     CHECK_FALSE(controller.property("externalEnabled").toBool());
     CHECK_FALSE(controller.property("allowEditsForService").toBool());

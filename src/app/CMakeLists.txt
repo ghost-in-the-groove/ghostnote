@@ -192,6 +192,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MusicSymbol.qml
     qml/ChatPane.qml
     qml/ChatPicker.qml
+    qml/ChatSettings.qml
+    qml/ChatServices.qml
     qml/ChatThread.qml
     qml/TunerPane.qml
     qml/UpdatesDialog.qml

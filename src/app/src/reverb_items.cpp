@@ -218,7 +218,7 @@ QSGNode* ReverbTailItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*da
                                kThickness[band]);
             }
             QColor colour = line_;
-            colour.setAlphaF(colour.alphaF() * kOpacity[band]);
+            colour.setAlphaF(colour.alphaF() * static_cast<float>(kOpacity[band]));
             fillGeometryNode(child(root, 2 + static_cast<int>(band)), vertices, colour);
         }
     }

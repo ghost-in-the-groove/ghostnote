@@ -130,7 +130,7 @@ QSGNode* DelayRepeatsItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*
         appendRepeatTicks(vertices, editor_->repeats(), axes, false);
     }
     QColor lows = tick_;
-    lows.setAlphaF(lows.alphaF() * 0.55);
+    lows.setAlphaF(lows.alphaF() * 0.55f);
     fillGeometryNode(child(root, 4), vertices, lows);
     return root;
 }

@@ -4,7 +4,7 @@
 
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
-#include <ghostnote/steps/reply_pages.hpp>
+#include <ghostnote/steps/replies.hpp>
 #include <ghostnote/steps/values.hpp>
 
 #include "json_writer.hpp"
@@ -30,6 +30,9 @@ using steps::kMoreBytes;
 using steps::kMostReplyBytes;
 using steps::kReplyBytes;
 using steps::MeasureRange;
+using steps::moreText;
+using steps::pageFailure;
+using steps::PageOptions;
 using steps::readDuration;
 using steps::readKey;
 using steps::readMeasures;
@@ -37,6 +40,7 @@ using steps::readTimeSignature;
 using steps::readTuning;
 using steps::ReplyPage;
 using steps::replyPage;
+using steps::writeMore;
 
 inline constexpr int kExitOk = 0;
 inline constexpr int kExitError = 1;
@@ -76,26 +80,6 @@ CLI::Option* addSongFile(CLI::App& command, std::string& file);
 /// "warning: <file>: ..." each, which leaves --json's output alone. A failure
 /// names the file, and the extensions read when it has another.
 [[nodiscard]] std::expected<core::Song, Failure> openSong(const std::string& file);
-
-/// A reply that may be long, cut into pages (ADR-0234): the bytes it may take
-/// (--max-bytes) and the item its page starts from (--from).
-struct PageOptions {
-    std::size_t maxBytes = kReplyBytes;
-    std::size_t from = 0;
-};
-
-/// Why --max-bytes asks for what a reply may not take, or --from starts past
-/// the `count` items there are (`items` names them: "lines"), if either does.
-[[nodiscard]] std::optional<Failure> pageFailure(const PageOptions& options, std::size_t count,
-                                                 std::string_view items);
-
-/// The line a page ends with when there are more items after it: "more: 43
-/// lines, 3120 bytes: --from 37".
-[[nodiscard]] std::string moreText(const ReplyPage& page, std::string_view items);
-
-/// The same as a field of a JSON reply, when there are more:
-/// "more": {"count", "bytes", "from"}.
-void writeMore(JsonWriter& json, const ReplyPage& page);
 
 /// A runtime failure: kExitError.
 int fail(const Failure& failure);

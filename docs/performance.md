@@ -3220,5 +3220,6 @@ narrows.
   points, one that changes row 10 to 18; a line is 6 vertices a point and 4
   to join its three strips, stereo cables two lines, `cableVertexBound()` is
   the most for a buffer to reserve (5040 for the largest rig, 59 KiB).
-- **Memory**: a board of 24 blocks is under 4 KiB of nodes and cables, the
-  routes 1 KiB, the vertices 17 KiB, all freed with the tab.
+- **Memory**: a board of 24 blocks is about 5 KiB of nodes, cables, neighbours and
+  links (counted from the sizes of the structures, not measured), the routes
+  1 KiB and the vertices 17 KiB, all freed with the tab.

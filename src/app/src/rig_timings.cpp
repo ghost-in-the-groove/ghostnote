@@ -92,11 +92,11 @@ std::string cpuBrand() {
     // One space between the words, none at the ends: the brand string is
     // padded.
     std::string out;
-    for (const char c : brand) {
-        if (c == ' ' && (out.empty() || out.back() == ' ')) {
+    for (const char letter : brand) {
+        if (letter == ' ' && (out.empty() || out.back() == ' ')) {
             continue;
         }
-        out += c;
+        out += letter;
     }
     while (!out.empty() && out.back() == ' ') {
         out.pop_back();

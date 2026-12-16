@@ -3495,8 +3495,7 @@ void Startup::queueLowerPanel() {
                   findItem(window_->contentItem(), QStringLiteral("snapshotBack")) != nullptr,
               "a snapshot picked has no doors out");
         rig->back();
-        check(!notice->isVisible() && rig->snapshot() == -1,
-              "Back did not give the snapshot up");
+        check(!notice->isVisible() && rig->snapshot() == -1, "Back did not give the snapshot up");
         return true;
     });
     steps_.emplace_back([this, check] {

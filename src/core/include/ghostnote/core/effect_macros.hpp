@@ -186,9 +186,10 @@ setRigBlockParameters(const Song& song, std::size_t track, RigId rig, RigBlockId
 /// holds only what differs; the value of a parameter a snapshot cannot hold
 /// (rigParameterMoves()) is the rig's own, written there for the whole rig. A
 /// parameter a macro drives is refused. Null when nothing would change.
-[[nodiscard]] std::unique_ptr<Command>
-setRigSnapshotValues(const Song& song, std::size_t track, RigId rig, std::size_t slot,
-                     RigBlockId block, std::span<const ParameterValue> values);
+[[nodiscard]] std::unique_ptr<Command> setRigSnapshotValues(const Song& song, std::size_t track,
+                                                            RigId rig, std::size_t slot,
+                                                            RigBlockId block,
+                                                            std::span<const ParameterValue> values);
 
 /// Moves macro `macro` (its place in effectMacros(kind)) of a block to
 /// `position`: one "Change block". Null when it does not apply.

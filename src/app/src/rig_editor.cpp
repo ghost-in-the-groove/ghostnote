@@ -384,10 +384,10 @@ void RigEditor::syncSnapshots(const std::optional<Shown>& shown, const core::Rig
     // What the player picked still stands while the caret is in the same
     // change of the same rig of the same track, and the snapshot is still there.
     if (pick_) {
-        const bool stands =
-            shown && rig != nullptr && force.rig != nullptr && pick_->shown == *shown &&
-            pick_->over == force.rig->id && pick_->overSnapshot == force.snapshot &&
-            (!pick_->slot || rig->snapshot(*pick_->slot) != nullptr);
+        const bool stands = shown && rig != nullptr && force.rig != nullptr &&
+                            pick_->shown == *shown && pick_->over == force.rig->id &&
+                            pick_->overSnapshot == force.snapshot &&
+                            (!pick_->slot || rig->snapshot(*pick_->slot) != nullptr);
         const bool same = stands && force.rig->id == rig->id && pick_->slot == forced;
         if (!stands || same) {
             pick_.reset();
@@ -442,10 +442,9 @@ void RigEditor::syncMacros(const core::Rig* rig) {
         for (const core::RigMacro& macro : rig->macros) {
             const double position =
                 core::rigMacroValue(*rig, macro, core::RigMoment{.snapshot = snapshot_});
-            const bool held =
-                shown != nullptr &&
-                std::ranges::find(shown->macros, macro.slot, &core::SnapshotMacro::macro) !=
-                    shown->macros.end();
+            const bool held = shown != nullptr &&
+                              std::ranges::find(shown->macros, macro.slot,
+                                                &core::SnapshotMacro::macro) != shown->macros.end();
             const QString name = macro.name.empty() ? tr("Macro %1").arg(macro.slot + 1)
                                                     : QString::fromStdString(macro.name);
             macros.push_back(QVariantMap{
@@ -502,8 +501,8 @@ void RigEditor::syncMacros(const core::Rig* rig) {
 
 void RigEditor::syncMarks() {
     const core::Rig* rig = rigNow();
-    const core::RigBlock* block = rig != nullptr && openEffectId() != 0 ? rig->find(openEffectId())
-                                                                        : nullptr;
+    const core::RigBlock* block =
+        rig != nullptr && openEffectId() != 0 ? rig->find(openEffectId()) : nullptr;
     QVariantList marks;
     if (block != nullptr && open() >= 0) {
         const core::RigSnapshot* shown = snapshot_ ? rig->snapshot(*snapshot_) : nullptr;
@@ -526,8 +525,8 @@ void RigEditor::syncMarks() {
                 words.push_back(tr("moved by macro %1, %2").arg(driver.macro->slot + 1).arg(name));
             }
             if (shown != nullptr) {
-                const bool held = std::ranges::any_of(
-                    shown->values, [&](const core::SnapshotValue& value) {
+                const bool held =
+                    std::ranges::any_of(shown->values, [&](const core::SnapshotValue& value) {
                         return value.block == block->id && value.parameter == p;
                     });
                 if (held) {
@@ -548,12 +547,12 @@ void RigEditor::syncMarks() {
             if (follows != block->follows.end()) {
                 const bool notes = follows->source == core::LaneSource::Notes;
                 const bool wah = follows->source == core::LaneSource::Wah;
-                mark[QStringLiteral("follows")] =
-                    notes ? QStringLiteral("notes")
-                          : wah ? QStringLiteral("wah") : QStringLiteral("whammy-bar");
+                mark[QStringLiteral("follows")] = notes ? QStringLiteral("notes")
+                                                  : wah ? QStringLiteral("wah")
+                                                        : QStringLiteral("whammy-bar");
                 words.push_back(notes ? tr("follows the notes")
-                                      : wah ? tr("follows the wah marks")
-                                            : tr("follows the whammy bar"));
+                                : wah ? tr("follows the wah marks")
+                                      : tr("follows the whammy bar"));
             }
             if (!words.isEmpty()) {
                 mark[QStringLiteral("text")] = words.join(QStringLiteral(", "));
@@ -571,8 +570,8 @@ void RigEditor::syncMarks() {
 
 bool RigEditor::touchedHeld() const {
     const core::Rig* rig = rigNow();
-    const core::RigSnapshot* shown = rig != nullptr && snapshot_ ? rig->snapshot(*snapshot_)
-                                                                 : nullptr;
+    const core::RigSnapshot* shown =
+        rig != nullptr && snapshot_ ? rig->snapshot(*snapshot_) : nullptr;
     if (shown == nullptr || !touched_) {
         return false;
     }
@@ -661,10 +660,8 @@ void RigEditor::pickSnapshot(int slot) {
         return;
     }
     letAllGo(); // the knobs held were of what was shown
-    pick_ = Pick{.slot = wanted,
-                 .shown = *shown_,
-                 .over = force.rig->id,
-                 .overSnapshot = force.snapshot};
+    pick_ = Pick{
+        .slot = wanted, .shown = *shown_, .over = force.rig->id, .overSnapshot = force.snapshot};
     sync();
 }
 
@@ -851,9 +848,9 @@ bool RigEditor::previewRigKnob(const QString& knob, int which, double value) {
                          : trimCommand(song, at, of, value);
         }));
     }
-    const audio::RigKnob held =
-        macro ? audio::RigKnob::ofMacro(shown_->track, shown_->rig, static_cast<std::uint8_t>(which))
-              : audio::RigKnob::ofTrim(shown_->track, shown_->rig);
+    const audio::RigKnob held = macro ? audio::RigKnob::ofMacro(shown_->track, shown_->rig,
+                                                                static_cast<std::uint8_t>(which))
+                                      : audio::RigKnob::ofTrim(shown_->track, shown_->rig);
     if (std::ranges::find(held_, held) == held_.end()) {
         held_.push_back(held);
     }
@@ -872,9 +869,9 @@ void RigEditor::endRigKnob(const QString& knob, int which) {
         return;
     }
     const bool macro = knob == QStringLiteral("macro");
-    const audio::RigKnob held =
-        macro ? audio::RigKnob::ofMacro(shown_->track, shown_->rig, static_cast<std::uint8_t>(which))
-              : audio::RigKnob::ofTrim(shown_->track, shown_->rig);
+    const audio::RigKnob held = macro ? audio::RigKnob::ofMacro(shown_->track, shown_->rig,
+                                                                static_cast<std::uint8_t>(which))
+                                      : audio::RigKnob::ofTrim(shown_->track, shown_->rig);
     const auto at = std::ranges::find(held_, held);
     if (at == held_.end()) {
         return;
@@ -894,7 +891,8 @@ void RigEditor::commitRigKnob(const QString& knob, int which, double value) {
         });
     } else if (knob == QStringLiteral("trim")) {
         edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-            return trimCommand(song, at, of, std::clamp(value, -core::kMaxRigTrim, core::kMaxRigTrim));
+            return trimCommand(song, at, of,
+                               std::clamp(value, -core::kMaxRigTrim, core::kMaxRigTrim));
         });
     } else {
         return;
@@ -913,11 +911,9 @@ std::unique_ptr<core::Command> RigEditor::macroCommand(const core::Song& song, s
     }
     if (snapshot_) {
         // The snapshot holds only what differs from the rig.
-        return core::setRigSnapshotMacro(song, track, rig, *snapshot_,
-                                         static_cast<std::size_t>(slot),
-                                         position == macro->value
-                                             ? std::nullopt
-                                             : std::optional<double>(position));
+        return core::setRigSnapshotMacro(
+            song, track, rig, *snapshot_, static_cast<std::size_t>(slot),
+            position == macro->value ? std::nullopt : std::optional<double>(position));
     }
     return core::setRigMacro(song, track, rig, static_cast<std::size_t>(slot), macro->name,
                              position);
@@ -1148,14 +1144,14 @@ const core::Effect* RigEditor::effectWithId(core::EffectId id) const {
 
 std::unique_ptr<core::Command> RigEditor::valueCommand(const core::Song& song, std::size_t track,
                                                        core::RigId rig, core::EffectId id,
-                                                       std::size_t parameter,
-                                                       double value) const {
+                                                       std::size_t parameter, double value) const {
     if (const core::Rig* held = core::findRig(song.track(track).rigs(), rig)) {
         // A macro's range holds it: turning the parameter would move nothing.
         if (const core::MacroDriver driver = core::macroDriving(*held, id, parameter);
             driver.macro != nullptr) {
-            throw std::invalid_argument(
-                tr("Macro %1 moves this: turn the macro.").arg(driver.macro->slot + 1).toStdString());
+            throw std::invalid_argument(tr("Macro %1 moves this: turn the macro.")
+                                            .arg(driver.macro->slot + 1)
+                                            .toStdString());
         }
     }
     const core::ParameterValue one{.parameter = parameter, .value = value};

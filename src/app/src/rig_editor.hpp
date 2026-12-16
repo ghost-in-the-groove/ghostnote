@@ -278,17 +278,14 @@ private:
     /// The song's own edit of what a knob writes, as the core command, or null
     /// when nothing would change; it throws what core throws. One that is
     /// refused here (a macro moves the parameter) throws too.
-    [[nodiscard]] std::unique_ptr<core::Command> valueCommand(const core::Song& song,
-                                                              std::size_t track, core::RigId rig,
-                                                              core::EffectId id,
-                                                              std::size_t parameter,
-                                                              double value) const;
+    [[nodiscard]] std::unique_ptr<core::Command>
+    valueCommand(const core::Song& song, std::size_t track, core::RigId rig, core::EffectId id,
+                 std::size_t parameter, double value) const;
     [[nodiscard]] std::unique_ptr<core::Command> macroCommand(const core::Song& song,
                                                               std::size_t track, core::RigId rig,
                                                               int slot, double position) const;
-    [[nodiscard]] std::unique_ptr<core::Command> trimCommand(const core::Song& song,
-                                                             std::size_t track, core::RigId rig,
-                                                             double decibels) const;
+    [[nodiscard]] std::unique_ptr<core::Command>
+    trimCommand(const core::Song& song, std::size_t track, core::RigId rig, double decibels) const;
     /// The rig as it would be after `make`'s edit, or none when the edit
     /// changes nothing or is refused.
     template <typename Make>

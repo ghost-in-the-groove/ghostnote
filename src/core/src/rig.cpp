@@ -1355,8 +1355,8 @@ std::unique_ptr<Command> setRigSnapshotValues(const Song& song, std::size_t trac
                 std::format("a {} has no parameter {}", nameOf(effect.kind), set.parameter));
         }
         if (macroDriving(target, block, set.parameter).macro != nullptr) {
-            throw std::invalid_argument(std::format(
-                "a macro drives {}'s {}: turn the macro", nameOf(effect.kind), set.parameter));
+            throw std::invalid_argument(std::format("a macro drives {}'s {}: turn the macro",
+                                                    nameOf(effect.kind), set.parameter));
         }
     }
     bool changed = false;

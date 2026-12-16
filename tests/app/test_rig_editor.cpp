@@ -477,10 +477,9 @@ core::RigBlockId openAmp(RigEditor& editor) {
 
 // The song plays snapshot `slot` of the rig (the rig as it stands for none)
 // from measure `measure` of the track.
-void playSnapshot(ScoreDocument& score, std::optional<std::uint8_t> slot,
-                  std::size_t measure = 0) {
-    REQUIRE(score.executeEdit(core::changeRig(*score.song(), 0, measure, core::Fraction(0),
-                                              rigOfTrack(score).id, slot)));
+void playSnapshot(ScoreDocument& score, std::optional<std::uint8_t> slot, std::size_t measure = 0) {
+    REQUIRE(score.executeEdit(
+        core::changeRig(*score.song(), 0, measure, core::Fraction(0), rigOfTrack(score).id, slot)));
 }
 
 const core::RigSnapshot& snapshotOf(const ScoreDocument& score, std::uint8_t slot) {
@@ -533,7 +532,8 @@ TEST_CASE("rig editor: the row of snapshots, and the caret choosing the one show
 
     // Further on, another change plays the first: the caret moves, the row
     // follows it.
-    REQUIRE(score.executeEdit(core::insertMeasures(*score.song(), score.song()->measureCount(), 3)));
+    REQUIRE(
+        score.executeEdit(core::insertMeasures(*score.song(), score.song()->measureCount(), 3)));
     REQUIRE(held.song.laidOut());
     playSnapshot(score, 0, 2);
     score.caretToMeasure(3);
@@ -552,7 +552,9 @@ TEST_CASE("rig editor: a rig's macros are knobs, as the snapshot shown has them"
     RigEditor& editor = held.editor;
     ScoreDocument& score = held.score();
     REQUIRE(editor.macros().size() == 4);
-    const auto macro = [&](int slot) { return editor.macros().at(slot).toMap(); };
+    const auto macro = [&](int slot) {
+        return editor.macros().at(slot).toMap();
+    };
     CHECK(macro(0).value(QStringLiteral("name")).toString() == QStringLiteral("Gain"));
     CHECK(macro(3).value(QStringLiteral("name")).toString() == QStringLiteral("Level"));
     CHECK(macro(0).value(QStringLiteral("position")).toDouble() == Approx(0.5));
@@ -564,11 +566,16 @@ TEST_CASE("rig editor: a rig's macros are knobs, as the snapshot shown has them"
     CHECK(macro(0).value(QStringLiteral("position")).toDouble() == Approx(0.7));
     CHECK(macro(1).value(QStringLiteral("position")).toDouble() == Approx(0.4));
     CHECK(macro(2).value(QStringLiteral("position")).toDouble() == Approx(0.5));
-    CHECK(macro(0).value(QStringLiteral("mark")).toMap().value(QStringLiteral("snapshot")).toBool());
+    CHECK(
+        macro(0).value(QStringLiteral("mark")).toMap().value(QStringLiteral("snapshot")).toBool());
     CHECK_FALSE(
         macro(2).value(QStringLiteral("mark")).toMap().value(QStringLiteral("snapshot")).toBool());
     // The trim is the rig's whatever shows, and says so.
-    CHECK(editor.trimKnob().value(QStringLiteral("mark")).toMap().value(QStringLiteral("whole")).toBool());
+    CHECK(editor.trimKnob()
+              .value(QStringLiteral("mark"))
+              .toMap()
+              .value(QStringLiteral("whole"))
+              .toBool());
 }
 
 TEST_CASE("rig editor: a macro turned is heard, then written where it is shown", "[app][rig]") {
@@ -605,8 +612,15 @@ TEST_CASE("rig editor: a macro turned is heard, then written where it is shown",
         return each.macro == 2 && each.value == Approx(0.8);
     }));
     CHECK(snapshotOf(score, 0) == before.snapshots[0]);
-    CHECK(editor.macros().at(2).toMap().value(QStringLiteral("position")).toDouble() == Approx(0.8));
-    CHECK(editor.macros().at(2).toMap().value(QStringLiteral("mark")).toMap().value(QStringLiteral("snapshot")).toBool());
+    CHECK(editor.macros().at(2).toMap().value(QStringLiteral("position")).toDouble() ==
+          Approx(0.8));
+    CHECK(editor.macros()
+              .at(2)
+              .toMap()
+              .value(QStringLiteral("mark"))
+              .toMap()
+              .value(QStringLiteral("snapshot"))
+              .toBool());
     // Back to the rig's own value: the snapshot holds only what differs.
     editor.commitRigKnob(QStringLiteral("macro"), 2, 0.5);
     CHECK(snapshotOf(score, 1).macros.size() == before.snapshots[1].macros.size());
@@ -678,7 +692,8 @@ TEST_CASE("rig editor: a knob turned with a snapshot shown is written into it an
     CHECK(valueShown(editor, kMiddle) == Approx(own + 10.0));
     const QVariantMap mark = markOf(editor, kMiddle);
     CHECK(mark.value(QStringLiteral("snapshot")).toBool());
-    CHECK(mark.value(QStringLiteral("text")).toString().contains(QStringLiteral("Edge of breakup")));
+    CHECK(
+        mark.value(QStringLiteral("text")).toString().contains(QStringLiteral("Edge of breakup")));
     CHECK(markOf(editor, kMaster).isEmpty());
 
     // Undone, the song is what it was.
@@ -725,7 +740,8 @@ TEST_CASE("rig editor: what a snapshot cannot hold changes the rig and says so",
     const int block = editor.currentId();
     editor.setOpenId(block);
     constexpr auto kLevel = static_cast<int>(core::WhammyParameter::kLevel);
-    CHECK_FALSE(markOf(editor, static_cast<std::size_t>(kLevel)).value(QStringLiteral("whole")).toBool());
+    CHECK_FALSE(
+        markOf(editor, static_cast<std::size_t>(kLevel)).value(QStringLiteral("whole")).toBool());
     playSnapshot(score, 0);
     const QVariantMap mark = markOf(editor, static_cast<std::size_t>(kLevel));
     CHECK(mark.value(QStringLiteral("whole")).toBool());
@@ -753,7 +769,8 @@ TEST_CASE("rig editor: the marks say what moves a value", "[app][rig]") {
     const QVariantMap driven = markOf(editor, kGain);
     CHECK(driven.value(QStringLiteral("macro")).toInt() == 1);
     CHECK(driven.value(QStringLiteral("macroName")).toString() == QStringLiteral("Gain"));
-    CHECK(driven.value(QStringLiteral("from")).toDouble() < driven.value(QStringLiteral("to")).toDouble());
+    CHECK(driven.value(QStringLiteral("from")).toDouble() <
+          driven.value(QStringLiteral("to")).toDouble());
     CHECK(driven.value(QStringLiteral("text")).toString().contains(QStringLiteral("Gain")));
     CHECK(markOf(editor, kMiddle).isEmpty());
     // Turning it turns nothing: it is not heard, and the edit is refused with the
@@ -775,8 +792,8 @@ TEST_CASE("rig editor: the marks say what moves a value", "[app][rig]") {
     CHECK(editor.lit().isEmpty());
 
     // A lane, and a lane of the score followed.
-    REQUIRE(score.executeEdit(core::changeRigBlock(*score.song(), 0, rig, amp, kMiddle, 0,
-                                                   core::Fraction(0), 40.0)));
+    REQUIRE(score.executeEdit(
+        core::changeRigBlock(*score.song(), 0, rig, amp, kMiddle, 0, core::Fraction(0), 40.0)));
     CHECK(markOf(editor, kMiddle).value(QStringLiteral("lane")).toBool());
     CHECK(markOf(editor, kMiddle).value(QStringLiteral("text")).toString() ==
           ScoreDocument::tr("changes during the song"));
@@ -825,7 +842,8 @@ TEST_CASE("rig editor: a snapshot picked is heard in place of the song's, then u
     CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
     CHECK(audio.auditionAsked()->rig == rigOfTrack(score));
     CHECK(score.undoName() == undoable);
-    CHECK(editor.macros().at(0).toMap().value(QStringLiteral("position")).toDouble() == Approx(0.7));
+    CHECK(editor.macros().at(0).toMap().value(QStringLiteral("position")).toDouble() ==
+          Approx(0.7));
 
     // The rig as it stands is a pick too.
     editor.pickSnapshot(-1);
@@ -985,8 +1003,9 @@ TEST_CASE("rig editor: what is heard in place ends with the tab, the song and th
     audio.endAudition();
 }
 
-TEST_CASE("rig editor: snapshots are stored in the first free slot, renamed, stored over and cleared",
-          "[app][rig]") {
+TEST_CASE(
+    "rig editor: snapshots are stored in the first free slot, renamed, stored over and cleared",
+    "[app][rig]") {
     WithRig held;
     RigEditor& editor = held.editor;
     ScoreDocument& score = held.score();

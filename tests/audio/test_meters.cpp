@@ -793,7 +793,8 @@ TEST_CASE("Meters: a rig's output carries what each of its blocks takes off",
     ghostnote::audio::Rig engine(rigOf({gate, compressor, limiter}), kRate, false);
     const Effect alone = compressor.effect;
     ghostnote::audio::EffectChain chain(std::span<const Effect>(&alone, 1), kRate);
-    ghostnote::audio::EffectTap tap{.after = true};
+    ghostnote::audio::EffectTap tap;
+    tap.after = true;
     std::vector<float> held(256);
     std::vector<float> heldRight(256);
     const auto shut = static_cast<float>(std::pow(10.0, -10.0 / 20.0));

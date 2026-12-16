@@ -704,6 +704,26 @@
         <translation>Efectos</translation>
     </message>
     <message>
+        <source>%1 sends to the reverb</source>
+        <translation>%1 envía a la reverb</translation>
+    </message>
+    <message>
+        <source>%1 sends to the delay</source>
+        <translation>%1 envía al delay</translation>
+    </message>
+    <message>
+        <source>Reverb send of %1: %2 %</source>
+        <translation>Envío a la reverb de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>Delay send of %1: %2 %</source>
+        <translation>Envío al delay de %1: %2 %</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
     </message>
@@ -1658,22 +1678,6 @@
     <message>
         <source>Chain of effects</source>
         <translation>Cadena de efectos</translation>
-    </message>
-    <message>
-        <source>%1 sends to the reverb</source>
-        <translation>%1 envía a la reverb</translation>
-    </message>
-    <message>
-        <source>%1 sends to the delay</source>
-        <translation>%1 envía al delay</translation>
-    </message>
-    <message>
-        <source>Reverb send of %1: %2 %</source>
-        <translation>Envío a la reverb de %1: %2 %</translation>
-    </message>
-    <message>
-        <source>Delay send of %1: %2 %</source>
-        <translation>Envío al delay de %1: %2 %</translation>
     </message>
     <message>
         <source>Zoom out</source>

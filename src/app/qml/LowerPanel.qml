@@ -701,61 +701,6 @@ Rectangle {
                         onActivated: index => root.effects.chain = chains[index]
                         Accessible.name: qsTr("Chain of effects")
                     }
-
-                    // How much of the caret's track goes to the bus shown:
-                    // the track's send, set here (a door of the song panel's
-                    // track card opens it).
-                    TrackCardReader {
-                        id: sendReader
-
-                        objectName: "lowerEffectsSendReader"
-                        document: root.document
-                        track: root.document ? root.document.caretTrack : -1
-                        active: sendRow.onBus
-                    }
-                    Row {
-                        id: sendRow
-
-                        readonly property bool onBus: root.effects.chain === "reverb"
-                                                     || root.effects.chain === "delay"
-                        readonly property real sent: root.effects.chain === "reverb"
-                                                     ? sendReader.reverbSend : sendReader.delaySend
-
-                        objectName: "lowerEffectsSend"
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: onBus
-                        spacing: 8
-
-                        PlainLabel {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.effects.chain === "reverb" ? qsTr("%1 sends to the reverb").arg(root.effectsTrackName)
-                                                                  : qsTr("%1 sends to the delay").arg(root.effectsTrackName)
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.inkSoft
-                            elide: Text.ElideRight
-                            width: Math.min(implicitWidth, 190)
-                        }
-                        Fader {
-                            objectName: "lowerEffectsSendFader"
-                            anchors.verticalCenter: parent.verticalCenter
-                            implicitWidth: 120
-                            tint: Theme.trackHue(root.document ? root.document.caretTrack : 0)
-                            from: 0
-                            to: 1
-                            value: sendRow.sent
-                            tip: (root.effects.chain === "reverb" ? qsTr("Reverb send of %1: %2 %")
-                                                                  : qsTr("Delay send of %1: %2 %"))
-                                 .arg(root.effectsTrackName).arg(Math.round(value * 100))
-                            onReleased: sendReader.setSend(root.effects.chain, value)
-                        }
-                        PlainLabel {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: qsTr("%1 %").arg(Math.round(sendRow.sent * 100))
-                            font: Theme.figuresSmall
-                            color: Theme.inkSoft
-                            Accessible.ignored: true
-                        }
-                    }
                 }
             }
 

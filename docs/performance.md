@@ -2654,6 +2654,46 @@ the `release` preset's `"eq view benchmarks"` rows in
   this branch with the view's loader off, which is what main shows); a
   release build of the app; a screen of a real density.
 
+**2026-12-15, the compressor's own view (ADR-0442, ADR-0413 PR 6).** The
+view's figures are from the `dev` preset (Debug), offscreen, in the smoke run's
+window, by the method of the equaliser's view above: two runs of one build, one
+with the view's `Loader` off (the compressor's full view as it was, knobs only)
+and one as it ships, run in turn four times each; each run is the first open of
+a compressor's full view in that window, timed from the view opened to a frame
+of the whole window drawn, with the private bytes that open added. The hub and
+node figures are the hidden `"Meter hub benchmarks: a compressor's view"` case
+in `tests/app/bench_meter_hub.cpp` (Debug as well), median of its samples.
+
+| Measured | Without the view | With it |
+|---|---|---|
+| the compressor's full view opened (median of the four runs) | 62.4 ms, 0.5 MiB | 88.8 ms, 1.1 MiB |
+| a hub tick: the chain's point and the master | 2.23 ms | |
+| the same and the levels before and after the compressor | | 4.43 ms |
+| the history's four nodes written (240 samples each) | | 427 µs |
+| the level dot and its guides moved | | 17 µs |
+| the transfer curve's strip written again | | 117 µs |
+| the curve worked out again for one value moved (121 points) | | 6.4 µs |
+| a value the curve does not depend on | | 0.2 µs |
+
+- **Opening the view costs about 26 ms and 0.6 MiB in Debug**, a first open that
+  includes making the component: the grid, the curve and the legend are built
+  once, the history's nodes are made with their 240 samples and then only
+  rewritten. The figures are noisy to a few hundred KiB between runs.
+- **A tick costs the hub, not the audio thread**: the two levels the view asks
+  add the cost of one more point each to the tick (about 1.1 ms a point in
+  Debug; the release figure of two points is in the meters' paragraph above).
+  The audio thread's tap is the one the equaliser's view added: it copies frames
+  only while a meter asks, and the compressor's gain reduction is the value the
+  chain's meter already reads; nothing new allocates, locks or logs there.
+- **A frame is the nodes moved**: 427 µs of history on a tick, 17 µs for the dot
+  and the guides, and the 117 µs strip only when a value changed; the curve
+  itself is worked out in the core when one of its eight values changes, in
+  6 µs, and not at all for the others.
+- **Not measured**: the `release` preset (the hub's and the nodes' figures above
+  are Debug's, about ten times a release build's), against a separate build of
+  `main` (the first column is this branch with the view's loader off, which is
+  what `main` shows), and a screen of a real density.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

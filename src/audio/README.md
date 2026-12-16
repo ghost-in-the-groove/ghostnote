@@ -15,7 +15,8 @@ Five targets with different rules:
 - the sequencer (`Sequence`: a song's measures in play order, its notes and
   note events in seconds, kept by track as playback reads them, ADR-0017, and
   `passage()`, when a named loop's measures play, ADR-0197, and `jumpAfter()`, where
-  playback leaves the order of the page, ADR-0198; gradual tempo changes speed up or slow
+  playback leaves the order of the page, ADR-0198, and `performance()`, the notes as
+  `core::PerformedNote`, which the MIDI export as it sounds writes, ADR-0440; gradual tempo changes speed up or slow
   down along the score, ADR-0082, fermatas hold every voice, ADR-0085, and a
   triplet feel plays pairs long and short, ADR-0104), with accents, ghost notes,
   per-note velocity overrides and offsets (ADR-0303), per-note played start offsets and hand-set lengths overriding articulations and let ring (ADR-0306), staccato, let

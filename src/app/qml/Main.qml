@@ -580,9 +580,11 @@ ApplicationWindow {
 
     /// Asks where to export the song as a MIDI file, as it plays: with
     /// `stringChannels`, each guitar's strings on a channel of their own, as
-    /// MIDI guitars send them (ADR-0258).
-    function exportMidi(stringChannels) {
+    /// MIDI guitars send them (ADR-0258); with `asItSounds`, the notes as
+    /// playback plays them, for a DAW (ADR-0440).
+    function exportMidi(stringChannels, asItSounds) {
         midiDialog.stringChannels = stringChannels;
+        midiDialog.asItSounds = asItSounds;
         midiDialog.selectedFile = score.exportFile("mid");
         midiDialog.open();
     }
@@ -1107,13 +1109,15 @@ ApplicationWindow {
         id: midiDialog
 
         property bool stringChannels: false
+        property bool asItSounds: false
 
-        title: stringChannels ? qsTr("Export the song as MIDI, a channel a string")
-                              : qsTr("Export the song as MIDI")
+        title: asItSounds ? qsTr("Export the song as MIDI, as it sounds")
+                          : stringChannels ? qsTr("Export the song as MIDI, a channel a string")
+                                           : qsTr("Export the song as MIDI")
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("MIDI files (*.mid *.midi)")]
         defaultSuffix: "mid"
-        onAccepted: score.exportMidi(selectedFile, stringChannels)
+        onAccepted: score.exportMidi(selectedFile, stringChannels, asItSounds)
     }
 
     FileDialog {
@@ -1621,7 +1625,7 @@ ApplicationWindow {
                             text: qsTr("Export as MIDI…")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
-                            onTriggered: window.exportMidi(false)
+                            onTriggered: window.exportMidi(false, false)
                         }
                         AppMenuItem {
                             command: "file.exportMidiStrings"
@@ -1630,7 +1634,17 @@ ApplicationWindow {
                             text: qsTr("Export as MIDI, a channel a string…")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
-                            onTriggered: window.exportMidi(true)
+                            onTriggered: window.exportMidi(true, false)
+                        }
+                        AppMenuItem {
+                            command: "file.exportMidiAsItSounds"
+                            // What playback plays, for a DAW: articulations,
+                            // ornaments, strums and each note's own velocity and
+                            // timing in the notes (ADR-0440).
+                            text: qsTr("Export as MIDI, as it sounds…")
+                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore
+                            onTriggered: window.exportMidi(false, true)
                         }
                         AppMenuItem {
                             command: "file.exportAudioNow"

@@ -721,7 +721,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
   - [ ] The full views drawn only while open: a panel on its face costs what
         the feature cost without the full view (`ghostnote.py usage`)
 - [ ] A strip of panels at the right edge, about 36 px wide (decided on
-      2026-12-01, `docs/chat-study.md`, section 7; an ADR when built): at the
+      2026-12-01, `docs/chat-study.md`, section 7; the rails of ADR-0421 are
+      that strip, and the chat's button comes with its panel, ADR-0452): at the
       top the panels docked at the right (Song and Track separately, the tuner,
       the chat), one at a time as now; at the bottom the views of the lower
       panel (the piano roll, the fretboard and keyboard, the chain and the
@@ -1724,6 +1725,12 @@ it still needs headless and its pull requests in order: ADR-0441.
         out give the song's rig back; Listen with the song stopped; Save to my
         rigs, Open rig..., a dropped `.ghostrig`, and rename, tags, favourite
         and remove in a row's menu
+  - [x] Captures and cabinets in the window (ADR-0441, section 7): a `.nam` or a
+        response chosen or dropped is read, hashed, checked and described on
+        one worker and put in as one step; the capture's view with its author,
+        licence, gear, tone, sizes and why, the cabinet's with each response,
+        its curve and the mix, "Missing: name" with Find..., and the name,
+        author and licence edited
   - [ ] Changed during the song, as a sound change is (ADR-0208): a rig chosen
         at the caret, heard from there, named above the staff (in the model,
         the format, the score, playback and `ghostnote-cli`, ADR-0432; the
@@ -1845,7 +1852,9 @@ the tools over MCP from the open song and hosts the agents over ACP; local
 models and API keys go through a loop of its own. Added to 1.0 on 2026-12-01
 (`docs/SCOPE.md`), after a look at the music programs that already have
 servers of tools, at the two protocols and at what keeps the tokens down
-(`docs/chat-study.md`). Every task keeps to the first two's limits.
+(`docs/chat-study.md`). Every task keeps to the first two's limits. Where its
+code lives, the eight tools, how an edit lands, what is allowed and the order
+of its twenty pull requests are in ADR-0452.
 
 - [ ] Few tokens: what Ghostnote sends held to its limits by tests, and recorded
       (`docs/chat-study.md`, section 5)
@@ -1924,8 +1933,8 @@ servers of tools, at the two protocols and at what keeps the tokens down
         tests under the limits of "Few tokens"; a change that raises them
         says why (pages of 4 KB with a cursor, `tests/cli/reply_bytes.py`;
         ADR-0234)
-- [ ] Ghostnote's tools over MCP (specification 2025-11-25), served by the app on
-      the song the player sees
+- [ ] Ghostnote's tools over MCP (the revisions 2025-11-25 and 2026-07-28 on
+      one connection, ADR-0452), served by the app on the song the player sees
   - [ ] The tools: `context` (the caret, the selection, the song's summary),
         `read` (as `ghostnote-cli read`), `edit` (the steps of `ghostnote-cli
         edit`, parsed by `ghostnote_cli_steps`), `find` (as `ghostnote-cli
@@ -1951,8 +1960,8 @@ servers of tools, at the two protocols and at what keeps the tokens down
         over the JSON it already reads if they cost more than they give (an
         ADR)
   - [ ] Reached from outside (Claude Desktop, an agent in a terminal) only
-        when the player turns it on, on the loopback or the local socket, with
-        a token
+        when the player turns it on, on the local socket, with a token; no
+        server on the loopback (ADR-0452)
 - [ ] Agents hosted over ACP, JSON-RPC over the agent's standard input and
       output (`QProcess`), with no SDK
   - [ ] Initialise, a session with Ghostnote's MCP server, prompts, the answer

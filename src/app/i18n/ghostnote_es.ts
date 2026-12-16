@@ -402,6 +402,14 @@
         <translation>Elige un servicio antes de enviar un mensaje.</translation>
     </message>
     <message>
+        <source>Return to chat</source>
+        <translation>Volver al chat</translation>
+    </message>
+    <message>
+        <source>From outside</source>
+        <translation>Desde otros programas</translation>
+    </message>
+    <message>
         <source>Ask about a passage or describe an edit.</source>
         <translation>Pregunta por un pasaje o describe un cambio.</translation>
     </message>
@@ -2880,6 +2888,18 @@
     <message>
         <source>Make the window taller to show the lower panel.</source>
         <translation>Haz la ventana más alta para mostrar el panel inferior.</translation>
+    </message>
+    <message>
+        <source>Could not start the private connection.</source>
+        <translation>No se ha podido iniciar la conexión privada.</translation>
+    </message>
+    <message>
+        <source>A program is using the score tools.</source>
+        <translation>Un programa está usando las herramientas de partitura.</translation>
+    </message>
+    <message>
+        <source>Review</source>
+        <translation>Revisar</translation>
     </message>
     <message>
         <source>MP3 audio (*.mp3)</source>
@@ -7402,6 +7422,10 @@
     <message>
         <source>The key will only be available until the application closes.</source>
         <translation>La clave solo estará disponible hasta que cierres la aplicación.</translation>
+    </message>
+    <message>
+        <source>From outside</source>
+        <translation>Desde otros programas</translation>
     </message>
     <message>
         <source>%1 bytes sent</source>

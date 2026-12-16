@@ -27,6 +27,11 @@ pixels across. File requests need consent every time. Saving in place uses
 the current native file, and the window asks the player to choose any other
 file through its existing dialogs.
 
+`ChatSocket` (`src/chat_socket.hpp`) serves one conversation on the window
+thread through a local socket. A separate instance for outside programs can
+publish its name and token to an owner-only file in the app's local data
+folder. Stopping it closes existing connections and removes its file.
+
 | File | What it does |
 |---|---|
 | `src/score_painter.hpp` | `ScorePainter`: paints a display list with QPainter (glyph outlines of the bundled fonts, shapes), the same on every platform and thread, in the paper and the ink it is given (`ScoreColours`: black on white unless told, light on dark for a dark theme's page, ADR-0114, in the colours of the theme in use, ADR-0288, with the staves' lines in a dimmer colour of their own there, ADR-0174). `ScoreFonts` loads Bravura and Arimo. Built as the `ghostnote_app_view` library so that tests link it. |
@@ -414,6 +419,25 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   `--screenshot` the app prints `theme: ID (light|dark)`, which
   `app.smoke_theme_*` check, one test a theme; an unknown id is refused with
   the list.
+
+## Chat servers
+
+Opening the picker probes only the local Ollama (11434), LM Studio (1234)
+and llama.cpp (8080) ports, without credentials. A custom address names
+the full chat completions endpoint. Enter the context size when the server
+does not report one. Redirects are refused. For an endpoint with a key,
+Ghostnote uses the system keychain (ADR-0453). Linux needs
+`/usr/bin/secret-tool` from libsecret for persistence. Without a working
+keychain the key lasts for this run.
+
+## Hosted chat
+
+An open chat starts its selected ACP command on the first message. The
+command runs in a temporary directory in the application data directory.
+Only the relay gets the socket name and token in its environment. A Windows
+job or a Unix process group stops the command and its children together
+when the window closes or after ten idle minutes. The test executable
+`ghostnote_recorded_acp` exercises the same relay without a sign-in.
 
 ## Tests
 

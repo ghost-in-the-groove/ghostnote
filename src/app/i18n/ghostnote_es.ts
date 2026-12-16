@@ -6887,6 +6887,40 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChatServer</name>
+    <message>
+        <source>Check the chat address and key.</source>
+        <translation>Comprueba la dirección del chat y la clave.</translation>
+    </message>
+    <message>
+        <source>Use HTTPS or a server on this machine.</source>
+        <translation>Usa HTTPS o un servidor en este equipo.</translation>
+    </message>
+    <message>
+        <source>The chat server did not accept the request.</source>
+        <translation>El servidor del chat no ha aceptado la solicitud.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ChatProcess</name>
+    <message>
+        <source>Cannot write to the chat program.</source>
+        <translation>No se puede escribir en el programa de chat.</translation>
+    </message>
+    <message>
+        <source>The chat program sent an oversized message.</source>
+        <translation>El programa de chat envió un mensaje demasiado grande.</translation>
+    </message>
+    <message>
+        <source>Cannot start the chat program.</source>
+        <translation>No se puede iniciar el programa de chat.</translation>
+    </message>
+    <message>
+        <source>The chat program exited unexpectedly.</source>
+        <translation>El programa de chat se cerró inesperadamente.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::DocumentSet</name>
     <message>
         <source>Pasted tablature</source>

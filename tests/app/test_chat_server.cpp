@@ -4,6 +4,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QHostAddress>
+#include <QMap>
 #include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>

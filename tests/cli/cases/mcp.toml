@@ -1,0 +1,50 @@
+# Both MCP revisions over standard input, with --requests supplying the lines.
+[[case]]
+name = 'mcp_legacy'
+run = '--json mcp --in {corpus}/gp/piano.gp5 --requests {src}/../fuzz/corpus/fuzz_mcp/classic.jsonl'
+stdout = [
+  '"id":1,"result":\{"protocolVersion":"2025-11-25"',
+  '"id":2,"result":\{\}',
+  '"id":3,"result":\{"tools":\[\{"name":"context"',
+  '"id":4,"result":\{"content":',
+  '"id":5,"result":\{"resources":',
+  '"id":6,"result":\{"resourceTemplates":',
+  '"id":7,"result":\{"contents":\[\{"uri":"ghostnote://steps/notes"',
+]
+absent = 'resultType|"error":'
+
+[[case]]
+name = 'mcp_modern'
+run = 'mcp --in {corpus}/gp/piano.gp5 --requests {src}/../fuzz/corpus/fuzz_mcp/modern.jsonl'
+stdout = [
+  '"id":1,"result":\{"resultType":"complete","supportedVersions":\["2026-07-28","2025-11-25"\]',
+  '"id":2,"result":\{"resultType":"complete"\}',
+  '"id":3,"result":\{"resultType":"complete","tools":',
+  '"id":4,"result":\{"resultType":"complete","content":',
+  '"id":5,"result":\{"resultType":"complete","resources":',
+  '"id":6,"result":\{"resultType":"complete","resourceTemplates":',
+  '"id":7,"result":\{"resultType":"complete","contents":',
+]
+absent = '"error":'
+
+[[case]]
+name = 'mcp_file'
+run = 'mcp --in {corpus}/gp/piano.gp5 --out {out}/mcp.ghost --requests {src}/mcp.jsonl'
+stdout = [
+  '"id":3,.+Intro',
+  '"id":4,.+"isError":false',
+  '"id":5,[^\n]+"isError":true',
+  '"id":6,[^\n]+"isError":true',
+  '"id":7,[^\n]+window',
+]
+makes = ['mcp.ghost']
+
+[[case]]
+name = 'mcp_saved_change'
+run = 'find {out}/mcp.ghost --sections'
+stdout = 'Intro'
+
+[[case]]
+name = 'mcp_no_output_path'
+run = 'mcp --in {corpus}/gp/piano.gp5 --requests {src}/mcp.jsonl'
+stdout = '"id":4,[^\n]+"isError":true'

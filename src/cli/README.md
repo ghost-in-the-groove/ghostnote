@@ -5,6 +5,13 @@ look at a score, so every capability must be observable from here:
 
 ```text
 ghostnote-cli [--json] version                         # with --json, the commit it was built from too
+ghostnote-cli mcp --in SONG [--out FILE.ghost] [--requests FILE]
+                                 # JSON-RPC on stdin or a recording, one JSON reply per line
+                                 # edits stay in memory until file/save, which needs --out
+ghostnote-cli [--json] chat-replay FILE [--session ID] [--context TEXT] [--prompt TEXT] [--allow | --cancel]
+                                 # recorded ACP replies, one JSON object per line, up to 8 MiB
+                                 # print the requests and events, with a dummy relay token
+                                 # deny by default, allow once or stop at the first request
 ghostnote-cli [--json] update-check --releases FILE [--main FILE] [--main-link LINK]
                                  [--build-version V] [--build-commit SHA] [--build-time T]
                                  # what a check for a newer Ghostnote finds in GitHub's

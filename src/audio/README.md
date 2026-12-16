@@ -573,6 +573,10 @@ whose file it cannot read, passes the sound through. One whose files are
 missing from the song is as if it were off, and one of two missing leaves the
 other alone (ADR-0447). `wavInfo()` (`wav_reader.hpp`) says what a response is
 from its headers, without decoding it.
+`cabinetCurve()` (`cabinet_curve.hpp`) is the response the window draws: the level of
+what `cabinetSamples()` makes at sixth-octave steps from 62.5 Hz to 12 kHz, in dB against
+the A-weighted level each response is levelled to, so that two read against each other
+as they sound (ADR-0441, section 7); a worker's call, not the audio thread's.
 
 A capture block (`EffectKind::Capture`, ADR-0410 section 9) plays a capture of
 a real amp or pedal through `audio::Capture` (`capture.hpp`): a block of mono

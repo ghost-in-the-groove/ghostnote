@@ -23,7 +23,7 @@ namespace {
 using View = ScoreDocument::View;
 
 std::string shown(const ScoreDocument& score) {
-    switch (score.view()) {
+    switch (score.trackView(score.caretTrack())) {
     case View::Standard:
         return "score";
     case View::Tablature:
@@ -63,7 +63,11 @@ chat::Reply show(ScoreDocument& score, const QJsonObject& args) {
         score.setTrack(track);
     }
     if (!view.isUndefined()) {
-        score.setView(mode);
+        if (args.contains(QStringLiteral("track"))) {
+            score.setTrackView(track, mode);
+        } else {
+            score.setView(mode);
+        }
     }
     if (args.contains(QStringLiteral("measure"))) {
         score.caretToMeasure(measure);
@@ -75,7 +79,18 @@ chat::Reply show(ScoreDocument& score, const QJsonObject& args) {
 } // namespace
 
 ChatHost::ChatHost(DocumentSet& documents, AudioController* audio, Permission allow)
-    : documents_(documents), audio_(audio), permission_(std::move(allow)) {}
+    : documents_(documents), audio_(audio), permission_(std::move(allow)) {
+    if (audio) {
+        // A stop or pause ends a requested passage. A later Play by the
+        // player must not stop at the old endpoint.
+        connect(audio, &AudioController::playingSongChanged, this, [this] {
+            if (!audio_->playingSong()) {
+                disconnect(rangeEnd_);
+            }
+        });
+        connect(audio, &AudioController::documentChanged, this, [this] { disconnect(rangeEnd_); });
+    }
+}
 
 ScoreDocument& ChatHost::current() const {
     ScoreDocument* score = documents_.current();

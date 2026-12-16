@@ -272,6 +272,7 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
       [--smoke-test [--hold-still | --follow | --updates-from FOLDER
                      | --crash-after-recovery-copy]]
       [--screenshot OUT.png] [--play] [--hold SECONDS] [--every-view]
+      [--chat-check closed|open|turn]
       [--stop-after SECONDS] [--minimised] [--type-notes COUNT] [--cycles COUNT]
 ```
 
@@ -314,6 +315,10 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   ADR-0192). Every smoke test also fails when no TLS backend loads.
 - `--screenshot OUT.png` saves the window once it is shown and quits.
 - `--play` starts playback once the song is shown; when any audio blocks run during a check or measurement, the app prints an `audio-blocks:` line with the device's rate, block size, frame budget, median, 99th percentile, worst block time, and overruns for `scripts/usage.py`.
+- `--chat-check closed|open|turn` with `--hold` measures the window with the
+  chat unloaded, open and idle, or after a recorded edit and its undo. The
+  recorded turn uses a temporary folder and a loopback server. See the
+  [measurements](../../docs/performance.md#chat-on-the-large-song).
 - `--hold SECONDS`, for measuring: once the window is ready (the song laid out
   and painted, playing with `--play`), prints `hold: N s`, stays open that long
   with nothing of the check running, then quits as a check does, leaving the

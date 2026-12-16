@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 
 #include <stdexcept>
@@ -68,6 +69,69 @@ void Document::discardRedo() noexcept {
         historyBytes_ -= step.bytes;
     }
     undone_.clear();
+}
+
+std::vector<std::unique_ptr<Command>> Document::takeSteps() {
+    if (base_ != 0) {
+        throw std::logic_error("Document: cannot transfer a truncated history");
+    }
+    // Keep ownership and the redo branch intact until every reversal succeeds.
+    std::vector<std::unique_ptr<Command>> commands(done_.size());
+    const Counts before(song_);
+    Changes changes{.notation = false, .sound = false};
+    std::size_t remaining = done_.size();
+    try {
+        while (remaining > 0) {
+            Command& command = *done_[remaining - 1].command;
+            command.revert(song_);
+            changes = changes | command.changes().undone();
+            --remaining;
+        }
+    } catch (...) {
+        for (; remaining < done_.size(); ++remaining) {
+            Step& step = done_[remaining];
+            step.command->apply(song_);
+            remeasure(step);
+        }
+        throw;
+    }
+    lastChanges_ = checked(changes, before, song_);
+    for (std::size_t i = 0; i < done_.size(); ++i) {
+        commands[i] = std::move(done_[i].command);
+    }
+    done_.clear();
+    undone_.clear();
+    historyBytes_ = 0;
+    return commands;
+}
+
+bool Document::joinNewest(std::uint64_t previousRevision, std::string name) {
+    if (done_.size() < 2) {
+        return false;
+    }
+    Step& previous = done_[done_.size() - 2];
+    if (previous.revision != previousRevision) {
+        return false;
+    }
+
+    Step& newest = done_.back();
+    std::vector<std::unique_ptr<Command>> commands(2);
+    commands[0] = std::move(previous.command);
+    commands[1] = std::move(newest.command);
+    try {
+        previous.command = std::make_unique<CommandGroup>(std::move(name), std::move(commands));
+    } catch (...) {
+        // Only allocation can fail: both commands are non-null.
+        previous.command = std::move(commands[0]);
+        newest.command = std::move(commands[1]);
+        throw;
+    }
+    // Neither command changed hands with the song. Keep their measured
+    // bytes and the revision a save in progress may already be writing.
+    previous.bytes += newest.bytes;
+    previous.revision = newest.revision;
+    done_.pop_back();
+    return true;
 }
 
 void Document::remeasure(Step& step) noexcept {

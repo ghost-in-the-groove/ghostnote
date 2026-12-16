@@ -59,7 +59,9 @@ also decides the tests `check --changed` runs.
 - **One model, many views.** Tablature, staff, piano roll and timeline read the
   same `ghostnote_core` objects (`Song > Track > Staff > Measure > Voice > Beat >
   Note`, ADR-0004). A live song is a `Document`: every edit is a reversible
-  command, so undo/redo is uniform (ADR-0005).
+  command, so undo/redo is uniform (ADR-0005). A document can hand over
+  its steps for replay in one group and join consecutive edits by revision
+  (ADR-0452).
 - **Notation is a pure function.** `ghostnote_notation` turns the model into a
   display list (glyphs, lines, positions) without Qt. The app paints that list
   into page textures for the Qt scene graph (ADR-0015); tests snapshot it as

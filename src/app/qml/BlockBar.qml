@@ -85,11 +85,37 @@ Rectangle {
         y: 4
         width: Math.max(0, parent.width - x - search.width - 16)
         height: Theme.tool
+        clip: true
         activeFocusOnTab: true
         Accessible.role: Accessible.PageTabList
         Accessible.name: qsTr("Categories of blocks")
         Accessible.description: root.tabNames[BlockBarState.tab]
         Accessible.focusable: true
+
+        /// How far the row of tabs is scrolled: the tab chosen stays in sight.
+        property real scroll: 0
+        readonly property real reach: Math.max(0, tabRow.width + 4 - width)
+
+        function reveal() {
+            const chosen = tabRepeater.itemAt(BlockBarState.tab);
+            if (chosen === null)
+                return;
+            if (chosen.x < scroll)
+                scroll = chosen.x;
+            else if (chosen.x + chosen.width + 4 > scroll + width)
+                scroll = chosen.x + chosen.width + 4 - width;
+            scroll = Math.max(0, Math.min(reach, scroll));
+        }
+        onReachChanged: reveal()
+        Connections {
+            target: BlockBarState
+            function onTabChanged() { tabs.reveal(); }
+        }
+        WheelHandler {
+            onWheel: event => tabs.scroll = Math.max(0, Math.min(
+                tabs.reach,
+                tabs.scroll - (event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x)))
+        }
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Left)
@@ -111,11 +137,15 @@ Rectangle {
             Accessible.ignored: true
         }
         Row {
-            x: 2
+            id: tabRow
+
+            x: 2 - tabs.scroll
             y: 3
             spacing: 2
 
             Repeater {
+                id: tabRepeater
+
                 model: root.tabNames
 
                 delegate: Rectangle {

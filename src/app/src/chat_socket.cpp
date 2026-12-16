@@ -25,7 +25,7 @@ constexpr qint64 kLineLimit = (1 << 20) + 2;
 
 QByteArray makeToken() {
     std::array<quint32, 8> bytes{};
-    QRandomGenerator::system()->fillRange(bytes.data(), bytes.size());
+    QRandomGenerator::system()->fillRange(bytes.data(), static_cast<qsizetype>(bytes.size()));
     return QByteArray(reinterpret_cast<const char*>(bytes.data()), sizeof(bytes)).toHex();
 }
 
@@ -47,24 +47,25 @@ bool publish(const QString& path, const QByteArray& contents) {
 #ifdef Q_OS_WIN
     // QFile permissions alone change only the read-only attribute on Windows.
     PSECURITY_DESCRIPTOR descriptor = nullptr;
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            L"D:P(A;;FA;;;OW)", SDDL_REVISION_1, &descriptor, nullptr)) {
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;OW)", SDDL_REVISION_1,
+                                                              &descriptor, nullptr)) {
         return false;
     }
     SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
     const auto temporary = (path + QUuid::createUuid().toString(QUuid::Id128)).toStdWString();
-    const HANDLE handle = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, &security,
-                                      CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const HANDLE handle = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, &security, CREATE_NEW,
+                                      FILE_ATTRIBUTE_NORMAL, nullptr);
     LocalFree(descriptor);
     if (handle == INVALID_HANDLE_VALUE) {
         return false;
     }
     DWORD written = 0;
     const auto length = static_cast<DWORD>(contents.size());
-    const bool saved = WriteFile(handle, contents.constData(), length, &written, nullptr) &&
-                       written == length;
+    const bool saved =
+        WriteFile(handle, contents.constData(), length, &written, nullptr) && written == length;
     CloseHandle(handle);
-    if (!saved || !MoveFileExW(temporary.c_str(), path.toStdWString().c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (!saved ||
+        !MoveFileExW(temporary.c_str(), path.toStdWString().c_str(), MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileW(temporary.c_str());
         return false;
     }
@@ -81,10 +82,12 @@ bool publish(const QString& path, const QByteArray& contents) {
 
 struct ChatSocket::Client {
     Client(ChatSocket& owner, QString prefix)
-        : key(std::move(prefix)), server(owner.host_, [this, &owner](std::string_view id,
-                                                                   const chat::ToolRequest& request) {
-              return owner.ask_ && owner.ask_(key + QString::fromStdString(std::string(id)), request);
-          }) {}
+        : key(std::move(prefix)),
+          server(owner.host_,
+                 [this, &owner](std::string_view id, const chat::ToolRequest& request) {
+                     return owner.ask_ &&
+                            owner.ask_(key + QString::fromStdString(std::string(id)), request);
+                 }) {}
     QString key;
     chat::McpServer server;
     bool authenticated = false;
@@ -104,7 +107,8 @@ bool ChatSocket::start() {
         return true;
     }
     token_ = makeToken();
-    return server_.listen(QStringLiteral("ghostnote-") + QUuid::createUuid().toString(QUuid::Id128));
+    return server_.listen(QStringLiteral("ghostnote-") +
+                          QUuid::createUuid().toString(QUuid::Id128));
 }
 
 void ChatSocket::stop() {
@@ -135,10 +139,11 @@ bool ChatSocket::setExternal(bool enabled, const QString& file) {
     if (external()) {
         return true;
     }
-    const auto path = file.isEmpty()
-        ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-              .filePath(QStringLiteral("mcp"))
-        : file;
+    const auto path =
+        file.isEmpty()
+            ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+                  .filePath(QStringLiteral("mcp"))
+            : file;
     if (!start() || !publish(path, name().toUtf8() + '\n' + token_ + '\n')) {
         stop();
         return false;
@@ -154,7 +159,8 @@ void ChatSocket::accept() {
             socket->deleteLater();
             continue;
         }
-        clients_.emplace(socket, std::make_shared<Client>(*this, QString::number(++next_) + QLatin1Char('/')));
+        clients_.emplace(
+            socket, std::make_shared<Client>(*this, QString::number(++next_) + QLatin1Char('/')));
         socket->setReadBufferSize(kLineLimit);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { read(*socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
@@ -189,7 +195,8 @@ void ChatSocket::read(QLocalSocket& socket) {
             client->authenticated = true;
             continue;
         }
-        const auto result = client->server.receive({line.constData(), static_cast<std::size_t>(line.size())});
+        const auto result =
+            client->server.receive({line.constData(), static_cast<std::size_t>(line.size())});
         if (socket.state() != QLocalSocket::ConnectedState) {
             return;
         }

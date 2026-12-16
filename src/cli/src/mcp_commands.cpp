@@ -5,6 +5,7 @@
 #include <ghostnote/io/native_format.hpp>
 
 #include "common.hpp"
+#include "mcp_relay.hpp"
 #include <CLI/CLI.hpp>
 
 #include <fstream>
@@ -58,7 +59,10 @@ private:
 
 int serve(const Options& options) {
     if (options.in.empty()) {
-        return usageError("Use mcp --in SONG to serve a file");
+        if (!options.out.empty() || !options.requests.empty()) {
+            return usageError("--out and --requests require --in");
+        }
+        return runMcpRelay();
     }
     auto song = openSong(options.in);
     if (!song) {

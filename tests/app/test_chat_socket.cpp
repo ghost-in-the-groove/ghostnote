@@ -63,12 +63,16 @@ TEST_CASE("chat: the real relay keeps a connection for repeated calls and stops 
     relay.setProcessEnvironment(env);
     relay.start(QStringLiteral(GHOSTNOTE_CHAT_CLI), {QStringLiteral("mcp")});
     REQUIRE(relay.waitForStarted());
-    relay.write(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})" "\n");
+    relay.write(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})"
+        "\n");
     REQUIRE(waitFor([&] { return relay.canReadLine(); }));
     REQUIRE(QJsonDocument::fromJson(relay.readLine()).object().contains(QStringLiteral("result")));
-    relay.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})" "\n");
+    relay.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
+                "\n");
     const auto ping = [&] {
-        relay.write(R"({"jsonrpc":"2.0","id":9,"method":"ping"})" "\n");
+        relay.write(R"({"jsonrpc":"2.0","id":9,"method":"ping"})"
+                    "\n");
         REQUIRE(waitFor([&] { return relay.canReadLine(); }));
         const auto answer = QJsonDocument::fromJson(relay.readLine()).object();
         REQUIRE(answer.value(QStringLiteral("id")).toInt() == 9);

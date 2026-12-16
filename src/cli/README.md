@@ -5,6 +5,9 @@ look at a score, so every capability must be observable from here:
 
 ```text
 ghostnote-cli [--json] version                         # with --json, the commit it was built from too
+ghostnote-cli mcp                # relay standard input and output to the running window
+                                 # the window supplies GHOSTNOTE_MCP_SOCKET and GHOSTNOTE_MCP_TOKEN
+                                 # outside tools use the private discovery file while enabled
 ghostnote-cli mcp --in SONG [--out FILE.ghost] [--requests FILE]
                                  # JSON-RPC on stdin or a recording, one JSON reply per line
                                  # edits stay in memory until file/save, which needs --out

@@ -10,6 +10,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <chat_keys.hpp>
 #include <chat_server.hpp>
 
@@ -36,40 +37,48 @@ public:
     LocalServer() {
         REQUIRE(listener.listen(QHostAddress::LocalHost));
         connect(&listener, &QTcpServer::newConnection, this, [this] {
-            auto* socket = listener.nextPendingConnection();
-            connect(socket, &QTcpSocket::readyRead, this,
-                    [this, socket, data = QByteArray()]() mutable {
-                        data += socket->readAll();
-                        const auto end = data.indexOf("\r\n\r\n");
-                        if (end < 0) {
-                            return;
-                        }
-                        for (const auto& line : data.first(end).toLower().split('\n')) {
-                            if (line.startsWith("content-length:") &&
-                                data.size() < end + 4 + line.mid(15).trimmed().toInt()) {
-                                return;
-                            }
-                        }
-                        requests.push_back(data);
-                        if (responses.empty()) {
-                            return;
-                        }
-                        const auto answer = responses.takeFirst();
-                        if (answer.startsWith("HTTP/")) {
-                            socket->write(answer);
-                        } else {
-                            socket->write("HTTP/1.1 200 OK\r\nContent-Type: "
-                                          "text/event-stream\r\nConnection: close\r\n\r\n");
-                            socket->write(answer);
-                        }
-                        socket->disconnectFromHost();
-                    });
-            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            while (auto* socket = listener.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] { read(socket); });
+                // A loopback client can have sent its request before we accept.
+                if (socket->bytesAvailable() > 0) {
+                    read(socket);
+                }
+            }
         });
     }
 
     std::string address() const {
         return "http://127.0.0.1:" + std::to_string(listener.serverPort()) + "/v1/chat/completions";
+    }
+
+private:
+    void read(QTcpSocket* socket) {
+        // Leave partial headers and bodies buffered until the whole request arrives.
+        const auto data = socket->peek(socket->bytesAvailable());
+        const auto end = data.indexOf("\r\n\r\n");
+        if (end < 0) {
+            return;
+        }
+        for (const auto& line : data.first(end).toLower().split('\n')) {
+            if (line.startsWith("content-length:") &&
+                data.size() < end + 4 + line.mid(15).trimmed().toInt()) {
+                return;
+            }
+        }
+        requests.push_back(socket->readAll());
+        if (responses.empty()) {
+            return;
+        }
+        auto answer = responses.takeFirst();
+        if (!answer.startsWith("HTTP/")) {
+            // Frame the body explicitly. The client can finish the stream
+            // without racing the peer's close against its last read.
+            answer = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: " +
+                     QByteArray::number(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer;
+        }
+        socket->write(answer);
+        socket->disconnectFromHost();
     }
 };
 
@@ -86,12 +95,25 @@ data: [DONE]
 data: [DONE]
 
 )"};
+    const bool endMarker = GENERATE(true, false);
+    if (!endMarker) {
+        // The last tool event can also end at EOF, without a newline.
+        auto& first = local.responses.front();
+        first.truncate(first.indexOf('\n'));
+    }
     auto keys = std::make_shared<app::ChatKeys>(false);
     app::ChatServer server(nullptr, keys);
     server.configure({local.address(), "small", 8192, {}});
     QString answer;
     bool asked = false;
     bool done = false;
+    bool keyStored = false;
+    int submitted = 0;
+    QString failure;
+    QObject::connect(&server, &app::ChatServer::keyStored, &server, [&] { keyStored = true; });
+    QObject::connect(&server, &app::ChatServer::sent, &server, [&] { ++submitted; });
+    QObject::connect(&server, &app::ChatServer::failed, &server,
+                     [&](const QString& reason) { failure = reason; });
     QObject::connect(&server, &app::ChatServer::updated, &server,
                      [&](const chat::LoopUpdate& update) {
                          answer += QString::fromStdString(update.text);
@@ -104,7 +126,12 @@ data: [DONE]
     server.setKey("test-header");
     CHECK(local.requests.empty());
     server.start("Measure 1", "Explain");
-    REQUIRE(waitUntil([&] { return done; }));
+    const bool finished = waitUntil([&] { return done || !failure.isEmpty(); });
+    CAPTURE(endMarker, keyStored, submitted, local.requests.size(), asked, done);
+    INFO(failure.toStdString());
+    REQUIRE(finished);
+    REQUIRE(failure.isEmpty());
+    REQUIRE(done);
     CHECK(asked);
     CHECK(answer == "Done");
     REQUIRE(local.requests.size() == 2);
@@ -127,6 +154,7 @@ TEST_CASE("A redirect never receives the key or the song") {
     server.setKey("redirect-key");
     server.start({}, "Explain");
     REQUIRE(waitUntil([&] { return !error.isEmpty(); }));
+    REQUIRE(local.requests.size() == 1);
     CHECK_FALSE(error.contains("redirect-key"));
     CHECK(target.requests.empty());
     server.configure({"http://example.org/v1", "small", 8192, {}});

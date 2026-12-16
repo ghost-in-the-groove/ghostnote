@@ -5,8 +5,10 @@
 // time to sequence and load it, and the memory it holds once loaded) and per
 // second of playback. The figures are recorded in docs/performance.md
 // (python scripts/ghostnote.py bench -- "[rigmacros]").
+#include <ghostnote/audio/effect_chain.hpp>
 #include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/player.hpp>
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -14,9 +16,11 @@
 #include <ghostnote/core/song.hpp>
 
 #include "bench_songs.hpp"
+#include "effect_processor.hpp"
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -243,4 +247,54 @@ TEST_CASE("rig macro benchmarks", "[benchmark][audio][rigmacros]") {
     };
     movingPlayer->endRigPreviews();
     SUCCEED();
+}
+
+// The engine alone, a block of 512 frames of a guitar-like level at a time,
+// and what is added to it: the look for samples above full scale that every
+// block and the input get, and the points of a meter (ADR-0448).
+TEST_CASE("rig point benchmarks", "[benchmark][audio][rigpoints]") {
+    std::vector<float> source(512);
+    for (std::size_t i = 0; i < source.size(); ++i) {
+        source[i] = static_cast<float>(0.2 * std::sin(0.03 * static_cast<double>(i)) *
+                                       std::cos(0.0071 * static_cast<double>(i)));
+    }
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    std::vector<float> tapLeft(512);
+    std::vector<float> tapRight(512);
+    audio::Rig rig(rigOf(false, 0), kRate, false);
+    const auto run = [&]() {
+        left = source;
+        rig.process(left, right);
+        return left[0];
+    };
+    const auto tapOf = [&](bool after) {
+        return audio::EffectTap{.after = after, .left = tapLeft, .right = tapRight};
+    };
+    BENCHMARK("a rig of four blocks over 512 frames, no point asked") {
+        return run();
+    };
+    BENCHMARK("the same, before and after its amp copied") {
+        audio::EffectTap before = tapOf(false);
+        audio::EffectTap after = tapOf(true);
+        static_cast<void>(rig.tap(before, 2));
+        static_cast<void>(rig.tap(after, 2));
+        const float first = run();
+        rig.untap();
+        return first;
+    };
+    BENCHMARK("the same, its output copied and what each block takes off kept") {
+        audio::EffectTap after = tapOf(true);
+        static_cast<void>(rig.tap(after, 0));
+        const float first = run();
+        rig.untap();
+        return first;
+    };
+    BENCHMARK("512 samples looked over for those above full scale, none of them") {
+        return audio::detail::overFullScale(source);
+    };
+    const std::vector<float> loud(512, 1.5f);
+    BENCHMARK("512 samples looked over, all of them above") {
+        return audio::detail::overFullScale(loud);
+    };
 }

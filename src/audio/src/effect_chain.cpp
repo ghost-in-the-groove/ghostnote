@@ -1048,15 +1048,18 @@ void EffectChain::copyToTaps(std::size_t effect, bool after, std::span<const flo
 void EffectChain::noteRun(std::size_t effect, std::span<const float> left,
                           std::span<const float> right) noexcept {
     const detail::EffectProcessor& ran = *effects_[effect];
+    // One that leaves the sound as it is goes over nothing and takes nothing
+    // off: what reached it did.
+    if (!ran.active()) {
+        return;
+    }
     if (over_ != nullptr) {
         const std::uint64_t over = detail::overFullScale(left) + detail::overFullScale(right);
-        // One that leaves the sound as it is went over nothing: what reached
-        // it did.
-        if (over != 0 && ran.active()) {
+        if (over != 0) {
             over_[effect]->fetch_add(over, std::memory_order_relaxed);
         }
     }
-    if (deepest_ != nullptr && ran.active()) {
+    if (deepest_ != nullptr) {
         BandReductions& deepest = deepest_[effect];
         const std::size_t bands = std::min(ran.bands(), kMeteredBands);
         for (std::size_t b = 0; b < bands; ++b) {

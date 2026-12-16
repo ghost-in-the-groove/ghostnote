@@ -1339,8 +1339,34 @@ after its settle time of silence.
 
 When a song is prepared, each instrument a rig plays is probed once (ADR-0410,
 section 12): four notes of half a second rendered and measured. The built-in
-guitar takes 0.42 ms on a release build (`bench -- "[rigcost]"`); a rig counts
-clips with one comparison per sample and one atomic add per block.
+guitar takes 0.42 ms on a release build (`bench -- "[rigcost]"`). What a rig
+clips is counted block by block; its cost is below.
+
+## Points and clips inside a rig
+
+**2026-12-16, the meter's points in a rig and its clips by block (ADR-0448).**
+Reference machine, `release` preset, holding the build slot, `ghostnote.py
+bench -- "[rigpoints]"`: a rig of an overdrive, an amp, a reverb and a utility
+over 512 frames (10.7 ms of sound), the shortest mean of ten runs of 50
+samples, since the processor's clock moves a run by up to half.
+
+| What | Time |
+|---|---|
+| The rig, no point asked, its clips counted | 91.7 µs |
+| The same, before and after its amp copied | 91.6 µs |
+| The same, its output copied and what each block takes off kept | 92.6 µs |
+| 512 samples looked over for those above full scale, none of them | 0.04 µs |
+| The same, all of them above | 0.26 µs |
+
+With no point asked a rig adds one test of a pointer to each block. Its clips
+are counted always: at most seven looks for this rig, 0.3 µs of 92. A second
+of eight guitars, each through such a rig (`bench -- "[rigmacros]"`, the
+program before and after the change in turn, ten runs each), took 112.9 ms
+before and 103.9 ms after in the median and 90.5 and 94.1 ms at the shortest:
+the difference is the machine's, whose runs go from 90 to 120 ms. With two
+points of one of the rigs asked it took 108.8 ms, and 105.6 ms with its input
+and output. Copying holds no memory until a point is asked: then a ring and
+two buffers of a block, kept for the player's life.
 
 ## What a rig's blocks cost
 

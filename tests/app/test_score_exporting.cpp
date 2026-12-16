@@ -9,6 +9,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/compression.hpp>
@@ -18,6 +19,7 @@
 #include <ghostnote/notation/font_outlines.hpp>
 #include <ghostnote/notation/pdf.hpp>
 
+#include "audio_controller.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QByteArray>
@@ -391,6 +393,72 @@ TEST_CASE("exporting: MusicXML and MIDI hold the song as it was asked for, while
     score.undo();
     REQUIRE(song.laidOut());
     CHECK(*score.song() == asked);
+}
+
+TEST_CASE("exporting: MIDI as it sounds writes the keyswitches of the instruments the window "
+          "plays the song through") {
+    // ADR-0445: the guitars' library, chosen for the window's audio controller,
+    // is read on the worker, without its samples, for the keyswitches of the
+    // techniques the song has.
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    const QString library = folder.filePath(QStringLiteral("techniques.sfz"));
+    {
+        QFile file(library);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write("<global> sw_lokey=24 sw_hikey=30 sw_default=24 lokey=40 hikey=88\n"
+                   "<group> sw_last=24 sw_label=Sustain\n<region> sample=*sine\n"
+                   "<group> sw_last=25 sw_label=Palm Mute\n<region> sample=*sine\n"
+                   "<group> sw_last=26 sw_label=Dead Notes\n<region> sample=*sine\n"
+                   "<group> sw_last=27 sw_label=Harmonics\n<region> sample=*sine\n");
+    }
+    // The window holds the document and its audio controller, as Main.qml does.
+    QObject window;
+    AudioController audio(&window);
+    SongToEdit song("guitar-techniques.gp");
+    ScoreDocument& score = song.score;
+    score.setParent(&window);
+    audio.setSfz(QStringLiteral("guitars"), library);
+    REQUIRE(settle([&audio] { return !audio.guitarSfz().isEmpty(); }));
+    const ghostnote::core::Song asked = *score.song();
+
+    const std::vector<ghostnote::audio::SfzLayerSpec> layers{
+        {.path = pathOf(library), .tracks = ghostnote::audio::SfzTracks::Guitars}};
+    const auto libraries = ghostnote::audio::readSfzLibraries(layers);
+    REQUIRE(libraries);
+    const ghostnote::io::MidiOptions options{
+        .techniques = ghostnote::audio::trackTechniques(asked, *libraries)};
+    const std::vector<ghostnote::core::PerformedNote> performance =
+        ghostnote::audio::Sequence(asked).performance();
+    REQUIRE(std::ranges::any_of(performance, [&](const ghostnote::core::PerformedNote& note) {
+        return note.touch() != ghostnote::core::Technique::Plain &&
+               options.techniques[note.track].carries(note.touch());
+    }));
+    const auto read = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const QString keyed = folder.filePath(QStringLiteral("keyed.mid"));
+    const Finished done =
+        exported(score, [&] { score.exportMidi(QUrl::fromLocalFile(keyed), false, true); });
+    REQUIRE(done.written == true);
+    CHECK(read(keyed) == QByteArray::fromStdString(
+                             ghostnote::io::exportMidiAsPlayed(asked, performance, options).data));
+    // Not what a document with no library writes: the programs.
+    CHECK(read(keyed) !=
+          QByteArray::fromStdString(ghostnote::io::exportMidiAsPlayed(asked, performance).data));
+    // The same with a channel a string.
+    const QString strung = folder.filePath(QStringLiteral("keyed-strings.mid"));
+    const Finished strungDone =
+        exported(score, [&] { score.exportMidi(QUrl::fromLocalFile(strung), true, true); });
+    REQUIRE(strungDone.written == true);
+    const ghostnote::audio::Sequence pitched(asked, {.keepPitch = true});
+    const ghostnote::io::MidiOptions strungOptions{.stringChannels = true,
+                                                   .techniques = options.techniques};
+    CHECK(read(strung) == QByteArray::fromStdString(ghostnote::io::exportMidiAsPlayed(
+                                                        asked, pitched.performance(),
+                                                        pitched.performedPitch(), strungOptions)
+                                                        .data));
 }
 
 TEST_CASE("exporting: audio is the song as written, through the mixer, rendered on the worker") {

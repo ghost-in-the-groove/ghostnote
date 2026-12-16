@@ -50,7 +50,12 @@ writes songs.
   it sounds, a channel a string…; `--as-it-sounds --string-channels`) each
   string's bends, slides, vibrato and whammy bar are its channel's pitch bend,
   with a range as wide as the song needs, and a hammer-on, a pull-off or a
-  legato slide has no new attack.
+  legato slide has no new attack. Palm mutes, dead notes, harmonics, tapping,
+  slap and pop are written as the keyswitches and controllers of the SFZ
+  library a track plays through (`--sfz`; in the app, the instruments chosen),
+  each before its note and the notes after it back to plain, or, for a track
+  with no such library, as General MIDI's muted guitar, guitar harmonics and
+  slap bass programs; what neither carries is in the warnings, counted.
 - Reads and writes per-note velocities in MIDI (`ADR-0045`), MusicXML
   (`<note dynamics="...">`), and the CLI compact notation (`/vel=`, `ADR-0231`),
   and reads per-note `Velocity` from Guitar Pro 7-8 files (`ADR-0277`).

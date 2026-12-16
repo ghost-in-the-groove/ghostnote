@@ -86,7 +86,7 @@ with the sequence's events):
 
 ## Where the last part goes
 
-- **Keyswitches** need a `touch` byte in `PerformedNote` and the switch note
+- **Keyswitches** (done, ADR-0445) need a `touch` byte in `PerformedNote` and the switch note
   written before the note-on in `addPlayedNotes()` and in the string path
   (ADR-0440).
 

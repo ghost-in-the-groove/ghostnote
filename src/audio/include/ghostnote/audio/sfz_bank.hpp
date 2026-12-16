@@ -52,7 +52,28 @@ struct SfzTechniques {
     SfzTechnique dead;     ///< a keyswitch named "dead" or "ghost"
     SfzTechnique harmonic; ///< a keyswitch named "harm"
     SfzTechnique legato;   ///< a keyswitch named "legato", "hammer", "pull" or "slur"
+    // The next four are not played by the sampler: it has no tapping, slap or pop of its
+    // own to imitate. They are what the MIDI export as it sounds writes (ADR-0445).
+    SfzTechnique plain;   ///< the keyswitch of plain notes: `sw_default`, or one named "sustain",
+                          ///< "normal", "open" or "plain"; what brings them back after a technique
+    SfzTechnique tapping; ///< a keyswitch named "tap"
+    SfzTechnique slap;    ///< a keyswitch named "slap"
+    SfzTechnique pop;     ///< a keyswitch named "pop"
 };
+
+/// The library's techniques, found in `program`'s regions by the names it gives
+/// its keyswitches and controllers (ADR-0068): what an SfzBank made of it holds,
+/// without reading any sample.
+[[nodiscard]] SfzTechniques sfzTechniques(const SfzProgram& program);
+
+/// Reads the .sfz file at `path` and finds its techniques, without its samples:
+/// the regions whose samples are missing count too. Fails as readSfz() does.
+[[nodiscard]] std::expected<SfzTechniques, std::string>
+readSfzTechniques(const std::filesystem::path& path);
+
+/// Whether an instrument that plays `tracks` plays a track of `instrument`
+/// (the percussion tracks are never played by one).
+[[nodiscard]] bool sfzPlays(SfzTracks tracks, const core::Instrument& instrument) noexcept;
 
 /// An SFZ instrument as a sound bank. Its sampler plays the tracks it is for
 /// (every pitched track, the guitars or the basses), and another bank plays

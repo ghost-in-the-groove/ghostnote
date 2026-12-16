@@ -2,6 +2,7 @@
 #include "score_document.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
@@ -34,6 +35,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/symbol.hpp>
 
+#include "audio_controller.hpp"
 #include "dynamics_lane.hpp"
 #include "general_midi.hpp"
 #include "instrument_catalogue.hpp"
@@ -3583,33 +3585,71 @@ void ScoreDocument::exportMusicXml(const QUrl& file) {
                });
 }
 
+namespace {
+
+// The SFZ instruments the song plays through: those of the audio controller
+// that shares the document's window (the one that plays it), as it stacks them,
+// the basses' first. The keyswitches the MIDI export as it sounds writes are
+// theirs (ADR-0445); empty without a controller, as in a document of its own.
+std::vector<audio::SfzLayerSpec> sfzLayersAround(const QObject* document) {
+    const QObject* root = document;
+    while (root->parent() != nullptr) {
+        root = root->parent();
+    }
+    std::vector<audio::SfzLayerSpec> layers;
+    if (const auto* controller = root->findChild<const AudioController*>()) {
+        const auto add = [&layers](const QString& file, audio::SfzTracks tracks) {
+            if (!file.isEmpty()) {
+                layers.push_back(
+                    {.path = std::filesystem::path(file.toStdU16String()), .tracks = tracks});
+            }
+        };
+        add(controller->bassSfz(), audio::SfzTracks::Basses);
+        add(controller->guitarSfz(), audio::SfzTracks::Guitars);
+    }
+    return layers;
+}
+
+} // namespace
+
 void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItSounds) {
     const QString local = exportPath(file, {QLatin1StringView(".mid"), QLatin1StringView(".midi")});
-    if (asItSounds && stringChannels) {
-        // The same with each string on a channel, and the pitch events for
-        // their bends (ADR-0443).
-        exportSong(local, tr("MIDI"),
-                   [](const core::Song& song, const std::filesystem::path& path) {
-                       // The sequence is let go before the file is made.
-                       std::vector<core::PerformedNote> performance;
-                       std::vector<core::PerformedPitch> pitch;
-                       {
-                           const audio::Sequence sequence(song, {.keepPitch = true});
-                           performance = sequence.performance();
-                           pitch = sequence.performedPitch();
-                       }
-                       return io::exportMidiAsPlayedFile(song, performance, pitch, path,
-                                                         {.stringChannels = true});
-                   });
-    } else if (asItSounds) {
-        // The sequence is made on the export worker, as playback makes it.
-        exportSong(local, tr("MIDI"),
-                   [](const core::Song& song, const std::filesystem::path& path) {
-                       // The sequence is let go before the file is made.
-                       const std::vector<core::PerformedNote> performance =
-                           audio::Sequence(song).performance();
-                       return io::exportMidiAsPlayedFile(song, performance, path);
-                   });
+    if (asItSounds) {
+        // The notes as playback plays them, made on the export worker as
+        // playback makes them (ADR-0440); with each string on a channel, the
+        // pitch events for their bends too (ADR-0443). The keyswitches of the
+        // libraries the tracks play through are read there as well, without
+        // their samples (ADR-0445).
+        exportSong(
+            local, tr("MIDI"),
+            [stringChannels, layers = sfzLayersAround(this)](const core::Song& song,
+                                                             const std::filesystem::path& path) {
+                io::MidiOptions options{.stringChannels = stringChannels};
+                std::vector<std::string> unread;
+                if (!layers.empty()) {
+                    if (auto libraries = audio::readSfzLibraries(layers)) {
+                        options.techniques = audio::trackTechniques(song, *libraries);
+                    } else {
+                        unread.push_back("SFZ keyswitches not written: " + libraries.error());
+                    }
+                }
+                // The sequence is let go before the file is made.
+                std::vector<core::PerformedNote> performance;
+                std::vector<core::PerformedPitch> pitch;
+                {
+                    const audio::Sequence sequence(song, {.keepPitch = stringChannels});
+                    performance = sequence.performance();
+                    if (stringChannels) {
+                        pitch = sequence.performedPitch();
+                    }
+                }
+                std::vector<std::string> warnings =
+                    stringChannels
+                        ? io::exportMidiAsPlayedFile(song, performance, pitch, path, options)
+                        : io::exportMidiAsPlayedFile(song, performance, path, options);
+                warnings.insert(warnings.end(), unread.begin(), unread.end());
+                return warnings;
+            });
     } else if (stringChannels) {
         exportSong(local, tr("MIDI"),
                    [](const core::Song& song, const std::filesystem::path& path) {
@@ -3623,9 +3663,10 @@ void ScoreDocument::exportMidi(const QUrl& file, bool stringChannels, bool asItS
     }
 }
 
-void ScoreDocument::exportSong(const QString& local, const QString& format,
-                               std::vector<std::string> (*write)(const core::Song&,
-                                                                 const std::filesystem::path&)) {
+void ScoreDocument::exportSong(
+    const QString& local, const QString& format,
+    std::function<std::vector<std::string>(const core::Song&, const std::filesystem::path&)>
+        write) {
     if (!states_.song()) {
         failLater(&ScoreDocument::exportFinished, local,
                   tr("Could not export %1: %2").arg(local, tr("There is no song to export.")));
@@ -3640,7 +3681,7 @@ void ScoreDocument::exportSong(const QString& local, const QString& format,
     // flushed under a temporary name, then renamed over `local`.
     whenDone(
         QtConcurrent::run(&exportQueue_,
-                          [song = states_.song(), local, write] {
+                          [song = states_.song(), local, write = std::move(write)] {
                               Written written;
                               try {
                                   written.leftOut =

@@ -71,6 +71,10 @@ writes songs.
   from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
+- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
+  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
+  points, beat units and gradual transitions with validation and initial-tempo
+  preservation.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or
@@ -87,6 +91,10 @@ writes songs.
 - `SongTemplate` in core (`song_template.hpp`, `ADR-0439`), separating
   versioned template metadata and view hints (ensemble, score setup, structure,
   optional sound and music) from document identity and dangling references.
+- Eleven built-in song templates (`song_templates.hpp`, `SongTemplateChooser`,
+  `ghostnote-cli templates` and `new --template`) covering blank score, solo
+  and classical guitar, guitar and voice, bass, piano, guitar duo, rock band,
+  metal band, jazz trio and string quartet with ensemble and section previews.
 - Chord description and harmony vocabulary in core (`chord_description.hpp`),
   describing root spelling, quality, sevenths, added tones, extensions,
   alterations, omissions, doubled tones, slash bass and inversions with
@@ -102,6 +110,10 @@ writes songs.
   `ghostnote-cli fingering`, proving finger/barre assignments, checking hand
   limits, recomputing sounding pitches and rejecting obstructed open strings
   and reserved strings.
+- Batch measure insertion (`measure_batch.hpp`, `MeasureBatchModel`) with
+  before/after placement, final-measure duplication and physical selection
+  repeats across all tracks, tempo/tuning changes and shifted named loops in one
+  undo step, rejecting overflow before allocation.
 - Playable chord shape filter presets, neck clipping, pre-search validation
   and active-restriction summaries in core (`chord_filters.hpp`) and
   `ghostnote-cli chord-filters`.
@@ -123,6 +135,11 @@ writes songs.
   bass, span and string count, assigning consistent fingerings, paging cleanly
   without repeats, and capping work (`maxVisitedNodes = 250000`), retained
   candidates (`maxRetainedCandidates = 2048`) and LRU cache memory (`4 MiB`).
+- Ranked multi-position chord browser (`chord_browser.hpp`,
+  `ChordPositionsModel`) showing fingered diagrams (string numbers, muted/open
+  strings, fingers, barres, base fret, sounding notes, difficulty), paged
+  results, synchronised staff/tablature/fretboard/keyboard previews, track-sound
+  audition and obsolete-search cancellation.
 - Playability and passage-movement ranking for valid chord shapes
   (`chord_rank.hpp`) and `ghostnote-cli chord --search --rank`, weighing span,
   fingers, barres, skipped strings, open strings, neck position and ADR-0196

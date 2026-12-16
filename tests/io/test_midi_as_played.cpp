@@ -110,7 +110,7 @@ private:
     std::vector<Mark> marks_;
 };
 
-std::vector<HeardNote> heard(const detail::MidiFile& file, const FileClock& clock,
+std::vector<HeardNote> heard(const detail::MidiFile& file, const FileClock& times,
                              std::size_t track) {
     std::vector<HeardNote> notes;
     for (const detail::MidiEvent& event : file.tracks.at(track).events) {
@@ -125,7 +125,7 @@ std::vector<HeardNote> heard(const detail::MidiFile& file, const FileClock& cloc
         notes.push_back({.on = on,
                          .key = event.data[0],
                          .velocity = on ? event.data[1] : 0,
-                         .seconds = clock.seconds(event.tick)});
+                         .seconds = times.seconds(event.tick)});
     }
     return notes;
 }
@@ -142,7 +142,7 @@ std::size_t checkAgainstPlayback(const Song& song, const char* what) {
     const auto result = ghostnote::io::exportMidiAsPlayed(song, performance, {.threads = 1});
     const detail::MidiFile file = parse(result.data);
     REQUIRE(file.tracks.size() == song.trackCount() + 1);
-    const FileClock clock(file);
+    const FileClock fileClock(file);
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         INFO("track " << t);
         // Notes played without a new attack (hammer-ons, pull-offs) have no
@@ -156,7 +156,7 @@ std::size_t checkAgainstPlayback(const Song& song, const char* what) {
         using Key = std::pair<bool, int>;
         std::map<Key, std::vector<HeardNote>> inFile;
         std::map<Key, std::vector<HeardNote>> played;
-        for (const HeardNote& note : heard(file, clock, t + 1)) {
+        for (const HeardNote& note : heard(file, fileClock, t + 1)) {
             inFile[{note.on, note.key}].push_back(note);
         }
         for (const auto& event : sequence.trackEvents(t)) {

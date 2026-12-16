@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "tempo_map_model.hpp"
 
+#include <ghostnote/core/tempo.hpp>
+
 #include "score_common.hpp"
 #include <QCoreApplication>
 
@@ -253,6 +255,66 @@ QString transitionLabel(TempoTransition transition) {
         return QCoreApplication::translate("ghostnote::app::TempoMap", "Ritardando");
     }
     return QCoreApplication::translate("ghostnote::app::TempoMap", "Hold");
+}
+
+const std::vector<TempoBeatUnitOption>& standardTempoBeatUnits() {
+    static const std::vector<TempoBeatUnitOption> kOptions = {
+        {.denominator = 1, .dotted = false},  {.denominator = 2, .dotted = true},
+        {.denominator = 2, .dotted = false},  {.denominator = 4, .dotted = true},
+        {.denominator = 4, .dotted = false},  {.denominator = 8, .dotted = true},
+        {.denominator = 8, .dotted = false},  {.denominator = 16, .dotted = true},
+        {.denominator = 16, .dotted = false},
+    };
+    return kOptions;
+}
+
+std::optional<double> parseTempoBpmInput(const QString& text) {
+    QString normalized = text.trimmed();
+    if (normalized.isEmpty()) {
+        return std::nullopt;
+    }
+    normalized.replace(QLatin1Char(','), QLatin1Char('.'));
+
+    bool sawDigit = false;
+    bool sawDot = false;
+    for (const QChar ch : normalized) {
+        if (ch >= QLatin1Char('0') && ch <= QLatin1Char('9')) {
+            sawDigit = true;
+            continue;
+        }
+        if (ch == QLatin1Char('.') && !sawDot) {
+            sawDot = true;
+            continue;
+        }
+        return std::nullopt;
+    }
+    if (!sawDigit) {
+        return std::nullopt;
+    }
+    bool ok = false;
+    const double value = normalized.toDouble(&ok);
+    if (!ok || !std::isfinite(value) || !core::Tempo::inRange(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+std::optional<int> parseMeasureNumberInput(const QString& text) {
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) {
+        return std::nullopt;
+    }
+    for (const QChar ch : trimmed) {
+        if (ch < QLatin1Char('0') || ch > QLatin1Char('9')) {
+            return std::nullopt;
+        }
+    }
+    bool ok = false;
+    const int value = trimmed.toInt(&ok, 10);
+    if (!ok || value < 1) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 } // namespace ghostnote::app

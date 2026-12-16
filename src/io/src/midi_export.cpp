@@ -753,7 +753,7 @@ NoteTicks noteTicksOf(const NoteOccurrence& occurrence, const core::NoteTiming& 
 }
 
 // A note's attack or release on one key.
-struct Edge {
+struct NoteEdge {
     std::int64_t tick = 0;
     bool on = false;
     int key = 0;
@@ -764,14 +764,14 @@ struct Edge {
 // same key still sounds on the channel is retriggered; the key is released when
 // the last of its notes ends. With `mergeAtOnce`, a key struck again at the very
 // tick it was struck is not struck twice, as playback does (ADR-0440).
-void emitEdges(MidiTrack& track, int channelNumber, std::vector<Edge>& edges,
+void emitEdges(MidiTrack& track, int channelNumber, std::vector<NoteEdge>& edges,
                std::int64_t maxEndTick, bool mergeAtOnce) {
-    std::ranges::stable_sort(edges, [](const Edge& a, const Edge& b) {
+    std::ranges::stable_sort(edges, [](const NoteEdge& a, const NoteEdge& b) {
         return std::tie(a.tick, a.on, a.key) < std::tie(b.tick, b.on, b.key);
     });
     std::array<int, core::kMidiValues> sounding{};
     std::array<std::int64_t, core::kMidiValues> struckAt{};
-    for (const Edge& edge : edges) {
+    for (const NoteEdge& edge : edges) {
         const auto key = static_cast<std::size_t>(edge.key);
         int& count = sounding[key];
         if (edge.on) {
@@ -799,7 +799,7 @@ void emitEdges(MidiTrack& track, int channelNumber, std::vector<Edge>& edges,
 void addNotes(MidiTrack& track, int channelNumber, const Song& song,
               const std::vector<NoteOccurrence>& notes, const PlayedMeasures& played,
               const Timing& timing) {
-    std::vector<Edge> edges;
+    std::vector<NoteEdge> edges;
     edges.reserve(notes.size() * 2);
     std::int64_t maxEndTick = 0;
     for (const NoteOccurrence& occurrence : notes) {
@@ -857,14 +857,14 @@ private:
 // Note events of one track as it sounds: `notes` are indices into `performance`.
 void addPlayedNotes(MidiTrack& track, int channelNumber,
                     std::span<const core::PerformedNote> performance,
-                    std::span<const std::uint32_t> notes, const PlayedClock& clock) {
-    std::vector<Edge> edges;
+                    std::span<const std::uint32_t> notes, const PlayedClock& placed) {
+    std::vector<NoteEdge> edges;
     edges.reserve(notes.size() * 2);
     std::int64_t maxEndTick = 0;
     for (const std::uint32_t index : notes) {
         const core::PerformedNote& note = performance[index];
-        const std::int64_t start = clock.tickAt(note.start);
-        const std::int64_t end = std::max(clock.tickAt(note.end), start + 1);
+        const std::int64_t start = placed.tickAt(note.start);
+        const std::int64_t end = std::max(placed.tickAt(note.end), start + 1);
         maxEndTick = std::max(maxEndTick, end);
         edges.push_back({start, true, note.key, note.velocity});
         edges.push_back({end, false, note.key, 0});
@@ -1329,7 +1329,7 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
     // where each track's start (a counting sort: one pass, 4 bytes a note).
     std::vector<std::uint32_t> performedBy;
     std::vector<std::size_t> performedFirst(trackCount + 1, 0);
-    std::optional<PlayedClock> clock;
+    std::optional<PlayedClock> placement;
     if (sounds) {
         for (const core::PerformedNote& note : *performance) {
             if (note.track < trackCount) {
@@ -1344,7 +1344,7 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
                 performedBy[next[track]++] = static_cast<std::uint32_t>(i);
             }
         }
-        clock.emplace(song, played, timing);
+        placement.emplace(song, played, timing);
     }
     if (!timing.exact) {
         warnings.add("",
@@ -1494,7 +1494,7 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
                 out, channelNumber, *performance,
                 std::span(performedBy)
                     .subspan(performedFirst[t], performedFirst[t + 1] - performedFirst[t]),
-                *clock);
+                *placement);
         } else if (strung[t]) {
             addStringNotes(out, mine, song, t, byTrack[t], played, timing, tempos,
                            trackWarnings[t]);

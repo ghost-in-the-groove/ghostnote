@@ -30,6 +30,8 @@ add_library(ghostnote_app_view STATIC
   src/knob_geometry.cpp
   src/layout_memories.cpp
   src/lower_panel.cpp
+  src/measure_batch_model.cpp
+  src/measure_batch_model.hpp
   src/meter_bars.cpp
   src/mix_changes.cpp
   src/mix_lane.cpp
@@ -51,6 +53,8 @@ add_library(ghostnote_app_view STATIC
   src/song_extend_model.cpp
   src/song_extend_model.hpp
   src/song_states.cpp
+  src/song_template_chooser.cpp
+  src/song_template_chooser.hpp
   src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp
@@ -266,6 +270,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/tuner_controller.cpp
     src/pedal_controller.hpp
     src/pedal_controller.cpp
+    src/chord_positions_model.hpp
+    src/chord_positions_model.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp)
 

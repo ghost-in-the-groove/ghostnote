@@ -28,6 +28,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 
 # ghostnote_core: the musical model. Pure C++23 - no Qt, no JUCE (see README.md).
 add_library(ghostnote_core STATIC
+  src/chord_browser.cpp
   src/chord_builder.cpp
   src/chord_description.cpp
   src/chord_filters.cpp
@@ -64,6 +65,7 @@ add_library(ghostnote_core STATIC
   src/instrument.cpp
   src/lyrics.cpp
   src/measure.cpp
+  src/measure_batch.cpp
   src/note_edits.cpp
   src/open_string_editor.cpp
   src/mix_changes.cpp
@@ -83,8 +85,10 @@ add_library(ghostnote_core STATIC
   src/song.cpp
   src/song_extend.cpp
   src/song_template.cpp
+  src/song_templates.cpp
   src/tempo.cpp
   src/tempo_changes.cpp
+  src/tempo_edit.cpp
   src/tempo_map.cpp
   src/tie_chain.cpp
   src/transpose.cpp

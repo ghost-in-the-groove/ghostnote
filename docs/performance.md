@@ -1392,11 +1392,46 @@ sound, in blocks of 128 at 48 kHz), as a share of one core.
 | eq, gate, utility, transient shaper | 0.005 % or less | no |
 
 The captures (1.6 to 6.7 %, above) and the cabinets (by the length of the
-response) are kept too. The probe takes about three quarters of a second
-a block timed (a warm-up and three runs of a quarter of a second), so a
-song of a capture at both sizes, an amp and a reverb takes about three
-seconds; it is run when the machine is idle, once per rate and block size,
-and kept.
+response) are kept too. The probe runs a warm-up and three runs over a
+quarter of a second of sound, which the engine works through faster than it
+plays (the timings the app keeps, below, say how long that takes); it is run
+when the machine is idle, once per rate and block size, and kept.
+
+## The timings the app keeps
+
+**2026-12-16, ADR-0441 slice 10.** The app times the kinds of block a song's
+rigs use itself (`RigTimings`, `src/app/src/rig_timings.hpp`): only when the
+song has a rig and the device's rate is known, nothing plays and no key or
+button has been pressed for 30 seconds, one block at a time on a thread pool
+of its own at the lowest priority, giving a block up the moment playback
+starts (the measurement looks at a flag every eight blocks), and keeps the
+results in the settings with the machine's identity.
+
+`dev` build (unoptimised, so an upper bound for the `release` one; `release`
+was not built for this), `ghostnote-cli rig-probe --again` on a song of one
+guitar through an amp, a capture of two sizes, a reverb, a rotary speaker and a
+multiband (six timings, as the app takes them), process start included (35 ms),
+three runs: 0.84, 1.32 and 1.30 s, that is 0.15 to 0.22 s a block; a second
+probe of the same file, with nothing to time, 39 ms. The quarter of a second
+the ADR spoke of is sound, not time: the engine works through it faster than it
+plays, and a block that is given up stops within eight blocks of 128 frames. A
+song with every kind a rig can hold is a few seconds of one worker's time, once
+for each machine, build and rate.
+
+`tests/app/test_rig_timings.cpp` (`ghostnote_app_tests "[cost]"`, hidden), `dev`
+build, three runs, the interface thread when there is nothing to time:
+
+| What | Cost |
+|---|---|
+| a song with no rig opened or edited (`setSong()`, no timer, no filter, no worker) | 145 to 162 ns |
+| an edit of a song with eight rigs, waiting for the quiet (the timer and the filter already there) | 184 to 200 ns |
+| a look at the song's eight rigs once the quiet has come, with everything known (on the worker) | 2.3 to 3.0 ms, once |
+
+A song with no rig, a device not known or an app that has not allowed it keeps
+nothing running: the timer and the application's event filter, which sees every
+key and mouse event, are there only while a block waits to be timed, and are
+taken away once a look found nothing left. A song edited asks for one more look
+after its quiet, which finds the known blocks in the store.
 
 ## What a layer of an octaver or a whammy costs
 

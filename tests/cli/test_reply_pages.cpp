@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A reply cut into pages (ADR-0234). That read, find and edit --changes keep
 // to the bytes is held by the cases of tests/cli/cases/reply_bytes.toml.
-#include "reply_pages.hpp"
+#include <ghostnote/steps/reply_pages.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
 #include <vector>
 
-using ghostnote::cli::kMoreBytes;
-using ghostnote::cli::ReplyPage;
-using ghostnote::cli::replyPage;
+using ghostnote::steps::kMoreBytes;
+using ghostnote::steps::ReplyPage;
+using ghostnote::steps::replyPage;
 
 TEST_CASE("Reply pages: everything when it all fits", "[cli][pages]") {
     const std::vector<std::size_t> sizes{100, 200, 300};

@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 /// Measures first to last, both included.
 struct MeasureSpan {
@@ -55,4 +55,4 @@ struct SongChanges {
 /// those validate() finds in each.
 [[nodiscard]] SongChanges songChanges(const core::Song& before, const core::Song& after);
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

@@ -11,10 +11,10 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/steps/values.hpp>
 
 #include "common.hpp"
 #include "json_writer.hpp"
-#include "values.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>

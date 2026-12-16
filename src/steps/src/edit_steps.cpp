@@ -2,8 +2,6 @@
 // The steps of `ghostnote-cli edit` (edit_steps.hpp), each declared once in the
 // table kSteps at the end of this file (ADR-0218) and run against a document
 // as an undoable edit.
-#include "edit_steps.hpp"
-
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
@@ -33,10 +31,10 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
-
-#include "compact_notation.hpp"
-#include "names.hpp"
-#include "values.hpp"
+#include <ghostnote/steps/compact_notation.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/names.hpp>
+#include <ghostnote/steps/values.hpp>
 
 #include <algorithm>
 #include <array>
@@ -62,7 +60,7 @@
 #include <variant>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 namespace {
 
@@ -4076,4 +4074,4 @@ void runStep(core::Document& doc, std::string_view text, StepState& state) {
     state.session.songChanged(doc.song());
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

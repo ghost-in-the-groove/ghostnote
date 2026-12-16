@@ -5,10 +5,10 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/steps/compact_notation.hpp>
+#include <ghostnote/steps/names.hpp>
 
 #include "common.hpp"
-#include "compact_notation.hpp"
-#include "names.hpp"
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -25,6 +25,14 @@
 #include <vector>
 
 namespace ghostnote::cli {
+
+using steps::beatText;
+using steps::hasMark;
+using steps::markNames;
+using steps::readLines;
+using steps::ReadRange;
+using steps::StaffMeasure;
+using steps::staffName;
 
 namespace {
 

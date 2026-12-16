@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What a run of edit steps changed in a song (ADR-0232).
-#include "song_changes.hpp"
-
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -10,7 +9,7 @@
 #include <tuple>
 #include <vector>
 
-namespace ghostnote::cli {
+namespace ghostnote::steps {
 
 namespace {
 
@@ -153,4 +152,4 @@ SongChanges songChanges(const Song& before, const Song& after) {
     return changes;
 }
 
-} // namespace ghostnote::cli
+} // namespace ghostnote::steps

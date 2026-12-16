@@ -34,6 +34,9 @@ struct ImportBudget {
     std::size_t maxMeasures = 100'000;
     /// Maximum measure slots across the whole score (tracks * staves * measures).
     std::size_t maxTrackStaffMeasures = 500'000;
+    /// Maximum measures one note may last across (a note held over a barline is
+    /// cut into tied beats, one per measure).
+    std::size_t maxMeasuresPerNote = 1000;
     /// Maximum beats per voice in a single measure.
     std::size_t maxBeatsPerVoice = 4096;
     /// Maximum notes per beat or grace chord.
@@ -188,6 +191,9 @@ public:
     }
     void checkTrackStaffMeasures(std::size_t totalStaves, std::size_t measures) const {
         detail::checkTrackStaffMeasures(prefix_, totalStaves, measures, budget_);
+    }
+    void checkMeasuresPerNote(std::size_t count) const {
+        checkLimit(prefix_, "measures per note", count, budget_.maxMeasuresPerNote);
     }
     void checkBeatsPerVoice(std::size_t count) const {
         checkLimit(prefix_, "beats per voice", count, budget_.maxBeatsPerVoice);

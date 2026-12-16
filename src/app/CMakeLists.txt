@@ -371,8 +371,6 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   Qt6::Concurrent
   Qt6::Network
   ghostnote_app_view
-  ghostnote::chat
-  ghostnote::steps
   ghostnote::files
   ghostnote::io
   ghostnote::notation

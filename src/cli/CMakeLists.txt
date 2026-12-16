@@ -1,10 +1,10 @@
 # ghostnote-cli: headless entry point for tests, scripts and power users (ADR-0003).
 # Every user-visible capability should be reachable from here with --json output.
 
-# The --json output's writer (escaping, commas, numbers), tested on its own.
-add_library(ghostnote_cli_json STATIC src/json_writer.cpp)
-target_include_directories(ghostnote_cli_json PUBLIC src)
-ghostnote_target_warnings(ghostnote_cli_json)
+# Command reporting headers shared by the CLI and its tests.
+add_library(ghostnote_cli_json INTERFACE)
+target_include_directories(ghostnote_cli_json INTERFACE src)
+target_link_libraries(ghostnote_cli_json INTERFACE ghostnote::steps)
 
 add_executable(ghostnote-cli
   src/main.cpp

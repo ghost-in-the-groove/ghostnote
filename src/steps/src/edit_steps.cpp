@@ -47,7 +47,6 @@
 #include <format>
 #include <fstream>
 #include <initializer_list>
-#include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -102,12 +101,18 @@ std::vector<std::string> wordsOf(std::initializer_list<std::string_view> words) 
 // The words of a step, and how a step reads them.
 class Step {
 public:
-    explicit Step(std::string_view text) : words_(splitWords(text)) {
+    explicit Step(std::string_view text, std::vector<std::string>* warnings = nullptr)
+        : words_(splitWords(text)), warnings_(warnings) {
         if (words_.empty()) {
             throw StepSyntaxError("empty step");
         }
     }
 
+    void warn(std::string message) const {
+        if (warnings_) {
+            warnings_->push_back(std::format("{}: {}", verb(), message));
+        }
+    }
     [[nodiscard]] std::string_view verb() const { return words_.front(); }
     [[nodiscard]] bool has(std::size_t i) const { return i < words_.size(); }
 
@@ -204,6 +209,7 @@ public:
 
 private:
     std::vector<std::string_view> words_;
+    std::vector<std::string>* warnings_;
 };
 
 // ---- What the steps share ---------------------------------------------------
@@ -386,10 +392,10 @@ void requireCaret(const Song& song, const EditSession& session) {
 // Enters `edit` at the caret, as typing does. Nothing at the caret to take it
 // is a warning and the steps go on, as with the app's keys (ADR-0123); any
 // other refusal stops them (ADR-0180).
-void enterAtCaret(Document& doc, EditSession& session, Entry edit, std::string_view verb) {
+void enterAtCaret(Document& doc, EditSession& session, Entry edit, const Step& step) {
     const EntryResult entered = session.enter(doc, std::move(edit));
     if (entered.refused == Refusal::NothingAtCaret) {
-        std::cerr << std::format("warning: {}: {}\n", verb, nameOf(*entered.refused));
+        step.warn(std::string(nameOf(*entered.refused)));
     } else if (entered.refused) {
         throw std::runtime_error(std::format("refused: {}", nameOf(*entered.refused)));
     }
@@ -1584,7 +1590,7 @@ core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form)
             std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
     }
     for (const std::string& warning : read->warnings) {
-        std::cerr << std::format("warning: {}: {}\n", step.verb(), warning);
+        step.warn(warning);
     }
     return std::move(read->rig);
 }
@@ -2401,12 +2407,18 @@ std::unique_ptr<Command> lockBreaksStep(const Song& song, const Step& step, Step
     if (tracks.empty()) {
         throw std::invalid_argument("lock-breaks: the song has no tracks to lay out");
     }
-    if (state.fontMetadata.empty()) {
-        throw std::invalid_argument("lock-breaks: no music font to lay the song out with");
-    }
-    const auto font = notation::EngravingFont::fromMetadataFile(state.fontMetadata);
+    const notation::EngravingFont* font = state.font;
+    std::optional<notation::EngravingFont> loaded;
     if (!font) {
-        throw std::runtime_error(std::format("lock-breaks: {}", font.error().message));
+        if (state.fontMetadata.empty()) {
+            throw std::invalid_argument("lock-breaks: no music font to lay the song out with");
+        }
+        auto result = notation::EngravingFont::fromMetadataFile(state.fontMetadata);
+        if (!result) {
+            throw std::runtime_error(std::format("lock-breaks: {}", result.error().message));
+        }
+        loaded.emplace(std::move(*result));
+        font = &*loaded;
     }
     const std::vector<notation::StaffSelection> staves =
         notation::selectTracks(song, tracks, notation::TrackView::Both);
@@ -2647,8 +2659,7 @@ void drumStep(Document& doc, EditSession& session, const Step& step) {
         lane.string = static_cast<int>(found - pieces.begin()) + 1;
         (void)session.enter(doc, Entry{.command = nullptr, .caret = lane});
     }
-    enterAtCaret(doc, session, toggleDrum(doc.song(), session.caret(), session.input()),
-                 step.verb());
+    enterAtCaret(doc, session, toggleDrum(doc.song(), session.caret(), session.input()), step);
 }
 
 // ---- Steps that read the caret ------------------------------------------------
@@ -2953,8 +2964,7 @@ Entry lyricsStep(const Song& song, const EditSession& session, const Step& step)
     VerseEntry typed = setVerse(song, session.caret(), verse, none ? 0 : step.index(2),
                                 none ? std::string() : step.rawRest(3));
     if (typed.leftover > 0) {
-        std::cerr << std::format("warning: lyrics: {} syllable(s) after the last note dropped\n",
-                                 typed.leftover);
+        step.warn(std::format("{} syllable(s) after the last note dropped", typed.leftover));
     }
     return std::move(typed.entry);
 }
@@ -3251,6 +3261,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
 struct StepDeclaration {
     std::string_view verb;
     Section section = Section::None;
+    std::size_t pathWord = 0;
+    StepEffect effect = StepEffect::Edit;
     std::array<std::string_view, 3> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
@@ -3478,18 +3490,22 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockBypassStep},
     {.verb = "block-file",
      .section = Section::Rigs,
+     .pathWord = 5,
      .forms = {"block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none"},
      .run = &blockFileStep},
     {.verb = "file-find",
      .section = Section::Rigs,
+     .pathWord = 1,
      .forms = {"file-find <path>"},
      .run = &fileFindStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
+     .pathWord = 2,
      .forms = {"rig-load <track> <path>|builtin:<name>"},
      .run = &rigLoadStep},
     {.verb = "rig-replace",
      .section = Section::Rigs,
+     .pathWord = 3,
      .forms = {"rig-replace <track> <rig> <path>|builtin:<name>"},
      .run = &rigReplaceStep},
     {.verb = "rig-order",
@@ -3870,9 +3886,21 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"harmonic <natural|artificial|pinch|tapped|semi|none>"},
      .run = &harmonicStep},
-    {.verb = "undo", .section = Section::History, .forms = {"undo"}, .run = &undoStep},
-    {.verb = "redo", .section = Section::History, .forms = {"redo"}, .run = &redoStep},
-    {.verb = "save", .section = Section::History, .forms = {"save"}, .run = &saveStep},
+    {.verb = "undo",
+     .section = Section::History,
+     .effect = StepEffect::Undo,
+     .forms = {"undo"},
+     .run = &undoStep},
+    {.verb = "redo",
+     .section = Section::History,
+     .effect = StepEffect::Redo,
+     .forms = {"redo"},
+     .run = &redoStep},
+    {.verb = "save",
+     .section = Section::History,
+     .effect = StepEffect::Save,
+     .forms = {"save"},
+     .run = &saveStep},
 });
 
 // Whether `form` is a form of `verb`: its first word.
@@ -3969,7 +3997,7 @@ struct RunDeclared {
     void operator()(ReadsSong run) const { execute(run(doc.song(), step)); }
     void operator()(ReadsRun run) const { execute(run(doc.song(), step, state)); }
     void operator()(ReadsCaret run) const {
-        enterAtCaret(doc, state.session, run(doc.song(), state.session, step), step.verb());
+        enterAtCaret(doc, state.session, run(doc.song(), state.session, step), step);
     }
     void operator()(ChangesSession run) const { run(doc, state.session, step); }
     void operator()(ChangesHistory run) const { run(doc); }
@@ -4017,8 +4045,35 @@ const std::vector<StepSection>& stepSections() {
     return sections;
 }
 
-void runStep(core::Document& doc, std::string_view text, StepState& state) {
+StepAccess stepAccess(std::string_view text) {
     const Step step(text);
+    const auto it = std::ranges::find(kSteps, step.verb(), &StepDeclaration::verb);
+    if (it == kSteps.end()) {
+        return {};
+    }
+    StepAccess access{.effect = it->effect};
+    const auto i = it->pathWord;
+    if (i && step.has(i)) {
+        const bool single = !step.has(i + 1);
+        const bool builtin = step.verb() != "file-find" && step.word(i).starts_with("builtin:");
+        const bool remove = step.verb() == "block-file" && step.word(i) == "none";
+        if (!single || (!builtin && !remove)) {
+            access.path = step.rawRest(i);
+        }
+    }
+    if (step.verb() == "copy") {
+        for (std::size_t j = 3; step.has(j); ++j) {
+            if (step.word(j) == "from") {
+                access.usesSources = true;
+                break;
+            }
+        }
+    }
+    return access;
+}
+
+void runStep(core::Document& doc, std::string_view text, StepState& state) {
+    const Step step(text, &state.warnings);
     const auto declared = std::ranges::find(kSteps, step.verb(), &StepDeclaration::verb);
     if (declared == kSteps.end()) {
         throw StepSyntaxError(std::format("unknown step: {}", step.verb()),

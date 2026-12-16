@@ -8,3 +8,9 @@ io for steps that read assets. It has no dependency on the executable.
 
 See [the command reference](../cli/README.md) for the grammar. The unit tests
 remain in `tests/cli` alongside the command cases that exercise the same code.
+
+Use `stepAccess()` before running untrusted steps. It reports the file a
+step would read, whether it uses another song and whether it moves history.
+Warnings accumulate in `StepState`. Only the command line prints them.
+`readReply()`, `findReply()` and `changesReply()` return the compact text or
+JSON for an in-memory song with the command line's page limits.

@@ -21,6 +21,10 @@
 #include <utility>
 #include <vector>
 
+namespace ghostnote::notation {
+class EngravingFont;
+}
+
 namespace ghostnote::steps {
 
 /// A step that is not well formed (as opposed to one the song rejects): the
@@ -66,6 +70,8 @@ struct StepState {
     /// The SMuFL metadata of the music font the steps that lay the song out
     /// (lock-breaks) use; the edit subcommand sets the one shipped with it.
     std::filesystem::path fontMetadata;
+    const notation::EngravingFont* font = nullptr;
+    std::vector<std::string> warnings{};
     /// What the last reset-layout step cleared, which edit reports.
     std::optional<core::LayoutAdjustmentCount> cleared;
     /// How many short voices the last fill-rests step filled, and how many it
@@ -84,6 +90,15 @@ struct StepState {
     };
     std::optional<Fretted> fretted;
 };
+
+enum class StepEffect { Edit, Undo, Redo, Save };
+struct StepAccess {
+    StepEffect effect = StepEffect::Edit;
+    std::string path{};
+    bool usesSources = false;
+};
+/// Uses the step parser itself. No files are opened and no edit is made.
+[[nodiscard]] StepAccess stepAccess(std::string_view text);
 
 /// Every form of step runStep() runs, from the steps' declarations in their
 /// order, as the edit subcommand's help lists them: the verb, then what it

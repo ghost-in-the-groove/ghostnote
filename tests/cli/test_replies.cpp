@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/steps/replies.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -24,15 +25,15 @@ TEST_CASE("cli.shared replies use the same measures and changes as the command l
     runStep(doc, "section 0 Intro", state);
     FindOptions options;
     options.sections = true;
-    const auto matches = findReply(doc.song(),options,false);
+    const auto matches = findReply(doc.song(), options, false);
     REQUIRE(matches);
     CHECK(matches->find("Intro") != std::string::npos);
     CHECK(matches->find("1 match") != std::string::npos);
     options.range.tracks = {1};
-    CHECK_FALSE(findReply(doc.song(),options,false));
-    CHECK(changesReply(false,before,doc,state,4096).starts_with("changed:"));
+    CHECK_FALSE(findReply(doc.song(), options, false));
+    CHECK(changesReply(false, before, doc, state, 4096).starts_with("changed:"));
     runStep(doc, "caret 0 0 0", state);
-    runStep(doc,"lyrics 0 0 two words",state);
+    runStep(doc, "lyrics 0 0 two words", state);
     CHECK_FALSE(state.warnings.empty());
 }
 } // namespace

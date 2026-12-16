@@ -181,6 +181,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Logo.qml
     qml/PublisherLogo.qml
     qml/MusicSymbol.qml
+    qml/ChatPane.qml
+    qml/ChatPicker.qml
+    qml/ChatThread.qml
     qml/TunerPane.qml
     qml/UpdatesDialog.qml
     qml/LayoutSettingsDialog.qml
@@ -358,6 +361,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/start_times.cpp
     src/startup.hpp
     src/startup.cpp
+    src/chat_controller.hpp
+    src/chat_controller.cpp
+    src/chat_log.hpp
+    src/chat_log.cpp
     src/tuner_controller.hpp
     src/tuner_controller.cpp
     src/pedal_controller.hpp

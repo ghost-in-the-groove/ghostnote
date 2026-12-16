@@ -184,7 +184,7 @@ TEST_CASE("Panel layout: a panel in a window of its own", "[app][panels]") {
     CHECK(layout.right()->chosen().isEmpty());
     layout.dock(QStringLiteral("tuner"));
     CHECK(layout.right()->shown() == QStringLiteral("tuner"));
-    CHECK(layout.detachedPanels() == list({"song", "chat"}));
+    CHECK(layout.detachedPanels() == list({"song"}));
     CHECK(layout.song()->open());
 
     // Moved while in its window, it stays in it and goes back to its new edge.

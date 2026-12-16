@@ -302,6 +302,8 @@ ApplicationWindow {
     function panelWindowSize(name: string): size {
         if (PanelNames.isLower(name))
             return Qt.size(760, 400);
+        if (name === "chat")
+            return Qt.size(420, 660);
         if (name === "tuner")
             return Qt.size(440, 600);
         if (name === "song")
@@ -317,7 +319,7 @@ ApplicationWindow {
         if (entry.detached) {
             const host = name === "note-effects" ? panelHosts.noteEffects
                                                  : name === "song" ? panelHosts.song
-                                                                   : panelHosts.tuner;
+                                                                   : name === "chat" ? panelHosts.chat : panelHosts.tuner;
             if (host)
                 return host;
         }
@@ -397,6 +399,14 @@ ApplicationWindow {
     /// The song panel, made now if it has not been yet (START-1).
     function songPane(): SongPane {
         return made(songPaneLoader) as SongPane;
+    }
+
+    function openChat(prompt: string) {
+        panelLayout.show("chat");
+        Qt.callLater(() => {
+            if (chatPaneLoader.status === Loader.Ready)
+                chatPaneLoader.item.compose(prompt);
+        });
     }
 
     function toggleTuner() {
@@ -815,6 +825,7 @@ ApplicationWindow {
         property Item noteEffects: null
         property Item song: null
         property Item tuner: null
+        property Item chat: null
         property LowerPanel rollInWindow: null
         /// The lower panel showing the piano roll, wherever it is; null while
         /// none has been made there.
@@ -837,6 +848,8 @@ ApplicationWindow {
                     window.makePanel(name, null);
             } else if (name === "tuner") {
                 tuner = slot;
+            } else if (name === "chat") {
+                chat = slot;
             }
         }
     }
@@ -2382,6 +2395,14 @@ ApplicationWindow {
                         onTriggered: window.togglePanel("song")
                     }
                     AppMenuItem {
+                        command: "view.chat"
+                        text: qsTr("Chat")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: panelLayout.chat.open
+                        onTriggered: window.togglePanel("chat")
+                    }
+                    AppMenuItem {
                         command: "view.tuner"
                         text: qsTr("Tuner")
                         chosen: window.showTuner
@@ -3858,6 +3879,35 @@ ApplicationWindow {
                                 if (panel)
                                     Qt.callLater(() => panel.axis.showMeasure(measure));
                             }
+                        }
+                    }
+                }
+
+                Loader {
+                    id: chatPaneLoader
+                    objectName: "chatPaneLoader"
+                    parent: window.slotFor("chat")
+                    anchors.fill: parent
+                    active: window.hasScore && panelLayout.chat.open
+                    visible: window.panelVisible("chat")
+                    sourceComponent: ChatPane {
+                        objectName: "chatPane"
+                        songs: documents
+                        transport: audio
+                        onCloseRequested: panelLayout.chat.open = false
+                        onFileRequested: (action, format) => {
+                            if (action === "open")
+                                window.openScore();
+                            else if (action === "save")
+                                window.saveAs(score, null);
+                            else if (format === "pdf")
+                                window.exportPdf();
+                            else if (format === "musicxml")
+                                window.exportMusicXml();
+                            else if (format === "midi")
+                                window.exportMidi(false, false);
+                            else if (format === "audio")
+                                window.exportAudio();
                         }
                     }
                 }

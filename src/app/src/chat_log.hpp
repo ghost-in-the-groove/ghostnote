@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <QAbstractListModel>
+#include <QStringList>
+#include <QTimer>
+#include <QVector>
+
+namespace ghostnote::app {
+class ChatLog final : public QAbstractListModel {
+public:
+    enum Role { Speaker=Qt::UserRole+1, Body, Details };
+    explicit ChatLog(QString directory);
+    ~ChatLog() override;
+    int rowCount(const QModelIndex& parent = {}) const override;
+    QVariant data(const QModelIndex& index,int role) const override;
+    QHash<int,QByteArray> roleNames() const override;
+    void append(QString role,QString text,QString details={});
+    void stream(const QString& piece);
+    void flush();
+    void clear();
+    QStringList titles() const;
+    bool load(int row);
+    void erase(int row);
+    void eraseAll();
+    QString session;
+    QString provider;
+private:
+    struct Line {QString role,body,details;};
+    void publish();
+    QStringList files() const;
+    void saveLine(const Line& line);
+    QString directory_;
+    QString path_;
+    QVector<Line> lines_;
+    QTimer frame_;
+    QString pending_;
+    bool streaming_ = false;
+};
+} // namespace ghostnote::app

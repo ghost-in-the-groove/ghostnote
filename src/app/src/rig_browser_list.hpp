@@ -22,6 +22,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::app {
@@ -37,15 +39,26 @@ struct RigCostReading {
     bool pending = true;
 };
 
+/// The keys of the blocks of a file's rig that cost enough to be timed
+/// (audio::costKey()), at the rate they were made for; `readable` is false for a
+/// file that would not open.
+struct RigFileKeys {
+    std::vector<std::string> keys;
+    bool readable = true;
+};
+
 /// Light under 2 % of a core, medium to 5 %, heavy above; "untimed" for a rig
 /// with a block this machine has not timed (never guessed), "pending" while a
 /// file's rig is read, "" for none.
 [[nodiscard]] QString costClassOf(const RigCostReading& reading);
 
 /// One list of the rigs of the program and the player's, filtered. Rows hold what
-/// the library's index holds, so that nothing is read to show them; the cost of a
-/// player's rig is worked out on a worker, once for each file (kept while its size
-/// stays), and shows "pending" until then.
+/// the library's index holds, so that nothing is read to show them. A player's
+/// rig costs the sum of its blocks' timings, found by the keys of the blocks that
+/// cost enough to be timed: the keys of each file are kept in the library's
+/// folder (cost_keys.json) while its size and date stay, so that a file is opened
+/// to cost it only once, on a worker, and the costs come back at once after a new
+/// timing or on the next opening. A row shows "pending" until its keys are known.
 class RigBrowserList : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY filterChanged)
@@ -156,12 +169,13 @@ private:
         std::uint64_t recent = 0;
         QString problem;
         std::uint64_t size = 0;
+        std::int64_t modified = 0;
         RigCostReading cost;
     };
 
-    /// What the worker made of the files it costed: the file's key and its cost.
+    /// What the worker made of the files it costed: the file's key and its keys.
     struct Costed {
-        std::vector<std::pair<QString, RigCostReading>> rigs;
+        std::vector<std::pair<QString, RigFileKeys>> rigs;
         int opened = 0;
     };
 
@@ -169,6 +183,10 @@ private:
     void refilter();
     void costBuiltins();
     void costFiles();
+    /// Gives every file row the cost its keys and the timings say.
+    void applyFileCosts();
+    /// Takes what the folder kept of the keys (cost_keys.json), once.
+    void readKeptKeys();
     [[nodiscard]] bool passes(const Entry& entry, const QStringList& words) const;
     [[nodiscard]] QString speech(const Entry& entry) const;
 
@@ -183,8 +201,14 @@ private:
     bool recentOnly_ = false;
     std::vector<Entry> all_;
     std::vector<std::size_t> shown_;
-    // The costs of the files worked out, by file and size.
-    QHash<QString, RigCostReading> fileCosts_;
+    // The keys of the files' rigs, by file, size and date.
+    QHash<QString, RigFileKeys> fileKeys_;
+    bool keysRead_ = false;
+    // The folder the keys were read from.
+    QString keysFolder_;
+    // The files the worker in flight opens, so that a rebuild meanwhile does not ask again.
+    QStringList inFlight_;
+    QString inFlightFolder_;
     int filesCosted_ = 0;
     JobLane<Costed> lane_;
 };

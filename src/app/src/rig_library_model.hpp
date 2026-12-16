@@ -83,9 +83,10 @@ public:
         StyleRole,   ///< "clean" ... "acoustic", or ""
         GainRole,    ///< "low", "medium", "high", or ""
         FavouriteRole,
-        RecentRole, ///< 0 never chosen; larger is later
-        ErrorRole,  ///< why the file cannot be read; "" when it can
-        SizeRole,   ///< the file's bytes
+        RecentRole,   ///< 0 never chosen; larger is later
+        ErrorRole,    ///< why the file cannot be read; "" when it can
+        SizeRole,     ///< the file's bytes
+        ModifiedRole, ///< the file's date as the index keeps it
     };
 
     explicit RigLibraryModel(QObject* parent = nullptr);
@@ -157,6 +158,9 @@ signals:
 private:
     void listed(const RigLibraryListed& result);
     void takeIndex(core::RigLibraryIndex index);
+    /// Shows the index the folder kept, before the first listing has looked at
+    /// the files: the rows are there at once and the listing corrects them.
+    void showSavedIndex();
     void refilter();
     void fail(const QString& why);
     bool afterEdit(const std::expected<void, std::string>& done);

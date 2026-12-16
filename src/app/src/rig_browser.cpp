@@ -7,9 +7,6 @@
 
 #include "score_document.hpp"
 #include <QCoreApplication>
-#include <QDir>
-#include <QFile>
-#include <QStandardPaths>
 
 #include <algorithm>
 #include <utility>
@@ -22,9 +19,6 @@ namespace {
 // a list opens one file, not thirty. A built-in is asked for at once; the
 // audio controller waits its own 120 ms after that.
 constexpr int kReadPauseMs = 60;
-
-// The rate the costs are read for: what the device usually runs at.
-constexpr double kCostRate = 48000.0;
 
 } // namespace
 
@@ -57,28 +51,38 @@ void RigBrowser::setFolder(const QString& folder) {
     emit folderChanged();
 }
 
-void RigBrowser::setCostsFile(const QString& path) {
-    costsFile_ = path;
-}
-
 void RigBrowser::start() {
     if (started_) {
         return;
     }
     started_ = true;
-    QString path = costsFile_;
-    if (path.isEmpty()) {
-        path = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-                   .filePath(QStringLiteral("rig_costs.txt"));
-    }
-    auto store = std::make_shared<audio::MemoryCostStore>();
-    if (QFile file(path); file.open(QIODevice::ReadOnly)) {
-        store->read(file.readAll().toStdString());
-    }
-    list_.setCosts(std::move(store), kCostRate);
     if (!listing_) {
         listing_ = true;
         library_.refresh();
+    }
+}
+
+void RigBrowser::takeTimings() {
+    AudioController* audio = editor_ ? editor_->audio() : nullptr;
+    RigTimings* now = audio != nullptr ? audio->rigTimings() : nullptr;
+    if (now == timings_) {
+        return;
+    }
+    if (timings_) {
+        disconnect(timings_, nullptr, this, nullptr);
+    }
+    timings_ = now;
+    if (timings_) {
+        connect(timings_, &RigTimings::changed, this, &RigBrowser::useTimings);
+    }
+    useTimings();
+}
+
+void RigBrowser::useTimings() {
+    if (timings_) {
+        list_.setCosts(timings_->store(), timings_->sampleRate());
+    } else {
+        list_.setCosts(nullptr);
     }
 }
 
@@ -105,6 +109,7 @@ void RigBrowser::setEditor(RigEditor* editor) {
         }
         // A rig heard on a snapshot's account gives way to the browser's.
         editor_->back();
+        connect(editor_, &RigEditor::audioChanged, this, &RigBrowser::takeTimings);
         connect(editor_, &RigEditor::placeChanged, this, &RigBrowser::checkPlace);
         connect(editor_, &RigEditor::rigsChanged, this, &RigBrowser::listenChanged);
         if (ScoreDocument* document = editor_->document()) {
@@ -128,6 +133,7 @@ void RigBrowser::setEditor(RigEditor* editor) {
                     [this](const QString& why) { say(why); });
         }
     }
+    takeTimings();
     emit editorChanged();
 }
 

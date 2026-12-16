@@ -8,6 +8,11 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 
 #include <algorithm>
 #include <utility>
@@ -34,8 +39,100 @@ RigCostReading readingOf(const core::Rig& rig, const audio::CostStore& store, do
     return RigCostReading{.share = cost.share, .timed = cost.unmeasured == 0, .pending = false};
 }
 
-QString fileKey(const QString& file, std::uint64_t size) {
-    return file + QLatin1Char('|') + QString::number(size);
+// The keys of the blocks of `rig` that cost enough to be timed.
+std::vector<std::string> keysOf(const core::Rig& rig, double rate) {
+    std::vector<std::string> keys;
+    for (audio::BlockCost& block : audio::predictedCost(rig, rate, noTimings()).blocks) {
+        if (!block.key.empty()) {
+            keys.push_back(std::move(block.key));
+        }
+    }
+    return keys;
+}
+
+RigCostReading readingOfKeys(const std::vector<std::string>& keys, const audio::CostStore& store) {
+    RigCostReading reading{.share = 0.0, .timed = true, .pending = false};
+    for (const std::string& key : keys) {
+        if (const std::optional<double> share = store.get(key)) {
+            reading.share += *share;
+        } else {
+            reading.timed = false;
+        }
+    }
+    return reading;
+}
+
+QString fileKey(const QString& file, std::uint64_t size, std::int64_t modified) {
+    return file + QLatin1Char('|') + QString::number(size) + QLatin1Char('|') +
+           QString::number(modified);
+}
+
+// What the folder keeps of the keys of its files' rigs: for each file its size
+// and date as the index holds them, so that a file that changed is read again.
+constexpr int kKeysVersion = 1;
+
+QString keysPath(const QString& folder) {
+    return QDir(folder).filePath(QStringLiteral("cost_keys.json"));
+}
+
+QHash<QString, RigFileKeys> readKeys(const QString& folder, double rate) {
+    QHash<QString, RigFileKeys> kept;
+    QFile file(keysPath(folder));
+    constexpr qint64 kLargest = 8LL << 20;
+    if (!file.exists() || file.size() > kLargest || !file.open(QIODevice::ReadOnly)) {
+        return kept;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    const QJsonObject root = document.object();
+    if (root.value(QLatin1String("version")).toInt() != kKeysVersion ||
+        root.value(QLatin1String("rate")).toDouble() != rate) {
+        return kept;
+    }
+    for (const QJsonValue& value : root.value(QLatin1String("rigs")).toArray()) {
+        const QJsonObject one = value.toObject();
+        std::vector<std::string> keys;
+        for (const QJsonValue& key : one.value(QLatin1String("keys")).toArray()) {
+            keys.push_back(key.toString().toStdString());
+        }
+        kept.insert(fileKey(one.value(QLatin1String("file")).toString(),
+                            one.value(QLatin1String("size")).toString().toULongLong(),
+                            one.value(QLatin1String("modified")).toString().toLongLong()),
+                    RigFileKeys{.keys = std::move(keys),
+                                .readable = one.value(QLatin1String("readable")).toBool(true)});
+    }
+    return kept;
+}
+
+// One file's row in the kept keys.
+struct KeptFile {
+    QString file;
+    std::uint64_t size = 0;
+    std::int64_t modified = 0;
+    RigFileKeys keys;
+};
+
+void writeKeys(const QString& folder, double rate, const std::vector<KeptFile>& files) {
+    QJsonArray rigs;
+    for (const KeptFile& each : files) {
+        QJsonArray keys;
+        for (const std::string& key : each.keys.keys) {
+            keys.append(qstring(key));
+        }
+        rigs.append(QJsonObject{{QLatin1String("file"), each.file},
+                                {QLatin1String("size"), QString::number(each.size)},
+                                {QLatin1String("modified"), QString::number(each.modified)},
+                                {QLatin1String("readable"), each.keys.readable},
+                                {QLatin1String("keys"), keys}});
+    }
+    QSaveFile out(keysPath(folder));
+    if (!out.open(QIODevice::WriteOnly)) {
+        return; // a folder that cannot be written costs its files again next time
+    }
+    out.write(QJsonDocument(QJsonObject{{QLatin1String("version"), kKeysVersion},
+                                        {QLatin1String("rate"), rate},
+                                        {QLatin1String("rigs"), rigs}})
+                  .toJson(QJsonDocument::Compact));
+    out.commit();
 }
 
 QString styleTitle(const QString& style) {
@@ -231,8 +328,13 @@ void RigBrowserList::setLibrary(RigLibraryModel* library) {
 
 void RigBrowserList::setCosts(std::shared_ptr<const audio::CostStore> store, double rate) {
     store_ = std::move(store);
+    if (rate != rate_) {
+        // Keys carry the rate: the files' rigs are looked at again.
+        fileKeys_.clear();
+        keysRead_ = false;
+        inFlight_.clear();
+    }
     rate_ = rate;
-    fileCosts_.clear();
     rebuild();
 }
 
@@ -339,13 +441,10 @@ void RigBrowserList::rebuild() {
             entry.favourite = library_->data(at, RigLibraryModel::FavouriteRole).toBool();
             entry.recent = library_->data(at, RigLibraryModel::RecentRole).toULongLong();
             entry.size = library_->data(at, RigLibraryModel::SizeRole).toULongLong();
+            entry.modified = library_->data(at, RigLibraryModel::ModifiedRole).toLongLong();
             const QString error = library_->data(at, RigLibraryModel::ErrorRole).toString();
             if (!error.isEmpty()) {
                 entry.problem = tr("not a rig this version reads");
-            }
-            if (const auto known = fileCosts_.constFind(fileKey(entry.file, entry.size));
-                known != fileCosts_.constEnd()) {
-                entry.cost = *known;
             }
             all.push_back(std::move(entry));
         }
@@ -365,47 +464,111 @@ void RigBrowserList::costBuiltins() {
     }
 }
 
+void RigBrowserList::readKeptKeys() {
+    if (!library_) {
+        return;
+    }
+    const QString folder = library_->folder();
+    if (keysRead_ && folder == keysFolder_) {
+        return;
+    }
+    if (folder != keysFolder_) {
+        fileKeys_.clear(); // another folder's files
+    }
+    keysRead_ = true;
+    keysFolder_ = folder;
+    const QHash<QString, RigFileKeys> kept = readKeys(folder, rate_);
+    for (auto at = kept.constBegin(); at != kept.constEnd(); ++at) {
+        if (!fileKeys_.contains(at.key())) {
+            fileKeys_.insert(at.key(), at.value());
+        }
+    }
+}
+
+void RigBrowserList::applyFileCosts() {
+    const audio::CostStore& store = store_ ? *store_ : noTimings();
+    for (Entry& entry : all_) {
+        if (entry.builtin || !entry.problem.isEmpty()) {
+            continue;
+        }
+        const auto known = fileKeys_.constFind(fileKey(entry.file, entry.size, entry.modified));
+        if (known == fileKeys_.constEnd()) {
+            entry.cost = RigCostReading{};
+        } else if (!known->readable) {
+            entry.cost = RigCostReading{.share = 0.0, .timed = false, .pending = false};
+        } else {
+            entry.cost = readingOfKeys(known->keys, store);
+        }
+    }
+}
+
 void RigBrowserList::costFiles() {
-    std::vector<std::pair<QString, QString>> wanted; // key, file
+    readKeptKeys();
+    applyFileCosts();
+    struct Wanted {
+        QString file;
+        std::uint64_t size = 0;
+        std::int64_t modified = 0;
+    };
+    std::vector<Wanted> wanted;
+    std::vector<KeptFile> known;
     for (const Entry& entry : all_) {
-        if (!entry.builtin && entry.problem.isEmpty() && entry.cost.pending) {
-            wanted.emplace_back(fileKey(entry.file, entry.size), entry.file);
+        if (entry.builtin || !entry.problem.isEmpty()) {
+            continue;
+        }
+        const auto kept = fileKeys_.constFind(fileKey(entry.file, entry.size, entry.modified));
+        if (kept == fileKeys_.constEnd()) {
+            wanted.push_back({entry.file, entry.size, entry.modified});
+        } else {
+            known.push_back({entry.file, entry.size, entry.modified, *kept});
         }
     }
     if (wanted.empty() || !library_) {
         return;
     }
+    QStringList asked;
+    asked.reserve(static_cast<qsizetype>(wanted.size()));
+    for (const Wanted& each : wanted) {
+        asked.push_back(fileKey(each.file, each.size, each.modified));
+    }
+    if (lane_.busy() && asked == inFlight_ && keysFolder_ == inFlightFolder_) {
+        return;
+    }
+    inFlight_ = asked;
+    inFlightFolder_ = keysFolder_;
     const QString folder = library_->folder();
-    auto store = store_;
     const double rate = rate_;
     lane_.request(
-        [wanted = std::move(wanted), folder, store = std::move(store), rate] {
+        [wanted = std::move(wanted), known = std::move(known), folder, rate] {
             Costed out;
-            const audio::CostStore& timings = store ? *store : noTimings();
-            for (const auto& [key, file] : wanted) {
-                const QString path = QDir(folder).filePath(file);
+            std::vector<KeptFile> all = known;
+            for (const Wanted& each : wanted) {
+                const QString path = QDir(folder).filePath(each.file);
                 auto opened = io::openRigFile(files::pathFromUtf8(path.toUtf8().toStdString()));
                 ++out.opened;
-                if (!opened) {
-                    out.rigs.emplace_back(
-                        key, RigCostReading{.share = 0.0, .timed = false, .pending = false});
-                    continue;
+                RigFileKeys keys;
+                if (opened) {
+                    keys.keys = keysOf(opened->rig, rate);
+                } else {
+                    keys.readable = false;
                 }
-                out.rigs.emplace_back(key, readingOf(opened->rig, timings, rate));
+                all.push_back({each.file, each.size, each.modified, keys});
+                out.rigs.emplace_back(fileKey(each.file, each.size, each.modified),
+                                      std::move(keys));
             }
+            writeKeys(folder, rate, all);
             return out;
         },
-        [this](const Costed& done) {
+        [this, rate](const Costed& done) {
+            if (rate != rate_) {
+                return; // the rate moved on: the keys were made for another
+            }
+            inFlight_.clear();
             filesCosted_ += done.opened;
-            for (const auto& [key, reading] : done.rigs) {
-                fileCosts_.insert(key, reading);
+            for (const auto& [key, keys] : done.rigs) {
+                fileKeys_.insert(key, keys);
             }
-            for (Entry& entry : all_) {
-                if (const auto known = fileCosts_.constFind(fileKey(entry.file, entry.size));
-                    !entry.builtin && known != fileCosts_.constEnd()) {
-                    entry.cost = *known;
-                }
-            }
+            applyFileCosts();
             refilter();
             emit costsChanged();
         });

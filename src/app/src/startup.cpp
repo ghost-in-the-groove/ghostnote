@@ -836,8 +836,8 @@ void Startup::queueLayoutSettings() {
 // dialog's edge (20 is drawn; the check leaves room for rounding).
 void Startup::queueDialogMargins() {
     static constexpr std::array kDialogs{
-        "unsavedDialog", "aboutDialog",          "layoutSettingsDialog", "keyboardGuide",
-        "keysDialog",    "readingOptionsDialog", "pedalDialog",
+        "unsavedDialog", "aboutDialog",       "layoutSettingsDialog", "keyboardGuide",
+        "keysDialog",    "preferencesDialog", "readingOptionsDialog", "pedalDialog",
     };
     for (const char* name : kDialogs) {
         steps_.emplace_back([this, name] {
@@ -2535,18 +2535,31 @@ void Startup::queueTuningFields() {
 void Startup::queueMadeOnFirstUse() {
     steps_.emplace_back([this] {
         static constexpr std::array kMadeOnFirstUse{
-            "songPane",          "pedalDialog",
-            "recoveryDialog",    "layoutSettingsDialog",
-            "keysDialog",        "keyboardGuide",
-            "updatesDialog",     "measurePopup",
-            "symbolCard",        "chordPopup",
-            "textPopup",         "gripCard",
-            "mixPopup",          "lyricsPopup",
-            "detailsDialog",     "measureIssuesDialog",
-            "saveLoopDialog",    "layoutIssuesDialog",
-            "unsavedDialog",     "aboutDialog",
-            "clearLayoutDialog", "readingOptionsDialog",
-            "audioExportDialog", "lowerPanel",
+            "songPane",
+            "pedalDialog",
+            "recoveryDialog",
+            "layoutSettingsDialog",
+            "keysDialog",
+            "keyboardGuide",
+            "preferencesDialog",
+            "updatesDialog",
+            "measurePopup",
+            "symbolCard",
+            "chordPopup",
+            "textPopup",
+            "gripCard",
+            "mixPopup",
+            "lyricsPopup",
+            "detailsDialog",
+            "measureIssuesDialog",
+            "saveLoopDialog",
+            "layoutIssuesDialog",
+            "unsavedDialog",
+            "aboutDialog",
+            "clearLayoutDialog",
+            "readingOptionsDialog",
+            "audioExportDialog",
+            "lowerPanel",
         };
         for (const char* name : kMadeOnFirstUse) {
             if (window_->findChild<QObject*>(QLatin1StringView(name)) != nullptr &&

@@ -57,6 +57,8 @@ const std::array kDefaults{
     DefaultKeys{.command = "edit.text", .standard = std::nullopt, .keys = {"Ctrl+T"}},
     DefaultKeys{.command = "edit.lyrics", .standard = std::nullopt, .keys = {"Ctrl+Shift+L"}},
     DefaultKeys{
+        .command = "edit.preferences", .standard = Standard::Preferences, .keys = {"Ctrl+,"}},
+    DefaultKeys{
         .command = "roll.resetVelocity", .standard = std::nullopt, .keys = {"Ctrl+Shift+D"}},
     DefaultKeys{
         .command = "roll.togglePlayedMode", .standard = std::nullopt, .keys = {"Ctrl+Shift+E"}},

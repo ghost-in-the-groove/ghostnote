@@ -187,6 +187,7 @@ Popup {
                             path, item.paletteNote ? item.text + " · " + item.paletteNote : item.text,
                             () => item.triggered(), {
                                 shownKeys: item.keys ?? "",
+                                words: item.paletteWords ?? "",
                                 enabled: runs,
                                 chosen: item.paletteChosen ?? item.chosen ?? false,
                                 needs: runs ? "" : parentReason || item.disabledReason

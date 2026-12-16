@@ -74,6 +74,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.lyrics", "lyrics <verse> <measure> <text>"),
     byStep("edit.mix", "mix-change <track> <m> <volume|pan> <value|none> [at <n/d>] [gradual]"),
     inWindow("edit.keys", "settings"),
+    inWindow("edit.preferences", "settings"),
     inWindow("view.notation", "view", "render --view standard"),
     inWindow("view.tablature", "view", "render --view tab"),
     inWindow("view.both", "view", "render --view both"),

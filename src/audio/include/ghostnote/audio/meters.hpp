@@ -5,6 +5,7 @@
 #pragma once
 
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
 
 #include <array>
 #include <cstddef>
@@ -27,7 +28,8 @@ struct MeterPoint {
         Track,  ///< a track after its chain, before its fader and pan
     };
     /// Where in the chain of its kind it listens (ADR-0424): after the whole
-    /// chain, as each kind says, or before or after one of its effects.
+    /// chain, as each kind says, or before or after one of its effects; in a
+    /// rig (`rig`), before or after the rig or one of its blocks.
     enum class Inside : std::uint8_t {
         No,     ///< after the chain
         Before, ///< before effect `effect` runs
@@ -41,6 +43,15 @@ struct MeterPoint {
     /// player finds its place in the song it plays, block by block, so that
     /// the point follows the effect when the chain changes.
     core::EffectId effect = 0;
+    /// The rig of the track it listens in, by its identifier, for
+    /// Kind::Track (ADR-0448); 0 for none, the points above. With no block,
+    /// Inside::Before is the rig's input, after its trim, and Inside::After
+    /// its output.
+    core::RigId rig = 0;
+    /// The block of that rig it listens around, by its identifier; 0 for the
+    /// rig itself. Never an effect of the track's chain: a block's identifier
+    /// and an effect's may be the same number.
+    core::RigBlockId block = 0;
 
     [[nodiscard]] static MeterPoint master() noexcept { return {}; }
     /// The reverb's or the delay's bus; the master for core::Bus::Master.
@@ -55,8 +66,42 @@ struct MeterPoint {
                                            core::EffectId effect) noexcept;
     [[nodiscard]] static MeterPoint after(const core::ChainPlace& place,
                                           core::EffectId effect) noexcept;
+    /// What reaches the first block of rig `rig` of track `track`: its share
+    /// of the track's sound after the probe's gain and the player's trim.
+    [[nodiscard]] static MeterPoint rigInput(std::size_t track, core::RigId rig) noexcept {
+        return {.kind = Kind::Track, .track = track, .inside = Inside::Before, .rig = rig};
+    }
+    /// What that rig gives, before the track's other rigs and its chain. A
+    /// reading of it carries the gain reduction of each of its blocks
+    /// (MeterReading::blocks).
+    [[nodiscard]] static MeterPoint rigOutput(std::size_t track, core::RigId rig) noexcept {
+        return {.kind = Kind::Track, .track = track, .inside = Inside::After, .rig = rig};
+    }
+    /// What block `block` of that rig is given, on whichever of its paths it
+    /// is, at the width it runs at: mono frames read the same on both sides.
+    /// Before a mix, its inputs together, before their levels and pans.
+    [[nodiscard]] static MeterPoint beforeBlock(std::size_t track, core::RigId rig,
+                                                core::RigBlockId block) noexcept {
+        return {.kind = Kind::Track,
+                .track = track,
+                .inside = Inside::Before,
+                .rig = rig,
+                .block = block};
+    }
+    /// What it gives; after a split, what its first output gives.
+    [[nodiscard]] static MeterPoint afterBlock(std::size_t track, core::RigId rig,
+                                               core::RigBlockId block) noexcept {
+        return {.kind = Kind::Track,
+                .track = track,
+                .inside = Inside::After,
+                .rig = rig,
+                .block = block};
+    }
     /// Whether it listens inside its chain.
-    [[nodiscard]] bool insideChain() const noexcept { return inside != Inside::No; }
+    [[nodiscard]] bool insideChain() const noexcept { return inside != Inside::No && rig == 0; }
+    /// Whether it listens in a rig: at its input, at its output or around one
+    /// of its blocks.
+    [[nodiscard]] bool insideRig() const noexcept { return inside != Inside::No && rig != 0; }
     /// The chain the point comes after, or inside: its track's, its bus's
     /// or the master's (the one whose effects a reading's gainReduction
     /// names).
@@ -65,13 +110,17 @@ struct MeterPoint {
     friend bool operator==(const MeterPoint&, const MeterPoint&) = default;
 };
 
-/// The most effects of a chain whose gain reduction a reading carries
-/// (core's longest chain).
-inline constexpr std::size_t kMeteredEffects = 16;
+/// The most effects of a chain, or blocks of a rig, whose gain reduction a
+/// reading carries (core's longest of either).
+inline constexpr std::size_t kMeteredEffects = core::kMaxRigBlocks;
+static_assert(kMeteredEffects >= core::kMaxEffects);
 
 /// The most bands of an effect whose gain reduction a reading carries one by
 /// one (multiband dynamics, ADR-0389).
 inline constexpr std::size_t kMeteredBands = 3;
+
+/// The gain reduction of one effect, band by band, in dB.
+using BandReductions = std::array<float, kMeteredBands>;
 
 /// What a meter reads. Levels in dB (LUFS for loudness, dBFS for the sample
 /// peak, dBTP for the true peak); -inf where there is nothing to measure.
@@ -93,14 +142,19 @@ struct MeterReading {
     /// The most each effect of the point's chain took off since the last
     /// reading, in dB (EffectChain::gainReduction()), for the first
     /// `effects` of them; none for a point with no chain of its own, or one
-    /// inside a chain.
+    /// inside a chain. At a rig's output, the same of each of its blocks, in
+    /// the rig's order (0 for a split or a mix).
     std::array<float, kMeteredEffects> gainReduction{};
     std::size_t effects = 0;
     /// The same band by band, for the first `bands[e]` bands of effect e
     /// (EffectChain::bandReduction()): an effect without bands has one, its
     /// gainReduction; multiband dynamics two or three (ADR-0389).
-    std::array<std::array<float, kMeteredBands>, kMeteredEffects> bandReduction{};
+    std::array<BandReductions, kMeteredEffects> bandReduction{};
     std::array<std::size_t, kMeteredEffects> bands{};
+    /// At a rig's output, the identifier of the block each of those is of, as
+    /// the rig was when it played; 0 at any other point, whose effects
+    /// Player::effectIds() names.
+    std::array<core::RigBlockId, kMeteredEffects> blocks{};
 };
 
 /// The bands of a spectrum: third octaves (IEC 61260) centred from 20 Hz to

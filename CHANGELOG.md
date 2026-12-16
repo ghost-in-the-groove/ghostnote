@@ -430,6 +430,13 @@ writes songs.
   with the song stopped Listen plays the caret's measure and the three after it
   and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
   same, as the song after `rig-replace` renders.
+- `ghostnote-cli meters` listens inside a guitar rig: at its input after the
+  trim and at its output (`--at 0:rig:1:in`, `0:rig:1:out`), and before and
+  after a block on any of its paths (`0:rig:1:before:3`, `0:rig:1:after:3`);
+  the output says how much each compressor, limiter and gate of the rig takes
+  off. `rigs --clips` says which block went over full scale, not only that
+  something did, and `rigs` says when the gain set into a rig reached its limit
+  or the instrument is silent.
 
 ### The app
 

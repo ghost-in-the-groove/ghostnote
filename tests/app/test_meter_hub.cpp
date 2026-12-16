@@ -4,6 +4,10 @@
 // tail sounds, and displays that ask for their point only while they show.
 #include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/output_device.hpp>
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
 
 #include "audio_controller.hpp"
 #include "compressor_editor.hpp"
@@ -25,8 +29,10 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -140,6 +146,18 @@ TEST_CASE("Meter hub: a point as the window writes it", "[app][meters]") {
     CHECK_FALSE(meterPointOf(QStringLiteral("track:")).has_value());
     CHECK_FALSE(meterPointOf(QString()).has_value());
     CHECK_FALSE(meterPointOf(QStringLiteral("tracks")).has_value());
+    // In a rig of a track (ADR-0448), never taken for an effect of its chain.
+    CHECK(meterPointOf(QStringLiteral("track:3:rig:2:in")) == MeterPoint::rigInput(3, 2));
+    CHECK(meterPointOf(QStringLiteral("track:3:rig:2:out")) == MeterPoint::rigOutput(3, 2));
+    CHECK(meterPointOf(QStringLiteral("track:3:rig:2:before:7")) ==
+          MeterPoint::beforeBlock(3, 2, 7));
+    CHECK(meterPointOf(QStringLiteral("track:3:rig:2:after:7")) == MeterPoint::afterBlock(3, 2, 7));
+    for (const char* wrong : {"track:3:rig", "track:3:rig:2", "track:3:rig:0:in",
+                              "track:3:rig:2:before", "track:3:rig:2:in:7", "track:3:rig:2:after:0",
+                              "track:3:rig:2:inside:7", "master:rig:2:in", "rig:2:in"}) {
+        CAPTURE(wrong);
+        CHECK_FALSE(meterPointOf(QString::fromLatin1(wrong)).has_value());
+    }
 }
 
 TEST_CASE("Meter hub: one meter a point however many ask, let go with the last", "[app][meters]") {
@@ -299,6 +317,52 @@ TEST_CASE("Meter hub: a gain reduction is named by its effect's identifier", "[a
                   moved->reading.gainReduction[0] > 0.0f;
     }
     CHECK(reduced);
+}
+
+TEST_CASE("Meter hub: a gain reduction in a rig is named by its block's identifier",
+          "[app][meters]") {
+    namespace core = ghostnote::core;
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    const auto edit = [&rig](std::unique_ptr<core::Command> command) {
+        REQUIRE(command != nullptr);
+        REQUIRE(rig.score.executeEdit(std::move(command)));
+    };
+    const auto song = [&rig]() -> const core::Song& {
+        return *rig.score.song();
+    };
+    const auto current = [&song]() -> const core::Rig& {
+        return song().track(0).rigs().front();
+    };
+    edit(core::addRig(song(), 0, "Test"));
+    const core::RigId id = current().id;
+    edit(core::addRigBlock(song(), 0, id, core::EffectKind::Utility));
+    edit(core::addRigBlock(song(), 0, id, core::EffectKind::Limiter));
+    const core::RigBlockId utility = current().blocks[0].id;
+    const core::RigBlockId limiter = current().blocks[1].id;
+    edit(core::setRigBlockParameter(song(), 0, id, limiter, core::LimiterParameter::kGain, 24.0));
+    edit(core::setRigBlockParameter(song(), 0, id, limiter, core::LimiterParameter::kCeiling,
+                                    -24.0));
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+
+    const std::optional<MeterPoint> point =
+        meterPointOf(QStringLiteral("track:0:rig:%1:out").arg(id));
+    REQUIRE(point.has_value());
+    rig.hub.ask(*point);
+    REQUIRE(rig.plays());
+    std::array<float, ghostnote::audio::kMeteredBands> bands{};
+    bool reduced = false;
+    for (int i = 0; i < 60 && !reduced; ++i) {
+        rig.tick();
+        const auto* levels = rig.hub.levels(*point);
+        reduced = levels != nullptr && levels->reductionOf(limiter, bands) == 1 && bands[0] > 0.0f;
+    }
+    CHECK(reduced);
+    const auto* levels = rig.hub.levels(*point);
+    REQUIRE(levels != nullptr);
+    CHECK(levels->reductionOf(utility, bands) == 1);
+    CHECK(bands[0] == 0.0f);
+    CHECK(levels->reductionOf(99, bands) == 0);
 }
 
 TEST_CASE("Meter hub: a display asks only while it shows, and a hidden one costs nothing",

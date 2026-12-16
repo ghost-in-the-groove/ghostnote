@@ -29,7 +29,7 @@ ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gai
                  [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
-ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
+ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]|<track>:rig:<rig>:in|out|before:<block>|after:<block>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
 ghostnote-cli [--json] saturation-curve FILE AT ID [--band mid] [--points 13] [--level -12]  # a saturation's curve and harmonics as its view draws them
@@ -171,11 +171,16 @@ of the point's chain took off, band by band for multiband dynamics
 `--at 0:before:3` meters what reaches effect 3 of track 0's chain,
 `--at 0:after:3` what leaves it, as the equaliser's view shows its spectra;
 the effect is followed by its identifier when the chain is reordered.
+A point in a rig is the track's number, `:rig:`, the rig's identifier and a
+place in it (ADR-0448): `--at 0:rig:1:in` its input after the trim, `:out` its
+output, `:before:3` and `:after:3` around its block 3, on any of its paths, the
+identifiers as `rigs` lists them. Its output says what each block took off,
+with their identifiers in `"blocks"`.
 `--spectrum` adds the mean spectrum in third
 octaves, `--timeline` every read's readings. With `--json`: `{"file", "from",
 "length", "rate", "every", "reads", "meters": [{"at", "integrated",
 "momentaryMax", "shortTermMax", "peak", "truePeak", "correlation", "frames",
-"missed", "gainReduction": [dB...], "bandReduction": [[dB...]...], "spectrum": [{"hz", "db"}]}],
+"missed", "gainReduction": [dB...], "blocks": [id...], "bandReduction": [[dB...]...], "spectrum": [{"hz", "db"}]}],
 "timeline": [{"seconds", "meters": [{"at", "momentary", "shortTerm",
 "integrated", "peak", "leftPeak", "rightPeak", "truePeak", "correlation"}]}]}`, a level null where
 there is nothing to measure. The master's integrated loudness is the one
@@ -540,11 +545,14 @@ the snapshot `--audition-snapshot` names when it does, and changes rig nowhere
 song after `rig-replace TRACK RIG` (or `rig-load` for a track with no rig) with
 no rig change and no lane in the track's rigs, byte for byte.
 
-`rigs FILE --clips` renders the song and counts the samples each played rig
-clips at its input and before its captures (ADR-0410, section 12); `rigs` shows
-each rig's trim and what its instrument's probe measured and the gain it set,
-and `render-audio` reports the clips as `rigClips` for each track that plays a
-rig.
+`rigs FILE --clips` renders the song and counts the samples above full scale
+at each played rig's input, in what each of its blocks gives and before its
+captures (ADR-0448): with `--json`, `"clips": {"input", "blocks": [{"id",
+"over", "captured"}]}`, `captured` for a capture only. A bypassed block counts
+none. `rigs` shows each rig's trim and what its instrument's probe measured and
+the gain it set, whether that gain reached its limit (`limited`) and whether the
+sound is silent (`silent`); `render-audio` reports each track's clips summed as
+`"rigClips": {"input", "blocks", "captures"}`.
 
 `rigs FILE --measure` renders the song with each block of every played rig
 timed on the thread that runs it, as the player times a rig on screen

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +56,11 @@ public:
         spans_ = std::move(spans);
         lead_ = std::max<std::int64_t>(lead, 0);
         at_ = lead_;
+    }
+
+    /// How far it was shut at its deepest (ADR-0448).
+    [[nodiscard]] float gainReduction() const noexcept override {
+        return reduction_.load(std::memory_order_relaxed);
     }
 
     [[nodiscard]] bool keyed() const noexcept override { return spans_ != nullptr; }
@@ -93,11 +99,14 @@ protected:
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
+        least_ = 1.0f;
         if (level_) {
             runLevel(left, right);
         } else if (spans_ != nullptr) {
             runNotes(left, right);
         }
+        reduction_.store(least_ < 1.0f ? -20.0f * std::log10(least_) : 0.0f,
+                         std::memory_order_relaxed);
     }
 
     void clear() noexcept override {
@@ -160,6 +169,7 @@ private:
             if (fill(at_ + static_cast<std::int64_t>(done), m, gains.data())) {
                 for (std::size_t i = 0; i < m; ++i) {
                     left[done + i] *= gains[i];
+                    least_ = std::min(least_, gains[i]);
                 }
                 if (stereo) {
                     for (std::size_t i = 0; i < m; ++i) {
@@ -194,6 +204,7 @@ private:
                 open_ = false;
             }
             gain_ = open_ ? std::min(1.0f, gain_ + up_) : std::max(floor_, gain_ - down_);
+            least_ = std::min(least_, gain_);
             left[i] *= gain_;
             if (stereo) {
                 right[i] *= gain_;
@@ -222,6 +233,10 @@ private:
     float gain_ = 0.0f;
     std::int64_t holding_ = 0;
     bool open_ = false;
+    // The least its gain was over the block being run, and what that takes
+    // off in dB, for the meters.
+    float least_ = 1.0f;
+    std::atomic<float> reduction_{0.0f};
 };
 
 } // namespace

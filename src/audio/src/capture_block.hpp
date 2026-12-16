@@ -40,6 +40,9 @@ public:
         return clips_.load(std::memory_order_relaxed);
     }
 
+    /// Any thread: counts them from 0 again.
+    void resetClips() noexcept { clips_.store(0, std::memory_order_relaxed); }
+
     /// The capture it plays, null for none.
     [[nodiscard]] const Capture* capture() const noexcept { return capture_.get(); }
 

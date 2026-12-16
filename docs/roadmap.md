@@ -1707,8 +1707,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         at the right thing (ADR-0410, section 2)
   - [ ] The level into the rig matched to what its amp and captures were made
         for, whatever the instrument's loudness; a clip or a mismatch said
-        (matched, and clips counted, in playback and `ghostnote-cli`, ADR-0410,
-        section 12; saying so in the window waits for the interface)
+        (matched, clips counted by block and the probe's limit told, in playback
+        and `ghostnote-cli`, ADR-0410 section 12, ADR-0448; saying so in the
+        window waits for the interface)
   - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
         has the same, into the same rig the board shows, the rest told (ADR-0433;
         the sounds a Sound automation switches to wait for the rig changes)

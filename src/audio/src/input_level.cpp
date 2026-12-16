@@ -69,11 +69,13 @@ InputLevel probeInputLevel(const SoundBank& bank, const core::Instrument& instru
     InputLevel level;
     const double mean = samples > 0 ? power / static_cast<double>(samples) : 0.0;
     if (!(mean > kSilent)) {
+        level.silent = true;
         return level;
     }
     level.measuredDb = 10.0 * std::log10(mean);
-    const double db =
-        std::clamp(kRigReferenceDb - level.measuredDb, -kMaxProbeGainDb, kMaxProbeGainDb);
+    const double wanted = kRigReferenceDb - level.measuredDb;
+    const double db = std::clamp(wanted, -kMaxProbeGainDb, kMaxProbeGainDb);
+    level.limited = db != wanted;
     level.gain = std::pow(10.0, db / 20.0);
     return level;
 }

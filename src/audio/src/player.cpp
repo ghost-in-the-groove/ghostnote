@@ -52,6 +52,8 @@ struct Player::KeptSound {
     detail::LayeredSound* layered = nullptr;
     std::vector<detail::PlayedRig> rigs{};
     std::shared_ptr<EffectChain> chain{};
+    /// What probing its instrument found, when it plays a rig.
+    InputLevel level{};
 
     /// Whether a track of `other` that plays `played`, whose sounds come from
     /// `from`, `undriven` or not, sounds as this one: the same kind and
@@ -443,15 +445,31 @@ void Player::setSoundBank(std::shared_ptr<const SoundBank> bank) {
 std::vector<RigClips> Player::rigClips() const {
     std::vector<RigClips> out;
     for (std::size_t t = 0; t < kept_.size(); ++t) {
-        // A track's rigs, summed: each counts on the share it was given
-        // (TrackRigs::inputClips()).
-        if (!kept_[t].rigs.empty()) {
-            RigClips clips{.track = t};
-            for (const detail::PlayedRig& played : kept_[t].rigs) {
-                clips.input += played.rig->inputClips();
-                clips.captures += played.rig->captureClips();
-            }
-            out.push_back(clips);
+        detail::TrackRigs::clips(kept_[t].rigs, t, out);
+    }
+    return out;
+}
+
+void Player::resetRigClips(std::size_t track, core::RigId rig,
+                           std::optional<core::RigBlockId> only) noexcept {
+    if (track >= kept_.size()) {
+        return;
+    }
+    for (const detail::PlayedRig& played : kept_[track].rigs) {
+        if (played.id == rig) {
+            played.rig->resetClips(only);
+        }
+    }
+}
+
+std::vector<RigLevel> Player::rigLevels() const {
+    std::vector<RigLevel> out;
+    for (std::size_t t = 0; t < kept_.size(); ++t) {
+        for (const detail::PlayedRig& played : kept_[t].rigs) {
+            out.push_back({.track = t,
+                           .rig = played.id,
+                           .probe = kept_[t].level,
+                           .trimDb = played.rig->trim()});
         }
     }
     return out;
@@ -551,8 +569,10 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
          .captures = captures.get(),
          .captureChoices = &choices,
          .inputGain =
-             [&](const core::Instrument& instrument, const std::vector<int>& programs) {
-                 return levels->of(*bank, instrument, programs).gain;
+             [&](std::size_t t, const core::Instrument& instrument,
+                 const std::vector<int>& programs) {
+                 kept[t].level = levels->of(*bank, instrument, programs);
+                 return kept[t].level.gain;
              }},
         [&](std::size_t t, const core::Instrument& instrument, const std::vector<int>& programs) {
             std::vector<const void*> sources = detail::sourcesOf(*bank, instrument, programs);
@@ -835,7 +855,7 @@ namespace {
 
 // The rig of identifier `rig` that song track `track` plays in `loaded`.
 template <typename Loaded>
-Rig* playedRigIn(Loaded* loaded, std::size_t track, core::RigId rig) {
+Rig* playedRigIn(Loaded* loaded, std::size_t track, core::RigId rig) noexcept {
     if (loaded == nullptr) {
         return nullptr;
     }
@@ -1598,15 +1618,18 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
     }
 
-    // The points inside a chain (ADR-0424), on the chains of the song playing.
-    meters.hook([this](const core::ChainPlace& place) {
-        const Loaded::NamedChain* named = current_->chainAt(place);
-        if (named == nullptr || named->chain == nullptr) {
-            return detail::MeterTaps::ChainFound{};
-        }
-        return detail::MeterTaps::ChainFound{.chain = named->chain,
-                                             .ids = std::span(named->ids).first(named->count)};
-    });
+    // The points inside a chain (ADR-0424) or a rig (ADR-0448), on those of the
+    // song playing.
+    meters.hook(
+        [this](const core::ChainPlace& place) {
+            const Loaded::NamedChain* named = current_->chainAt(place);
+            if (named == nullptr || named->chain == nullptr) {
+                return detail::MeterTaps::ChainFound{};
+            }
+            return detail::MeterTaps::ChainFound{.chain = named->chain,
+                                                 .ids = std::span(named->ids).first(named->count)};
+        },
+        [this](std::size_t track, core::RigId rig) { return playedRigIn(current_, track, rig); });
     const Piece whole{.at = 0, .count = n, .frame = frame_, .held = true};
     const std::span<const Piece> songPieces = pieced
                                                   ? std::span<const Piece>(pieces).first(pieceCount)

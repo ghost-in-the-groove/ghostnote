@@ -359,4 +359,8 @@ makeProcessor(const core::Effect& effect, double sampleRate, std::span<const Tem
 [[nodiscard]] std::size_t nextSilent(std::span<const float> left, std::span<const float> right,
                                      std::size_t from) noexcept;
 
+/// How many of `side`'s samples are above full scale, either way; looked for
+/// four at a time, since there are mostly none.
+[[nodiscard]] std::uint64_t overFullScale(std::span<const float> side) noexcept;
+
 } // namespace ghostnote::audio::detail

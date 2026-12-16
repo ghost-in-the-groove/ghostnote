@@ -26,18 +26,44 @@ stdout = ['level into the rig: the sound measures -?[0-9.]+ dB, brought to the r
 [[case]]
 name = 'rig_input_level_clips'
 run = '--json rigs {out}/cli-rig-level.ghost --clips'
-json_has = '{"clips":{"input":0,"captures":0}}'
+json_has = '{"clips":{"input":0,"blocks":[{"id":1,"over":0}]}}'
 
 [[case]]
 name = 'rig_input_level_clips_text'
 run = 'rigs {out}/cli-rig-level.ghost --clips'
-stdout = ['clips: 0 at the input, 0 before its captures']
+stdout = ['clips: 0 at the input, 0 from 1 utility\n']
+
+# The block that goes over is named, and the one after it that brings the
+# sound back inside is not (ADR-0448). A bypassed block passes on what reaches
+# it and is not blamed.
+[[case]]
+name = 'rig_clips_by_block_song'
+run = '--json edit --out {out}/cli-rig-clips.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "rig-add 0 Amp" "block-add 0 1 utility" "block-add 0 1 utility" "block-add 0 1 utility" "block-set 0 1 1 gain 24" "block-bypass 0 1 2 on" "block-set 0 1 3 gain -48"'
+json_has = '{"undo":{"count":10}}'
+makes = 'cli-rig-clips.ghost'
+
+[[case]]
+name = 'rig_clips_by_block'
+run = '--json rigs {out}/cli-rig-clips.ghost --clips'
+json_has = '{"clips":{"input":0}}'
+stdout = ['"clips":\{"input":0,"blocks":\[\{"id":1,"over":[1-9][0-9]*\},\{"id":2,"over":0\},\{"id":3,"over":0\}\]\}']
+
+[[case]]
+name = 'rig_clips_by_block_text'
+run = 'rigs {out}/cli-rig-clips.ghost --clips'
+stdout = ['clips: 0 at the input, [1-9][0-9]* from 1 utility, 0 from 2 utility, 0 from 3 utility\n']
+
+# What the probe set: whether it reached its limit, or the sound is silent.
+[[case]]
+name = 'rig_input_level_probe_state'
+run = '--json rigs {out}/cli-rig-level.ghost'
+json_has = '{"limited":false,"silent":false}'
 
 # A render reports them for each track that plays a rig.
 [[case]]
 name = 'rig_input_level_render'
 run = '--json render-audio {out}/cli-rig-level.ghost --tail 0'
-stdout = ['"rigClips":\{"input":0,"captures":0\}']
+stdout = ['"rigClips":\{"input":0,"blocks":0,"captures":0\}']
 
 # Up to 24 dB either way.
 [[case]]

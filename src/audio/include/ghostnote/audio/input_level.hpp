@@ -9,6 +9,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <atomic>
@@ -45,15 +46,21 @@ struct InputLevel {
     /// What the loud notes measured before it, in dB (RMS below full scale);
     /// a very low figure for a silent sound.
     double measuredDb = -200.0;
+    /// Whether the gain it wanted was past kMaxProbeGainDb, so that the sound
+    /// does not arrive at the reference: too faint, or too loud.
+    bool limited = false;
+    /// Whether the sound is silent: nothing was measured and nothing set.
+    bool silent = false;
 };
 
-/// The clips a track's rig has counted: samples above full scale at its
-/// input (after its input gain) and before its captures, since it was made.
-struct RigClips {
+/// The level into a rig a track plays (Player::rigLevels()).
+struct RigLevel {
     std::size_t track = 0; ///< the song's track
-    std::uint64_t input = 0;
-    std::uint64_t captures = 0;
-    friend bool operator==(const RigClips&, const RigClips&) = default;
+    core::RigId rig = 0;
+    /// What probing the track's instrument found, and the gain it set: the
+    /// same for each rig the track plays.
+    InputLevel probe{};
+    double trimDb = 0.0; ///< the player's own trim (core::Rig::trim), added to it
 };
 
 /// Probes `instrument` as `bank` makes its sound without the bank's drive

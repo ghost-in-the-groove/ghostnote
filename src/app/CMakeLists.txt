@@ -224,6 +224,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/DelayView.qml
     qml/LimiterView.qml
     qml/MultibandView.qml
+    qml/TrackCard.qml
     qml/TransientView.qml
     qml/UtilityView.qml
     qml/EqView.qml
@@ -299,6 +300,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/multiband_editor.cpp
     src/multiband_items.hpp
     src/multiband_items.cpp
+    src/track_card.hpp
+    src/track_card.cpp
+    src/track_card_items.hpp
+    src/track_card_items.cpp
     src/transient_editor.hpp
     src/transient_editor.cpp
     src/transient_items.hpp

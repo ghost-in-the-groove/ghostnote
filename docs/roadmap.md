@@ -1425,7 +1425,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The caret's track's chain in the lower panel, beside the piano roll, left
         to right: effects added, removed, reordered and bypassed there, each
         edit heard as it is made (ADR-0413)
-  - [ ] The track card with a small EQ curve, a gain-reduction meter and its
+  - [x] The track card with a small EQ curve, a gain-reduction meter and its
         sends (ADR-0413, its eleventh pull request), carried into the separate
         Track panel in Milestone 9B
   - [ ] The song keeps them: settings in the model and the native format

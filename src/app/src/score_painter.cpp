@@ -3,6 +3,7 @@
 
 #include <ghostnote/notation/smufl.hpp>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFont>
 #include <QHash>
@@ -13,12 +14,18 @@
 #include <QPolygonF>
 #include <QRawFont>
 #include <QRectF>
+#include <QResource>
 #include <QStringList>
+#include <QThreadStorage>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
-#include <map>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -82,6 +89,15 @@ QRawFont textFont(const ScoreFonts& fonts, notation::TextFace face) {
 }
 
 QByteArray readAll(const QString& path) {
+    if (path.startsWith(QStringLiteral(":/"))) {
+        const QResource resource(path);
+        if (resource.isValid() && resource.compressionAlgorithm() == QResource::NoCompression &&
+            resource.data() != nullptr && resource.size() > 0) {
+            // Uncompressed resources stay mapped in static storage for the process lifetime.
+            return QByteArray::fromRawData(reinterpret_cast<const char*>(resource.data()),
+                                           static_cast<qsizetype>(resource.size()));
+        }
+    }
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
@@ -121,6 +137,172 @@ private:
     QRawFont font_;
     QHash<quint32, QPainterPath> outlines_;
 };
+
+enum class FontSlot : std::uint8_t { Music, Regular, Italic, Bold };
+
+FontSlot textSlot(notation::TextFace face) noexcept {
+    switch (face) {
+    case notation::TextFace::Regular:
+        return FontSlot::Regular;
+    case notation::TextFace::Italic:
+        return FontSlot::Italic;
+    case notation::TextFace::Bold:
+        return FontSlot::Bold;
+    }
+    return FontSlot::Regular;
+}
+
+struct FontCacheKey {
+    std::uint64_t painterId = 0;
+    FontSlot slot = FontSlot::Music;
+    long long quantizedPixelSize = 0;
+
+    friend bool operator==(const FontCacheKey&, const FontCacheKey&) = default;
+};
+
+struct BaseFontKey {
+    std::uint64_t painterId = 0;
+    FontSlot slot = FontSlot::Regular;
+
+    friend bool operator==(const BaseFontKey&, const BaseFontKey&) = default;
+};
+
+bool isCacheablePixelSize(double pixelSize) noexcept {
+    return std::isfinite(pixelSize) && pixelSize > 0.0 && pixelSize < 1e9;
+}
+
+// Per-thread bounded LRU cache of QRawFont instances and their glyph outlines.
+// QRawFont is affine to the thread that created it, so keeping one cache per
+// thread avoids locking and cross-thread QRawFont use while reusing fonts and
+// outlines across pages, bands, and edits.
+class ThreadFontCache {
+public:
+    static constexpr std::size_t kMaxFaces = ScorePainter::kMaxThreadCacheFaces;
+    static constexpr std::size_t kMaxBaseFonts = 12;
+
+    std::shared_ptr<Outlines> findOrCreateMusic(std::uint64_t painterId,
+                                                const QByteArray& musicBytes, double pixelSize) {
+        if (musicBytes.isEmpty() || !isCacheablePixelSize(pixelSize)) {
+            return nullptr;
+        }
+        const FontCacheKey key{painterId, FontSlot::Music, std::llround(pixelSize * 64.0)};
+        if (auto existing = findFace(key)) {
+            return existing;
+        }
+        QRawFont font(musicBytes, pixelSize, QFont::PreferNoHinting);
+        if (!font.isValid()) {
+            return nullptr;
+        }
+        return insertFace(key, std::make_shared<Outlines>(std::move(font)));
+    }
+
+    std::shared_ptr<Outlines> findOrCreateText(std::uint64_t painterId, const ScoreFonts& fonts,
+                                               notation::TextFace textFace, double pixelSize) {
+        if (!isCacheablePixelSize(pixelSize)) {
+            return nullptr;
+        }
+        const FontSlot slot = textSlot(textFace);
+        const FontCacheKey key{painterId, slot, std::llround(pixelSize * 64.0)};
+        if (auto existing = findFace(key)) {
+            return existing;
+        }
+        QRawFont font = findOrCreateBaseText(painterId, fonts, textFace, slot);
+        if (!font.isValid()) {
+            return nullptr;
+        }
+        font.setPixelSize(pixelSize);
+        return insertFace(key, std::make_shared<Outlines>(std::move(font)));
+    }
+
+    void clear() noexcept {
+        faces_.clear();
+        baseFonts_.clear();
+    }
+
+    [[nodiscard]] std::size_t size() const noexcept { return faces_.size(); }
+
+private:
+    struct FaceEntry {
+        FontCacheKey key;
+        std::shared_ptr<Outlines> outlines;
+    };
+    struct BaseEntry {
+        BaseFontKey key;
+        QRawFont font;
+    };
+
+    std::shared_ptr<Outlines> findFace(const FontCacheKey& key) {
+        for (std::size_t i = 0; i < faces_.size(); ++i) {
+            if (faces_[i].key == key) {
+                if (i > 0) {
+                    const auto it = faces_.begin() + static_cast<std::ptrdiff_t>(i);
+                    std::rotate(faces_.begin(), it, it + 1);
+                }
+                return faces_.front().outlines;
+            }
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<Outlines> insertFace(const FontCacheKey& key,
+                                         std::shared_ptr<Outlines> outlines) {
+        if (faces_.size() >= kMaxFaces) {
+            faces_.pop_back();
+        }
+        faces_.insert(faces_.begin(), FaceEntry{key, outlines});
+        return outlines;
+    }
+
+    QRawFont findOrCreateBaseText(std::uint64_t painterId, const ScoreFonts& fonts,
+                                  notation::TextFace textFace, FontSlot slot) {
+        const BaseFontKey key{painterId, slot};
+        for (std::size_t i = 0; i < baseFonts_.size(); ++i) {
+            if (baseFonts_[i].key == key) {
+                if (i > 0) {
+                    const auto it = baseFonts_.begin() + static_cast<std::ptrdiff_t>(i);
+                    std::rotate(baseFonts_.begin(), it, it + 1);
+                }
+                return baseFonts_.front().font;
+            }
+        }
+        QRawFont base = textFont(fonts, textFace);
+        if (!base.isValid()) {
+            return base;
+        }
+        if (baseFonts_.size() >= kMaxBaseFonts) {
+            baseFonts_.pop_back();
+        }
+        baseFonts_.insert(baseFonts_.begin(), BaseEntry{key, base});
+        return base;
+    }
+
+    std::vector<FaceEntry> faces_;
+    std::vector<BaseEntry> baseFonts_;
+};
+
+QThreadStorage<ThreadFontCache>& threadFontStorage() {
+    static QThreadStorage<ThreadFontCache> storage;
+    static std::once_flag registered;
+    std::call_once(registered, [] {
+        if (QCoreApplication::instance() != nullptr) {
+            qAddPostRoutine([] {
+                if (storage.hasLocalData()) {
+                    storage.localData().clear();
+                }
+            });
+        }
+    });
+    return storage;
+}
+
+ThreadFontCache& threadFontCache() {
+    return threadFontStorage().localData();
+}
+
+std::uint64_t nextPainterId() noexcept {
+    static std::atomic<std::uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
 
 void paintLines(QPainter& painter, const DisplayList& list, double scale,
                 const ScoreColours& colours, const PaintInk& ink) {
@@ -162,13 +344,14 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
     }
 }
 
-void paintGlyphs(QPainter& painter, const DisplayList& list, double scale,
+void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
                  const QByteArray& musicFont, const PaintInk& ink) {
     if (list.glyphs.empty()) {
         return;
     }
-    Outlines outlines(QRawFont(musicFont, kStaffSpacesPerEm * scale, QFont::PreferNoHinting));
-    if (!outlines.font().isValid()) {
+    const std::shared_ptr<Outlines> outlines =
+        threadFontCache().findOrCreateMusic(painterId, musicFont, kStaffSpacesPerEm * scale);
+    if (!outlines) {
         return;
     }
     QString text;
@@ -177,42 +360,27 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale,
         // SMuFL code points are in the Basic Multilingual Plane.
         text.append(QChar(static_cast<char16_t>(notation::codepoint(glyph.glyph))));
     }
-    const QList<quint32> indexes = outlines.font().glyphIndexesForString(text);
+    const QList<quint32> indexes = outlines->font().glyphIndexesForString(text);
     if (static_cast<std::size_t>(indexes.size()) != list.glyphs.size()) {
         return;
     }
     for (std::size_t i = 0; i < list.glyphs.size(); ++i) {
         const notation::GlyphItem& item = list.glyphs[i];
-        outlines.fill(painter, indexes[static_cast<qsizetype>(i)], at(item.origin, scale),
-                      ink.of(item.voice), item.scale);
+        outlines->fill(painter, indexes[static_cast<qsizetype>(i)], at(item.origin, scale),
+                       ink.of(item.voice), item.scale);
     }
 }
 
 // Knockouts first, then the letters, so that a knockout never clips a
-// neighbouring text. Fonts are made once per size and outlines once per glyph
-// and size.
-void paintTexts(QPainter& painter, const DisplayList& list, double scale, const ScoreFonts& fonts,
-                const ScoreColours& colours, const PaintInk& ink) {
+// neighbouring text. Fonts and outlines come from the thread's cache and stay
+// pinned for the duration of this call.
+void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
+                const ScoreFonts& fonts, const ScoreColours& colours, const PaintInk& ink) {
     if (list.texts.empty()) {
         return;
     }
-    // Each face of the font is read once, when a text first needs it.
-    std::array<QRawFont, 3> loaded;
-    std::map<std::pair<long long, notation::TextFace>, Outlines> faces;
-    const auto face = [&](double pixelSize, notation::TextFace textFace) -> Outlines& {
-        const std::pair key{std::llround(pixelSize * 64.0), textFace};
-        auto found = faces.find(key);
-        if (found == faces.end()) {
-            QRawFont& whole = loaded[static_cast<std::size_t>(textFace)];
-            if (!whole.isValid()) {
-                whole = textFont(fonts, textFace);
-            }
-            QRawFont font = whole;
-            font.setPixelSize(pixelSize);
-            found = faces.emplace(key, Outlines(std::move(font))).first;
-        }
-        return found->second;
-    };
+    ThreadFontCache& cache = threadFontCache();
+    std::vector<std::shared_ptr<Outlines>> pinned;
     struct Letter {
         Outlines* outlines;
         quint32 index;
@@ -222,11 +390,20 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, const 
     std::vector<Letter> letters;
     letters.reserve(list.texts.size() * 2);
     for (const notation::TextItem& item : list.texts) {
-        Outlines& outlines = face(item.size * scale, item.face);
-        const QList<quint32> indexes = outlines.font().glyphIndexesForString(
+        const std::shared_ptr<Outlines> outlines =
+            cache.findOrCreateText(painterId, fonts, item.face, item.size * scale);
+        if (!outlines) {
+            continue;
+        }
+        if (std::ranges::none_of(pinned, [&](const std::shared_ptr<Outlines>& entry) {
+                return entry.get() == outlines.get();
+            })) {
+            pinned.push_back(outlines);
+        }
+        const QList<quint32> indexes = outlines->font().glyphIndexesForString(
             QString::fromUtf8(item.text.data(), static_cast<qsizetype>(item.text.size())));
         const QList<QPointF> advances =
-            outlines.font().advancesForGlyphIndexes(indexes, QRawFont::KernedAdvances);
+            outlines->font().advancesForGlyphIndexes(indexes, QRawFont::KernedAdvances);
         double width = 0.0;
         for (const QPointF& advance : advances) {
             width += advance.x();
@@ -248,7 +425,7 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, const 
         const QColor& color = ink.of(item.voice);
         double x = left;
         for (qsizetype i = 0; i < indexes.size() && i < advances.size(); ++i) {
-            letters.push_back({&outlines, indexes[i], QPointF(x, origin.y()), color});
+            letters.push_back({outlines.get(), indexes[i], QPointF(x, origin.y()), color});
             x += advances[i].x();
         }
     }
@@ -320,10 +497,15 @@ ScoreFonts ScoreFonts::fromDirectory(const QString& directory) {
                       .bold = readAll(directory + QStringLiteral("/Arimo-Bold.ttf"))};
 }
 
-ScorePainter::ScorePainter(ScoreFonts fonts) : fonts_(std::move(fonts)) {}
+ScorePainter::ScorePainter(ScoreFonts fonts) : fonts_(std::move(fonts)), id_(nextPainterId()) {}
 
 bool ScorePainter::isValid() const {
     return QRawFont(fonts_.music, kStaffSpacesPerEm).isValid();
+}
+
+std::size_t ScorePainter::threadCacheSize() {
+    auto& storage = threadFontStorage();
+    return storage.hasLocalData() ? storage.localData().size() : 0;
 }
 
 void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scale,
@@ -342,8 +524,8 @@ void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scal
     // and polygons go on top.
     paintLines(painter, list, scale, colours, ink);
     paintBeams(painter, list, scale, ink);
-    paintGlyphs(painter, list, scale, fonts_.music, ink);
-    paintTexts(painter, list, scale, fonts_, colours, ink);
+    paintGlyphs(painter, list, scale, id_, fonts_.music, ink);
+    paintTexts(painter, list, scale, id_, fonts_, colours, ink);
     paintCurves(painter, list, scale, ink);
     paintPolygons(painter, list, scale, ink);
     painter.restore();

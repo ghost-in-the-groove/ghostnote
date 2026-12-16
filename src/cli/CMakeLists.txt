@@ -53,6 +53,7 @@ target_link_libraries(ghostnote-cli PRIVATE
   ghostnote::audio_fluid
   ghostnote::audio_nam
   ghostnote::audio_sndfile
+  ghostnote::chat
   ghostnote::update
   CLI11::CLI11)
 ghostnote_target_warnings(ghostnote-cli)

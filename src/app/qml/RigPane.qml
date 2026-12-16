@@ -2,8 +2,9 @@
 // What the lower panel's Rig tab shows (ADR-0441): the strip of the rig in
 // force at the caret's track, or, for a track with no rig, a line that says it
 // plays its instrument alone and the rigs that come with the program to start
-// from. The strip, the macros beside it and the row of snapshots over it are made
-// only while the track has a rig to show.
+// from. The strip, or the board when the player edits the rig (ADR-0441, section
+// 6), the macros beside it and the row of snapshots over it are made only while
+// the track has a rig to show, and only the face that is shown.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -53,15 +54,31 @@ Item {
         }
     }
 
-    // The row of snapshots, then the strip with the macros beside it; made only
-    // while the track has a rig to show.
+    // The door between the strip and the board: "Edit rig" and back.
+    TextButton {
+        id: boardButton
+
+        objectName: "rigBoardButton"
+        visible: root.editor.hasRig
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        y: 4
+        iconPath: root.editor.board ? Icons.strip : Icons.board
+        text: root.editor.board ? qsTr("Quick view") : qsTr("Edit rig")
+        Accessible.name: root.editor.board ? qsTr("Back to the quick view of the rig")
+                                           : qsTr("Edit the rig on its board")
+        onClicked: root.editor.board = !root.editor.board
+    }
+
+    // The row of snapshots, then the strip or the board with the macros beside
+    // it; made only while the track has a rig to show.
     Loader {
         id: snapshotsLoader
 
         objectName: "rigSnapshotsLoader"
         x: 10
         y: 6
-        width: parent.width - 20
+        width: parent.width - 20 - (boardButton.visible ? boardButton.width + 8 : 0)
         height: item ? item.implicitHeight : 0
         active: root.editor.hasRig
         visible: active
@@ -93,13 +110,29 @@ Item {
         y: snapshotsLoader.y + snapshotsLoader.height + 4
         width: parent.width - macrosLoader.width
         height: Math.max(0, parent.height - y)
-        active: root.editor.hasRig
+        active: root.editor.hasRig && !root.editor.board
         visible: active
         sourceComponent: RigStrip {
             objectName: "rigStrip"
             editor: root.editor
             meters: root.meters
             onEffectsRequested: root.effectsRequested()
+            onBoardRequested: root.editor.board = true
+        }
+    }
+    Loader {
+        id: boardLoader
+
+        objectName: "rigBoardLoader"
+        y: strip.y
+        width: strip.width
+        height: strip.height
+        active: root.editor.hasRig && root.editor.board
+        visible: active
+        sourceComponent: RigBoard {
+            objectName: "rigBoard"
+            editor: root.editor
+            meters: root.meters
         }
     }
 

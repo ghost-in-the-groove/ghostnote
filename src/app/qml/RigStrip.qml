@@ -18,8 +18,10 @@ Item {
     /// The window's meters; none, no meter shows.
     property MeterHub meters: null
 
-    /// The player asks for the track's chain of effects.
+    /// The player asks for the track's chain of effects, or for the board of
+    /// the rig.
     signal effectsRequested()
+    signal boardRequested()
 
     /// A full view is open: the strip is a row of small cards over it.
     readonly property bool viewing: editor.open >= 0
@@ -302,6 +304,7 @@ Item {
                                         routers: entry.routers
                                         tint: root.tint
                                         viewing: root.viewing
+                                        onBoardRequested: root.boardRequested()
                                     }
                                 }
                             }

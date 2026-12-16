@@ -891,53 +891,55 @@ TEST_CASE("rig editor: a knob turned while a snapshot is heard in place is heard
     const core::Rig before = rigOfTrack(score);
     const double own = before.find(amp)->effect.values[kMiddle];
 
-    // While the track plays the audition's rig, a hold on the song's is not
-    // heard: the knob is heard by asking for the audition again with its value
-    // in the snapshot picked.
-    CHECK(editor.preview(static_cast<int>(kMiddle), own + 10.0));
-    CHECK(held.held == 0);
+    // The knob is held where playback has the audition's rig, as on the
+    // song's own: moving it asks nothing of the audition, and the rig it was
+    // asked with stands.
     REQUIRE(audio.auditionAsked().has_value());
+    const core::Rig asked = audio.auditionAsked()->rig;
     CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
-    core::Rig asked = audio.auditionAsked()->rig;
-    const core::SnapshotValue* heard = heldValue(*asked.snapshot(1), amp, kMiddle);
-    REQUIRE(heard != nullptr);
-    CHECK(heard->value == Approx(own + 10.0));
+    CHECK(editor.preview(static_cast<int>(kMiddle), own + 10.0));
+    CHECK(held.held == 1);
+    CHECK(editor.preview(static_cast<int>(kMiddle), own + 20.0));
+    CHECK(editor.preview(static_cast<int>(kMiddle), own + 5.0));
+    CHECK(audio.auditionAsked()->rig == asked);
+    CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
     CHECK(rigOfTrack(score) == before); // the song is not touched
 
-    // A value that is the rig's own is the rig as it stands.
-    CHECK(editor.preview(static_cast<int>(kMiddle), own));
-    CHECK(audio.auditionAsked()->rig == before);
-
-    // Given up: the audition has the rig as the song holds it.
-    CHECK(editor.preview(static_cast<int>(kMiddle), own + 10.0));
+    // Given up: the audition is asked for once, with the rig as the song holds
+    // it, and the hand lets go.
     editor.endPreview(static_cast<int>(kMiddle));
+    CHECK(held.held == 0);
     CHECK(audio.auditionAsked()->rig == before);
     CHECK(audio.auditioning());
 
     // Let go: written into the snapshot picked, and the audition asked for is
     // the rig as it is now.
     CHECK(editor.preview(static_cast<int>(kMiddle), own + 10.0));
+    CHECK(held.held == 1);
     editor.commit(static_cast<int>(kMiddle), own + 10.0);
     CHECK(score.undoName() == ScoreDocument::tr("Change snapshot"));
     CHECK(heldValue(snapshotOf(score, 1), amp, kMiddle) != nullptr);
     CHECK(audio.auditionAsked()->rig == rigOfTrack(score));
     CHECK(audio.auditionAsked()->snapshot == std::optional<std::uint8_t>(1));
     CHECK(editor.snapshot() == 1);
+    CHECK(held.held == 0);
 
     // A macro the same way.
+    const core::Rig now = audio.auditionAsked()->rig;
     CHECK(editor.previewRigKnob(QStringLiteral("macro"), 2, 0.9));
-    CHECK(held.held == 0);
-    REQUIRE(audio.auditionAsked().has_value());
-    asked = audio.auditionAsked()->rig;
-    CHECK(std::ranges::any_of(asked.snapshot(1)->macros, [](const core::SnapshotMacro& each) {
-        return each.macro == 2 && each.value == Approx(0.9);
-    }));
+    CHECK(held.held == 1);
+    CHECK(audio.auditionAsked()->rig == now);
     editor.commitRigKnob(QStringLiteral("macro"), 2, 0.9);
     CHECK(audio.auditionAsked()->rig == rigOfTrack(score));
-    // The trim is the rig's.
+    CHECK(held.held == 0);
+    // The trim is the rig's: held, then given up.
+    const core::Rig then = audio.auditionAsked()->rig;
     CHECK(editor.previewRigKnob(QStringLiteral("trim"), 0, 2.0));
-    CHECK(audio.auditionAsked()->rig.trim == Approx(2.0));
+    CHECK(editor.previewRigKnob(QStringLiteral("trim"), 0, 3.0));
+    CHECK(held.held == 1);
+    CHECK(audio.auditionAsked()->rig == then);
     editor.endRigKnob(QStringLiteral("trim"), 0);
+    CHECK(held.held == 0);
     CHECK(audio.auditionAsked()->rig.trim == Approx(0.0));
 }
 

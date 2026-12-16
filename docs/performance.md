@@ -3524,6 +3524,37 @@ narrows.
   links (counted from the sizes of the structures, not measured), the routes
   1 KiB and the vertices 17 KiB, all freed with the tab.
 
+
+**2026-12-16, the board (ADR-0441, section 6, slice 20).** The `release`
+preset on the reference machine, offscreen, in the smoke run's window: the
+Rig tab closed and opened again 20 times with the rig on the face measured
+(the first opening, then the median of the 17 after three to warm the caches),
+from the opening to the first frame drawn, with the items under the face and
+the change in private bytes over the same span (a collector elsewhere in the
+process moves it by a fraction of a MiB either way).
+
+| Measured | Budget | First | Median (range) | Items | Memory |
+|---|---|---|---|---|---|
+| the board, 8 blocks (a split and two paths) | 12 ms, 2 MiB | 7.6 ms | 6.9 ms (6.0 to 8.3) | 103 | +0.08 MiB |
+| the board, 24 blocks | 30 ms, 4 MiB | 7.3 ms | 7.0 ms (6.5 to 8.0) | 247 | +0.13 MiB |
+| the strip, the same 8 blocks | 16 ms, 3 MiB | 11.2 ms | 11.7 ms (8.0 to 15.2) | 475 | +0.27 MiB |
+| the strip, 24 blocks (not budgeted) | | 53.8 ms | 56.8 ms (36.1 to 67.2) | 1790 | +1.42 MiB |
+
+- **The board costs about ten items a card, the strip about sixty**: a board
+  card is a rectangle, an icon, a name, a state line and a switch; the strip's
+  is the Effects tab's card with its knobs. The board's cost is flat from 8 to
+  24 blocks within the noise; the strip's grows with the blocks.
+- **Both are inside their budgets**, the strip's too, so the macros, the row
+  of snapshots and the menus did not need to be made on demand: they were
+  already behind `Loader`s and menus made when first asked for. The Debug
+  figures of the earlier slices (302 to 495 ms) are the preset's, not the
+  tab's.
+- **An edit that keeps a block moves nothing but its row**: the model keys its
+  rows by block, the layout and the routes are made again only after the rig is
+  read again, and the cables' one geometry node is made once and only its
+  vertices are written over (allocated again only when their number changes).
+  Nothing of the board exists while the tab is closed or the strip is shown.
+
 ## The browser of rigs
 
 Reference machine, the `release` preset, `ghostnote.py bench -- "[rigbrowser]"`

@@ -3103,6 +3103,14 @@
         <translation>Elige una pista.</translation>
     </message>
     <message>
+        <source>Quick view of the rig</source>
+        <translation>Vista rápida del rig</translation>
+    </message>
+    <message>
+        <source>Edit rig</source>
+        <translation>Editar rig</translation>
+    </message>
+    <message>
         <source>Turn the block on or off</source>
         <translation>Activar o anular el bloque</translation>
     </message>
@@ -3129,6 +3137,14 @@
     <message>
         <source>Remove the block</source>
         <translation>Quitar el bloque</translation>
+    </message>
+    <message>
+        <source>Lay out the board again</source>
+        <translation>Ordenar de nuevo el tablero</translation>
+    </message>
+    <message>
+        <source>No block stands where it was put.</source>
+        <translation>Ningún bloque está donde se puso.</translation>
     </message>
     <message>
         <source>Store a snapshot</source>
@@ -4368,6 +4384,44 @@
     </message>
 </context>
 <context>
+    <name>RigBoard</name>
+    <message>
+        <source>Board of the rig %1</source>
+        <translation>Tablero del rig %1</translation>
+    </message>
+</context>
+<context>
+    <name>RigBoardCard</name>
+    <message>
+        <source>Turn %1 on</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Turn %1 off</source>
+        <translation>Anular %1</translation>
+    </message>
+    <message>
+        <source>File missing</source>
+        <translation>Falta el archivo</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Changes nothing yet</source>
+        <translation>Aún no cambia nada</translation>
+    </message>
+    <message>
+        <source>Changes during the song</source>
+        <translation>Cambia durante la canción</translation>
+    </message>
+</context>
+<context>
     <name>RigBrowserView</name>
     <message>
         <source>Choose a rig</source>
@@ -4595,6 +4649,22 @@
         <translation>Rig</translation>
     </message>
     <message>
+        <source>Quick view</source>
+        <translation>Vista rápida</translation>
+    </message>
+    <message>
+        <source>Edit rig</source>
+        <translation>Editar rig</translation>
+    </message>
+    <message>
+        <source>Back to the quick view of the rig</source>
+        <translation>Volver a la vista rápida del rig</translation>
+    </message>
+    <message>
+        <source>Edit the rig on its board</source>
+        <translation>Editar el rig en su tablero</translation>
+    </message>
+    <message>
         <source>%1 plays its instrument alone. Choose a rig to give it an amp and pedals; its sound then goes through them.</source>
         <translation>%1 suena solo con su instrumento. Elige un rig para darle un amplificador y pedales; su sonido pasará por ellos.</translation>
     </message>
@@ -4627,6 +4697,14 @@
             <numerusform>%n camino</numerusform>
             <numerusform>%n caminos</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Edit rig</source>
+        <translation>Editar rig</translation>
+    </message>
+    <message>
+        <source>Edit the paths on the board of the rig</source>
+        <translation>Editar los caminos en el tablero del rig</translation>
     </message>
     <message>
         <source>Straight through</source>
@@ -8917,6 +8995,53 @@
         <source>%1 s</source>
         <comment>recording sync timestamp in seconds</comment>
         <translation>%1 s</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RigBoardModel</name>
+    <message>
+        <source> and </source>
+        <translation> y </translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>the rig&apos;s input</source>
+        <translation>la entrada del rig</translation>
+    </message>
+    <message>
+        <source>the rig&apos;s output</source>
+        <translation>la salida del rig</translation>
+    </message>
+    <message>
+        <source>%1, %2, %3 of %4, from %5, to %6</source>
+        <translation>%1, %2, %3 de %4, desde %5, hacia %6</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>desactivado</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>activado</translation>
+    </message>
+    <message>
+        <source>, a file is missing</source>
+        <translation>, falta un archivo</translation>
+    </message>
+    <message>
+        <source>Input, to %1</source>
+        <translation>Entrada, hacia %1</translation>
+    </message>
+    <message>
+        <source>Output, from %1</source>
+        <translation>Salida, desde %1</translation>
     </message>
 </context>
 <context>

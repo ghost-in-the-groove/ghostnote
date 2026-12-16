@@ -2,6 +2,7 @@
 // The guitar cabinet (ADR-0410, section 10): its impulse responses read,
 // trimmed, resampled, levelled and blended into one, kept once, and
 // convolved with a crossfade when the response changes.
+#include <ghostnote/audio/cabinet_curve.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/asset.hpp>
@@ -494,4 +495,38 @@ TEST_CASE("Cabinet in a rig: a file found is heard, its hash being the one it ha
     const std::vector<float> wanted = convolved(frames, *h);
     runRig(engine, frames);
     CHECK(largestDifference(std::span(frames).subspan(64), std::span(wanted).subspan(64)) < 1e-4);
+}
+
+TEST_CASE("Cabinet: the curve the window draws is the response the block plays",
+          "[audio][cabinet]") {
+    // A short click rings flat; a long ring at one pitch stands out where it rings.
+    std::vector<float> click(256, 0.0f);
+    click[0] = 1.0f;
+    const auto flat = audio::cabinetCurve(std::vector{fileOf(click, kRate)}, 0.0, kRate);
+    REQUIRE(flat.has_value());
+    REQUIRE(flat->decibels.size() > 30);
+    CHECK(audio::CabinetCurve::hertzOf(0) == Catch::Approx(62.5));
+    CHECK(audio::CabinetCurve::hertzOf(flat->decibels.size() - 1) <= 12000.0 * 1.0001);
+    for (const double level : flat->decibels) {
+        CHECK(level == Catch::Approx(flat->decibels.front()).margin(0.01));
+    }
+
+    std::vector<float> ring(4800, 0.0f);
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        ring[i] = static_cast<float>(
+            std::sin(2.0 * 3.14159265358979 * 1000.0 * static_cast<double>(i) / kRate) *
+            std::exp(-static_cast<double>(i) / 2400.0));
+    }
+    const auto rung = audio::cabinetCurve(std::vector{fileOf(ring, kRate)}, 0.0, kRate);
+    REQUIRE(rung.has_value());
+    const auto top = std::ranges::max_element(rung->decibels);
+    CHECK(audio::CabinetCurve::hertzOf(static_cast<std::size_t>(top - rung->decibels.begin())) ==
+          Catch::Approx(1000.0).epsilon(0.1));
+    CHECK(*top - rung->decibels.front() > 20.0);
+
+    // What no cabinet plays has no curve, and a lower rate stops lower.
+    CHECK_FALSE(audio::cabinetCurve({}, 0.0, kRate).has_value());
+    const auto low = audio::cabinetCurve(std::vector{fileOf(click, 16000.0, 1)}, 0.0, 16000.0);
+    REQUIRE(low.has_value());
+    CHECK(low->decibels.size() < flat->decibels.size());
 }

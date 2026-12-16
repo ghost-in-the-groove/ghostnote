@@ -334,7 +334,7 @@ std::size_t cableVertexBound(std::span<const CableRoute> routes) noexcept {
     std::size_t bound = 0;
     for (const CableRoute& route : routes) {
         const std::size_t lines = route.stereo ? 2 : 1;
-        bound += lines * ((6 * (kMaxRoutePoints + 1)) + 4 + 2);
+        bound += lines * ((6 * (kMaxRoutePoints + 1)) + 4 + 2) + 6; // and the mark
     }
     return bound;
 }
@@ -383,6 +383,46 @@ std::size_t writeCableVertices(std::vector<BoardVertex>& out, std::span<const Ca
             writer.strip(n, centre, normal, -half, 1.0f, half, 1.0f, colour);
             writer.strip(n, centre, normal, half, 1.0f, edge, 0.0f, colour);
         }
+    }
+    return out.size();
+}
+
+std::size_t appendCableMarks(std::vector<BoardVertex>& out, std::span<const CableRoute> routes,
+                             const CableLook& look, std::optional<std::size_t> lit) {
+    // The bar is as thick as a line's core and reaches a little past the two
+    // lines.
+    const float across = look.stereoGap + look.thickness + (2.0f * look.feather);
+    const float half = 0.5f * look.thickness;
+    for (std::size_t c = 0; c < routes.size(); ++c) {
+        const CableRoute& route = routes[c];
+        const std::optional<BoardPoint> mark = cableMark(route, look.taper);
+        if (!mark) {
+            continue;
+        }
+        const BoardColour& colour = lit == c ? look.lit : look.stereo;
+        const auto channel = [&](std::uint8_t value) {
+            return static_cast<std::uint8_t>(std::clamp(
+                (static_cast<float>(value) * static_cast<float>(colour.a) / 255.0f) + 0.5f, 0.0f,
+                255.0f));
+        };
+        const auto corner = [&](float dx, float dy) {
+            return BoardVertex{.x = mark->x + dx,
+                               .y = mark->y + dy,
+                               .r = channel(colour.r),
+                               .g = channel(colour.g),
+                               .b = channel(colour.b),
+                               .a = colour.a};
+        };
+        const BoardVertex first = corner(-half, -0.5f * across);
+        if (!out.empty()) {
+            const BoardVertex last = out.back();
+            out.push_back(last);
+            out.push_back(first);
+        }
+        out.push_back(first);
+        out.push_back(corner(half, -0.5f * across));
+        out.push_back(corner(-half, 0.5f * across));
+        out.push_back(corner(half, 0.5f * across));
     }
     return out.size();
 }

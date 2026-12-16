@@ -423,6 +423,20 @@ writes songs.
   a style and a gain tag, which travel with it; favourites and recents are the
   player's own and live in the index. `ghostnote-cli rigs --library FOLDER`
   lists, filters and edits them.
+- The Rig tab has a board, opened by "Edit rig" (a button in the tab, a door on
+  the paths card of the strip, Sound > Rig > Edit rig): the rig's blocks as small
+  cards, left to right, with the rig's input and output at the ends and the
+  cables between them, one line for a mono signal and two for a stereo one, a
+  small bar where two become one. A card shows its category's colour and icon,
+  its name and its switch, and says when a file it plays is missing; the block
+  chosen has its full view under the board, as under the strip, and which of
+  the two faces is open is kept from one run to the next. The board is one stop
+  of Tab: Left and Right follow the cables, Up and Down change path, Enter opens
+  the block, Space turns it off and on and Delete takes it out; a screen reader
+  hears a list in running order, "Overdrive, on, 2 of 6, from Gate, to Crunch
+  amp". A board wider than its room scrolls and keeps the chosen block in sight.
+  Sound > Rig > Lay out the board again forgets the places blocks were put in.
+  Moving blocks, drawing cables and the bar of blocks are not there yet.
 - The Rig tab has a browser of rigs, opened by the rig's name in the tab's top
   row, Sound > Rig > Choose a rig or the command palette: over the strip, not a
   dialog, so the score stays in view and playback goes on. Ghostnote's six rigs

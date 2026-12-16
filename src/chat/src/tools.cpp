@@ -206,10 +206,17 @@ void checkGrowth(std::string_view line, const core::Song& song) {
     if (verb == "insert-measures") {
         (void)word();
     }
-    const auto value = word();
+    auto value = word();
     std::size_t count = 1;
     if (!value.empty()) {
-        std::from_chars(value.data(), value.data() + value.size(), count);
+        if (value.front() == '+') {
+            value.remove_prefix(1);
+        }
+        const auto* end = value.data() + value.size();
+        const auto result = std::from_chars(value.data(), end, count);
+        if (result.ec != std::errc{} || result.ptr != end) {
+            throw std::invalid_argument("Invalid measure count");
+        }
     }
     if (count > core::kMaxMeasureBatchCount ||
         count + song.measureCount() > core::kMaxSongMeasures) {

@@ -7952,6 +7952,26 @@
         <translation>Quitar cable</translation>
     </message>
     <message>
+        <source>Connect blocks</source>
+        <translation>Conectar bloques</translation>
+    </message>
+    <message>
+        <source>Move cable</source>
+        <translation>Mover cable</translation>
+    </message>
+    <message>
+        <source>Add path</source>
+        <translation>Añadir camino</translation>
+    </message>
+    <message>
+        <source>Place block</source>
+        <translation>Colocar bloque</translation>
+    </message>
+    <message>
+        <source>Lay out rig</source>
+        <translation>Ordenar rig</translation>
+    </message>
+    <message>
         <source>Write measure</source>
         <translation>Escribir compás</translation>
     </message>

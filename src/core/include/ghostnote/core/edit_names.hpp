@@ -133,6 +133,11 @@ inline constexpr std::string_view kClearSnapshot = "Clear snapshot";
 inline constexpr std::string_view kLoadRig = "Load rig";
 inline constexpr std::string_view kAddCable = "Add cable";
 inline constexpr std::string_view kRemoveCable = "Remove cable";
+inline constexpr std::string_view kConnectBlocks = "Connect blocks";
+inline constexpr std::string_view kMoveCable = "Move cable";
+inline constexpr std::string_view kAddPath = "Add path";
+inline constexpr std::string_view kPlaceBlock = "Place block";
+inline constexpr std::string_view kLayOutRig = "Lay out rig";
 
 inline constexpr std::string_view kWriteMeasure = "Write measure";
 inline constexpr std::string_view kTranspose = "Transpose";
@@ -257,6 +262,11 @@ inline constexpr std::array kCoreEditNames{
     kLoadRig,
     kAddCable,
     kRemoveCable,
+    kConnectBlocks,
+    kMoveCable,
+    kAddPath,
+    kPlaceBlock,
+    kLayOutRig,
     kWriteMeasure,
     kTranspose,
     kChooseStringsAndFrets,

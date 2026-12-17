@@ -121,6 +121,8 @@ How to measure it: Install folder MiB, file count and zip size (recorded 112.7 M
 
 Second reading: The code is as quoted and ADR-0145 does not cover this folder. The first reading's estimate is lowered. The overlay port in `cmake/vcpkg-ports/fluidsynth/vcpkg.json` depends only on `gcem` and `libsndfile`, so there is no glib to drop. The codecs behind libsndfile are imported by its DLL and are needed for SF3 fonts, so they stay. What is left is the test framework's DLLs and whatever the listing shows. The claim about fewer DLLs mapped at start does not hold: a DLL nothing imports is never loaded.
 
+Done on 2026-12-16: `cmake/GhostnotePackaging.cmake` no longer globs vcpkg's `bin` folder; `$<TARGET_RUNTIME_DLLS>` installs the five direct imports (`libfluidsynth-3.dll`, `miniz.dll`, `pugixml.dll`, `sndfile.dll`, `yyjson.dll`) and `GhostnotePackaging.cmake` installs only the seven named transitive codec DLLs imported by `sndfile.dll` (`FLAC.dll`, `libmp3lame.dll`, `mpg123.dll`, `ogg.dll`, `opus.dll`, `vorbis.dll`, `vorbisenc.dll`). Catch2 builds statically (`x64-windows`) and produces no DLL; the listing showed two unused vcpkg DLLs (`FLAC++.dll`, 88,576 B; `vorbisfile.dll`, 37,376 B) that nothing shipped imports. The staged install drops from 127 files (138,488,948 B / 132.073 MiB) to 125 files (138,362,996 B / 131.953 MiB), and the zip from 76,190,833 B (72.661 MiB) to 76,146,491 B (72.619 MiB). The figures are at the end of this file.
+
 ### START-3 · The fonts ship twice
 
 Where: `cmake/GhostnotePackaging.cmake:20`; `src/app/CMakeLists.txt:161`
@@ -230,4 +232,41 @@ The 94 ms a person's cold start took more than the checks' to load its window do
 - A person's start costs 14 to 20 ms to the first frame: 13 to 14 ms before the engine, and 4 to 6 ms as the window completes (its keys, window state, recent songs and the sound restored), which take 3 ms in the checks' start. New settings cost 2 to 6 ms more than kept ones.
 - Before the engine, `main` points the settings at their folder and, in a check with settings of its own, writes one of them to the file (the update check at start turned off, ADR-0246), which a person's own start does not do. These marks do not separate the two, so the measured person's start may cost up to those 13 ms more than a real one.
 - So the 94 ms of the earlier pass was the load of that pass, not the person's start: that pass ran beside other work (20 % busy on average, with peaks of 66 %), these with none.
+
+## Measured on 2026-12-16: START-4, vcpkg DLLs in the package
+
+Release packages (`python scripts/ghostnote.py package`, `release` preset with the included SoundFont and guitar SFZ) before and after replacing the vcpkg `bin/*.dll` glob in `cmake/GhostnotePackaging.cmake`:
+
+| Measure | Before | After | Change |
+|---|---|---|---|
+| Stage file count | 127 | 125 | -2 |
+| Stage install size | 138,488,948 B (132.073 MiB) | 138,362,996 B (131.953 MiB) | -125,952 B (-123.0 KiB) |
+| Zip size (`Ghostnote-0.1.0-windows-x64.zip`) | 76,190,833 B (72.661 MiB) | 76,146,491 B (72.619 MiB) | -44,342 B (-43.3 KiB) |
+| Staged vcpkg DLLs | 14 | 12 | -2 |
+
+PE import graph of all 19 DLLs built in `build/release/vcpkg_installed/x64-windows/bin`:
+
+| DLL | Size (bytes) | Imported by | Before | After |
+|---|---|---|---|---|
+| `libfluidsynth-3.dll` | 604,160 | `ghostnote.exe`, `ghostnote-cli.exe` (`$<TARGET_RUNTIME_DLLS>`) | kept | kept |
+| `miniz.dll` | 91,136 | `ghostnote.exe`, `ghostnote-cli.exe` (`$<TARGET_RUNTIME_DLLS>`) | kept | kept |
+| `pugixml.dll` | 203,776 | `ghostnote.exe`, `ghostnote-cli.exe` (`$<TARGET_RUNTIME_DLLS>`) | kept | kept |
+| `sndfile.dll` | 559,104 | `ghostnote.exe`, `ghostnote-cli.exe`, `libfluidsynth-3.dll` (`$<TARGET_RUNTIME_DLLS>`) | kept | kept |
+| `yyjson.dll` | 247,296 | `ghostnote.exe`, `ghostnote-cli.exe` (`$<TARGET_RUNTIME_DLLS>`) | kept | kept |
+| `FLAC.dll` | 262,656 | `sndfile.dll` (and `FLAC++.dll`) | kept | kept |
+| `libmp3lame.dll` | 372,736 | `sndfile.dll` | kept | kept |
+| `mpg123.dll` | 308,224 | `sndfile.dll` | kept | kept |
+| `ogg.dll` | 31,232 | `sndfile.dll`, `FLAC.dll`, `vorbis.dll`, `vorbisfile.dll` | kept | kept |
+| `opus.dll` | 460,800 | `sndfile.dll` | kept | kept |
+| `vorbis.dll` | 721,920 | `sndfile.dll`, `vorbisenc.dll`, `vorbisfile.dll` | kept | kept |
+| `vorbisenc.dll` | 565,248 | `sndfile.dll` | kept | kept |
+| `FLAC++.dll` | 88,576 | nothing | kept | dropped |
+| `vorbisfile.dll` | 37,376 | nothing | kept | dropped |
+| `out123.dll` | 45,568 | nothing | excluded | dropped |
+| `pkgconf-8.dll` | 89,600 | nothing | excluded | dropped |
+| `syn123.dll` | 118,784 | nothing | excluded | dropped |
+| `yasm.dll` | 157,184 | nothing (`yasmstd.dll`) | excluded | dropped |
+| `yasmstd.dll` | 530,432 | nothing | excluded | dropped |
+
+All package smoke tests (`ghostnote.exe --smoke-test`, `--included-soundfont`, `--included-guitar-sfz`, and `ghostnote-cli.exe` SVG render) passed without Qt or vcpkg on `PATH`, and `ghostnote-cli.exe render-audio` succeeded for `.flac`, `.mp3`, and `.ogg` from the staged install.
 

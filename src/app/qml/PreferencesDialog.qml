@@ -152,6 +152,64 @@ AppDialog {
         return null;
     }
 
+    function formatClock(seconds: real): string {
+        const whole = Math.max(0, Math.floor(seconds));
+        const rest = whole % 60;
+        return Math.floor(whole / 60) + ":" + (rest < 10 ? "0" : "") + rest;
+    }
+
+    function graphicsBackendLabel(): string {
+        let apiName = qsTr("Unknown");
+        switch (graphicsProbe.GraphicsInfo.api) {
+        case GraphicsInfo.Direct3D11:
+            apiName = "Direct3D 11";
+            break;
+        case GraphicsInfo.Direct3D12:
+            apiName = "Direct3D 12";
+            break;
+        case GraphicsInfo.Metal:
+            apiName = "Metal";
+            break;
+        case GraphicsInfo.OpenGL:
+            apiName = "OpenGL";
+            break;
+        case GraphicsInfo.Vulkan:
+            apiName = "Vulkan";
+            break;
+        case GraphicsInfo.Software:
+            apiName = "Software";
+            break;
+        case GraphicsInfo.OpenVG:
+            apiName = "OpenVG";
+            break;
+        case GraphicsInfo.Null:
+            apiName = "Null";
+            break;
+        }
+        const osName = Qt.platform.os;
+        return osName && osName.length > 0 ? (apiName + " (" + osName + ")") : apiName;
+    }
+
+    function buildStatusText(): string {
+        const version = updateCheck.version.length > 0
+                        ? updateCheck.version : Qt.application.version;
+        switch (updateCheck.status) {
+        case "checking":
+            return qsTr("%1 · Checking…").arg(version);
+        case "up-to-date":
+            return qsTr("%1 · Up to date").arg(version);
+        case "new-release":
+            return qsTr("%1 · %2 available").arg(version).arg(updateCheck.newVersion);
+        case "new-on-main":
+            return qsTr("%1 · %n update(s) on main", "", updateCheck.changes).arg(version);
+        case "unknown-build":
+            return qsTr("%1 · Local build").arg(version);
+        case "failed":
+            return qsTr("%1 · Check failed").arg(version);
+        }
+        return qsTr("%1 · Not checked").arg(version);
+    }
+
     function applyZoomFit(fit: string) {
         if (root.view) {
             if (fit === "width") {
@@ -275,12 +333,30 @@ AppDialog {
             return (document && document.metronome) ? qsTr("On") : qsTr("Off");
         case "countIn":
             return playback.countIn ? qsTr("On") : qsTr("Off");
+        case "playbackLoop":
+            if (playback.looping)
+                return qsTr("A–B (%1 – %2)")
+                    .arg(formatClock(playback.loopFrom)).arg(formatClock(playback.loopTo));
+            if (playback.loopMarked)
+                return qsTr("A marked (%1)").arg(formatClock(playback.loopFrom));
+            return qsTr("Off");
+        case "playbackSpeed":
+            return hasOpenScore && document ? (document.speed + " %") : qsTr("No song open");
         case "followPlayback":
             return (view && view.followCursor) ? qsTr("On") : qsTr("Off");
+        case "midiPedal": {
+            const pedalItem = commandItem("sound.pedal");
+            if (pedalItem && pedalItem.text.indexOf(":") >= 0)
+                return pedalItem.text;
+            return pedalItem ? qsTr("Configure…") : qsTr("Window only");
+        }
         case "outputDevice":
             return playback.outputDeviceName.length > 0
                    ? playback.outputDeviceType + " / " + playback.outputDeviceName
                    : qsTr("System default");
+        case "deviceFormat":
+            return playback.deviceDescription.length > 0
+                   ? playback.deviceDescription : qsTr("Opens on play");
         case "soundFont":
             return playback.loadingSoundFont
                    ? qsTr("Opening…")
@@ -295,6 +371,23 @@ AppDialog {
             const found = formats.find(f => f.name === playback.audioFormat);
             return found ? found.label : playback.audioFormat;
         }
+        case "crashRecovery":
+            return (documentSet !== null && documentSet.recoveryFolder.length > 0)
+                   ? qsTr("Every 5 seconds") : qsTr("Off");
+        case "atomicSaving":
+            return qsTr("Atomic save");
+        case "layoutCache":
+            return qsTr("Up to 6 views / 128 MB");
+        case "audioEngine":
+            return playback.deviceDescription.length > 0
+                   ? qsTr("Device active") : qsTr("Idle until play");
+        case "graphicsBackend":
+            return graphicsBackendLabel();
+        case "buildUpdates":
+            return buildStatusText();
+        case "diagnosticPaths":
+            return (documentSet !== null && documentSet.recoveryFolder.length > 0)
+                   ? qsTr("Active") : qsTr("Recovery off");
         }
         return "";
     }
@@ -567,6 +660,9 @@ AppDialog {
         property string helpText: meta ? meta.description : ""
         property bool isDefault: true
         property bool showReset: true
+        property bool restartRequired: false
+        property string noticeText: ""
+        property bool noticeWarning: false
         default property alias controlData: controlSlot.data
 
         signal resetRequested()
@@ -596,6 +692,24 @@ AppDialog {
                     font.weight: Font.DemiBold
                     color: Theme.ink
                     wrapMode: Text.Wrap
+                }
+                Rectangle {
+                    visible: prefRow.restartRequired
+                    implicitWidth: restartLabel.implicitWidth + 12
+                    implicitHeight: restartLabel.implicitHeight + 4
+                    radius: Theme.radiusSmall
+                    color: Theme.dangerSurface
+                    border.color: Theme.line
+
+                    PlainLabel {
+                        id: restartLabel
+
+                        objectName: "prefRestart-" + prefRow.prefId
+                        anchors.centerIn: parent
+                        text: qsTr("Requires restart")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.dangerInk
+                    }
                 }
                 Rectangle {
                     implicitWidth: scopeLabel.implicitWidth + 12
@@ -633,8 +747,19 @@ AppDialog {
                 wrapMode: Text.Wrap
             }
 
+            Label {
+                objectName: "prefNotice-" + prefRow.prefId
+                Layout.fillWidth: true
+                visible: prefRow.noticeText.length > 0
+                text: prefRow.noticeText
+                font.pixelSize: Theme.fontSmall
+                color: prefRow.noticeWarning ? Theme.dangerInk : Theme.inkSoft
+                wrapMode: Text.Wrap
+            }
+
             RowLayout {
                 Layout.fillWidth: true
+                visible: prefRow.showReset || controlSlot.children.length > 0
                 spacing: 8
 
                 RowLayout {
@@ -774,6 +899,14 @@ AppDialog {
     ColumnLayout {
         width: root.availableWidth
         spacing: 10
+
+        Item {
+            id: graphicsProbe
+
+            visible: false
+            width: 0
+            height: 0
+        }
 
         Rectangle {
             Layout.fillWidth: true
@@ -1275,6 +1408,8 @@ AppDialog {
                 prefId: "language"
                 scope: root.scopeApp
                 showReset: false
+                restartRequired: true
+                noticeText: qsTr("Changing the launch language (--language) takes effect after restarting Ghostnote.")
             }
 
             SectionHeading {
@@ -1929,12 +2064,23 @@ AppDialog {
         ColumnLayout {
             spacing: 10
 
+            CategoryNote {
+                objectName: "playbackScopeNote"
+                text: qsTr("Metronome and playback speed apply to the open song; count-in, A–B loop, and follow playback apply to this window session. None of them modify your song or change its saved mix.")
+            }
+
+            SectionHeading {
+                title: qsTr("Click and count-in")
+            }
+
             PreferenceRow {
                 prefId: "metronome"
                 title: qsTr("Metronome")
-                scope: root.scopeWindow
+                scope: root.scopeSong
                 valueText: (root.document && root.document.metronome) ? qsTr("On") : qsTr("Off")
                 helpText: qsTr("Plays a steady metronome click along with the open song during playback.")
+                noticeText: root.document === null
+                            ? qsTr("Open or start a song to enable the metronome.") : ""
                 isDefault: !root.document || !root.document.metronome
                 onResetRequested: {
                     if (root.document)
@@ -1956,7 +2102,7 @@ AppDialog {
             PreferenceRow {
                 prefId: "countIn"
                 title: qsTr("Count-in")
-                scope: root.scopeWindow
+                scope: root.scopeSession
                 valueText: root.playback.countIn ? qsTr("On") : qsTr("Off")
                 helpText: qsTr("Plays one measure of metronome clicks before playback begins.")
                 isDefault: !root.playback.countIn
@@ -1970,16 +2116,73 @@ AppDialog {
                 }
             }
 
+            SectionHeading {
+                title: qsTr("Loop and speed")
+            }
+
+            PreferenceRow {
+                prefId: "playbackLoop"
+                scope: root.scopeSession
+                isDefault: !root.playback.loopMarked && !root.playback.looping
+                noticeText: !root.hasOpenScore
+                            ? qsTr("Open a song with measures to mark an A–B loop. Saved loops and Speed trainer live in Sound ▸ Saved loops and the speed popup.")
+                            : qsTr("Saved loops and Speed trainer ramps are configured in Sound ▸ Saved loops and the command bar speed popup.")
+                onResetRequested: root.playback.clearLoop()
+
+                TextButton {
+                    objectName: "prefControl-playbackLoop"
+                    text: root.playback.looping
+                          ? qsTr("End A–B loop")
+                          : root.playback.loopMarked ? qsTr("Mark B") : qsTr("Mark A")
+                    enabled: root.hasOpenScore
+                    Accessible.name: text
+                    onClicked: root.playback.markLoop()
+                }
+            }
+
+            PreferenceRow {
+                prefId: "playbackSpeed"
+                scope: root.scopeSong
+                isDefault: !root.document || root.document.speed === 100
+                noticeText: !root.hasOpenScore
+                            ? qsTr("Open a song with measures to scale playback speed.") : ""
+                onResetRequested: {
+                    if (root.document)
+                        root.document.speed = 100;
+                }
+
+                Stepper {
+                    objectName: "prefControl-playbackSpeed"
+                    from: 25
+                    to: 200
+                    stepSize: 5
+                    enabled: root.hasOpenScore && root.document !== null
+                    value: root.document ? root.document.speed : 100
+                    Accessible.name: qsTr("Playback speed")
+                    textFromValue: (value, locale) => value + " %"
+                    onValueModified: {
+                        if (root.document)
+                            root.document.speed = value;
+                    }
+                }
+            }
+
+            SectionHeading {
+                title: qsTr("Score following and pedal")
+            }
+
             PreferenceRow {
                 prefId: "followPlayback"
                 title: qsTr("Follow playback")
-                scope: root.scopeWindow
+                scope: root.scopeSession
                 valueText: (root.view && root.view.followCursor) ? qsTr("On") : qsTr("Off")
                 helpText: qsTr("Scrolls the score automatically so the playing system stays in view.")
-                isDefault: !root.view || !root.view.followCursor
+                noticeText: root.view === null
+                            ? qsTr("Unavailable because no score view is attached.") : ""
+                isDefault: !root.view || root.view.followCursor === true
                 onResetRequested: {
                     if (root.view)
-                        root.view.followCursor = false;
+                        root.view.followCursor = true;
                 }
 
                 SegmentedControl {
@@ -1993,6 +2196,27 @@ AppDialog {
                     }
                 }
             }
+
+            PreferenceRow {
+                prefId: "midiPedal"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: root.commandItem("sound.pedal") === null
+                            ? qsTr("Unavailable outside the main window; open Sound ▸ MIDI pedal… in the window to configure a foot switch.")
+                            : ""
+
+                TextButton {
+                    objectName: "prefControl-midiPedal"
+                    text: qsTr("MIDI pedal…")
+                    enabled: root.commandItem("sound.pedal") !== null
+                    Accessible.name: qsTr("Open MIDI pedal configuration")
+                    onClicked: {
+                        const item = root.commandItem("sound.pedal");
+                        if (item)
+                            item.triggered();
+                    }
+                }
+            }
         }
     }
 
@@ -2000,6 +2224,15 @@ AppDialog {
         id: audioPage
 
         ColumnLayout {
+            property bool deviceListChecked: root.playback.outputDevices.length > 0
+            readonly property bool chosenDevicePresent: root.playback.outputDeviceName.length === 0
+                                                        || root.playback.outputDevices.some(
+                                                            dev => dev.type === root.playback.outputDeviceType
+                                                                   && dev.name === root.playback.outputDeviceName)
+            readonly property bool chosenDeviceMissing: root.playback.outputDeviceName.length > 0
+                                                        && deviceListChecked
+                                                        && !root.playback.listingOutputDevices
+                                                        && !chosenDevicePresent
             readonly property var outputChoices: {
                 const choices = [{ type: "", name: "", label: qsTr("System default") }];
                 for (const dev of root.playback.outputDevices) {
@@ -2009,23 +2242,33 @@ AppDialog {
                         label: dev.type + " / " + dev.name
                     });
                 }
-                if (root.playback.outputDeviceName.length > 0) {
-                    const exists = choices.some(c => c.type === root.playback.outputDeviceType
-                                                     && c.name === root.playback.outputDeviceName);
-                    if (!exists) {
-                        choices.push({
-                            type: root.playback.outputDeviceType,
-                            name: root.playback.outputDeviceName,
-                            label: root.playback.outputDeviceType + " / " + root.playback.outputDeviceName
-                        });
-                    }
+                if (root.playback.outputDeviceName.length > 0 && !chosenDevicePresent) {
+                    choices.push({
+                        type: root.playback.outputDeviceType,
+                        name: root.playback.outputDeviceName,
+                        label: root.playback.outputDeviceType + " / " + root.playback.outputDeviceName
+                               + " (" + qsTr("unavailable") + ")"
+                    });
                 }
                 return choices;
             }
             readonly property int outputChoiceIndex: Math.max(0, outputChoices.findIndex(
                 c => c.type === root.playback.outputDeviceType && c.name === root.playback.outputDeviceName))
 
+            Connections {
+                target: root.playback
+
+                function onListingOutputDevicesChanged() {
+                    if (!root.playback.listingOutputDevices)
+                        deviceListChecked = true;
+                }
+            }
+
             spacing: 10
+
+            SectionHeading {
+                title: qsTr("Output device and format")
+            }
 
             PreferenceRow {
                 prefId: "outputDevice"
@@ -2035,6 +2278,13 @@ AppDialog {
                            ? root.playback.outputDeviceType + " / " + root.playback.outputDeviceName
                            : qsTr("System default")
                 helpText: qsTr("Selects the audio output device used for playback and test tones.")
+                noticeWarning: chosenDeviceMissing
+                noticeText: chosenDeviceMissing
+                            ? qsTr("“%1” is currently unavailable or disconnected. Choose System default or another connected device, or click Refresh after reconnecting it.").arg(root.playback.outputDeviceName)
+                            : (deviceListChecked && !root.playback.listingOutputDevices
+                               && root.playback.outputDevices.length === 0)
+                              ? qsTr("No audio output devices were reported by the driver; playback will try the system default when started.")
+                              : ""
                 isDefault: root.playback.outputDeviceName.length === 0
                 onResetRequested: root.playback.setOutputDevice("", "")
 
@@ -2058,6 +2308,27 @@ AppDialog {
             }
 
             PreferenceRow {
+                prefId: "deviceFormat"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: root.playback.deviceDescription.length > 0
+                            ? qsTr("Active device format: %1. Offline audio export defaults to 48 kHz and can be changed in the export dialog.").arg(root.playback.deviceDescription)
+                            : qsTr("Audio hardware opens lazily on the first Play or test tone so startup stays silent. Sample rate and buffer size come from the active driver; offline audio export defaults to 48 kHz.")
+
+                TextButton {
+                    objectName: "prefControl-deviceFormat"
+                    text: root.playback.playing ? qsTr("Playing…") : qsTr("Play test tone")
+                    enabled: !root.playback.playing
+                    Accessible.name: qsTr("Play audio test tone")
+                    onClicked: root.playback.playTestTone(440, 1.5)
+                }
+            }
+
+            SectionHeading {
+                title: qsTr("Sound sources")
+            }
+
+            PreferenceRow {
                 prefId: "soundFont"
                 title: qsTr("SoundFont")
                 scope: root.scopeApp
@@ -2067,6 +2338,9 @@ AppDialog {
                              ? root.playback.soundFontName
                              : qsTr("Built-in synthesizer")
                 helpText: qsTr("Chooses the SoundFont bank used to render melodic and drum tracks.")
+                noticeText: root.playback.includedSoundFont.length === 0
+                            ? qsTr("“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.")
+                            : ""
                 isDefault: root.playback.soundFont === root.playback.includedSoundFont
                 onResetRequested: {
                     if (root.playback.includedSoundFont.length > 0)
@@ -2082,6 +2356,25 @@ AppDialog {
                     Accessible.name: qsTr("Choose SoundFont")
                     onClicked: root.chooseSoundFontRequested()
                 }
+                TextButton {
+                    objectName: "prefAction-useIncludedSoundFont"
+                    text: qsTr("Use included")
+                    enabled: root.playback.includedSoundFont.length > 0
+                             && root.playback.soundFont !== root.playback.includedSoundFont
+                             && !root.playback.loadingSoundFont
+                    Accessible.name: qsTr("Use included SoundFont")
+                    onClicked: root.playback.setSoundFont(root.playback.includedSoundFont)
+                }
+                TextButton {
+                    objectName: "prefAction-useBuiltinSound"
+                    text: qsTr("Built-in synth")
+                    enabled: (root.playback.soundFont.length > 0
+                              || root.playback.guitarSfz.length > 0
+                              || root.playback.bassSfz.length > 0)
+                             && !root.playback.loadingSoundFont
+                    Accessible.name: qsTr("Use built-in synthesizer")
+                    onClicked: root.playback.useBuiltinSound()
+                }
             }
 
             PreferenceRow {
@@ -2092,6 +2385,9 @@ AppDialog {
                            ? root.playback.guitarSfzName
                            : qsTr("None")
                 helpText: qsTr("Overrides guitar tracks with a dedicated SFZ sample instrument.")
+                noticeText: root.playback.includedGuitarSfz.length === 0
+                            ? qsTr("“Use included guitar” is unavailable because no bundled guitar SFZ is installed alongside this build; choose a local .sfz file instead.")
+                            : ""
                 isDefault: root.playback.guitarSfz.length === 0
                 onResetRequested: root.playback.clearSfz("guitars")
 
@@ -2101,6 +2397,15 @@ AppDialog {
                     enabled: !root.playback.loadingSoundFont
                     Accessible.name: qsTr("Choose guitar SFZ instrument")
                     onClicked: root.chooseGuitarSfzRequested()
+                }
+                TextButton {
+                    objectName: "prefAction-useIncludedGuitarSfz"
+                    text: qsTr("Use included")
+                    enabled: root.playback.includedGuitarSfz.length > 0
+                             && root.playback.guitarSfz !== root.playback.includedGuitarSfz
+                             && !root.playback.loadingSoundFont
+                    Accessible.name: qsTr("Use included guitar SFZ")
+                    onClicked: root.playback.setSfz("guitars", root.playback.includedGuitarSfz)
                 }
             }
 
@@ -2123,6 +2428,18 @@ AppDialog {
                     onClicked: root.chooseBassSfzRequested()
                 }
             }
+
+            CategoryNote {
+                objectName: "audioErrorNote"
+                visible: root.playback.errorMessage.length > 0
+                color: Theme.dangerInk
+                text: root.playback.errorMessage
+            }
+
+            CategoryNote {
+                objectName: "audioMixScopeNote"
+                text: qsTr("Changing output devices or sound sources updates playback synthesis only and never modifies a song's saved mix.")
+            }
         }
     }
 
@@ -2131,6 +2448,10 @@ AppDialog {
 
         ColumnLayout {
             spacing: 10
+
+            SectionHeading {
+                title: qsTr("Audio export")
+            }
 
             PreferenceRow {
                 prefId: "audioFormat"
@@ -2149,12 +2470,28 @@ AppDialog {
                 }
             }
 
-            CategoryNote {
-                visible: root.documentSet !== null && root.documentSet.recoveryFolder.length > 0
-                text: root.documentSet ? qsTr("Recovery folder: %1").arg(root.documentSet.recoveryFolder) : ""
+            SectionHeading {
+                title: qsTr("Autosave and crash recovery")
             }
-            CategoryNote {
-                text: qsTr("Autosave and backup retention preferences will be organised here.")
+
+            PreferenceRow {
+                prefId: "crashRecovery"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: (root.documentSet !== null && root.documentSet.recoveryFolder.length > 0)
+                            ? qsTr("Recovery folder: %1. Opening or resetting preferences never deletes recovery files.").arg(root.documentSet.recoveryFolder)
+                            : qsTr("Crash recovery is inactive in this session because no recovery folder is configured.")
+            }
+
+            SectionHeading {
+                title: qsTr("Saving and backups")
+            }
+
+            PreferenceRow {
+                prefId: "atomicSaving"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: qsTr("Imported scores (.gp, .gpx, .musicxml, .mid) use Save As… to choose a .ghost file; File ▸ Open recent remembers up to 8 recent songs.")
             }
         }
     }
@@ -2165,8 +2502,87 @@ AppDialog {
         ColumnLayout {
             spacing: 10
 
-            CategoryNote {
-                text: qsTr("Performance and diagnostics preferences will be organised here.")
+            SectionHeading {
+                title: qsTr("Performance")
+            }
+
+            PreferenceRow {
+                prefId: "layoutCache"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: root.hasOpenScore && root.document
+                            ? qsTr("Current song: %1, %2%3.")
+                                  .arg(qsTr("%n page(s)", "", root.document.pageCount))
+                                  .arg(qsTr("%n measure(s)", "", root.document.measureCount))
+                                  .arg(root.document.busy ? qsTr(" (updating layout)") : "")
+                            : qsTr("Open a song to see live layout activity.")
+            }
+
+            PreferenceRow {
+                prefId: "audioEngine"
+                scope: root.scopeApp
+                showReset: false
+                noticeText: root.playback.loadingSoundFont
+                            ? qsTr("Loading SoundFont or SFZ instrument bank in the background…")
+                            : root.playback.deviceDescription.length > 0
+                              ? qsTr("Active audio device: %1.").arg(root.playback.deviceDescription)
+                              : qsTr("Audio output device stays closed until the first Play or test tone.")
+            }
+
+            SectionHeading {
+                title: qsTr("Diagnostics")
+            }
+
+            PreferenceRow {
+                prefId: "graphicsBackend"
+                scope: root.scopeApp
+                showReset: false
+                restartRequired: true
+                noticeText: qsTr("Graphics API overrides (such as QSG_RHI_BACKEND or QT_QUICK_BACKEND) take effect only after restarting Ghostnote.")
+            }
+
+            PreferenceRow {
+                prefId: "buildUpdates"
+                scope: root.scopeApp
+                showReset: false
+                noticeWarning: root.updateCheck.status === "failed"
+                noticeText: root.updateCheck.status === "failed"
+                            ? root.updateCheck.error
+                            : root.updateCheck.status === "unknown-build"
+                              ? qsTr("Automatic commit comparison is unavailable because this build lacks commit metadata.")
+                              : ""
+
+                TextButton {
+                    objectName: "prefControl-buildUpdates"
+                    text: root.updateCheck.status === "checking"
+                          ? qsTr("Checking…") : qsTr("Check for updates…")
+                    enabled: root.updateCheck.status !== "checking"
+                    Accessible.name: qsTr("Check for updates")
+                    onClicked: {
+                        const item = root.commandItem("help.checkUpdates");
+                        if (item)
+                            item.triggered();
+                        else
+                            root.updateCheck.check();
+                    }
+                }
+            }
+
+            PreferenceRow {
+                prefId: "diagnosticPaths"
+                scope: root.scopeApp
+                showReset: false
+                restartRequired: true
+                noticeText: {
+                    const rec = (root.documentSet !== null && root.documentSet.recoveryFolder.length > 0)
+                                ? root.documentSet.recoveryFolder
+                                : qsTr("None (disabled)");
+                    const cfg = root.windowSettings.settingsFile.length > 0
+                                ? root.windowSettings.settingsFile
+                                : qsTr("System application settings");
+                    return qsTr("Recovery: %1 · Settings: %2. Launch overrides (--recovery-folder, --window-state) require a restart.")
+                        .arg(rec).arg(cfg);
+                }
             }
         }
     }

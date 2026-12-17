@@ -33,22 +33,22 @@ QtObject {
         {
             id: "playback",
             label: qsTr("Playback"),
-            summary: qsTr("Metronome, count-in, and score following during playback.")
+            summary: qsTr("Metronome, count-in, A–B loop, speed, score following, and MIDI pedal.")
         },
         {
             id: "audio",
             label: qsTr("Audio"),
-            summary: qsTr("Output device and instrument sound sources.")
+            summary: qsTr("Output device, sample rate and buffer status, test tone, and sound sources.")
         },
         {
             id: "files",
             label: qsTr("Files"),
-            summary: qsTr("Audio export defaults and unsaved song recovery.")
+            summary: qsTr("Audio export defaults, crash-recovery autosave, and safe saving.")
         },
         {
             id: "advanced",
             label: qsTr("Advanced"),
-            summary: qsTr("Diagnostics and performance settings.")
+            summary: qsTr("Layout memory, audio performance, graphics diagnostics, and build paths.")
         }
     ]
 
@@ -280,6 +280,22 @@ QtObject {
             keywords: "count-in pre-roll lead-in metronome click clicks cuenta previa entrada metrónomo metronomo clic"
         },
         {
+            prefId: "playbackLoop",
+            categoryId: "playback",
+            sectionId: "",
+            title: qsTr("A–B loop"),
+            description: qsTr("Loops playback between marked A and B positions in the open song; saved loops and Speed trainer live in the Sound menu."),
+            keywords: "loop a-b repeat section practice trainer bucle repetir sección seccion práctica practica"
+        },
+        {
+            prefId: "playbackSpeed",
+            categoryId: "playback",
+            sectionId: "",
+            title: qsTr("Playback speed"),
+            description: qsTr("Scales playback tempo between 25 % and 200 % for the open song without changing its saved tempo."),
+            keywords: "speed tempo slow fast practice percent velocidad lento rápido rapido porcentaje"
+        },
+        {
             prefId: "followPlayback",
             categoryId: "playback",
             sectionId: "",
@@ -288,12 +304,28 @@ QtObject {
             keywords: "follow scroll cursor auto-scroll playback seguimiento desplazamiento reproducir reproducción reproduccion"
         },
         {
+            prefId: "midiPedal",
+            categoryId: "playback",
+            sectionId: "",
+            title: qsTr("MIDI pedal"),
+            description: qsTr("Opens the MIDI pedal dialog to bind foot switches to playback, page turns, and rig macros."),
+            keywords: "midi pedal foot switch controller macro learn dialog pedal pie controlador"
+        },
+        {
             prefId: "outputDevice",
             categoryId: "audio",
             sectionId: "",
             title: qsTr("Audio output device"),
-            description: qsTr("Selects the audio output device used for playback and test tones."),
-            keywords: "audio output device speakers headphones driver soundcard dispositivo salida audio altavoces auriculares"
+            description: qsTr("Selects the audio output device used for playback and test tones, and checks whether it is available."),
+            keywords: "audio output device speakers headphones driver soundcard missing recover test tone dispositivo salida audio altavoces auriculares faltante tono prueba"
+        },
+        {
+            prefId: "deviceFormat",
+            categoryId: "audio",
+            sectionId: "",
+            title: qsTr("Sample rate and buffer size"),
+            description: qsTr("Reports the active sample rate and buffer size chosen by your audio output device and driver."),
+            keywords: "sample rate buffer size latency hz samples device audio driver frecuencia muestreo búfer bufer latencia muestras"
         },
         {
             prefId: "soundFont",
@@ -301,7 +333,7 @@ QtObject {
             sectionId: "",
             title: qsTr("SoundFont"),
             description: qsTr("Chooses the SoundFont bank used to render melodic and drum tracks."),
-            keywords: "soundfont sf2 synth synthesizer midi sound fuente sonido sintetizador"
+            keywords: "soundfont sf2 sf3 synth synthesizer builtin included midi sound fuente sonido sintetizador incluido"
         },
         {
             prefId: "guitarSfz",
@@ -309,7 +341,7 @@ QtObject {
             sectionId: "",
             title: qsTr("Guitar SFZ instrument"),
             description: qsTr("Overrides guitar tracks with a dedicated SFZ sample instrument."),
-            keywords: "sfz sample instrument guitar sound muestra guitarra sonido"
+            keywords: "sfz sample instrument guitar included sound muestra guitarra incluida sonido"
         },
         {
             prefId: "bassSfz",
@@ -326,6 +358,62 @@ QtObject {
             title: qsTr("Default audio export format"),
             description: qsTr("Sets the audio file format used by one-click export and preselected in the export dialog."),
             keywords: "export audio wav flac mp3 ogg format formato exportación exportacion"
+        },
+        {
+            prefId: "crashRecovery",
+            categoryId: "files",
+            sectionId: "",
+            title: qsTr("Crash-recovery autosave"),
+            description: qsTr("Writes a separate crash-recovery copy 5 seconds after unsaved changes without overwriting saved files or deleting recovery files on reset."),
+            keywords: "autosave recovery crash restore folder unsaved backup autoguardado recuperación recuperacion carpeta sin guardar"
+        },
+        {
+            prefId: "atomicSaving",
+            categoryId: "files",
+            sectionId: "",
+            title: qsTr("Safe saving and backups"),
+            description: qsTr("Saves .ghost songs atomically via a temporary file without creating separate .bak copies or overwriting files on a timer."),
+            keywords: "backup backups save atomic temporary .bak overwrite copy copia seguridad copias guardado atómico atomico"
+        },
+        {
+            prefId: "layoutCache",
+            categoryId: "advanced",
+            sectionId: "",
+            title: qsTr("Layout cache and memory"),
+            description: qsTr("Keeps up to 6 recent track and page views within a 128 MB geometry budget for incremental re-layout."),
+            keywords: "performance memory cache layout incremental views budget mb rendimiento memoria caché cache maquetación maquetacion"
+        },
+        {
+            prefId: "audioEngine",
+            categoryId: "advanced",
+            sectionId: "",
+            title: qsTr("Audio engine and rig timing"),
+            description: qsTr("Runs song preparation and rig cost measurement on background workers while keeping the audio callback lock-free."),
+            keywords: "performance audio thread lock-free worker rig timing latency rendimiento hilo audio trabajador latencia"
+        },
+        {
+            prefId: "graphicsBackend",
+            categoryId: "advanced",
+            sectionId: "",
+            title: qsTr("Graphics and platform"),
+            description: qsTr("Shows the active Qt Quick graphics API and platform plugin; changing the backend requires a restart."),
+            keywords: "diagnostics graphics backend renderer rhi opengl vulkan direct3d metal software platform restart diagnóstico diagnostico gráficos graficos motor reinicio"
+        },
+        {
+            prefId: "buildUpdates",
+            categoryId: "advanced",
+            sectionId: "",
+            title: qsTr("Build and update diagnostics"),
+            description: qsTr("Shows this build's version and update-check status, and runs a GitHub version check."),
+            keywords: "diagnostics version build updates github check status diagnóstico diagnostico versión version compilación compilacion actualizaciones"
+        },
+        {
+            prefId: "diagnosticPaths",
+            categoryId: "advanced",
+            sectionId: "",
+            title: qsTr("Recovery and settings paths"),
+            description: qsTr("Shows the active crash-recovery folder and settings storage; changing launch paths requires a restart."),
+            keywords: "diagnostics path folder recovery settings ini restart launch flags diagnóstico diagnostico ruta carpeta configuración configuracion reinicio"
         }
     ]
 

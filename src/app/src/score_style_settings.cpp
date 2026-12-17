@@ -11,6 +11,15 @@ ScoreStyleSettings* ScoreStyleSettings::forWindow(QWindow* window) {
     return settings ? settings : new ScoreStyleSettings(window);
 }
 
+notation::ScoreStyle ScoreStyleSettings::styleOf(QObject* owner) {
+    for (auto* object = owner; object; object = object->parent()) {
+        if (auto* window = qobject_cast<QWindow*>(object)) {
+            return forWindow(window)->style();
+        }
+    }
+    return {};
+}
+
 void ScoreStyleSettings::setStyle(notation::ScoreStyle style) {
     if (style_ != style) {
         style_ = style;

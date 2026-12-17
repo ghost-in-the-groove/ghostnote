@@ -30,4 +30,6 @@ with and the existing paint ticket discards obsolete results. Parsed drawing
 paths are shared across zoom levels and limited to the five optional families.
 The fit can change the proportions of a glyph compared with engraving directly
 at the font's natural metrics. SVG and custom metadata keep their existing
-semantics. The CLI exposes the presets on PDF output.
+semantics. PDF export captures the window style when requested. Its worker
+loads fitted outlines for that export only. The CLI selects the same presets
+with explicit PDF options.

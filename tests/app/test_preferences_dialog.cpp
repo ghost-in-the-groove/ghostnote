@@ -11,6 +11,7 @@
 #include "key_map.hpp"
 #include "recovery_store.hpp"
 #include "score_document.hpp"
+#include "score_style_settings.hpp"
 #include "songs_to_edit.hpp"
 #include "themes.hpp"
 #include "updates.hpp"
@@ -926,6 +927,9 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
                strokePicker->property("currentIndex").toInt() == 2;
     }));
     CHECK(stylePicker->property("currentText").toString().contains(QStringLiteral("Petaluma")));
+    const auto exportStyle = ghostnote::app::ScoreStyleSettings::styleOf(score);
+    CHECK(exportStyle.face == ghostnote::notation::ScoreFace::Petaluma);
+    CHECK(exportStyle.stroke == ghostnote::notation::StaffStroke::Fine);
     REQUIRE(QMetaObject::invokeMethod(resetStyle, "clicked"));
     CHECK(stylePicker->property("currentIndex").toInt() == 0);
     CHECK(strokePicker->property("currentIndex").toInt() == 2);

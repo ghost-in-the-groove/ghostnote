@@ -43,6 +43,8 @@
 #include "mix_changes.hpp"
 #include "mix_lane.hpp"
 #include "score_common.hpp"
+#include "score_style.hpp"
+#include "score_style_settings.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
 #include <QByteArray>
@@ -3884,34 +3886,35 @@ void ScoreDocument::exportPdf(const QUrl& file) {
                   tr("Could not export %1: %2").arg(local, tr("The music font is missing.")));
         return;
     }
+    const auto style = ScoreStyleSettings::styleOf(this);
     whenDone(
-        QtConcurrent::run(
-            &exportQueue_,
-            [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
-             views = trackViews_, font, outlines, local] {
-                std::string pdf;
-                try {
-                    const auto staves =
-                        notation::selectTracks(*song, tracks, viewsOf(tracks, views));
-                    const notation::FittedPages fitted =
-                        notation::layoutView(*song, staves, *font, song->layoutSettings());
-                    pdf = notation::toPdf(fitted.pages, *outlines,
-                                          {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
-                                           .title = song->info().title,
-                                           .compress = io::zlibCompress});
-                } catch (const std::exception& error) {
-                    return qstring(error.what());
-                }
-                // Written whole or not at all: a failed export leaves no half
-                // file behind.
-                QSaveFile out(local);
-                const auto size = static_cast<qint64>(pdf.size());
-                if (!out.open(QIODevice::WriteOnly) || out.write(pdf.data(), size) != size ||
-                    !out.commit()) {
-                    return out.errorString();
-                }
-                return QString();
-            }),
+        QtConcurrent::run(&exportQueue_,
+                          [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
+                           views = trackViews_, font, outlines, local, style] {
+                              std::string pdf;
+                              try {
+                                  const auto staves =
+                                      notation::selectTracks(*song, tracks, viewsOf(tracks, views));
+                                  const notation::FittedPages fitted = notation::layoutView(
+                                      *song, staves, *font, song->layoutSettings());
+                                  pdf = scorePdf(fitted.pages, *outlines,
+                                                 {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
+                                                  .title = song->info().title,
+                                                  .compress = io::zlibCompress,
+                                                  .style = style});
+                              } catch (const std::exception& error) {
+                                  return qstring(error.what());
+                              }
+                              // Written whole or not at all: a failed export leaves no half
+                              // file behind.
+                              QSaveFile out(local);
+                              const auto size = static_cast<qint64>(pdf.size());
+                              if (!out.open(QIODevice::WriteOnly) ||
+                                  out.write(pdf.data(), size) != size || !out.commit()) {
+                                  return out.errorString();
+                              }
+                              return QString();
+                          }),
         this,
         [this, local](const QString& error) {
             if (error.isEmpty()) {

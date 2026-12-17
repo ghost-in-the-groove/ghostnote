@@ -15,6 +15,8 @@ class ScoreStyleSettings : public QObject {
 public:
     using QObject::QObject;
     [[nodiscard]] static ScoreStyleSettings* forWindow(QWindow* window);
+    /// Capture the style of a document's owning window before posting an export.
+    [[nodiscard]] static notation::ScoreStyle styleOf(QObject* owner);
     [[nodiscard]] notation::ScoreStyle style() const noexcept { return style_; }
     void setStyle(notation::ScoreStyle style);
 signals:

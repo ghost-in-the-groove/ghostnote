@@ -23,7 +23,9 @@
 
 #include "audio_controller.hpp"
 #include "score_document.hpp"
+#include "score_style_settings.hpp"
 #include "songs_to_edit.hpp"
+#include "window_state.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
@@ -82,13 +84,17 @@ std::filesystem::path pathOf(const QString& file) {
 
 // The PDF the document exports of its song into `folder`, empty if the export
 // failed or wrote nothing.
-QByteArray exportedPdf(ScoreDocument& score, const QTemporaryDir& folder) {
+QByteArray exportedPdf(ScoreDocument& score, const QTemporaryDir& folder,
+                       const std::function<void()>& afterStart = {}) {
     std::optional<bool> written;
     const auto connection =
         QObject::connect(&score, &ScoreDocument::exportFinished,
                          [&written](const QUrl& /*file*/, bool ok) { written = ok; });
     // ".pdf" is added.
     score.exportPdf(QUrl::fromLocalFile(folder.filePath(QStringLiteral("score"))));
+    if (afterStart) {
+        afterStart();
+    }
     const bool finished = settle([&written] { return written.has_value(); });
     QObject::disconnect(connection);
     if (!finished || !*written) {
@@ -237,6 +243,35 @@ private:
 };
 
 } // namespace
+
+TEST_CASE("Score style: desktop PDF snapshots the owning window at export time", "[app][style]") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    QWindow window;
+    ghostnote::app::WindowState settings;
+    settings.setAppWindow(&window);
+    QObject tabs(&window);
+    ScoreDocument score(&tabs);
+    score.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(settle([&] { return !score.busy() && score.pageCount() > 0; }));
+    const auto original = score.page(0);
+    const auto standard = exportedPdf(score, folder);
+    REQUIRE(standard.startsWith("%PDF"));
+    settings.setScoreStyle(QStringLiteral("Petaluma"));
+    const auto jazz =
+        exportedPdf(score, folder, [&] { settings.setScoreStyle(QStringLiteral("Bravura")); });
+    REQUIRE(jazz.startsWith("%PDF"));
+    CHECK(jazz != standard);
+    CHECK(exportedPdf(score, folder) == standard);
+    settings.setScoreStyle(QStringLiteral("Petaluma"));
+    CHECK(exportedPdf(score, folder) == jazz);
+    settings.setStaffStroke(QStringLiteral("fine"));
+    const auto fine = exportedPdf(score, folder);
+    CHECK(fine.startsWith("%PDF"));
+    CHECK(fine != jazz);
+    CHECK(score.page(0) == original);
+    CHECK_FALSE(score.modified());
+}
 
 TEST_CASE("exporting: a PDF is a whole document with the pages the score shows") {
     const char* source = GENERATE(from_range(kSongsToEdit));

@@ -185,6 +185,26 @@ TEST_CASE("Atomic writes: a write gives up, saying why, when the other writer ne
     CHECK(std::filesystem::exists(temporaryOf(path)));
 }
 
+TEST_CASE("Atomic writes: reading a file leaves an active writer's .saving sidecar alone",
+          "[io][save]") {
+    const auto path = temporaryPath("ghostnote-test-open-active-writer.bin");
+    const RemovedAfter removed(path);
+    const RemovedAfter removedTemporary(temporaryOf(path));
+    writeFileAtomically(path, "saved content");
+
+    HeldLikeAWriter active(temporaryOf(path));
+    // Even if the target file looks newer, the active writer holds the lock.
+    std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now() + 10s);
+
+    CHECK(contentOf(path) == "saved content");
+    CHECK(std::filesystem::exists(temporaryOf(path)));
+
+    // Once the writer is gone, opening the file cleans up the stale sidecar.
+    active.letGo();
+    CHECK(contentOf(path) == "saved content");
+    CHECK_FALSE(std::filesystem::exists(temporaryOf(path)));
+}
+
 #if defined(_WIN32)
 
 namespace {

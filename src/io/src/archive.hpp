@@ -97,7 +97,8 @@ void writeFileAtomically(const std::filesystem::path& path,
 
 /// The whole regular file, bounded by `maxBytes`. Errors: "cannot open the file",
 /// "cannot read non-regular file", "file size (... bytes) exceeds limit of ... bytes",
-/// "cannot read the file".
+/// "cannot read the file". Removes any stale `<path>.saving` sidecar that is a
+/// regular file strictly older than `path` and not held by an active writer.
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, FormatError>
 readFile(const std::filesystem::path& path,
          std::size_t maxBytes = kDefaultImportBudget.maxFileBytes);

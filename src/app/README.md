@@ -206,7 +206,7 @@ After adding or changing a string:
 has no translation.
 
 The fonts (`Bravura.otf`, `Bravura.json`, `Arimo.ttf`, `Arimo-Italic.ttf`,
-`Arimo-Bold.ttf`) are
+`Arimo-Bold.ttf` and the alternative families listed in `cmake/ScoreStyles.cmake`) are
 embedded as resources under `:/fonts`; `qtquickcontrols2.conf` picks the
 Material style.
 

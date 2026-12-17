@@ -1,6 +1,7 @@
 # 0455. Apply engraving styles to finished display lists
 
-Accepted.
+- Status: Accepted
+- Date: 2026-12-17
 
 ## Context
 

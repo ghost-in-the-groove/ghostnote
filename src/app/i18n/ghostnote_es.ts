@@ -3490,6 +3490,14 @@
         <translation>Ningún bloque está donde se puso.</translation>
     </message>
     <message>
+        <source>Clear the clip lights</source>
+        <translation>Borrar las luces de saturación</translation>
+    </message>
+    <message>
+        <source>No block has clipped, or the Rig tab is not showing.</source>
+        <translation>Ningún bloque ha saturado, o la pestaña Rig no se ve.</translation>
+    </message>
+    <message>
         <source>Store a snapshot</source>
         <translation>Guardar una snapshot</translation>
     </message>
@@ -5309,10 +5317,6 @@
         <translation>Desactivado</translation>
     </message>
     <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
         <source>Changes nothing yet</source>
         <translation>Aún no cambia nada</translation>
     </message>
@@ -5699,6 +5703,10 @@
     <message>
         <source>Rig %1</source>
         <translation>Rig %1</translation>
+    </message>
+    <message>
+        <source>Rig: %1</source>
+        <translation>Rig: %1</translation>
     </message>
     <message>
         <source>Choose an amp</source>
@@ -10333,6 +10341,65 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::RigCosts</name>
+    <message>
+        <source>light</source>
+        <translation>ligero</translation>
+    </message>
+    <message>
+        <source>about %1 %</source>
+        <translation>unos %1 %</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Not timed yet</source>
+        <translation>Aún sin medir</translation>
+    </message>
+    <message>
+        <source>This kind of block has not been timed on this machine yet; it is timed when nothing plays and the window is idle</source>
+        <translation>Este tipo de bloque aún no se ha medido en este equipo; se mide cuando nada suena y la ventana está en reposo</translation>
+    </message>
+    <message>
+        <source>About this share of one processor core, predicted from the timings of this machine while the song is stopped</source>
+        <translation>Más o menos esta parte de un núcleo del procesador, calculada con las mediciones de este equipo mientras la canción está parada</translation>
+    </message>
+    <message>
+        <source>This share of one processor core, measured while the song plays</source>
+        <translation>Esta parte de un núcleo del procesador, medida mientras suena la canción</translation>
+    </message>
+    <message>
+        <source>At least %1</source>
+        <translation>Al menos %1</translation>
+    </message>
+    <message>
+        <source>The sound into the rig went past full scale. Lower the trim, or click to clear the light.</source>
+        <translation>El sonido que entra al rig superó la escala completa. Baja el recorte, o haz clic para borrar la luz.</translation>
+    </message>
+    <message>
+        <source>%1 gave more than full scale. Click to clear the light.</source>
+        <translation>%1 dio más de la escala completa. Haz clic para borrar la luz.</translation>
+    </message>
+    <message>
+        <source>Level in: silent</source>
+        <translation>Nivel de entrada: silencio</translation>
+    </message>
+    <message>
+        <source>Level in: %1 dB</source>
+        <translation>Nivel de entrada: %1 dB</translation>
+    </message>
+    <message>
+        <source>The track&apos;s sound is silent, so there is no level to set.</source>
+        <translation>El sonido de la pista es silencio, así que no hay nivel que ajustar.</translation>
+    </message>
+    <message>
+        <source>The instrument does not reach the level the amp was made for.</source>
+        <translation>El instrumento no llega al nivel para el que se hizo el ampli.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RigEditor</name>
     <message>
         <source>not used yet</source>
@@ -10597,6 +10664,29 @@
     <message>
         <source>Its files go with it: %1.</source>
         <translation>Sus archivos van con él: %1.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::RigLoad</name>
+    <message>
+        <source>Rig: play to measure</source>
+        <translation>Rig: toca para medir</translation>
+    </message>
+    <message>
+        <source>Rig %1 %</source>
+        <translation>Rig %1 %</translation>
+    </message>
+    <message>
+        <source>%1 · %2 dropouts</source>
+        <translation>%1 · %2 pérdidas</translation>
+    </message>
+    <message>
+        <source>The time the whole song takes of each block of sound, in the middle, and the blocks that took longer than they had since playback began</source>
+        <translation>El tiempo que toda la canción tarda en cada bloque de sonido, en la mediana, y los bloques que tardaron más de lo que tenían desde que empezó la reproducción</translation>
+    </message>
+    <message>
+        <source>The time the song takes of each block of sound is shown while it plays</source>
+        <translation>El tiempo que la canción tarda en cada bloque de sonido se muestra mientras suena</translation>
     </message>
 </context>
 <context>

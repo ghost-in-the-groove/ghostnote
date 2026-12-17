@@ -229,6 +229,63 @@ Item {
                             }
                         }
 
+                        // The level that arrives at the rig and its clip light, and what
+                        // the rig costs; greyed with its reason when the instrument does not
+                        // reach the level the amp was made for.
+                        Item {
+                            objectName: "rigLevel"
+                            visible: section.index === 0 && !root.viewing && root.editor.costs.wanted
+                                     && (root.editor.costs.levelText.length > 0
+                                         || root.editor.costs.rigText.length > 0)
+                            width: visible ? 150 : 0
+                            height: root.cardHeight
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width
+                                spacing: 2
+
+                                Row {
+                                    spacing: 2
+
+                                    PlainLabel {
+                                        objectName: "rigLevelText"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.editor.costs.levelText
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.inkSoft
+                                    }
+                                    ClipLight {
+                                        objectName: "rigInputClip"
+                                        visible: root.editor.costs.revision >= 0
+                                                 && root.editor.costs.inputClipped
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        tip: root.editor.costs.clipTipOf(0)
+                                        onCleared: root.editor.costs.clearClip(0)
+                                    }
+                                }
+                                PlainLabel {
+                                    objectName: "rigLevelWhy"
+                                    visible: text.length > 0
+                                    width: parent.width
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
+                                    text: root.editor.costs.levelWhy
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.dangerInk
+                                }
+                                PlainLabel {
+                                    objectName: "rigCostText"
+                                    visible: text.length > 0
+                                    text: root.editor.costs.rigText.length > 0
+                                          ? qsTr("Rig: %1").arg(root.editor.costs.rigText) : ""
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                }
+                            }
+                        }
+
                         Repeater {
                             id: items
 
@@ -284,6 +341,14 @@ Item {
                                         tint: root.tint
                                         gap: root.gap
                                         dimmed: root.dragRow === entry.row
+                                        costText: root.editor.costs.revision >= 0
+                                                  ? root.editor.costs.textOf(entry.effectId) : ""
+                                        costTip: root.editor.costs.revision >= 0
+                                                 ? root.editor.costs.tipOf(entry.effectId) : ""
+                                        clipped: root.editor.costs.revision >= 0
+                                                 && root.editor.costs.clippedOf(entry.effectId)
+                                        clipTip: root.editor.costs.clipTipOf(entry.effectId)
+                                        onClipCleared: root.editor.costs.clearClip(entry.effectId)
 
                                         onMenuRequested: anchor => root.openCardMenu(entry.row, anchor)
                                         onDragBegan: {

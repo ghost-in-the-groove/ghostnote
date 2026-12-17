@@ -46,11 +46,18 @@ Rectangle {
     property MeterHub meters: null
     property bool metering: false
     property string chainPoint
+    /// A rig's block says what it costs and whether it clipped (ADR-0441, section
+    /// 8); the Effects tab's cards leave them empty.
+    property string costText
+    property string costTip
+    property bool clipped: false
+    property string clipTip
 
     readonly property bool current: card.editor.current === row
     readonly property bool opened: card.editor.openId === effectId
 
     /// The card asks for its menu, under `anchor` or at the pointer for none.
+    signal clipCleared
     signal menuRequested(Item anchor)
     /// A drag of the card began, moved to `sceneX` (in the window) or ended.
     signal dragBegan()
@@ -148,7 +155,7 @@ Rectangle {
     }
     PlainLabel {
         x: 40
-        width: card.width - 40 - (card.viewing ? 4 : 36)
+        width: card.width - 40 - (card.viewing ? 4 : 36) - (card.clipped ? 18 : 0)
         y: 4
         height: 32
         verticalAlignment: Text.AlignVCenter
@@ -222,6 +229,38 @@ Rectangle {
         font.pixelSize: Theme.fontSmall
         color: Theme.inkSoft
     }
+    // A rig block's share of one core, at the right of the bottom row, and the
+    // light that says it clipped, at the right of its name.
+    PlainLabel {
+        objectName: "effectCost"
+        visible: !card.viewing && card.costText.length > 0
+        anchors.right: openButton.left
+        anchors.rightMargin: 6
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6
+        width: Math.min(implicitWidth, 64)
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignRight
+        text: card.costText
+        font.pixelSize: Theme.fontCaption
+        color: Theme.inkSoft
+        Accessible.ignored: true
+
+        HoverHandler {
+            id: costHover
+        }
+        ToolTip.visible: costHover.hovered && card.costTip.length > 0
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.costTip
+    }
+    ClipLight {
+        objectName: "effectClip"
+        visible: card.clipped
+        x: card.width - width - (card.viewing ? 4 : 36)
+        y: 11
+        tip: card.clipTip
+        onCleared: card.clipCleared()
+    }
     PlainLabel {
         x: 12
         anchors.bottom: parent.bottom
@@ -234,6 +273,8 @@ Rectangle {
     }
     // The door to its full view (ADR-0413).
     TextButton {
+        id: openButton
+
         objectName: "effectOpen"
         visible: !card.viewing
         anchors.right: parent.right

@@ -493,6 +493,13 @@ writes songs.
   something did, and `rigs` says when the gain set into a rig reached its limit
   or the instrument is silent.
 
+The rig's cost is on view: each block's card, on the board and in the strip,
+says its share of one core, measured while the song plays and "about" while it
+is stopped, and "Not timed yet" for a block this computer has not timed; the
+status bar says the song's share and its dropouts while the song has a rig; a
+block or the input that clipped lights until it is clicked, and the level
+block says why it is greyed. A hidden Rig tab reads nothing.
+
 ### The app
 
 - The song panel's Track tab shows the track's effects at a glance: a small curve of its

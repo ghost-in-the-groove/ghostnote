@@ -1625,14 +1625,26 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [x] Only the tracks whose rig has an amp or a pedal run one; a rig asleep
         once its input is silent and its pedals' and amp's memory of it has run
         out (ADR-0410, section 4)
-  - [ ] Each pedal's and amp's share of the processor shown on it, and the
-        rig's on the track; light models chosen by default, heavy ones on
-        request
+  - [x] Each pedal's and amp's share of the processor shown on it, and the
+        rig's on the track (ADR-0441, section 8): on the board's cards and the
+        strip's, measured while the song plays and predicted from the timings
+        kept while it is stopped ("about N %", "Not timed yet" when no timing
+        exists, never a zero); read only while the Rig tab shows a rig, four
+        times a second; a block or the input that clipped lights until it is
+        clicked (Sound > Rig > Clear the clip lights); the level block says
+        why it is greyed
+  - [ ] Light models chosen by default, heavy ones on request
   - [x] A guitar playing several rigs in a song holds only the ones it uses,
         switched without a gap or a click (ADR-0432)
+  - [x] The song's processor load and the dropouts counted in the status bar,
+        only while the song has a rig and plays (ADR-0441, section 8)
   - [ ] A bypassed pedal costs nothing; a parallel path's cost shown when it is
-        made; the song's processor load and the dropouts counted in the status
-        bar; a block that will not fit greyed out with the reason
+        made
+  - [ ] A block that will not fit greyed out with the reason in the "+" menus,
+        the bar of blocks and the browser (waits for a per-kind cost before a
+        block has a file: `RigTimings` keeps timings by key, so a kind timed
+        on this machine could grey it, one never timed cannot), and a control
+        in the status bar that opens the list of the song's rigs by cost
   - [ ] The board drawn only while it is open, and not at all while playback
         runs with it closed
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)

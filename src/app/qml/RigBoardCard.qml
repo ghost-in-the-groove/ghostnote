@@ -35,6 +35,10 @@ Rectangle {
     required property string speech
     required property real share
     required property bool clipped
+    required property string costText
+    required property string costTip
+    required property bool costLoud
+    required property string clipTip
     required property bool inRange
 
     /// The keyboard is on this card, whether the board holds the keyboard, and
@@ -48,8 +52,9 @@ Rectangle {
     readonly property bool isBlock: type === "block"
     readonly property color hue: isBlock ? Theme.categoryHue(category) : Theme.inkSoft
 
-    /// The switch was clicked.
+    /// The switch was clicked, and the clip light.
     signal switched()
+    signal clipCleared()
 
     x: cardX
     y: cardY
@@ -124,9 +129,11 @@ Rectangle {
         Accessible.ignored: true
         onClicked: card.switched()
     }
-    // What the card says of itself in a word, and its share of the processor
-    // and the clip light (they fill in when the rig's costs and levels are read).
+    // What the card says of itself in a word: its state, else its share of the
+    // processor (measured while the song plays, "about" while it is stopped).
     PlainLabel {
+        id: stateLabel
+
         visible: card.isBlock
         x: 42
         y: card.height - height - 7
@@ -138,20 +145,26 @@ Rectangle {
         color: card.missing ? Theme.dangerInk : Theme.inkSoft
         text: card.missing ? qsTr("Missing: %1").arg(card.missingName)
                            : card.bypassed ? qsTr("Off")
-                           : card.share >= 0 ? qsTr("%1 %").arg(Math.round(card.share * 100))
+                           : card.costLoud ? card.costText
                            : !card.audible ? qsTr("Changes nothing yet")
                            : card.moves ? qsTr("Changes during the song")
-                                        : ""
+                                        : card.costText
         Accessible.ignored: true
+
+        HoverHandler {
+            id: costHover
+        }
+        ToolTip.visible: costHover.hovered && !card.missing && !card.bypassed && card.costLoud
+                         && card.costTip.length > 0
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.costTip
     }
-    Rectangle {
+    // The light that says the block clipped: lit until clicked.
+    ClipLight {
         visible: card.clipped
-        x: card.width - width - 10
-        y: card.height - height - 12
-        width: 8
-        height: 8
-        radius: 4
-        color: Theme.danger
-        Accessible.ignored: true
+        x: card.width - width - 4
+        y: card.height - height - 6
+        tip: card.clipTip
+        onCleared: card.clipCleared()
     }
 }

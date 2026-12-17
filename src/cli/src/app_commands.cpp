@@ -152,6 +152,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("rig.saveMine", "files", "rigs --add"),
     byStep("rig.load.*", "rig-load <track> builtin:<name>"),
     inWindow("rig.board", "view"),
+    inWindow("rig.clearClips", "view"),
     byStep("rig.layOut", "rig-layout <track> <rig>"),
     byStep("rig.bypass", "block-bypass <track> <rig> <block> on|off"),
     byStep("rig.add.*",

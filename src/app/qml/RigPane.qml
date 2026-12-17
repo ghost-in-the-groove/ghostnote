@@ -27,8 +27,19 @@ Item {
     // Whoever shows the tab takes the browser away with it: the rig heard in
     // place of the song's goes with the browser (RigBrowser).
     Component.onDestruction: {
-        if (root.editor)
+        if (root.editor) {
             root.editor.browsing = false;
+            root.editor.costs.wanted = false;
+        }
+    }
+
+    // The rig's costs, clips and level are read only while the tab shows a rig
+    // (ADR-0441, section 9): a hidden tab asks for nothing.
+    Binding {
+        target: root.editor.costs
+        property: "wanted"
+        value: root.visible && root.editor.hasRig
+        restoreMode: Binding.RestoreNone
     }
 
     // A rig file dropped on the tab is chosen; a capture or a cabinet's

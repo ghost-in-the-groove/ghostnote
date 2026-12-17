@@ -489,6 +489,32 @@ std::size_t AudioController::effectIds(const ghostnote::core::ChainPlace& place,
     return player_ ? player_->effectIds(place, ids) : 0;
 }
 
+std::vector<ghostnote::audio::RigClips> AudioController::rigClips() const {
+    return player_ ? player_->rigClips() : std::vector<ghostnote::audio::RigClips>{};
+}
+
+void AudioController::resetRigClips(std::size_t track, ghostnote::core::RigId rig,
+                                    std::optional<ghostnote::core::RigBlockId> only) {
+    if (player_) {
+        player_->resetRigClips(track, rig, only);
+    }
+}
+
+std::vector<ghostnote::audio::RigLevel> AudioController::rigLevels() const {
+    return player_ ? player_->rigLevels() : std::vector<ghostnote::audio::RigLevel>{};
+}
+
+void AudioController::measureRig(std::size_t track, ghostnote::core::RigId rig, bool on) {
+    if (player_) {
+        player_->measureRig(track, rig, on);
+    }
+}
+
+ghostnote::audio::MeasuredRig AudioController::rigCosts(std::size_t track,
+                                                        ghostnote::core::RigId rig) {
+    return player_ ? player_->rigCosts(track, rig) : ghostnote::audio::MeasuredRig{};
+}
+
 // The song was edited. When it plays as before (the document kept its
 // sequence: the mix, the chains of effects or the song's info changed),
 // playback carries on with the new mix (ADR-0039) and the new values of the

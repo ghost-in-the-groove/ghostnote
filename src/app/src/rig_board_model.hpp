@@ -97,10 +97,14 @@ public:
         MissingRole,                 ///< a file it plays is not here
         XRole,                       ///< where the card stands, in pixels
         YRole,
-        SpeechRole,  ///< what a screen reader says of it
-        ShareRole,   ///< its share of the processor, 0 to 1; -1 while none is known
-        ClippedRole, ///< its output went past full scale
-        InRangeRole, ///< one of several blocks chosen together (see RigEditor::extendTo)
+        SpeechRole,   ///< what a screen reader says of it
+        ShareRole,    ///< its share of the processor, 0 to 1; -1 while none is known
+        ClippedRole,  ///< its output went past full scale, and the light not cleared
+        InRangeRole,  ///< one of several blocks chosen together (see RigEditor::extendTo)
+        CostTextRole, ///< its share in words ("3 %", "about 3 %", "light"); empty for none
+        CostTipRole,  ///< what the share is, measured or predicted
+        CostLoudRole, ///< the share is worth a word on the card: more than light, or unknown
+        ClipTipRole,  ///< what the clip light says
     };
 
     explicit RigBoardModel(QObject* parent = nullptr);
@@ -247,6 +251,8 @@ private:
     /// Tells the views which cards are chosen together, when that changed or
     /// `force` (the rows moved).
     void refreshRange(bool force);
+    /// The costs or the clips changed: the cards say so.
+    void refreshCosts();
     [[nodiscard]] std::optional<std::size_t> neighbour(int direction) const;
     void moveCursorTo(std::optional<Key> key);
     [[nodiscard]] QString nameOf(const Card& card) const;

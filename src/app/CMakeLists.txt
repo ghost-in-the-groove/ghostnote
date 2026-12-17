@@ -210,6 +210,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigBoard.qml
     qml/RigBoardCard.qml
     qml/BlockBar.qml
+    qml/ClipLight.qml
     qml/BlockBarState.qml
     qml/RigSnapshots.qml
     qml/RigMacros.qml
@@ -256,6 +257,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/asset_loader.cpp
     src/rig_files.hpp
     src/rig_files.cpp
+    src/rig_costs.hpp
+    src/rig_costs.cpp
+    src/rig_load.hpp
+    src/rig_load.cpp
     src/key_names.hpp
     src/qml_network.hpp
     src/qml_network.cpp

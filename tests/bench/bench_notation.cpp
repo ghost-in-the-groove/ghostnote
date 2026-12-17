@@ -320,6 +320,25 @@ TEST_CASE("Notation benchmarks", "[benchmark][notation]") {
     resettle(both, "lay out one track on A4 pages again after a change of layout settings");
     resettle(score, "lay out all 20 staves on A4 pages again after a change of layout settings");
 
+    // Page geometry (width, margins, staff size): keeps measured widths while
+    // laying out systems and pages again.
+    ghostnote::notation::PageLayoutOptions wider = pages;
+    wider.width = 140.0;
+    const auto rewidth = [&](std::span<const StaffSelection> staves, const char* what) {
+        ghostnote::notation::PageLayoutCache cache;
+        bool flip = false;
+        (void)cache.layout(before, staves, font, pages);
+        BENCHMARK(what) {
+            flip = !flip;
+            return cache.layout(before, staves, font, flip ? wider : pages);
+        };
+        const auto reuse = cache.lastReuse();
+        std::printf("%s: %zu of %zu measures measured, %zu of %zu systems laid out\n", what,
+                    reuse.measured, reuse.measures, reuse.laidOut, reuse.systems);
+    };
+    rewidth(both, "lay out one track on A4 pages again at another page width");
+    rewidth(score, "lay out all 20 staves on A4 pages again at another page width");
+
     // Room (ADR-0152): the song with room before every beat laid out whole,
     // then again after the room of one beat (measure 250 of the first track)
     // changes, as after an edit.

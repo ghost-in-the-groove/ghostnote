@@ -40,8 +40,10 @@ Item {
 
     // Update the viewport and scale together, before the next panel frame.
     function resizeAxis() {
-        trackAxis.width = width;
-        fit();
+        if (fitted && trackAxis.duration > 0 && width > 0)
+            trackAxis.fitToWidth(width);
+        else
+            trackAxis.width = width;
     }
     Component.onCompleted: resizeAxis()
     onWidthChanged: resizeAxis()

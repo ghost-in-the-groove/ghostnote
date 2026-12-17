@@ -143,6 +143,8 @@ How to measure it: Size of `ghostnote.exe` and of the install folder as recorded
 
 Second reading: Both places are as quoted. The comment above the resources says why they are built in: "so that it finds them wherever it is installed". Reading the installed folder gives that up and adds a way to fail at start, for a few MiB of a 112.7 MiB folder; the uncompressed-resource variant is the safer one, and it makes `ghostnote.exe` larger on disk. The saving is small either way, so this stays low and last.
 
+Done on 2026-12-17: `src/app/CMakeLists.txt` passes `OPTIONS --no-compress` to `qt_add_resources(ghostnote_app_qml "fonts" ...)`, so `Bravura.otf`, `Bravura.json`, `Arimo.ttf`, `Arimo-Italic.ttf` and `Arimo-Bold.ttf` (3,671,559 B raw) are stored uncompressed in `ghostnote.exe` (`QResource::NoCompression`) and `ScoreFonts::fromDirectory(":/fonts")` maps the four font faces (`2,414,564` B) directly from static storage via `QByteArray::fromRawData()` without inflating private heap copies (`tests/app/test_score_painter.cpp` asserts `QResource::NoCompression` and pointer equality). `ghostnote.exe` grows by 1,168,384 B (+1.114 MiB) and the archive (`Ghostnote-0.1.0-windows-x64.zip`) by 6,927 B (+6.8 KiB); held private commit on the large song drops from 224.2 to 221.5 MiB (-2.7 MiB). The figures are at the end of this file and in `docs/performance.md`.
+
 ## Already solved
 
 - Audio device: not opened at start; it opens on a worker on first play (ADR-0122).
@@ -269,4 +271,29 @@ PE import graph of all 19 DLLs built in `build/release/vcpkg_installed/x64-windo
 | `yasmstd.dll` | 530,432 | nothing | excluded | dropped |
 
 All package smoke tests (`ghostnote.exe --smoke-test`, `--included-soundfont`, `--included-guitar-sfz`, and `ghostnote-cli.exe` SVG render) passed without Qt or vcpkg on `PATH`, and `ghostnote-cli.exe render-audio` succeeded for `.flac`, `.mp3`, and `.ogg` from the staged install.
+
+## Measured on 2026-12-17: START-3, uncompressed font resources
+
+Release packages (`python scripts/ghostnote.py package`, `release` preset with the included SoundFont and guitar SFZ) before and after adding `OPTIONS --no-compress` to `qt_add_resources(ghostnote_app_qml "fonts" ...)` in `src/app/CMakeLists.txt`:
+
+| Measure | Before | After | Change |
+|---|---|---|---|
+| `ghostnote.exe` | 25,549,312 B (24.366 MiB) | 26,717,696 B (25.480 MiB) | +1,168,384 B (+1.114 MiB) |
+| `ghostnote-cli.exe` | 7,157,248 B (6.826 MiB) | 7,157,248 B (6.826 MiB) | 0 B |
+| Stage install (125 files) | 139,568,932 B (133.103 MiB) | 140,737,316 B (134.218 MiB) | +1,168,384 B (+1.114 MiB) |
+| Zip (`Ghostnote-0.1.0-windows-x64.zip`) | 76,534,968 B (72.990 MiB) | 76,541,895 B (72.997 MiB) | +6,927 B (+6.8 KiB) |
+
+The five bundled font files on disk (`bin/fonts/` for `ghostnote-cli`, plus 8,804 B for `OFL.txt` and `Arimo-OFL.txt`) total 3,671,559 B (3.501 MiB): `Bravura.otf` (889,228 B), `Bravura.json` (1,256,995 B), `Arimo.ttf` (496,268 B), `Arimo-Italic.ttf` (543,196 B), and `Arimo-Bold.ttf` (485,872 B).
+
+`scripts/usage.py` on the staged release packages (`--runs 3`, medians, default 10 s hold, large song of 20 tracks x 500 measures):
+
+| Scenario | Before (held WS / private; peak WS / commit) | After (held WS / private; peak WS / commit) | Held private change |
+|---|---|---|---|
+| `app: welcome pane, idle` | 145.8 / 125.4 MiB; 153.2 / 134.4 MiB | 148.1 / 125.7 MiB; 156.1 / 135.2 MiB | +0.3 MiB (noise; painter fonts not loaded) |
+| `app: large song open and idle` | 222.1 / 224.2 MiB; 268.7 / 249.0 MiB | 224.5 / 221.5 MiB; 291.8 / 268.0 MiB | -2.7 MiB |
+| `app: large song open and idle, lower panel open` | 242.1 / 234.3 MiB; 279.2 / 263.9 MiB | 239.2 / 227.5 MiB; 283.6 / 267.7 MiB | -6.8 MiB |
+| `app: start, show the welcome pane, quit` | -; 162.2 / 144.3 MiB (0.70 s CPU) | -; 162.8 / 144.1 MiB (0.66 s CPU) | -0.2 MiB peak commit |
+
+- **Zero-copy font mapping**: `ScoreFonts::fromDirectory(":/fonts")` holds `Bravura.otf` and the three `Arimo*.ttf` faces (`2,414,564` B / 2.303 MiB) for the process lifetime via `QResource::NoCompression` + `QByteArray::fromRawData()` directly against static storage rather than inflating private heap copies on first paint.
+- **Package smoke tests**: `stage-smoke-test` (`ghostnote.exe --smoke-test`, `--included-soundfont`, `--included-guitar-sfz`, and `ghostnote-cli.exe` SVG render without Qt on `PATH`) passed on the after-package.
 

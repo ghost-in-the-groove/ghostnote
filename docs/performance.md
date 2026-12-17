@@ -3715,3 +3715,24 @@ again with that cable lit.
   frame. The bar's chips are made for what it holds (about 40 kinds at most,
   fewer for a category) and its tab is kept as a string of kinds with the
   settings.
+
+**2026-12-17, uncompressed bundled font resources (START-3).** `release` preset
+packages (`python scripts/ghostnote.py package`) and `scripts/usage.py` (`--runs 3`,
+medians) on the reference machine before and after adding `OPTIONS --no-compress`
+to `qt_add_resources(ghostnote_app_qml "fonts" ...)` in `src/app/CMakeLists.txt`:
+
+| Measure | Before | After | Change |
+|---|---|---|---|
+| `ghostnote.exe` | 25,549,312 B (24.366 MiB) | 26,717,696 B (25.480 MiB) | +1,168,384 B (+1.114 MiB) |
+| Stage install (125 files) | 139,568,932 B (133.103 MiB) | 140,737,316 B (134.218 MiB) | +1,168,384 B (+1.114 MiB) |
+| Zip (`Ghostnote-0.1.0-windows-x64.zip`) | 76,534,968 B (72.990 MiB) | 76,541,895 B (72.997 MiB) | +6,927 B (+6.8 KiB) |
+| `app: large song open and idle` (held private) | 224.2 MiB | 221.5 MiB | -2.7 MiB |
+| `app: large song open and idle, lower panel open` (held private) | 234.3 MiB | 227.5 MiB | -6.8 MiB |
+| `app: welcome pane, idle` (held private) | 125.4 MiB | 125.7 MiB | +0.3 MiB |
+
+Storing the five font resources (`3,671,559` B raw) uncompressed lets
+`ScoreFonts::fromDirectory(":/fonts")` map `Bravura.otf` and the three
+`Arimo*.ttf` faces (`2,414,564` B) directly from static binary storage via
+`QResource::NoCompression` + `QByteArray::fromRawData()` instead of inflating
+private heap copies when painting a score, while adding 6.8 KiB to the
+compressed distribution archive.

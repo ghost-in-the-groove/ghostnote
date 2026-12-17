@@ -10,6 +10,7 @@
 #include <QColor>
 #include <QFile>
 #include <QImage>
+#include <QResource>
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
 
@@ -515,12 +516,31 @@ TEST_CASE("Score painter: repeated paints and zoom sweeps stay pixel-identical a
     CHECK(fresh.render(list, 8.0) == expectedAt8);
     CHECK(fresh.render(list, 12.0) == expectedAt12);
 
-    // Bundled resource fonts share uncompressed static bytes and paint identically.
+    // Bundled resource fonts are stored uncompressed, share static bytes without heap copies,
+    // and paint identically.
+    for (const char* path : {":/fonts/Bravura.otf", ":/fonts/Bravura.json", ":/fonts/Arimo.ttf",
+                             ":/fonts/Arimo-Italic.ttf", ":/fonts/Arimo-Bold.ttf"}) {
+        const QResource resource(QString::fromLatin1(path));
+        REQUIRE(resource.isValid());
+        CHECK(resource.compressionAlgorithm() == QResource::NoCompression);
+        CHECK(resource.data() != nullptr);
+        CHECK(resource.size() > 0);
+    }
     const ScoreFonts resourceFonts = ScoreFonts::fromDirectory(QStringLiteral(":/fonts"));
     REQUIRE_FALSE(resourceFonts.music.isEmpty());
     REQUIRE_FALSE(resourceFonts.text.isEmpty());
     REQUIRE_FALSE(resourceFonts.italic.isEmpty());
     REQUIRE_FALSE(resourceFonts.bold.isEmpty());
+    CHECK(resourceFonts.music.constData() ==
+          reinterpret_cast<const char*>(QResource(QStringLiteral(":/fonts/Bravura.otf")).data()));
+    CHECK(resourceFonts.text.constData() ==
+          reinterpret_cast<const char*>(QResource(QStringLiteral(":/fonts/Arimo.ttf")).data()));
+    CHECK(resourceFonts.italic.constData() ==
+          reinterpret_cast<const char*>(
+              QResource(QStringLiteral(":/fonts/Arimo-Italic.ttf")).data()));
+    CHECK(
+        resourceFonts.bold.constData() ==
+        reinterpret_cast<const char*>(QResource(QStringLiteral(":/fonts/Arimo-Bold.ttf")).data()));
     const ScorePainter fromResources(resourceFonts);
     REQUIRE(fromResources.isValid());
     CHECK(fromResources.render(list, 8.0) == expectedAt8);

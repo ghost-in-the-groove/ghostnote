@@ -459,6 +459,163 @@ TEST_CASE("A group is one undo step", "[core][document]") {
     CHECK(doc.song() == original);
 }
 
+TEST_CASE("Taking steps hands over only the applied commands, ready to run in order",
+          "[core][document]") {
+    const Song original = smallSong();
+    Document scratch(original);
+    scratch.execute(std::make_unique<InsertMeasures>(4, 1));
+    scratch.execute(std::make_unique<ReplaceMeasure>(0, 0, 4, wholeNote(original, 0, 7)));
+    scratch.execute(std::make_unique<RemoveTrack>(0));
+    const Song edited = scratch.song();
+    scratch.execute(std::make_unique<InsertTrack>(0, guitar()));
+    scratch.undo();
+    scratch.markSaved();
+    const auto saved = scratch.revision();
+    REQUIRE(scratch.canRedo());
+    REQUIRE(scratch.historyBytes() > 0);
+
+    auto steps = scratch.takeSteps();
+    REQUIRE(steps.size() == 3);
+    CHECK(scratch.song() == original);
+    CHECK(scratch.historyBytes() == 0);
+    CHECK_FALSE(scratch.canUndo());
+    CHECK_FALSE(scratch.canRedo());
+    CHECK(scratch.revision() == 0);
+    CHECK(scratch.isModified());
+    CHECK(scratch.takeSteps().empty());
+    scratch.execute(std::make_unique<InsertMeasures>(0, 1));
+    CHECK(scratch.revision() > saved);
+
+    Document live(original);
+    live.execute(std::make_unique<CommandGroup>("New ending", std::move(steps)));
+    CHECK(live.song() == edited);
+    CHECK(live.undoCount() == 1);
+    CHECK(live.lastChanges().measures == ghostnote::core::IndexMove::inserted(4, 1));
+    CHECK(live.lastChanges().tracks == ghostnote::core::IndexMove::removed(0, 1));
+    live.undo();
+    CHECK(live.song() == original);
+    live.redo();
+    CHECK(live.song() == edited);
+}
+
+TEST_CASE("Taking steps refuses a partial history", "[core][document]") {
+    Document doc(smallSong(), 1);
+    doc.execute(std::make_unique<InsertMeasures>(0, 1));
+    doc.execute(std::make_unique<RemoveTrack>(1));
+    const Song edited = doc.song();
+    const auto bytes = doc.historyBytes();
+    CHECK_THROWS_AS((void)doc.takeSteps(), std::logic_error);
+    CHECK(doc.song() == edited);
+    CHECK(doc.historyBytes() == bytes);
+    CHECK(doc.undoCount() == 1);
+}
+
+TEST_CASE("Joining keeps the current revision, redo branch and bytes but skips a save between",
+          "[core][document]") {
+    Document doc(smallSong());
+    doc.execute(std::make_unique<InsertMeasures>(0, 1));
+    const auto start = doc.revision();
+    const Song before = doc.song();
+    doc.execute(std::make_unique<RemoveTrack>(0));
+    const auto first = doc.revision();
+    doc.markSaved();
+    doc.execute(std::make_unique<RemoveMeasures>(0, 1));
+    const auto second = doc.revision();
+    const Song after = doc.song();
+    const auto removedBytes = doc.historyBytes();
+    doc.execute(std::make_unique<InsertTrack>(0, guitar()));
+    const auto third = doc.revision();
+    doc.undo();
+    const auto bytes = doc.historyBytes();
+    const auto last = doc.lastChanges();
+    REQUIRE(doc.joinNewest(first, "Shorten"));
+    CHECK(doc.song() == after);
+    CHECK(doc.lastChanges() == last);
+    CHECK(doc.revision() == second);
+    CHECK(doc.historyBytes() == bytes);
+    CHECK(doc.isModified());
+    CHECK(doc.undoCount() == 2);
+    CHECK(doc.undoName() == "Shorten");
+    doc.undo();
+    CHECK(doc.song() == before);
+    CHECK(doc.revision() == start);
+    CHECK(doc.isModified());
+    CHECK(doc.historyBytes() == bytes - removedBytes);
+    CHECK(doc.lastChanges().tracks == ghostnote::core::IndexMove::inserted(0, 1));
+    CHECK(doc.lastChanges().measures == ghostnote::core::IndexMove::inserted(0, 1));
+    doc.redo();
+    CHECK(doc.song() == after);
+    CHECK(doc.historyBytes() == bytes);
+    CHECK(doc.revision() == second);
+    doc.redo();
+    REQUIRE(doc.revision() == third);
+    doc.markSaved();
+    REQUIRE(doc.joinNewest(second, "Arrange"));
+    CHECK_FALSE(doc.isModified());
+    doc.undo();
+    CHECK(doc.song() == before);
+    CHECK(doc.redoName() == "Arrange");
+    doc.redo();
+    CHECK_FALSE(doc.isModified());
+}
+
+TEST_CASE("Joining cannot absorb an intervening edit or a step lost to the budget",
+          "[core][document]") {
+    Document doc(smallSong(), 2);
+    CHECK_FALSE(doc.joinNewest(0, "Empty"));
+    doc.execute(std::make_unique<InsertMeasures>(0, 2));
+    const auto first = doc.revision();
+    CHECK_FALSE(doc.joinNewest(0, "One"));
+    doc.execute(std::make_unique<RemoveTrack>(0));
+    const Song player = doc.song();
+    doc.execute(std::make_unique<InsertMeasures>(0, 1));
+    CHECK_FALSE(doc.joinNewest(first, "Interrupted"));
+    CHECK(doc.undoCount() == 2);
+    doc.undo();
+    CHECK(doc.song() == player);
+    CHECK_FALSE(doc.joinNewest(first, "Pruned"));
+}
+
+TEST_CASE("A failed reversal midway keeps the song and its history together", "[core][document]") {
+    class RefuseOnce final : public ghostnote::core::Command {
+    public:
+        void apply(Song&) override {}
+        void revert(Song&) override {
+            if (std::exchange(refuse_, false)) {
+                throw std::runtime_error("Cannot undo");
+            }
+        }
+        std::string_view name() const noexcept override { return "Test"; }
+
+    private:
+        bool refuse_ = true;
+    };
+
+    const Song original = smallSong();
+    Document doc(original);
+    doc.execute(std::make_unique<RefuseOnce>());
+    const auto first = doc.revision();
+    doc.execute(std::make_unique<RemoveTrack>(0));
+    const Song after = doc.song();
+    doc.markSaved();
+    const auto bytes = doc.historyBytes();
+    SECTION("While handing over steps") {
+        CHECK_THROWS_AS((void)doc.takeSteps(), std::runtime_error);
+        CHECK(doc.undoCount() == 2);
+    }
+    SECTION("While undoing a join") {
+        REQUIRE(doc.joinNewest(first, "Remove track"));
+        CHECK_THROWS_AS(doc.undo(), std::runtime_error);
+        CHECK(doc.undoCount() == 1);
+    }
+    CHECK(doc.song() == after);
+    CHECK_FALSE(doc.isModified());
+    CHECK_FALSE(doc.canRedo());
+    CHECK(doc.historyBytes() == bytes);
+    CHECK_FALSE(doc.takeSteps().empty());
+    CHECK(doc.song() == original);
+}
+
 TEST_CASE("A failing command changes nothing and is not recorded", "[core][document]") {
     const Song original = smallSong();
     Document doc(original);

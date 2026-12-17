@@ -335,8 +335,17 @@ void CommandGroup::apply(Song& song) {
 }
 
 void CommandGroup::revert(Song& song) {
-    for (auto it = commands_.rbegin(); it != commands_.rend(); ++it) {
-        (*it)->revert(song);
+    std::size_t remaining = commands_.size();
+    try {
+        while (remaining > 0) {
+            commands_[remaining - 1]->revert(song);
+            --remaining;
+        }
+    } catch (...) {
+        for (; remaining < commands_.size(); ++remaining) {
+            commands_[remaining]->apply(song);
+        }
+        throw;
     }
 }
 

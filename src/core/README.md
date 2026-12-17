@@ -162,6 +162,12 @@ proportion to what was edited (ADR-0005). A new kind of edit needs a command
 whose `revert()` restores the song exactly; the random-edit test in
 `tests/core/test_document.cpp` checks that with `Song ==`.
 
+For a batch prepared on a copy of the song, `Document::takeSteps()` undoes
+the applied commands and hands them back in order for one `CommandGroup`
+(ADR-0452). It refuses a truncated history. `joinNewest()` folds two steps
+into one only when the earlier one has the expected revision. The current
+revision stays reachable and a save between the steps stays out of reach.
+
 The time types above are small `constexpr` value types without allocation; keep them
 that way, the sequencer and layout engine run them in hot loops
 (`python scripts/ghostnote.py bench`).

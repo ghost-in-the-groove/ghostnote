@@ -38,6 +38,9 @@ const QString kDarkPage = QStringLiteral("darkPage");
 const QString kContinuous = QStringLiteral("continuous");
 const QString kLayoutMarks = QStringLiteral("layoutMarks");
 const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
+const QString kTracksRowHeightKey = QStringLiteral("tracksRowHeight");
+// The compact toggle replaced by continuous row resizing.
+const QString kTracksCompact = QStringLiteral("tracksCompact");
 const QString kSecondDigit = QStringLiteral("secondDigit");
 
 // What the zoom may follow; anything else read back is the default.
@@ -140,6 +143,10 @@ void WindowState::setLayoutMarks(bool on) {
 void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
+void WindowState::setTracksRowHeight(int height) {
+    set(tracksRowHeight_, std::clamp(height, kMinTracksRowHeight, kMaxTracksRowHeight),
+        &WindowState::tracksRowHeightChanged);
+}
 void WindowState::setSecondDigit(int milliseconds) {
     set(secondDigit_, milliseconds, &WindowState::secondDigitChanged);
 }
@@ -180,6 +187,17 @@ void WindowState::read() {
     continuous_ = settings->value(kContinuous, continuous_).toBool();
     layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
     dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
+    if (settings->contains(kTracksRowHeightKey)) {
+        tracksRowHeight_ =
+            std::clamp(settings->value(kTracksRowHeightKey, kTracksRowHeight).toInt(),
+                       kMinTracksRowHeight, kMaxTracksRowHeight);
+    } else if (settings->contains(kTracksCompact)) {
+        tracksRowHeight_ = settings->value(kTracksCompact, true).toBool()
+                               ? kTracksRowHeight
+                               : kExpandedTracksRowHeight;
+    } else {
+        tracksRowHeight_ = kTracksRowHeight;
+    }
     const int secondDigit = settings->value(kSecondDigit, secondDigit_).toInt();
     secondDigit_ =
         secondDigit == 0 || secondDigit == 700 || secondDigit == 1500 ? secondDigit : 700;
@@ -188,6 +206,7 @@ void WindowState::read() {
     emit continuousChanged();
     emit layoutMarksChanged();
     emit dimInactiveVoicesChanged();
+    emit tracksRowHeightChanged();
     emit secondDigitChanged();
     emit stateChanged();
 }
@@ -222,6 +241,8 @@ void WindowState::save() const {
     settings->setValue(kContinuous, continuous_);
     settings->setValue(kLayoutMarks, layoutMarks_);
     settings->setValue(kDimInactiveVoices, dimInactiveVoices_);
+    settings->setValue(kTracksRowHeightKey, tracksRowHeight_);
+    settings->remove(kTracksCompact);
     settings->setValue(kSecondDigit, secondDigit_);
 }
 

@@ -2092,10 +2092,6 @@
         <translation>Carriles</translation>
     </message>
     <message>
-        <source>Compact track rows</source>
-        <translation>Filas de pista compactas</translation>
-    </message>
-    <message>
         <source>Show track table</source>
         <translation>Mostrar tabla de pistas</translation>
     </message>
@@ -7977,6 +7973,10 @@
     <message>
         <source>Sound: %1</source>
         <translation>Sonido: %1</translation>
+    </message>
+    <message>
+        <source>Track row height</source>
+        <translation>Altura de las filas de pista</translation>
     </message>
     <message>
         <source>Track controls width</source>

@@ -21,6 +21,9 @@ Item {
                                            ? Math.max(root.header, root.height - root.footerHeight)
                                            : bar.y
     signal seek(int track, real seconds)
+    signal rowResizeStarted(int rowIndex)
+    signal rowResizeUpdated(real deltaY)
+    signal rowResizeReset()
 
     clip: true
 
@@ -85,10 +88,50 @@ Item {
     }
 
     MouseArea {
+        property int resizingRow: -1
+        property real resizeStartY: 0
+        property bool resized: false
+
+        function boundaryRowAt(y: real): int {
+            if (y < root.header || root.rowHeight <= 0 || root.count <= 0)
+                return -1;
+            const contentY = y - root.header + root.scroll;
+            const nearest = Math.round(contentY / root.rowHeight);
+            if (nearest < 1 || nearest > root.count)
+                return -1;
+            return Math.abs(contentY - nearest * root.rowHeight) <= 3.5 ? nearest - 1 : -1;
+        }
+
         width: parent.width
         height: Math.max(0, root.overviewBottom)
+        hoverEnabled: true
+        preventStealing: resizingRow >= 0
+        cursorShape: resizingRow >= 0 || boundaryRowAt(mouseY) >= 0 ? Qt.SizeVerCursor : Qt.ArrowCursor
         Accessible.ignored: true
+        onPressed: mouse => {
+            resized = false;
+            const row = boundaryRowAt(mouse.y);
+            if (row >= 0) {
+                resizingRow = row;
+                resizeStartY = mapToItem(null, mouse.x, mouse.y).y;
+                root.rowResizeStarted(row);
+            }
+        }
+        onPositionChanged: mouse => {
+            if (pressed && resizingRow >= 0) {
+                resized = true;
+                root.rowResizeUpdated(mapToItem(null, mouse.x, mouse.y).y - resizeStartY);
+            }
+        }
+        onReleased: {
+            resizingRow = -1;
+        }
+        onCanceled: {
+            resizingRow = -1;
+        }
         onClicked: mouse => {
+            if (resized || boundaryRowAt(mouse.y) >= 0)
+                return;
             const row = mouse.y < root.header ? -1 : Math.floor((mouse.y - root.header + root.scroll) / root.rowHeight);
             root.seek(row < root.count ? row : -1, root.axis.seekAt(mouse.x));
         }
@@ -96,6 +139,9 @@ Item {
             if (mouse.y < root.header) {
                 root.fitted = true;
                 root.fit();
+            } else if (boundaryRowAt(mouse.y) >= 0) {
+                resizingRow = -1;
+                root.rowResizeReset();
             }
         }
         onWheel: wheel => {

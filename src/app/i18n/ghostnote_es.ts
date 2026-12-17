@@ -6843,6 +6843,10 @@
         <translation>%1 dBFS</translation>
     </message>
     <message>
+        <source>Master level %1, peak %2</source>
+        <translation>Nivel del máster %1, pico %2</translation>
+    </message>
+    <message>
         <source>Level %1, peak %2</source>
         <translation>Nivel %1, pico %2</translation>
     </message>
@@ -6879,6 +6883,13 @@
     </message>
 </context>
 <context>
+    <name>TrackTimeline</name>
+    <message>
+        <source>Timeline scroll</source>
+        <translation>Desplazamiento de cronología</translation>
+    </message>
+</context>
+<context>
     <name>TracksPane</name>
     <message>
         <source>Restore track controls</source>
@@ -6911,6 +6922,30 @@
     <message>
         <source>Instrument</source>
         <translation>Instrumento</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Reset master peak %1</source>
+        <translation>Borrar pico del máster %1</translation>
+    </message>
+    <message>
+        <source>Master level %1, peak %2</source>
+        <translation>Nivel del máster %1, pico %2</translation>
+    </message>
+    <message>
+        <source>Master volume (%)</source>
+        <translation>Volumen del máster (%)</translation>
+    </message>
+    <message>
+        <source>Master volume %1 %</source>
+        <translation>Volumen del máster %1 %</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
     </message>
     <message>
         <source>Change colour</source>

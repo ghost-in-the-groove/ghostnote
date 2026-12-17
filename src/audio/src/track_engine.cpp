@@ -358,7 +358,8 @@ Buses::Sends Buses::open(std::size_t n, std::array<bool, 2> sending) noexcept {
 }
 
 void Buses::finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-                   bool masterChain, MeterTaps::Block* meters) noexcept {
+                   bool masterChain, MeterTaps::Block* meters, float masterGainFrom,
+                   float masterGainTo) noexcept {
     const std::size_t n = left.size();
     for (const core::Bus place : kSendBuses) {
         Bus& bus = buses_[static_cast<std::size_t>(place)];
@@ -386,6 +387,21 @@ void Buses::finish(std::span<float> left, std::span<float> right, std::span<cons
     if (masterChain) {
         master_.startBlock(left.data());
         runChain(master_, left, right, pieces);
+    }
+    if (masterGainFrom != 1.0f || masterGainTo != 1.0f) {
+        if (masterGainFrom == masterGainTo) {
+            for (std::size_t i = 0; i < n; ++i) {
+                left[i] *= masterGainTo;
+                right[i] *= masterGainTo;
+            }
+        } else {
+            const float step = (masterGainTo - masterGainFrom) / static_cast<float>(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                const float gain = masterGainFrom + step * static_cast<float>(i);
+                left[i] *= gain;
+                right[i] *= gain;
+            }
+        }
     }
     if (meters != nullptr) {
         meters->master(left, right, master_);

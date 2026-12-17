@@ -219,6 +219,11 @@ public:
     /// True while a recording is attached on the control thread.
     [[nodiscard]] bool hasRecording() const noexcept;
 
+    /// Control thread (lock-free, never waits): sets the master playback volume
+    /// clamped to [0.0, 1.0] (squared fader taper, 1.0 at unity).
+    void setMasterVolume(double volume) noexcept;
+    [[nodiscard]] double masterVolume() const noexcept;
+
     /// Takes every track's mix (ADR-0020) from `song`, the song last loaded
     /// with its mix since changed, without loading it again: the audio thread
     /// moves to the new levels over its next block. Does nothing when `song`
@@ -463,6 +468,8 @@ private:
     std::int64_t interval_ = 0;   // frames between its clicks
     std::int64_t countedIn_ = 0;  // frames of it played
     std::int64_t countInEnd_ = 0; // frames it lasts
+    std::atomic<double> masterVolume_{1.0};
+    float masterGainNow_ = 1.0f;
     std::atomic<bool> active_{false};
 };
 

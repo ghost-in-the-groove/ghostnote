@@ -14,6 +14,12 @@ Item {
     readonly property bool master: point === "master"
     property bool stereo: master || MixerStyle.stereo
     property int design: master ? 0 : MixerStyle.meter
+    property bool showTitle: true
+    property bool compact: false
+    property bool showReset: true
+    function clearPeak() {
+        bars.clearPeak();
+    }
     Component { id: menu; MixerMenu {} }
     TapHandler {
         enabled: !root.master && !root.example
@@ -24,7 +30,7 @@ Item {
     readonly property string peakText: isFinite(bars.peak) ? qsTr("%1 dBFS").arg(bars.peak.toFixed(1)) : "–"
     readonly property string levelText: isFinite(bars.level) ? qsTr("%1 dBFS").arg(bars.level.toFixed(1)) : "–"
 
-    implicitHeight: master ? Theme.scaled(44) : 14
+    implicitHeight: master ? (compact ? Theme.scaled(22) : Theme.scaled(40)) : 14
     Accessible.ignored: example
     activeFocusOnTab: !example && !master
     Accessible.role: master ? Accessible.Indicator : Accessible.Button
@@ -48,12 +54,14 @@ Item {
         border.color: Theme.accentInk
         radius: 3
     }
-    Accessible.name: qsTr("Level %1, peak %2").arg(levelText).arg(peakText)
+    Accessible.name: root.master
+                     ? qsTr("Master level %1, peak %2").arg(levelText).arg(peakText)
+                     : qsTr("Level %1, peak %2").arg(levelText).arg(peakText)
 
     Loader {
         id: title
 
-        active: root.master
+        active: root.master && root.showTitle
         anchors.verticalCenter: parent.verticalCenter
         sourceComponent: Row {
             spacing: 6
@@ -77,10 +85,10 @@ Item {
         id: bars
 
         objectName: root.master ? "tracksMasterPeak" : "trackPeak"
-        x: root.master ? title.width + 28 : 0
-        y: root.master ? 5 : (root.height - height) / 2
-        width: Math.max(0, reset.x - x - (root.master ? 14 : 5))
-        height: root.master ? 18 : 10
+        x: root.master ? (title.width > 0 ? title.width + 24 : 14) : 0
+        y: root.master ? (root.compact ? Math.round((root.height - height) / 2) : 4) : (root.height - height) / 2
+        width: Math.max(0, (reset.visible ? reset.x : root.width) - x - (root.master ? (reset.visible ? 8 : 2) : 5))
+        height: root.master ? (root.compact ? Math.min(14, Math.max(10, root.height - 4)) : 18) : 10
         stereo: root.stereo
         dots: root.design === 1
         Component.onCompleted: {
@@ -148,7 +156,7 @@ Item {
         sourceComponent: Item {
             Shape {
                 anchors.fill: parent
-                visible: width > 128
+                visible: width > 128 && !root.compact
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeWidth: 18
@@ -163,24 +171,24 @@ Item {
             }
             Column {
                 anchors.right: parent.left
-                anchors.rightMargin: 5
+                anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
                 Repeater {
                     model: [qsTr("L"), qsTr("R")]
                     PlainLabel {
                         required property string modelData
                         text: modelData
-                        font.pixelSize: 9
+                        font.pixelSize: root.compact ? 8 : 9
                         color: Theme.inkSoft
                     }
                 }
             }
             Repeater {
-                model: parent.width >= 420 ? [-60, -48, -36, -24, -18, -12, -6, 0, 6]
-                                           : parent.width >= 180 ? [-60, -36, -12, 0, 6] : [-60, 0]
+                model: parent.width >= 320 ? [-60, -48, -36, -24, -18, -12, -6, 0, 6]
+                                           : parent.width >= 150 ? [-60, -36, -12, 0, 6] : [-60, 0]
                 PlainLabel {
                     required property int modelData
-                    visible: parent.width > 54
+                    visible: parent.width > 54 && !root.compact && root.height >= 34
                     x: (modelData + 60) / 66 * parent.width - width / 2
                     y: parent.height + 1
                     text: modelData > 0 ? "+" + modelData : modelData
@@ -194,10 +202,15 @@ Item {
     AbstractButton {
         id: reset
 
+        objectName: root.master ? "masterPeakReset" : ""
+        visible: !root.master || root.showReset
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: root.master ? Theme.scaled(root.width >= 560 ? 155 : 90) : 16
-        height: root.master ? Theme.control : root.height
+        width: root.master
+               ? (root.width >= 260 ? Theme.scaled(118)
+                                    : root.width >= 140 ? Theme.scaled(72) : Theme.scaled(46))
+               : 16
+        height: root.master ? (root.compact ? Math.min(Theme.control, root.height - 2) : Theme.control) : root.height
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.name: qsTr("Reset peak %1").arg(root.peakText)
@@ -213,9 +226,12 @@ Item {
         contentItem: PlainLabel {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: root.master ? (root.clipped ? "! " : "") + (root.width >= 560
-                                     ? qsTr("Peak %1").arg(root.peakText) + "  ×" : root.peakText)
-                              : root.clipped ? "!" : root.hub && root.hub.running && !bars.live ? "–" : ""
+            text: root.master
+                  ? (root.clipped ? "! " : "") + (root.width >= 260
+                        ? qsTr("Peak %1").arg(root.peakText) + "  ×"
+                        : root.width >= 140 ? root.peakText
+                                            : (isFinite(bars.peak) ? bars.peak.toFixed(1) : "–"))
+                  : root.clipped ? "!" : root.hub && root.hub.running && !bars.live ? "–" : ""
             color: root.clipped ? Theme.tintText : Theme.ink
             font.pixelSize: Theme.fontCaption
             font.weight: Font.DemiBold

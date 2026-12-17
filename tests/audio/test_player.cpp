@@ -1025,3 +1025,44 @@ TEST_CASE("Player: a track sounding again strikes only the notes it holds, as it
         CHECK(std::abs(pitch - expected) < 0.01 * expected);
     }
 }
+
+TEST_CASE("Player: master volume scales output smoothly and is preserved across takeOver",
+          "[audio][player][master]") {
+    const Song s = heldNote();
+    const Sequence seq(s);
+    Player player(kRate);
+    CHECK(player.masterVolume() == 1.0);
+    player.load(s, seq);
+    player.play();
+
+    // Full volume (1.0) vs attenuated (0.5 -> 0.25x gain) vs muted (0.0).
+    const std::vector<float> full = play(player, 0.2);
+    const float fullPeak = peakLevel(between(full, 0.05, 0.2));
+    REQUIRE(fullPeak > 0.02f);
+
+    player.setMasterVolume(0.5);
+    CHECK(player.masterVolume() == 0.5);
+    static_cast<void>(play(player, 0.02)); // finish the ramp block
+    const std::vector<float> half = play(player, 0.2);
+    const float halfPeak = peakLevel(between(half, 0.02, 0.2));
+    CHECK(halfPeak > 0.0f);
+    CHECK(halfPeak < fullPeak * 0.4f);
+
+    player.setMasterVolume(0.0);
+    CHECK(player.masterVolume() == 0.0);
+    static_cast<void>(play(player, 0.02));
+    const std::vector<float> silent = play(player, 0.2);
+    CHECK(peakLevel(between(silent, 0.02, 0.2)) == 0.0f);
+
+    // Clamps out-of-range values and survives takeOver().
+    player.setMasterVolume(1.5);
+    CHECK(player.masterVolume() == 1.0);
+    player.setMasterVolume(-0.2);
+    CHECK(player.masterVolume() == 0.0);
+    player.setMasterVolume(0.75);
+
+    Player replacement(kRate);
+    replacement.load(s, seq);
+    replacement.takeOver(player);
+    CHECK(replacement.masterVolume() == 0.75);
+}

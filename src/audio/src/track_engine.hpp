@@ -356,8 +356,9 @@ public:
     /// (ADR-0386).
     template <typename MixPast>
     void end(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-             bool withMaster, MixPast&& mixPast, MeterTaps::Block* meters = nullptr) noexcept {
-        finish(left, right, pieces, withMaster, meters);
+             bool withMaster, MixPast&& mixPast, MeterTaps::Block* meters = nullptr,
+             float masterGainFrom = 1.0f, float masterGainTo = 1.0f) noexcept {
+        finish(left, right, pieces, withMaster, meters, masterGainFrom, masterGainTo);
         const bool delayed = withMaster && delaysClicks();
         mixPast(delayed ? clickFrames(left.size()) : Frames{left, right});
         if (delayed) {
@@ -415,7 +416,8 @@ private:
     // back, at unity; then, with `masterChain`, the master's chain over the
     // whole; each bus's return and the master's mix to `meters`.
     void finish(std::span<float> left, std::span<float> right, std::span<const SongPiece> pieces,
-                bool masterChain, MeterTaps::Block* meters) noexcept;
+                bool masterChain, MeterTaps::Block* meters, float masterGainFrom = 1.0f,
+                float masterGainTo = 1.0f) noexcept;
 
     // Whether the clicks go through clickFrames() and addDelayedClicks(),
     // delayed as the master's chain delays the mix: when it holds an effect.

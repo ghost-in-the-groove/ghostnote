@@ -447,3 +447,260 @@ TEST_CASE("Preferences dialog: resetting one option persists without altering un
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }
+
+TEST_CASE("Preferences dialog: searchable metadata index, folded sections, and command palette "
+          "navigation",
+          "[app][preferences]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+
+    // Create a song so playback controls like metronome are enabled and focusable.
+    auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(documents, "newSong",
+                                      Q_ARG(QString, QStringLiteral("electric-guitar"))));
+    auto* score = window->property("score").value<ScoreDocument*>();
+    REQUIRE(score != nullptr);
+    REQUIRE(settle([&] { return score->pageCount() > 0 && !score->busy(); }));
+
+    QObject* menuItem = findCommandItem(window, QStringLiteral("edit.preferences"));
+    REQUIRE(menuItem != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menuItem, "triggered"));
+    QObject* dialog = nullptr;
+    REQUIRE(settle([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+        return dialog != nullptr && dialog->property("opened").toBool();
+    }));
+
+    // Starts on "general"; off-screen category controls are NOT instantiated.
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("general"));
+    CHECK(visualChild(window->contentItem(), QStringLiteral("prefControl-metronome")) == nullptr);
+    CHECK(visualChild(window->contentItem(), QStringLiteral("prefControl-lightTheme")) == nullptr);
+    CHECK(visualChild(window->contentItem(), QStringLiteral("prefControl-mixerDial")) == nullptr);
+
+    auto* searchField =
+        visualChild(window->contentItem(), QStringLiteral("preferencesSearchField"));
+    REQUIRE(searchField != nullptr);
+    auto* searchList = visualChild(window->contentItem(), QStringLiteral("preferencesSearchList"));
+    REQUIRE(searchList != nullptr);
+    auto* searchEmpty =
+        visualChild(window->contentItem(), QStringLiteral("preferencesSearchEmpty"));
+    REQUIRE(searchEmpty != nullptr);
+
+    // Search "theme": matches without instantiating hidden category pages, shows path and value.
+    searchField->forceActiveFocus();
+    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
+    searchField->setProperty("text", QStringLiteral("theme"));
+    REQUIRE(settle([&] {
+        return searchList->isVisible() &&
+               visualChild(window->contentItem(), QStringLiteral("prefSearchResult-lightTheme")) !=
+                   nullptr;
+    }));
+    CHECK(visualChild(window->contentItem(), QStringLiteral("prefControl-metronome")) == nullptr);
+    CHECK(visualChild(window->contentItem(), QStringLiteral("prefControl-lightTheme")) == nullptr);
+
+    auto* lightThemePath =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchPath-lightTheme"));
+    auto* lightThemeValue =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchValue-lightTheme"));
+    REQUIRE(lightThemePath != nullptr);
+    REQUIRE(lightThemeValue != nullptr);
+    CHECK(lightThemePath->property("text").toString() == QStringLiteral("Appearance"));
+    CHECK_FALSE(lightThemeValue->property("text").toString().isEmpty());
+
+    // Keyboard traversal in search results (Down / Up).
+    CHECK(dialog->property("currentSearchResult").toInt() == 0);
+    sendKey(window, Qt::Key_Down);
+    CHECK(dialog->property("currentSearchResult").toInt() == 1);
+    sendKey(window, Qt::Key_Up);
+    CHECK(dialog->property("currentSearchResult").toInt() == 0);
+
+    // Accessible controls check while search results are visible.
+    {
+        AccessibleControls controls;
+        controls.walk(window->contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    // Spanish translated term "tema" matches theme preferences even in English locale.
+    searchField->setProperty("text", QStringLiteral("tema"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("prefSearchResult-lightTheme")) !=
+               nullptr;
+    }));
+
+    // Synonym "click" finds metronome and reflects live value changes.
+    searchField->setProperty("text", QStringLiteral("click"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("prefSearchResult-metronome")) !=
+               nullptr;
+    }));
+    auto* metronomePath =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchPath-metronome"));
+    auto* metronomeValue =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchValue-metronome"));
+    REQUIRE(metronomePath != nullptr);
+    REQUIRE(metronomeValue != nullptr);
+    CHECK(metronomePath->property("text").toString() == QStringLiteral("Playback"));
+    CHECK(metronomeValue->property("text").toString() == QStringLiteral("Off"));
+    score->setMetronome(true);
+    REQUIRE(settle(
+        [&] { return metronomeValue->property("text").toString() == QStringLiteral("On"); }));
+    score->setMetronome(false);
+    REQUIRE(settle(
+        [&] { return metronomeValue->property("text").toString() == QStringLiteral("Off"); }));
+
+    // Accented "metrónomo" and unaccented "metronomo" both find metronome.
+    searchField->setProperty("text", QStringLiteral("metr\u00f3nomo"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("prefSearchResult-metronome")) !=
+               nullptr;
+    }));
+    searchField->setProperty("text", QStringLiteral("metronomo"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("prefSearchResult-metronome")) !=
+               nullptr;
+    }));
+
+    // Unmatched query shows empty state, and clearing restores the previous category.
+    searchField->setProperty("text", QString());
+    REQUIRE(settle([&] { return !dialog->property("searching").toBool(); }));
+    bool switched = false;
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("score"))));
+    REQUIRE(switched);
+    REQUIRE(settle([&] {
+        return dialog->property("activeCategoryId").toString() == QStringLiteral("score");
+    }));
+
+    searchField->setProperty("text", QStringLiteral("theme"));
+    REQUIRE(settle([&] { return searchList->isVisible(); }));
+    searchField->setProperty("text", QStringLiteral("zzzznotasetting"));
+    REQUIRE(settle([&] { return !searchList->isVisible() && searchEmpty->isVisible(); }));
+    searchField->setProperty("text", QString());
+    REQUIRE(settle([&] {
+        return !dialog->property("searching").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("score");
+    }));
+
+    // Enter from search opens the target category and focuses the exact control.
+    searchField->forceActiveFocus();
+    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
+    searchField->setProperty("text", QStringLiteral("metronomo"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("prefSearchResult-metronome")) !=
+               nullptr;
+    }));
+    sendKey(window, Qt::Key_Return);
+    QQuickItem* metronomeControl = nullptr;
+    REQUIRE(settle([&] {
+        metronomeControl =
+            visualChild(window->contentItem(), QStringLiteral("prefControl-metronome"));
+        QQuickItem* focused = window->activeFocusItem();
+        return !dialog->property("searching").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("playback") &&
+               metronomeControl != nullptr && focused != nullptr &&
+               (focused == metronomeControl || metronomeControl->isAncestorOf(focused));
+    }));
+
+    // Tab traversal into search results and Enter on a preference inside a folded section.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("appearance"))));
+    REQUIRE(switched);
+    auto* mixerDialBefore =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-mixerDial"));
+    REQUIRE(mixerDialBefore != nullptr);
+    CHECK_FALSE(mixerDialBefore->isVisible());
+
+    searchField->forceActiveFocus();
+    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
+    searchField->setProperty("text", QStringLiteral("mixer pan"));
+    QQuickItem* mixerDialResult = nullptr;
+    REQUIRE(settle([&] {
+        mixerDialResult =
+            visualChild(window->contentItem(), QStringLiteral("prefSearchResult-mixerDial"));
+        return mixerDialResult != nullptr;
+    }));
+    auto* mixerDialPath =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchPath-mixerDial"));
+    auto* mixerDialValue =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchValue-mixerDial"));
+    REQUIRE(mixerDialPath != nullptr);
+    REQUIRE(mixerDialValue != nullptr);
+    CHECK(mixerDialPath->property("text").toString() ==
+          QStringLiteral("Appearance \u203a Mixer style"));
+    CHECK(mixerDialValue->property("text").toString() == QStringLiteral("Arc"));
+
+    sendKey(window, Qt::Key_Tab);
+    REQUIRE(settle([&] {
+        QQuickItem* focused = window->activeFocusItem();
+        return focused == mixerDialResult || mixerDialResult->isAncestorOf(focused);
+    }));
+    sendKey(window, Qt::Key_Return);
+    QQuickItem* mixerDialAfter = nullptr;
+    REQUIRE(settle([&] {
+        mixerDialAfter =
+            visualChild(window->contentItem(), QStringLiteral("prefControl-mixerDial"));
+        QQuickItem* focused = window->activeFocusItem();
+        return !dialog->property("searching").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("appearance") &&
+               mixerDialAfter != nullptr && mixerDialAfter->isVisible() && focused != nullptr &&
+               (focused == mixerDialAfter || mixerDialAfter->isAncestorOf(focused));
+    }));
+
+    // Accessible controls check with the folded section expanded.
+    {
+        AccessibleControls controls;
+        controls.walk(window->contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    // Command palette finds preference entries and opens the exact category and focused control.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+
+    auto* palette = window->findChild<QObject*>(QStringLiteral("commandPalette"));
+    REQUIRE(palette != nullptr);
+
+    REQUIRE(QMetaObject::invokeMethod(palette, "show",
+                                      Q_ARG(QString, QStringLiteral("metr\u00f3nomo"))));
+    REQUIRE(settle([&] { return palette->property("opened").toBool(); }));
+    CHECK(palette->property("chosenId").toString() == QStringLiteral("pref:metronome"));
+    REQUIRE(QMetaObject::invokeMethod(palette, "runChosen", Q_ARG(bool, false)));
+    REQUIRE(settle([&] {
+        auto* control = visualChild(window->contentItem(), QStringLiteral("prefControl-metronome"));
+        QQuickItem* focused = window->activeFocusItem();
+        return dialog->property("opened").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("playback") &&
+               control != nullptr && focused != nullptr &&
+               (focused == control || control->isAncestorOf(focused));
+    }));
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+
+    REQUIRE(
+        QMetaObject::invokeMethod(palette, "show", Q_ARG(QString, QStringLiteral("mixer pan"))));
+    REQUIRE(settle([&] { return palette->property("opened").toBool(); }));
+    CHECK(palette->property("chosenId").toString() == QStringLiteral("pref:mixerDial"));
+    REQUIRE(QMetaObject::invokeMethod(palette, "runChosen", Q_ARG(bool, false)));
+    REQUIRE(settle([&] {
+        auto* control = visualChild(window->contentItem(), QStringLiteral("prefControl-mixerDial"));
+        QQuickItem* focused = window->activeFocusItem();
+        return dialog->property("opened").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("appearance") &&
+               control != nullptr && control->isVisible() && focused != nullptr &&
+               (focused == control || control->isAncestorOf(focused));
+    }));
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}

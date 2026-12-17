@@ -253,6 +253,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("typed.measure", "caret <track> <m> 0"),
     byStep("typed.tempo", "tempo-from <m> <bpm|none>"),
     byStep("typed.time", "time <m> <N/D>"),
+    inWindow("pref:*", "settings"),
 });
 
 } // namespace

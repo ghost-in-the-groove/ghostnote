@@ -2050,7 +2050,7 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
 - [x] [UX-11](editor-plan.md#ux-11-distinguish-the-active-theme-in-search) Distinguish the active theme in search
 - [x] [UX-12](editor-plan.md#ux-12-open-preferences-from-a-single-command) Open preferences from a single command
-- [ ] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
+- [x] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
 - [ ] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
 - [ ] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
 - [x] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance

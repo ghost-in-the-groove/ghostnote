@@ -1337,6 +1337,7 @@ ApplicationWindow {
         view: scoreView
         remember: window.rememberSettings
         top: commandBar.height + 8
+        onOpenPreferenceRequested: prefId => window.made(preferencesDialogLoader).openPreference(prefId)
     }
 
     Loader {

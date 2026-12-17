@@ -2064,7 +2064,7 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-12](editor-plan.md#ux-12-open-preferences-from-a-single-command) Open preferences from a single command
 - [x] [UX-13](editor-plan.md#ux-13-make-preferences-searchable) Make preferences searchable
 - [x] [UX-14](editor-plan.md#ux-14-organise-appearance-and-editing-preferences) Organise appearance and editing preferences
-- [ ] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
+- [x] [UX-15](editor-plan.md#ux-15-organise-playback-and-file-preferences) Organise playback and file preferences
 - [x] [UX-16](editor-plan.md#ux-16-make-the-tuner-readable-at-playing-distance) Make the tuner readable at playing distance
 - [ ] [UX-17](editor-plan.md#ux-17-clarify-labels-and-help-throughout-the-window) Clarify labels and help throughout the window
 - [ ] [UX-18](editor-plan.md#ux-18-make-messages-actionable) Make messages actionable
@@ -2091,7 +2091,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-15](editor-plan.md#se-15-complete-a-gap-with-rests) Complete a gap with rests
 - [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
-- [ ] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
+- [x] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
 - [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track

@@ -493,6 +493,14 @@
         <translation>Palanca de trémolo %1</translation>
     </message>
     <message>
+        <source>Repeat previous measure</source>
+        <translation>Repetir el compás anterior</translation>
+    </message>
+    <message>
+        <source>Repeat two previous measures</source>
+        <translation>Repetir los dos compases anteriores</translation>
+    </message>
+    <message>
         <source>Go to</source>
         <translation>Ir a</translation>
     </message>
@@ -962,6 +970,126 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
+        <source>Whole</source>
+        <translation>Redonda</translation>
+    </message>
+    <message>
+        <source>Half</source>
+        <translation>Blanca</translation>
+    </message>
+    <message>
+        <source>Quarter</source>
+        <translation>Negra</translation>
+    </message>
+    <message>
+        <source>Eighth</source>
+        <translation>Corchea</translation>
+    </message>
+    <message>
+        <source>16th</source>
+        <translation>Semicorchea</translation>
+    </message>
+    <message>
+        <source>32nd</source>
+        <translation>Fusa</translation>
+    </message>
+    <message>
+        <source>64th</source>
+        <translation>Semifusa</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Con puntillo</translation>
+    </message>
+    <message>
+        <source>%1-tuplet</source>
+        <translation>Grupo de %1</translation>
+    </message>
+    <message>
+        <source>V%1</source>
+        <translation>V%1</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Escribir</translation>
+    </message>
+    <message>
+        <source>Slur</source>
+        <translation>Ligadura de expresión</translation>
+    </message>
+    <message>
+        <source>Pedal</source>
+        <translation>Pedal</translation>
+    </message>
+    <message>
+        <source>Breath mark</source>
+        <translation>Respiración</translation>
+    </message>
+    <message>
+        <source>Caesura</source>
+        <translation>Cesura</translation>
+    </message>
+    <message>
+        <source>Tremolo 1/%1</source>
+        <translation>Trémolo 1/%1</translation>
+    </message>
+    <message>
+        <source>M%1</source>
+        <translation>C%1</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
+        <source>System break</source>
+        <translation>Salto de sistema</translation>
+    </message>
+    <message>
+        <source>Page break</source>
+        <translation>Salto de página</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>Mantener</translation>
+    </message>
+    <message>
+        <source>Voice %1</source>
+        <translation>Voz %1</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Expression</source>
+        <translation>Expresión</translation>
+    </message>
+    <message>
+        <source>Measure</source>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Measure and structure</source>
+        <translation>Compás y estructura</translation>
+    </message>
+    <message>
+        <source>Triplet</source>
+        <translation>Tresillo</translation>
+    </message>
+    <message>
+        <source>Other tuplets (%1 to %2)</source>
+        <translation>Otros grupos irregulares (%1 a %2)</translation>
+    </message>
+    <message>
+        <source>Raise a semitone (sharp)</source>
+        <translation>Subir un semitono (sostenido)</translation>
+    </message>
+    <message>
+        <source>Lower a semitone (flat)</source>
+        <translation>Bajar un semitono (bemol)</translation>
+    </message>
+    <message>
         <source>Bend</source>
         <translation>Bend</translation>
     </message>
@@ -992,6 +1120,42 @@
     <message>
         <source>Slight vibrato</source>
         <translation>Vibrato ligero</translation>
+    </message>
+    <message>
+        <source>Measure: signatures, repeats, clef, tuning, tempo, swing</source>
+        <translation>Compás: armadura, compás, repeticiones, clave, afinación, tempo, swing</translation>
+    </message>
+    <message>
+        <source>+ Before</source>
+        <translation>+ Antes</translation>
+    </message>
+    <message>
+        <source>+ After</source>
+        <translation>+ Después</translation>
+    </message>
+    <message>
+        <source>Repeat start</source>
+        <translation>Inicio de repetición</translation>
+    </message>
+    <message>
+        <source>Repeat end</source>
+        <translation>Fin de repetición</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Repeat previous measure: again for two measures</source>
+        <translation>Repetir el compás anterior: de nuevo para dos compases</translation>
+    </message>
+    <message>
+        <source>Signatures, endings &amp; jumps…</source>
+        <translation>Compás, casillas y saltos…</translation>
+    </message>
+    <message>
+        <source>Open measure controls for signatures, endings, jumps, clef, tuning, tempo and swing</source>
+        <translation>Abrir los controles del compás para armadura, casillas, saltos, clave, afinación, tempo y swing</translation>
     </message>
     <message>
         <source>Wide vibrato</source>
@@ -4614,32 +4778,16 @@
         <translation>Reproducción</translation>
     </message>
     <message>
-        <source>Metronome, count-in, and score following during playback.</source>
-        <translation>Metrónomo, cuenta previa y seguimiento de la partitura durante la reproducción.</translation>
-    </message>
-    <message>
         <source>Audio</source>
         <translation>Audio</translation>
-    </message>
-    <message>
-        <source>Output device and instrument sound sources.</source>
-        <translation>Dispositivo de salida y fuentes de sonido de los instrumentos.</translation>
     </message>
     <message>
         <source>Files</source>
         <translation>Archivos</translation>
     </message>
     <message>
-        <source>Audio export defaults and unsaved song recovery.</source>
-        <translation>Valores predeterminados de exportación de audio y recuperación de canciones sin guardar.</translation>
-    </message>
-    <message>
         <source>Advanced</source>
         <translation>Avanzado</translation>
-    </message>
-    <message>
-        <source>Diagnostics and performance settings.</source>
-        <translation>Ajustes de diagnóstico y rendimiento.</translation>
     </message>
     <message>
         <source>Mixer style</source>
@@ -4778,6 +4926,22 @@
         <translation>Vista predeterminada, guías, ancho del panel inferior y zoom.</translation>
     </message>
     <message>
+        <source>Metronome, count-in, A–B loop, speed, score following, and MIDI pedal.</source>
+        <translation>Metrónomo, cuenta previa, bucle A–B, velocidad, seguimiento de partitura y pedal MIDI.</translation>
+    </message>
+    <message>
+        <source>Output device, sample rate and buffer status, test tone, and sound sources.</source>
+        <translation>Dispositivo de salida, estado de frecuencia de muestreo y búfer, tono de prueba y fuentes de sonido.</translation>
+    </message>
+    <message>
+        <source>Audio export defaults, crash-recovery autosave, and safe saving.</source>
+        <translation>Valores predeterminados de exportación de audio, autoguardado de recuperación y guardado seguro.</translation>
+    </message>
+    <message>
+        <source>Layout memory, audio performance, graphics diagnostics, and build paths.</source>
+        <translation>Memoria de maquetación, rendimiento de audio, diagnóstico gráfico y rutas de compilación.</translation>
+    </message>
+    <message>
         <source>Mouse gestures</source>
         <translation>Gestos del ratón</translation>
     </message>
@@ -4878,6 +5042,22 @@
         <translation>Reproduce un compás de clics de metrónomo antes de comenzar la reproducción.</translation>
     </message>
     <message>
+        <source>A–B loop</source>
+        <translation>Bucle A–B</translation>
+    </message>
+    <message>
+        <source>Loops playback between marked A and B positions in the open song; saved loops and Speed trainer live in the Sound menu.</source>
+        <translation>Repite en bucle la reproducción entre las posiciones A y B marcadas en la canción abierta; los bucles guardados y el entrenador de velocidad están en el menú Sonido.</translation>
+    </message>
+    <message>
+        <source>Playback speed</source>
+        <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
+        <source>Scales playback tempo between 25 % and 200 % for the open song without changing its saved tempo.</source>
+        <translation>Escala el tempo de reproducción entre el 25 % y el 200 % en la canción abierta sin cambiar su tempo guardado.</translation>
+    </message>
+    <message>
         <source>Follow playback</source>
         <translation>Seguir la reproducción</translation>
     </message>
@@ -4886,12 +5066,84 @@
         <translation>Desplaza la partitura automáticamente para mantener visible el sistema que suena.</translation>
     </message>
     <message>
+        <source>MIDI pedal</source>
+        <translation>Pedal MIDI</translation>
+    </message>
+    <message>
+        <source>Opens the MIDI pedal dialog to bind foot switches to playback, page turns, and rig macros.</source>
+        <translation>Abre el diálogo de pedal MIDI para asignar conmutadores de pie a la reproducción, los pasos de página y los macros del rig.</translation>
+    </message>
+    <message>
         <source>Audio output device</source>
         <translation>Dispositivo de salida de audio</translation>
     </message>
     <message>
-        <source>Selects the audio output device used for playback and test tones.</source>
-        <translation>Selecciona el dispositivo de salida de audio usado para la reproducción y tonos de prueba.</translation>
+        <source>Selects the audio output device used for playback and test tones, and checks whether it is available.</source>
+        <translation>Selecciona el dispositivo de salida de audio usado para la reproducción y los tonos de prueba, y comprueba si está disponible.</translation>
+    </message>
+    <message>
+        <source>Sample rate and buffer size</source>
+        <translation>Frecuencia de muestreo y tamaño de búfer</translation>
+    </message>
+    <message>
+        <source>Reports the active sample rate and buffer size chosen by your audio output device and driver.</source>
+        <translation>Muestra la frecuencia de muestreo activa y el tamaño de búfer elegidos por tu dispositivo de salida de audio y controlador.</translation>
+    </message>
+    <message>
+        <source>Crash-recovery autosave</source>
+        <translation>Autoguardado de recuperación ante fallos</translation>
+    </message>
+    <message>
+        <source>Writes a separate crash-recovery copy 5 seconds after unsaved changes without overwriting saved files or deleting recovery files on reset.</source>
+        <translation>Escribe una copia de recuperación independiente 5 segundos después de cambios sin guardar, sin sobrescribir archivos guardados ni borrar archivos de recuperación al restablecer.</translation>
+    </message>
+    <message>
+        <source>Safe saving and backups</source>
+        <translation>Guardado seguro y copias de seguridad</translation>
+    </message>
+    <message>
+        <source>Saves .ghost songs atomically via a temporary file without creating separate .bak copies or overwriting files on a timer.</source>
+        <translation>Guarda canciones .ghost de forma atómica mediante un archivo temporal, sin crear copias .bak aparte ni sobrescribir archivos con un temporizador.</translation>
+    </message>
+    <message>
+        <source>Layout cache and memory</source>
+        <translation>Caché de maquetación y memoria</translation>
+    </message>
+    <message>
+        <source>Keeps up to 6 recent track and page views within a 128 MB geometry budget for incremental re-layout.</source>
+        <translation>Conserva hasta 6 vistas recientes de pistas y páginas dentro de un presupuesto de 128 MB de geometría para remaquetación incremental.</translation>
+    </message>
+    <message>
+        <source>Audio engine and rig timing</source>
+        <translation>Motor de audio y medición del rig</translation>
+    </message>
+    <message>
+        <source>Runs song preparation and rig cost measurement on background workers while keeping the audio callback lock-free.</source>
+        <translation>Ejecuta la preparación de la canción y la medición de coste del rig en hilos en segundo plano manteniendo libre de bloqueos la llamada de audio.</translation>
+    </message>
+    <message>
+        <source>Graphics and platform</source>
+        <translation>Gráficos y plataforma</translation>
+    </message>
+    <message>
+        <source>Shows the active Qt Quick graphics API and platform plugin; changing the backend requires a restart.</source>
+        <translation>Muestra la API gráfica de Qt Quick y el complemento de plataforma activos; cambiar el motor gráfico requiere reiniciar.</translation>
+    </message>
+    <message>
+        <source>Build and update diagnostics</source>
+        <translation>Diagnóstico de compilación y actualizaciones</translation>
+    </message>
+    <message>
+        <source>Shows this build&apos;s version and update-check status, and runs a GitHub version check.</source>
+        <translation>Muestra la versión de esta compilación y el estado de las actualizaciones, y ejecuta una comprobación en GitHub.</translation>
+    </message>
+    <message>
+        <source>Recovery and settings paths</source>
+        <translation>Rutas de recuperación y configuración</translation>
+    </message>
+    <message>
+        <source>Shows the active crash-recovery folder and settings storage; changing launch paths requires a restart.</source>
+        <translation>Muestra la carpeta activa de recuperación y el almacenamiento de ajustes; cambiar las rutas de inicio requiere reiniciar.</translation>
     </message>
     <message>
         <source>SoundFont</source>
@@ -5282,6 +5534,41 @@
         <translation>Lleva la reproducción directamente al instante pulsado o arrastrado en la canción.</translation>
     </message>
     <message>
+        <source>Unknown</source>
+        <translation>Desconocido</translation>
+    </message>
+    <message>
+        <source>%1 · Checking…</source>
+        <translation>%1 · Comprobando…</translation>
+    </message>
+    <message>
+        <source>%1 · Up to date</source>
+        <translation>%1 · Actualizado</translation>
+    </message>
+    <message>
+        <source>%1 · %2 available</source>
+        <translation>%1 · %2 disponible</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n update(s) on main</source>
+        <translation>
+            <numerusform>%1 · %n actualización en main</numerusform>
+            <numerusform>%1 · %n actualizaciones en main</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 · Local build</source>
+        <translation>%1 · Compilación local</translation>
+    </message>
+    <message>
+        <source>%1 · Check failed</source>
+        <translation>%1 · Error al comprobar</translation>
+    </message>
+    <message>
+        <source>%1 · Not checked</source>
+        <translation>%1 · Sin comprobar</translation>
+    </message>
+    <message>
         <source>Saved automatically</source>
         <translation>Guardado automáticamente</translation>
     </message>
@@ -5333,6 +5620,58 @@
         <translation>Personalizado (%1 %)</translation>
     </message>
     <message>
+        <source>A–B (%1 – %2)</source>
+        <translation>A–B (%1 – %2)</translation>
+    </message>
+    <message>
+        <source>A marked (%1)</source>
+        <translation>A marcado (%1)</translation>
+    </message>
+    <message>
+        <source>Configure…</source>
+        <translation>Configurar…</translation>
+    </message>
+    <message>
+        <source>Window only</source>
+        <translation>Solo en la ventana</translation>
+    </message>
+    <message>
+        <source>Opens on play</source>
+        <translation>Se abre al reproducir</translation>
+    </message>
+    <message>
+        <source>Every 5 seconds</source>
+        <translation>Cada 5 segundos</translation>
+    </message>
+    <message>
+        <source>Atomic save</source>
+        <translation>Guardado atómico</translation>
+    </message>
+    <message>
+        <source>Up to 6 views / 128 MB</source>
+        <translation>Hasta 6 vistas / 128 MB</translation>
+    </message>
+    <message>
+        <source>Device active</source>
+        <translation>Dispositivo activo</translation>
+    </message>
+    <message>
+        <source>Idle until play</source>
+        <translation>Inactivo hasta reproducir</translation>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation>Activo</translation>
+    </message>
+    <message>
+        <source>Recovery off</source>
+        <translation>Recuperación desactivada</translation>
+    </message>
+    <message>
+        <source>Requires restart</source>
+        <translation>Requiere reiniciar</translation>
+    </message>
+    <message>
         <source>Search settings (e.g. theme, metronome, export)…</source>
         <translation>Buscar ajustes (p. ej. tema, metrónomo, exportar)…</translation>
     </message>
@@ -5359,6 +5698,10 @@
     <message>
         <source>Language</source>
         <translation>Idioma</translation>
+    </message>
+    <message>
+        <source>Changing the launch language (--language) takes effect after restarting Ghostnote.</source>
+        <translation>Cambiar el idioma de inicio (--language) surte efecto tras reiniciar Ghostnote.</translation>
     </message>
     <message>
         <source>Startup and windows</source>
@@ -5453,12 +5796,24 @@
         <translation>Acercar</translation>
     </message>
     <message>
+        <source>Metronome and playback speed apply to the open song; count-in, A–B loop, and follow playback apply to this window session. None of them modify your song or change its saved mix.</source>
+        <translation>El metrónomo y la velocidad de reproducción se aplican a la canción abierta; la cuenta previa, el bucle A–B y seguir la reproducción se aplican a esta sesión de ventana. Ninguno modifica la canción ni cambia su mezcla guardada.</translation>
+    </message>
+    <message>
+        <source>Click and count-in</source>
+        <translation>Clic y cuenta previa</translation>
+    </message>
+    <message>
         <source>Metronome</source>
         <translation>Metrónomo</translation>
     </message>
     <message>
         <source>Plays a steady metronome click along with the open song during playback.</source>
         <translation>Reproduce un clic constante de metrónomo junto con la canción abierta durante la reproducción.</translation>
+    </message>
+    <message>
+        <source>Open or start a song to enable the metronome.</source>
+        <translation>Abre o inicia una canción para activar el metrónomo.</translation>
     </message>
     <message>
         <source>Count-in</source>
@@ -5469,12 +5824,146 @@
         <translation>Reproduce un compás de clics de metrónomo antes de comenzar la reproducción.</translation>
     </message>
     <message>
+        <source>Loop and speed</source>
+        <translation>Bucle y velocidad</translation>
+    </message>
+    <message>
+        <source>Open a song with measures to mark an A–B loop. Saved loops and Speed trainer live in Sound ▸ Saved loops and the speed popup.</source>
+        <translation>Abre una canción con compases para marcar un bucle A–B. Los bucles guardados y el entrenador de velocidad están en Sonido ▸ Bucles guardados y el panel de velocidad.</translation>
+    </message>
+    <message>
+        <source>Saved loops and Speed trainer ramps are configured in Sound ▸ Saved loops and the command bar speed popup.</source>
+        <translation>Los bucles guardados y las rampas del entrenador de velocidad se configuran en Sonido ▸ Bucles guardados y el panel de velocidad de la barra de comandos.</translation>
+    </message>
+    <message>
+        <source>End A–B loop</source>
+        <translation>Terminar el bucle A–B</translation>
+    </message>
+    <message>
+        <source>Mark B</source>
+        <translation>Marcar B</translation>
+    </message>
+    <message>
+        <source>Mark A</source>
+        <translation>Marcar A</translation>
+    </message>
+    <message>
+        <source>Open a song with measures to scale playback speed.</source>
+        <translation>Abre una canción con compases para escalar la velocidad de reproducción.</translation>
+    </message>
+    <message>
+        <source>Playback speed</source>
+        <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
+        <source>Score following and pedal</source>
+        <translation>Seguimiento de partitura y pedal</translation>
+    </message>
+    <message>
         <source>Follow playback</source>
         <translation>Seguir la reproducción</translation>
     </message>
     <message>
         <source>Scrolls the score automatically so the playing system stays in view.</source>
         <translation>Desplaza la partitura automáticamente para mantener visible el sistema que suena.</translation>
+    </message>
+    <message>
+        <source>Autosave and crash recovery</source>
+        <translation>Autoguardado y recuperación ante fallos</translation>
+    </message>
+    <message>
+        <source>Recovery folder: %1. Opening or resetting preferences never deletes recovery files.</source>
+        <translation>Carpeta de recuperación: %1. Abrir o restablecer las preferencias nunca borra los archivos de recuperación.</translation>
+    </message>
+    <message>
+        <source>Crash recovery is inactive in this session because no recovery folder is configured.</source>
+        <translation>La recuperación ante fallos está inactiva en esta sesión porque no hay una carpeta de recuperación configurada.</translation>
+    </message>
+    <message>
+        <source>Saving and backups</source>
+        <translation>Guardado y copias de seguridad</translation>
+    </message>
+    <message>
+        <source>Imported scores (.gp, .gpx, .musicxml, .mid) use Save As… to choose a .ghost file; File ▸ Open recent remembers up to 8 recent songs.</source>
+        <translation>Las partituras importadas (.gp, .gpx, .musicxml, .mid) usan Guardar como… para elegir un archivo .ghost; Archivo ▸ Abrir reciente recuerda hasta 8 canciones recientes.</translation>
+    </message>
+    <message>
+        <source>Performance</source>
+        <translation>Rendimiento</translation>
+    </message>
+    <message>
+        <source>Current song: %1, %2%3.</source>
+        <translation>Canción actual: %1, %2%3.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s)</source>
+        <translation>
+            <numerusform>%n página</numerusform>
+            <numerusform>%n páginas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (updating layout)</source>
+        <translation> (actualizando maquetación)</translation>
+    </message>
+    <message>
+        <source>Open a song to see live layout activity.</source>
+        <translation>Abre una canción para ver la actividad de maquetación en vivo.</translation>
+    </message>
+    <message>
+        <source>Loading SoundFont or SFZ instrument bank in the background…</source>
+        <translation>Cargando banco SoundFont o instrumento SFZ en segundo plano…</translation>
+    </message>
+    <message>
+        <source>Active audio device: %1.</source>
+        <translation>Dispositivo de audio activo: %1.</translation>
+    </message>
+    <message>
+        <source>Audio output device stays closed until the first Play or test tone.</source>
+        <translation>El dispositivo de salida de audio permanece cerrado hasta pulsar Reproducir o emitir un tono de prueba.</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnóstico</translation>
+    </message>
+    <message>
+        <source>Graphics API overrides (such as QSG_RHI_BACKEND or QT_QUICK_BACKEND) take effect only after restarting Ghostnote.</source>
+        <translation>Las anulaciones de la API gráfica (como QSG_RHI_BACKEND o QT_QUICK_BACKEND) solo surten efecto tras reiniciar Ghostnote.</translation>
+    </message>
+    <message>
+        <source>Automatic commit comparison is unavailable because this build lacks commit metadata.</source>
+        <translation>La comparación automática de commits no está disponible porque esta compilación carece de metadatos de commit.</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Comprobando…</translation>
+    </message>
+    <message>
+        <source>Check for updates…</source>
+        <translation>Buscar actualizaciones…</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Buscar actualizaciones</translation>
+    </message>
+    <message>
+        <source>None (disabled)</source>
+        <translation>Ninguna (desactivada)</translation>
+    </message>
+    <message>
+        <source>System application settings</source>
+        <translation>Ajustes de aplicación del sistema</translation>
+    </message>
+    <message>
+        <source>Recovery: %1 · Settings: %2. Launch overrides (--recovery-folder, --window-state) require a restart.</source>
+        <translation>Recuperación: %1 · Ajustes: %2. Las opciones de inicio (--recovery-folder, --window-state) requieren reiniciar.</translation>
     </message>
     <message>
         <source>System default</source>
@@ -5581,20 +6070,100 @@
         <translation>Ogg Vorbis</translation>
     </message>
     <message>
+        <source>Unavailable because no score view is attached.</source>
+        <translation>No disponible porque no hay ninguna vista de partitura adjunta.</translation>
+    </message>
+    <message>
+        <source>Unavailable outside the main window; open Sound ▸ MIDI pedal… in the window to configure a foot switch.</source>
+        <translation>No disponible fuera de la ventana principal; abre Sonido ▸ Pedal MIDI… en la ventana para configurar un pedal.</translation>
+    </message>
+    <message>
+        <source>MIDI pedal…</source>
+        <translation>Pedal MIDI…</translation>
+    </message>
+    <message>
+        <source>Open MIDI pedal configuration</source>
+        <translation>Abrir configuración del pedal MIDI</translation>
+    </message>
+    <message>
+        <source>unavailable</source>
+        <translation>no disponible</translation>
+    </message>
+    <message>
+        <source>Output device and format</source>
+        <translation>Dispositivo de salida y formato</translation>
+    </message>
+    <message>
+        <source>“%1” is currently unavailable or disconnected. Choose System default or another connected device, or click Refresh after reconnecting it.</source>
+        <translation>«%1» no está disponible o está desconectado. Elige Predeterminado del sistema u otro dispositivo conectado, o pulsa Actualizar tras volver a conectarlo.</translation>
+    </message>
+    <message>
+        <source>No audio output devices were reported by the driver; playback will try the system default when started.</source>
+        <translation>El controlador no informó de ningún dispositivo de salida de audio; la reproducción intentará usar el predeterminado del sistema al iniciarse.</translation>
+    </message>
+    <message>
+        <source>Active device format: %1. Offline audio export defaults to 48 kHz and can be changed in the export dialog.</source>
+        <translation>Formato del dispositivo activo: %1. La exportación de audio usa 48 kHz de forma predeterminada y puede cambiarse en el diálogo de exportación.</translation>
+    </message>
+    <message>
+        <source>Audio hardware opens lazily on the first Play or test tone so startup stays silent. Sample rate and buffer size come from the active driver; offline audio export defaults to 48 kHz.</source>
+        <translation>El hardware de audio se abre solo al reproducir por primera vez o emitir un tono de prueba para mantener el inicio en silencio. La frecuencia de muestreo y el tamaño de búfer provienen del controlador activo; la exportación de audio usa 48 kHz de forma predeterminada.</translation>
+    </message>
+    <message>
+        <source>Playing…</source>
+        <translation>Reproduciendo…</translation>
+    </message>
+    <message>
+        <source>Play test tone</source>
+        <translation>Reproducir tono de prueba</translation>
+    </message>
+    <message>
+        <source>Play audio test tone</source>
+        <translation>Reproducir tono de prueba de audio</translation>
+    </message>
+    <message>
+        <source>Sound sources</source>
+        <translation>Fuentes de sonido</translation>
+    </message>
+    <message>
+        <source>“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.</source>
+        <translation>«Usar SoundFont incluido» no está disponible porque no hay ningún SoundFont incluido instalado junto a esta compilación; elige un archivo .sf2/.sf3 local o usa el sintetizador integrado.</translation>
+    </message>
+    <message>
+        <source>Use included</source>
+        <translation>Usar incluido</translation>
+    </message>
+    <message>
+        <source>Use included SoundFont</source>
+        <translation>Usar el SoundFont incluido</translation>
+    </message>
+    <message>
+        <source>Built-in synth</source>
+        <translation>Sintetizador integrado</translation>
+    </message>
+    <message>
+        <source>Use built-in synthesizer</source>
+        <translation>Usar el sintetizador integrado</translation>
+    </message>
+    <message>
+        <source>“Use included guitar” is unavailable because no bundled guitar SFZ is installed alongside this build; choose a local .sfz file instead.</source>
+        <translation>«Usar la guitarra incluida» no está disponible porque no hay ningún archivo SFZ de guitarra instalado junto a esta compilación; elige un archivo .sfz local.</translation>
+    </message>
+    <message>
+        <source>Use included guitar SFZ</source>
+        <translation>Usar el SFZ de guitarra incluido</translation>
+    </message>
+    <message>
+        <source>Changing output devices or sound sources updates playback synthesis only and never modifies a song&apos;s saved mix.</source>
+        <translation>Cambiar el dispositivo de salida o las fuentes de sonido solo actualiza la síntesis de reproducción y nunca modifica la mezcla guardada de la canción.</translation>
+    </message>
+    <message>
+        <source>Audio export</source>
+        <translation>Exportación de audio</translation>
+    </message>
+    <message>
         <source>Default audio export format</source>
         <translation>Formato predeterminado de exportación de audio</translation>
-    </message>
-    <message>
-        <source>Recovery folder: %1</source>
-        <translation>Carpeta de recuperación: %1</translation>
-    </message>
-    <message>
-        <source>Autosave and backup retention preferences will be organised here.</source>
-        <translation>Las preferencias de autoguardado y retención de copias se organizarán aquí.</translation>
-    </message>
-    <message>
-        <source>Performance and diagnostics preferences will be organised here.</source>
-        <translation>Las preferencias de rendimiento y diagnóstico se organizarán aquí.</translation>
     </message>
 </context>
 <context>

@@ -262,6 +262,22 @@ TEST_CASE("edit benchmarks with a snapshot alive", "[benchmark][core][document]"
     };
 }
 
+// Whole-song transposition command construction (CORE-2): 20 fretted tracks at
+// 500 measures and 4x longer (2000 measures) to expose quadratic tuning scans.
+TEST_CASE("transpose benchmarks", "[benchmark][core][transpose]") {
+    using namespace ghostnote::core;
+    const Song song = ghostnote::bench::largeSong();
+    const Song longSong = ghostnote::bench::largeSong(20, 2000);
+
+    BENCHMARK("makeTranspose: 20 tracks x 500 measures") {
+        return makeTranspose(song, {.semitones = 1});
+    };
+
+    BENCHMARK("makeTranspose: 20 tracks x 2000 measures") {
+        return makeTranspose(longSong, {.semitones = 1});
+    };
+}
+
 // Fretting (ADR-0196) searches the ways to play every moment of a passage:
 // one track of the large song (4 000 two-note chords), and every track.
 TEST_CASE("fretting benchmarks", "[benchmark][core][fretting]") {

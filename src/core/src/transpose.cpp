@@ -79,9 +79,9 @@ void transposeChord(Beat& beat, Interval interval, int maxFret, MovedChords& mov
 }
 
 // Transposes one measure of a staff.
-void transposeMeasure(Measure& content, const Staff& staff, Interval interval,
+void transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval interval,
                       detail::FollowedByVoice& followed, std::size_t measure, MovedChords& chords) {
-    const int maxFret = Tuning::kMaxFret - staff.capo();
+    const int maxFret = Tuning::kMaxFret - capo;
     for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
         for (Beat& beat : content.voices[v].beats) {
             transposeChord(beat, interval, maxFret, chords);
@@ -102,8 +102,8 @@ void transposeMeasure(Measure& content, const Staff& staff, Interval interval,
             move(beat.notes);
         }
     }
-    if (const Tuning* tuning = staff.tuningAt(measure)) {
-        detail::placeOnStrings(content, *tuning, staff.capo(), followed, measure);
+    if (tuning != nullptr) {
+        detail::placeOnStrings(content, *tuning, capo, followed, measure);
     }
 }
 
@@ -233,10 +233,15 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
             const Staff& staff = track.staff(s);
             detail::FollowedByVoice followed{};
             MovedChords chords;
+            const Tuning* tuning = what.first < last ? staff.tuningAt(what.first) : nullptr;
             for (std::size_t m = what.first; m < last; ++m) {
-                Measure content = staff.measure(m);
-                transposeMeasure(content, staff, interval, followed, m, chords);
-                if (content != staff.measure(m)) {
+                const Measure& source = staff.measure(m);
+                if (m > what.first && tuning != nullptr && source.tuning) {
+                    tuning = &*source.tuning;
+                }
+                Measure content = source;
+                transposeMeasure(content, tuning, staff.capo(), interval, followed, m, chords);
+                if (content != source) {
                     commands.push_back(
                         std::make_unique<ReplaceMeasure>(t, s, m, std::move(content)));
                 }

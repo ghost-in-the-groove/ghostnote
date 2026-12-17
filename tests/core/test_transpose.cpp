@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -374,5 +375,72 @@ TEST_CASE("A natural harmonic keeps ringing at its node", "[core][transpose]") {
         CHECK(note.pitch.midiNumber() == parsed("F#2").midiNumber());
         CHECK(note.effects.harmonic.kind == HarmonicKind::Artificial);
         CHECK(note.effects.harmonic.fretTenths == 120);
+    }
+}
+
+TEST_CASE("Transposing across mid-song tuning changes uses each measure's tuning",
+          "[core][transpose]") {
+    Song song;
+    song.addTrack(preset("electric-guitar"));
+    song.appendMeasures(5);
+    auto& staff = song.track(0).staff(0);
+    staff.measure(2).tuning = SharedOptional<Tuning>(Tuning::preset("guitar-drop-d").value());
+    staff.measure(4).tuning =
+        SharedOptional<Tuning>(Tuning::preset("guitar-half-step-down").value());
+
+    const std::array<int, 5> initialFrets{3, 5, 0, 2, 1}; // G2, A2, D2, E2, E2
+    for (std::size_t m = 0; m < initialFrets.size(); ++m) {
+        staff.measure(m).voices[0].beats.push_back(
+            Beat{.duration = Duration(NoteValue::Whole),
+                 .notes = {staff.frettedNoteAt(m, 6, initialFrets[m])}});
+    }
+
+    const auto fretIn = [](const Song& s, std::size_t m) {
+        return s.track(0).staff(0).measure(m).voices[0].beats.at(0).notes.at(0).position.value();
+    };
+    const auto pitchIn = [](const Song& s, std::size_t m) {
+        return s.track(0).staff(0).measure(m).voices[0].beats.at(0).notes.at(0).pitch.toString();
+    };
+
+    SECTION("whole song: before, at, and after each tuning change") {
+        Document doc = transposedBand(song, {.semitones = 2});
+        CHECK(fretIn(doc.song(), 0) == at(6, 5)); // standard E2 -> A2
+        CHECK(fretIn(doc.song(), 1) == at(6, 7)); // standard E2 -> B2
+        CHECK(fretIn(doc.song(), 2) == at(6, 2)); // Drop D (D2) -> E2
+        CHECK(fretIn(doc.song(), 3) == at(6, 4)); // inherits Drop D -> F#2
+        CHECK(fretIn(doc.song(), 4) == at(6, 3)); // half-step-down (Eb2) -> F#2
+        CHECK(pitchIn(doc.song(), 2) == "E2");
+        CHECK(pitchIn(doc.song(), 3) == "F#2");
+        CHECK(pitchIn(doc.song(), 4) == "F#2");
+
+        doc.undo();
+        CHECK(doc.song() == song);
+    }
+
+    SECTION("range starting at a tuning change") {
+        Document doc = transposedBand(song, {.semitones = 2, .first = 2, .count = 2});
+        CHECK(fretIn(doc.song(), 0) == at(6, 3));
+        CHECK(fretIn(doc.song(), 1) == at(6, 5));
+        CHECK(fretIn(doc.song(), 2) == at(6, 2));
+        CHECK(fretIn(doc.song(), 3) == at(6, 4));
+        CHECK(fretIn(doc.song(), 4) == at(6, 1));
+    }
+
+    SECTION("range starting after a tuning change and crossing the next") {
+        Document doc = transposedBand(song, {.semitones = 2, .first = 3, .count = 2});
+        CHECK(fretIn(doc.song(), 2) == at(6, 0));
+        CHECK(fretIn(doc.song(), 3) == at(6, 4));
+        CHECK(fretIn(doc.song(), 4) == at(6, 3));
+    }
+
+    SECTION("downward transposition reaches notes only the active tuning can play") {
+        Document doc = transposedBand(song, {.semitones = -2, .first = 3, .count = 1});
+        CHECK(fretIn(doc.song(), 3) == at(6, 0)); // E2 -> D2 on Drop D
+        CHECK(pitchIn(doc.song(), 3) == "D2");
+    }
+
+    SECTION("empty count leaves every measure unchanged") {
+        Document doc = transposedBand(song, {.semitones = 2, .first = 0, .count = 0});
+        CHECK(doc.song() == song);
     }
 }

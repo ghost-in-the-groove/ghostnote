@@ -20,7 +20,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 | --- | --- | --- | --- | --- | --- | --- |
-| CORE-2 | Tuning and clef in force are found by a backward scan per call, quadratic when a caller asks once per measure | cpu | low | S | partial | `src/core/src/song.cpp:182`, `src/core/src/transpose.cpp:103`, `src/notation/src/layout_common.cpp:1031` |
+| CORE-2 | Tuning and clef in force are found by a backward scan per call, quadratic when a caller asks once per measure | cpu | low | S | done | `src/core/src/song.cpp:188`, `src/core/src/transpose.cpp:235`, `src/notation/src/layout_common.cpp:1051` |
 | CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | partial | `src/core/src/transpose.cpp:232` |
 | CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | partial | `src/core/src/commands.cpp:177` |
 | CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | partial | `src/core/include/ghostnote/core/parallel.hpp:21` |
@@ -30,7 +30,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 
 Where: `src/core/src/song.cpp:172` (`clefAt`) and `:182` (`tuningAt`); callers at `src/core/src/transpose.cpp:103` and `src/notation/src/layout_common.cpp:1031`.
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -61,6 +61,19 @@ Proposal: do not add an index to the model. In `AboveRow::collect`, test `measur
 How to measure it: benchmark `makeTranspose` alone on the 20-track song and on one four times longer (the quadratic term shows as 16 times instead of 4); run the recorded case "lay out one 500-measure staff" on a fretted staff before and after the change in `collect`.
 
 Second reading: the code is as quoted. Of the callers the first reading listed, `page_layout.cpp:754` asks once per staff and then walks forward, `fretting.cpp:221` asks once per range, `standard_staff.cpp:515` and `tab_staff.cpp:739` keep the last answer; none of these is quadratic. `musicxml_export.cpp:1002` and `:1049` were not followed further; they run on a worker. The layout caller at `layout_common.cpp:1031` is quadratic for a simpler reason than reported: the scan runs before the test that would skip it. Impact lowered from medium to low: a few milliseconds on the reference song, in a command used rarely. Whether `collect` runs for every measure of every staff was inferred from its signature, not followed.
+
+Done (2026-12-17):
+
+- `AboveRow::collect` (`src/notation/src/layout_common.cpp:1051`) had already been moved onto `MeasureContext` (`StaffContext::at` in `src/notation/src/measure_context.cpp:94`, PR #598), which carries `tuning` and `tuningBefore` forward across sequential measures without calling `Staff::tuningAt`.
+- `makeTranspose` (`src/core/src/transpose.cpp:235`) now calls `staff.tuningAt(what.first)` once per staff at the start of the range, updates `tuning` from `source.tuning` whenever a measure carries a tuning change, and passes `tuning` and `staff.capo()` to `transposeMeasure`. `Staff::tuningAt` and `Staff::clefAt` stay unchanged for single lookups. Parity across mid-song tuning changes (before, at, and after each change, partial ranges, and undo) is covered in `tests/core/test_transpose.cpp`.
+
+Measured (`release` preset, Windows MSVC x64, 100 samples mean):
+
+| Benchmark | Before | After | Change |
+|---|---:|---:|---:|
+| `makeTranspose: 20 tracks x 500 measures` (`[transpose]`) | 19.60 ms | 18.51 ms | -1.09 ms (-5.6 %) |
+| `makeTranspose: 20 tracks x 2000 measures` (`[transpose]`) | 119.36 ms | 99.34 ms | -20.02 ms (-16.8 %) |
+| `lay out one 500-measure staff (4000 two-note chords)` (`Notation benchmarks`) | 4.33 ms | 4.33 ms | — (already via `StaffContext`) |
 
 ### CORE-3 · A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step
 

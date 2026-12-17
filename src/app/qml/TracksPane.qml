@@ -42,6 +42,14 @@ Item {
         settings.side = Math.round(Math.max(minimum, Math.min(maximum, pixels)));
     }
 
+    function ensureActiveVisible() {
+        if (activeIndex >= 0 && activeIndex < tracksView.count && tracksView.height > 0)
+            tracksView.positionViewAtIndex(activeIndex, ListView.Contain);
+    }
+
+    onActiveIndexChanged: ensureActiveVisible()
+    onTimelineChanged: ensureActiveVisible()
+
     readonly property int activeIndex: {
         if (!document)
             return -1;
@@ -221,6 +229,9 @@ Item {
         cacheBuffer: 0
         boundsBehavior: Flickable.StopAtBounds
         model: root.document ? root.document.trackList : null
+
+        onHeightChanged: root.ensureActiveVisible()
+        onCountChanged: root.ensureActiveVisible()
 
         ScrollBar.vertical: Scroll {}
 

@@ -469,10 +469,10 @@ TEST_CASE("Score painter: with no voice dimmed, voices 2 to 4 take their inks", 
 TEST_CASE("Score painter: repeated paints and zoom sweeps stay pixel-identical and bounded",
           "[app]") {
     DisplayList list = blank(30.0, -3.0, 6.0);
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::GClef, .origin = {2.0, 2.0}});
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::NoteheadBlack, .origin = {6.0, 2.5}});
+    list.glyphs.push_back(GlyphItem{.origin = {2.0, 2.0}, .glyph = Glyph::GClef});
+    list.glyphs.push_back(GlyphItem{.origin = {6.0, 2.5}, .glyph = Glyph::NoteheadBlack});
     list.glyphs.push_back(
-        GlyphItem{.glyph = Glyph::NoteheadBlack, .origin = {9.0, 3.0}, .scale = 0.7});
+        GlyphItem{.origin = {9.0, 3.0}, .scale = 0.7, .glyph = Glyph::NoteheadBlack});
     list.texts.push_back(TextItem{.text = "Allegro",
                                   .origin = {2.0, -0.5},
                                   .size = 2.0,
@@ -528,8 +528,8 @@ TEST_CASE("Score painter: repeated paints and zoom sweeps stay pixel-identical a
 
 TEST_CASE("Score painter: concurrent paints across threads match single-thread output", "[app]") {
     DisplayList list = blank(26.0, -3.0, 6.0);
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::GClef, .origin = {2.0, 2.0}});
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::NoteheadWhole, .origin = {7.0, 2.0}});
+    list.glyphs.push_back(GlyphItem{.origin = {2.0, 2.0}, .glyph = Glyph::GClef});
+    list.glyphs.push_back(GlyphItem{.origin = {7.0, 2.0}, .glyph = Glyph::NoteheadWhole});
     list.texts.push_back(TextItem{.text = "Chorus",
                                   .origin = {2.0, -0.5},
                                   .size = 2.0,

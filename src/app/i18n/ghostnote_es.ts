@@ -3446,6 +3446,10 @@
         <translation>Ningún bloque al que pueda alimentar</translation>
     </message>
     <message>
+        <source>Add a path beside the blocks chosen</source>
+        <translation>Añadir un camino junto a los bloques elegidos</translation>
+    </message>
+    <message>
         <source>Add a path beside the block</source>
         <translation>Añadir un camino junto al bloque</translation>
     </message>
@@ -9560,6 +9564,10 @@
         <translation>La salida del rig toma lo que da su último bloque; suelta sobre la entrada de un bloque</translation>
     </message>
     <message>
+        <source>The rig&apos;s output must take a cable. Drop it on another input, or take the block out</source>
+        <translation>La salida del rig necesita un cable. Suéltalo en otra entrada o quita el bloque</translation>
+    </message>
+    <message>
         <source>. Drop it on another input, or take the block out</source>
         <translation>. Suéltalo sobre otra entrada o quita el bloque</translation>
     </message>
@@ -9904,6 +9912,74 @@
             <numerusform>Un rig admite %n bloque como máximo.</numerusform>
             <numerusform>Un rig admite %n bloques como máximo.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>A block made from the notes stands at the rig&apos;s input, before every other block</source>
+        <translation>Un bloque hecho a partir de las notas va en la entrada del rig, antes que los demás bloques</translation>
+    </message>
+    <message>
+        <source>A rig holds only one block of this kind</source>
+        <translation>Un rig solo admite un bloque de este tipo</translation>
+    </message>
+    <message>
+        <source>A block would be left reaching no output</source>
+        <translation>Un bloque se quedaría sin llegar a ninguna salida</translation>
+    </message>
+    <message>
+        <source>A rig runs at most %1 paths side by side</source>
+        <translation>Un rig admite como máximo %1 caminos en paralelo</translation>
+    </message>
+    <message>
+        <source>A rig holds at most %1 blocks</source>
+        <translation>Un rig admite como máximo %1 bloques</translation>
+    </message>
+    <message>
+        <source>This rig has no room left for new blocks</source>
+        <translation>Este rig no tiene sitio para más bloques</translation>
+    </message>
+    <message>
+        <source>The block takes no such cable</source>
+        <translation>El bloque no recibe ese cable</translation>
+    </message>
+    <message>
+        <source>A block needs at least one cable in</source>
+        <translation>Un bloque necesita al menos un cable de entrada</translation>
+    </message>
+    <message>
+        <source>That cable would make a loop: a block would feed itself</source>
+        <translation>Ese cable haría un bucle: un bloque se alimentaría a sí mismo</translation>
+    </message>
+    <message>
+        <source>That cable is there already</source>
+        <translation>Ese cable ya está ahí</translation>
+    </message>
+    <message>
+        <source>A cable can only come from a block that stands before the one it enters</source>
+        <translation>Un cable solo puede venir de un bloque que esté antes del que lo recibe</translation>
+    </message>
+    <message>
+        <source>That place is too far from the board&apos;s corner</source>
+        <translation>Ese sitio queda demasiado lejos de la esquina del tablero</translation>
+    </message>
+    <message>
+        <source>That block has no such output</source>
+        <translation>Ese bloque no tiene esa salida</translation>
+    </message>
+    <message>
+        <source>That block has no such input</source>
+        <translation>Ese bloque no tiene esa entrada</translation>
+    </message>
+    <message>
+        <source>A path goes beside blocks from the first to the last</source>
+        <translation>Un camino va junto a los bloques, del primero al último</translation>
+    </message>
+    <message>
+        <source>A path needs a split and a mix, and the rig has no room for them</source>
+        <translation>Un camino necesita un divisor y una mezcla, y el rig no tiene sitio para ellos</translation>
+    </message>
+    <message>
+        <source>The rig would not hold together</source>
+        <translation>El rig no se sostendría así</translation>
     </message>
     <message>
         <source>%1 (%2)</source>

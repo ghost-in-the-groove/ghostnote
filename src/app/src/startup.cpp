@@ -4102,6 +4102,11 @@ void Startup::queueLowerPanel() {
     };
     steps_.emplace_back([this, check, dragOnBoard] {
         auto* bar = findItem(window_->contentItem(), QStringLiteral("blockBar"));
+        // In a low panel with a block's view open the bar folds by itself; a click
+        // on its button opens it anyway, which this does.
+        if (bar != nullptr && bar->property("squeezed").toBool()) {
+            bar->setProperty("openedByHand", true);
+        }
         auto* chip = findItem(window_->contentItem(), QStringLiteral("blockChip"));
         if (bar == nullptr || chip == nullptr || !bar->isVisible() || !chip->isVisible()) {
             again_ = true;
@@ -4143,6 +4148,33 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
               "one undo did not give the bar's block back");
+        // A drag that starts on the bare ground moves the view, never the rig:
+        // no gesture of the board begins and the song is as it was.
+        auto* surface = findItem(window_->contentItem(), QStringLiteral("rigBoardSurface"));
+        auto* drag =
+            window_->findChild<ghostnote::app::RigBoardDrag*>(QStringLiteral("rigBoardDrag"));
+        auto* scroller = findItem(window_->contentItem(), QStringLiteral("rigBoardScroller"));
+        if (surface != nullptr && drag != nullptr && scroller != nullptr) {
+            const QPointF ground =
+                surface->mapToScene(QPointF(surface->width() - 3.0, surface->height() - 3.0));
+            const auto sendMouse = [this](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+                QMouseEvent event(type, at, at, window_->mapToGlobal(at),
+                                  type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                                  buttons, Qt::NoModifier);
+                QCoreApplication::sendEvent(window_, &event);
+            };
+            sendMouse(QEvent::MouseButtonPress, ground, Qt::LeftButton);
+            for (int step = 1; step <= 6; ++step) {
+                sendMouse(QEvent::MouseMove, ground - QPointF(8.0 * step, 8.0 * step),
+                          Qt::LeftButton);
+                check(!drag->active(), "a drag on the bare ground of the board began a gesture");
+            }
+            sendMouse(QEvent::MouseButtonRelease, ground - QPointF(48.0, 48.0), Qt::NoButton);
+            check(score_->song()->track(0).rigs() == gripSong_->track(0).rigs(),
+                  "a drag on the bare ground of the board changed the rig");
+        } else {
+            check(false, "the board's surface, scroller or drag is missing");
+        }
         auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
         rig->setBoard(false);
         return true;

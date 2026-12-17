@@ -23,6 +23,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -254,6 +255,12 @@ public:
         QString why;
     };
     [[nodiscard]] BoardVerdict checkBoardEdit(const BoardEdit& wanted) const;
+    /// The sentence for a refusal of the rig's rules, in the player's language;
+    /// a code the table does not know reads as Other.
+    [[nodiscard]] static QString refusalText(core::RigRefusal why);
+    /// The same for an exception a rig's edit threw: by its code when it has
+    /// one, else core's sentence as it is.
+    [[nodiscard]] static QString refusalText(const std::exception& refused);
     /// Makes the edit as one undo step; an edit the song refuses is told
     /// through the document. A block inserted becomes the current one.
     /// Returns whether the song changed.
@@ -273,7 +280,22 @@ public:
     Q_INVOKABLE bool connectCurrentTo(int row);
     /// Puts a split and a mix around the current block, a path beside it:
     /// "Add path". Returns whether the song changed.
+    /// With several blocks chosen (see extendTo), around all of them, from the
+    /// first to the last in the rig's order.
     Q_INVOKABLE bool addPathAroundCurrent();
+    /// The blocks chosen together as rows of the list, from the first to the
+    /// last; -1 for both while one block or none is chosen. A range ends at the
+    /// current block and starts where the choice was extended from.
+    Q_PROPERTY(int rangeFrom READ rangeFrom NOTIFY rangeChanged)
+    Q_PROPERTY(int rangeTo READ rangeTo NOTIFY rangeChanged)
+    [[nodiscard]] int rangeFrom() const noexcept;
+    [[nodiscard]] int rangeTo() const noexcept;
+    /// Makes block `row` the current one and keeps the block that was current
+    /// (or the range's start) as the other end of the blocks chosen; a row
+    /// that is no block does nothing. Returns whether it did.
+    Q_INVOKABLE bool extendTo(int row);
+    /// Gives the range up: the current block is the only one chosen.
+    Q_INVOKABLE void clearRange();
 
     /// Moves block `from` to be block `to` of the rig's order, the others
     /// keeping theirs: "Move block". The current block stays current.
@@ -352,6 +374,8 @@ public:
 
 signals:
     void documentChanged();
+    /// The blocks chosen together changed.
+    void rangeChanged();
     /// The track or the rig shown changed.
     void placeChanged();
     /// The track's rigs, the shown rig's name or its trim changed.
@@ -463,6 +487,9 @@ private:
     /// The identifier of the block at place `place` of the rig, or none.
     [[nodiscard]] std::optional<core::RigBlockId> blockAt(std::size_t place) const;
 
+    /// The block a range was extended from, 0 for none; set while it extends.
+    core::RigBlockId rangeStart_ = 0;
+    bool extending_ = false;
     QPointer<ScoreDocument> document_;
     bool ready_ = false;
     int track_ = -1;

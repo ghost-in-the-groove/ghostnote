@@ -3169,7 +3169,8 @@ ApplicationWindow {
                         AppMenuItem {
                             objectName: "addPathItem"
                             command: "rig.addPath"
-                            text: qsTr("Add a path beside the block")
+                            text: rigEditor.rangeFrom >= 0 ? qsTr("Add a path beside the blocks chosen")
+                                                          : qsTr("Add a path beside the block")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select a block of the rig first.")
                             enabled: rigEditor.current >= 0
                             onTriggered: rigEditor.addPathAroundCurrent()

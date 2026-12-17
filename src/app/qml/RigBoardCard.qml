@@ -35,6 +35,7 @@ Rectangle {
     required property string speech
     required property real share
     required property bool clipped
+    required property bool inRange
 
     /// The keyboard is on this card, whether the board holds the keyboard, and
     /// whether the block's full view is open.
@@ -55,12 +56,12 @@ Rectangle {
     width: Theme.boardCardWidth
     height: Theme.boardCardHeight
     radius: Theme.radiusCard
-    color: card.cursor ? Theme.accentWash : Theme.surface
+    color: card.cursor || card.inRange ? Theme.accentWash : Theme.surface
     border.width: card.cursor && card.held || card.opened || card.dragging ? 2 : 1
     border.color: card.dragging ? Theme.accentInk
                   : card.cursor && card.held ? Theme.accentInk
                                            : card.opened ? card.hue
-                                           : card.cursor ? Qt.alpha(Theme.accentInk, 0.55)
+                                           : card.cursor || card.inRange ? Qt.alpha(Theme.accentInk, 0.55)
                                                          : Theme.line
 
     Accessible.role: Accessible.ListItem

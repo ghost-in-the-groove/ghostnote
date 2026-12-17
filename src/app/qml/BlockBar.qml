@@ -22,6 +22,16 @@ Rectangle {
 
     required property RigBoardModel board
     required property RigBoardDrag drag
+    /// The room is short (a block's full view is open in a low panel): the bar
+    /// folds by itself, and unfolds when the room returns. A click on its button
+    /// opens it anyway until then.
+    property bool squeezed: false
+    property bool openedByHand: false
+    readonly property bool away: BlockBarState.folded || (root.squeezed && !root.openedByHand)
+    onSqueezedChanged: {
+        if (!root.squeezed)
+            root.openedByHand = false;
+    }
     /// A card is over the bar: it takes it away.
     property bool removing: false
     /// The name of the block being dragged in from here.
@@ -53,7 +63,7 @@ Rectangle {
         root.board.addAfterCursor(kind);
     }
 
-    height: BlockBarState.folded ? headHeight : headHeight + bodyHeight + 8
+    height: root.away ? headHeight : headHeight + bodyHeight + 8
     color: Theme.surface
     onShownChanged: cursor = Math.min(cursor, Math.max(0, shown.length - 1))
 
@@ -71,9 +81,18 @@ Rectangle {
         objectName: "blockBarFold"
         x: 8
         y: 4
-        iconPath: BlockBarState.folded ? Icons.chevronUp : Icons.chevronDown
-        tip: BlockBarState.folded ? qsTr("Show the bar of blocks") : qsTr("Fold the bar of blocks away")
-        onClicked: BlockBarState.folded = !BlockBarState.folded
+        iconPath: root.away ? Icons.chevronUp : Icons.chevronDown
+        tip: root.away ? qsTr("Show the bar of blocks") : qsTr("Fold the bar of blocks away")
+        onClicked: {
+            if (root.away) {
+                BlockBarState.folded = false;
+                root.openedByHand = root.squeezed;
+            } else if (root.squeezed && root.openedByHand) {
+                root.openedByHand = false;
+            } else {
+                BlockBarState.folded = true;
+            }
+        }
     }
 
     // The tabs: one stop of Tab, Left and Right choose.
@@ -228,7 +247,7 @@ Rectangle {
         }
 
         objectName: "blockList"
-        visible: !BlockBarState.folded
+        visible: !root.away
         x: 8
         y: root.headHeight
         width: parent.width - 16
@@ -378,7 +397,7 @@ Rectangle {
     }
 
     PlainLabel {
-        visible: !BlockBarState.folded && root.shown.length === 0
+        visible: !root.away && root.shown.length === 0
         x: 16
         y: root.headHeight
         width: parent.width - 32

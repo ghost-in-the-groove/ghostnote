@@ -129,7 +129,8 @@ void checkBlock(const Rig& rig, std::size_t index) {
         if (cable.from) {
             const std::optional<std::size_t> source = rig.indexOf(*cable.from);
             if (!source || *source >= index) {
-                throw std::invalid_argument(
+                throw RigRefused(
+                    RigRefusal::NotBefore,
                     std::format("a cable into block {} comes from block {}, which is not before it",
                                 block.id, *cable.from));
             }
@@ -137,27 +138,31 @@ void checkBlock(const Rig& rig, std::size_t index) {
         const std::size_t outputs =
             cable.from ? blockOutputs(rig.find(*cable.from)->effect.kind) : 1;
         if (cable.fromPort >= outputs) {
-            throw std::invalid_argument(
-                std::format("a cable into block {}: {} has {} output{}, not a port {}", block.id,
-                            sourceText(cable), outputs, outputs == 1 ? "" : "s", cable.fromPort));
+            throw RigRefused(RigRefusal::NoOutputPort,
+                             std::format("a cable into block {}: {} has {} output{}, not a port {}",
+                                         block.id, sourceText(cable), outputs,
+                                         outputs == 1 ? "" : "s", cable.fromPort));
         }
         const std::size_t inputs = blockInputs(block.effect.kind);
         if (cable.toPort >= inputs) {
-            throw std::invalid_argument(std::format(
-                "a cable into block {}: a {} has {} input{}, not a port {}", block.id,
-                nameOf(block.effect.kind), inputs, inputs == 1 ? "" : "s", cable.toPort));
+            throw RigRefused(
+                RigRefusal::NoInputPort,
+                std::format("a cable into block {}: a {} has {} input{}, not a port {}", block.id,
+                            nameOf(block.effect.kind), inputs, inputs == 1 ? "" : "s",
+                            cable.toPort));
         }
         if (std::ranges::find(block.from.begin(),
                               block.from.begin() + static_cast<std::ptrdiff_t>(c),
                               cable) != block.from.begin() + static_cast<std::ptrdiff_t>(c)) {
-            throw std::invalid_argument(
-                std::format("two cables from {} into block {}", sourceText(cable), block.id));
+            throw RigRefused(RigRefusal::CableTaken, std::format("two cables from {} into block {}",
+                                                                 sourceText(cable), block.id));
         }
     }
     if (block.at && (block.at->x < -kMaxBoardCell || block.at->x > kMaxBoardCell ||
                      block.at->y < -kMaxBoardCell || block.at->y > kMaxBoardCell)) {
-        throw std::invalid_argument(std::format("block {}: a place on the board is from -{} to {}",
-                                                block.id, kMaxBoardCell, kMaxBoardCell));
+        throw RigRefused(RigRefusal::BoardCell,
+                         std::format("block {}: a place on the board is from -{} to {}", block.id,
+                                     kMaxBoardCell, kMaxBoardCell));
     }
 }
 
@@ -751,15 +756,18 @@ void checkRig(const Rig& rig) {
             cablesInto(rig, i) ==
                 std::vector{i == 0 ? RigCable::ofInput() : RigCable::ofBlock(rig.blocks[i - 1].id)};
         if (!inRow) {
-            throw std::invalid_argument(std::format(
-                "block {}: the {} is made from the notes and stands at the rig's input, before "
-                "every other block",
-                block.id, nameOf(block.effect.kind)));
+            throw RigRefused(
+                RigRefusal::MadeAtSource,
+                std::format(
+                    "block {}: the {} is made from the notes and stands at the rig's input, before "
+                    "every other block",
+                    block.id, nameOf(block.effect.kind)));
         }
         for (std::size_t other = 0; other < i; ++other) {
             if (rig.blocks[other].effect.kind == block.effect.kind) {
-                throw std::invalid_argument(std::format("block {}: a rig holds one {} at most",
-                                                        block.id, nameOf(block.effect.kind)));
+                throw RigRefused(RigRefusal::OneOfAKind,
+                                 std::format("block {}: a rig holds one {} at most", block.id,
+                                             nameOf(block.effect.kind)));
             }
         }
     }
@@ -771,8 +779,8 @@ void checkRig(const Rig& rig) {
             reaches[i] = true;
         }
         if (!reaches[i]) {
-            throw std::invalid_argument(
-                std::format("block {} reaches no output", rig.blocks[i].id));
+            throw RigRefused(RigRefusal::ReachesNoOutput,
+                             std::format("block {} reaches no output", rig.blocks[i].id));
         }
         for (const RigCable& cable : cablesInto(rig, i)) {
             if (cable.from) {
@@ -781,8 +789,9 @@ void checkRig(const Rig& rig) {
         }
     }
     if (const std::size_t paths = rigPaths(rig); paths > kMaxRigPaths) {
-        throw std::invalid_argument(std::format("rig {} runs {} paths side by side, at most {}",
-                                                rig.id, paths, kMaxRigPaths));
+        throw RigRefused(RigRefusal::TooManyPaths,
+                         std::format("rig {} runs {} paths side by side, at most {}", rig.id, paths,
+                                     kMaxRigPaths));
     }
     checkMotion(rig);
 }
@@ -1070,10 +1079,11 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
         }
     }
     if (target.blocks.size() >= kMaxRigBlocks) {
-        throw std::invalid_argument(std::format("a rig holds at most {} blocks", kMaxRigBlocks));
+        throw RigRefused(RigRefusal::TooManyBlocks,
+                         std::format("a rig holds at most {} blocks", kMaxRigBlocks));
     }
     if (target.nextBlock == std::numeric_limits<RigBlockId>::max()) {
-        throw std::invalid_argument("no block identifier is left in this rig");
+        throw RigRefused(RigRefusal::NoIdentifier, "no block identifier is left in this rig");
     }
     RigBlock block{.id = target.nextBlock, .effect = Effect::of(kind)};
     if (file) {
@@ -1784,11 +1794,12 @@ std::unique_ptr<Command> removeRigCable(const Song& song, std::size_t track, Rig
     std::vector<RigCable> cables = cablesInto(target, into);
     const auto at = std::ranges::find(cables, cable);
     if (at == cables.end()) {
-        throw std::invalid_argument(
-            std::format("block {} takes no cable from {}", block, sourceText(cable)));
+        throw RigRefused(RigRefusal::NoSuchCable,
+                         std::format("block {} takes no cable from {}", block, sourceText(cable)));
     }
     if (cables.size() == 1) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::LastCable,
             std::format("block {} takes nothing else: a block takes at least one cable", block));
     }
     cables.erase(at);
@@ -1853,7 +1864,8 @@ void orderForCables(Rig& rig, RigBlockId into) {
         }
         const std::size_t source = *rig.indexOf(*cable.from);
         if (source == at || (source > at && fed[source])) {
-            throw std::invalid_argument(
+            throw RigRefused(
+                RigRefusal::Loop,
                 source == at
                     ? std::format("a cable from block {} into itself would be a loop", into)
                     : std::format("a cable from block {} into block {} would be a loop: "
@@ -1880,10 +1892,11 @@ void orderForCables(Rig& rig, RigBlockId into) {
 
 RigBlock newRigBlock(Rig& rig, EffectKind kind) {
     if (rig.blocks.size() >= kMaxRigBlocks) {
-        throw std::invalid_argument(std::format("a rig holds at most {} blocks", kMaxRigBlocks));
+        throw RigRefused(RigRefusal::TooManyBlocks,
+                         std::format("a rig holds at most {} blocks", kMaxRigBlocks));
     }
     if (rig.nextBlock == std::numeric_limits<RigBlockId>::max()) {
-        throw std::invalid_argument("no block identifier is left in this rig");
+        throw RigRefused(RigRefusal::NoIdentifier, "no block identifier is left in this rig");
     }
     RigBlock block{.id = rig.nextBlock, .effect = Effect::of(kind)};
     ++rig.nextBlock;
@@ -1895,8 +1908,8 @@ std::vector<RigCable>::iterator wireOf(std::vector<RigCable>& cables, RigBlockId
                                        const RigCable& cable) {
     const auto found = std::ranges::find(cables, cable);
     if (found == cables.end()) {
-        throw std::invalid_argument(
-            std::format("block {} takes no cable from {}", into, sourceText(cable)));
+        throw RigRefused(RigRefusal::NoSuchCable,
+                         std::format("block {} takes no cable from {}", into, sourceText(cable)));
     }
     return found;
 }
@@ -1969,7 +1982,8 @@ std::unique_ptr<Command> connectRigBlocks(const Song& song, std::size_t track, R
     }
     std::vector<RigCable> cables = cablesInto(target, at);
     if (std::ranges::find(cables, cable) != cables.end()) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::CableTaken,
             std::format("block {} takes a cable from {} already", into, sourceText(cable)));
     }
     writeCables(target);
@@ -1996,7 +2010,8 @@ std::unique_ptr<Command> moveRigCableSource(const Song& song, std::size_t track,
         return nullptr;
     }
     if (std::ranges::find(cables, moved) != cables.end()) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::CableTaken,
             std::format("block {} takes a cable from {} already", into, sourceText(moved)));
     }
     *wire = moved;
@@ -2023,7 +2038,8 @@ std::unique_ptr<Command> moveRigCableTarget(const Song& song, std::size_t track,
             return nullptr;
         }
         if (std::ranges::find(cables, moved) != cables.end()) {
-            throw std::invalid_argument(
+            throw RigRefused(
+                RigRefusal::CableTaken,
                 std::format("block {} takes a cable from {} already", into, sourceText(moved)));
         }
         *wire = moved;
@@ -2033,13 +2049,15 @@ std::unique_ptr<Command> moveRigCableTarget(const Song& song, std::size_t track,
         return edited(track, std::move(found.rigs), std::string(edit_names::kMoveCable));
     }
     if (cables.size() == 1) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::LastCable,
             std::format("block {} takes nothing else: a block takes at least one cable", into));
     }
     cables.erase(wire);
     std::vector<RigCable> into2 = cablesInto(target, destination);
     if (std::ranges::find(into2, moved) != into2.end()) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::CableTaken,
             std::format("block {} takes a cable from {} already", to, sourceText(moved)));
     }
     into2.push_back(moved);
@@ -2058,14 +2076,17 @@ std::unique_ptr<Command> addRigPath(const Song& song, std::size_t track, RigId r
     const std::size_t from = blockAt(target, first);
     const std::size_t to = blockAt(target, last);
     if (from > to) {
-        throw std::invalid_argument(
+        throw RigRefused(
+            RigRefusal::PathOrder,
             std::format("block {} stands after block {}: a path goes beside blocks from the "
                         "first to the last",
                         first, last));
     }
     if (target.blocks.size() + 2 > kMaxRigBlocks) {
-        throw std::invalid_argument(std::format(
-            "a path needs a split and a mix, and a rig holds at most {} blocks", kMaxRigBlocks));
+        throw RigRefused(
+            RigRefusal::PathRoom,
+            std::format("a path needs a split and a mix, and a rig holds at most {} blocks",
+                        kMaxRigBlocks));
     }
     writeCables(target);
     RigBlock split = newRigBlock(target, EffectKind::Split);

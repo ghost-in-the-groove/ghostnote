@@ -109,9 +109,9 @@ bool RigBoardDrag::begin(qreal x, qreal y) {
         wanted = What::Wire;
         from_ = hit.node;
         fromPort_ = hit.port;
-    } else if (hit.kind == BoardHitKind::InputPin && hit.node != board.output()) {
-        // A cable that enters this pin is taken by its end; of several, the one
-        // put there last.
+    } else if (hit.kind == BoardHitKind::InputPin) {
+        // A cable that enters this pin is taken by its end (the rig's output
+        // too); of several, the one put there last.
         for (std::size_t c = board.cables.size(); c-- > 0;) {
             const BoardCable& cable = board.cables[c];
             if (cable.to == hit.node && cable.toPort == hit.port) {
@@ -329,6 +329,9 @@ RigBoardDrag::Target RigBoardDrag::resolve(BoardPoint point, bool overBar) {
                 return {.kind = Target::Kind::MoveEnd, .node = pin->node, .port = pin->port};
             }
             if (pin->kind == Target::Kind::ToOutput) {
+                if (cable.to == pin->node) {
+                    break; // the output's own cable, back where it was
+                }
                 return *pin;
             }
             break; // over the input, which takes nothing
@@ -377,6 +380,14 @@ std::optional<RigEditor::BoardEdit> RigBoardDrag::editOf(const Target& target) c
     }
     case Target::Kind::MoveEnd: {
         const BoardCable& cable = board.cables[taken_];
+        if (cable.to == board.output()) {
+            // The cable into the output is the last block's: its end taken to
+            // another input makes that connection, and the block is no longer last.
+            core::RigCable wire = sourceOf(from_, fromPort_);
+            wire.toPort = target.port;
+            return RigEditor::BoardEdit{
+                .kind = Kind::Connect, .into = board.nodes[target.node].id, .cable = wire};
+        }
         return RigEditor::BoardEdit{.kind = Kind::MoveCableEnd,
                                     .into = board.nodes[cable.to].id,
                                     .cable = cable.cable,
@@ -385,6 +396,9 @@ std::optional<RigEditor::BoardEdit> RigBoardDrag::editOf(const Target& target) c
     }
     case Target::Kind::Away: {
         const BoardCable& cable = board.cables[taken_];
+        if (cable.to == board.output()) {
+            return std::nullopt; // the output always takes the last block's cable
+        }
         return RigEditor::BoardEdit{
             .kind = Kind::RemoveCable, .into = board.nodes[cable.to].id, .cable = cable.cable};
     }
@@ -440,6 +454,12 @@ void RigBoardDrag::judge(const Target& target) {
     }
     edit_ = editOf(target);
     if (!edit_) {
+        if (target.kind == Kind::Away) {
+            // Only the rig's output has a cable that cannot be taken away.
+            refused_ = true;
+            message_ = tr("The rig's output must take a cable. Drop it on another input, or "
+                          "take the block out");
+        }
         return;
     }
     const RigEditor::BoardVerdict verdict = model_->editor()->checkBoardEdit(*edit_);

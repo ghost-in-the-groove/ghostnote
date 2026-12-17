@@ -161,6 +161,9 @@ QtObject {
     readonly property int boardCardHeight: scaled(56)
     readonly property int boardColumnPitch: scaled(172)
     readonly property int boardRowPitch: scaled(72)
+    /// A board with a full view open needs this much height to keep the bar of
+    /// blocks open; under it the bar folds by itself.
+    readonly property int boardTallEnough: scaled(440)
     readonly property int boardMargin: scaled(16)
     readonly property int boardPinRadius: scaled(8)
     /// The cables: a line's core and its feather, the gap between the two lines of

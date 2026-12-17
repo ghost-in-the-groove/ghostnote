@@ -100,6 +100,7 @@ public:
         SpeechRole,  ///< what a screen reader says of it
         ShareRole,   ///< its share of the processor, 0 to 1; -1 while none is known
         ClippedRole, ///< its output went past full scale
+        InRangeRole, ///< one of several blocks chosen together (see RigEditor::extendTo)
     };
 
     explicit RigBoardModel(QObject* parent = nullptr);
@@ -158,6 +159,11 @@ public:
     /// (2 up, 3 down); with none, onto the first block. Returns whether it
     /// moved.
     Q_INVOKABLE bool step(int direction);
+    /// The same two, keeping where the choice was as the other end of the blocks
+    /// chosen (Shift+click, Shift+arrows): `extend` to a block's card, `extendStep`
+    /// along the cables. Only blocks join a range; an end is not one.
+    Q_INVOKABLE bool extend(int node);
+    Q_INVOKABLE bool extendStep(int direction);
     /// Opens the full view of the block the cursor is on; nothing on an end.
     Q_INVOKABLE bool openCursor();
     /// Turns the cursor's block off or on, written as the strip's switch writes it.
@@ -238,6 +244,10 @@ private:
     void apply(std::vector<Card> fresh);
     /// The cursor follows the editor's current block, or stays on its end.
     void followEditor();
+    /// Tells the views which cards are chosen together, when that changed or
+    /// `force` (the rows moved).
+    void refreshRange(bool force);
+    [[nodiscard]] std::optional<std::size_t> neighbour(int direction) const;
     void moveCursorTo(std::optional<Key> key);
     [[nodiscard]] QString nameOf(const Card& card) const;
     [[nodiscard]] static QString nameOfKind(core::EffectKind kind);
@@ -250,6 +260,8 @@ private:
     BoardPoint size_;
     std::optional<Key> cursorKey_;
     int cursor_ = -1;
+    int rangeFrom_ = -1;
+    int rangeTo_ = -1;
     QRectF cursorRect_;
     int routed_ = 0;
     int revision_ = 0;

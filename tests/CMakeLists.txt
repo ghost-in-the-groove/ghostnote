@@ -152,7 +152,8 @@ if(TARGET ghostnote)
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"
     GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
-    GHOSTNOTE_APP_README="${PROJECT_SOURCE_DIR}/src/app/README.md")
+    GHOSTNOTE_APP_README="${PROJECT_SOURCE_DIR}/src/app/README.md"
+    GHOSTNOTE_APP_SPANISH_TS="${PROJECT_SOURCE_DIR}/src/app/i18n/ghostnote_es.ts")
 
   if(WIN32 AND MSVC)
     add_test(NAME app.windows_heap_manifest

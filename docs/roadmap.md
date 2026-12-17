@@ -552,7 +552,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         and can be found on restart (ADR-0106).
 - [x] Saving and PDF export on workers: the window goes on while they are
       written, and edits made meanwhile stay unsaved (ADR-0107)
-- [ ] Saving and PDF export checked at their edges: two saves asked one after
+- [x] Saving and PDF export checked at their edges: two saves asked one after
       the other, a PDF exported while the song plays, and a save from the app
       that fails at its destination, the file before kept whole and the edits
       still unsaved
@@ -1687,6 +1687,13 @@ it still needs headless and its pull requests in order: ADR-0441.
         moved or dropped on nothing, a card dragged to a free cell or onto a
         cable; what the song would refuse is said by the pointer before the
         drop, and Escape gives everything back)
+  - [x] The board's gaps after the pointer (ADR-0441, section 6): the reasons
+        a drop is refused are core's codes (`RigRefusal`) worded in the
+        player's language; the cable into the rig's output taken by its end,
+        which shows why it can go nowhere; several blocks chosen with Shift
+        and a path around them all; a drag near the edge scrolls the board and
+        one on bare ground moves the view; in a low panel with a block's view
+        open the bar of blocks folds by itself
   - [ ] Each block opened into all its parameters, with its own presets and
         the player's own defaults for it
   - [ ] Audio cables only: what MOD's MIDI and control cables do, Ghostnote does

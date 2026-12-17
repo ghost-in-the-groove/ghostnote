@@ -3716,3 +3716,65 @@ again with that cable lit.
   frame. The bar's chips are made for what it holds (about 40 kinds at most,
   fewer for a category) and its tab is kept as a string of kinds with the
   settings.
+
+## Track volume meter comparison (UX-06)
+
+**2026-12-17, separate thin bar vs. meter behind the volume slider.** Measured in
+`tests/app/test_ux06_meter_comparison.cpp` (`dev` preset, Windows offscreen Qt
+Quick window, real `AudioController` + `MeterHub` + `TrackPeak`) across the four
+UX-06 scenarios: minimum UX-04 row height (`rowHeight = 30` px), silence
+(`stored = 0.75`), quiet signal at high gain (`stored = 0.85`, `-24 dB` utility
+gain yielding `-41.3 dBFS`), and loud clipping signal at low gain (`stored = 0.20`,
+`+24 dB` utility gain yielding `+2.8 dBFS` live / `+10.0 dBFS` held peak).
+
+### Visual contrast (WCAG 2.1 luminance ratio)
+
+In the combined `TrackMeterFader`, the stationary `10 × 26` px thumb (`Theme.ink`)
+protrudes `2` px above and below the `22` px frame, carries a `2` px
+`Theme.surface` halo and `2` px vertical centre slit, and pairs with a separate
+`3` px bottom value rail below the `14` px `TrackPeak` track so neither value nor
+signal relies on colour alone.
+
+| Theme | Thumb / Halo (`ink` / `surface`) | Unhaloed `ink` / `success` | Unhaloed `ink` / `solo` | Halo / `success` | Halo / `solo` | Halo / `danger` | Clip badge (`tintText` / `danger`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Ghost Daylight (`ghostnote-light`) | 15.53 | 4.65 | 7.87 | 3.34 | 1.97 | 3.78 | 4.68 |
+| Sepia (`sepia`) | 13.92 | 3.02 | 6.46 | 4.62 | 2.15 | 3.52 | 4.59 |
+| Ghost Midnight (`ghostnote-dark`) | 11.97 | 1.59 | 1.73 | 7.54 | 6.93 | 3.61 | 4.68 |
+| High contrast (`high-contrast`) | 18.42 | 1.74 | 2.05 | 10.57 | 8.97 | 6.09 | 6.94 |
+
+### Pointer precision and geometry
+
+| Variant & Row Height | Width (`volumeWidth`) | Slider hit height | Horizontal travel | Sensitivity | `TrackPeak` height (inner bar) | Clip/reset target |
+|---|---:|---:|---:|---:|---:|---:|
+| Separate (`TrackFader` + `TrackMeter`), `row = 30` | 70 / 110 / 166 px | 18 px | 60 / 100 / 156 px | 1.67 / 1.00 / 0.64 %/px | 8 px (4 px) | 0 px² (hidden below 36 px) |
+| Combined (`TrackMeterFader`), `row = 30` | 70 / 110 / 166 px | 26 px | 40 / 80 / 136 px | 2.50 / 1.25 / 0.74 %/px | 14 px (10 px) | 384 px² (`16 × 24` px) |
+| Separate (`TrackFader` + `TrackMeter`), `row = 44` | 70 / 110 / 166 px | 23 px | 60 / 100 / 156 px | 1.67 / 1.00 / 0.64 %/px | 10 px (6 px) | 224 px² (`16 × 14` px) |
+| Combined (`TrackMeterFader`), `row = 44` | 70 / 110 / 166 px | 34 px | 40 / 80 / 136 px | 2.50 / 1.25 / 0.74 %/px | 22 px (18 px) | 512 px² (`16 × 32` px) |
+
+### Screen reader output (`AccessibleControls`, `rowHeight = 30`)
+
+- **Separate (`2` Tab stops)**: slider `"Volume 35 %"`, meter `"Level 2.8 dBFS, peak 10.0 dBFS"`. Below `rowHeight = 36`, the reset button is hidden and clipping is not announced in text.
+- **Combined (`2` Tab stops)**: slider `"Volume 35 %, level 2.8 dBFS, peak 10.0 dBFS, clipped"`, reset button `"Clipped at 10.0 dBFS, reset peak"`. Zero `AccessibleControls` issues across all tested configurations.
+
+### Frame and update cost (16 visible rows × 300 ticks at 30 Hz, `dev` preset)
+
+| Variant | `QQuickItem`s / row | Instantiate (16 rows) | 300 live ticks (16 rows) | Mean per tick | Hub asks when `active: false` |
+|---|---:|---:|---:|---:|---:|
+| Separate (`TrackFader` + `TrackMeter`) | 18 | 139.09 ms | 589.34 ms | 1964.5 µs | 0 |
+| Combined (`TrackMeterFader`) | 13 | 116.05 ms | 663.70 ms | 2212.3 µs | 0 |
+
+Pure `ChannelPeak` rectangle generation (`MeterShapes`): `4.07 ms` for 10,000 updates (`406.5 ns` per bar).
+
+### Verdict
+
+**Adopt `TrackMeterFader` (meter behind the volume slider) for UX-07.** At the
+UX-04 minimum row height (`30` px), it gives a 2.5× taller live bar (`10` px vs
+`4` px), a +44% taller slider hit target (`26` px vs `18` px), `11.97:1`–`18.42:1`
+thumb-to-halo contrast across all themes, 28% fewer `QQuickItem`s per row, and
+preserves an explicit, clickable `"!"` clip indicator and screen-reader clip
+announcement that the separate thin bar drops below `36` px. Its `-20` px
+horizontal travel cost for the inline `16` px clip badge (`0.74 %/px` vs
+`0.64 %/px` at default `166` px width) is minor and covered by `1%` keyboard
+stepping and single-click exact `%` entry. UX-07 will preserve `MixerStyle`
+stereo L/R and luminous-dot modes when applying this control to `TracksPane` and
+`SongPane`.

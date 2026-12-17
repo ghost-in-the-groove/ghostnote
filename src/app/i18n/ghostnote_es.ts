@@ -7817,6 +7817,49 @@
     </message>
 </context>
 <context>
+    <name>TrackMeterFader</name>
+    <message>
+        <source>Track volume (%)</source>
+        <translation>Volumen de pista (%)</translation>
+    </message>
+    <message>
+        <source>%1 dBFS</source>
+        <translation>%1 dBFS</translation>
+    </message>
+    <message>
+        <source>Volume %1 %</source>
+        <translation>Volumen %1 %</translation>
+    </message>
+    <message>
+        <source>silent</source>
+        <translation>en silencio</translation>
+    </message>
+    <message>
+        <source>level %1, peak %2, clipped</source>
+        <translation>nivel %1, pico %2, saturado</translation>
+    </message>
+    <message>
+        <source>level %1, peak %2</source>
+        <translation>nivel %1, pico %2</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Clipped at %1, reset peak</source>
+        <translation>Saturado en %1, borrar pico</translation>
+    </message>
+    <message>
+        <source>Reset peak %1</source>
+        <translation>Borrar pico de %1</translation>
+    </message>
+    <message>
+        <source>Level %1, peak %2</source>
+        <translation>Nivel %1, pico %2</translation>
+    </message>
+</context>
+<context>
     <name>TrackTile</name>
     <message>
         <source>Colour of %1</source>

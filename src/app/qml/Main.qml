@@ -1943,6 +1943,13 @@ ApplicationWindow {
                         onTriggered: scoreView.openMeasurePopupAtCaret()
                     }
                     AppMenuItem {
+                        command: "edit.chordExplorer"
+                        text: qsTr("Chord explorer…")
+                        disabledReason: menuBar.caretHint
+                        enabled: score.caretPage >= 0
+                        onTriggered: scoreView.exploreChord(caretEditor.caretChord)
+                    }
+                    AppMenuItem {
                         command: "edit.chord"
                         text: qsTr("Chord symbol…")
                         disabledReason: menuBar.caretHint
@@ -3765,6 +3772,8 @@ ApplicationWindow {
             id: scoreView
 
             objectName: "scoreView"
+            chordAudio: audio
+            rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
             anchors.top: parent.top
             anchors.bottom: bottomDock.top

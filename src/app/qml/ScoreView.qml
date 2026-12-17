@@ -12,6 +12,8 @@ Item {
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
     required property CaretEditor editor
+    property AudioController chordAudio: null
+    property bool rememberChords: false
 
     /// 1 shows pages at their paper size (96 logical pixels per inch).
     property real zoom: 1.0
@@ -232,7 +234,7 @@ Item {
     readonly property bool settling: scrollY.running || scrollX.running || followY.running
                                      || followX.running || refit.running || shownZoom !== zoom
     /// Whether one of the sheets over the score is open.
-    readonly property bool sheetOpen: [measurePopupLoader, chordPopupLoader, textPopupLoader,
+    readonly property bool sheetOpen: [explorerLoader, measurePopupLoader, chordPopupLoader, textPopupLoader,
                                        lyricsPopupLoader, symbolCardLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
@@ -415,6 +417,10 @@ Item {
     /// Opens the chord symbol popup under the caret's beat, so that the
     /// symbol above the staff shows as it changes; over it when there is no
     /// room below (ADR-0080).
+    function exploreChord(symbol: string) {
+        if (document.caretPage >= 0)
+            made(explorerLoader)?.start(symbol);
+    }
     function openChordPopupAtCaret() {
         openWordsPopupAtCaret(made(chordPopupLoader));
     }
@@ -1708,12 +1714,29 @@ Item {
     }
 
     Loader {
+        id: explorerLoader
+
+        active: false
+        sourceComponent: ChordExplorer {
+            editor: root.editor
+            sound: root.chordAudio
+            remember: root.rememberChords
+            onClosed: root.forceActiveFocus()
+        }
+    }
+
+    Loader {
         id: chordPopupLoader
 
         objectName: "chordPopupLoader"
         active: false
         sourceComponent: WordsPopup {
             id: chordPopup
+            canExplore: true
+            onExplore: symbol => {
+                chordPopup.close();
+                root.exploreChord(symbol);
+            }
             objectName: "chordPopup"
             parent: root
 

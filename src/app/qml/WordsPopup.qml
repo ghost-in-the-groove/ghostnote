@@ -22,6 +22,8 @@ Sheet {
 
     /// The popup is about to show: time to set `offered`.
     signal opening
+    property bool canExplore: false
+    signal explore(string symbol)
     /// Words to apply to the caret's beat; empty takes them away.
     signal applied(string words)
 
@@ -84,6 +86,13 @@ Sheet {
             Accessible.name: root.title
             font.pixelSize: Theme.fontTitle
             onAccepted: root.apply(text)
+        }
+
+        TextButton {
+            Layout.fillWidth: true
+            visible: root.canExplore
+            text: qsTr("Explore chords…")
+            onClicked: root.explore(nameField.text)
         }
 
         // The words the song has already, one click away.

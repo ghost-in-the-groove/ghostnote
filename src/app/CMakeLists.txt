@@ -169,6 +169,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MixPopup.qml
     qml/GripCard.qml
     qml/RecoveryDialog.qml
+    qml/ChordExplorer.qml
+    qml/ChordBoard.qml
+    qml/ChordKeys.qml
     qml/WordsPopup.qml
     qml/LyricsPopup.qml
     qml/SignatureFields.qml
@@ -377,6 +380,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/tuner_controller.cpp
     src/pedal_controller.hpp
     src/pedal_controller.cpp
+    src/chord_input.hpp
+    src/chord_input.cpp
     src/chord_positions_model.hpp
     src/chord_positions_model.cpp
     src/tempo_map_view.hpp

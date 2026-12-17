@@ -90,6 +90,10 @@ class WindowState : public QObject {
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
+    /// Height of each track row in the Tracks tab (kTracksRowHeight compact
+    /// default, clamped within [kMinTracksRowHeight, kMaxTracksRowHeight]).
+    Q_PROPERTY(int tracksRowHeight READ tracksRowHeight WRITE setTracksRowHeight NOTIFY
+                   tracksRowHeightChanged)
     /// How long after a digit, in milliseconds, a second one makes a
     /// two-digit fret: 700 or 1500, or 0 for until another key; a time read
     /// back that is none of these is 700.
@@ -106,6 +110,11 @@ public:
     static constexpr int kLowerPanelHeight = 300;
     static constexpr int kLowestPanel = 120;
     static constexpr int kHighestPanel = 4000;
+    /// Compact default track row height, legacy expanded height, and bounds.
+    static constexpr int kTracksRowHeight = 44;
+    static constexpr int kExpandedTracksRowHeight = 64;
+    static constexpr int kMinTracksRowHeight = 30;
+    static constexpr int kMaxTracksRowHeight = 120;
 
     explicit WindowState(QObject* parent = nullptr);
 
@@ -146,6 +155,8 @@ public:
     void setLayoutMarks(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     void setDimInactiveVoices(bool on);
+    [[nodiscard]] int tracksRowHeight() const noexcept { return tracksRowHeight_; }
+    void setTracksRowHeight(int height);
     [[nodiscard]] int secondDigit() const noexcept { return secondDigit_; }
     void setSecondDigit(int milliseconds);
 
@@ -173,6 +184,7 @@ signals:
     void layoutMarksChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
+    void tracksRowHeightChanged();
     void secondDigitChanged();
     /// The values other modules own (panels, themes, lanes, zoom), which the
     /// window copies in as they change.
@@ -211,6 +223,7 @@ private:
     bool continuous_ = false;
     bool layoutMarks_ = false;
     bool dimInactiveVoices_ = true;
+    int tracksRowHeight_ = kTracksRowHeight;
     int secondDigit_ = 700;
 };
 

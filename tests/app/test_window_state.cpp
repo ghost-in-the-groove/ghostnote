@@ -45,6 +45,7 @@ TEST_CASE("Window state: nothing is read or written until it remembers", "[app][
     CHECK(state.darkThemePage().isEmpty());
     CHECK_FALSE(state.continuous());
     CHECK_FALSE(state.layoutMarks());
+    CHECK(state.tracksRowHeight() == WindowState::kTracksRowHeight);
     CHECK(state.secondDigit() == 700);
     CHECK(state.lowerPanelHeight() == WindowState::kLowerPanelHeight);
     CHECK_FALSE(state.property("lowerPanelFullWidth").toBool());
@@ -81,6 +82,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("darkThemePage", QStringLiteral("white"));
         state.setProperty("continuous", true);
         state.setProperty("layoutMarks", true);
+        state.setProperty("tracksRowHeight", 58);
         state.setProperty("secondDigit", 0);
         state.setProperty("lowerPanelHeight", 420);
         state.setProperty("lowerPanelFullWidth", true);
@@ -103,6 +105,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.darkThemePage() == QStringLiteral("white"));
     CHECK(next.continuous());
     CHECK(next.layoutMarks());
+    CHECK(next.tracksRowHeight() == 58);
     CHECK(next.secondDigit() == 0);
     CHECK(next.lowerPanelHeight() == 420);
     CHECK(next.property("lowerPanelFullWidth").toBool());
@@ -129,6 +132,7 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
         settings.setValue(QStringLiteral("window/secondDigit"), 900);
         settings.setValue(QStringLiteral("window/interfaceScale"), 999);
         settings.setValue(QStringLiteral("window/lowerPanelHeight"), 20);
+        settings.setValue(QStringLiteral("window/tracksRowHeight"), 5);
     }
     WindowState read;
     read.setSettingsFile(file);
@@ -138,6 +142,7 @@ TEST_CASE("Window state: the zoom follows only what it knows", "[app][window]") 
     CHECK(read.appearance() == QStringLiteral("system"));
     CHECK(read.secondDigit() == 700);                            // a time the menu does not offer
     CHECK(read.lowerPanelHeight() == WindowState::kLowestPanel); // no lower than it can be
+    CHECK(read.tracksRowHeight() == WindowState::kMinTracksRowHeight);
 }
 
 TEST_CASE("Window state: the dark page turned off is the white page in the dark themes",
@@ -319,4 +324,78 @@ TEST_CASE("Window state: a value set while the window is open is announced alone
     CHECK(next.layoutMarks());
     CHECK(next.secondDigit() == 1500);
     CHECK_FALSE(next.dimInactiveVoices());
+}
+
+TEST_CASE("Window state: tracksRowHeight defaults compact, saves, and migrates both compact "
+          "toggle values",
+          "[app][window][tracks]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+
+    const auto readMigrated = [&dir](const QString& name, const QVariant& compact,
+                                     const QVariant& explicitHeight = QVariant()) {
+        const QString file = dir.filePath(name);
+        {
+            QSettings settings(file, QSettings::IniFormat);
+            settings.setValue(QStringLiteral("window/zoom"), 1.0);
+            if (compact.isValid()) {
+                settings.setValue(QStringLiteral("window/tracksCompact"), compact);
+            }
+            if (explicitHeight.isValid()) {
+                settings.setValue(QStringLiteral("window/tracksRowHeight"), explicitHeight);
+            }
+        }
+        WindowState state;
+        state.setSettingsFile(file);
+        state.setRemember(true);
+        return state.tracksRowHeight();
+    };
+
+    // Clean profile: compact default.
+    CHECK(readMigrated(QStringLiteral("clean.ini"), QVariant()) == WindowState::kTracksRowHeight);
+    // Both legacy compact toggle values migrate cleanly when no explicit height was saved.
+    CHECK(readMigrated(QStringLiteral("compact_on.ini"), true) == WindowState::kTracksRowHeight);
+    CHECK(readMigrated(QStringLiteral("compact_off.ini"), false) ==
+          WindowState::kExpandedTracksRowHeight);
+    // Explicit row height wins over legacy toggle and clamps to [min, max].
+    CHECK(readMigrated(QStringLiteral("explicit.ini"), true, 72) == 72);
+    CHECK(readMigrated(QStringLiteral("too_tall.ini"), QVariant(), 999) ==
+          WindowState::kMaxTracksRowHeight);
+
+    // Saving persists tracksRowHeight and removes the old tracksCompact key.
+    for (const bool oldCompact : {true, false}) {
+        const QString file = dir.filePath(oldCompact ? QStringLiteral("save_true.ini")
+                                                     : QStringLiteral("save_false.ini"));
+        {
+            QSettings settings(file, QSettings::IniFormat);
+            settings.setValue(QStringLiteral("window/tracksCompact"), oldCompact);
+        }
+        {
+            WindowState state;
+            state.setSettingsFile(file);
+            state.setRemember(true);
+            state.save();
+        }
+        const QSettings saved(file, QSettings::IniFormat);
+        const int expected =
+            oldCompact ? WindowState::kTracksRowHeight : WindowState::kExpandedTracksRowHeight;
+        CHECK(saved.value(QStringLiteral("window/tracksRowHeight")).toInt() == expected);
+        CHECK_FALSE(saved.contains(QStringLiteral("window/tracksCompact")));
+    }
+
+    // Setter clamps and emits tracksRowHeightChanged alone.
+    const QString signalFile = dir.filePath(QStringLiteral("signals.ini"));
+    WindowState state;
+    state.setSettingsFile(signalFile);
+    state.setRemember(true);
+    int own = 0;
+    int others = 0;
+    QObject::connect(&state, &WindowState::tracksRowHeightChanged, [&own] { ++own; });
+    QObject::connect(&state, &WindowState::stateChanged, [&others] { ++others; });
+    state.setTracksRowHeight(WindowState::kMinTracksRowHeight - 10);
+    CHECK(state.tracksRowHeight() == WindowState::kMinTracksRowHeight);
+    state.setTracksRowHeight(WindowState::kMaxTracksRowHeight + 50);
+    CHECK(state.tracksRowHeight() == WindowState::kMaxTracksRowHeight);
+    CHECK(own == 2);
+    CHECK(others == 0);
 }

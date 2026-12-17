@@ -13,6 +13,7 @@ AbstractButton {
     required property string iconPath
     required property string trackName
     property real size: 24
+    property real iconSize: Math.round(size * 0.66)
 
     implicitWidth: size
     implicitHeight: size
@@ -32,7 +33,7 @@ AbstractButton {
     contentItem: Item {
         Icon {
             anchors.centerIn: parent
-            width: Math.round(root.size * 0.66)
+            width: root.iconSize
             height: width
             solid: true
             path: root.iconPath

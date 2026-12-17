@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
@@ -13,6 +14,7 @@
 #include <QQuickWindow>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -27,6 +29,20 @@ QQuickItem* findItem(QQuickItem* item, const QString& name) {
         }
     }
     return nullptr;
+}
+
+QList<QQuickItem*> findItems(QQuickItem* item, const QString& name) {
+    QList<QQuickItem*> found;
+    if (item == nullptr) {
+        return found;
+    }
+    if (item->objectName() == name) {
+        found.append(item);
+    }
+    for (QQuickItem* child : item->childItems()) {
+        found.append(findItems(child, name));
+    }
+    return found;
 }
 
 std::unique_ptr<QObject> watchScrollbar(QQmlEngine& engine, QQuickItem* scrollBar) {
@@ -111,7 +127,7 @@ TEST_CASE(
     settingsComponent.setData("import QtQuick\n"
                               "QtObject {\n"
                               "  property bool timeline: true\n"
-                              "  property bool compact: false\n"
+                              "  property int rowHeight: 44\n"
                               "  property bool folded: false\n"
                               "  property int side: 442\n"
                               "}\n",
@@ -210,7 +226,7 @@ TEST_CASE("Tracks pane: UX-05 fixed master strip alignment, folding, scrolling, 
     settingsComponent.setData("import QtQuick\n"
                               "QtObject {\n"
                               "  property bool timeline: true\n"
-                              "  property bool compact: false\n"
+                              "  property int rowHeight: 44\n"
                               "  property bool folded: false\n"
                               "  property int side: 442\n"
                               "}\n",
@@ -432,6 +448,331 @@ TEST_CASE("Tracks pane: UX-05 fixed master strip alignment, folding, scrolling, 
     pane->setParentItem(window.contentItem());
     panelWin->close();
     winObj.reset();
+
+    QStringList warningStrings;
+    for (const QQmlError& err : qmlWarnings) {
+        if (!err.toString().contains(
+                QStringLiteral("The current style does not support customization"))) {
+            warningStrings << err.toString();
+        }
+    }
+    INFO("QML warnings (" << warningStrings.size()
+                          << "): " << warningStrings.join(QStringLiteral(" | ")).toStdString());
+    CHECK(warningStrings.isEmpty());
+}
+
+TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density scaling, "
+          "alignment, and virtualization",
+          "[app][tracks][ux04]") {
+    QQmlEngine engine;
+    QList<QQmlError> qmlWarnings;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine,
+                     [&](const QList<QQmlError>& warnings) { qmlWarnings.append(warnings); });
+
+    ghostnote::app::ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    for (int i = 0; i < 3; ++i) {
+        score.addTrack(QStringLiteral("acoustic-guitar"));
+    }
+    ghostnote::app::MeterHub meters;
+
+    // 1. LowerPanel removes the old compact toggle and starts at the compact default height.
+    QQmlComponent lowerComponent(&engine);
+    lowerComponent.loadFromModule("Ghostnote.App", "LowerPanel");
+    INFO(lowerComponent.errorString().toStdString());
+    REQUIRE(lowerComponent.isReady());
+    std::unique_ptr<QObject> lowerObj(lowerComponent.createWithInitialProperties(
+        {{QStringLiteral("activeTab"), QStringLiteral("tracks")},
+         {QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 280}}));
+    auto* lowerPanel = qobject_cast<QQuickItem*>(lowerObj.get());
+    REQUIRE(lowerPanel);
+    QCoreApplication::processEvents();
+    CHECK(findItem(lowerPanel, QStringLiteral("tracksCompact")) == nullptr);
+    auto* lowerTracks = findItem(lowerPanel, QStringLiteral("tracksPane"));
+    REQUIRE(lowerTracks);
+    CHECK(lowerTracks->property("rowHeight").toInt() ==
+          ghostnote::app::WindowState::kTracksRowHeight);
+    QQmlComponent heightWatcherComp(&engine);
+    heightWatcherComp.setData("import QtQuick\n"
+                              "Connections {\n"
+                              "  property int chosen: 0\n"
+                              "  function onTracksRowHeightChosen(h) { chosen = h; }\n"
+                              "}\n",
+                              QUrl());
+    REQUIRE(heightWatcherComp.isReady());
+    std::unique_ptr<QObject> heightWatcher(heightWatcherComp.createWithInitialProperties(
+        {{QStringLiteral("target"), QVariant::fromValue(lowerPanel)}}));
+    REQUIRE(heightWatcher);
+    lowerPanel->setProperty("tracksRowHeight", 66);
+    QCoreApplication::processEvents();
+    CHECK(lowerTracks->property("rowHeight").toInt() == 66);
+    auto* lowerBoundary = findItem(lowerTracks, QStringLiteral("trackRowBoundary"));
+    REQUIRE(lowerBoundary);
+    lowerBoundary->forceActiveFocus(Qt::TabFocusReason);
+    QKeyEvent lowerGrow(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+    QCoreApplication::sendEvent(lowerBoundary, &lowerGrow);
+    QCoreApplication::processEvents();
+    CHECK(lowerTracks->property("rowHeight").toInt() == 70);
+    CHECK(heightWatcher->property("chosen").toInt() == 70);
+    heightWatcher.reset();
+    lowerObj.reset();
+
+    // 2. Draggable row boundary in TracksPane: continuous resize, double-click reset, keyboard
+    //    resize, and independence from master & horizontal divider.
+    QQmlComponent settingsComponent(&engine);
+    settingsComponent.setData("import QtQuick\n"
+                              "QtObject {\n"
+                              "  property bool timeline: true\n"
+                              "  property int rowHeight: 44\n"
+                              "  property bool folded: false\n"
+                              "  property int side: 442\n"
+                              "}\n",
+                              QUrl());
+    REQUIRE(settingsComponent.isReady());
+    std::unique_ptr<QObject> settings(settingsComponent.create());
+    REQUIRE(settings);
+
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TracksPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("settings"), QVariant::fromValue(settings.get())},
+         {QStringLiteral("position"), 0.0},
+         {QStringLiteral("speed"), 1.0},
+         {QStringLiteral("playing"), false},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 300}}));
+    auto* pane = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(pane);
+
+    QQuickWindow window;
+    window.resize(900, 300);
+    window.show();
+    pane->setParentItem(window.contentItem());
+    QCoreApplication::processEvents();
+
+    auto* list = findItem(pane, QStringLiteral("lowerTracksList"));
+    auto* master = findItem(pane, QStringLiteral("tracksMaster"));
+    auto* splitter = findItem(pane, QStringLiteral("trackSplitter"));
+    auto* boundary = findItem(pane, QStringLiteral("trackRowBoundary"));
+    auto* overview = findItem(pane, QStringLiteral("tracksOverview"));
+    REQUIRE(list);
+    REQUIRE(master);
+    REQUIRE(splitter);
+    REQUIRE(boundary);
+    REQUIRE(overview);
+
+    const double initialSide = pane->property("side").toDouble();
+    const double initialMasterY = master->y();
+    const double initialMasterH = master->height();
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+
+    const auto dragAt = [&](const QPointF& start, double dy) {
+        QMouseEvent press(QEvent::MouseButtonPress, start, start, QPointF(), Qt::LeftButton,
+                          Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &press);
+        const QPointF mid(start.x(), start.y() + dy * 0.5);
+        QMouseEvent move1(QEvent::MouseMove, mid, mid, QPointF(), Qt::NoButton, Qt::LeftButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &move1);
+        const QPointF end(start.x(), start.y() + dy);
+        QMouseEvent move2(QEvent::MouseMove, end, end, QPointF(), Qt::NoButton, Qt::LeftButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &move2);
+        QMouseEvent release(QEvent::MouseButtonRelease, end, end, QPointF(), Qt::LeftButton,
+                            Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &release);
+        QCoreApplication::processEvents();
+    };
+
+    const auto doubleClickAt = [&](const QPointF& pos) {
+        QMouseEvent press1(QEvent::MouseButtonPress, pos, pos, QPointF(), Qt::LeftButton,
+                           Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent rel1(QEvent::MouseButtonRelease, pos, pos, QPointF(), Qt::LeftButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QMouseEvent press2(QEvent::MouseButtonPress, pos, pos, QPointF(), Qt::LeftButton,
+                           Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent dbl(QEvent::MouseButtonDblClick, pos, pos, QPointF(), Qt::LeftButton,
+                        Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent rel2(QEvent::MouseButtonRelease, pos, pos, QPointF(), Qt::LeftButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &press1);
+        QCoreApplication::sendEvent(&window, &rel1);
+        QCoreApplication::sendEvent(&window, &press2);
+        QCoreApplication::sendEvent(&window, &dbl);
+        QCoreApplication::sendEvent(&window, &rel2);
+        QCoreApplication::processEvents();
+    };
+
+    // Continuous drag down on boundary in timeline mode (+7 -> 51, then +11 -> 62).
+    dragAt(boundary->mapToScene(QPointF(100.0, boundary->height() * 0.5)), 7.0);
+    CHECK(pane->property("rowHeight").toInt() == 51);
+    CHECK(pane->property("side").toDouble() == initialSide);
+    CHECK(master->y() == initialMasterY);
+    CHECK(master->height() == initialMasterH);
+
+    // Dragging on the timeline side of a row boundary also resizes continuously without seeking.
+    score.focusTrack(0);
+    QCoreApplication::processEvents();
+    const double timelineX = initialSide + 80.0;
+    dragAt(boundary->mapToScene(QPointF(timelineX, boundary->height() * 0.5)), 11.0);
+    CHECK(pane->property("rowHeight").toInt() == 62);
+    CHECK(score.track() == 0);
+
+    // Double-click on row boundary resets to compact default (44).
+    doubleClickAt(boundary->mapToScene(QPointF(timelineX, boundary->height() * 0.5)));
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+
+    // Dragging row 1's boundary on the timeline side resizes continuously and double-click resets.
+    const double row1BottomY = list->y() + 2.0 * pane->property("rowHeight").toDouble();
+    dragAt(QPointF(timelineX, row1BottomY), 20.0);
+    CHECK(pane->property("rowHeight").toInt() == 54);
+    doubleClickAt(QPointF(timelineX, list->y() + 2.0 * pane->property("rowHeight").toDouble()));
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+
+    // Keyboard resize: Down/Plus/Up/Minus/Home/End/0.
+    boundary->forceActiveFocus(Qt::TabFocusReason);
+    const auto sendKey = [&](int key) {
+        QKeyEvent ev(QEvent::KeyPress, key, Qt::NoModifier);
+        QCoreApplication::sendEvent(boundary, &ev);
+        QCoreApplication::processEvents();
+    };
+    sendKey(Qt::Key_Down);
+    CHECK(pane->property("rowHeight").toInt() == 48);
+    sendKey(Qt::Key_Plus);
+    CHECK(pane->property("rowHeight").toInt() == 52);
+    sendKey(Qt::Key_Up);
+    CHECK(pane->property("rowHeight").toInt() == 48);
+    sendKey(Qt::Key_Minus);
+    CHECK(pane->property("rowHeight").toInt() == 44);
+    sendKey(Qt::Key_End);
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kMaxTracksRowHeight);
+    sendKey(Qt::Key_Home);
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kMinTracksRowHeight);
+    sendKey(Qt::Key_0);
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+
+    // Horizontal splitter remains independent of rowHeight.
+    QKeyEvent splitMove(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QCoreApplication::sendEvent(splitter, &splitMove);
+    QCoreApplication::processEvents();
+    CHECK(pane->property("side").toDouble() == initialSide + 12.0);
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+    settings->setProperty("side", 442);
+    QCoreApplication::processEvents();
+
+    // Table mode: continuous drag resize and double-click reset work identically.
+    settings->setProperty("timeline", false);
+    QCoreApplication::processEvents();
+    REQUIRE_FALSE(pane->property("timeline").toBool());
+    dragAt(boundary->mapToScene(QPointF(120.0, boundary->height() * 0.5)), 18.0);
+    CHECK(pane->property("rowHeight").toInt() == 62);
+    doubleClickAt(boundary->mapToScene(QPointF(120.0, boundary->height() * 0.5)));
+    CHECK(pane->property("rowHeight").toInt() == ghostnote::app::WindowState::kTracksRowHeight);
+
+    // 3. Progressive density: icon scaling, usable hit areas, and secondary details folding.
+    const auto checkDensity = [&](int h, bool expectDetail, bool expectReset, double minIcon,
+                                  double maxIcon) {
+        settings->setProperty("rowHeight", h);
+        QCoreApplication::processEvents();
+        const QList<QQuickItem*> rows = findItems(list, QStringLiteral("lowerTrackRow"));
+        REQUIRE_FALSE(rows.isEmpty());
+        QQuickItem* row0 = rows.first();
+        auto* tile = findItem(row0, QStringLiteral("lowerTrackColourTile"));
+        auto* detail = findItem(row0, QStringLiteral("trackDetailLabel"));
+        auto* eye = findItem(row0, QStringLiteral("trackVisibleButton"));
+        auto* mute = findItem(row0, QStringLiteral("trackMuteButton"));
+        auto* solo = findItem(row0, QStringLiteral("trackSoloButton"));
+        auto* vol = findItem(row0, QStringLiteral("trackVolume"));
+        auto* meter = findItem(row0, QStringLiteral("trackMeter"));
+        auto* pan = findItem(row0, QStringLiteral("trackPan"));
+        REQUIRE(tile);
+        REQUIRE(detail);
+        REQUIRE(eye);
+        REQUIRE(mute);
+        REQUIRE(solo);
+        REQUIRE(vol);
+        REQUIRE(meter);
+        REQUIRE(pan);
+
+        CHECK(detail->isVisible() == expectDetail);
+        CHECK(meter->property("showReset").toBool() == expectReset);
+        const double tileIcon = tile->property("iconSize").toDouble();
+        CHECK(tileIcon >= minIcon);
+        CHECK(tileIcon <= maxIcon);
+        CHECK(tile->width() >= 24.0);
+        CHECK(tile->height() >= 24.0);
+        CHECK(eye->width() >= 24.0);
+        CHECK(eye->height() >= 24.0);
+        CHECK(mute->width() >= 22.0);
+        CHECK(mute->height() >= 22.0);
+        CHECK(solo->width() >= 22.0);
+        CHECK(solo->height() >= 22.0);
+        CHECK(vol->height() >= 18.0);
+        CHECK(pan->width() >= 24.0);
+        CHECK(pan->height() >= 24.0);
+        CHECK(tile->height() <= h);
+        CHECK(eye->height() <= h);
+        CHECK(pan->height() <= h);
+    };
+
+    checkDensity(64, true, true, 20.0, 22.0);
+    checkDensity(44, false, true, 18.0, 20.0);
+    checkDensity(30, false, false, 14.0, 14.0);
+
+    // 4. Strict alignment with TrackTimeline at every row height and scroll offset.
+    settings->setProperty("timeline", true);
+    QCoreApplication::processEvents();
+    overview = findItem(pane, QStringLiteral("tracksOverview"));
+    REQUIRE(overview);
+    for (int h : {30, 37, 44, 58, 84, 120}) {
+        settings->setProperty("rowHeight", h);
+        list->setProperty("contentY", h >= 58 ? 25.0 : 0.0);
+        QCoreApplication::processEvents();
+        CHECK(overview->property("rowHeight").toDouble() == static_cast<double>(h));
+        const double scroll = overview->property("scroll").toDouble();
+        CHECK(overview->mapToItem(pane, QPointF(0, 0)).y() == list->y());
+        for (QQuickItem* row : findItems(list, QStringLiteral("lowerTrackRow"))) {
+            const int idx = row->property("index").toInt();
+            const double expectedY = list->y() + idx * static_cast<double>(h) - scroll;
+            CHECK(std::abs(row->mapToItem(pane, QPointF(0, 0)).y() - expectedY) <= 0.5);
+        }
+    }
+
+    // AccessibleControls compliance across timeline and table modes at min/default/max heights.
+    ghostnote::app::AccessibleControls accessible;
+    for (bool tl : {true, false}) {
+        settings->setProperty("timeline", tl);
+        for (int h : {30, 44, 120}) {
+            settings->setProperty("rowHeight", h);
+            QCoreApplication::processEvents();
+            accessible.walk(pane);
+        }
+    }
+    INFO(accessible.problems().join(QStringLiteral(" | ")).toStdString());
+    CHECK(accessible.problems().isEmpty());
+
+    // 5. Long track list virtualization: only visible rows are instantiated.
+    for (int i = 0; i < 56; ++i) {
+        score.addTrack(QStringLiteral("acoustic-guitar"));
+    }
+    REQUIRE(list->property("count").toInt() == 60);
+    for (int h : {30, 44, 80}) {
+        settings->setProperty("rowHeight", h);
+        list->setProperty("contentY", 0.0);
+        QCoreApplication::processEvents();
+        const qsizetype visibleRows = findItems(list, QStringLiteral("lowerTrackRow")).size();
+        CAPTURE(h, visibleRows, list->height());
+        CHECK(visibleRows > 0);
+        CHECK(visibleRows <= static_cast<int>(std::ceil(list->height() / h)) + 2);
+        CHECK(visibleRows < 16);
+    }
 
     QStringList warningStrings;
     for (const QQmlError& err : qmlWarnings) {

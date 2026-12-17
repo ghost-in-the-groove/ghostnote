@@ -46,6 +46,7 @@ Rectangle {
     property real cursorSpeed: 1
     property bool playing: false
     property bool dimInactiveVoices: true
+    property int tracksRowHeight: 44
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
@@ -57,6 +58,7 @@ Rectangle {
     signal fullWidthToggled
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
+    signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
     /// The window button asks for the tab in a window of its own.
     signal detachRequested
@@ -67,12 +69,21 @@ Rectangle {
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
 
+    onTracksRowHeightChanged: {
+        if (trackSettings.rowHeight !== tracksRowHeight)
+            trackSettings.rowHeight = tracksRowHeight;
+    }
+
     QtObject {
         id: trackSettings
         property bool timeline: true
-        property bool compact: false
+        property int rowHeight: root.tracksRowHeight
         property bool folded: false
         property int side: 442
+        onRowHeightChanged: {
+            if (rowHeight !== root.tracksRowHeight)
+                root.tracksRowHeightChosen(rowHeight);
+        }
     }
     /// The least height it shows at: its tool row, its ruler and a small lane.
     /// The panel spans the window (the window state's choice, set by Main).
@@ -995,13 +1006,6 @@ Rectangle {
                 visible: root.activeTab === "tracks"
                 spacing: 4
 
-                IconButton {
-                    objectName: "tracksCompact"
-                    iconPath: Icons.tighter
-                    checked: trackSettings.compact
-                    tip: qsTr("Compact track rows")
-                    onClicked: trackSettings.compact = !trackSettings.compact
-                }
                 IconButton {
                     objectName: "tracksTimeline"
                     visible: root.width >= 460

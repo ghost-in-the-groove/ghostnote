@@ -88,7 +88,7 @@ Item {
         x: root.master ? (title.width > 0 ? title.width + 24 : 14) : 0
         y: root.master ? (root.compact ? Math.round((root.height - height) / 2) : 4) : (root.height - height) / 2
         width: Math.max(0, (reset.visible ? reset.x : root.width) - x - (root.master ? (reset.visible ? 8 : 2) : 5))
-        height: root.master ? (root.compact ? Math.min(14, Math.max(10, root.height - 4)) : 18) : 10
+        height: root.master ? (root.compact ? Math.min(14, Math.max(10, root.height - 4)) : 18) : Math.min(10, Math.max(6, root.height - 2))
         stereo: root.stereo
         dots: root.design === 1
         Component.onCompleted: {
@@ -203,7 +203,7 @@ Item {
         id: reset
 
         objectName: root.master ? "masterPeakReset" : ""
-        visible: !root.master || root.showReset
+        visible: root.showReset
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: root.master

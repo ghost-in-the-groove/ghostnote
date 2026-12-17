@@ -183,6 +183,7 @@ Windows 11, MSVC 19.44, `release` preset (RelWithDebInfo).
 | 2026-12-02 | one second of a song of 20 guitar tracks playing in the player, 512-frame blocks, built-in synthesizer, release build: no mix changes; a gradual volume change and a pan change every two measures on every track | 14.98 ms; 15.78 ms before. Now 14.95 ms; 15.89 ms | playback moves a track's mix changes along the offline renderer's grid of 256 frames, through the same function, so that an export is what playback plays, sample by sample (ADR-0191): two levels looked up every 256 frames instead of one a block, for tracks with mix changes alone, 0.7 % more for twenty of them; nothing allocated. A track without mix changes mixes as before. The render's own mixing is the same arithmetic. Before and after run alternately, three rounds of seven, lowest of each; a benchmark not kept |
 | 2026-12-08 | one second at 48 kHz of a chord of six SFZ voices through the distortion, less the same chord clean; a sampler with no voice sounding, through the distortion (`bench -- "sampler benchmarks"`, release build, under load, three rounds: median and lowest) | 1.78 ms (lowest 1.14); 40 µs, was 1.1 to 1.75 ms | the drive on the saturation core (ADR-0344): the same cost while it sounds as the first version (1.2 ms), the curve antialiased and the half-band filters doing what `tanh` and linear interpolation did; and asleep on silence, as an effect chain is, so a resting distortion track costs 40 µs a second instead of 0.78 ms. Where it sleeps and wakes is counted sample by sample, so its output still depends on the samples alone |
 | 2026-12-10 | the command palette, ten texts typed and taken back a key at a time (`palm mute`, `export pdf`, `8va`...): the search alone, `CommandSearch` built with `cl /O2` against Qt 6.12, 236 commands, with the bold names of the 12 rows shown; making the commands ready as it opens; the palette in the app (debug build, 283 commands), `refresh()` and the list laid out, 1,720 keys | 10 µs a key, was 300; 290 µs, was 205; 12.3 ms a key, was 54.5 | ADR-0420: the commands are folded and sketched once as the palette opens, a growing text searches only what the shorter one found, Backspace shows again what a shorter text found, the bold names are made for the rows shown, and the rows change in place so that the list keeps its items. The old and new search built from one harness and run in turns, three rounds; the app's two runs in turns with `main`'s. `bench -- "[palette]"` (hidden) holds the search's cases |
+| 2026-12-17 | whole-song transposition of the large song (20 tracks x 500 measures, `release` preset, 100 samples mean): `apply` and `revert`; `Document::redo` and `undo`; `execute` and `undo` with a snapshot alive | 1.87 ms; 6.19 ms; 30.94 ms before. Now 180.0 µs; 3.96 ms; 25.98 ms | CORE-1: `ReplaceMeasure` takes an optional `SoundChange` hint (`Unknown`, `Changed`, `Unchanged`) and caches the result of `soundTheSame()` on first `apply()`; `makeTranspose` marks pitched measures as `Changed` and `resetLayout`/`setVerse` mark `Unchanged`, skipping beat copies and allocations during `apply()` and `redo()` |
 
 The painting and export benchmarks (`-- "[app]"`) live with the app tests, which need Qt;
 `bench` builds and runs them after the others when the app is built.
@@ -3736,3 +3737,65 @@ Storing the five font resources (`3,671,559` B raw) uncompressed lets
 `QResource::NoCompression` + `QByteArray::fromRawData()` instead of inflating
 private heap copies when painting a score, while adding 6.8 KiB to the
 compressed distribution archive.
+
+## Track volume meter comparison (UX-06)
+
+**2026-12-17, separate thin bar vs. meter behind the volume slider.** Measured in
+`tests/app/test_ux06_meter_comparison.cpp` (`dev` preset, Windows offscreen Qt
+Quick window, real `AudioController` + `MeterHub` + `TrackPeak`) across the four
+UX-06 scenarios: minimum UX-04 row height (`rowHeight = 30` px), silence
+(`stored = 0.75`), quiet signal at high gain (`stored = 0.85`, `-24 dB` utility
+gain yielding `-41.3 dBFS`), and loud clipping signal at low gain (`stored = 0.20`,
+`+24 dB` utility gain yielding `+2.8 dBFS` live / `+10.0 dBFS` held peak).
+
+### Visual contrast (WCAG 2.1 luminance ratio)
+
+In the combined `TrackMeterFader`, the stationary `10 × 26` px thumb (`Theme.ink`)
+protrudes `2` px above and below the `22` px frame, carries a `2` px
+`Theme.surface` halo and `2` px vertical centre slit, and pairs with a separate
+`3` px bottom value rail below the `14` px `TrackPeak` track so neither value nor
+signal relies on colour alone.
+
+| Theme | Thumb / Halo (`ink` / `surface`) | Unhaloed `ink` / `success` | Unhaloed `ink` / `solo` | Halo / `success` | Halo / `solo` | Halo / `danger` | Clip badge (`tintText` / `danger`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Ghost Daylight (`ghostnote-light`) | 15.53 | 4.65 | 7.87 | 3.34 | 1.97 | 3.78 | 4.68 |
+| Sepia (`sepia`) | 13.92 | 3.02 | 6.46 | 4.62 | 2.15 | 3.52 | 4.59 |
+| Ghost Midnight (`ghostnote-dark`) | 11.97 | 1.59 | 1.73 | 7.54 | 6.93 | 3.61 | 4.68 |
+| High contrast (`high-contrast`) | 18.42 | 1.74 | 2.05 | 10.57 | 8.97 | 6.09 | 6.94 |
+
+### Pointer precision and geometry
+
+| Variant & Row Height | Width (`volumeWidth`) | Slider hit height | Horizontal travel | Sensitivity | `TrackPeak` height (inner bar) | Clip/reset target |
+|---|---:|---:|---:|---:|---:|---:|
+| Separate (`TrackFader` + `TrackMeter`), `row = 30` | 70 / 110 / 166 px | 18 px | 60 / 100 / 156 px | 1.67 / 1.00 / 0.64 %/px | 8 px (4 px) | 0 px² (hidden below 36 px) |
+| Combined (`TrackMeterFader`), `row = 30` | 70 / 110 / 166 px | 26 px | 40 / 80 / 136 px | 2.50 / 1.25 / 0.74 %/px | 14 px (10 px) | 384 px² (`16 × 24` px) |
+| Separate (`TrackFader` + `TrackMeter`), `row = 44` | 70 / 110 / 166 px | 23 px | 60 / 100 / 156 px | 1.67 / 1.00 / 0.64 %/px | 10 px (6 px) | 224 px² (`16 × 14` px) |
+| Combined (`TrackMeterFader`), `row = 44` | 70 / 110 / 166 px | 34 px | 40 / 80 / 136 px | 2.50 / 1.25 / 0.74 %/px | 22 px (18 px) | 512 px² (`16 × 32` px) |
+
+### Screen reader output (`AccessibleControls`, `rowHeight = 30`)
+
+- **Separate (`2` Tab stops)**: slider `"Volume 35 %"`, meter `"Level 2.8 dBFS, peak 10.0 dBFS"`. Below `rowHeight = 36`, the reset button is hidden and clipping is not announced in text.
+- **Combined (`2` Tab stops)**: slider `"Volume 35 %, level 2.8 dBFS, peak 10.0 dBFS, clipped"`, reset button `"Clipped at 10.0 dBFS, reset peak"`. Zero `AccessibleControls` issues across all tested configurations.
+
+### Frame and update cost (16 visible rows × 300 ticks at 30 Hz, `dev` preset)
+
+| Variant | `QQuickItem`s / row | Instantiate (16 rows) | 300 live ticks (16 rows) | Mean per tick | Hub asks when `active: false` |
+|---|---:|---:|---:|---:|---:|
+| Separate (`TrackFader` + `TrackMeter`) | 18 | 139.09 ms | 589.34 ms | 1964.5 µs | 0 |
+| Combined (`TrackMeterFader`) | 13 | 116.05 ms | 663.70 ms | 2212.3 µs | 0 |
+
+Pure `ChannelPeak` rectangle generation (`MeterShapes`): `4.07 ms` for 10,000 updates (`406.5 ns` per bar).
+
+### Verdict
+
+**Adopt `TrackMeterFader` (meter behind the volume slider) for UX-07.** At the
+UX-04 minimum row height (`30` px), it gives a 2.5× taller live bar (`10` px vs
+`4` px), a +44% taller slider hit target (`26` px vs `18` px), `11.97:1`–`18.42:1`
+thumb-to-halo contrast across all themes, 28% fewer `QQuickItem`s per row, and
+preserves an explicit, clickable `"!"` clip indicator and screen-reader clip
+announcement that the separate thin bar drops below `36` px. Its `-20` px
+horizontal travel cost for the inline `16` px clip badge (`0.74 %/px` vs
+`0.64 %/px` at default `166` px width) is minor and covered by `1%` keyboard
+stepping and single-click exact `%` entry. UX-07 will preserve `MixerStyle`
+stereo L/R and luminous-dot modes when applying this control to `TracksPane` and
+`SongPane`.

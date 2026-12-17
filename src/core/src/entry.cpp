@@ -1487,8 +1487,9 @@ VerseEntry setVerse(const Song& song, const Caret& at, std::size_t verse, std::s
                           !(*beat.lyrics)[verse].text.empty();
                });
         if (now != staff.measure(m)) {
-            steps.push_back(std::make_unique<ReplaceMeasure>(caret.track, caret.staff, m, now,
-                                                             std::string(edit_names::kSetLyrics)));
+            steps.push_back(std::make_unique<ReplaceMeasure>(
+                caret.track, caret.staff, m, now, std::string(edit_names::kSetLyrics),
+                ReplaceMeasure::SoundChange::Unchanged));
         }
     }
     if (steps.empty()) {

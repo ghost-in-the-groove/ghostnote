@@ -35,7 +35,16 @@ Item {
     readonly property bool instruments: !timeline && side >= 460
     readonly property int volumeWidth: Math.max(70, Math.min(184, side - (showPan ? 192 : 135)
                                                           - (names ? 84 : 0) - (instruments ? 96 : 0)))
-    readonly property int rowHeight: settings.compact ? Theme.scaled(44) : Theme.scaled(64)
+    readonly property int minRowHeight: 30
+    readonly property int maxRowHeight: 120
+    readonly property int defaultRowHeight: 44
+    readonly property int rowHeight: {
+        const raw = settings && settings.rowHeight !== undefined ? settings.rowHeight : defaultRowHeight;
+        return Math.round(Math.max(minRowHeight, Math.min(maxRowHeight, raw)));
+    }
+    readonly property bool showDetail: rowHeight >= 52
+    readonly property int rowIconSize: Math.max(14, Math.min(18, Math.round(rowHeight * 0.38)))
+    readonly property int rowButtonSize: Math.max(24, Math.min(Theme.toolSmall, rowHeight - 4))
     readonly property real timelineWidth: timeline ? width - side : 0
     readonly property bool shortPanel: height < columnHeader.height + Theme.scaled(48) + 44
     readonly property int masterHeight: Math.min(
@@ -55,8 +64,42 @@ Item {
             localMasterVolume = clamped;
     }
 
+    property real dragStartHeight: defaultRowHeight
+    property real dragStartScroll: 0
+    property int dragVisibleRows: 1
+
     function resizeSide(pixels: real) {
         settings.side = Math.round(Math.max(minimum, Math.min(maximum, pixels)));
+    }
+
+    function resizeRowHeight(pixels: real) {
+        if (!settings)
+            return;
+        settings.rowHeight = Math.round(Math.max(minRowHeight, Math.min(maxRowHeight, pixels)));
+    }
+
+    function resetRowHeight() {
+        resizeRowHeight(defaultRowHeight);
+    }
+
+    function beginRowResize(rowIndex: int) {
+        dragStartHeight = rowHeight;
+        dragStartScroll = Math.max(0, tracksView.contentY - tracksView.originY);
+        dragVisibleRows = Math.max(1, Math.round(((rowIndex + 1) * dragStartHeight - dragStartScroll)
+                                                 / dragStartHeight));
+    }
+
+    function updateRowResize(deltaY: real) {
+        const next = Math.round(Math.max(minRowHeight,
+                                         Math.min(maxRowHeight, dragStartHeight + deltaY / dragVisibleRows)));
+        if (next === rowHeight)
+            return;
+        const anchorTrack = dragStartHeight > 0 ? dragStartScroll / dragStartHeight : 0;
+        resizeRowHeight(next);
+        if (dragStartScroll > 0 && tracksView.height > 0) {
+            const maxScroll = Math.max(0, tracksView.count * next - tracksView.height);
+            tracksView.contentY = tracksView.originY + Math.min(maxScroll, anchorTrack * next);
+        }
     }
 
     function ensureActiveVisible() {
@@ -393,7 +436,9 @@ Item {
         onHeightChanged: root.ensureActiveVisible()
         onCountChanged: root.ensureActiveVisible()
 
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.vertical: Scroll {
+            id: tracksScroll
+        }
 
         delegate: Rectangle {
             id: row
@@ -466,7 +511,8 @@ Item {
                         id: tile
 
                         objectName: "lowerTrackColourTile"
-                        size: root.settings.compact ? 30 : 34
+                        size: Math.max(24, Math.min(34, root.rowHeight - 14))
+                        iconSize: Math.max(14, Math.min(22, Math.round(root.rowHeight * 0.45)))
                         Accessible.name: root.names ? qsTr("Change colour") : row.modelData.name
                         hue: row.hue
                         iconPath: Icons.instrument(row.modelData.icon ?? "")
@@ -480,19 +526,37 @@ Item {
                         }
                     }
 
-                    PlainLabel {
+                    Column {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         visible: root.names && !row.renaming
-                        text: row.modelData.name
-                        font.pixelSize: Theme.fontBody
-                        font.weight: row.current ? Font.DemiBold : Font.Normal
-                        color: Theme.ink
-                        elide: Text.ElideRight
+                        spacing: 1
                         Accessible.ignored: true
 
-                        TapHandler {
-                            onDoubleTapped: row.rename()
+                        PlainLabel {
+                            objectName: "trackNameLabel"
+                            width: parent.width
+                            text: row.modelData.name
+                            font.pixelSize: root.rowHeight < 36 ? Theme.fontSmall : Theme.fontBody
+                            font.weight: row.current ? Font.DemiBold : Font.Normal
+                            color: Theme.ink
+                            elide: Text.ElideRight
+                            Accessible.ignored: true
+
+                            TapHandler {
+                                onDoubleTapped: row.rename()
+                            }
+                        }
+
+                        PlainLabel {
+                            objectName: "trackDetailLabel"
+                            width: parent.width
+                            visible: root.showDetail && (row.modelData.detail ?? "").length > 0
+                            text: row.modelData.detail ?? ""
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.inkSoft
+                            elide: Text.ElideRight
+                            Accessible.ignored: true
                         }
                     }
 
@@ -501,6 +565,7 @@ Item {
 
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.preferredHeight: Math.min(Theme.control, Math.max(24, root.rowHeight - 4))
                         visible: root.names && row.renaming
                         Accessible.name: qsTr("Track name")
                         onEditingFinished: {
@@ -517,9 +582,9 @@ Item {
                 IconButton {
                     objectName: "trackVisibleButton"
                     visible: root.controls
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    padding: 6
+                    Layout.preferredWidth: root.rowButtonSize
+                    Layout.preferredHeight: root.rowButtonSize
+                    padding: Math.max(4, Math.round((root.rowButtonSize - root.rowIconSize) / 2))
                     iconPath: row.modelData.visible ? Icons.eye : Icons.eyeOff
                     enabled: !row.modelData.visible || row.modelData.canHide === true
                     opacity: !row.modelData.visible ? 0.55
@@ -538,6 +603,8 @@ Item {
                     spacing: 4
 
                     MixToggle {
+                        objectName: "trackMuteButton"
+                        implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
                         text: qsTr("M", "mute")
                         tip: qsTr("Mute")
                         checked: row.modelData.mute
@@ -546,6 +613,8 @@ Item {
                                                              !row.modelData.mute, row.modelData.solo)
                     }
                     MixToggle {
+                        objectName: "trackSoloButton"
+                        implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
                         text: qsTr("S", "solo")
                         tip: qsTr("Solo")
                         checked: row.modelData.solo
@@ -556,8 +625,11 @@ Item {
                 }
 
                 Item {
+                    readonly property int faderHeight: root.rowHeight < 36 ? 18 : root.rowHeight < 42 ? 20 : 23
+                    readonly property int meterHeight: root.rowHeight < 36 ? 10 : root.rowHeight < 42 ? 12 : 14
+
                     Layout.preferredWidth: root.volumeWidth
-                    Layout.preferredHeight: 38
+                    Layout.preferredHeight: faderHeight + meterHeight
                     visible: root.controls
 
                     TrackFader {
@@ -565,7 +637,7 @@ Item {
 
                         objectName: "trackVolume"
                         width: parent.width - (row.hasVolumeAuto ? 15 : 0)
-                        height: 23
+                        height: parent.faderHeight
                         tint: row.hue
                         stored: row.modelData.volume
                         tip: row.hasVolumeAuto
@@ -576,8 +648,11 @@ Item {
                                                                   row.modelData.mute, row.modelData.solo)
                     }
                     TrackMeter {
-                        y: 23
+                        objectName: "trackMeter"
+                        y: volume.height
+                        height: parent.meterHeight
                         width: parent.width
+                        showReset: root.rowHeight >= 36
                         hub: root.meters
                         point: "track:" + row.index
                         active: row.y < tracksView.contentY + tracksView.height
@@ -585,6 +660,7 @@ Item {
                     }
                     AutomationDot {
                         anchors.right: parent.right
+                        height: Math.min(22, volume.height)
                         visible: row.hasVolumeAuto
                         hue: row.hue
                         tip: qsTr("Edit volume automation in Piano roll")
@@ -601,7 +677,7 @@ Item {
                         id: pan
 
                         objectName: "trackPan"
-                        width: root.settings.compact ? 32 : 40
+                        width: Math.max(24, Math.min(40, root.rowHeight - 12))
                         height: width
                         anchors.verticalCenter: parent.verticalCenter
                         x: row.hasPanAuto ? 0 : (parent.width - width) / 2
@@ -632,9 +708,9 @@ Item {
                     spacing: 2
 
                     IconButton {
-                        implicitWidth: Theme.toolSmall
-                        implicitHeight: Theme.toolSmall
-                        padding: 5
+                        implicitWidth: root.rowButtonSize
+                        implicitHeight: root.rowButtonSize
+                        padding: Math.max(4, Math.round((root.rowButtonSize - root.rowIconSize) / 2))
                         visible: tracksView.count > 1
                         opacity: rowHover.hovered || hovered || visualFocus || row.current ? 1.0 : 0.45
                         danger: true
@@ -643,9 +719,9 @@ Item {
                         onClicked: root.document.removeTrack(row.index)
                     }
                     IconButton {
-                        implicitWidth: Theme.toolSmall
-                        implicitHeight: Theme.toolSmall
-                        padding: 5
+                        implicitWidth: root.rowButtonSize
+                        implicitHeight: root.rowButtonSize
+                        padding: Math.max(4, Math.round((root.rowButtonSize - root.rowIconSize) / 2))
                         visible: row.modelData.fretted === true
                         opacity: rowHover.hovered || hovered || visualFocus || row.current ? 1.0 : 0.55
                         iconPath: Icons.tuning
@@ -655,9 +731,9 @@ Item {
                     IconButton {
                         id: soundBtn
 
-                        implicitWidth: Theme.toolSmall
-                        implicitHeight: Theme.toolSmall
-                        padding: 5
+                        implicitWidth: root.rowButtonSize
+                        implicitHeight: root.rowButtonSize
+                        padding: Math.max(4, Math.round((root.rowButtonSize - root.rowIconSize) / 2))
                         visible: row.modelData.program >= 0
                         opacity: rowHover.hovered || hovered || visualFocus || row.current
                                  || (programMenu.opened && programMenu.track === row.index)
@@ -672,14 +748,40 @@ Item {
                 }
             }
 
+            MouseArea {
+                id: rowEdge
+
+                property real pressedAt: 0
+
+                objectName: "trackRowEdge"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 5
+                z: 1
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: Qt.SizeVerCursor
+                Accessible.ignored: true
+                onPressed: mouse => {
+                    pressedAt = mapToItem(root, mouse.x, mouse.y).y;
+                    root.beginRowResize(row.index);
+                }
+                onPositionChanged: mouse => {
+                    if (pressed)
+                        root.updateRowResize(mapToItem(root, mouse.x, mouse.y).y - pressedAt);
+                }
+                onDoubleClicked: root.resetRowHeight()
+            }
+
             Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 1
-                visible: !row.current
-                color: Theme.line
-                opacity: 0.5
+                height: rowEdge.pressed || rowEdge.containsMouse ? 2 : 1
+                visible: !row.current || rowEdge.pressed || rowEdge.containsMouse
+                color: rowEdge.pressed || rowEdge.containsMouse ? Theme.accentInk : Theme.line
+                opacity: rowEdge.pressed || rowEdge.containsMouse ? 1.0 : 0.5
             }
         }
     }
@@ -704,6 +806,82 @@ Item {
                     root.document.focusTrack(track);
                 root.seekRequested(seconds);
             }
+            onRowResizeStarted: rowIndex => root.beginRowResize(rowIndex)
+            onRowResizeUpdated: deltaY => root.updateRowResize(deltaY)
+            onRowResizeReset: root.resetRowHeight()
+        }
+    }
+
+    MouseArea {
+        id: rowBoundary
+
+        readonly property real scrollOffset: Math.max(0, tracksView.contentY - tracksView.originY)
+        readonly property int topRowIndex: root.rowHeight > 0 ? Math.floor(scrollOffset / root.rowHeight) : 0
+        readonly property real boundaryY: columnHeader.height + (topRowIndex + 1) * root.rowHeight - scrollOffset
+        readonly property bool inViewport: tracksView.count > 0
+                                           && boundaryY >= columnHeader.height + 2
+                                           && boundaryY <= master.y - 2
+
+        property real pressedAt: 0
+
+        objectName: "trackRowBoundary"
+        visible: inViewport
+        x: 0
+        y: Math.round(boundaryY - height / 2)
+        width: Math.max(0, root.width - (tracksScroll.visible ? tracksScroll.width : 0))
+        height: 6
+        z: 2
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: Qt.SizeVerCursor
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Separator
+        Accessible.name: qsTr("Track row height")
+
+        Keys.onUpPressed: root.resizeRowHeight(root.rowHeight - 4)
+        Keys.onDownPressed: root.resizeRowHeight(root.rowHeight + 4)
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                root.resizeRowHeight(root.rowHeight + 4);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Minus || event.key === Qt.Key_Underscore) {
+                root.resizeRowHeight(root.rowHeight - 4);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Home) {
+                root.resizeRowHeight(root.minRowHeight);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_End) {
+                root.resizeRowHeight(root.maxRowHeight);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_0) {
+                root.resetRowHeight();
+                event.accepted = true;
+            }
+        }
+        onPressed: mouse => {
+            pressedAt = mapToItem(root, mouse.x, mouse.y).y;
+            root.beginRowResize(topRowIndex);
+        }
+        onPositionChanged: mouse => {
+            if (pressed)
+                root.updateRowResize(mapToItem(root, mouse.x, mouse.y).y - pressedAt);
+        }
+        onDoubleClicked: root.resetRowHeight()
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width
+            height: rowBoundary.pressed || rowBoundary.activeFocus || rowBoundary.containsMouse ? 2 : 1
+            color: height > 1 ? Theme.accentInk : "transparent"
+        }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            x: Math.max(8, Math.round(root.side / 2) - width / 2)
+            visible: rowBoundary.pressed || rowBoundary.activeFocus || rowBoundary.containsMouse
+            width: 28
+            height: 3
+            radius: 1.5
+            color: rowBoundary.activeFocus || rowBoundary.pressed ? Theme.accentInk : Theme.gauge
         }
     }
 

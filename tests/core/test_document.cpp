@@ -1483,3 +1483,88 @@ TEST_CASE("Checked measure and track structure edits check bounds and skip zero 
     CHECK(doc.song().measureCount() == 2);
     CHECK(doc.song().trackCount() == 2);
 }
+
+TEST_CASE("ReplaceMeasure respects known SoundChange hints across execute, undo, and redo",
+          "[core][document]") {
+    using ghostnote::core::Changes;
+    using ghostnote::core::LayoutParts;
+    using ghostnote::core::LayoutScope;
+    using ghostnote::core::resetLayout;
+    using ghostnote::core::SharedValue;
+    using ghostnote::core::edit_names::kEditMeasure;
+
+    const Song original = smallSong();
+
+    SECTION("Unknown compares on first apply and preserves the result across undo and redo") {
+        Document doc(original);
+        Measure textOnly = doc.song().track(0).staff(0).measure(0);
+        textOnly.voices[0].beats[0].text = ghostnote::core::SharedOptional<std::string>("verse");
+        doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, SharedValue<Measure>(textOnly),
+                                                     std::string(kEditMeasure),
+                                                     ReplaceMeasure::SoundChange::Unknown));
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+
+        doc.execute(std::make_unique<ReplaceMeasure>(
+            0, 0, 0, SharedValue<Measure>(wholeNote(doc.song(), 0, 7)), std::string(kEditMeasure),
+            ReplaceMeasure::SoundChange::Unknown));
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+    }
+
+    SECTION("Changed skips beat comparison and reports sound change on execute, undo, and redo") {
+        Document doc(original);
+        // Same sounding notes, differing only in text, so Unknown would report sound = false.
+        Measure textOnly = doc.song().track(0).staff(0).measure(0);
+        textOnly.voices[0].beats[0].text = ghostnote::core::SharedOptional<std::string>("hint");
+        doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, std::move(textOnly),
+                                                     std::string(kEditMeasure),
+                                                     ReplaceMeasure::SoundChange::Changed));
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+    }
+
+    SECTION("Unchanged skips beat comparison and reports no sound change across redo") {
+        Document doc(original);
+        doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, wholeNote(doc.song(), 0, 7),
+                                                     std::string(kEditMeasure),
+                                                     ReplaceMeasure::SoundChange::Unchanged));
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    }
+
+    SECTION("Out-of-range ReplaceMeasure throws before mutating regardless of SoundChange") {
+        Document doc(original);
+        CHECK_THROWS_AS(doc.execute(std::make_unique<ReplaceMeasure>(
+                            0, 0, 99, Measure{}, std::string(kEditMeasure),
+                            ReplaceMeasure::SoundChange::Changed)),
+                        std::out_of_range);
+        CHECK(doc.song() == original);
+        CHECK_FALSE(doc.canUndo());
+    }
+
+    SECTION("resetLayout clearing beat room reports no sound change across execute, undo, redo") {
+        Song roomy = original;
+        roomy.track(0).staff(0).measure(0).voices[0].beats[0].room = 2;
+        Document doc(roomy);
+        doc.execute(resetLayout(doc.song(), LayoutScope::ofTrack(0), 0, 1,
+                                LayoutParts{.room = true, .spacing = false, .breaks = false}));
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    }
+}

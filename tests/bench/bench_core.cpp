@@ -276,6 +276,23 @@ TEST_CASE("transpose benchmarks", "[benchmark][core][transpose]") {
     BENCHMARK("makeTranspose: 20 tracks x 2000 measures") {
         return makeTranspose(longSong, {.semitones = 1});
     };
+
+    Song target = song;
+    std::unique_ptr<Command> transposed = makeTranspose(target, {.semitones = 1});
+    BENCHMARK("apply and revert makeTranspose: 20 tracks x 500 measures") {
+        transposed->apply(target);
+        transposed->revert(target);
+        return target.measureCount();
+    };
+
+    Document doc(song);
+    doc.execute(makeTranspose(doc.song(), {.semitones = 1}));
+    doc.undo();
+    BENCHMARK("redo and undo a whole-song transposition: 20 tracks x 500 measures") {
+        doc.redo();
+        doc.undo();
+        return doc.undoCount();
+    };
 }
 
 // Fretting (ADR-0196) searches the ways to play every moment of a passage:

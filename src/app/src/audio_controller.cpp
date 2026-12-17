@@ -439,6 +439,7 @@ void AudioController::deviceOpened(const QString& error) {
         followTimings();
         return;
     }
+    setErrorMessage({});
     followTimings();
     if (player_) {
         followDeviceRate(); // the new device may run at another rate
@@ -1895,6 +1896,7 @@ void AudioController::setOutputDevice(const QString& type, const QString& name) 
     if (!device_.setChoice(type, name)) {
         return;
     }
+    setErrorMessage({});
     if (rememberSound_) {
         QSettings settings;
         settings.setValue(kOutputTypeKey, outputDeviceType());

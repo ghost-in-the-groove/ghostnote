@@ -88,13 +88,13 @@ using SymbolNumber = std::uint16_t;
 
 /// A glyph drawn with its SMuFL origin at `origin`.
 struct GlyphItem {
-    Glyph glyph{};
     Point origin;
+    double scale = 1.0;        ///< of the glyph's size: 1 at the staff's size
+    std::uint32_t measure = 0; ///< index of the measure it belongs to in the song
+    SymbolNumber symbol = 0;
+    Glyph glyph{};
     Role role{};
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
-    SymbolNumber symbol = 0;
-    std::size_t measure = 0; ///< index of the measure it belongs to in the song
-    double scale = 1.0;      ///< of the glyph's size: 1 at the staff's size
     friend bool operator==(const GlyphItem&, const GlyphItem&) = default;
 };
 
@@ -104,11 +104,11 @@ struct LineItem {
     Point from;
     Point to;
     double thickness = 0.0;
+    double dash = 0.0;
     Role role{};
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     SymbolNumber symbol = 0;
-    std::size_t measure = 0;
-    double dash = 0.0;
+    std::uint32_t measure = 0;
     friend bool operator==(const LineItem&, const LineItem&) = default;
 };
 
@@ -119,7 +119,7 @@ struct BeamItem {
     Point right;
     double thickness = 0.0;
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
-    std::size_t measure = 0;
+    std::uint32_t measure = 0;
     friend bool operator==(const BeamItem&, const BeamItem&) = default;
 };
 
@@ -143,7 +143,7 @@ struct TextItem {
     Role role{};
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
     SymbolNumber symbol = 0;
-    std::size_t measure = 0;
+    std::uint32_t measure = 0;
     friend bool operator==(const TextItem&, const TextItem&) = default;
 };
 
@@ -159,7 +159,7 @@ struct CurveItem {
     double endThickness = 0.0;
     Role role{};
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
-    std::size_t measure = 0;
+    std::uint32_t measure = 0;
     friend bool operator==(const CurveItem&, const CurveItem&) = default;
 };
 
@@ -168,7 +168,7 @@ struct PolygonItem {
     std::vector<Point> points;
     Role role{};
     std::uint8_t voice = 0; ///< 1..4 for voice-owned notation, 0 when shared
-    std::size_t measure = 0;
+    std::uint32_t measure = 0;
     friend bool operator==(const PolygonItem&, const PolygonItem&) = default;
 };
 

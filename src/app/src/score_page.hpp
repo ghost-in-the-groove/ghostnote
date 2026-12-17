@@ -100,6 +100,7 @@ protected:
     void componentComplete() override;
 
 private:
+    void followStyle(QQuickWindow* target);
     void schedule();
     void repaint();
     /// What it shows as the document has it now: its band, or the page.

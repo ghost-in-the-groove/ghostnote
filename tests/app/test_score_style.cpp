@@ -82,6 +82,21 @@ TEST_CASE("Score style: window changes publish once, independent of other window
     CHECK(app::ScoreStyleSettings::forWindow(&other)->style() == notation::ScoreStyle{});
 }
 
+TEST_CASE("Score style: a page can leave a window and die before its settings", "[app][style]") {
+    QQuickWindow first;
+    QQuickWindow second;
+    QPointer<app::ScoreStyleSettings> settings = app::ScoreStyleSettings::forWindow(&second);
+    {
+        app::ScorePage page(first.contentItem());
+        page.setParentItem(nullptr);
+        page.setParentItem(second.contentItem());
+        REQUIRE(page.window() == &second);
+    }
+    REQUIRE(settings);
+    settings->setStyle({notation::ScoreFace::Petaluma});
+    CHECK(settings->style().face == notation::ScoreFace::Petaluma);
+}
+
 TEST_CASE("Score style: a change replaces a pending paint and keeps the laid out band",
           "[app][style]") {
     const auto settle = [](auto ready) {

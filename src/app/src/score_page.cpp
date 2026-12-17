@@ -37,17 +37,6 @@ std::atomic<int> painting{0};
 
 ScorePage::ScorePage(QQuickItem* parent) : QQuickItem(parent) {
     setFlag(ItemHasContents);
-    const auto followStyle = [this](QQuickWindow* target) {
-        if (styleSettings_) {
-            disconnect(styleSettings_, nullptr, this, nullptr);
-        }
-        styleSettings_ = ScoreStyleSettings::forWindow(target);
-        if (styleSettings_) {
-            connect(styleSettings_, &ScoreStyleSettings::changed, this, &ScorePage::repaint);
-            repaint();
-        }
-    };
-    connect(this, &QQuickItem::windowChanged, this, followStyle);
     followStyle(window());
     settle_.setSingleShot(true);
     settle_.setInterval(kSettleMilliseconds);
@@ -193,8 +182,23 @@ void ScorePage::componentComplete() {
     repaint();
 }
 
+// ItemSceneChange is dispatched virtually, so destruction of the QQuickItem
+// base cannot call back into an already destroyed styleSettings_ member.
+void ScorePage::followStyle(QQuickWindow* target) {
+    if (styleSettings_) {
+        disconnect(styleSettings_, nullptr, this, nullptr);
+    }
+    styleSettings_ = ScoreStyleSettings::forWindow(target);
+    if (styleSettings_) {
+        connect(styleSettings_, &ScoreStyleSettings::changed, this, &ScorePage::repaint);
+    }
+}
+
 void ScorePage::itemChange(ItemChange change, const ItemChangeData& value) {
     QQuickItem::itemChange(change, value);
+    if (change == ItemSceneChange) {
+        followStyle(value.window);
+    }
     if (change == ItemDevicePixelRatioHasChanged ||
         (change == ItemSceneChange && value.window != nullptr)) {
         schedule();

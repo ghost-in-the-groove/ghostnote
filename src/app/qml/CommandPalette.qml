@@ -221,6 +221,7 @@ Popup {
         }
         entryCommands(all);
         effectCommands(all);
+        measureCommands(all);
         placeCommands(all);
         preferenceCommands(all);
         const help = menus.menuAt(menus.count - 1);
@@ -514,6 +515,39 @@ Popup {
                                   chosen: form > 0 && editor.caretWhammyCents === cents
                               }));
         }
+    }
+
+    /// Measure and structure actions at the caret.
+    function measureCommands(into) {
+        const group = qsTranslate("EffectsPalette", "Measure and structure");
+        const repeats = document.caretRepeats;
+        const repeatStart = repeats.start === true;
+        const repeatEnd = (repeats.times ?? 0) >= 2;
+        const doubleBar = repeats.doubleBar === true;
+        into.push(atCaret("measure.insertAfter", group,
+                          qsTranslate("MeasurePopup", "Insert after"),
+                          () => document.insertMeasure(true),
+                          { words: "measure insert add after" }));
+        into.push(atCaret("measure.repeatStart", group,
+                          qsTranslate("EffectsPalette", "Repeat start"),
+                          () => document.setRepeats(document.caretMeasure, { start: !repeatStart }),
+                          { chosen: repeatStart, words: "repeat barline start" }));
+        into.push(atCaret("measure.repeatEnd", group,
+                          qsTranslate("EffectsPalette", "Repeat end"),
+                          () => document.setRepeats(document.caretMeasure, { times: repeatEnd ? 0 : 2 }),
+                          { chosen: repeatEnd, words: "repeat barline end" }));
+        into.push(atCaret("measure.doubleBar", group,
+                          qsTranslate("EffectsPalette", "Double barline"),
+                          () => document.setRepeats(document.caretMeasure, { doubleBar: !doubleBar }),
+                          { chosen: doubleBar, words: "double barline section" }));
+        into.push(atCaret("measure.repeat1", group,
+                          qsTr("Repeat previous measure"),
+                          () => editor.setMeasureRepeat(editor.caretRepeat === 1 ? 0 : 1),
+                          { chosen: editor.caretRepeat === 1, words: "repeat measure simile" }));
+        into.push(atCaret("measure.repeat2", group,
+                          qsTr("Repeat two previous measures"),
+                          () => editor.setMeasureRepeat(editor.caretRepeat === 2 ? 0 : 2),
+                          { chosen: editor.caretRepeat === 2, words: "repeat two measures simile" }));
     }
 
     /// Where to go: the first and the last measure, the measures beside the

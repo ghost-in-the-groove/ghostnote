@@ -493,6 +493,14 @@
         <translation>Palanca de trémolo %1</translation>
     </message>
     <message>
+        <source>Repeat previous measure</source>
+        <translation>Repetir el compás anterior</translation>
+    </message>
+    <message>
+        <source>Repeat two previous measures</source>
+        <translation>Repetir los dos compases anteriores</translation>
+    </message>
+    <message>
         <source>Go to</source>
         <translation>Ir a</translation>
     </message>
@@ -962,6 +970,126 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
+        <source>Whole</source>
+        <translation>Redonda</translation>
+    </message>
+    <message>
+        <source>Half</source>
+        <translation>Blanca</translation>
+    </message>
+    <message>
+        <source>Quarter</source>
+        <translation>Negra</translation>
+    </message>
+    <message>
+        <source>Eighth</source>
+        <translation>Corchea</translation>
+    </message>
+    <message>
+        <source>16th</source>
+        <translation>Semicorchea</translation>
+    </message>
+    <message>
+        <source>32nd</source>
+        <translation>Fusa</translation>
+    </message>
+    <message>
+        <source>64th</source>
+        <translation>Semifusa</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Con puntillo</translation>
+    </message>
+    <message>
+        <source>%1-tuplet</source>
+        <translation>Grupo de %1</translation>
+    </message>
+    <message>
+        <source>V%1</source>
+        <translation>V%1</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Escribir</translation>
+    </message>
+    <message>
+        <source>Slur</source>
+        <translation>Ligadura de expresión</translation>
+    </message>
+    <message>
+        <source>Pedal</source>
+        <translation>Pedal</translation>
+    </message>
+    <message>
+        <source>Breath mark</source>
+        <translation>Respiración</translation>
+    </message>
+    <message>
+        <source>Caesura</source>
+        <translation>Cesura</translation>
+    </message>
+    <message>
+        <source>Tremolo 1/%1</source>
+        <translation>Trémolo 1/%1</translation>
+    </message>
+    <message>
+        <source>M%1</source>
+        <translation>C%1</translation>
+    </message>
+    <message>
+        <source>%1 bpm</source>
+        <translation>%1 ppm</translation>
+    </message>
+    <message>
+        <source>System break</source>
+        <translation>Salto de sistema</translation>
+    </message>
+    <message>
+        <source>Page break</source>
+        <translation>Salto de página</translation>
+    </message>
+    <message>
+        <source>Keep</source>
+        <translation>Mantener</translation>
+    </message>
+    <message>
+        <source>Voice %1</source>
+        <translation>Voz %1</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Expression</source>
+        <translation>Expresión</translation>
+    </message>
+    <message>
+        <source>Measure</source>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Measure and structure</source>
+        <translation>Compás y estructura</translation>
+    </message>
+    <message>
+        <source>Triplet</source>
+        <translation>Tresillo</translation>
+    </message>
+    <message>
+        <source>Other tuplets (%1 to %2)</source>
+        <translation>Otros grupos irregulares (%1 a %2)</translation>
+    </message>
+    <message>
+        <source>Raise a semitone (sharp)</source>
+        <translation>Subir un semitono (sostenido)</translation>
+    </message>
+    <message>
+        <source>Lower a semitone (flat)</source>
+        <translation>Bajar un semitono (bemol)</translation>
+    </message>
+    <message>
         <source>Bend</source>
         <translation>Bend</translation>
     </message>
@@ -992,6 +1120,42 @@
     <message>
         <source>Slight vibrato</source>
         <translation>Vibrato ligero</translation>
+    </message>
+    <message>
+        <source>Measure: signatures, repeats, clef, tuning, tempo, swing</source>
+        <translation>Compás: armadura, compás, repeticiones, clave, afinación, tempo, swing</translation>
+    </message>
+    <message>
+        <source>+ Before</source>
+        <translation>+ Antes</translation>
+    </message>
+    <message>
+        <source>+ After</source>
+        <translation>+ Después</translation>
+    </message>
+    <message>
+        <source>Repeat start</source>
+        <translation>Inicio de repetición</translation>
+    </message>
+    <message>
+        <source>Repeat end</source>
+        <translation>Fin de repetición</translation>
+    </message>
+    <message>
+        <source>Double barline</source>
+        <translation>Barra doble</translation>
+    </message>
+    <message>
+        <source>Repeat previous measure: again for two measures</source>
+        <translation>Repetir el compás anterior: de nuevo para dos compases</translation>
+    </message>
+    <message>
+        <source>Signatures, endings &amp; jumps…</source>
+        <translation>Compás, casillas y saltos…</translation>
+    </message>
+    <message>
+        <source>Open measure controls for signatures, endings, jumps, clef, tuning, tempo and swing</source>
+        <translation>Abrir los controles del compás para armadura, casillas, saltos, clave, afinación, tempo y swing</translation>
     </message>
     <message>
         <source>Wide vibrato</source>

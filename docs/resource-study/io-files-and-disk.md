@@ -21,7 +21,7 @@ Compression. Archive entries use the default deflate level. Recorded: level 1 sa
 | IO-2 | `.mxl` export reserves about twice the text it writes | memory | low | S | partial | `src/io/src/musicxml_export.cpp:2442` |
 | IO-5 | The recovery copy is a full, flushed save every 5 s of editing | disk | low | S | partial | `src/app/src/score_document.hpp:233` |
 | IO-3 | `.mxl` export holds every part's text and the archive before the first byte is written | memory | low | L | partial | `src/io/src/musicxml_export.cpp:2509` |
-| IO-6 | An interrupted write leaves `<name>.saving` behind; the temporary name is fixed | design | low | S | partial | `src/io/src/archive.cpp:277` |
+| IO-6 | An interrupted write leaves `<name>.saving` behind; the temporary name is fixed | design | low | S | done | `src/io/src/archive.cpp:277` |
 
 ### IO-1 · MusicXML and MIDI export run on the interface thread, including the forced flush to disk
 
@@ -189,7 +189,7 @@ Second reading: the code is as quoted, and `docs/performance.md` records the cau
 
 Where: `src/io/src/archive.cpp:277`.
 
-Axis, impact, effort, verdict: design, low, S, partial.
+Axis, impact, effort, verdict: design, low, S, done.
 
 Evidence:
 
@@ -212,6 +212,8 @@ How to measure it: a test in the io suite that leaves a `<name>.saving` beside a
 Second reading: the code is as quoted, and `.saving` appears nowhere else in `src`, so nothing sweeps it. Two parts of the first reading are dropped. The collision of two writers is close to unreachable: saves to one path are serialised by the one-thread `saveQueue_`, exports use other extensions and so other paths, and two running copies writing the same file at the same instant already have a larger problem; a per-process suffix would also defeat the reuse that today cleans a stray file on the next save. The remark on recovery leftovers is not a defect: `RecoveryStore::left()` removes half-written files of a run that left no copy, and `removeFilesOf` removes everything of an id when its copy is discarded. What remains is the stray file after a crash, which costs disk only and only after a crash.
 
 Since (2026-12-06): two processes writing one file, two windows or two `ghostnote-cli edit --out` runs, could still meet, and on Linux and macOS leave a file mixed from both. ADR-0291 keeps the fixed name, and with it the reuse of a stray file, and lets one writer at a time hold it, across processes: the others wait their turn. The stray file after a crash is as above.
+
+Done (2026-12-17): `detail::readFile()` (`src/io/src/archive.cpp`) now sweeps a stale `<path>.saving` sidecar after successfully reading a regular file. When `<path>.saving` does not exist, a single non-blocking attribute/`lstat` check returns immediately; when it exists as a regular file (never a directory or reparse point/symlink) with a write time strictly older than `path`, it is removed only if it is not held by an active writer (opened exclusively with `DELETE` on Windows or non-blocking `flock(LOCK_EX | LOCK_NB)` with device/inode and timestamp re-checks on POSIX), ignoring any cleanup errors so opening never fails. Verified with `tests/io/test_open.cpp` (`io.Open: removes a stale .saving sidecar older than the file, keeps a newer one`) and `tests/io/test_atomic_write.cpp` (`io.Atomic writes: reading a file leaves an active writer's .saving sidecar alone`), with `ghostnote.py test -R "io\."` passing (1287/1287 tests).
 
 ## Already solved
 

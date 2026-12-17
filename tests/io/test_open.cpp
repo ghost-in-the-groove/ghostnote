@@ -9,6 +9,7 @@
 #include <miniz.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -199,4 +200,71 @@ TEST_CASE("Open: no importer gives a beat room", "[io][room]") {
     }
     CHECK(files >= 20); // every format of the corpus
     CHECK(beats > 0);
+}
+
+TEST_CASE("Open: removes a stale .saving sidecar older than the file, keeps a newer one", "[io]") {
+    using namespace std::chrono_literals;
+
+    const auto folder = ghostnote::testing::temporaryPath("ghostnote-open-stale-saving");
+    const ghostnote::testing::RemovedAfter removed(folder);
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+
+    const auto imported = ghostnote::io::openFile(kCorpus / "gp/band.gp");
+    REQUIRE(imported.has_value());
+
+    const auto native = folder / "piece.ghost";
+    ghostnote::io::saveNative(imported->song, native);
+    const auto fileTime = std::filesystem::last_write_time(native);
+
+    auto sidecarOf = [](const std::filesystem::path& path) {
+        auto sidecar = path;
+        sidecar += ".saving";
+        return sidecar;
+    };
+
+    const auto nativeSaving = sidecarOf(native);
+    {
+        std::ofstream out(nativeSaving, std::ios::binary);
+        out << "interrupted save";
+    }
+    std::filesystem::last_write_time(nativeSaving, fileTime - 10s);
+
+    const auto opened = ghostnote::io::openFile(native);
+    REQUIRE(opened.has_value());
+    CHECK(opened->song == imported->song);
+    CHECK_FALSE(std::filesystem::exists(nativeSaving));
+
+    // A newer .saving sidecar (or one with the same timestamp) is kept.
+    {
+        std::ofstream out(nativeSaving, std::ios::binary);
+        out << "newer sidecar";
+    }
+    std::filesystem::last_write_time(nativeSaving, fileTime + 10s);
+    REQUIRE(ghostnote::io::openFile(native).has_value());
+    CHECK(std::filesystem::exists(nativeSaving));
+
+    std::filesystem::last_write_time(nativeSaving, fileTime);
+    REQUIRE(ghostnote::io::openFile(native).has_value());
+    CHECK(std::filesystem::exists(nativeSaving));
+    std::filesystem::remove(nativeSaving);
+
+    // An imported file cleans up an older .saving sidecar too, never a directory.
+    const auto tab = folder / "riff.txt";
+    std::filesystem::copy_file(kCorpus / "text/riff.txt", tab);
+    const auto tabTime = std::filesystem::last_write_time(tab);
+    const auto tabSaving = sidecarOf(tab);
+    {
+        std::ofstream out(tabSaving, std::ios::binary);
+        out << "old export";
+    }
+    std::filesystem::last_write_time(tabSaving, tabTime - 10s);
+
+    REQUIRE(ghostnote::io::openFile(tab).has_value());
+    CHECK_FALSE(std::filesystem::exists(tabSaving));
+
+    std::filesystem::create_directory(tabSaving);
+    std::filesystem::last_write_time(tabSaving, tabTime - 10s);
+    REQUIRE(ghostnote::io::openFile(tab).has_value());
+    CHECK(std::filesystem::is_directory(tabSaving));
 }

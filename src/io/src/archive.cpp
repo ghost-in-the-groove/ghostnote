@@ -291,6 +291,138 @@ std::error_code TemporaryFile::renameOver(const std::filesystem::path& path,
 
 #endif
 
+std::filesystem::path temporarySavingPath(const std::filesystem::path& path) {
+    std::filesystem::path temporary = path;
+    temporary += ".saving";
+    return temporary;
+}
+
+#if defined(_WIN32)
+
+struct HandleGuard {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    explicit HandleGuard(HANDLE h) noexcept : handle(h) {}
+    ~HandleGuard() {
+        if (handle != INVALID_HANDLE_VALUE) {
+            CloseHandle(handle);
+        }
+    }
+    HandleGuard(const HandleGuard&) = delete;
+    HandleGuard& operator=(const HandleGuard&) = delete;
+};
+
+[[nodiscard]] std::uint64_t fileTimeToUint64(const FILETIME& ft) noexcept {
+    return (static_cast<std::uint64_t>(ft.dwHighDateTime) << 32U) |
+           static_cast<std::uint64_t>(ft.dwLowDateTime);
+}
+
+// Removes a stray `<path>.saving` left behind by an interrupted write when it
+// is a regular file strictly older than `path` and no active writer holds it.
+void removeStaleTemporary(const std::filesystem::path& path, HANDLE openFile) {
+    const std::filesystem::path temporary = temporarySavingPath(path);
+    const DWORD attrs = GetFileAttributesW(temporary.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES ||
+        (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
+        return;
+    }
+
+    FILETIME fileWriteTime{};
+    if (GetFileTime(openFile, nullptr, nullptr, &fileWriteTime) == 0) {
+        return;
+    }
+
+    // Open exclusively with DELETE (as TemporaryFile does): an active writer
+    // holds the file without sharing, so CreateFileW fails immediately with
+    // ERROR_SHARING_VIOLATION and its temporary file stays untouched.
+    const HandleGuard tempGuard(
+        CreateFileW(temporary.c_str(), FILE_READ_ATTRIBUTES | DELETE, 0, nullptr, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (tempGuard.handle == INVALID_HANDLE_VALUE) {
+        return;
+    }
+
+    BY_HANDLE_FILE_INFORMATION tempInfo{};
+    if (GetFileInformationByHandle(tempGuard.handle, &tempInfo) == 0 ||
+        (tempInfo.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) !=
+            0) {
+        return;
+    }
+    if (fileTimeToUint64(tempInfo.ftLastWriteTime) >= fileTimeToUint64(fileWriteTime)) {
+        return;
+    }
+
+    FILE_DISPOSITION_INFO removal{TRUE};
+    static_cast<void>(SetFileInformationByHandle(tempGuard.handle, FileDispositionInfo, &removal,
+                                                 sizeof removal));
+}
+
+#else
+
+struct FdGuard {
+    int fd = -1;
+    explicit FdGuard(int opened) noexcept : fd(opened) {}
+    ~FdGuard() {
+        if (fd >= 0) {
+            ::close(fd);
+        }
+    }
+    FdGuard(const FdGuard&) = delete;
+    FdGuard& operator=(const FdGuard&) = delete;
+};
+
+// Removes a stray `<path>.saving` left behind by an interrupted write when it
+// is a regular file strictly older than `path` and no active writer holds it.
+void removeStaleTemporary(const std::filesystem::path& path) {
+    const std::filesystem::path temporary = temporarySavingPath(path);
+    struct stat initialStat{};
+    if (::lstat(temporary.c_str(), &initialStat) != 0 || !S_ISREG(initialStat.st_mode)) {
+        return;
+    }
+
+    std::error_code ec;
+    const auto initialTempTime = std::filesystem::last_write_time(temporary, ec);
+    if (ec) {
+        return;
+    }
+    const auto fileTime = std::filesystem::last_write_time(path, ec);
+    if (ec || !(initialTempTime < fileTime)) {
+        return;
+    }
+
+    // Open without creating or truncating, and without following symlinks.
+    const FdGuard tempGuard(
+        ::open(temporary.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+    if (tempGuard.fd < 0) {
+        return;
+    }
+    int locked = 0;
+    do {
+        locked = ::flock(tempGuard.fd, LOCK_EX | LOCK_NB);
+    } while (locked != 0 && errno == EINTR);
+    if (locked != 0) {
+        // Another writer holds the lock (EWOULDBLOCK) or locking is unsupported.
+        return;
+    }
+
+    // Confirm the name still leads to the regular file we locked and its write
+    // time is still strictly older before unlinking.
+    struct stat byHandle{};
+    struct stat byName{};
+    if (::fstat(tempGuard.fd, &byHandle) != 0 || ::lstat(temporary.c_str(), &byName) != 0 ||
+        !S_ISREG(byName.st_mode) || byHandle.st_dev != byName.st_dev ||
+        byHandle.st_ino != byName.st_ino) {
+        return;
+    }
+    const auto lockedTempTime = std::filesystem::last_write_time(temporary, ec);
+    if (ec || !(lockedTempTime < fileTime)) {
+        return;
+    }
+
+    static_cast<void>(::unlink(temporary.c_str()));
+}
+
+#endif
+
 [[noreturn]] void throwArchiveLimit(const std::string& name, std::size_t limit,
                                     std::size_t archiveLimit, std::size_t totalInflated,
                                     std::size_t archiveRemaining, bool exactSize,
@@ -597,10 +729,8 @@ void writeFileAtomically(const std::filesystem::path& path, std::string_view con
 
 void writeFileAtomically(const std::filesystem::path& path,
                          std::span<const std::string_view> pieces, std::chrono::milliseconds wait) {
-    std::filesystem::path temporary = path;
-    temporary += ".saving";
     // On any failure the file removes its temporary copy as it goes.
-    TemporaryFile file(std::move(temporary), Clock::now() + wait);
+    TemporaryFile file(temporarySavingPath(path), Clock::now() + wait);
     if (file.busy()) {
         throw std::runtime_error(std::format(
             "cannot write {}: another save of the same file has not finished", files::utf8(path)));
@@ -630,18 +760,6 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
     if (!std::filesystem::is_regular_file(status)) {
         return std::unexpected(FormatError{"cannot read non-regular file"});
     }
-
-    struct HandleGuard {
-        HANDLE handle = INVALID_HANDLE_VALUE;
-        explicit HandleGuard(HANDLE h) : handle(h) {}
-        ~HandleGuard() {
-            if (handle != INVALID_HANDLE_VALUE) {
-                CloseHandle(handle);
-            }
-        }
-        HandleGuard(const HandleGuard&) = delete;
-        HandleGuard& operator=(const HandleGuard&) = delete;
-    };
 
     const HandleGuard guard(CreateFileW(
         path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -685,20 +803,9 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
                 "file size (>{} bytes) exceeds limit of {} bytes", maxBytes, maxBytes)});
         }
     }
+    removeStaleTemporary(path, guard.handle);
     return bytes;
 #else
-    struct FdGuard {
-        int fd = -1;
-        explicit FdGuard(int opened) : fd(opened) {}
-        ~FdGuard() {
-            if (fd >= 0) {
-                ::close(fd);
-            }
-        }
-        FdGuard(const FdGuard&) = delete;
-        FdGuard& operator=(const FdGuard&) = delete;
-    };
-
     const FdGuard guard(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
     if (guard.fd < 0) {
         return std::unexpected(
@@ -750,6 +857,7 @@ std::expected<std::vector<std::uint8_t>, FormatError> readFile(const std::filesy
             break;
         }
     }
+    removeStaleTemporary(path);
     return bytes;
 #endif
 }

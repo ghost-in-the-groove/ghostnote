@@ -620,3 +620,69 @@ TEST_CASE("An edit to a tuning change relabels the next one on every view",
         CHECK(cache.lastReuse().laidOut < cache.lastReuse().systems);
     }
 }
+
+TEST_CASE("A change of page geometry keeps measured widths and matches a full layout",
+          "[notation][pages][strips][incremental]") {
+    using ghostnote::notation::kA4;
+    using ghostnote::notation::kLetter;
+    using ghostnote::notation::pageOptions;
+
+    const std::shared_ptr<const Song> song = open("gp/band.gp", 40);
+    const std::vector<StaffSelection> staves = everyStaff(*song);
+    const PageLayoutOptions initial = pageOptions(kA4, 1.75, 15.0);
+    PageLayoutCache cache;
+    REQUIRE(values(cache.layout(song, staves, bravura(), initial)) ==
+            layoutPages(*song, staves, bravura(), initial));
+    CHECK(cache.lastReuse().measured == song->measureCount());
+
+    const auto checkReuse = [&](const std::shared_ptr<const Song>& current,
+                                const PageLayoutOptions& next, std::size_t expectedMeasured) {
+        const std::vector<DisplayList> pages =
+            values(cache.layout(current, staves, bravura(), next));
+        CHECK(cache.lastReuse().measured == expectedMeasured);
+        CHECK(cache.lastReuse().laidOut == cache.lastReuse().systems);
+        CHECK(cache.lastReuse().kept == 0);
+        CHECK(pages == layoutPages(*current, staves, bravura(), next));
+    };
+
+    // Another page width, margins, staff size, and strip flow keep all widths.
+    PageLayoutOptions wider = initial;
+    wider.width = 145.0;
+    checkReuse(song, wider, 0);
+
+    PageLayoutOptions margins = wider;
+    margins.margin = 12.0;
+    checkReuse(song, margins, 0);
+
+    const PageLayoutOptions smallerStaff = pageOptions(kLetter, 1.4, 12.0);
+    checkReuse(song, smallerStaff, 0);
+
+    PageLayoutOptions strips = smallerStaff;
+    strips.stripHeight = strips.height;
+    strips.height = 0.0;
+    checkReuse(song, strips, 0);
+
+    PageLayoutOptions narrowerStrips = strips;
+    narrowerStrips.width = 110.0;
+    checkReuse(song, narrowerStrips, 0);
+
+    // Changing width and editing one measure in the same step measures only the
+    // stale measures (20 and 21).
+    Song edited = *song;
+    auto& note = edited.track(0).staff(0).measure(20).voices[0].beats[0].notes.front();
+    note.pitch = Pitch::fromMidi(note.pitch.midiNumber() + 1);
+    const auto editedSong = std::make_shared<const Song>(std::move(edited));
+    PageLayoutOptions backToPages = initial;
+    backToPages.width = 132.0;
+    checkReuse(editedSong, backToPages, 2);
+
+    // Changing density or the laid-out span measures again.
+    PageLayoutOptions denser = backToPages;
+    denser.density = 1.2;
+    checkReuse(editedSong, denser, editedSong->measureCount());
+
+    PageLayoutOptions slice = denser;
+    slice.firstMeasure = 4;
+    slice.measureCount = 16;
+    checkReuse(editedSong, slice, 16);
+}

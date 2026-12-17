@@ -16,6 +16,8 @@ Item {
     signal mixLaneRequested(int track, string parameter)
     /// The tuning button was clicked: open Song and track on that track's tuning.
     signal tuningRequested(int track)
+    /// Ask the host window to open the Add track dialog.
+    signal addTrackRequested()
 
     required property real position
     required property real speed
@@ -438,6 +440,39 @@ Item {
 
         ScrollBar.vertical: Scroll {
             id: tracksScroll
+        }
+
+        Item {
+            id: emptyTracksState
+
+            objectName: "emptyTracksState"
+            anchors.fill: parent
+            z: 3
+            visible: tracksView.count === 0
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 24, Theme.scaled(260))
+                spacing: 8
+
+                PlainLabel {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No tracks yet")
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.inkSoft
+                    wrapMode: Text.Wrap
+                }
+                TextButton {
+                    objectName: "emptyTracksAddButton"
+                    Layout.alignment: Qt.AlignHCenter
+                    iconPath: Icons.plus
+                    text: qsTr("Add track…")
+                    Accessible.name: qsTr("Add track")
+                    enabled: root.document !== null
+                    onClicked: root.addTrackRequested()
+                }
+            }
         }
 
         delegate: Rectangle {

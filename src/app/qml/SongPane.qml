@@ -1005,25 +1005,10 @@ Rectangle {
                         onClicked: root.effectsRequested(trackPanel.index)
                     }
 
-                    // The track list is the song's: adding and removing are
-                    // here, under the track they act on.
+                    // Removing the current track when the song has more than one.
                     Section {
+                        visible: root.trackCount > 1
                         text: qsTr("Tracks")
-                    }
-                    TextButton {
-                        id: addButton
-
-                        Layout.fillWidth: true
-                        iconPath: Icons.plus
-                        text: qsTr("Add track…")
-                        onClicked: addMenu.popup(addButton, 0, addButton.height + 4)
-
-                        AddTrackMenu {
-                            id: addMenu
-                            onAdded: track => root.openTuning(track)
-
-                            document: root.document
-                        }
                     }
                     TextButton {
                         objectName: "trackRemoveButton"

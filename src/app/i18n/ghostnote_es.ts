@@ -2,6 +2,94 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>AddTrackDialog</name>
+    <message>
+        <source>All</source>
+        <translation>Todos</translation>
+    </message>
+    <message>
+        <source>Favourites</source>
+        <translation>Favoritos</translation>
+    </message>
+    <message>
+        <source>Recent</source>
+        <translation>Recientes</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n string(s) · %2</source>
+        <translation>
+            <numerusform>%1 · %n cuerda · %2</numerusform>
+            <numerusform>%1 · %n cuerdas · %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n string(s)</source>
+        <translation>
+            <numerusform>%1 · %n cuerda</numerusform>
+            <numerusform>%1 · %n cuerdas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %2 · %n stave(s)</source>
+        <translation>
+            <numerusform>%1 · %2 · %n pentagrama</numerusform>
+            <numerusform>%1 · %2 · %n pentagramas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add track</source>
+        <translation>Añadir pista</translation>
+    </message>
+    <message>
+        <source>Search instruments (e.g. guitar, bajo, piano, batería)…</source>
+        <translation>Buscar instrumentos (p. ej. guitarra, bass, piano, drums)…</translation>
+    </message>
+    <message>
+        <source>Search instruments</source>
+        <translation>Buscar instrumentos</translation>
+    </message>
+    <message>
+        <source>Clear search</source>
+        <translation>Borrar búsqueda</translation>
+    </message>
+    <message>
+        <source>Remove %1 from favourites</source>
+        <translation>Quitar %1 de favoritos</translation>
+    </message>
+    <message>
+        <source>Add %1 to favourites</source>
+        <translation>Añadir %1 a favoritos</translation>
+    </message>
+    <message>
+        <source>No instruments match “%1”.</source>
+        <translation>Ningún instrumento coincide con «%1».</translation>
+    </message>
+    <message>
+        <source>Try an instrument name, family, or alias in English or Spanish (for example: nylon, rhodes, uke, batería, bajo).</source>
+        <translation>Prueba con el nombre de un instrumento, familia o alias en español o inglés (por ejemplo: nailon, rhodes, uke, bateria, bass).</translation>
+    </message>
+    <message>
+        <source>No favourite instruments yet.</source>
+        <translation>Todavía no hay instrumentos favoritos.</translation>
+    </message>
+    <message>
+        <source>No recent instruments yet.</source>
+        <translation>Todavía no hay instrumentos recientes.</translation>
+    </message>
+    <message>
+        <source>No instruments in this family.</source>
+        <translation>No hay instrumentos en esta familia.</translation>
+    </message>
+    <message>
+        <source>Star any instrument in the list to keep it here for quick access.</source>
+        <translation>Marca cualquier instrumento con una estrella para tenerlo aquí a mano.</translation>
+    </message>
+    <message>
+        <source>Instruments you add appear here automatically.</source>
+        <translation>Los instrumentos que añadas aparecen aquí automáticamente.</translation>
+    </message>
+</context>
+<context>
     <name>AudioController</name>
     <message>
         <source>The audio devices could not be listed: %1</source>
@@ -3104,6 +3192,14 @@
     <message>
         <source>Delete the measure</source>
         <translation>Borrar el compás</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Añadir pista…</translation>
+    </message>
+    <message>
+        <source>new track instrument</source>
+        <translation>nueva pista instrumento</translation>
     </message>
     <message>
         <source>Insert mode</source>
@@ -7336,10 +7432,6 @@
         <source>Pan centre</source>
         <translation>Panorama al centro</translation>
     </message>
-    <message>
-        <source>Add track…</source>
-        <translation>Añadir pista…</translation>
-    </message>
 </context>
 <context>
     <name>SongString</name>
@@ -7891,6 +7983,18 @@
     <message>
         <source>%1%</source>
         <translation>%1%</translation>
+    </message>
+    <message>
+        <source>No tracks yet</source>
+        <translation>Aún no hay pistas</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Añadir pista…</translation>
+    </message>
+    <message>
+        <source>Add track</source>
+        <translation>Añadir pista</translation>
     </message>
     <message>
         <source>Change colour</source>

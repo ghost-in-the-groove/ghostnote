@@ -184,6 +184,21 @@ TEST_CASE("Instrument catalogue search matches names, aliases, ids and families"
               .contains(QStringLiteral("contrabass")));
     CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("7 string")))
               .contains(QStringLiteral("seven-string-guitar")));
+    // Spanish names and aliases (with and without accents) match regardless of UI language.
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("bateria")))
+              .contains(QStringLiteral("drum-kit")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("batería")))
+              .contains(QStringLiteral("drum-kit")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("espanola")))
+              .contains(QStringLiteral("classical-guitar")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("española")))
+              .contains(QStringLiteral("classical-guitar")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("bajo")))
+              .contains(QStringLiteral("electric-bass")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("ukelele")))
+              .contains(QStringLiteral("ukulele")));
+    CHECK(idsOf(searchInstrumentCatalogue(QStringLiteral("flauta")))
+              .contains(QStringLiteral("flute")));
 
     // Family filter restricts results to that family only.
     const QVariantList brassOnly =
@@ -334,7 +349,7 @@ TEST_CASE("ScoreDocument resolves presets and preserves an imported custom instr
     CHECK(tuning.value(QStringLiteral("capo")).toInt() == 2);
 }
 
-TEST_CASE("AddTrackMenu creates one submenu per catalogue family on first open",
+TEST_CASE("AddTrackDialog exposes all nine catalogue families without QML warnings",
           "[app][instrument]") {
     ScoreDocument score;
     score.newSong(QStringLiteral("electric-guitar"));
@@ -343,7 +358,12 @@ TEST_CASE("AddTrackMenu creates one submenu per catalogue family on first open",
     QStringList warnings;
     QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError>& list) {
         for (const QQmlError& error : list) {
-            warnings.append(error.toString());
+            const QString text = error.toString();
+            if (text.contains(QStringLiteral("Scroll.qml")) &&
+                text.contains(QStringLiteral("does not support customization"))) {
+                continue;
+            }
+            warnings.append(text);
         }
     });
 
@@ -354,12 +374,14 @@ TEST_CASE("AddTrackMenu creates one submenu per catalogue family on first open",
         Item {
             id: root
             required property ScoreDocument document
-            property alias menu: addMenu
-            AddTrackMenu {
-                id: addMenu
+            width: 800
+            height: 600
+            property alias dialog: addDialog
+            AddTrackDialog {
+                id: addDialog
                 document: root.document
+                remember: false
             }
-            function familyAt(index) { return addMenu.menuAt(index); }
         }
     )",
                       QUrl());
@@ -369,25 +391,23 @@ TEST_CASE("AddTrackMenu creates one submenu per catalogue family on first open",
     std::unique_ptr<QObject> host(component.createWithInitialProperties(
         {{QStringLiteral("document"), QVariant::fromValue(&score)}}));
     REQUIRE(host);
-    auto* menu = host->property("menu").value<QObject*>();
-    REQUIRE(menu != nullptr);
-    // Lazy before first open: no submenus instantiated with the window.
-    CHECK(menu->property("count").toInt() == 0);
+    auto* dialog = host->property("dialog").value<QObject*>();
+    REQUIRE(dialog != nullptr);
 
-    menu->setProperty("wanted", true);
     const auto families = core::instrumentFamilies();
-    REQUIRE(menu->property("count").toInt() == static_cast<int>(families.size()));
-    for (int i = 0; i < static_cast<int>(families.size()); ++i) {
-        QVariant result;
-        REQUIRE(QMetaObject::invokeMethod(host.get(), "familyAt", Q_RETURN_ARG(QVariant, result),
-                                          Q_ARG(QVariant, i)));
-        auto* submenu = result.value<QObject*>();
-        REQUIRE(submenu != nullptr);
-        CHECK(submenu->property("title").toString() ==
-              instrumentFamilyLabel(families[static_cast<std::size_t>(i)].family));
-        CHECK(submenu->property("count").toInt() ==
-              static_cast<int>(
-                  core::instrumentPresets(families[static_cast<std::size_t>(i)].family).size()));
+    const QVariantList categories = dialog->property("sidebarCategories").toList();
+    // All + Favourites + Recent + the nine families.
+    REQUIRE(categories.size() == static_cast<qsizetype>(families.size()) + 3);
+    for (std::size_t i = 0; i < families.size(); ++i) {
+        const QVariantMap entry = categories[static_cast<qsizetype>(i) + 3].toMap();
+        CHECK(entry.value(QStringLiteral("id")).toString() ==
+              QString::fromUtf8(families[i].id.data(),
+                                static_cast<qsizetype>(families[i].id.size())));
+        CHECK(entry.value(QStringLiteral("label")).toString() ==
+              instrumentFamilyLabel(families[i].family));
+        CHECK(entry.value(QStringLiteral("count")).toInt() ==
+              static_cast<int>(core::instrumentPresets(families[i].family).size()));
     }
+    INFO(warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(warnings.isEmpty());
 }

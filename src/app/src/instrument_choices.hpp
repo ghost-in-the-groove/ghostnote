@@ -16,6 +16,8 @@ namespace ghostnote::app {
 class InstrumentChoices : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool remember READ remember WRITE setRemember NOTIFY rememberChanged)
+    Q_PROPERTY(
+        QString settingsFile READ settingsFile WRITE setSettingsFile NOTIFY settingsFileChanged)
     Q_PROPERTY(QStringList favouriteIds READ favouriteIds NOTIFY favouritesChanged)
     Q_PROPERTY(QVariantList favourites READ favourites NOTIFY favouritesChanged)
     Q_PROPERTY(QStringList recentIds READ recentIds NOTIFY recentChanged)
@@ -31,6 +33,7 @@ public:
     void setRemember(bool remember);
 
     /// Keeps choices in this INI file instead of the app's settings (tests).
+    [[nodiscard]] QString settingsFile() const { return settingsFile_; }
     void setSettingsFile(const QString& file);
 
     [[nodiscard]] QStringList favouriteIds() const { return favourites_; }
@@ -53,6 +56,7 @@ public:
 
 signals:
     void rememberChanged();
+    void settingsFileChanged();
     void favouritesChanged();
     void recentChanged();
 

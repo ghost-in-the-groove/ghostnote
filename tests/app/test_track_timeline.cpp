@@ -733,7 +733,11 @@ TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density sc
     REQUIRE(overview);
     for (int h : {30, 37, 44, 58, 84, 120}) {
         settings->setProperty("rowHeight", h);
+        QCoreApplication::processEvents();
+        QMetaObject::invokeMethod(list, "forceLayout");
         list->setProperty("contentY", h >= 58 ? 25.0 : 0.0);
+        QCoreApplication::processEvents();
+        QMetaObject::invokeMethod(list, "forceLayout");
         QCoreApplication::processEvents();
         CHECK(overview->property("rowHeight").toDouble() == static_cast<double>(h));
         const double scroll = overview->property("scroll").toDouble();
@@ -765,7 +769,11 @@ TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density sc
     REQUIRE(list->property("count").toInt() == 60);
     for (int h : {30, 44, 80}) {
         settings->setProperty("rowHeight", h);
+        QCoreApplication::processEvents();
+        QMetaObject::invokeMethod(list, "forceLayout");
         list->setProperty("contentY", 0.0);
+        QCoreApplication::processEvents();
+        QMetaObject::invokeMethod(list, "forceLayout");
         QCoreApplication::processEvents();
         const qsizetype visibleRows = findItems(list, QStringLiteral("lowerTrackRow")).size();
         CAPTURE(h, visibleRows, list->height());

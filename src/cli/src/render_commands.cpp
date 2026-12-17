@@ -1048,28 +1048,21 @@ void addRenderCommands(CLI::App& app, Context& context) {
         render->add_flag("--no-credits", options->noCredits,
                          "Leave out the title, credits and page numbers");
         render->add_flag("--issues", options->issues,
-                         "Report what the layout could not keep: ink that overlaps, measures wider "
-                         "than the page");
+                         "Report overlaps and measures wider than the page");
         render->add_flag("--marks", options->marks,
-                         "Report where the layout is adjusted (room, spacing, breaks, measures "
-                         "kept together), as an editor marks it");
+                         "Report adjusted spacing, room, breaks and measures kept together");
         render->add_flag("--gaps", options->gaps,
                          "Report the gaps short voices leave after their last beat");
         render->add_option("--svg", options->svg,
-                           "Also write SVG; with --layout page or strips and several pages or "
-                           "strips, one file each (name-1.svg, ...)");
-        render->add_option(
-            "--pdf", options->pdf,
-            "Also write a PDF of every page (or of the line), in the music font next "
-            "to the metadata (Bravura.otf)");
+                           "Write one SVG per page or strip (name-1.svg, ...)");
+        render->add_option("--pdf", options->pdf, "Write all pages or the line to one PDF");
         render->add_option(
             "--score-style", options->scoreStyle,
             "PDF engraving: Bravura, Leland, FinaleMaestro, Petaluma, MuseJazz or FinaleBroadway");
         render->add_option("--staff-stroke", options->staffStroke,
                            "PDF staff lines: auto, straight, fine or heavy");
-        render->add_option(
-            "--metadata", options->metadata,
-            "SMuFL metadata file (default: fonts/Bravura.json next to ghostnote-cli)");
+        render->add_option("--metadata", options->metadata,
+                           "SMuFL metadata (default: fonts/Bravura.json)");
     });
     render->callback([&context, options] { context.exitCode = runRender(context.json, *options); });
 }

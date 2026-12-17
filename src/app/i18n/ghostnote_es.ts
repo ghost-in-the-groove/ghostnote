@@ -4998,6 +4998,22 @@
         <translation>Lista acciones del puntero, ámbitos y conflictos con modificadores en la partitura, el panel inferior y la línea temporal.</translation>
     </message>
     <message>
+        <source>Engraving style</source>
+        <translation>Estilo de escritura</translation>
+    </message>
+    <message>
+        <source>Changes clefs, key and time signatures, notes, rests and chord lettering without moving the music.</source>
+        <translation>Cambia las claves, las armaduras, las indicaciones de compás, las notas, los silencios y la letra de los acordes sin desplazar la música.</translation>
+    </message>
+    <message>
+        <source>Staff lines</source>
+        <translation>Líneas del pentagrama</translation>
+    </message>
+    <message>
+        <source>Follow the engraving style or use straight lines of a fixed weight.</source>
+        <translation>Sigue el estilo de escritura o usa líneas rectas de grosor fijo.</translation>
+    </message>
+    <message>
         <source>Track display</source>
         <translation>Visualización de pistas</translation>
     </message>
@@ -5569,6 +5585,30 @@
         <translation>%1 · Sin comprobar</translation>
     </message>
     <message>
+        <source>Bravura · Classic</source>
+        <translation>Bravura · Clásico</translation>
+    </message>
+    <message>
+        <source>Petaluma · Jazz</source>
+        <translation>Petaluma · Jazz</translation>
+    </message>
+    <message>
+        <source>Follow style</source>
+        <translation>Según el estilo</translation>
+    </message>
+    <message>
+        <source>Straight · Regular</source>
+        <translation>Rectas · Normales</translation>
+    </message>
+    <message>
+        <source>Straight · Fine</source>
+        <translation>Rectas · Finas</translation>
+    </message>
+    <message>
+        <source>Straight · Heavy</source>
+        <translation>Rectas · Gruesas</translation>
+    </message>
+    <message>
         <source>Saved automatically</source>
         <translation>Guardado automáticamente</translation>
     </message>
@@ -5770,6 +5810,14 @@
     <message>
         <source>View defaults</source>
         <translation>Vista predeterminada</translation>
+    </message>
+    <message>
+        <source>Engraving style</source>
+        <translation>Estilo de escritura</translation>
+    </message>
+    <message>
+        <source>Staff lines</source>
+        <translation>Líneas del pentagrama</translation>
     </message>
     <message>
         <source>Extends the lower panel across the entire window width beneath the side panels.</source>

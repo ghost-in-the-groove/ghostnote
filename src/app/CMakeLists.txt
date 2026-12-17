@@ -62,6 +62,9 @@ add_library(ghostnote_app_view STATIC
   src/rig_strip.hpp
   src/score_key_rules.cpp
   src/score_painter.cpp
+  src/score_style.cpp
+  src/score_style_settings.cpp
+  src/score_style_settings.hpp
   src/section_passage_model.cpp
   src/section_passage_model.hpp
   src/song_extend_model.cpp
@@ -405,6 +408,7 @@ qt_add_resources(ghostnote_app_qml "fonts"
   PREFIX "/fonts"
   BASE "${GHOSTNOTE_FONT_DIR}"
   FILES
+    ${GHOSTNOTE_SCORE_FONTS}
     "${GHOSTNOTE_FONT_DIR}/Bravura.otf"
     "${GHOSTNOTE_FONT_DIR}/Bravura.json"
     "${GHOSTNOTE_FONT_DIR}/Arimo.ttf"

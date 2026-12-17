@@ -226,6 +226,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
 ## Milestone 3 - Notation engine (`ghostnote_notation`)  -> usable as a viewer
 
 - [x] SMuFL metadata loading (Bravura), glyph metrics
+- [x] Selectable engraving and staff strokes in Score settings (ADR-0455)
 - [x] Horizontal spacing, beaming, stems, accidentals for one staff
 - [x] Tablature staff layout with effects notation
 - [x] Systems and pages: line breaking, justification, multi-track scores

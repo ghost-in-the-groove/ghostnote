@@ -6,6 +6,7 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/notation/font_outlines.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -558,9 +559,8 @@ private:
     bool ended_ = false;
 };
 
-} // namespace
-
-std::expected<FontOutlines, std::string> FontOutlines::fromFile(const std::filesystem::path& path) {
+template <typename T>
+std::expected<T, std::string> loadFile(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return std::unexpected(std::format("cannot open {}", files::genericUtf8(path)));
@@ -573,15 +573,15 @@ std::expected<FontOutlines, std::string> FontOutlines::fromFile(const std::files
         !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
         return std::unexpected(std::format("cannot read {}", files::genericUtf8(path)));
     }
-    auto outlines = fromBytes(bytes);
+    auto outlines = T::fromBytes(bytes);
     if (!outlines) {
         return std::unexpected(std::format("{}: {}", files::genericUtf8(path), outlines.error()));
     }
     return outlines;
 }
 
-std::expected<FontOutlines, std::string>
-FontOutlines::fromBytes(std::span<const std::uint8_t> bytes) {
+template <typename T, typename Load>
+std::expected<T, std::string> readCff(std::span<const std::uint8_t> bytes, Load load) {
     try {
         const Bytes font(bytes);
         if (font.u32(0) != 0x4F54544FU) { // "OTTO"
@@ -628,19 +628,101 @@ FontOutlines::fromBytes(std::span<const std::uint8_t> bytes) {
             }
         }
         const Index glyphs = readIndex(cff, static_cast<std::size_t>(charStrings->second.front()));
-        FontOutlines outlines;
-        for (std::size_t g = 0; g < kGlyphCount; ++g) {
-            const std::uint32_t index = lookUp(cmap, subtable, codepoint(static_cast<Glyph>(g)));
+        return load(font, unit * kStaffSpacesPerEm, [&](char32_t code) {
+            const std::uint32_t index = lookUp(cmap, subtable, code);
             if (index == 0 || index >= glyphs.items.size()) {
-                continue;
+                return std::pair{0U, std::vector<OutlineStep>{}};
             }
             Charstring charstring(globals, locals, unit * kStaffSpacesPerEm);
-            outlines.outlines_[g] = charstring.run(glyphs.items[index]);
-        }
-        return outlines;
+            return std::pair{index, charstring.run(glyphs.items[index])};
+        });
     } catch (const std::runtime_error& error) {
         return std::unexpected(error.what());
     }
+}
+
+} // namespace
+
+std::expected<FontOutlines, std::string> FontOutlines::fromFile(const std::filesystem::path& path) {
+    return loadFile<FontOutlines>(path);
+}
+
+std::expected<FontOutlines, std::string>
+FontOutlines::fromBytes(std::span<const std::uint8_t> bytes) {
+    return readCff<FontOutlines>(bytes, [](const Bytes&, double, const auto& read) {
+        FontOutlines result;
+        for (std::size_t g = 0; g < kGlyphCount; ++g) {
+            result.outlines_[g] = read(codepoint(static_cast<Glyph>(g))).second;
+        }
+        return result;
+    });
+}
+
+void FontOutlines::fitTo(const EngravingFont& source, const EngravingFont& target) {
+    for (std::size_t g = 0; g < kGlyphCount; ++g) {
+        const auto& from = source.metrics(static_cast<Glyph>(g)).box;
+        const auto& to = target.metrics(static_cast<Glyph>(g)).box;
+        if (from.width() <= 0 || from.height() <= 0 || to.width() <= 0 || to.height() <= 0) {
+            outlines_[g].clear();
+            continue;
+        }
+        const auto fit = [&](Point& p) {
+            p.x = to.southWest.x + (p.x - from.southWest.x) * to.width() / from.width();
+            p.y = to.southWest.y + (p.y - from.southWest.y) * to.height() / from.height();
+        };
+        for (auto& step : outlines_[g]) {
+            if (step.kind != OutlineStep::Kind::Close) {
+                fit(step.to);
+            }
+            if (step.kind == OutlineStep::Kind::Curve) {
+                fit(step.control1);
+                fit(step.control2);
+            }
+        }
+    }
+}
+
+std::expected<ChordFont, std::string> ChordFont::fromFile(const std::filesystem::path& path) {
+    return loadFile<ChordFont>(path);
+}
+
+std::expected<ChordFont, std::string> ChordFont::fromBytes(std::span<const std::uint8_t> bytes) {
+    return readCff<ChordFont>(bytes, [](const Bytes& font, double unit, const auto& read) {
+        const auto header = table(font, "hhea");
+        const auto metrics = table(font, "hmtx");
+        if (!header || !metrics || Bytes(*header).u16(34) == 0) {
+            throw std::runtime_error("missing horizontal metrics");
+        }
+        const std::uint32_t last = Bytes(*header).u16(34) - 1U;
+        ChordFont result;
+        for (std::size_t c = 32; c < result.letters.size(); ++c) {
+            auto [index, path] = read(static_cast<char32_t>(c));
+            if (index == 0 || (path.empty() && c != 32)) {
+                continue;
+            }
+            const auto width = Bytes(*metrics).u16(4U * std::min(index, last));
+            result.letters[c] = {std::move(path), width * unit};
+        }
+        for (const auto& step : result.letters['H'].outline) {
+            result.capitalHeight = std::max(result.capitalHeight, step.to.y);
+        }
+        if (result.capitalHeight <= 0) {
+            throw std::runtime_error("missing chord font capitals");
+        }
+        return result;
+    });
+}
+
+double ChordFont::width(std::string_view text) const noexcept {
+    double sum = 0;
+    for (const char c : text) {
+        const auto index = static_cast<unsigned char>(c);
+        if (index >= letters.size() || letters[index].advance <= 0) {
+            return 0;
+        }
+        sum += letters[index].advance;
+    }
+    return sum;
 }
 
 } // namespace ghostnote::notation

@@ -208,6 +208,22 @@ QtObject {
             keywords: "mouse gesture gestures click right-click double-click drag wheel scroll zoom shift ctrl conflict score tablature piano roll dynamics mix timeline song string raton ratón gestos clic rueda arrastrar conflicto"
         },
         {
+            prefId: "scoreStyle",
+            categoryId: "score",
+            sectionId: "",
+            title: qsTr("Engraving style"),
+            description: qsTr("Changes clefs, key and time signatures, notes, rests and chord lettering without moving the music."),
+            keywords: "score jazz handwritten engraving style font notation music Bravura Leland Finale Maestro Petaluma MuseJazz Broadway estilo manuscrito escritura fuente partitura clave notas compás armadura"
+        },
+        {
+            prefId: "staffStroke",
+            categoryId: "score",
+            sectionId: "",
+            title: qsTr("Staff lines"),
+            description: qsTr("Follow the engraving style or use straight lines of a fixed weight."),
+            keywords: "staff stroke thin heavy line thickness pentagrama grosor fino grueso lineas líneas trazo"
+        },
+        {
             prefId: "continuous",
             categoryId: "score",
             sectionId: "",

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/score_style.hpp>
 
 #include <QByteArray>
 #include <QColor>
@@ -70,14 +71,14 @@ public:
     /// the painter's origin, in the ink of `colours`; what clears the lines
     /// behind a text takes their paper.
     void paint(QPainter& painter, const notation::DisplayList& list, double scale,
-               const ScoreColours& colours = {}) const;
+               const ScoreColours& colours = {}, notation::ScoreStyle style = {}) const;
 
     /// `list` on the paper of `colours`, from its top (0 for a page) to its
     /// bottom, at `scale` pixels per staff space and `devicePixelRatio` device
     /// pixels per pixel.
     [[nodiscard]] QImage render(const notation::DisplayList& list, double scale,
-                                double devicePixelRatio = 1.0,
-                                const ScoreColours& colours = {}) const;
+                                double devicePixelRatio = 1.0, const ScoreColours& colours = {},
+                                notation::ScoreStyle style = {}) const;
 
 private:
     ScoreFonts fonts_;

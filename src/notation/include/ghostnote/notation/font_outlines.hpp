@@ -53,8 +53,30 @@ public:
         return outlines_[static_cast<std::size_t>(glyph)];
     }
 
+    /// Fit alternative outlines into the geometry the display list was laid out with.
+    /// Missing outlines stay empty for the renderer to take from its base font.
+    void fitTo(const EngravingFont& source, const EngravingFont& target);
+
 private:
     std::array<std::vector<OutlineStep>, kGlyphCount> outlines_{};
+};
+
+/// Printable ASCII of a companion chord font. Other chord names keep the
+/// regular text face as a whole, including any non-Latin characters.
+struct ChordFont {
+    struct Letter {
+        std::vector<OutlineStep> outline;
+        double advance = 0;
+    };
+    std::array<Letter, 127> letters{};
+    double capitalHeight = 0;
+
+    [[nodiscard]] static std::expected<ChordFont, std::string>
+    fromBytes(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] static std::expected<ChordFont, std::string>
+    fromFile(const std::filesystem::path& path);
+    /// Zero if any letter is missing.
+    [[nodiscard]] double width(std::string_view text) const noexcept;
 };
 
 } // namespace ghostnote::notation

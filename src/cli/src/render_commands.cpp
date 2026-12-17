@@ -75,6 +75,8 @@ struct RenderOptions {
     bool gaps = false;   // report where the short voices' gaps show (ADR-0021)
     std::string svg;
     std::string pdf;
+    std::string scoreStyle = "Bravura";
+    std::string staffStroke = "auto";
     std::string metadata;
     double cursorAt = -1.0;       // seconds; negative for no cursor
     std::vector<double> timeAt;   // page (from 0), x and y in staff spaces; empty for none
@@ -670,6 +672,13 @@ notation::ViewOptions viewOptions(const RenderOptions& options) {
 }
 
 int runRender(bool json, RenderOptions options) {
+    const auto style = notation::ScoreStyle::named(options.scoreStyle, options.staffStroke);
+    if (!style) {
+        return usageError("unknown score style or staff stroke");
+    }
+    if (*style != notation::ScoreStyle{} && (options.pdf.empty() || !options.metadata.empty())) {
+        return usageError("score styles need --pdf and the default metadata");
+    }
     const auto song = openSong(options.file);
     if (!song) {
         return fail(song.error());
@@ -756,10 +765,37 @@ int runRender(bool json, RenderOptions options) {
         if (!outlines) {
             return fail(outlines.error());
         }
+        std::optional<notation::FontOutlines> alternative;
+        std::optional<notation::ChordFont> chords;
+        if (style->face != notation::ScoreFace::Bravura) {
+            const auto base = metadata.parent_path();
+            const auto metrics =
+                notation::EngravingFont::fromMetadataFile(base / (options.scoreStyle + ".json"));
+            if (!metrics) {
+                return fail(metrics.error().message);
+            }
+            auto face = notation::FontOutlines::fromFile(base / (options.scoreStyle + ".otf"));
+            if (!face) {
+                return fail(face.error());
+            }
+            face->fitTo(*metrics, *font);
+            alternative = std::move(*face);
+            if (!style->spec().chords.empty()) {
+                auto letters = notation::ChordFont::fromFile(
+                    base / (std::string(style->spec().chords) + ".otf"));
+                if (!letters) {
+                    return fail(letters.error());
+                }
+                chords = std::move(*letters);
+            }
+        }
         const notation::PdfOptions pdf{.staffSpace = staffSpace * 72.0 / 25.4,
                                        .margin = paged ? 0.0 : 2.0, // pages have their own
                                        .title = song->info().title,
-                                       .compress = io::zlibCompress};
+                                       .compress = io::zlibCompress,
+                                       .style = *style,
+                                       .alternative = alternative ? &*alternative : nullptr,
+                                       .chords = chords ? &*chords : nullptr};
         const std::string document = notation::toPdf(pages, *outlines, pdf);
         const std::filesystem::path out(options.pdf);
         std::ofstream file(out, std::ios::binary);
@@ -810,8 +846,12 @@ int runRender(bool json, RenderOptions options) {
             out.beginObject()
                 .field("file", options.pdf)
                 .field("pages", pages.size())
-                .field("bytes", pdfBytes)
-                .endObject();
+                .field("bytes", pdfBytes);
+            if (*style != notation::ScoreStyle{}) {
+                out.field("scoreStyle", options.scoreStyle)
+                    .field("staffStroke", options.staffStroke);
+            }
+            out.endObject();
         }
         out.field("view", options.view).field("layout", options.layout);
         if (options.fitStaves) {
@@ -1022,6 +1062,11 @@ void addRenderCommands(CLI::App& app, Context& context) {
             "--pdf", options->pdf,
             "Also write a PDF of every page (or of the line), in the music font next "
             "to the metadata (Bravura.otf)");
+        render->add_option(
+            "--score-style", options->scoreStyle,
+            "PDF engraving: Bravura, Leland, FinaleMaestro, Petaluma, MuseJazz or FinaleBroadway");
+        render->add_option("--staff-stroke", options->staffStroke,
+                           "PDF staff lines: auto, straight, fine or heavy");
         render->add_option(
             "--metadata", options->metadata,
             "SMuFL metadata file (default: fonts/Bravura.json next to ghostnote-cli)");

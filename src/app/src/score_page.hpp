@@ -5,6 +5,7 @@
 #include "page_bands.hpp"
 #include "score_document.hpp"
 #include "score_painter.hpp"
+#include "score_style_settings.hpp"
 #include <QColor>
 #include <QImage>
 #include <QList>
@@ -119,6 +120,8 @@ private:
     std::shared_ptr<const PageBands> cut_;
     double shownScale_ = 0.0;
     double shownRatio_ = 0.0;
+    QPointer<ScoreStyleSettings> styleSettings_;
+    notation::ScoreStyle shownStyle_;
     ScoreColours shownColours_;
     ScoreColours colours_;     ///< what the next paint uses
     QImage image_;             ///< painted, waiting to become a texture

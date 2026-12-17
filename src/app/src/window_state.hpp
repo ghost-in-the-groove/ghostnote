@@ -3,6 +3,8 @@
 // panels, its zoom, its page and its view (ADR-0137).
 #pragma once
 
+#include <ghostnote/notation/score_style.hpp>
+
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -83,6 +85,8 @@ class WindowState : public QObject {
     /// turned off, it is the white page in the dark themes.
     Q_PROPERTY(QString lightThemePage MEMBER lightThemePage_ NOTIFY stateChanged)
     Q_PROPERTY(QString darkThemePage MEMBER darkThemePage_ NOTIFY stateChanged)
+    Q_PROPERTY(QString scoreStyle READ scoreStyle WRITE setScoreStyle NOTIFY engravingChanged)
+    Q_PROPERTY(QString staffStroke READ staffStroke WRITE setStaffStroke NOTIFY engravingChanged)
     /// The continuous view (ADR-0057).
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     /// The marks where the layout is adjusted (ADR-0152).
@@ -150,6 +154,10 @@ public:
     [[nodiscard]] QString lightThemePage() const { return lightThemePage_; }
     [[nodiscard]] QString darkThemePage() const { return darkThemePage_; }
     [[nodiscard]] bool continuous() const noexcept { return continuous_; }
+    [[nodiscard]] QString scoreStyle() const;
+    [[nodiscard]] QString staffStroke() const;
+    void setScoreStyle(const QString& name);
+    void setStaffStroke(const QString& stroke);
     void setContinuous(bool on);
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
@@ -180,6 +188,7 @@ signals:
     /// Each value the window shows straight from here announces itself alone,
     /// so that the zoom changing every frame wakes none of them.
     void lowerPanelHeightChanged();
+    void engravingChanged();
     void continuousChanged();
     void layoutMarksChanged();
     void interfaceScaleChanged();
@@ -220,6 +229,7 @@ private:
     QString darkTheme_;
     QString lightThemePage_;
     QString darkThemePage_;
+    notation::ScoreStyle engraving_;
     bool continuous_ = false;
     bool layoutMarks_ = false;
     bool dimInactiveVoices_ = true;

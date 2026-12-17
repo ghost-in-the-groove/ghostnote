@@ -5,7 +5,8 @@
 
 using ghostnote::app::WindowState;
 
-TEST_CASE("Score style: window preferences survive restart without touching the song", "[app][style]") {
+TEST_CASE("Score style: window preferences survive restart without touching the song",
+          "[app][style]") {
     const QTemporaryDir dir;
     REQUIRE(dir.isValid());
     const QString file = dir.filePath(QStringLiteral("style.ini"));

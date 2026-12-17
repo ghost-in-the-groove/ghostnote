@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "window_state.hpp"
 
+#include "score_style_settings.hpp"
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QList>
@@ -35,6 +36,8 @@ const QString kLightThemePage = QStringLiteral("lightThemePage");
 const QString kDarkThemePage = QStringLiteral("darkThemePage");
 // The dark page in dark themes, before the pages (ADR-0114, ADR-0289).
 const QString kDarkPage = QStringLiteral("darkPage");
+const QString kScoreStyle = QStringLiteral("scoreStyle");
+const QString kStaffStroke = QStringLiteral("staffStroke");
 const QString kContinuous = QStringLiteral("continuous");
 const QString kLayoutMarks = QStringLiteral("layoutMarks");
 const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
@@ -66,6 +69,11 @@ qint64 area(const QRect& rect) {
 } // namespace
 
 WindowState::WindowState(QObject* parent) : QObject(parent) {
+    connect(this, &WindowState::engravingChanged, this, [this] {
+        if (auto* live = ScoreStyleSettings::forWindow(window_)) {
+            live->setStyle(engraving_);
+        }
+    });
     settle_.setSingleShot(true);
     settle_.setInterval(kSettleMilliseconds);
     connect(&settle_, &QTimer::timeout, this, &WindowState::settled);
@@ -100,6 +108,7 @@ void WindowState::setAppWindow(QWindow* window) {
     }
     window_ = window;
     if (window_ != nullptr) {
+        ScoreStyleSettings::forWindow(window_)->setStyle(engraving_);
         for (const auto signal : {&QWindow::xChanged, &QWindow::yChanged, &QWindow::widthChanged,
                                   &QWindow::heightChanged}) {
             connect(window_, signal, this, [this] { settle_.start(); });
@@ -134,6 +143,26 @@ void WindowState::setInterfaceScale(int percent) {
 void WindowState::setLowerPanelHeight(int height) {
     set(lowerPanelHeight_, height, &WindowState::lowerPanelHeightChanged);
 }
+QString WindowState::scoreStyle() const {
+    return QString::fromLatin1(engraving_.spec().name.data());
+}
+
+QString WindowState::staffStroke() const {
+    return QString::fromLatin1(engraving_.strokeName().data());
+}
+
+void WindowState::setScoreStyle(const QString& name) {
+    if (auto style = notation::ScoreStyle::named(name.toStdString(), engraving_.strokeName())) {
+        set(engraving_, *style, &WindowState::engravingChanged);
+    }
+}
+
+void WindowState::setStaffStroke(const QString& stroke) {
+    if (auto style = notation::ScoreStyle::named(engraving_.spec().name, stroke.toStdString())) {
+        set(engraving_, *style, &WindowState::engravingChanged);
+    }
+}
+
 void WindowState::setContinuous(bool on) {
     set(continuous_, on, &WindowState::continuousChanged);
 }
@@ -184,6 +213,8 @@ void WindowState::read() {
         settings->contains(kDarkThemePage)
             ? settings->value(kDarkThemePage).toString()
             : (settings->value(kDarkPage, true).toBool() ? QString() : QStringLiteral("white"));
+    setScoreStyle(settings->value(kScoreStyle, scoreStyle()).toString());
+    setStaffStroke(settings->value(kStaffStroke, staffStroke()).toString());
     continuous_ = settings->value(kContinuous, continuous_).toBool();
     layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
     dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
@@ -238,6 +269,8 @@ void WindowState::save() const {
     settings->setValue(kLightThemePage, lightThemePage_);
     settings->setValue(kDarkThemePage, darkThemePage_);
     settings->remove(kDarkPage);
+    settings->setValue(kScoreStyle, scoreStyle());
+    settings->setValue(kStaffStroke, staffStroke());
     settings->setValue(kContinuous, continuous_);
     settings->setValue(kLayoutMarks, layoutMarks_);
     settings->setValue(kDimInactiveVoices, dimInactiveVoices_);

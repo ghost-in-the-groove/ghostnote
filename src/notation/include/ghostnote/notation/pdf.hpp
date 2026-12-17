@@ -4,6 +4,7 @@
 
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/font_outlines.hpp>
+#include <ghostnote/notation/score_style.hpp>
 
 #include <functional>
 #include <span>
@@ -23,6 +24,10 @@ struct PdfOptions {
     /// Threads that write (and compress) the pages: 0 for every core when
     /// there are several pages, 1 for the calling thread only.
     unsigned threads = 0;
+    ScoreStyle style{};
+    /// Borrowed for this call. Unavailable symbols keep the base music font.
+    const FontOutlines* alternative = nullptr;
+    const ChordFont* chords = nullptr;
 };
 
 /// The display lists as a PDF document, one page each: a page shows its list

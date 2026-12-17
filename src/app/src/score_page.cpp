@@ -37,6 +37,18 @@ std::atomic<int> painting{0};
 
 ScorePage::ScorePage(QQuickItem* parent) : QQuickItem(parent) {
     setFlag(ItemHasContents);
+    const auto followStyle = [this](QQuickWindow* target) {
+        if (styleSettings_) {
+            disconnect(styleSettings_, nullptr, this, nullptr);
+        }
+        styleSettings_ = ScoreStyleSettings::forWindow(target);
+        if (styleSettings_) {
+            connect(styleSettings_, &ScoreStyleSettings::changed, this, &ScorePage::repaint);
+            repaint();
+        }
+    };
+    connect(this, &QQuickItem::windowChanged, this, followStyle);
+    followStyle(window());
     settle_.setSingleShot(true);
     settle_.setInterval(kSettleMilliseconds);
     connect(&settle_, &QTimer::timeout, this, &ScorePage::repaint);
@@ -244,8 +256,9 @@ void ScorePage::repaint() {
     // added for the first credit can hear the very layout change that
     // started its first paint. Unchanged pages (ADR-0244) match by address,
     // and a band that only moved down the page matches by value.
-    if (shown_ && scale == shownScale_ && ratio == shownRatio_ && effective == shownColours_ &&
-        (page == shown_ || *page == *shown_)) {
+    const auto style = styleSettings_ ? styleSettings_->style() : notation::ScoreStyle{};
+    if (shown_ && style == shownStyle_ && scale == shownScale_ && ratio == shownRatio_ &&
+        effective == shownColours_ && (page == shown_ || *page == *shown_)) {
         shown_ = std::move(page); // lets the previous layout go
         ++kept;
         return;
@@ -254,12 +267,13 @@ void ScorePage::repaint() {
     shown_ = page;
     shownScale_ = scale;
     shownRatio_ = ratio;
+    shownStyle_ = style;
     shownColours_ = effective;
     ++painting_;
     ++painting;
     whenDone(
-        QtConcurrent::run([page = std::move(page), scale, ratio, colours = effective] {
-            return ScoreDocument::painter().render(*page, scale, ratio, colours);
+        QtConcurrent::run([page = std::move(page), scale, ratio, style, colours = effective] {
+            return ScoreDocument::painter().render(*page, scale, ratio, colours, style);
         }),
         this,
         [this, ticket, opaque = colours_.paper.alpha() == 255](const QImage& image) {

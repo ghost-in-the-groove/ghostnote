@@ -3,6 +3,7 @@
 
 #include <ghostnote/notation/smufl.hpp>
 
+#include "score_style.hpp"
 #include <QCoreApplication>
 #include <QFile>
 #include <QFont>
@@ -305,13 +306,13 @@ std::uint64_t nextPainterId() noexcept {
 }
 
 void paintLines(QPainter& painter, const DisplayList& list, double scale,
-                const ScoreColours& colours, const PaintInk& ink) {
+                const ScoreColours& colours, const PaintInk& ink, notation::ScoreStyle style) {
     const QColor& staff = colours.staff.isValid() ? colours.staff : colours.ink;
     QPen pen(ink.full);
     pen.setCapStyle(Qt::FlatCap);
     for (const notation::LineItem& line : list.lines) {
         pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
-        pen.setWidthF(line.thickness * scale);
+        pen.setWidthF(style.width(line) * scale);
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.
             const double dash = line.dash / line.thickness;
@@ -320,12 +321,20 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
             pen.setStyle(Qt::SolidLine);
         }
         painter.setPen(pen);
-        painter.drawLine(at(line.from, scale), at(line.to, scale));
+        if (line.role == notation::Role::StaffLine && style.handStaff()) {
+            const auto controls = notation::ScoreStyle::staffControls(line);
+            QPainterPath path(at(line.from, scale));
+            path.cubicTo(at(controls[0], scale), at(controls[1], scale), at(line.to, scale));
+            painter.strokePath(path, pen);
+        } else {
+            painter.drawLine(at(line.from, scale), at(line.to, scale));
+        }
     }
     painter.setPen(Qt::NoPen);
 }
 
-void paintBeams(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+void paintBeams(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink,
+                notation::ScoreStyle style) {
     const QColor* current = &ink.full;
     painter.setBrush(*current);
     for (const notation::BeamItem& beam : list.beams) {
@@ -334,7 +343,7 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
             current = &target;
             painter.setBrush(*current);
         }
-        const double half = beam.thickness / 2 * scale;
+        const double half = style.beamWidth(beam.thickness) / 2 * scale;
         const QPointF left = at(beam.left, scale);
         const QPointF right = at(beam.right, scale);
         const std::array<QPointF, 4> corners{
@@ -345,8 +354,35 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
 }
 
 void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
-                 const QByteArray& musicFont, const PaintInk& ink) {
+                 const QByteArray& musicFont, const PaintInk& ink, const ScoreArtwork* art) {
     if (list.glyphs.empty()) {
+        return;
+    }
+    if (art) {
+        std::shared_ptr<Outlines> fallback;
+        for (const auto& item : list.glyphs) {
+            const auto& path = art->symbols[static_cast<std::size_t>(item.glyph)];
+            const auto origin = at(item.origin, scale);
+            if (!path.isEmpty()) {
+                QTransform transform;
+                transform.translate(origin.x(), origin.y());
+                transform.scale(scale * item.scale, scale * item.scale);
+                painter.fillPath(transform.map(path), ink.of(item.voice));
+            } else {
+                if (!fallback) {
+                    fallback = threadFontCache().findOrCreateMusic(painterId, musicFont,
+                                                                   kStaffSpacesPerEm * scale);
+                }
+                if (fallback) {
+                    const auto indexes = fallback->font().glyphIndexesForString(
+                        QString(QChar(static_cast<char16_t>(notation::codepoint(item.glyph)))));
+                    if (!indexes.empty()) {
+                        fallback->fill(painter, indexes.front(), origin, ink.of(item.voice),
+                                       item.scale);
+                    }
+                }
+            }
+        }
         return;
     }
     const std::shared_ptr<Outlines> outlines =
@@ -375,7 +411,8 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
 // neighbouring text. Fonts and outlines come from the thread's cache and stay
 // pinned for the duration of this call.
 void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
-                const ScoreFonts& fonts, const ScoreColours& colours, const PaintInk& ink) {
+                const ScoreFonts& fonts, const ScoreColours& colours, const PaintInk& ink,
+                const ScoreArtwork* art) {
     if (list.texts.empty()) {
         return;
     }
@@ -390,6 +427,20 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
     std::vector<Letter> letters;
     letters.reserve(list.texts.size() * 2);
     for (const notation::TextItem& item : list.texts) {
+        if (art && art->chords) {
+            if (const auto run = notation::chordRun(item, *art->chords)) {
+                double x = run->left;
+                for (const char c : item.text) {
+                    const auto index = static_cast<unsigned char>(c);
+                    QTransform transform;
+                    transform.translate(x * scale, item.origin.y * scale);
+                    transform.scale(run->xScale * scale, run->yScale * scale);
+                    painter.fillPath(transform.map(art->letters[index]), ink.of(item.voice));
+                    x += art->chords->letters[index].advance * run->xScale;
+                }
+                continue;
+            }
+        }
         const std::shared_ptr<Outlines> outlines =
             cache.findOrCreateText(painterId, fonts, item.face, item.size * scale);
         if (!outlines) {
@@ -434,7 +485,8 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
     }
 }
 
-void paintCurves(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+void paintCurves(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink,
+                 notation::ScoreStyle style) {
     const QColor* current = &ink.full;
     painter.setBrush(*current);
     for (const notation::CurveItem& curve : list.curves) {
@@ -444,16 +496,17 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
             painter.setBrush(*current);
         }
         QPainterPath path(at(curve.from, scale));
-        if (curve.thickness <= curve.endThickness) {
+        const double thickness = style.curveWidth(curve);
+        if (thickness <= curve.endThickness) {
             path.cubicTo(at(curve.control1, scale), at(curve.control2, scale), at(curve.to, scale));
-            QPen pen(*current, curve.thickness * scale);
+            QPen pen(*current, thickness * scale);
             pen.setCapStyle(Qt::FlatCap);
             painter.strokePath(path, pen);
             continue;
         }
         // A lens: the control points moved up and down so that the middle gets
         // `thickness`, outlined with the end thickness to round the tips.
-        const double offset = (curve.thickness - curve.endThickness) / 1.5 * scale;
+        const double offset = (thickness - curve.endThickness) / 1.5 * scale;
         const auto moved = [scale](const notation::Point& p, double by) {
             return QPointF(p.x * scale, p.y * scale + by);
         };
@@ -509,7 +562,7 @@ std::size_t ScorePainter::threadCacheSize() {
 }
 
 void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scale,
-                         const ScoreColours& colours) const {
+                         const ScoreColours& colours, notation::ScoreStyle style) const {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
@@ -522,17 +575,18 @@ void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scal
     };
     // The order of the SVG writer: knockouts clear lines and glyphs, curves
     // and polygons go on top.
-    paintLines(painter, list, scale, colours, ink);
-    paintBeams(painter, list, scale, ink);
-    paintGlyphs(painter, list, scale, id_, fonts_.music, ink);
-    paintTexts(painter, list, scale, id_, fonts_, colours, ink);
-    paintCurves(painter, list, scale, ink);
+    const auto* art = ScoreArtwork::forFace(style.face);
+    paintLines(painter, list, scale, colours, ink, style);
+    paintBeams(painter, list, scale, ink, style);
+    paintGlyphs(painter, list, scale, id_, fonts_.music, ink, art);
+    paintTexts(painter, list, scale, id_, fonts_, colours, ink, art);
+    paintCurves(painter, list, scale, ink, style);
     paintPolygons(painter, list, scale, ink);
     painter.restore();
 }
 
 QImage ScorePainter::render(const DisplayList& list, double scale, double devicePixelRatio,
-                            const ScoreColours& colours) const {
+                            const ScoreColours& colours, notation::ScoreStyle style) const {
     // Painted in device pixels so that glyphs get their real size, not a
     // scaled-up small one.
     const double pixels = scale * devicePixelRatio;
@@ -543,7 +597,7 @@ QImage ScorePainter::render(const DisplayList& list, double scale, double device
     {
         QPainter painter(&image);
         painter.translate(0.0, -list.top * pixels);
-        paint(painter, list, pixels, colours);
+        paint(painter, list, pixels, colours, style);
     }
     image.setDevicePixelRatio(devicePixelRatio);
     return image;

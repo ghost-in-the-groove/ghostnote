@@ -50,7 +50,7 @@ that grows faster than linearly with the song.
 | LAYOUT-3 | The continuous view builds one page of the whole song on one thread, then copies it again into strips, on every edit | cpu | medium | M | partial | `src/notation/src/page_layout.cpp:984` |
 | LAYOUT-4 | After each edit every page is compared item by item with the page before | cpu | low | S | partial | `src/app/src/score_document.cpp:273` |
 | LAYOUT-5 | Display-list items carry 8 to 16 bytes of padding each | memory | low | M | done | `src/notation/include/ghostnote/notation/display_list.hpp:89` |
-| LAYOUT-6 | A change of page geometry measures every measure again although widths do not depend on the page | cpu | low | S | partial | `src/notation/src/page_layout.cpp:823` |
+| LAYOUT-6 | A change of page geometry measures every measure again although widths do not depend on the page | cpu | low | S | done | `src/notation/src/page_layout.cpp:844` |
 
 ### LAYOUT-1 · Every edit copies every system into new pages, and the geometry is held twice
 
@@ -342,9 +342,9 @@ Measured (`release` preset, Windows MSVC x64, `bench -- "[notation][memory]"`):
 
 ### LAYOUT-6 · A change of page geometry measures every measure again although widths do not depend on the page
 
-Where: `src/notation/src/page_layout.cpp:823`; `src/notation/src/staff_size.cpp:117`.
+Where: `src/notation/src/page_layout.cpp:844`; `src/notation/src/staff_size.cpp:141`.
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -382,6 +382,31 @@ staves ask for (`sameMeasure` fails), so each such edit runs two full
 layouts, neither related to the cache. Every other edit lays out once
 (`narrowed_`). A paper change is a rare, deliberate action. Impact stays
 low.
+
+Done (2026-12-17): split `related` in `PageLayoutCache::layout()` into
+`keepWidths` (matching `font`, `staves`, `options.density`, `options.firstMeasure`,
+laid-out span length, `measureCount`, and `sameTracks`, updating any stale
+measures via `LayoutChanges::measureAgain`) and `related` (`keepWidths` plus
+full `before->options == options` for system and page reuse). Added unit tests
+in `tests/notation/test_incremental_layout.cpp` and `tests/notation/test_staff_size.cpp`
+verifying `lastReuse().measured == 0` and exact `layoutPages()` equality across
+width, margins, staff size, strip flow, and `fitPages` narrowing, plus width
+change benchmarks in `tests/bench/bench_notation.cpp`.
+
+Measured (`release` preset, Windows MSVC x64, `bench_notation.cpp`, 100 samples mean):
+
+| Case (`largeSong`, 500 measures) | Full `layoutPages` | `measureWidths` | Share |
+|---|---:|---:|---:|
+| one track (notation + tab), all cores | 2.95 ms | 0.62 ms | 21.1 % |
+| one track (notation + tab), 1 thread | 11.18 ms | 3.70 ms | 33.1 % |
+| all 20 staves, all cores | 26.77 ms | 6.36 ms | 23.8 % |
+| all 20 staves, 1 thread | 160.25 ms | 57.06 ms | 35.6 % |
+
+| `PageLayoutCache` alternating width / narrowing | Before | After | Saved |
+|---|---:|---:|---:|
+| one track, alternating page width (all cores) | 2.63 ms | 1.99 ms | 0.65 ms (-24.5 %) |
+| all 20 staves, alternating page width (all cores) | 24.96 ms | 18.44 ms | 6.52 ms (-26.1 %) |
+| one track, fresh `ViewLayout` narrowing | 4.74 ms | 4.17 ms | 0.57 ms (-11.9 %) |
 
 ## Already solved
 

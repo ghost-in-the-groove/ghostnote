@@ -841,18 +841,23 @@ SharedPages PageLayoutCache::layout(std::shared_ptr<const core::Song> song,
     const Span span = checkedSpan(now, staves, options);
     const unsigned threads = threadsFor(options, span);
 
-    // What the edit changed, measure by measure (ADR-0396).
+    // What the edit changed, measure by measure (ADR-0396). Widths depend only
+    // on the song, staves, font, span and density, not on page geometry;
+    // systems and pages are reused only when all options match.
     std::optional<detail::LayoutChanges> changes;
-    if (before && before->font == &font && before->options == options &&
+    if (before && before->font == &font && before->options.density == options.density &&
+        before->options.firstMeasure == options.firstMeasure &&
+        before->widths.size() == span.last - span.first &&
         std::ranges::equal(before->staves, staves)) {
         changes.emplace(*before->song, now, staves);
     }
-    const bool related = changes && changes->related();
+    const bool keepWidths = changes && changes->related();
+    const bool related = keepWidths && before->options == options;
 
     // Measure widths: a measure's own, and how it follows the one before.
     auto state = std::make_unique<State>();
     Reuse reuse{.measures = span.last - span.first};
-    if (!related) {
+    if (!keepWidths) {
         state->widths = detail::measureWidths(now, staves, font, span.first, span.last, threads,
                                               options.density);
         reuse.measured = reuse.measures;

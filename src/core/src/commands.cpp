@@ -118,9 +118,12 @@ MeasureHeader withNavigation(MeasureHeader header, const NavigationMarks& marks)
 } // namespace
 
 void ReplaceMeasure::apply(Song& song) {
-    const Measure& target =
-        std::as_const(song).track(track_).staff(staff_).measure(measure_); // throws first
-    changes_ = {.notation = true, .sound = !soundTheSame(target, content_.get())};
+    if (soundChange_ == SoundChange::Unknown) {
+        const Measure& target =
+            std::as_const(song).track(track_).staff(staff_).measure(measure_); // throws first
+        soundChange_ =
+            soundTheSame(target, content_.get()) ? SoundChange::Unchanged : SoundChange::Changed;
+    }
     swapWith(song);
 }
 
@@ -916,8 +919,9 @@ std::unique_ptr<Command> resetLayout(const Song& song, LayoutScope scope, std::s
                                      beat.room = 0;
                                  }
                              }
-                             commands.push_back(
-                                 std::make_unique<ReplaceMeasure>(t, s, m, std::move(cleared)));
+                             commands.push_back(std::make_unique<ReplaceMeasure>(
+                                 t, s, m, std::move(cleared), std::string(edit_names::kEditMeasure),
+                                 ReplaceMeasure::SoundChange::Unchanged));
                          });
     }
     if (const MeasureLayouts& held = song.measureLayouts(scope); held) {

@@ -99,24 +99,32 @@ private:
 /// `name` says what the edit was, e.g. "Enter note".
 class ReplaceMeasure final : public Command {
 public:
+    /// Whether this replacement is already known to change what playback plays,
+    /// so apply() need not compare beats to find out.
+    enum class SoundChange : std::uint8_t { Unknown, Changed, Unchanged };
+
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure, Measure content,
-                   std::string name = std::string(edit_names::kEditMeasure))
+                   std::string name = std::string(edit_names::kEditMeasure),
+                   SoundChange soundChange = SoundChange::Unknown)
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
-          name_(std::move(name)) {}
+          name_(std::move(name)), soundChange_(soundChange) {}
     /// Puts in `content` as it is shared (ADR-0051), copying none of it: a
     /// pasted measure (ADR-0160).
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure,
                    SharedValue<Measure> content,
-                   std::string name = std::string(edit_names::kEditMeasure))
+                   std::string name = std::string(edit_names::kEditMeasure),
+                   SoundChange soundChange = SoundChange::Unknown)
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
-          name_(std::move(name)) {}
+          name_(std::move(name)), soundChange_(soundChange) {}
     void apply(Song& song) override;
     void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when the measures differ only in what does not sound:
     /// chord symbols, beat texts, lyrics and room.
-    [[nodiscard]] Changes changes() const noexcept override { return changes_; }
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = true, .sound = soundChange_ != SoundChange::Unchanged};
+    }
 
 private:
     void swapWith(Song& song);
@@ -128,7 +136,7 @@ private:
     // held it (ADR-0051): the swap copies neither.
     SharedValue<Measure> content_;
     std::string name_;
-    Changes changes_;
+    SoundChange soundChange_ = SoundChange::Unknown;
 };
 
 /// Replaces a measure header: time signature, key signature, tempo changes.

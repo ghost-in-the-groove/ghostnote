@@ -22,7 +22,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 | --- | --- | --- | --- | --- | --- | --- |
 | CORE-2 | Tuning and clef in force are found by a backward scan per call, quadratic when a caller asks once per measure | cpu | low | S | done | `src/core/src/song.cpp:188`, `src/core/src/transpose.cpp:235`, `src/notation/src/layout_common.cpp:1051` |
 | CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | partial | `src/core/src/transpose.cpp:232` |
-| CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | partial | `src/core/src/commands.cpp:177` |
+| CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | done | `src/core/src/commands.cpp:121` |
 | CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | partial | `src/core/include/ghostnote/core/parallel.hpp:21` |
 | CORE-5 | Command objects, headers and song information are not counted by the history cap | memory | low | S | partial | `src/core/src/commands.cpp:390`, `src/core/include/ghostnote/core/document.hpp:58` |
 
@@ -106,7 +106,7 @@ Second reading: the code and the recorded numbers are as stated (`docs/performan
 
 Where: `src/core/src/commands.cpp:177` (called from `:228`).
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -135,13 +135,27 @@ How to measure it: a core benchmark "apply and redo a whole-song transposition" 
 
 Second reading: the code is as quoted, at the line given. The first reading counted two copies for every beat and 200,000 to 250,000 allocations; the early return at `commands.cpp:205` makes it about one pair per measure, so the estimate drops by a factor of three to five and the impact from medium to low.
 
+Done (2026-12-17):
+
+- `ReplaceMeasure` (`src/core/include/ghostnote/core/commands.hpp`) now carries `SoundChange` (`Unknown`, `Changed`, `Unchanged`, defaulting to `Unknown`) instead of a full `Changes` struct, and `ReplaceMeasure::apply()` (`src/core/src/commands.cpp`) skips `soundTheSame()` whenever the sound change is already known while caching the computed result on first `apply()` so `redo()` skips the comparison too.
+- `makeTranspose` (`src/core/src/transpose.cpp`) records whether any note or grace pitch moved in `transposeMeasure()` and passes `SoundChange::Changed` when pitches move (leaving rest-only chord-symbol measures as `Unknown` so `sound = false` stays exact); `resetLayout` (`src/core/src/commands.cpp`) and `setVerse` (`src/core/src/entry.cpp`) pass `SoundChange::Unchanged`.
+- Covered across `execute`, `undo`, and `redo` in `tests/core/test_document.cpp` and `tests/core/test_transpose.cpp`.
+
+Measured (`release` preset, Windows MSVC x64, 100 samples mean):
+
+| Benchmark | Before | After | Change |
+|---|---:|---:|---:|
+| `apply and revert makeTranspose: 20 tracks x 500 measures` (`[transpose]`) | 1.87 ms | 180.0 µs | -1.69 ms (-90.4 %) |
+| `redo and undo a whole-song transposition: 20 tracks x 500 measures` (`[transpose]`) | 6.19 ms | 3.96 ms | -2.23 ms (-36.0 %) |
+| `transpose every track a semitone and undo, a snapshot alive` (`[document]`) | 30.94 ms | 25.98 ms | -4.96 ms (-16.0 %) |
+
 ### CORE-4 · `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget
 
 Where: `src/core/include/ghostnote/core/parallel.hpp:21`; `src/core/src/parallel.cpp:27` and `:39`.
 
 DESIGN-3 in `design-and-measurement-gaps.md` covers the two pools running together.
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 

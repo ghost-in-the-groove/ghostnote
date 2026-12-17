@@ -90,6 +90,16 @@
     </message>
 </context>
 <context>
+    <name>PreferencesDialog</name>
+    <message numerus="yes">
+        <source>%n gesture(s)</source>
+        <translation>
+            <numerusform>%n gesture</numerusform>
+            <numerusform>%n gestures</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>RigPathsCard</name>
     <message numerus="yes">
         <source>%n paths</source>

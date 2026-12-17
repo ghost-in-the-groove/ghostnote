@@ -4602,32 +4602,16 @@
         <translation>General</translation>
     </message>
     <message>
-        <source>Startup behaviour and application updates.</source>
-        <translation>Comportamiento al iniciar y actualizaciones de la aplicación.</translation>
-    </message>
-    <message>
         <source>Appearance</source>
         <translation>Apariencia</translation>
-    </message>
-    <message>
-        <source>Window colour scheme, themes, paper, interface size, and mixer style.</source>
-        <translation>Esquema de colores de la ventana, temas, papel, tamaño de la interfaz y estilo del mezclador.</translation>
     </message>
     <message>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
     <message>
-        <source>Tablature entry timing and keyboard shortcuts.</source>
-        <translation>Tiempo de entrada en tablatura y atajos de teclado.</translation>
-    </message>
-    <message>
         <source>Score</source>
         <translation>Partitura</translation>
-    </message>
-    <message>
-        <source>Score scroll mode, voice dimming, and layout indicators.</source>
-        <translation>Modo de desplazamiento de la partitura, atenuación de voces e indicadores de maquetación.</translation>
     </message>
     <message>
         <source>Playback</source>
@@ -4702,16 +4686,8 @@
         <translation>Página en los temas claros</translation>
     </message>
     <message>
-        <source>Overrides the score paper style whenever a light theme is active.</source>
-        <translation>Sustituye el estilo del papel de la partitura cuando hay un tema claro activo.</translation>
-    </message>
-    <message>
         <source>Page in dark themes</source>
         <translation>Página en los temas oscuros</translation>
-    </message>
-    <message>
-        <source>Overrides the score paper style whenever a dark theme is active.</source>
-        <translation>Sustituye el estilo del papel de la partitura cuando hay un tema oscuro activo.</translation>
     </message>
     <message>
         <source>Interface size</source>
@@ -4790,8 +4766,104 @@
         <translation>Ancho del panel inferior</translation>
     </message>
     <message>
+        <source>Language, startup checks, and window state.</source>
+        <translation>Idioma, comprobaciones al inicio y estado de la ventana.</translation>
+    </message>
+    <message>
+        <source>Default window colour scheme, themes, paper, interface size, and mixer style.</source>
+        <translation>Esquema de colores predeterminado de la ventana, temas, papel, tamaño de la interfaz y estilo del mezclador.</translation>
+    </message>
+    <message>
+        <source>Note entry timing, modes, keyboard shortcuts, and mouse gestures.</source>
+        <translation>Ritmo de entrada de notas, modos, atajos de teclado y gestos del ratón.</translation>
+    </message>
+    <message>
+        <source>View defaults, guides, lower panel width, and zoom.</source>
+        <translation>Vista predeterminada, guías, ancho del panel inferior y zoom.</translation>
+    </message>
+    <message>
+        <source>Mouse gestures</source>
+        <translation>Gestos del ratón</translation>
+    </message>
+    <message>
+        <source>Interface language</source>
+        <translation>Idioma de la interfaz</translation>
+    </message>
+    <message>
+        <source>Follows your system language (English or Spanish), or uses --language on launch.</source>
+        <translation>Sigue el idioma del sistema (inglés o español), o usa --language al iniciar.</translation>
+    </message>
+    <message>
+        <source>Window and panel layout</source>
+        <translation>Disposición de ventana y paneles</translation>
+    </message>
+    <message>
+        <source>Saves window position, size, and docked panels automatically, with one-click reset.</source>
+        <translation>Guarda automáticamente la posición, el tamaño y los paneles acoplados, con reinicio en un clic.</translation>
+    </message>
+    <message>
+        <source>Sets the default score paper style whenever a light theme is active.</source>
+        <translation>Establece el estilo de papel predeterminado cuando hay un tema claro activo.</translation>
+    </message>
+    <message>
+        <source>Sets the default score paper style whenever a dark theme is active.</source>
+        <translation>Establece el estilo de papel predeterminado cuando hay un tema oscuro activo.</translation>
+    </message>
+    <message>
+        <source>Note entry mode</source>
+        <translation>Modo de entrada de notas</translation>
+    </message>
+    <message>
+        <source>Inserts new beats before the caret instead of replacing existing beats in the open song.</source>
+        <translation>Inserta tiempos nuevos antes del cursor en lugar de sustituir los existentes en la canción abierta.</translation>
+    </message>
+    <message>
+        <source>Notes by click</source>
+        <translation>Notas con clic</translation>
+    </message>
+    <message>
+        <source>Places a notation note directly when clicking a staff instead of only moving the caret.</source>
+        <translation>Coloca una nota en notación directamente al hacer clic en un pentagrama en lugar de mover solo el cursor.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Atajos de teclado</translation>
+    </message>
+    <message>
+        <source>Opens the Keys dialog to inspect, customise, or restore individual command shortcuts.</source>
+        <translation>Abre el diálogo Teclas para consultar, personalizar o restaurar los atajos de cada comando.</translation>
+    </message>
+    <message>
+        <source>Lists pointer actions, scopes, and modifier conflicts across the score, lower panel, and timeline.</source>
+        <translation>Lista acciones del puntero, ámbitos y conflictos con modificadores en la partitura, el panel inferior y la línea temporal.</translation>
+    </message>
+    <message>
+        <source>Track display</source>
+        <translation>Visualización de pistas</translation>
+    </message>
+    <message>
+        <source>Switches every track in the open song between notation, tablature, or both.</source>
+        <translation>Cambia todas las pistas de la canción abierta entre notación, tablatura o ambas.</translation>
+    </message>
+    <message>
         <source>Extends the lower panel across the entire window width beneath the side panels.</source>
         <translation>Extiende el panel inferior a lo largo de toda la ventana debajo de los paneles laterales.</translation>
+    </message>
+    <message>
+        <source>Score zoom fit</source>
+        <translation>Ajuste de zoom de la partitura</translation>
+    </message>
+    <message>
+        <source>Keeps newly opened and resized scores fitted to the page or full page width.</source>
+        <translation>Mantiene las partituras recién abiertas o redimensionadas ajustadas a la página o a todo su ancho.</translation>
+    </message>
+    <message>
+        <source>Current score zoom</source>
+        <translation>Zoom actual de la partitura</translation>
+    </message>
+    <message>
+        <source>Adjusts the open score magnification between 25 % and 400 %.</source>
+        <translation>Ajusta la ampliación de la partitura abierta entre 25 % y 400 %.</translation>
     </message>
     <message>
         <source>Metronome</source>
@@ -4909,10 +4981,6 @@
         <translation>Consulta a GitHub una vez al iniciar si hay una versión más reciente de Ghostnote.</translation>
     </message>
     <message>
-        <source>Language and startup window preferences will be organised here.</source>
-        <translation>Las preferencias de idioma y ventana de inicio se organizarán aquí.</translation>
-    </message>
-    <message>
         <source>Like the system</source>
         <translation>Como el sistema</translation>
     </message>
@@ -4981,10 +5049,6 @@
         <translation>Configurar atajos de teclado individuales</translation>
     </message>
     <message>
-        <source>Note entry, rest handling, and measure extension preferences will expand here.</source>
-        <translation>Las preferencias de entrada de notas, silencios y extensión de compases se ampliarán aquí.</translation>
-    </message>
-    <message>
         <source>Score layout mode</source>
         <translation>Modo de vista de la partitura</translation>
     </message>
@@ -5037,12 +5101,240 @@
         <translation>Ancho del panel inferior</translation>
     </message>
     <message>
+        <source>Window (session)</source>
+        <translation>Ventana (sesión)</translation>
+    </message>
+    <message>
+        <source>Current song</source>
+        <translation>Canción actual</translation>
+    </message>
+    <message>
+        <source>en</source>
+        <comment>ISO 639-1 code of the active UI language</comment>
+        <translation>es</translation>
+    </message>
+    <message>
+        <source>Spanish</source>
+        <translation>Español</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>Inglés</translation>
+    </message>
+    <message>
+        <source>No song open</source>
+        <translation>Ninguna canción abierta</translation>
+    </message>
+    <message>
+        <source>Notation only</source>
+        <translation>Solo notación</translation>
+    </message>
+    <message>
+        <source>Mixed per track</source>
+        <translation>Mixto por pista</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Notación</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Ambas</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Partitura</translation>
+    </message>
+    <message>
+        <source>Left-click</source>
+        <translation>Clic izquierdo</translation>
+    </message>
+    <message>
+        <source>Moves the caret to the beat and string under the pointer and parks playback there.</source>
+        <translation>Mueve el cursor al pulso y cuerda bajo el puntero y deja allí la reproducción.</translation>
+    </message>
+    <message>
+        <source>Clicking a highlighted symbol edits that symbol; when Notes by click is on, clicking an empty notation staff inserts a note instead.</source>
+        <translation>Al hacer clic en un símbolo resaltado se edita; con Notas con clic activo, hacer clic en un pentagrama vacío inserta una nota.</translation>
+    </message>
+    <message>
+        <source>Score · Notation</source>
+        <translation>Partitura · Notación</translation>
+    </message>
+    <message>
+        <source>Shift + Left-click</source>
+        <translation>Mayús + Clic izquierdo</translation>
+    </message>
+    <message>
+        <source>Adds the clicked pitch to the beat&apos;s chord when Notes by click is enabled.</source>
+        <translation>Añade la altura pulsada al acorde del tiempo cuando Notas con clic está activado.</translation>
+    </message>
+    <message>
+        <source>Active only on notation staves while Notes by click is turned on.</source>
+        <translation>Solo activo en pentagramas de notación mientras Notas con clic está encendido.</translation>
+    </message>
+    <message>
+        <source>Right-click</source>
+        <translation>Clic derecho</translation>
+    </message>
+    <message>
+        <source>Selects the beat under the pointer and opens the Measure popup.</source>
+        <translation>Selecciona el tiempo bajo el puntero y abre el panel emergente de Compás.</translation>
+    </message>
+    <message>
+        <source>Wheel / Drag / Ctrl + Wheel</source>
+        <translation>Rueda / Arrastrar / Ctrl + Rueda</translation>
+    </message>
+    <message>
+        <source>Wheel or drag scrolls pages; Ctrl + Wheel (or pinch) zooms the score and switches fit mode to Custom.</source>
+        <translation>La rueda o el arrastre desplazan páginas; Ctrl + Rueda (o pellizco) amplía la partitura y pasa el ajuste a Personalizado.</translation>
+    </message>
+    <message>
+        <source>Plain Wheel scrolls rather than zooming; hold Ctrl to zoom.</source>
+        <translation>La rueda sin teclas desplaza en lugar de hacer zoom; mantén Ctrl para ampliar o reducir.</translation>
+    </message>
+    <message>
+        <source>Score · Guides</source>
+        <translation>Partitura · Guías</translation>
+    </message>
+    <message>
+        <source>Drag / Double-click grip</source>
+        <translation>Arrastrar / Doble clic en tirador</translation>
+    </message>
+    <message>
+        <source>Adjusts column room or barline spacing when Show layout adjustments is on; double-click edits the exact value.</source>
+        <translation>Ajusta el espacio de columna o de compás cuando Mostrar ajustes de maquetación está activo; el doble clic edita el valor exacto.</translation>
+    </message>
+    <message>
+        <source>Press Esc during a drag to cancel without editing; handles appear only when Show layout adjustments is enabled.</source>
+        <translation>Pulsa Esc durante un arrastre para cancelar sin editar; los tiradores solo aparecen con Mostrar ajustes de maquetación activado.</translation>
+    </message>
+    <message>
+        <source>Tablature · Instrument panel</source>
+        <translation>Tablatura · Panel de instrumento</translation>
+    </message>
+    <message>
+        <source>Left-click fret or key</source>
+        <translation>Clic izquierdo en traste o tecla</translation>
+    </message>
+    <message>
+        <source>Toggles the clicked fret or piano key at the caret and auditions the note.</source>
+        <translation>Activa o desactiva el traste o tecla de piano pulsado en el cursor y hace sonar la nota.</translation>
+    </message>
+    <message>
+        <source>Lower panel · Piano roll</source>
+        <translation>Panel inferior · Piano roll</translation>
+    </message>
+    <message>
+        <source>Click / Drag / Right-edge drag</source>
+        <translation>Clic / Arrastrar / Arrastrar borde derecho</translation>
+    </message>
+    <message>
+        <source>Click an empty grid cell to add a note, drag a note bar to move it, drag its right edge to resize, or right-click for the note menu.</source>
+        <translation>Haz clic en una celda vacía para añadir una nota, arrastra una barra para moverla, arrastra su borde derecho para cambiar la duración o haz clic derecho para abrir el menú de nota.</translation>
+    </message>
+    <message>
+        <source>Shift + Click or Ctrl + Click modifies note selection; Esc cancels an active drag or clears selection.</source>
+        <translation>Mayús + Clic o Ctrl + Clic modifica la selección de notas; Esc cancela un arrastre o limpia la selección.</translation>
+    </message>
+    <message>
+        <source>Lower panel · Dynamics &amp; Mix</source>
+        <translation>Panel inferior · Dinámica y mezcla</translation>
+    </message>
+    <message>
+        <source>Drag / Shift + Drag / Right-click</source>
+        <translation>Arrastrar / Mayús + Arrastrar / Clic derecho</translation>
+    </message>
+    <message>
+        <source>Drags velocity stalks or mix points; right-click opens the lane menu.</source>
+        <translation>Arrastra barras de velocidad o puntos de mezcla; el clic derecho abre el menú del carril.</translation>
+    </message>
+    <message>
+        <source>Shift + Drag draws a velocity ramp in Dynamics, or adjusts in fine 1 px steps in Mix.</source>
+        <translation>Mayús + Arrastrar traza una rampa de velocidad en Dinámica o ajusta en pasos finos de 1 px en Mezcla.</translation>
+    </message>
+    <message>
+        <source>Lower panel · Tracks timeline</source>
+        <translation>Panel inferior · Línea temporal de pistas</translation>
+    </message>
+    <message>
+        <source>Wheel / Shift + Wheel / Ctrl + Wheel</source>
+        <translation>Rueda / Mayús + Rueda / Ctrl + Rueda</translation>
+    </message>
+    <message>
+        <source>Wheel scrolls lanes vertically (or time on the ruler), Shift + Wheel scrolls time horizontally, and Ctrl + Wheel zooms time around the pointer.</source>
+        <translation>La rueda desplaza los carriles en vertical (o el tiempo sobre la regla), Mayús + Rueda desplaza el tiempo en horizontal y Ctrl + Rueda amplía o reduce el tiempo alrededor del puntero.</translation>
+    </message>
+    <message>
+        <source>Double-click the Tracks ruler to fit the whole song.</source>
+        <translation>Haz doble clic en la regla de Pistas para encajar toda la canción.</translation>
+    </message>
+    <message>
+        <source>Song string · Ruler</source>
+        <translation>Cuerda de canción · Regla</translation>
+    </message>
+    <message>
+        <source>Click or Drag</source>
+        <translation>Clic o arrastrar</translation>
+    </message>
+    <message>
+        <source>Seeks playback directly to the clicked or dragged time in the song.</source>
+        <translation>Lleva la reproducción directamente al instante pulsado o arrastrado en la canción.</translation>
+    </message>
+    <message>
+        <source>Saved automatically</source>
+        <translation>Guardado automáticamente</translation>
+    </message>
+    <message>
+        <source>Session only</source>
+        <translation>Solo esta sesión</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insertar</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>Customised</source>
+        <translation>Personalizado</translation>
+    </message>
+    <message>
+        <source>Preset defaults</source>
+        <translation>Valores del preajuste</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gesture(s)</source>
+        <translation>
+            <numerusform>%n gesto</numerusform>
+            <numerusform>%n gestos</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Full window</source>
         <translation>Toda la ventana</translation>
     </message>
     <message>
         <source>Score width</source>
         <translation>Ancho de la partitura</translation>
+    </message>
+    <message>
+        <source>Fit width</source>
+        <translation>Ajustar al ancho</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>Ajustar página</translation>
+    </message>
+    <message>
+        <source>Custom (%1 %)</source>
+        <translation>Personalizado (%1 %)</translation>
     </message>
     <message>
         <source>Search settings (e.g. theme, metronome, export)…</source>
@@ -5069,12 +5361,100 @@
         <translation>Prueba con el nombre de un ajuste, una categoría como Apariencia o Reproducción, o un término como tema, clic o exportar.</translation>
     </message>
     <message>
+        <source>Language</source>
+        <translation>Idioma</translation>
+    </message>
+    <message>
+        <source>Startup and windows</source>
+        <translation>Inicio y ventanas</translation>
+    </message>
+    <message>
+        <source>Put every panel back</source>
+        <translation>Devolver cada panel a su sitio</translation>
+    </message>
+    <message>
+        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.</source>
+        <translation>Estas opciones fijan la apariencia predeterminada de esta ventana. El tamaño de papel, los márgenes y el espaciado de cada canción están en Formato ▸ Ajustes de maquetación; los colores de pista están en Canción y pista.</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papel</translation>
+    </message>
+    <message>
+        <source>Scale and motion</source>
+        <translation>Escala y movimiento</translation>
+    </message>
+    <message>
+        <source>Interface transitions follow Ghostnote&apos;s standard timings.</source>
+        <translation>Las transiciones de la interfaz siguen los tiempos estándar de Ghostnote.</translation>
+    </message>
+    <message>
         <source>Pan dial, level meter, and channel display</source>
         <translation>Dial de panorama, medidor de nivel y visualización de canales</translation>
     </message>
     <message>
+        <source>Note entry</source>
+        <translation>Entrada de notas</translation>
+    </message>
+    <message>
+        <source>Fill short voices from Edit ▸ Fill with rests or the score&apos;s gap marker, and insert or select measures from Edit or the score.</source>
+        <translation>Completa las voces cortas desde Edición ▸ Rellenar con silencios o desde el indicador de hueco en la partitura, e inserta o selecciona compases desde Edición o la partitura.</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Atajos</translation>
+    </message>
+    <message>
+        <source>Score, tablature, lower panel, and timeline interactions</source>
+        <translation>Interacciones en partitura, tablatura, panel inferior y línea temporal</translation>
+    </message>
+    <message>
+        <source>Filter gestures (e.g. wheel, right-click, piano roll)…</source>
+        <translation>Filtrar gestos (p. ej. rueda, clic derecho, piano roll)…</translation>
+    </message>
+    <message>
+        <source>Filter mouse gestures</source>
+        <translation>Filtrar gestos del ratón</translation>
+    </message>
+    <message>
+        <source>No mouse gestures match “%1”.</source>
+        <translation>Ningún gesto del ratón coincide con «%1».</translation>
+    </message>
+    <message>
+        <source>Window defaults apply across songs. Track display changes all tracks of the current song without editing its saved layout.</source>
+        <translation>Los valores predeterminados de la ventana se aplican entre canciones. La visualización de pistas cambia todas las pistas de la canción actual sin modificar su maquetación guardada.</translation>
+    </message>
+    <message>
+        <source>View defaults</source>
+        <translation>Vista predeterminada</translation>
+    </message>
+    <message>
         <source>Extends the lower panel across the entire window width beneath the side panels.</source>
         <translation>Extiende el panel inferior a lo largo de toda la ventana debajo de los paneles laterales.</translation>
+    </message>
+    <message>
+        <source>Guides</source>
+        <translation>Guías</translation>
+    </message>
+    <message>
+        <source>Short-voice gap markers appear automatically when a measure does not add up; inactive voice dimming softens non-active voices.</source>
+        <translation>Los indicadores de hueco de voces cortas aparecen automáticamente cuando un compás no cuadra; la atenuación de voces inactivas suaviza las voces no activas.</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
     </message>
     <message>
         <source>Metronome</source>

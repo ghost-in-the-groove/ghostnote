@@ -704,3 +704,267 @@ TEST_CASE("Preferences dialog: searchable metadata index, folded sections, and c
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }
+
+TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcuts, and mouse "
+          "gestures",
+          "[app][preferences]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+
+    auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(documents, "newSong",
+                                      Q_ARG(QString, QStringLiteral("electric-guitar"))));
+    auto* score = window->property("score").value<ScoreDocument*>();
+    REQUIRE(score != nullptr);
+    REQUIRE(settle([&] { return score->pageCount() > 0 && !score->busy(); }));
+    CHECK_FALSE(score->modified());
+
+    auto* themes = engine->singletonInstance<Themes*>(QStringLiteral("Ghostnote.App"),
+                                                      QStringLiteral("Themes"));
+    REQUIRE(themes != nullptr);
+
+    QObject* menuItem = findCommandItem(window, QStringLiteral("edit.preferences"));
+    REQUIRE(menuItem != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menuItem, "triggered"));
+    QObject* dialog = nullptr;
+    REQUIRE(settle([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+        return dialog != nullptr && dialog->property("opened").toBool();
+    }));
+
+    // General: language info, startup check, and panel layout action.
+    auto* languageValue = visualChild(window->contentItem(), QStringLiteral("prefValue-language"));
+    auto* languageScope = visualChild(window->contentItem(), QStringLiteral("prefScope-language"));
+    auto* resetPanels =
+        visualChild(window->contentItem(), QStringLiteral("prefAction-resetPanels"));
+    REQUIRE(languageValue != nullptr);
+    REQUIRE(languageScope != nullptr);
+    REQUIRE(resetPanels != nullptr);
+    CHECK(languageValue->property("text").toString() == QStringLiteral("English"));
+    CHECK(languageScope->property("text").toString() == QStringLiteral("App"));
+    auto* resetLanguage = visualChild(window->contentItem(), QStringLiteral("prefReset-language"));
+    CHECK((resetLanguage == nullptr || !resetLanguage->isVisible()));
+    CHECK(resetPanels->property("enabled").toBool());
+
+    // Appearance: scope note distinguishes default appearance from song/track overrides; paper
+    // override and interface scale can be changed and restored.
+    bool switched = false;
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("appearance"))));
+    REQUIRE(switched);
+    auto* appearanceNote =
+        visualChild(window->contentItem(), QStringLiteral("appearanceScopeNote"));
+    REQUIRE(appearanceNote != nullptr);
+    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Layout settings")));
+    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Song and track")));
+
+    auto* lightPageControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-lightThemePage"));
+    auto* resetLightPage =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-lightThemePage"));
+    REQUIRE(lightPageControl != nullptr);
+    REQUIRE(resetLightPage != nullptr);
+    CHECK_FALSE(resetLightPage->property("enabled").toBool());
+    REQUIRE(QMetaObject::invokeMethod(lightPageControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return !themes->lightThemePage().isEmpty(); }));
+    CHECK(resetLightPage->property("enabled").toBool());
+    REQUIRE(QMetaObject::invokeMethod(resetLightPage, "clicked"));
+    REQUIRE(settle([&] { return themes->lightThemePage().isEmpty(); }));
+
+    auto* scaleControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-interfaceScale"));
+    auto* scaleValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-interfaceScale"));
+    auto* resetScale =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-interfaceScale"));
+    REQUIRE(scaleControl != nullptr);
+    REQUIRE(scaleValue != nullptr);
+    REQUIRE(resetScale != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(scaleControl, "activated", Q_ARG(int, 3)));
+    REQUIRE(
+        settle([&] { return scaleValue->property("text").toString() == QStringLiteral("120 %"); }));
+    REQUIRE(QMetaObject::invokeMethod(resetScale, "clicked"));
+    REQUIRE(
+        settle([&] { return scaleValue->property("text").toString() == QStringLiteral("100 %"); }));
+
+    // Editor: insertMode and notesByClick sync both ways with menus, reset cleanly, and never
+    // mark the song modified.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("editor"))));
+    REQUIRE(switched);
+    QObject* insertMenu = findCommandItem(window, QStringLiteral("edit.insertMode"));
+    QObject* notesByClickMenu = findCommandItem(window, QStringLiteral("edit.notesByClick"));
+    REQUIRE(insertMenu != nullptr);
+    REQUIRE(notesByClickMenu != nullptr);
+
+    auto* insertValue = visualChild(window->contentItem(), QStringLiteral("prefValue-insertMode"));
+    auto* insertControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-insertMode"));
+    auto* resetInsert = visualChild(window->contentItem(), QStringLiteral("prefReset-insertMode"));
+    REQUIRE(insertValue != nullptr);
+    REQUIRE(insertControl != nullptr);
+    REQUIRE(resetInsert != nullptr);
+    CHECK(insertValue->property("text").toString() == QStringLiteral("Replace"));
+    REQUIRE(QMetaObject::invokeMethod(insertMenu, "triggered"));
+    REQUIRE(settle(
+        [&] { return insertValue->property("text").toString() == QStringLiteral("Insert"); }));
+    CHECK(score->insertMode());
+    REQUIRE(QMetaObject::invokeMethod(resetInsert, "clicked"));
+    REQUIRE(settle([&] { return !score->insertMode(); }));
+    CHECK_FALSE(insertMenu->property("chosen").toBool());
+
+    auto* notesByClickValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-notesByClick"));
+    auto* notesByClickControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-notesByClick"));
+    auto* resetNotesByClick =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-notesByClick"));
+    REQUIRE(notesByClickValue != nullptr);
+    REQUIRE(notesByClickControl != nullptr);
+    REQUIRE(resetNotesByClick != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(notesByClickControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return window->property("notesByClick").toBool(); }));
+    CHECK(notesByClickMenu->property("chosen").toBool());
+    CHECK(notesByClickValue->property("text").toString() == QStringLiteral("On"));
+    REQUIRE(QMetaObject::invokeMethod(resetNotesByClick, "clicked"));
+    REQUIRE(settle([&] { return !window->property("notesByClick").toBool(); }));
+    CHECK_FALSE(notesByClickMenu->property("chosen").toBool());
+
+    // Searchable mouse gestures section: find by keyword, expand, verify scope/conflicts, and
+    // filter inside the section.
+    auto* searchField =
+        visualChild(window->contentItem(), QStringLiteral("preferencesSearchField"));
+    REQUIRE(searchField != nullptr);
+    searchField->setProperty("text", QStringLiteral("rueda"));
+    QQuickItem* gesturesResult = nullptr;
+    REQUIRE(settle([&] {
+        gesturesResult =
+            visualChild(window->contentItem(), QStringLiteral("prefSearchResult-mouseGestures"));
+        return gesturesResult != nullptr;
+    }));
+    auto* gesturesPath =
+        visualChild(window->contentItem(), QStringLiteral("prefSearchPath-mouseGestures"));
+    REQUIRE(gesturesPath != nullptr);
+    CHECK(gesturesPath->property("text").toString() ==
+          QStringLiteral("Editor \u203a Mouse gestures"));
+
+    searchField->forceActiveFocus();
+    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
+    sendKey(window, Qt::Key_Return);
+    QQuickItem* gestureFilter = nullptr;
+    REQUIRE(settle([&] {
+        gestureFilter =
+            visualChild(window->contentItem(), QStringLiteral("prefControl-mouseGestures"));
+        return !dialog->property("searching").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("editor") &&
+               gestureFilter != nullptr && gestureFilter->isVisible();
+    }));
+
+    CHECK(visualChild(window->contentItem(), QStringLiteral("mouseGesture-scoreZoomScroll")) !=
+          nullptr);
+    CHECK(visualChild(window->contentItem(), QStringLiteral("mouseGesture-pianoRollEdit")) !=
+          nullptr);
+    CHECK(visualChild(window->contentItem(), QStringLiteral("mouseGesture-timelineNav")) !=
+          nullptr);
+
+    gestureFilter->setProperty("text", QStringLiteral("piano roll"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("mouseGesture-pianoRollEdit")) !=
+                   nullptr &&
+               visualChild(window->contentItem(), QStringLiteral("mouseGesture-scoreZoomScroll")) ==
+                   nullptr;
+    }));
+    gestureFilter->setProperty("text", QString());
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(), QStringLiteral("mouseGesture-scoreZoomScroll")) !=
+               nullptr;
+    }));
+
+    {
+        AccessibleControls controls;
+        controls.walk(window->contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    // Score: track display (Current song scope), zoom fit, and score zoom.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("score"))));
+    REQUIRE(switched);
+    auto* scoreViewScope =
+        visualChild(window->contentItem(), QStringLiteral("prefScope-scoreView"));
+    auto* scoreViewValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-scoreView"));
+    auto* scoreViewControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-scoreView"));
+    auto* resetScoreView =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-scoreView"));
+    REQUIRE(scoreViewScope != nullptr);
+    REQUIRE(scoreViewValue != nullptr);
+    REQUIRE(scoreViewControl != nullptr);
+    REQUIRE(resetScoreView != nullptr);
+    CHECK(scoreViewScope->property("text").toString() == QStringLiteral("Current song"));
+    CHECK(scoreViewValue->property("text").toString() == QStringLiteral("Both"));
+    REQUIRE(QMetaObject::invokeMethod(scoreViewControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] {
+        return scoreViewValue->property("text").toString() == QStringLiteral("Tablature") &&
+               score->view() == ScoreDocument::View::Tablature;
+    }));
+    REQUIRE(QMetaObject::invokeMethod(resetScoreView, "clicked"));
+    REQUIRE(settle([&] { return score->view() == ScoreDocument::View::Both; }));
+
+    auto* zoomFitValue = visualChild(window->contentItem(), QStringLiteral("prefValue-zoomFit"));
+    auto* zoomFitControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-zoomFit"));
+    auto* zoomInButton = visualChild(window->contentItem(), QStringLiteral("prefAction-zoomIn"));
+    auto* resetZoomFit = visualChild(window->contentItem(), QStringLiteral("prefReset-zoomFit"));
+    REQUIRE(zoomFitValue != nullptr);
+    REQUIRE(zoomFitControl != nullptr);
+    REQUIRE(zoomInButton != nullptr);
+    REQUIRE(resetZoomFit != nullptr);
+    CHECK(zoomFitValue->property("text").toString() == QStringLiteral("Fit page"));
+    REQUIRE(QMetaObject::invokeMethod(zoomFitControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle(
+        [&] { return zoomFitValue->property("text").toString() == QStringLiteral("Fit width"); }));
+    REQUIRE(QMetaObject::invokeMethod(zoomInButton, "clicked"));
+    REQUIRE(settle([&] {
+        return zoomFitValue->property("text").toString().startsWith(QStringLiteral("Custom ("));
+    }));
+    REQUIRE(QMetaObject::invokeMethod(resetZoomFit, "clicked"));
+    REQUIRE(settle(
+        [&] { return zoomFitValue->property("text").toString() == QStringLiteral("Fit page"); }));
+
+    {
+        AccessibleControls controls;
+        controls.walk(window->contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    // Editor -> Keys… opens the existing KeysDialog.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("editor"))));
+    REQUIRE(switched);
+    auto* openKeys = visualChild(window->contentItem(), QStringLiteral("prefAction-openKeys"));
+    REQUIRE(openKeys != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(openKeys, "clicked"));
+    QObject* keysDialog = nullptr;
+    REQUIRE(settle([&] {
+        keysDialog = window->findChild<QObject*>(QStringLiteral("keysDialog"));
+        return keysDialog != nullptr && keysDialog->property("opened").toBool();
+    }));
+    REQUIRE(QMetaObject::invokeMethod(keysDialog, "close"));
+    REQUIRE(settle([&] { return !keysDialog->property("visible").toBool(); }));
+
+    CHECK_FALSE(score->modified());
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}

@@ -10173,6 +10173,9 @@
     <message>
         <source>Its files go with it: %1.</source>
         <translation>Sus archivos van con él: %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RigLoad</name>
     <message>
         <source>Rig: play to measure</source>

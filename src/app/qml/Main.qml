@@ -853,6 +853,10 @@ ApplicationWindow {
         readonly property bool open: panelLayout.bottom.open
         /// The panel it shows, or shows when it opens.
         readonly property string tab: panelLayout.bottom.chosen
+        /// At least one tab is docked at the bottom edge.
+        readonly property bool available: tab.length > 0
+        /// Every bottom-edge tab has moved into a window of its own.
+        readonly property bool allDetached: !available && panelLayout.bottom.panels.length > 0
         property alias height: windowState.lowerPanelHeight
         /// It spans the window, under the side panels (they end at its top).
         property alias fullWidth: windowState.lowerPanelFullWidth
@@ -868,6 +872,12 @@ ApplicationWindow {
 
         function toggle() {
             const opening = !open;
+            if (opening && !available) {
+                toast.show(allDetached
+                           ? qsTr("All lower panel tabs are in windows of their own.")
+                           : qsTr("No tab is docked at the bottom."));
+                return;
+            }
             panelLayout.bottom.open = opening;
             if (opening && !roomFor)
                 toast.show(qsTr("Make the window taller to show the lower panel."));
@@ -2502,14 +2512,30 @@ ApplicationWindow {
                         chosen: panelLayout.effects.open
                         onTriggered: window.togglePanel("effects")
                     }
-                    AppMenuItem {
-                        objectName: "lowerPanelFullWidthMenuItem"
-                        command: "view.lowerPanelFullWidth"
-                        text: qsTr("Lower panel across the whole window")
-                        disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: lowerPanelState.fullWidth
-                        onTriggered: lowerPanelState.fullWidth = !lowerPanelState.fullWidth
+                    AppMenu {
+                        id: lowerPanelWidthMenu
+
+                        objectName: "lowerPanelWidthMenu"
+                        title: qsTr("Lower panel width")
+
+                        AppMenuItem {
+                            objectName: "lowerPanelScoreWidthMenuItem"
+                            command: "view.lowerPanelScoreWidth"
+                            text: qsTr("Score width")
+                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore
+                            chosen: !lowerPanelState.fullWidth
+                            onTriggered: lowerPanelState.fullWidth = false
+                        }
+                        AppMenuItem {
+                            objectName: "lowerPanelFullWidthMenuItem"
+                            command: "view.lowerPanelFullWidth"
+                            text: qsTr("Full window width")
+                            disabledReason: menuBar.songHint
+                            enabled: window.hasScore
+                            chosen: lowerPanelState.fullWidth
+                            onTriggered: lowerPanelState.fullWidth = true
+                        }
                     }
                     // Where each panel docks, and its window (ADR-0421).
                     AppMenu {
@@ -4297,6 +4323,9 @@ ApplicationWindow {
         onLayoutIssuesRequested: window.showLayoutIssues()
         onMeasureIssuesRequested: window.showMeasureIssues()
         lowerPanelOpen: lowerPanelState.open
+        lowerPanelAvailable: lowerPanelState.available
+        lowerPanelDetached: lowerPanelState.allDetached
+        lowerPanelKeys: KeyMap.labels[PanelNames.command(lowerPanelState.tab)] ?? ""
         onLowerPanelToggled: lowerPanelState.toggle()
     }
 

@@ -315,6 +315,7 @@ TEST_CASE("View layout: an edit elsewhere keeps the narrowed staff space and lay
     const ViewPages first = view.layout(wide, staves, bravura(), LayoutSettings{});
     const double narrowed = layoutFitted(*wide, staves, bravura(), PaperFit{}).staffSpace;
     CHECK(first.staffSpace == narrowed);
+    CHECK(view.lastReuse().measured == 0);
 
     // Another fret in the last measure: the same size, and only what changed
     // measured again, in one layout at the narrowed size.

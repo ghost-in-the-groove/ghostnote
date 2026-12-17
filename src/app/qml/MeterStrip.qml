@@ -163,8 +163,9 @@ Item {
                 Accessible.name: !meter.live
                                  ? qsTr("%1: silent").arg(modelData.name)
                                  : qsTr("%1: short-term loudness %2 LUFS, true peak %3 dBTP, correlation %4")
-                                   .arg(modelData.name).arg(root.decibels(meter.shortTerm))
-                                   .arg(root.decibels(meter.truePeakHeld))
+                                   .arg(modelData.name)
+                                   .arg(root ? root.decibels(meter.shortTerm) : "–")
+                                   .arg(root ? root.decibels(meter.truePeakHeld) : "–")
                                    .arg(meter.correlation.toFixed(2))
 
                 PlainLabel {
@@ -201,7 +202,7 @@ Item {
                     PlainLabel {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.decibels(meter.shortTerm)
+                        text: root ? root.decibels(meter.shortTerm) : "–"
                         font.pixelSize: Theme.fontCaption
                         font.features: {
                             "tnum": 1
@@ -212,7 +213,7 @@ Item {
                     PlainLabel {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.decibels(meter.truePeakHeld)
+                        text: root ? root.decibels(meter.truePeakHeld) : "–"
                         font.pixelSize: Theme.fontCaption
                         font.features: {
                             "tnum": 1

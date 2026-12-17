@@ -105,6 +105,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.rig", "view", "rigs"),
     inWindow("view.instrument", "view"),
     inWindow("view.resetPanels", "view"),
+    inWindow("view.lowerPanelScoreWidth", "view"),
     inWindow("view.lowerPanelFullWidth", "view"),
     inWindow("panel.zoomIn", "view"),
     inWindow("panel.zoomOut", "view"),

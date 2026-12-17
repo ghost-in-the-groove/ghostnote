@@ -466,6 +466,21 @@ void TimeAxis::showWholeSong() {
                           kMaxPixelsPerSecond));
 }
 
+void TimeAxis::fitToWidth(double width) {
+    stopTurning();
+    const double pixels =
+        std::clamp(width / std::max(1.0, duration()), kMinPixelsPerSecond, kMaxPixelsPerSecond);
+    if (width == window_.width && window_.start == 0.0 && window_.pixelsPerSecond == pixels) {
+        return;
+    }
+    window_.width = width;
+    window_.start = 0.0;
+    window_.pixelsPerSecond = pixels;
+    mark();
+    emit viewChanged();
+    emit cursorChanged();
+}
+
 void TimeAxis::showAt(double seconds) {
     stopTurning();
     place(startAt(seconds - span() / 3.0), window_.pixelsPerSecond);

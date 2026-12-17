@@ -22,11 +22,18 @@ Rectangle {
     signal layoutIssuesRequested
     /// A click on the count of measures that do not add up asks to list them.
     signal measureIssuesRequested
-    /// The chevron at the right edge opens or closes the lower panel.
+    /// The chevron at the centre of the seam above the status bar opens or
+    /// closes the lower panel.
     signal lowerPanelToggled
 
     /// The lower panel is open: the chevron points down to close it.
     property bool lowerPanelOpen: false
+    /// Whether at least one tab is docked at the bottom edge.
+    property bool lowerPanelAvailable: true
+    /// Whether every bottom-edge tab has moved into a window of its own.
+    property bool lowerPanelDetached: false
+    /// The shortcut for the tab that opening the lower panel shows, if any.
+    property string lowerPanelKeys: ""
 
     component Dot: Rectangle {
         implicitWidth: 3
@@ -67,6 +74,7 @@ Rectangle {
         rightPadding: 5
     }
 
+    z: 2
     implicitHeight: 30
     color: Theme.bar
 
@@ -74,6 +82,70 @@ Rectangle {
         width: parent.width
         height: 1
         color: Theme.line
+    }
+
+    // At the centre of the seam above the status bar: the lower panel, opened
+    // and closed (up when closed, down when open).
+    AbstractButton {
+        id: lowerPanelChevron
+
+        readonly property string tip: !root.lowerPanelAvailable
+                                      ? (root.lowerPanelDetached
+                                         ? qsTr("All lower panel tabs are in windows of their own")
+                                         : qsTr("No tab is docked at the bottom"))
+                                      : root.lowerPanelOpen
+                                        ? qsTr("Hide the lower panel")
+                                        : qsTr("Show the lower panel")
+
+        objectName: "lowerPanelChevron"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: -Math.round(height / 2)
+        implicitWidth: Theme.scaled(40)
+        implicitHeight: Theme.scaled(16)
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        enabled: root.lowerPanelAvailable
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        ToolTip.visible: hovered && tip.length > 0
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: root.lowerPanelAvailable && root.lowerPanelKeys.length > 0
+                      ? KeyMap.tip(tip, root.lowerPanelKeys)
+                      : tip
+        onClicked: root.lowerPanelToggled()
+
+        HoverHandler {
+            cursorShape: lowerPanelChevron.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+
+        background: Rectangle {
+            radius: height / 2
+            color: !lowerPanelChevron.enabled
+                   ? Theme.bar
+                   : lowerPanelChevron.down
+                     ? Theme.pressed
+                     : lowerPanelChevron.hovered ? Theme.surface : Theme.bar
+            border.width: lowerPanelChevron.visualFocus ? 2 : 1
+            border.color: lowerPanelChevron.visualFocus
+                          ? Theme.accentInk
+                          : lowerPanelChevron.hovered && lowerPanelChevron.enabled
+                            ? Theme.inkSoft
+                            : Theme.line
+            opacity: lowerPanelChevron.enabled ? 1.0 : 0.55
+        }
+
+        contentItem: Item {
+            Icon {
+                objectName: "lowerPanelChevronIcon"
+                anchors.centerIn: parent
+                width: Theme.scaled(14)
+                height: Theme.scaled(14)
+                path: root.lowerPanelOpen ? Icons.chevronDown : Icons.chevronUp
+                color: lowerPanelChevron.hovered || lowerPanelChevron.visualFocus
+                       ? Theme.ink : Theme.inkSoft
+                opacity: lowerPanelChevron.enabled ? 1.0 : 0.60
+            }
+        }
     }
 
     RowLayout {
@@ -94,7 +166,9 @@ Rectangle {
             color: Theme.ink
             elide: Text.ElideRight
             Layout.minimumWidth: 0
-            Layout.maximumWidth: root.width * 0.5
+            Layout.maximumWidth: Math.max(Theme.scaled(120),
+                                          Math.min(root.width * 0.5,
+                                                   root.width / 2 - lowerPanelChevron.width / 2 - 20))
             ToolTip.visible: caretHover.hovered && truncated
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: text
@@ -263,15 +337,6 @@ Rectangle {
                 keys: KeyMap.labels["view.zoomIn"] ?? ""
                 onClicked: root.view.zoomIn()
             }
-        }
-
-        // Always at the corner: the lower panel, opened and closed.
-        SmallTool {
-            objectName: "lowerPanelChevron"
-            iconPath: root.lowerPanelOpen ? Icons.chevronDown : Icons.chevronUp
-            tip: root.lowerPanelOpen ? qsTr("Hide the lower panel") : qsTr("Show the lower panel")
-            keys: KeyMap.labels["view.pianoRoll"] ?? ""
-            onClicked: root.lowerPanelToggled()
         }
     }
 }

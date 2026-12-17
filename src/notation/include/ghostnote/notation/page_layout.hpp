@@ -127,9 +127,10 @@ lockedBreaks(std::span<const std::shared_ptr<const DisplayList>> pages, std::siz
 /// what an edit changed (ADR-0052): the measures that changed and the one after
 /// each are measured again, the line breaks are found again, and a system whose
 /// measures, neighbours and context (the tempo and dynamics in force where it
-/// starts) are as they were is reused. Other staves, options, a font, tracks
-/// whose names, instruments or tunings differ, or another number of measures
-/// start again.
+/// starts) are as they were is reused. Other staves, a font, density, span,
+/// tracks whose names, instruments or tunings differ, or another number of
+/// measures measure again; other page or system options keep the widths and lay
+/// out the systems and pages again.
 ///
 /// The cache keeps the pages it hands back, shared with whoever shows them,
 /// and of each system only where it is on them, so the geometry is held once

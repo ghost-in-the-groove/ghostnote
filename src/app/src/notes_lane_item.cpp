@@ -22,6 +22,7 @@
 #include <QRectF>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -192,7 +193,20 @@ QFont fittedFont(QFont base, double rowHeight) {
 }
 
 QColor textOnHue(const QColor& hue) noexcept {
-    return hue.lightnessF() > 0.52f ? QColor(0x14, 0x12, 0x10) : QColor(Qt::white);
+    // Choose the higher contrast ink from the relative luminance of the
+    // track colour. Linearise each possible channel once, outside the paint loop.
+    static const auto linear = [] {
+        std::array<double, 256> values{};
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const double c = static_cast<double>(i) / 255.0;
+            values[i] = c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+        }
+        return values;
+    }();
+    const double luminance = 0.2126 * linear[static_cast<std::size_t>(hue.red())] +
+                             0.7152 * linear[static_cast<std::size_t>(hue.green())] +
+                             0.0722 * linear[static_cast<std::size_t>(hue.blue())];
+    return luminance > 0.179 ? QColor(Qt::black) : QColor(Qt::white);
 }
 
 QColor barAdjustedHue(const QColor& hue, const NoteBar& bar) {
@@ -1462,21 +1476,31 @@ void NotesLaneView::drawRowBackgrounds(QPainter* painter) const {
     const int firstRow = std::max(0, static_cast<int>(std::floor(scrollY_ / rowHeight_)));
     const int lastRow = std::min(static_cast<int>(rows_.size()),
                                  static_cast<int>(std::ceil((scrollY_ + height()) / rowHeight_)));
-    QColor inKeyBg = keyShade_;
-    if (inKeyBg.alpha() == 255) {
-        inKeyBg.setAlphaF(0.09f);
-    }
+    // Pitch class and scale membership are independent (e.g. F sharp in G).
+    QColor accidental = ink_;
+    accidental.setAlphaF(surface_.lightnessF() < 0.5f ? 0.085f : 0.065f);
+    QColor scale = keyShade_;
+    scale.setAlphaF(std::min(0.055f, scale.alphaF()));
+    QColor octave = accent_;
+    octave.setAlphaF(0.10f);
+    const int hoverRow = hoveredIndex_ && *hoveredIndex_ < geometry_.bars.size()
+                             ? geometry_.bars[*hoveredIndex_].row
+                             : -1;
+    QColor guide = accent_;
+    guide.setAlphaF(0.13f);
 
     for (int r = firstRow; r < lastRow; ++r) {
         const PitchRow& row = rows_[static_cast<std::size_t>(r)];
         const qreal y = static_cast<qreal>(r) * rowHeight_ - scrollY_;
         if (!row.drum) {
-            if (row.inKey) {
-                painter->fillRect(QRectF(0.0, y, width(), rowHeight_), inKeyBg);
-            } else {
-                QColor dim = ink_;
-                dim.setAlphaF(row.blackKey ? 0.05f : 0.02f);
-                painter->fillRect(QRectF(0.0, y, width(), rowHeight_), dim);
+            const QRectF stripe(0.0, y, width(), rowHeight_);
+            if (row.blackKey) {
+                painter->fillRect(stripe, accidental);
+            }
+            if (row.key % 12 == 0) {
+                painter->fillRect(stripe, octave);
+            } else if (row.inKey) {
+                painter->fillRect(stripe, scale);
             }
         } else if (r % 2 == 1) {
             QColor stripe = ink_;
@@ -1484,9 +1508,13 @@ void NotesLaneView::drawRowBackgrounds(QPainter* painter) const {
             painter->fillRect(QRectF(0.0, y, width(), rowHeight_), stripe);
         }
 
+        if (r == hoverRow) {
+            painter->fillRect(QRectF(0.0, y, width(), rowHeight_), guide);
+        }
         const qreal lineY = std::floor(y + rowHeight_) + 0.5;
-        QColor rowLine = lineColour_;
-        rowLine.setAlphaF((!row.drum && row.key % 12 == 0) ? 0.55f : 0.28f);
+        const bool octaveEdge = !row.drum && row.key % 12 == 0;
+        QColor rowLine = octaveEdge ? accent_ : lineColour_;
+        rowLine.setAlphaF(octaveEdge ? 0.34f : 0.32f);
         painter->setPen(QPen(rowLine, 1.0));
         painter->drawLine(QPointF(0.0, lineY), QPointF(width(), lineY));
     }
@@ -1685,6 +1713,14 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             }
         }
 
+        // A grip marks the editable end without widening its hit zone.
+        const bool grip = (hovered || bar.selected || bar.atCaret) && !bar.grace && !bar.legato &&
+                          !bar.tremolo && !bar.trill && w >= 22.0 && h >= 8.0;
+        if (grip) {
+            painter->setPen(QPen(fg, 1.5, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(QPointF(x + w - 4.0, y + 3.0), QPointF(x + w - 4.0, y + h - 3.0));
+        }
+        const qreal rightPad = grip ? 8.0 : 2.0;
         qreal leftPad = 2.5;
         const qreal markSize = std::clamp(h - 4.0, 4.0, 8.0);
 
@@ -1718,7 +1754,7 @@ void NotesLaneView::drawBars(QPainter* painter) const {
         if (bar.palmMute && w >= 14.0) {
             const QString pm = QStringLiteral("PM");
             const qreal pmW = metrics.horizontalAdvance(pm);
-            const qreal avail = (x + w - 2.0) - (x + leftPad);
+            const qreal avail = w - leftPad - rightPad;
             const qreal fretReserve =
                 wantsFretLabel ? metrics.horizontalAdvance(QString::number(bar.fret)) + 5.0 : 0.0;
             if (avail >= pmW + 2.0 + fretReserve) {
@@ -1731,9 +1767,24 @@ void NotesLaneView::drawBars(QPainter* painter) const {
             }
         }
 
+        // Reuse the spelling in the key strip. Preserve the string/fret
+        // annotation on short bars and skip dense repeated strokes.
+        const qreal room = w - leftPad - rightPad;
+        if (bar.firstStroke && !bar.tremolo && !bar.trill && !bar.deadNote &&
+            !bar.hasCustomTiming() && !bar.grace && room >= (wantsFretLabel ? 70.0 : 20.0) &&
+            bar.row >= 0 && static_cast<std::size_t>(bar.row) < rows_.size()) {
+            const auto& pitch = rows_[static_cast<std::size_t>(bar.row)].label;
+            const qreal advance = metrics.horizontalAdvance(pitch);
+            if (advance + (wantsFretLabel ? 42.0 : 4.0) <= room) {
+                painter->setPen(fg);
+                painter->drawText(QRectF(x + leftPad + 2.0, y, advance + 1.0, h),
+                                  Qt::AlignLeft | Qt::AlignVCenter, pitch);
+                leftPad += advance + 6.0;
+            }
+        }
         bool drewFretLabel = false;
         if (wantsFretLabel && w >= 10.0) {
-            const qreal availW = (x + w - 2.0) - (x + leftPad);
+            const qreal availW = w - leftPad - rightPad;
             if (availW >= 6.0) {
                 const QString full =
                     QStringLiteral("%1\u00B7%2").arg(static_cast<int>(bar.string)).arg(bar.fret);
@@ -2028,17 +2079,19 @@ void PitchHeaderView::paint(QPainter* painter) {
         const QFontMetricsF metrics(baseFont);
 
         const bool darkSurface = surface_.lightnessF() < 0.5f;
-        const QColor whiteKeyBg = darkSurface ? surface_.lighter(128) : surface_;
-        const QColor blackKeyCap =
-            darkSurface ? QColor(0x0f, 0x0e, 0x13) : QColor(0x28, 0x25, 0x30);
-        QColor inKeyTint = keyShade_;
-        if (inKeyTint.alpha() == 255) {
-            inKeyTint.setAlphaF(0.14f);
-        }
-        QColor inKeyMark = accent_;
-        inKeyMark.setAlphaF(0.60f);
-
-        const qreal capW = std::min(28.0, width() * 0.3);
+        const QColor ivory = darkSurface ? surface_.lighter(155) : surface_;
+        const QColor ebony = darkSurface ? surface_.darker(190) : ink_;
+        const qreal keyWidth = std::max(0.0, width() - std::clamp(width() * 0.40, 42.0, 62.0));
+        const qreal blackWidth = keyWidth * 0.76;
+        QFont octaveFont = baseFont;
+        octaveFont.setWeight(QFont::Bold);
+        const QFontMetricsF octaveMetrics(octaveFont);
+        QColor tint = keyShade_;
+        tint.setAlphaF(0.16f);
+        QColor edge = lineColour_;
+        edge.setAlphaF(0.68f);
+        QColor gloss(Qt::white);
+        gloss.setAlphaF(0.17f);
 
         for (int r = firstRow; r < lastRow; ++r) {
             const PitchRow& row = rows[static_cast<std::size_t>(r)];
@@ -2065,35 +2118,39 @@ void PitchHeaderView::paint(QPainter* painter) {
                 continue;
             }
 
-            const qreal labelAreaW = row.blackKey ? std::max(0.0, width() - capW) : width();
-            painter->fillRect(QRectF(0.0, y, labelAreaW, rowH),
-                              row.blackKey ? surface_ : whiteKeyBg);
-            if (row.inKey) {
-                painter->fillRect(QRectF(0.0, y, labelAreaW, rowH), inKeyTint);
-                painter->fillRect(QRectF(0.0, y + 1.0, 3.0, std::max(1.0, rowH - 2.0)), inKeyMark);
-            }
+            const bool octave = row.key % 12 == 0;
+            const qreal bottom = std::floor(y + rowH) + 0.5;
+            painter->fillRect(QRectF(0.0, y, keyWidth, rowH), ivory);
+            painter->setPen(QPen(edge, 1.0));
             if (row.blackKey) {
-                painter->fillRect(QRectF(width() - capW, y + 0.5, capW, std::max(1.0, rowH - 1.0)),
-                                  blackKeyCap);
+                // Natural keys meet halfway behind each raised accidental.
+                painter->drawLine(QPointF(blackWidth, y + rowH / 2.0),
+                                  QPointF(keyWidth, y + rowH / 2.0));
+                painter->setBrush(ebony);
+                painter->setPen(Qt::NoPen);
+                painter->drawRoundedRect(QRectF(-3.0, y + 0.75, blackWidth + 3.0, rowH - 1.5), 2.0,
+                                         2.0);
+                if (rowH >= 9.0 && blackWidth > 6.0) {
+                    painter->fillRect(QRectF(0.0, y + 2.0, blackWidth - 3.0, 1.0), gloss);
+                }
+            } else if (r + 1 == static_cast<int>(rows.size()) ||
+                       !rows[static_cast<std::size_t>(r + 1)].blackKey) {
+                painter->drawLine(QPointF(0.0, bottom), QPointF(keyWidth, bottom));
             }
-
-            QFont rowFont = baseFont;
-            if (row.key % 12 == 0) {
-                rowFont.setWeight(QFont::DemiBold);
+            if (octave) {
+                painter->fillRect(QRectF(keyWidth, y, width() - keyWidth, rowH), tint);
             }
-            painter->setFont(rowFont);
-            painter->setPen(row.inKey ? ink_ : inkSoft_);
-            const qreal textW = std::max(0.0, width() - capW - 12.0);
-            const QString elided =
-                QFontMetricsF(rowFont).elidedText(row.label, Qt::ElideRight, textW);
-            painter->drawText(QRectF(8.0, y, textW, rowH), Qt::AlignLeft | Qt::AlignVCenter,
-                              elided);
-
-            const qreal sepY = std::floor(y + rowH) + 0.5;
-            QColor sep = lineColour_;
-            sep.setAlphaF(row.key % 12 == 0 ? 0.85f : 0.45f);
-            painter->setPen(QPen(sep, 1.0));
-            painter->drawLine(QPointF(0.0, sepY), QPointF(width(), sepY));
+            if (row.inKey) {
+                painter->fillRect(QRectF(keyWidth, y + 1.0, 2.0, rowH - 2.0), accent_);
+            }
+            painter->setFont(octave ? octaveFont : baseFont);
+            painter->setPen(octave ? accent_ : row.inKey ? ink_ : inkSoft_);
+            const qreal textW = std::max(0.0, width() - keyWidth - 6.0);
+            const auto& measure = octave ? octaveMetrics : metrics;
+            painter->drawText(QRectF(keyWidth + 3.0, y, textW, rowH), Qt::AlignCenter,
+                              measure.elidedText(row.label, Qt::ElideRight, textW));
+            painter->setPen(QPen(octave ? accent_ : edge, 1.0));
+            painter->drawLine(QPointF(keyWidth, bottom), QPointF(width(), bottom));
         }
     }
 

@@ -27,6 +27,148 @@ AppDialog {
 
     readonly property string scopeApp: qsTr("App")
     readonly property string scopeWindow: qsTr("Window")
+    readonly property string scopeSession: qsTr("Window (session)")
+    readonly property string scopeSong: qsTr("Current song")
+
+    readonly property string activeLanguageCode: qsTr("en", "ISO 639-1 code of the active UI language")
+    readonly property string languageLabel: activeLanguageCode === "es"
+                                            ? qsTr("Spanish")
+                                            : qsTr("English")
+
+    readonly property var hostWindow: root.parent ? root.parent.Window.window : null
+    readonly property bool hasHostNotesByClick: hostWindow !== null
+                                                && hostWindow.notesByClick !== undefined
+                                                && typeof hostWindow.notesByClick === "boolean"
+    readonly property bool hasNotesByClickControl: hasHostNotesByClick || root.view !== null
+    readonly property bool notesByClickValue: hasHostNotesByClick
+                                              ? Boolean(hostWindow.notesByClick)
+                                              : (root.view !== null ? root.view.notesByClick : false)
+    readonly property bool hasOpenScore: root.document !== null && root.document.pageCount > 0
+    readonly property string effectiveZoomFit: root.view ? root.view.fit : root.windowSettings.zoomFit
+    readonly property real effectiveZoom: root.view ? root.view.zoom : root.windowSettings.zoom
+    readonly property string scoreViewText: {
+        if (!hasOpenScore)
+            return qsTr("No song open");
+        if (!root.document.hasTablature)
+            return qsTr("Notation only");
+        if (root.document.mixedViews)
+            return qsTr("Mixed per track");
+        if (root.document.view === ScoreDocument.Standard)
+            return qsTr("Notation");
+        if (root.document.view === ScoreDocument.Tablature)
+            return qsTr("Tablature");
+        return qsTr("Both");
+    }
+
+    readonly property var mouseGestures: [
+        {
+            id: "scoreCaret",
+            scope: qsTr("Score"),
+            gesture: qsTr("Left-click"),
+            action: qsTr("Moves the caret to the beat and string under the pointer and parks playback there."),
+            conflict: qsTr("Clicking a highlighted symbol edits that symbol; when Notes by click is on, clicking an empty notation staff inserts a note instead.")
+        },
+        {
+            id: "scoreNotesByClick",
+            scope: qsTr("Score · Notation"),
+            gesture: qsTr("Shift + Left-click"),
+            action: qsTr("Adds the clicked pitch to the beat's chord when Notes by click is enabled."),
+            conflict: qsTr("Active only on notation staves while Notes by click is turned on.")
+        },
+        {
+            id: "scoreMeasureMenu",
+            scope: qsTr("Score"),
+            gesture: qsTr("Right-click"),
+            action: qsTr("Selects the beat under the pointer and opens the Measure popup."),
+            conflict: ""
+        },
+        {
+            id: "scoreZoomScroll",
+            scope: qsTr("Score"),
+            gesture: qsTr("Wheel / Drag / Ctrl + Wheel"),
+            action: qsTr("Wheel or drag scrolls pages; Ctrl + Wheel (or pinch) zooms the score and switches fit mode to Custom."),
+            conflict: qsTr("Plain Wheel scrolls rather than zooming; hold Ctrl to zoom.")
+        },
+        {
+            id: "scoreLayoutGrips",
+            scope: qsTr("Score · Guides"),
+            gesture: qsTr("Drag / Double-click grip"),
+            action: qsTr("Adjusts column room or barline spacing when Show layout adjustments is on; double-click edits the exact value."),
+            conflict: qsTr("Press Esc during a drag to cancel without editing; handles appear only when Show layout adjustments is enabled.")
+        },
+        {
+            id: "instrumentToggle",
+            scope: qsTr("Tablature · Instrument panel"),
+            gesture: qsTr("Left-click fret or key"),
+            action: qsTr("Toggles the clicked fret or piano key at the caret and auditions the note."),
+            conflict: ""
+        },
+        {
+            id: "pianoRollEdit",
+            scope: qsTr("Lower panel · Piano roll"),
+            gesture: qsTr("Click / Drag / Right-edge drag"),
+            action: qsTr("Click an empty grid cell to add a note, drag a note bar to move it, drag its right edge to resize, or right-click for the note menu."),
+            conflict: qsTr("Shift + Click or Ctrl + Click modifies note selection; Esc cancels an active drag or clears selection.")
+        },
+        {
+            id: "lanesEdit",
+            scope: qsTr("Lower panel · Dynamics & Mix"),
+            gesture: qsTr("Drag / Shift + Drag / Right-click"),
+            action: qsTr("Drags velocity stalks or mix points; right-click opens the lane menu."),
+            conflict: qsTr("Shift + Drag draws a velocity ramp in Dynamics, or adjusts in fine 1 px steps in Mix.")
+        },
+        {
+            id: "timelineNav",
+            scope: qsTr("Lower panel · Tracks timeline"),
+            gesture: qsTr("Wheel / Shift + Wheel / Ctrl + Wheel"),
+            action: qsTr("Wheel scrolls lanes vertically (or time on the ruler), Shift + Wheel scrolls time horizontally, and Ctrl + Wheel zooms time around the pointer."),
+            conflict: qsTr("Double-click the Tracks ruler to fit the whole song.")
+        },
+        {
+            id: "songStringSeek",
+            scope: qsTr("Song string · Ruler"),
+            gesture: qsTr("Click or Drag"),
+            action: qsTr("Seeks playback directly to the clicked or dragged time in the song."),
+            conflict: ""
+        }
+    ]
+
+    function setNotesByClick(on: bool) {
+        if (hasHostNotesByClick)
+            hostWindow.notesByClick = on;
+        else if (root.view)
+            root.view.notesByClick = on;
+    }
+
+    function commandItem(commandId: string): var {
+        const win = root.hostWindow;
+        if (!win || !win.commandItems)
+            return null;
+        const items = win.commandItems;
+        for (let i = 0; i < items.length; ++i) {
+            if (items[i] && items[i].command === commandId)
+                return items[i];
+        }
+        return null;
+    }
+
+    function applyZoomFit(fit: string) {
+        if (root.view) {
+            if (fit === "width") {
+                if (root.hasOpenScore)
+                    root.view.fitWidth();
+                else
+                    root.view.fit = "width";
+            } else {
+                if (root.hasOpenScore)
+                    root.view.fitPage();
+                else
+                    root.view.fit = "page";
+            }
+        } else {
+            root.windowSettings.zoomFit = fit;
+        }
+    }
 
     readonly property string defaultLightTheme: Themes.lightThemes.length > 0
                                                 ? Themes.lightThemes[0].id : ""
@@ -68,8 +210,12 @@ AppDialog {
 
     function currentValueText(prefId: string): string {
         switch (prefId) {
+        case "language":
+            return languageLabel;
         case "checkUpdatesAtStart":
             return updateCheck.checkAtStart ? qsTr("On") : qsTr("Off");
+        case "panelLayout":
+            return windowSettings.remember ? qsTr("Saved automatically") : qsTr("Session only");
         case "appearance":
             return labelForId(appearances, Themes.appearance, qsTr("Like the system"));
         case "lightTheme":
@@ -92,10 +238,23 @@ AppDialog {
             const found = secondDigitChoices.find(c => c.value === windowSettings.secondDigit);
             return found ? found.label : qsTr("Within 0.7 seconds");
         }
+        case "insertMode":
+            return !hasOpenScore ? qsTr("No song open")
+                                 : (document.insertMode ? qsTr("Insert") : qsTr("Replace"));
+        case "notesByClick":
+            return notesByClickValue ? qsTr("On") : qsTr("Off");
         case "keyPreset":
             return KeyMap.presetLabel(KeyMap.preset);
+        case "keyboardShortcuts": {
+            KeyMap.labels;
+            return KeyMap.anyChosen() ? qsTr("Customised") : qsTr("Preset defaults");
+        }
+        case "mouseGestures":
+            return qsTr("%n gesture(s)", "", mouseGestures.length);
         case "continuous":
             return windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view");
+        case "scoreView":
+            return scoreViewText;
         case "dimInactiveVoices":
             return windowSettings.dimInactiveVoices ? qsTr("Dim inactive voices")
                                                     : qsTr("Show all voices");
@@ -104,6 +263,14 @@ AppDialog {
         case "lowerPanelFullWidth":
             return windowSettings.lowerPanelFullWidth ? qsTr("Full window")
                                                       : qsTr("Score width");
+        case "zoomFit":
+            return effectiveZoomFit === "width"
+                   ? qsTr("Fit width")
+                   : effectiveZoomFit === "page"
+                     ? qsTr("Fit page")
+                     : qsTr("Custom (%1 %)").arg(Math.round(effectiveZoom * 100));
+        case "scoreZoom":
+            return Math.round(effectiveZoom * 100) + " %";
         case "metronome":
             return (document && document.metronome) ? qsTr("On") : qsTr("Off");
         case "countIn":
@@ -399,6 +566,7 @@ AppDialog {
         property string valueText: root.currentValueText(prefId)
         property string helpText: meta ? meta.description : ""
         property bool isDefault: true
+        property bool showReset: true
         default property alias controlData: controlSlot.data
 
         signal resetRequested()
@@ -479,12 +647,35 @@ AppDialog {
                 }
                 TextButton {
                     objectName: "prefReset-" + prefRow.prefId
+                    visible: prefRow.showReset
                     text: qsTr("Reset")
                     Accessible.name: qsTr("Reset %1").arg(prefRow.title)
                     enabled: !prefRow.isDefault
                     onClicked: prefRow.resetRequested()
                 }
             }
+        }
+    }
+
+    component SectionHeading: RowLayout {
+        id: heading
+
+        required property string title
+
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        spacing: 8
+
+        PlainLabel {
+            text: heading.title
+            font.pixelSize: Theme.fontSmall
+            font.weight: Font.DemiBold
+            color: Theme.inkSoft
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Theme.line
         }
     }
 
@@ -1076,6 +1267,20 @@ AppDialog {
         ColumnLayout {
             spacing: 10
 
+            SectionHeading {
+                title: qsTr("Language")
+            }
+
+            PreferenceRow {
+                prefId: "language"
+                scope: root.scopeApp
+                showReset: false
+            }
+
+            SectionHeading {
+                title: qsTr("Startup and windows")
+            }
+
             PreferenceRow {
                 prefId: "checkUpdatesAtStart"
                 title: qsTr("Check for updates at start")
@@ -1093,8 +1298,27 @@ AppDialog {
                 }
             }
 
-            CategoryNote {
-                text: qsTr("Language and startup window preferences will be organised here.")
+            PreferenceRow {
+                prefId: "panelLayout"
+                scope: root.scopeWindow
+                showReset: false
+
+                RowLayout {
+                    objectName: "prefControl-panelLayout"
+                    spacing: 8
+
+                    TextButton {
+                        objectName: "prefAction-resetPanels"
+                        text: qsTr("Put every panel back")
+                        enabled: root.commandItem("view.resetPanels") !== null
+                        Accessible.name: qsTr("Put every panel back")
+                        onClicked: {
+                            const item = root.commandItem("view.resetPanels");
+                            if (item)
+                                item.triggered();
+                        }
+                    }
+                }
             }
         }
     }
@@ -1104,6 +1328,15 @@ AppDialog {
 
         ColumnLayout {
             spacing: 10
+
+            CategoryNote {
+                objectName: "appearanceScopeNote"
+                text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.")
+            }
+
+            SectionHeading {
+                title: qsTr("Theme")
+            }
 
             PreferenceRow {
                 prefId: "appearance"
@@ -1156,6 +1389,10 @@ AppDialog {
                 }
             }
 
+            SectionHeading {
+                title: qsTr("Paper")
+            }
+
             PreferenceRow {
                 prefId: "lightThemePage"
                 scope: root.scopeWindow
@@ -1190,6 +1427,10 @@ AppDialog {
                 }
             }
 
+            SectionHeading {
+                title: qsTr("Scale and motion")
+            }
+
             PreferenceRow {
                 prefId: "interfaceScale"
                 scope: root.scopeWindow
@@ -1202,6 +1443,10 @@ AppDialog {
                     currentIndex: Math.max(0, root.scalePercents.indexOf(root.windowSettings.interfaceScale))
                     onActivated: index => root.windowSettings.interfaceScale = root.scalePercents[index]
                 }
+            }
+
+            CategoryNote {
+                text: qsTr("Interface transitions follow Ghostnote's standard timings.")
             }
 
             FoldableSection {
@@ -1259,8 +1504,23 @@ AppDialog {
 
         ColumnLayout {
             readonly property var keyPresets: KeyMap.presets()
+            property string gestureFilter: ""
+            readonly property var filteredGestures: {
+                const query = gestureFilter.trim().toLowerCase();
+                if (query.length === 0)
+                    return root.mouseGestures;
+                return root.mouseGestures.filter(item =>
+                    item.scope.toLowerCase().includes(query)
+                    || item.gesture.toLowerCase().includes(query)
+                    || item.action.toLowerCase().includes(query)
+                    || item.conflict.toLowerCase().includes(query));
+            }
 
             spacing: 10
+
+            SectionHeading {
+                title: qsTr("Note entry")
+            }
 
             PreferenceRow {
                 prefId: "secondDigit"
@@ -1281,6 +1541,50 @@ AppDialog {
             }
 
             PreferenceRow {
+                prefId: "insertMode"
+                scope: root.scopeSong
+                isDefault: !root.hasOpenScore || !root.document.insertMode
+                onResetRequested: {
+                    if (root.hasOpenScore)
+                        root.document.insertMode = false;
+                }
+
+                SegmentedControl {
+                    objectName: "prefControl-insertMode"
+                    enabled: root.hasOpenScore
+                    labels: [qsTr("Replace"), qsTr("Insert")]
+                    currentIndex: (root.hasOpenScore && root.document.insertMode) ? 1 : 0
+                    onActivated: index => {
+                        if (root.hasOpenScore)
+                            root.document.insertMode = (index === 1);
+                    }
+                }
+            }
+
+            PreferenceRow {
+                prefId: "notesByClick"
+                scope: root.scopeSession
+                isDefault: !root.notesByClickValue
+                onResetRequested: root.setNotesByClick(false)
+
+                SegmentedControl {
+                    objectName: "prefControl-notesByClick"
+                    enabled: root.hasNotesByClickControl
+                    labels: [qsTr("Off"), qsTr("On")]
+                    currentIndex: root.notesByClickValue ? 1 : 0
+                    onActivated: index => root.setNotesByClick(index === 1)
+                }
+            }
+
+            CategoryNote {
+                text: qsTr("Fill short voices from Edit ▸ Fill with rests or the score's gap marker, and insert or select measures from Edit or the score.")
+            }
+
+            SectionHeading {
+                title: qsTr("Shortcuts")
+            }
+
+            PreferenceRow {
                 prefId: "keyPreset"
                 title: qsTr("Keyboard shortcut preset")
                 scope: root.scopeApp
@@ -1298,16 +1602,132 @@ AppDialog {
                     Accessible.name: qsTr("Keyboard shortcut preset")
                     onActivated: index => KeyMap.preset = keyPresets[index]
                 }
-                TextButton {
-                    objectName: "prefAction-openKeys"
-                    text: qsTr("Keys…")
-                    Accessible.name: qsTr("Configure individual keyboard shortcuts")
-                    onClicked: root.openKeysRequested()
+            }
+
+            PreferenceRow {
+                prefId: "keyboardShortcuts"
+                scope: root.scopeApp
+                isDefault: {
+                    KeyMap.labels;
+                    return !KeyMap.anyChosen();
+                }
+                onResetRequested: KeyMap.restoreAll()
+
+                RowLayout {
+                    objectName: "prefControl-keyboardShortcuts"
+                    spacing: 8
+
+                    TextButton {
+                        objectName: "prefAction-openKeys"
+                        text: qsTr("Keys…")
+                        Accessible.name: qsTr("Configure individual keyboard shortcuts")
+                        onClicked: root.openKeysRequested()
+                    }
                 }
             }
 
-            CategoryNote {
-                text: qsTr("Note entry, rest handling, and measure extension preferences will expand here.")
+            FoldableSection {
+                sectionId: "mouseGestures"
+                title: PreferencesCatalog.sectionTitle("mouseGestures")
+                summary: qsTr("Score, tablature, lower panel, and timeline interactions")
+
+                ColumnLayout {
+                    objectName: "prefRow-mouseGestures"
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Field {
+                        id: gestureFilterField
+
+                        objectName: "prefControl-mouseGestures"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Filter gestures (e.g. wheel, right-click, piano roll)…")
+                        Accessible.name: qsTr("Filter mouse gestures")
+                        text: gestureFilter
+                        onTextChanged: gestureFilter = text
+                    }
+
+                    Repeater {
+                        model: filteredGestures
+
+                        delegate: Rectangle {
+                            required property var modelData
+
+                            objectName: "mouseGesture-" + modelData.id
+                            Layout.fillWidth: true
+                            implicitHeight: gestureColumn.implicitHeight + 16
+                            radius: Theme.radiusCard
+                            color: Theme.bar
+                            border.color: Theme.line
+
+                            ColumnLayout {
+                                id: gestureColumn
+
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    PlainLabel {
+                                        Layout.fillWidth: true
+                                        text: modelData.gesture
+                                        font.pixelSize: Theme.fontBody
+                                        font.weight: Font.DemiBold
+                                        color: Theme.ink
+                                        wrapMode: Text.Wrap
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: gestureScopeLabel.implicitWidth + 12
+                                        implicitHeight: gestureScopeLabel.implicitHeight + 4
+                                        radius: Theme.radiusSmall
+                                        color: Theme.hover
+                                        border.color: Theme.line
+
+                                        PlainLabel {
+                                            id: gestureScopeLabel
+
+                                            anchors.centerIn: parent
+                                            text: modelData.scope
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.inkSoft
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.action
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.ink
+                                    wrapMode: Text.Wrap
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: modelData.conflict.length > 0
+                                    text: modelData.conflict
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.inkSoft
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        objectName: "mouseGesturesEmpty"
+                        Layout.fillWidth: true
+                        visible: filteredGestures.length === 0
+                        text: qsTr("No mouse gestures match “%1”.").arg(gestureFilter.trim())
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
+                }
             }
         }
     }
@@ -1317,6 +1737,15 @@ AppDialog {
 
         ColumnLayout {
             spacing: 10
+
+            CategoryNote {
+                objectName: "scoreScopeNote"
+                text: qsTr("Window defaults apply across songs. Track display changes all tracks of the current song without editing its saved layout.")
+            }
+
+            SectionHeading {
+                title: qsTr("View defaults")
+            }
 
             PreferenceRow {
                 prefId: "continuous"
@@ -1332,6 +1761,40 @@ AppDialog {
                     labels: [qsTr("Page view"), qsTr("Continuous view")]
                     currentIndex: root.windowSettings.continuous ? 1 : 0
                     onActivated: index => root.windowSettings.continuous = (index === 1)
+                }
+            }
+
+            PreferenceRow {
+                prefId: "scoreView"
+                scope: root.scopeSong
+                isDefault: !root.hasOpenScore || !root.document.hasTablature
+                           || (!root.document.mixedViews
+                               && root.document.view === ScoreDocument.Both)
+                onResetRequested: {
+                    if (root.hasOpenScore && root.document.hasTablature)
+                        root.document.view = ScoreDocument.Both;
+                }
+
+                SegmentedControl {
+                    objectName: "prefControl-scoreView"
+                    enabled: root.hasOpenScore && root.document.hasTablature
+                    labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
+                    currentIndex: (!root.hasOpenScore || !root.document.hasTablature
+                                   || root.document.mixedViews)
+                                  ? -1
+                                  : (root.document.view === ScoreDocument.Standard
+                                     ? 0
+                                     : (root.document.view === ScoreDocument.Tablature ? 1 : 2))
+                    onActivated: index => {
+                        if (!root.hasOpenScore || !root.document.hasTablature)
+                            return;
+                        if (index === 0)
+                            root.document.view = ScoreDocument.Standard;
+                        else if (index === 1)
+                            root.document.view = ScoreDocument.Tablature;
+                        else
+                            root.document.view = ScoreDocument.Both;
+                    }
                 }
             }
 
@@ -1354,6 +1817,28 @@ AppDialog {
             }
 
             PreferenceRow {
+                prefId: "lowerPanelFullWidth"
+                title: qsTr("Lower panel width")
+                scope: root.scopeWindow
+                valueText: root.windowSettings.lowerPanelFullWidth ? qsTr("Full window")
+                                                                  : qsTr("Score width")
+                helpText: qsTr("Extends the lower panel across the entire window width beneath the side panels.")
+                isDefault: !root.windowSettings.lowerPanelFullWidth
+                onResetRequested: root.windowSettings.lowerPanelFullWidth = false
+
+                SegmentedControl {
+                    objectName: "prefControl-lowerPanelFullWidth"
+                    labels: [qsTr("Score width"), qsTr("Full window")]
+                    currentIndex: root.windowSettings.lowerPanelFullWidth ? 1 : 0
+                    onActivated: index => root.windowSettings.lowerPanelFullWidth = (index === 1)
+                }
+            }
+
+            SectionHeading {
+                title: qsTr("Guides")
+            }
+
+            PreferenceRow {
                 prefId: "layoutMarks"
                 title: qsTr("Show layout adjustments")
                 scope: root.scopeWindow
@@ -1370,21 +1855,69 @@ AppDialog {
                 }
             }
 
+            CategoryNote {
+                text: qsTr("Short-voice gap markers appear automatically when a measure does not add up; inactive voice dimming softens non-active voices.")
+            }
+
+            SectionHeading {
+                title: qsTr("Zoom")
+            }
+
             PreferenceRow {
-                prefId: "lowerPanelFullWidth"
-                title: qsTr("Lower panel width")
+                prefId: "zoomFit"
                 scope: root.scopeWindow
-                valueText: root.windowSettings.lowerPanelFullWidth ? qsTr("Full window")
-                                                                  : qsTr("Score width")
-                helpText: qsTr("Extends the lower panel across the entire window width beneath the side panels.")
-                isDefault: !root.windowSettings.lowerPanelFullWidth
-                onResetRequested: root.windowSettings.lowerPanelFullWidth = false
+                isDefault: root.effectiveZoomFit === "page"
+                onResetRequested: root.applyZoomFit("page")
 
                 SegmentedControl {
-                    objectName: "prefControl-lowerPanelFullWidth"
-                    labels: [qsTr("Score width"), qsTr("Full window")]
-                    currentIndex: root.windowSettings.lowerPanelFullWidth ? 1 : 0
-                    onActivated: index => root.windowSettings.lowerPanelFullWidth = (index === 1)
+                    objectName: "prefControl-zoomFit"
+                    labels: [qsTr("Fit page"), qsTr("Fit width")]
+                    currentIndex: root.effectiveZoomFit === "page"
+                                  ? 0
+                                  : (root.effectiveZoomFit === "width" ? 1 : -1)
+                    onActivated: index => root.applyZoomFit(index === 1 ? "width" : "page")
+                }
+            }
+
+            PreferenceRow {
+                prefId: "scoreZoom"
+                scope: root.scopeWindow
+                isDefault: root.effectiveZoomFit === "page"
+                onResetRequested: root.applyZoomFit("page")
+
+                RowLayout {
+                    objectName: "prefControl-scoreZoom"
+                    spacing: 8
+
+                    TextButton {
+                        objectName: "prefAction-zoomOut"
+                        text: qsTr("Zoom out")
+                        enabled: root.view !== null && root.hasOpenScore
+                                 && root.view.zoom > root.view.minZoom
+                        Accessible.name: qsTr("Zoom out")
+                        onClicked: {
+                            if (root.view)
+                                root.view.zoomOut();
+                        }
+                    }
+
+                    PlainLabel {
+                        text: Math.round(root.effectiveZoom * 100) + " %"
+                        font: Theme.figuresSmall
+                        color: Theme.ink
+                    }
+
+                    TextButton {
+                        objectName: "prefAction-zoomIn"
+                        text: qsTr("Zoom in")
+                        enabled: root.view !== null && root.hasOpenScore
+                                 && root.view.zoom < root.view.maxZoom
+                        Accessible.name: qsTr("Zoom in")
+                        onClicked: {
+                            if (root.view)
+                                root.view.zoomIn();
+                        }
+                    }
                 }
             }
         }

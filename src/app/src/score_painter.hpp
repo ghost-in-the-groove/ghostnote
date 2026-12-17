@@ -11,6 +11,8 @@
 #include <QString>
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 
 namespace ghostnote::app {
 
@@ -50,14 +52,19 @@ struct ScoreColours {
 /// Paints display lists: glyphs of the music font and text as outlines, lines,
 /// beams, curves and polygons as shapes, in the order the SVG writer uses.
 /// Painting works the same on every platform, without a screen and on any
-/// thread: each call makes its own font objects, and copies share the font
-/// bytes.
+/// thread: each thread keeps a bounded cache of its own font objects and glyph
+/// outlines, and copies share the font bytes.
 class ScorePainter {
 public:
+    static constexpr std::size_t kMaxThreadCacheFaces = 32;
+
     explicit ScorePainter(ScoreFonts fonts);
 
     /// Whether the music font could be read.
     [[nodiscard]] bool isValid() const;
+
+    /// Number of font/size outline caches held on the calling thread.
+    [[nodiscard]] static std::size_t threadCacheSize();
 
     /// Paints `list` with one staff space `scale` pixels long, its (0, 0) at
     /// the painter's origin, in the ink of `colours`; what clears the lines
@@ -74,6 +81,7 @@ public:
 
 private:
     ScoreFonts fonts_;
+    std::uint64_t id_ = 0;
 };
 
 } // namespace ghostnote::app

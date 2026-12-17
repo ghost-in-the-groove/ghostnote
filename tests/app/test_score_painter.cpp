@@ -18,7 +18,9 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <utility>
+#include <vector>
 
 using ghostnote::app::ScoreColours;
 using ghostnote::app::ScoreFonts;
@@ -462,4 +464,119 @@ TEST_CASE("Score painter: with no voice dimmed, voices 2 to 4 take their inks", 
     const QRgb dimPx = pixelAt(dimmed, 12.0, 5.0);
     CHECK(qRed(dimPx) == qGreen(dimPx));
     CHECK(qGray(dimPx) > 100);
+}
+
+TEST_CASE("Score painter: repeated paints and zoom sweeps stay pixel-identical and bounded",
+          "[app]") {
+    DisplayList list = blank(30.0, -3.0, 6.0);
+    list.glyphs.push_back(GlyphItem{.origin = {2.0, 2.0}, .glyph = Glyph::GClef});
+    list.glyphs.push_back(GlyphItem{.origin = {6.0, 2.5}, .glyph = Glyph::NoteheadBlack});
+    list.glyphs.push_back(
+        GlyphItem{.origin = {9.0, 3.0}, .scale = 0.7, .glyph = Glyph::NoteheadBlack});
+    list.texts.push_back(TextItem{.text = "Allegro",
+                                  .origin = {2.0, -0.5},
+                                  .size = 2.0,
+                                  .align = TextAlign::Left,
+                                  .face = TextFace::Bold,
+                                  .role = Role::Tempo});
+    list.texts.push_back(TextItem{.text = "rit.",
+                                  .origin = {12.0, -0.5},
+                                  .size = 1.6,
+                                  .align = TextAlign::Left,
+                                  .face = TextFace::Italic,
+                                  .role = Role::BeatText});
+    list.texts.push_back(TextItem{.text = "12",
+                                  .origin = {20.0, 4.5},
+                                  .size = 1.2,
+                                  .align = TextAlign::Centre,
+                                  .face = TextFace::Regular,
+                                  .knockout = true,
+                                  .role = Role::FretNumber});
+
+    const ScorePainter fresh(
+        ScoreFonts::fromDirectory(QString::fromStdU16String(kFonts.generic_u16string())));
+    REQUIRE(fresh.isValid());
+
+    const QImage expectedAt8 = fresh.render(list, 8.0);
+    const QImage expectedAt12 = fresh.render(list, 12.0);
+    CHECK(fresh.render(list, 8.0) == expectedAt8);
+    CHECK(fresh.render(list, 12.0) == expectedAt12);
+
+    // Sweeping across many zoom steps must bound the per-thread outline cache.
+    for (int step = 0; step < 60; ++step) {
+        const double scale = 4.0 + 0.25 * static_cast<double>(step);
+        const QImage frame = fresh.render(list, scale);
+        CHECK(frame.width() > 0);
+        CHECK(ScorePainter::threadCacheSize() > 0);
+        CHECK(ScorePainter::threadCacheSize() <= ScorePainter::kMaxThreadCacheFaces);
+    }
+
+    // Re-rendering previously evicted scales reproduces identical pixels.
+    CHECK(fresh.render(list, 8.0) == expectedAt8);
+    CHECK(fresh.render(list, 12.0) == expectedAt12);
+
+    // Bundled resource fonts share uncompressed static bytes and paint identically.
+    const ScoreFonts resourceFonts = ScoreFonts::fromDirectory(QStringLiteral(":/fonts"));
+    REQUIRE_FALSE(resourceFonts.music.isEmpty());
+    REQUIRE_FALSE(resourceFonts.text.isEmpty());
+    REQUIRE_FALSE(resourceFonts.italic.isEmpty());
+    REQUIRE_FALSE(resourceFonts.bold.isEmpty());
+    const ScorePainter fromResources(resourceFonts);
+    REQUIRE(fromResources.isValid());
+    CHECK(fromResources.render(list, 8.0) == expectedAt8);
+}
+
+TEST_CASE("Score painter: concurrent paints across threads match single-thread output", "[app]") {
+    DisplayList list = blank(26.0, -3.0, 6.0);
+    list.glyphs.push_back(GlyphItem{.origin = {2.0, 2.0}, .glyph = Glyph::GClef});
+    list.glyphs.push_back(GlyphItem{.origin = {7.0, 2.0}, .glyph = Glyph::NoteheadWhole});
+    list.texts.push_back(TextItem{.text = "Chorus",
+                                  .origin = {2.0, -0.5},
+                                  .size = 2.0,
+                                  .align = TextAlign::Left,
+                                  .face = TextFace::Bold,
+                                  .role = Role::Section});
+    list.texts.push_back(TextItem{.text = "palm mute",
+                                  .origin = {10.0, -0.5},
+                                  .size = 1.5,
+                                  .align = TextAlign::Left,
+                                  .face = TextFace::Italic,
+                                  .role = Role::BeatText});
+    list.texts.push_back(TextItem{.text = "7",
+                                  .origin = {7.0, 4.0},
+                                  .size = 1.3,
+                                  .align = TextAlign::Centre,
+                                  .face = TextFace::Regular,
+                                  .knockout = true,
+                                  .role = Role::FretNumber});
+
+    const QImage expectedLow = painter().render(list, 6.6, 1.0);
+    const QImage expectedHigh = painter().render(list, 13.2, 2.0);
+
+    constexpr std::size_t kThreads = 8;
+    constexpr int kIterations = 8;
+    std::vector<bool> ok(kThreads, true);
+    std::vector<std::size_t> cacheSizes(kThreads, 0);
+    std::vector<std::thread> workers;
+    workers.reserve(kThreads);
+    for (std::size_t t = 0; t < kThreads; ++t) {
+        workers.emplace_back([&, t] {
+            for (int i = 0; i < kIterations; ++i) {
+                const bool high = (i % 2) != 0;
+                const QImage actual = painter().render(list, high ? 13.2 : 6.6, high ? 2.0 : 1.0);
+                if (actual != (high ? expectedHigh : expectedLow)) {
+                    ok[t] = false;
+                }
+            }
+            cacheSizes[t] = ScorePainter::threadCacheSize();
+        });
+    }
+    for (std::thread& worker : workers) {
+        worker.join();
+    }
+    for (std::size_t t = 0; t < kThreads; ++t) {
+        CHECK(ok[t]);
+        CHECK(cacheSizes[t] > 0);
+        CHECK(cacheSizes[t] <= ScorePainter::kMaxThreadCacheFaces);
+    }
 }

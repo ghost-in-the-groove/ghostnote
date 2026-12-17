@@ -2055,7 +2055,7 @@ Give the score more room and make the controls easy to find. See the
 - [ ] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track
 - [x] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
-- [ ] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
+- [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
 - [ ] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom

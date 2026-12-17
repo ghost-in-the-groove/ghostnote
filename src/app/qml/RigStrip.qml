@@ -9,6 +9,7 @@
 // the Effects. Every edit is one undo step; the knobs are heard while turned.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import Ghostnote.App
 
 Item {
@@ -334,6 +335,7 @@ Item {
                                         audible: entry.audible
                                         effectId: entry.effectId
                                         macros: entry.macros
+                                        missingName: root.editor.files.missingNames[String(entry.effectId)] ?? ""
                                         viewing: root.viewing
                                         faces: root.faces
                                         tint: root.tint
@@ -526,6 +528,7 @@ Item {
         sourceComponent: EffectView {
             objectName: "rigView"
             editor: root.editor
+            files: root.editor.files
             meters: root.meters
             tint: root.tint
         }
@@ -559,7 +562,36 @@ Item {
                 onObjectAdded: (index, object) => addMenu.insertItem(index, object)
                 onObjectRemoved: (index, object) => addMenu.removeItem(object)
             }
+
+            // A capture or a cabinet's response chosen from a file makes the
+            // block with it, in one step (ADR-0441, section 7).
+            AppMenuSeparator {
+                visible: addMenu.part === 2 || addMenu.part === 3
+            }
+            AppMenuItem {
+                objectName: "rigAddFromFile"
+                shown: addMenu.part === 2 || addMenu.part === 3
+                text: addMenu.part === 2 ? qsTr("Capture from a file...")
+                                         : qsTr("Cabinet from a response file...")
+                enabled: !root.editor.full
+                disabledReason: qsTr("A rig holds %n blocks at most.", "", root.editor.most)
+                onTriggered: {
+                    fileDialog.part = addMenu.part;
+                    fileDialog.open();
+                }
+            }
         }
+    }
+    FileDialog {
+        id: fileDialog
+
+        /// The section the file is for: 2 the amp's (a capture), 3 the cabinet's.
+        property int part: 2
+
+        title: part === 2 ? qsTr("Choose a capture") : qsTr("Choose an impulse response")
+        nameFilters: part === 2 ? [qsTr("Captures (*.nam)"), qsTr("All files (*)")]
+                                : [qsTr("Impulse responses (*.wav)"), qsTr("All files (*)")]
+        onAccepted: root.editor.files.chooseNew(part, selectedFile)
     }
     Loader {
         id: cardMenuLoader

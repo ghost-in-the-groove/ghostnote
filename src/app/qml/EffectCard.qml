@@ -27,6 +27,9 @@ Rectangle {
     required property bool audible
     required property int effectId
     required property var macros
+    /// The name of the file this block misses, when one does (ADR-0447): the
+    /// card says "Missing: name" and the sound goes past it.
+    property string missingName: ""
 
     /// What the strip says of itself: a full view is open (the cards fold to
     /// small ones), the cards have room for their macros, the colour of its
@@ -92,6 +95,8 @@ Rectangle {
                                    : qsTr("%1, effect %2 of %3").arg(card.name)
                                      .arg(card.row + 1).arg(card.editor.count)
     Accessible.selected: card.current
+    Accessible.description: card.missingName.length > 0
+                            ? qsTr("Missing: %1. The sound goes past it.").arg(card.missingName) : ""
 
     // The line the sound takes from the card before.
     Rectangle {
@@ -216,7 +221,8 @@ Rectangle {
         wrapMode: Text.Wrap
         maximumLineCount: card.faces ? 1 : 2
         elide: Text.ElideRight
-        text: card.bypassed ? qsTr("Off: the sound goes past it")
+        text: card.missingName.length > 0 ? qsTr("Missing: %1").arg(card.missingName)
+            : card.bypassed ? qsTr("Off: the sound goes past it")
                             : !card.audible ? qsTr("Changes nothing yet")
                                             : card.moves ? qsTr("Changes during the song")
                                                          : ""

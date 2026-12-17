@@ -97,10 +97,10 @@ public:
         MissingRole,                 ///< a file it plays is not here
         XRole,                       ///< where the card stands, in pixels
         YRole,
-        SpeechRole,  ///< what a screen reader says of it
-        ShareRole,   ///< its share of the processor, 0 to 1; -1 while none is known
-        ClippedRole, ///< its output went past full scale, and the light not cleared
-        InRangeRole, ///< one of several blocks chosen together (see RigEditor::extendTo)
+        SpeechRole,   ///< what a screen reader says of it
+        ShareRole,    ///< its share of the processor, 0 to 1; -1 while none is known
+        ClippedRole,  ///< its output went past full scale, and the light not cleared
+        InRangeRole,  ///< one of several blocks chosen together (see RigEditor::extendTo)
         CostTextRole, ///< its share in words ("3 %", "about 3 %", "light"); empty for none
         CostTipRole,  ///< what the share is, measured or predicted
         CostLoudRole, ///< the share is worth a word on the card: more than light, or unknown

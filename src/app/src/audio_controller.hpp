@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/input_level.hpp>
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>

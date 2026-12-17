@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -1238,12 +1239,21 @@ TEST_CASE("rig board: the cables in a drag's hand are written over the same node
     CHECK(verticesOf(node.get()) > count);
     const void* data = static_cast<const QSGGeometryNode*>(node.get())->geometry()->vertexData();
     const int writes = cables.vertexWrites();
-    for (int i = 0; i < 10; ++i) {
-        pointAt(drag, {.x = out.x + 30.0f + static_cast<float>(i), .y = out.y + 40.0f});
+    const int allocations = cables.allocations();
+    // Moves that change how many vertices the cable in the hand takes (near and
+    // far, up and down) write into the room the node has: nothing is allocated.
+    std::set<int> counts;
+    for (int i = 0; i < 24; ++i) {
+        const float far = static_cast<float>((i % 6) * 40);
+        const float up = (i % 2 == 0) ? 40.0f : -60.0f - static_cast<float>(i);
+        pointAt(drag, {.x = out.x + 10.0f + far, .y = out.y + up});
         CHECK(cables.draw(node.get()) == node.get());
+        counts.insert(verticesOf(node.get()));
     }
+    CHECK(counts.size() > 1);
     CHECK(cables.nodesMade() == 1);
-    CHECK(cables.vertexWrites() == writes + 10);
+    CHECK(cables.vertexWrites() == writes + 24);
+    CHECK(cables.allocations() == allocations);
     CHECK(static_cast<const QSGGeometryNode*>(node.get())->geometry()->vertexData() == data);
     drag.cancel();
     CHECK(cables.draw(node.get()) == node.get());

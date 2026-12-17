@@ -9,6 +9,7 @@
 #include "mix_lane.hpp"
 #include "rig_editor.hpp"
 #include "rig_timings.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -213,8 +214,8 @@ void RigCosts::stopTiming() {
 void RigCosts::refresh() {
     AudioController* audio = editor_.audio();
     const core::Rig* rig = editor_.boardRig();
-    const bool can = wanted_ && audio != nullptr && rig != nullptr && editor_.hasRig() &&
-                     editor_.track() >= 0;
+    const bool can =
+        wanted_ && audio != nullptr && rig != nullptr && editor_.hasRig() && editor_.track() >= 0;
     if (!can) {
         stopTiming();
         timer_.stop();

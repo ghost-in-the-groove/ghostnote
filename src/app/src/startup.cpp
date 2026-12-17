@@ -43,6 +43,7 @@
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
+#include "track_card.hpp"
 #include "transient_editor.hpp"
 #include "translations.hpp"
 #include "tuner_controller.hpp"
@@ -3803,6 +3804,89 @@ void Startup::queueLowerPanel() {
               "the multiband added was not undone, or its view stayed open");
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
+        // The track's card in the song panel (ADR-0413, PR 11) next: an
+        // equaliser, a compressor and a send give it its three doors.
+        if (chain != nullptr) {
+            check(chain->add(QStringLiteral("eq")) && chain->add(QStringLiteral("compressor")),
+                  "its Effects tab added no equaliser and compressor for the card");
+        }
+        window_->setProperty("showSongPane", true);
+        if (auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"))) {
+            song->setProperty("tab", 1);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* curve = findItem(window_->contentItem(), QStringLiteral("trackCardCurve"));
+        auto* reduction = findItem(window_->contentItem(), QStringLiteral("trackCardReduction"));
+        auto* reader =
+            window_->findChild<ghostnote::app::TrackCard*>(QStringLiteral("trackCardReader"));
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (curve == nullptr || reduction == nullptr || reader == nullptr || chain == nullptr ||
+            hub == nullptr || !curve->isVisible() || !reduction->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(curve->activeFocusOnTab() && reduction->activeFocusOnTab(),
+              "a door of the track's card is not reached by Tab");
+        const auto point = ghostnote::app::meterPointOf(reader->reductionPoint());
+        check(point && hub->askers(*point) >= 1, "the track's card asks for no gain reduction");
+        // No send yet: its doors are not there; one given, they are.
+        check(findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend")) == nullptr ||
+                  !findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"))
+                       ->isVisible(),
+              "the track's card shows a send the track has none of");
+        reader->setSend(QStringLiteral("reverb"), 0.4);
+        // Each door opens its effect in the Effects tab.
+        const int equaliser = reader->equaliserId();
+        const int dynamics = reader->dynamicsId();
+        QMetaObject::invokeMethod(curve, "click");
+        check(chain->openId() == equaliser && equaliser != 0,
+              "the card's curve opened no equaliser");
+        QMetaObject::invokeMethod(reduction, "click");
+        check(chain->openId() == dynamics && dynamics != 0,
+              "the card's meter opened no dynamics effect");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* sendDoor = findItem(window_->contentItem(), QStringLiteral("trackCardReverbSend"));
+        if (sendDoor == nullptr || !sendDoor->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        QMetaObject::invokeMethod(sendDoor, "click");
+        check(chain != nullptr && chain->chain() == QStringLiteral("reverb") && chain->open() < 0,
+              "the card's send opened no reverb chain");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* fader = findItem(window_->contentItem(), QStringLiteral("effectsSendFader"));
+        if (fader == nullptr || !fader->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(fader->activeFocusOnTab(), "the send's fader is not reached by Tab");
+        // The fader sets the send: one step, and the card follows.
+        fader->setProperty("value", 0.7);
+        QMetaObject::invokeMethod(fader, "released");
+        check(score_->undoName() == ScoreDocument::tr("Change sends") &&
+                  std::abs(score_->song()->track(0).sends().reverb - 0.7) < 1e-9,
+              "the send's fader changed no send");
+        // Everything given back: the send, the compressor and the equaliser.
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        if (chain != nullptr) {
+            chain->setChain(QStringLiteral("track"));
+        }
+        for (int step = 0; step < 4; ++step) {
+            score_->undo();
+        }
+        check(chain != nullptr && chain->count() == 0,
+              "the effects added for the card were not undone");
+        window_->setProperty("showSongPane", false);
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("open", false);
         return true;
     });
     // The Rig tab (ADR-0441): a track with no rig says what to do, a built-in
@@ -4114,6 +4198,78 @@ void Startup::queueLowerPanel() {
         }
         check(findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
               "the strip came back with the board still made");
+        return true;
+    });
+    // Its files (ADR-0441, section 7): a cabinet's view says what its response
+    // is, with its curve, and offers a second; a capture block with no file
+    // offers to choose one; neither reads anything once closed.
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        if (rig == nullptr) {
+            again_ = true;
+            return false;
+        }
+        for (int row = 0; row < rig->count(); ++row) {
+            if (rig->data(rig->index(row), ghostnote::app::RigEditor::KindRole).toString() ==
+                QStringLiteral("cabinet")) {
+                rig->setCurrent(row);
+                rig->setOpenId(rig->currentId());
+                return true;
+            }
+        }
+        check(false, "the built-in rig has no cabinet to show the files of");
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("cabinetView"));
+        auto* curve = findItem(window_->contentItem(), QStringLiteral("fileCardCurve"));
+        if (rig == nullptr || view == nullptr || !view->isVisible() || curve == nullptr ||
+            !curve->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const ghostnote::app::RigFiles* files = rig->files();
+        check(files->active() && files->kind() == QStringLiteral("cabinet") &&
+                  files->files().size() == 1,
+              "a cabinet's view does not hold its response");
+        check(findItem(window_->contentItem(), QStringLiteral("fileCardTitle")) != nullptr &&
+                  findItem(window_->contentItem(), QStringLiteral("cabinetChoose")) != nullptr,
+              "a cabinet's view does not name its response or offer a second");
+        auto* licence = findItem(window_->contentItem(), QStringLiteral("fileCard_licence"));
+        check(licence != nullptr && licence->activeFocusOnTab(),
+              "a response's licence cannot be reached by Tab");
+        // A capture block added, with no file yet: its view offers to choose one.
+        const int blocksBefore = rig->count();
+        check(rig->add(QStringLiteral("capture"),
+                       static_cast<int>(ghostnote::app::StripSection::Amp)) &&
+                  rig->count() == blocksBefore + 1,
+              "a capture block could not be added");
+        for (int row = 0; row < rig->count(); ++row) {
+            if (rig->data(rig->index(row), ghostnote::app::RigEditor::KindRole).toString() ==
+                QStringLiteral("capture")) {
+                rig->setCurrent(row);
+                rig->setOpenId(rig->currentId());
+            }
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* view = findItem(window_->contentItem(), QStringLiteral("captureView"));
+        auto* choose = findItem(window_->contentItem(), QStringLiteral("captureChoose"));
+        if (rig == nullptr || view == nullptr || !view->isVisible() || choose == nullptr ||
+            !choose->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        check(rig->files()->kind() == QStringLiteral("capture") && rig->files()->files().isEmpty(),
+              "a capture block with no file shows one");
+        check(choose->activeFocusOnTab(),
+              "the button that chooses a capture cannot be reached by Tab");
+        score_->undo(); // the capture block goes, and its view with it
+        rig->setCurrent(0);
+        rig->setOpenId(rig->currentId());
         return true;
     });
     steps_.emplace_back([this, check] {

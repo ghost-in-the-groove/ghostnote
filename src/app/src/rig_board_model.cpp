@@ -111,8 +111,8 @@ void RigBoardModel::setEditor(RigEditor* editor) {
             connect(editor, &EffectEditor::currentChanged, this, &RigBoardModel::followEditor));
         connections_.append(
             connect(editor, &RigEditor::rangeChanged, this, [this] { refreshRange(false); }));
-        connections_.append(connect(editor->costs(), &RigCosts::changed, this,
-                                    &RigBoardModel::refreshCosts));
+        connections_.append(
+            connect(editor->costs(), &RigCosts::changed, this, &RigBoardModel::refreshCosts));
     }
     refresh();
     emit editorChanged();
@@ -224,9 +224,9 @@ void RigBoardModel::refresh() {
 
 void RigBoardModel::refreshCosts() {
     if (!cards_.empty()) {
-        emit dataChanged(index(0), index(static_cast<int>(cards_.size()) - 1),
-                         {ShareRole, ClippedRole, CostTextRole, CostTipRole, CostLoudRole,
-                          ClipTipRole});
+        emit dataChanged(
+            index(0), index(static_cast<int>(cards_.size()) - 1),
+            {ShareRole, ClippedRole, CostTextRole, CostTipRole, CostLoudRole, ClipTipRole});
     }
 }
 
@@ -575,7 +575,7 @@ QVariant RigBoardModel::data(const QModelIndex& index, int role) const {
     case ClippedRole:
         return editor_ != nullptr && card.role != BoardRole::Output &&
                editor_->costs()->clippedOf(card.role == BoardRole::Block ? static_cast<int>(card.id)
-                                                                          : 0);
+                                                                         : 0);
     case CostTextRole:
         return card.role == BoardRole::Block && editor_ != nullptr
                    ? editor_->costs()->textOf(static_cast<int>(card.id))
@@ -607,13 +607,13 @@ QVariant RigBoardModel::data(const QModelIndex& index, int role) const {
 
 QHash<int, QByteArray> RigBoardModel::roleNames() const {
     return {
-        {TypeRole, "type"},         {IdRole, "blockId"},      {RowRole, "row"},
-        {KindRole, "kind"},         {NameRole, "name"},       {CategoryRole, "category"},
-        {BypassedRole, "bypassed"}, {AudibleRole, "audible"}, {MovesRole, "moves"},
-        {MissingRole, "missing"},   {XRole, "cardX"},         {YRole, "cardY"},
-        {SpeechRole, "speech"},     {ShareRole, "share"},     {ClippedRole, "clipped"},
-        {InRangeRole, "inRange"},       {CostTextRole, "costText"}, {CostTipRole, "costTip"},
-        {CostLoudRole, "costLoud"},     {ClipTipRole, "clipTip"},
+        {TypeRole, "type"},         {IdRole, "blockId"},        {RowRole, "row"},
+        {KindRole, "kind"},         {NameRole, "name"},         {CategoryRole, "category"},
+        {BypassedRole, "bypassed"}, {AudibleRole, "audible"},   {MovesRole, "moves"},
+        {MissingRole, "missing"},   {XRole, "cardX"},           {YRole, "cardY"},
+        {SpeechRole, "speech"},     {ShareRole, "share"},       {ClippedRole, "clipped"},
+        {InRangeRole, "inRange"},   {CostTextRole, "costText"}, {CostTipRole, "costTip"},
+        {CostLoudRole, "costLoud"}, {ClipTipRole, "clipTip"},
     };
 }
 

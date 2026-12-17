@@ -2920,6 +2920,51 @@ run 12 times; the median of the 12.
   and changed one by one as they were.
 - **Not measured**: the `release` preset, and a rig's strip, which does not exist yet.
 
+**2026-12-16, the track card (ADR-0451, ADR-0413 PR 11), and the first open of the six views
+since the reverb's.** The figures are the `dev` preset's (Debug: the `release` preset was not built,
+for want of disk), in a real window of 1200 by 800 with the smoke run's song, timed from the
+change that opens the view or the panel to a frame of the whole window grabbed, with the private
+bytes that added; the median of five runs of an executable with the card and of one without it (the
+card taken out of `SongPane.qml`). The hub, knob and size figures are the hidden `"Track card
+benchmarks: the hub with the card in sight and a knob held"` case in `tests/app/bench_meter_hub.cpp`.
+
+| Measured | Without the card | With it |
+|---|---|---|
+| the song panel's Track tab opened, 19 tracks added, an equaliser, a compressor and a send on the shown one | 10.1 ms, 0.01 MiB | 9.9 ms, 0.01 MiB (one run) |
+| a hub tick, the master alone | 1.38 ms | |
+| the same and the card's point | | 3.00 ms |
+| a knob held on one of two equalisers, each value (core's curve of the band, the sum, the display told) | 1.1 us (the preview alone) | 14.0 us (95th: 17.3 us) |
+| the card's size | | 216 bytes, and 5.2 KiB for each equaliser's curve |
+
+First open of a view (Debug, ms and MiB, median of five; the "synchronous" part is the call that opens it):
+
+| View | First open | Of it, creating the view | Private bytes |
+|---|---|---|---|
+| reverb | 142 | 116 | +0.9 |
+| delay | 111 | 87 | +0.5 |
+| limiter | 100 | 87 | +0.5 |
+| transient shaper | 111 | 102 | +0.5 |
+| utility | 96 | 79 | +0.1 |
+| multiband | 175 | 165 | +0.9 |
+
+- **The card costs the song panel nothing measurable to open**: one card follows the track
+  shown, whatever the number of tracks, and a track with nothing to show makes no read of its
+  own chain beyond a comparison.
+- **A card in sight costs the hub one more point** (about 1.6 ms a tick in Debug, which is the
+  point's analysis; the Effects strip asks for the same point and shares it, so with both
+  showing there is one), and none while the panel is closed, the tab is another or the track
+  has no dynamics: the meter asks only while it shows (`test_track_card.cpp`).
+- **A knob held moves the curve in 14 us a value in Debug**, which is core's one band worked
+  out again and added up (48 points); no value changes the curve of an equaliser it does not
+  touch, and an edit that touches none works nothing out (the tests count it).
+- **No view opens in under 16 ms in Debug**; all of the time is the synchronous creation of
+  the view's QML items (80 to 165 ms of 96 to 175), not painting nor data, and Debug runs QML
+  and C++ several times slower than `release`. The multiband takes the most for the most items
+  (three columns, five handles, the knobs of the band picked, the chips). What this build
+  cannot say is how much of it `release` keeps; it is not measured.
+- **Not measured**: the `release` preset, a hub tick with a real signal reducing, and the
+  card with the song panel detached into a window of its own.
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine
@@ -3554,6 +3599,26 @@ process moves it by a fraction of a MiB either way).
   read again, and the cables' one geometry node is made once and only its
   vertices are written over (allocated again only when their number changes).
   Nothing of the board exists while the tab is closed or the strip is shown.
+
+## Loading a capture and a response (ADR-0441, section 7)
+
+A file the player gives is read, hashed (SHA-256), checked and described on one
+worker; the interface thread receives the ready asset and makes the edit. Dev
+build (Debug, offscreen), the largest file each kind may be (8 MiB), five runs,
+`ghostnote_app_tests "[files]"`:
+
+| | On the worker | On the interface thread |
+|---|---|---|
+| An 8 MiB response (mono float WAV): read, hash, check | 0.85 to 1.2 s | 1.7 ms (the edit and the view's refresh) |
+| Describing it again for its curve (46 points) | 0.9 s | none |
+| An 8 MiB capture: read, hash, check it can play, describe | 2.2 to 3.0 s | 4.5 to 8 ms |
+
+These are Debug figures; the release preset was not measured. The size a
+capture plays costs a pass over the song's rigs, which reads a cabinet's
+response again when no player holds it (about 0.4 s in this build, with no
+player); the window works it out again only when what it reads changes, and
+the player's cache answers it in the app. Nothing is made, read or kept while
+no capture or cabinet block is open.
 
 ## The browser of rigs
 

@@ -133,10 +133,10 @@ std::vector<DisplayList> twoPages() {
     first.lines.push_back(LineItem{.from = {10.0, 30.0},
                                    .to = {50.0, 30.0},
                                    .thickness = 0.16,
-                                   .role = Role::Technique,
-                                   .dash = 0.5});
+                                   .dash = 0.5,
+                                   .role = Role::Technique});
     first.glyphs.push_back(
-        GlyphItem{.glyph = Glyph::NoteheadBlack, .origin = {20.0, 22.0}, .role = Role::Notehead});
+        GlyphItem{.origin = {20.0, 22.0}, .glyph = Glyph::NoteheadBlack, .role = Role::Notehead});
     first.beams.push_back(BeamItem{.left = {20.0, 15.0}, .right = {30.0, 14.0}, .thickness = 0.5});
     first.texts.push_back(TextItem{.text = "Título (1)",
                                    .origin = {50.0, 10.0},
@@ -161,7 +161,7 @@ std::vector<DisplayList> twoPages() {
                                          .role = Role::Articulation});
     DisplayList second = first;
     second.glyphs.push_back(GlyphItem{
-        .glyph = Glyph::GClef, .origin = {12.0, 23.0}, .role = Role::Clef, .scale = 0.75});
+        .origin = {12.0, 23.0}, .scale = 0.75, .glyph = Glyph::GClef, .role = Role::Clef});
     return {first, second};
 }
 

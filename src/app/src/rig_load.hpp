@@ -63,8 +63,8 @@ private:
     QPointer<AudioController> audio_;
     QTimer timer_;
     bool present_ = false;
-    bool read_ = false;       ///< a reading was taken
-    double percent_ = 0.0;    ///< the median block's share of its time
+    bool read_ = false;    ///< a reading was taken
+    double percent_ = 0.0; ///< the median block's share of its time
     std::uint64_t overruns_ = 0;
     int warnTicks_ = 0;
     int reads_ = 0;

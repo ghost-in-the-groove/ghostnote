@@ -1262,7 +1262,7 @@ private:
                                              .endThickness = kArpeggioThickness,
                                              .role = Role::Arpeggio,
                                              .voice = currentVoice(),
-                                             .measure = measure_});
+                                             .measure = static_cast<std::uint32_t>(measure_)});
             markVoice(currentVoice());
         }
         if (down) {

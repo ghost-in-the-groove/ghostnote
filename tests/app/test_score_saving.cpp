@@ -11,15 +11,18 @@
 #include "recovery_store.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QUrl>
@@ -28,9 +31,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -65,6 +70,12 @@ std::string titleIn(const QString& file) {
     return song ? song->info().title : std::string();
 }
 
+// Raw bytes of `file`, empty when it cannot be opened.
+QByteArray bytesIn(const QString& file) {
+    QFile in(file);
+    return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+}
+
 // What the document last said of a save: whether it was written.
 struct Saves {
     std::optional<bool> saved;
@@ -75,6 +86,29 @@ struct Saves {
     }
     [[nodiscard]] bool finished() {
         return settle([this] { return saved.has_value(); });
+    }
+};
+
+// Every save completion, failure message and saving-state transition seen on a document.
+struct SaveLog {
+    struct Result {
+        QUrl file;
+        bool ok = false;
+    };
+    std::vector<Result> results;
+    QStringList failures;
+    std::vector<bool> savingStates;
+
+    explicit SaveLog(const ScoreDocument& score) {
+        QObject::connect(&score, &ScoreDocument::saveFinished,
+                         [this](const QUrl& file, bool ok) { results.push_back({file, ok}); });
+        QObject::connect(&score, &ScoreDocument::editFailed,
+                         [this](const QString& message) { failures.append(message); });
+        QObject::connect(&score, &ScoreDocument::savingChanged,
+                         [this, &score] { savingStates.push_back(score.saving()); });
+    }
+    [[nodiscard]] bool reach(std::size_t count) const {
+        return settle([this, count] { return results.size() >= count; });
     }
 };
 
@@ -389,4 +423,147 @@ TEST_CASE("recovery: saving removes the prior copy after a failed recovery write
     CHECK_FALSE(score.modified());
     CHECK(titleIn(destination) == "Latest edit");
     CHECK_FALSE(store->hasCopy());
+}
+
+TEST_CASE("saving: two saves asked one after the other finish in order with the latest state") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    SaveLog log(score);
+
+    const QString firstPath = folder.filePath(QStringLiteral("first.ghost"));
+    const QUrl firstUrl = QUrl::fromLocalFile(firstPath);
+
+    // Save twice back-to-back to the same file with an edit in between: both
+    // complete in order, `saving()` remains true until the second finishes, and
+    // the file holds the latest saved state with `modified()` cleared.
+    score.setSongTitle(QStringLiteral("First"));
+    score.save(firstUrl);
+    CHECK(score.saving());
+    score.setSongTitle(QStringLiteral("Second"));
+    score.save(firstUrl);
+    CHECK(score.saving());
+
+    REQUIRE(log.reach(2));
+    REQUIRE(log.results.size() == 2);
+    CHECK(log.results[0].file == firstUrl);
+    CHECK(log.results[0].ok);
+    CHECK(log.results[1].file == firstUrl);
+    CHECK(log.results[1].ok);
+    CHECK(log.failures.isEmpty());
+    CHECK(log.savingStates == std::vector<bool>{true, false});
+    CHECK_FALSE(score.saving());
+    CHECK_FALSE(score.modified());
+    CHECK(score.source() == firstUrl);
+    CHECK(titleIn(firstPath) == "Second");
+    CHECK_FALSE(QFileInfo::exists(firstPath + QStringLiteral(".saving")));
+
+    // Save twice back-to-back to another path, followed immediately by an edit
+    // before either save finishes: the destination holds the second saved state,
+    // `modified()` remains true for the edit made after it, and undoing returns
+    // cleanly to that saved revision.
+    const QString secondPath = folder.filePath(QStringLiteral("second.ghost"));
+    const QUrl secondUrl = QUrl::fromLocalFile(secondPath);
+    score.setSongTitle(QStringLiteral("Third"));
+    score.save(secondUrl);
+    score.setSongTitle(QStringLiteral("Fourth"));
+    score.save(secondUrl);
+    score.setSongTitle(QStringLiteral("Edited after second save"));
+
+    REQUIRE(log.reach(4));
+    REQUIRE(log.results.size() == 4);
+    CHECK(log.results[2].file == secondUrl);
+    CHECK(log.results[2].ok);
+    CHECK(log.results[3].file == secondUrl);
+    CHECK(log.results[3].ok);
+    CHECK(log.failures.isEmpty());
+    CHECK_FALSE(score.saving());
+    CHECK(score.source() == secondUrl);
+    CHECK(titleIn(secondPath) == "Fourth");
+    CHECK(score.modified());
+    CHECK_FALSE(QFileInfo::exists(secondPath + QStringLiteral(".saving")));
+
+    score.undo();
+    REQUIRE(song.laidOut());
+    CHECK(score.songTitle() == QStringLiteral("Fourth"));
+    CHECK_FALSE(score.modified());
+}
+
+TEST_CASE("saving: a save that fails at its destination keeps the file before whole and edits "
+          "unsaved") {
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    SongToEdit song("new");
+    ScoreDocument& score = song.score;
+    SaveLog log(score);
+
+    const QString file = folder.filePath(QStringLiteral("whole.ghost"));
+    const QUrl fileUrl = QUrl::fromLocalFile(file);
+    score.setSongTitle(QStringLiteral("Whole before"));
+    score.save(fileUrl);
+    REQUIRE(log.reach(1));
+    REQUIRE(log.results[0].ok);
+    REQUIRE_FALSE(score.modified());
+    REQUIRE(score.source() == fileUrl);
+    const QByteArray beforeBytes = bytesIn(file);
+    REQUIRE_FALSE(beforeBytes.isEmpty());
+
+    // Make a new edit so unsaved changes exist, then fail when saving over the
+    // existing file by blocking its atomic `.saving` sidecar with a directory.
+    score.setSongTitle(QStringLiteral("Unsaved edit"));
+    REQUIRE(score.modified());
+    const QString blockedTemp = file + QStringLiteral(".saving");
+    REQUIRE(QDir().mkpath(blockedTemp));
+
+    score.save(fileUrl);
+    REQUIRE(log.reach(2));
+    CHECK(log.results[1].file == fileUrl);
+    CHECK_FALSE(log.results[1].ok);
+    REQUIRE(log.failures.size() == 1);
+    CHECK_FALSE(log.failures[0].isEmpty());
+    CHECK_FALSE(score.saving());
+    CHECK(score.modified());
+    CHECK(score.source() == fileUrl);
+    CHECK(score.songTitle() == QStringLiteral("Unsaved edit"));
+    CHECK(bytesIn(file) == beforeBytes);
+    CHECK(titleIn(file) == "Whole before");
+    REQUIRE(QDir().rmdir(blockedTemp));
+
+    // Failing to Save As into a destination that is an existing directory or
+    // under a regular file likewise emits the failure, preserves `source()` and
+    // the file on disk, and leaves `modified()` true.
+    const QString blockedDir = folder.filePath(QStringLiteral("dir.ghost"));
+    REQUIRE(QDir().mkpath(blockedDir));
+    score.save(QUrl::fromLocalFile(blockedDir));
+    REQUIRE(log.reach(3));
+    CHECK(log.results[2].file == QUrl::fromLocalFile(blockedDir));
+    CHECK_FALSE(log.results[2].ok);
+    CHECK(log.failures.size() == 2);
+    CHECK_FALSE(score.saving());
+    CHECK(score.modified());
+    CHECK(score.source() == fileUrl);
+    CHECK(bytesIn(file) == beforeBytes);
+    CHECK(titleIn(file) == "Whole before");
+    CHECK_FALSE(QFileInfo::exists(blockedDir + QStringLiteral(".saving")));
+
+    const QUrl underFile = QUrl::fromLocalFile(file + QStringLiteral("/child.ghost"));
+    score.save(underFile);
+    REQUIRE(log.reach(4));
+    CHECK(log.results[3].file == underFile);
+    CHECK_FALSE(log.results[3].ok);
+    CHECK(log.failures.size() == 3);
+    CHECK_FALSE(score.saving());
+    CHECK(score.modified());
+    CHECK(score.source() == fileUrl);
+    CHECK(bytesIn(file) == beforeBytes);
+    CHECK(titleIn(file) == "Whole before");
+
+    // Once the destination is writable again, saving writes the pending edits
+    // and clears `modified()`.
+    score.save(fileUrl);
+    REQUIRE(log.reach(5));
+    CHECK(log.results[4].ok);
+    CHECK_FALSE(score.modified());
+    CHECK(titleIn(file) == "Unsaved edit");
 }

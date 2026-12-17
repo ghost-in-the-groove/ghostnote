@@ -49,7 +49,7 @@ that grows faster than linearly with the song.
 | LAYOUT-2 | Up to six views stay laid out, bounded by count and not by bytes | memory | medium | S | partial | `src/app/src/score_document.cpp:122` |
 | LAYOUT-3 | The continuous view builds one page of the whole song on one thread, then copies it again into strips, on every edit | cpu | medium | M | partial | `src/notation/src/page_layout.cpp:984` |
 | LAYOUT-4 | After each edit every page is compared item by item with the page before | cpu | low | S | partial | `src/app/src/score_document.cpp:273` |
-| LAYOUT-5 | Display-list items carry 8 to 16 bytes of padding each | memory | low | M | partial | `src/notation/include/ghostnote/notation/display_list.hpp:83` |
+| LAYOUT-5 | Display-list items carry 8 to 16 bytes of padding each | memory | low | M | done | `src/notation/include/ghostnote/notation/display_list.hpp:89` |
 | LAYOUT-6 | A change of page geometry measures every measure again although widths do not depend on the page | cpu | low | S | partial | `src/notation/src/page_layout.cpp:823` |
 
 ### LAYOUT-1 · Every edit copies every system into new pages, and the geometry is held twice
@@ -263,9 +263,9 @@ would not. Do it only as a by-product of LAYOUT-1.
 
 ### LAYOUT-5 · Display-list items carry 8 to 16 bytes of padding each
 
-Where: `src/notation/include/ghostnote/notation/display_list.hpp:83`.
+Where: `src/notation/include/ghostnote/notation/display_list.hpp:89`.
 
-Axis, impact, effort, verdict: memory, low, M, partial.
+Axis, impact, effort, verdict: memory, low, M, done.
 
 Evidence:
 
@@ -306,6 +306,39 @@ the painter and the editor; narrowing it means conversions at every use, so
 the effort is M, not S. The header's own comment on `SymbolNumber` ("It sits
 in the items' padding, so it costs no memory") shows the layout of these
 structs was already weighed. Impact lowered from medium to low.
+
+Done (2026-12-16): narrowed `measure` to `std::uint32_t` across the six
+display-list item structs (`GlyphItem`, `LineItem`, `BeamItem`, `TextItem`,
+`CurveItem`, `PolygonItem`) and reordered `GlyphItem` and `LineItem` fields
+without bitfields (`voice` had been added after `c4a5b88`, leaving `GlyphItem`
+with 9 bytes of small fields and thus 40 bytes rather than 32). Added
+`static_assert` size guards in `tests/notation/test_page_layout.cpp`.
+
+Measured (`release` preset, Windows MSVC x64, `bench -- "[notation][memory]"`):
+
+| Item | Before | After | Saved |
+|---|---:|---:|---:|
+| `GlyphItem` | 48 B | 40 B | 8 B |
+| `LineItem` | 64 B | 56 B | 8 B |
+| `BeamItem` | 56 B | 48 B | 8 B |
+| `TextItem` | 72 B | 72 B | 0 B |
+| `CurveItem` | 96 B | 88 B | 8 B |
+| `PolygonItem` | 40 B | 32 B | 8 B |
+
+| View (`heldBytes`, `bench_notation.cpp`) | Before | After | Saved |
+|---|---:|---:|---:|
+| one track, notation (12 pages) | 2.2 MB | 1.9 MB | 0.3 MB (-13.6 %) |
+| one track, tablature (12 pages) | 1.7 MB | 1.6 MB | 0.1 MB (-5.9 %) |
+| one track, both (21 pages) | 3.1 MB | 2.9 MB | 0.2 MB (-6.5 %) |
+| the six views of one track | 13.4 MB | 12.3 MB | 1.1 MB (-8.2 %) |
+| every track, notation (72 pages) | 34.7 MB | 29.9 MB | 4.8 MB (-13.8 %) |
+| every track, tablature (56 pages) | 26.2 MB | 25.0 MB | 1.2 MB (-4.6 %) |
+| every track, both (42 pages) | 52.6 MB | 47.7 MB | 4.9 MB (-9.3 %) |
+| the six views of every track | 215.5 MB | 193.9 MB | 21.6 MB (-10.0 %) |
+| one track of 1500 measures, notation (35 pages) | 6.5 MB | 5.8 MB | 0.7 MB (-10.8 %) |
+| one track of 1500 measures, both (63 pages) | 9.4 MB | 8.6 MB | 0.8 MB (-8.5 %) |
+| the six views of one track of 1500 measures | 40.4 MB | 37.0 MB | 3.4 MB (-8.4 %) |
+| count the bytes (`every track, both`, 100 samples mean) | 12.10 ms | 10.12 ms | 1.98 ms |
 
 ### LAYOUT-6 · A change of page geometry measures every measure again although widths do not depend on the page
 

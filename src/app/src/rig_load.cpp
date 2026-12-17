@@ -97,9 +97,8 @@ void RigLoad::tick() {
         return;
     }
     const bool grew = read_ && timing.overruns > overruns_;
-    const bool different =
-        !read_ || std::lround(timing.medianPercent) != std::lround(percent_) ||
-        timing.overruns != overruns_;
+    const bool different = !read_ || std::lround(timing.medianPercent) != std::lround(percent_) ||
+                           timing.overruns != overruns_;
     read_ = true;
     percent_ = timing.medianPercent;
     overruns_ = timing.overruns;

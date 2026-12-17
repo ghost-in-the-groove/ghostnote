@@ -92,10 +92,31 @@
 <context>
     <name>PreferencesDialog</name>
     <message numerus="yes">
+        <source>%1 · %n update(s) on main</source>
+        <translation>
+            <numerusform>%1 · %n update on main</numerusform>
+            <numerusform>%1 · %n updates on main</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n gesture(s)</source>
         <translation>
             <numerusform>%n gesture</numerusform>
             <numerusform>%n gestures</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s)</source>
+        <translation>
+            <numerusform>%n page</numerusform>
+            <numerusform>%n pages</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n measure</numerusform>
+            <numerusform>%n measures</numerusform>
         </translation>
     </message>
 </context>

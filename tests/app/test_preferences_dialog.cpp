@@ -3,17 +3,23 @@
 // palette, navigates categories with the keyboard, syncs both ways with menus
 // and WindowState without marking the song modified, and persists single-option
 // resets across a restart.
+#include <ghostnote/audio/output_device.hpp>
+
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
+#include "document_set.hpp"
 #include "key_map.hpp"
+#include "recovery_store.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "themes.hpp"
 #include "updates.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QMetaObject>
 #include <QObject>
@@ -31,7 +37,11 @@
 #include <QVariant>
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
+#include <expected>
 #include <memory>
+#include <string>
+#include <vector>
 
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
@@ -962,6 +972,444 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
     REQUIRE(settle([&] { return !keysDialog->property("visible").toBool(); }));
 
     CHECK_FALSE(score->modified());
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Preferences dialog: UX-15 playback, files, advanced, restart flags, search, and "
+          "recovery/mix safety",
+          "[app][preferences]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+
+    auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(documents, "newSong",
+                                      Q_ARG(QString, QStringLiteral("electric-guitar"))));
+    auto* score = window->property("score").value<ScoreDocument*>();
+    REQUIRE(score != nullptr);
+    REQUIRE(settle([&] { return score->pageCount() > 0 && !score->busy(); }));
+    REQUIRE_FALSE(score->modified());
+
+    // Capture the song pointer and mix before touching preferences, and place a real recovery
+    // file on disk in the recovery folder so we verify Preferences never deletes it.
+    const auto initialSong = score->song();
+    REQUIRE(initialSong != nullptr);
+    const auto initialMix = initialSong->track(0).mix();
+    ghostnote::app::RecoveryStore recoveryWriter(dir.filePath(QStringLiteral("recovery")));
+    REQUIRE(recoveryWriter.write(*initialSong, QUrl(), QStringLiteral("Untouched Recovery"),
+                                 recoveryWriter.removals()));
+    const QString recoveryCopyPath = recoveryWriter.copyFile();
+    REQUIRE(QFileInfo::exists(recoveryCopyPath));
+
+    QObject* menuItem = findCommandItem(window, QStringLiteral("edit.preferences"));
+    REQUIRE(menuItem != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menuItem, "triggered"));
+    QObject* dialog = nullptr;
+    REQUIRE(settle([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+        return dialog != nullptr && dialog->property("opened").toBool();
+    }));
+
+    // General: Language preference explicitly flags a restart requirement.
+    auto* languageRestart =
+        visualChild(window->contentItem(), QStringLiteral("prefRestart-language"));
+    REQUIRE(languageRestart != nullptr);
+    CHECK(languageRestart->isVisible());
+    CHECK(languageRestart->property("text").toString().contains(QStringLiteral("restart"),
+                                                                Qt::CaseInsensitive));
+
+    // Playback: click/metronome, count-in, A-B loop, speed, follow playback, and MIDI pedal.
+    bool switched = false;
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("playback"))));
+    REQUIRE(switched);
+
+    auto* audio = dialog->property("playback").value<AudioController*>();
+    auto* view = dialog->property("view").value<QQuickItem*>();
+    REQUIRE(audio != nullptr);
+    REQUIRE(view != nullptr);
+
+    auto* metronomeControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-metronome"));
+    auto* countInControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-countIn"));
+    auto* followControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-followPlayback"));
+    auto* loopControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-playbackLoop"));
+    auto* loopReset = visualChild(window->contentItem(), QStringLiteral("prefReset-playbackLoop"));
+    auto* loopValue = visualChild(window->contentItem(), QStringLiteral("prefValue-playbackLoop"));
+    auto* speedControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-playbackSpeed"));
+    auto* speedReset =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-playbackSpeed"));
+    auto* pedalButton = visualChild(window->contentItem(), QStringLiteral("prefControl-midiPedal"));
+    REQUIRE(metronomeControl != nullptr);
+    REQUIRE(countInControl != nullptr);
+    REQUIRE(followControl != nullptr);
+    REQUIRE(loopControl != nullptr);
+    REQUIRE(loopReset != nullptr);
+    REQUIRE(loopValue != nullptr);
+    REQUIRE(speedControl != nullptr);
+    REQUIRE(speedReset != nullptr);
+    REQUIRE(pedalButton != nullptr);
+
+    // Syncs with Sound menu items and resets cleanly.
+    QObject* metronomeMenu = findCommandItem(window, QStringLiteral("sound.metronome"));
+    QObject* countInMenu = findCommandItem(window, QStringLiteral("sound.countIn"));
+    QObject* followMenu = findCommandItem(window, QStringLiteral("sound.follow"));
+    REQUIRE(metronomeMenu != nullptr);
+    REQUIRE(countInMenu != nullptr);
+    REQUIRE(followMenu != nullptr);
+
+    REQUIRE(QMetaObject::invokeMethod(metronomeControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return score->metronome(); }));
+    CHECK(metronomeMenu->property("chosen").toBool());
+    auto* resetMetronome =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-metronome"));
+    REQUIRE(resetMetronome != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(resetMetronome, "clicked"));
+    REQUIRE(settle([&] { return !score->metronome(); }));
+
+    REQUIRE(QMetaObject::invokeMethod(countInControl, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return audio->countIn(); }));
+    CHECK(countInMenu->property("chosen").toBool());
+    auto* resetCountIn = visualChild(window->contentItem(), QStringLiteral("prefReset-countIn"));
+    REQUIRE(resetCountIn != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(resetCountIn, "clicked"));
+    REQUIRE(settle([&] { return !audio->countIn(); }));
+
+    CHECK(view->property("followCursor").toBool());
+    REQUIRE(QMetaObject::invokeMethod(followControl, "activated", Q_ARG(int, 0)));
+    REQUIRE(settle([&] { return !view->property("followCursor").toBool(); }));
+    CHECK_FALSE(followMenu->property("chosen").toBool());
+    auto* resetFollow =
+        visualChild(window->contentItem(), QStringLiteral("prefReset-followPlayback"));
+    REQUIRE(resetFollow != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(resetFollow, "clicked"));
+    REQUIRE(settle([&] { return view->property("followCursor").toBool(); }));
+
+    // A-B loop mark + reset.
+    audio->setLoop(1.0, 4.0);
+    REQUIRE(settle([&] { return audio->looping(); }));
+    CHECK(loopValue->property("text").toString().contains(QStringLiteral("0:01")));
+    REQUIRE(loopReset->property("enabled").toBool());
+    REQUIRE(QMetaObject::invokeMethod(loopReset, "clicked"));
+    REQUIRE(settle([&] { return !audio->looping() && !audio->loopMarked(); }));
+
+    // Playback speed scales and resets back to 100 %.
+    speedControl->setProperty("value", 75);
+    REQUIRE(QMetaObject::invokeMethod(speedControl, "valueModified"));
+    REQUIRE(settle([&] { return score->speed() == 75; }));
+    REQUIRE(QMetaObject::invokeMethod(speedReset, "clicked"));
+    REQUIRE(settle([&] { return score->speed() == 100; }));
+
+    // MIDI pedal button opens the existing PedalDialog.
+    REQUIRE(QMetaObject::invokeMethod(pedalButton, "clicked"));
+    QObject* pedalDialog = nullptr;
+    REQUIRE(settle([&] {
+        pedalDialog = window->findChild<QObject*>(QStringLiteral("pedalDialog"));
+        return pedalDialog != nullptr && pedalDialog->property("opened").toBool();
+    }));
+    REQUIRE(QMetaObject::invokeMethod(pedalDialog, "close"));
+    REQUIRE(settle([&] { return !pedalDialog->property("visible").toBool(); }));
+
+    // Files: audio export format, crash-recovery autosave status, and atomic save note.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("files"))));
+    REQUIRE(switched);
+    auto* formatControl =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-audioFormat"));
+    auto* formatReset = visualChild(window->contentItem(), QStringLiteral("prefReset-audioFormat"));
+    auto* crashValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-crashRecovery"));
+    auto* crashNotice =
+        visualChild(window->contentItem(), QStringLiteral("prefNotice-crashRecovery"));
+    auto* atomicValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-atomicSaving"));
+    REQUIRE(formatControl != nullptr);
+    REQUIRE(formatReset != nullptr);
+    REQUIRE(crashValue != nullptr);
+    REQUIRE(crashNotice != nullptr);
+    REQUIRE(atomicValue != nullptr);
+
+    CHECK(crashValue->property("text").toString() == QStringLiteral("Every 5 seconds"));
+    CHECK(crashNotice->property("text").toString().contains(
+        dir.filePath(QStringLiteral("recovery"))));
+    CHECK(atomicValue->property("text").toString() == QStringLiteral("Atomic save"));
+
+    REQUIRE(QMetaObject::invokeMethod(formatControl, "activated", Q_ARG(int, 3)));
+    REQUIRE(settle([&] { return audio->audioFormat() == QStringLiteral("flac16"); }));
+    REQUIRE(QMetaObject::invokeMethod(formatReset, "clicked"));
+    REQUIRE(settle([&] { return audio->audioFormat() == QStringLiteral("wav16"); }));
+
+    // Advanced: performance and diagnostics with restart flags.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("advanced"))));
+    REQUIRE(switched);
+    auto* layoutCacheValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-layoutCache"));
+    auto* audioEngineValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-audioEngine"));
+    auto* graphicsValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-graphicsBackend"));
+    auto* graphicsRestart =
+        visualChild(window->contentItem(), QStringLiteral("prefRestart-graphicsBackend"));
+    auto* pathsRestart =
+        visualChild(window->contentItem(), QStringLiteral("prefRestart-diagnosticPaths"));
+    auto* buildUpdatesButton =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-buildUpdates"));
+    REQUIRE(layoutCacheValue != nullptr);
+    REQUIRE(audioEngineValue != nullptr);
+    REQUIRE(graphicsValue != nullptr);
+    REQUIRE(graphicsRestart != nullptr);
+    REQUIRE(pathsRestart != nullptr);
+    REQUIRE(buildUpdatesButton != nullptr);
+    CHECK_FALSE(layoutCacheValue->property("text").toString().isEmpty());
+    CHECK_FALSE(audioEngineValue->property("text").toString().isEmpty());
+    CHECK_FALSE(graphicsValue->property("text").toString().isEmpty());
+    CHECK(graphicsRestart->isVisible());
+    CHECK(pathsRestart->isVisible());
+
+    {
+        AccessibleControls controls;
+        controls.walk(window->contentItem());
+        INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
+        CHECK(controls.problems().isEmpty());
+    }
+
+    // Searchability of UX-15 entries in English and Spanish.
+    auto* searchField =
+        visualChild(window->contentItem(), QStringLiteral("preferencesSearchField"));
+    REQUIRE(searchField != nullptr);
+    searchField->setProperty("text", QStringLiteral("bucle"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(),
+                           QStringLiteral("prefSearchResult-playbackLoop")) != nullptr;
+    }));
+    searchField->setProperty("text", QStringLiteral("autoguardado"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(),
+                           QStringLiteral("prefSearchResult-crashRecovery")) != nullptr;
+    }));
+    searchField->setProperty("text", QStringLiteral("frecuencia muestreo"));
+    REQUIRE(settle([&] {
+        return visualChild(window->contentItem(),
+                           QStringLiteral("prefSearchResult-deviceFormat")) != nullptr;
+    }));
+    searchField->forceActiveFocus();
+    REQUIRE(settle([&] { return searchField->hasActiveFocus(); }));
+    sendKey(window, Qt::Key_Return);
+    REQUIRE(settle([&] {
+        auto* btn = visualChild(window->contentItem(), QStringLiteral("prefControl-deviceFormat"));
+        QQuickItem* focused = window->activeFocusItem();
+        return !dialog->property("searching").toBool() &&
+               dialog->property("activeCategoryId").toString() == QStringLiteral("audio") &&
+               btn != nullptr && focused != nullptr &&
+               (focused == btn || btn->isAncestorOf(focused));
+    }));
+
+    // Verify recovery file on disk was never deleted and song mix/modified state stayed intact.
+    CHECK(QFileInfo::exists(recoveryCopyPath));
+    CHECK_FALSE(score->modified());
+    CHECK(score->song() == initialSong);
+    CHECK(score->song()->track(0).mix() == initialMix);
+
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Preferences dialog: UX-15 audio missing-device recovery and unavailable option "
+          "explanations",
+          "[app][preferences]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString iniFile = dir.filePath(QStringLiteral("settings.ini"));
+
+    class FakeAudioDevice final : public ghostnote::audio::OutputDevice {
+    public:
+        std::vector<ghostnote::audio::OutputDeviceInfo> devices{
+            {.type = "Fake", .name = "Speakers", .isDefault = true},
+            {.type = "Fake", .name = "Headphones", .isDefault = false},
+        };
+
+        std::expected<void, std::string>
+        open(const ghostnote::audio::OutputDeviceChoice& device) override {
+            if (!device.isDefault() && device.name != "Speakers" && device.name != "Headphones") {
+                open_.store(false);
+                rate_.store(0.0);
+                description_.clear();
+                return std::unexpected("no output device \"" + device.type + " / " + device.name +
+                                       "\"");
+            }
+            const std::string resolved = device.isDefault() ? "Speakers" : device.name;
+            open_.store(true);
+            rate_.store(48000.0);
+            description_ = "Fake / " + resolved + " @ 48000 Hz, 256 samples";
+            return {};
+        }
+
+        std::vector<ghostnote::audio::OutputDeviceInfo> outputDevices() override { return devices; }
+        [[nodiscard]] std::string deviceDescription() const override { return description_; }
+        [[nodiscard]] double sampleRate() const override {
+            return open_.load() ? rate_.load() : 0.0;
+        }
+        void setSource(ghostnote::audio::AudioSource*) override {}
+        void playTone(double, double) noexcept override { tonePlaying_.store(true); }
+        void stop() noexcept override { tonePlaying_.store(false); }
+        [[nodiscard]] bool isPlaying() const noexcept override { return tonePlaying_.load(); }
+        [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override { return {}; }
+        void resetBlockTiming() noexcept override {}
+
+    private:
+        std::atomic<bool> open_{false};
+        std::atomic<double> rate_{0.0};
+        std::atomic<bool> tonePlaying_{false};
+        std::string description_;
+    };
+
+    SongToEdit song("new");
+    WindowState state;
+    state.setSettingsFile(iniFile);
+    Updates updates;
+    updates.setSettingsFile(iniFile);
+    ghostnote::app::DocumentSet documentSet;
+    documentSet.setRecoveryFolder(dir.filePath(QStringLiteral("recovery")));
+
+    AudioController audio([] { return std::make_unique<FakeAudioDevice>(); });
+    audio.setDocument(&song.score);
+
+    // Pre-select a missing device and attempt to play a test tone so an error is active.
+    audio.setOutputDevice(QStringLiteral("Fake"), QStringLiteral("MissingInterface"));
+    audio.playTestTone(440.0, 0.5);
+    REQUIRE(settle([&] { return !audio.openingDevice() && !audio.errorMessage().isEmpty(); }));
+    CHECK_FALSE(audio.playing());
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import Ghostnote.App
+
+        ApplicationWindow {
+            id: win
+            width: 900
+            height: 760
+            visible: true
+
+            required property WindowState windowSettings
+            required property Updates updateCheck
+            required property AudioController playback
+            required property ScoreDocument document
+            required property DocumentSet documentSet
+
+            PreferencesDialog {
+                id: dialog
+                objectName: "preferencesDialog"
+                parent: win.contentItem
+                anchors.centerIn: parent
+                windowSettings: win.windowSettings
+                updateCheck: win.updateCheck
+                playback: win.playback
+                document: win.document
+                documentSet: win.documentSet
+            }
+            Component.onCompleted: dialog.open()
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> root(component.createWithInitialProperties({
+        {QStringLiteral("windowSettings"), QVariant::fromValue(&state)},
+        {QStringLiteral("updateCheck"), QVariant::fromValue(&updates)},
+        {QStringLiteral("playback"), QVariant::fromValue(&audio)},
+        {QStringLiteral("document"), QVariant::fromValue(&song.score)},
+        {QStringLiteral("documentSet"), QVariant::fromValue(&documentSet)},
+    }));
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    REQUIRE(window != nullptr);
+    auto* dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+    REQUIRE(dialog != nullptr);
+    REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+
+    bool switched = false;
+    REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
+                                      Q_ARG(QString, QStringLiteral("audio"))));
+    REQUIRE(switched);
+    REQUIRE(
+        settle([&] { return !audio.listingOutputDevices() && !audio.outputDevices().isEmpty(); }));
+
+    // Missing device and unavailable options explain why.
+    auto* deviceNotice =
+        visualChild(window->contentItem(), QStringLiteral("prefNotice-outputDevice"));
+    auto* audioErrorNote = visualChild(window->contentItem(), QStringLiteral("audioErrorNote"));
+    auto* devicePicker =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-outputDevice"));
+    auto* formatValue =
+        visualChild(window->contentItem(), QStringLiteral("prefValue-deviceFormat"));
+    auto* testToneBtn =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-deviceFormat"));
+    REQUIRE(deviceNotice != nullptr);
+    REQUIRE(audioErrorNote != nullptr);
+    REQUIRE(devicePicker != nullptr);
+    REQUIRE(formatValue != nullptr);
+    REQUIRE(testToneBtn != nullptr);
+
+    CHECK(deviceNotice->isVisible());
+    CHECK(deviceNotice->property("text").toString().contains(QStringLiteral("MissingInterface")));
+    CHECK(audioErrorNote->isVisible());
+    CHECK(formatValue->property("text").toString() == QStringLiteral("Opens on play"));
+
+    if (audio.includedSoundFont().isEmpty()) {
+        auto* useIncludedSf =
+            visualChild(window->contentItem(), QStringLiteral("prefAction-useIncludedSoundFont"));
+        auto* sfNotice = visualChild(window->contentItem(), QStringLiteral("prefNotice-soundFont"));
+        REQUIRE(useIncludedSf != nullptr);
+        REQUIRE(sfNotice != nullptr);
+        CHECK_FALSE(useIncludedSf->property("enabled").toBool());
+        CHECK(sfNotice->isVisible());
+        CHECK(sfNotice->property("text").toString().contains(QStringLiteral("unavailable")));
+    }
+    if (audio.includedGuitarSfz().isEmpty()) {
+        auto* useIncludedGuitar =
+            visualChild(window->contentItem(), QStringLiteral("prefAction-useIncludedGuitarSfz"));
+        auto* guitarNotice =
+            visualChild(window->contentItem(), QStringLiteral("prefNotice-guitarSfz"));
+        REQUIRE(useIncludedGuitar != nullptr);
+        REQUIRE(guitarNotice != nullptr);
+        CHECK_FALSE(useIncludedGuitar->property("enabled").toBool());
+        CHECK(guitarNotice->isVisible());
+        CHECK(guitarNotice->property("text").toString().contains(QStringLiteral("unavailable")));
+    }
+
+    // Recover from the missing device by switching to a present output device (index 1: Speakers).
+    REQUIRE(QMetaObject::invokeMethod(devicePicker, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] {
+        return audio.outputDeviceName() == QStringLiteral("Speakers") &&
+               audio.errorMessage().isEmpty();
+    }));
+    CHECK_FALSE(deviceNotice->isVisible());
+    CHECK_FALSE(audioErrorNote->isVisible());
+
+    // Play test tone succeeds on the recovered device and populates device-dependent rate/buffer.
+    REQUIRE(QMetaObject::invokeMethod(testToneBtn, "clicked"));
+    REQUIRE(settle([&] { return audio.playing() && !audio.deviceDescription().isEmpty(); }));
+    CHECK(audio.errorMessage().isEmpty());
+    CHECK(formatValue->property("text").toString() ==
+          QStringLiteral("Fake / Speakers @ 48000 Hz, 256 samples"));
 
     REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
     REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));

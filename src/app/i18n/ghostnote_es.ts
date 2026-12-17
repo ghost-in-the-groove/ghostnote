@@ -4596,15 +4596,7 @@
     </message>
 </context>
 <context>
-    <name>PreferencesDialog</name>
-    <message>
-        <source>App</source>
-        <translation>Aplicación</translation>
-    </message>
-    <message>
-        <source>Window</source>
-        <translation>Ventana</translation>
-    </message>
+    <name>PreferencesCatalog</name>
     <message>
         <source>General</source>
         <translation>General</translation>
@@ -4670,64 +4662,16 @@
         <translation>Ajustes de diagnóstico y rendimiento.</translation>
     </message>
     <message>
-        <source>Settings</source>
-        <translation>Configuración</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Restablecer</translation>
-    </message>
-    <message>
-        <source>Reset %1</source>
-        <translation>Restablecer %1</translation>
-    </message>
-    <message>
-        <source>Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).</source>
-        <translation>¿Buscas ajustes de la canción o de la pista? El tempo, la afinación, la mezcla y la maquetación viven en los inspectores de Canción y Pista (Ver ▸ Canción y pista).</translation>
-    </message>
-    <message>
-        <source>Song and track…</source>
-        <translation>Canción y pista…</translation>
-    </message>
-    <message>
-        <source>Open Song and track inspector</source>
-        <translation>Abrir el inspector de Canción y pista</translation>
+        <source>Mixer style</source>
+        <translation>Estilo del mezclador</translation>
     </message>
     <message>
         <source>Check for updates at start</source>
         <translation>Buscar actualizaciones al arrancar</translation>
     </message>
     <message>
-        <source>On</source>
-        <translation>Activado</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Desactivado</translation>
-    </message>
-    <message>
         <source>Asks GitHub once after launch whether a newer Ghostnote build is available.</source>
         <translation>Consulta a GitHub una vez al iniciar si hay una versión más reciente de Ghostnote.</translation>
-    </message>
-    <message>
-        <source>Language and startup window preferences will be organised here.</source>
-        <translation>Las preferencias de idioma y ventana de inicio se organizarán aquí.</translation>
-    </message>
-    <message>
-        <source>Like the system</source>
-        <translation>Como el sistema</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>Claro</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Oscuro</translation>
-    </message>
-    <message>
-        <source>As the theme</source>
-        <translation>Como el tema</translation>
     </message>
     <message>
         <source>Window appearance</source>
@@ -4802,6 +4746,209 @@
         <translation>Muestra un nivel mono combinado o barras separadas para izquierda y derecha.</translation>
     </message>
     <message>
+        <source>Second digit of a fret</source>
+        <translation>Segundo dígito de un traste</translation>
+    </message>
+    <message>
+        <source>Sets how long typing waits for a second digit before finishing a fret number.</source>
+        <translation>Define cuánto tiempo espera la escritura por un segundo dígito antes de cerrar un número de traste.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut preset</source>
+        <translation>Preajuste de atajos de teclado</translation>
+    </message>
+    <message>
+        <source>Selects the default key set for non-typing window commands.</source>
+        <translation>Selecciona el conjunto de teclas predeterminado para los comandos de la ventana.</translation>
+    </message>
+    <message>
+        <source>Score layout mode</source>
+        <translation>Modo de vista de la partitura</translation>
+    </message>
+    <message>
+        <source>Displays the open score either as separate pages or as one continuous vertical scroll.</source>
+        <translation>Muestra la partitura abierta como páginas separadas o como un desplazamiento vertical continuo.</translation>
+    </message>
+    <message>
+        <source>Inactive voice dimming</source>
+        <translation>Atenuación de voces inactivas</translation>
+    </message>
+    <message>
+        <source>Softens notes in voices other than the caret&apos;s voice on the score and piano roll.</source>
+        <translation>Suaviza las notas de voces distintas a la del cursor en la partitura y el piano roll.</translation>
+    </message>
+    <message>
+        <source>Show layout adjustments</source>
+        <translation>Mostrar los ajustes de maquetación</translation>
+    </message>
+    <message>
+        <source>Draws adjustment indicators and drag handles over modified beats, measures, and breaks.</source>
+        <translation>Dibuja indicadores de ajuste y controles de arrastre sobre pulsos, compases y saltos modificados.</translation>
+    </message>
+    <message>
+        <source>Lower panel width</source>
+        <translation>Ancho del panel inferior</translation>
+    </message>
+    <message>
+        <source>Extends the lower panel across the entire window width beneath the side panels.</source>
+        <translation>Extiende el panel inferior a lo largo de toda la ventana debajo de los paneles laterales.</translation>
+    </message>
+    <message>
+        <source>Metronome</source>
+        <translation>Metrónomo</translation>
+    </message>
+    <message>
+        <source>Plays a steady metronome click along with the open song during playback.</source>
+        <translation>Reproduce un clic constante de metrónomo junto con la canción abierta durante la reproducción.</translation>
+    </message>
+    <message>
+        <source>Count-in</source>
+        <translation>Cuenta previa</translation>
+    </message>
+    <message>
+        <source>Plays one measure of metronome clicks before playback begins.</source>
+        <translation>Reproduce un compás de clics de metrónomo antes de comenzar la reproducción.</translation>
+    </message>
+    <message>
+        <source>Follow playback</source>
+        <translation>Seguir la reproducción</translation>
+    </message>
+    <message>
+        <source>Scrolls the score automatically so the playing system stays in view.</source>
+        <translation>Desplaza la partitura automáticamente para mantener visible el sistema que suena.</translation>
+    </message>
+    <message>
+        <source>Audio output device</source>
+        <translation>Dispositivo de salida de audio</translation>
+    </message>
+    <message>
+        <source>Selects the audio output device used for playback and test tones.</source>
+        <translation>Selecciona el dispositivo de salida de audio usado para la reproducción y tonos de prueba.</translation>
+    </message>
+    <message>
+        <source>SoundFont</source>
+        <translation>SoundFont</translation>
+    </message>
+    <message>
+        <source>Chooses the SoundFont bank used to render melodic and drum tracks.</source>
+        <translation>Elige el banco SoundFont usado para reproducir pistas melódicas y de batería.</translation>
+    </message>
+    <message>
+        <source>Guitar SFZ instrument</source>
+        <translation>Instrumento SFZ para guitarras</translation>
+    </message>
+    <message>
+        <source>Overrides guitar tracks with a dedicated SFZ sample instrument.</source>
+        <translation>Sustituye las pistas de guitarra por un instrumento de muestras SFZ dedicado.</translation>
+    </message>
+    <message>
+        <source>Bass SFZ instrument</source>
+        <translation>Instrumento SFZ para bajos</translation>
+    </message>
+    <message>
+        <source>Overrides bass tracks with a dedicated SFZ sample instrument.</source>
+        <translation>Sustituye las pistas de bajo por un instrumento de muestras SFZ dedicado.</translation>
+    </message>
+    <message>
+        <source>Default audio export format</source>
+        <translation>Formato predeterminado de exportación de audio</translation>
+    </message>
+    <message>
+        <source>Sets the audio file format used by one-click export and preselected in the export dialog.</source>
+        <translation>Establece el formato de archivo de audio usado en la exportación rápida y preseleccionado en el diálogo de exportación.</translation>
+    </message>
+</context>
+<context>
+    <name>PreferencesDialog</name>
+    <message>
+        <source>App</source>
+        <translation>Aplicación</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Configuración</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Restablecer %1</translation>
+    </message>
+    <message>
+        <source>Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).</source>
+        <translation>¿Buscas ajustes de la canción o de la pista? El tempo, la afinación, la mezcla y la maquetación viven en los inspectores de Canción y Pista (Ver ▸ Canción y pista).</translation>
+    </message>
+    <message>
+        <source>Song and track…</source>
+        <translation>Canción y pista…</translation>
+    </message>
+    <message>
+        <source>Open Song and track inspector</source>
+        <translation>Abrir el inspector de Canción y pista</translation>
+    </message>
+    <message>
+        <source>Check for updates at start</source>
+        <translation>Buscar actualizaciones al arrancar</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Activado</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Asks GitHub once after launch whether a newer Ghostnote build is available.</source>
+        <translation>Consulta a GitHub una vez al iniciar si hay una versión más reciente de Ghostnote.</translation>
+    </message>
+    <message>
+        <source>Language and startup window preferences will be organised here.</source>
+        <translation>Las preferencias de idioma y ventana de inicio se organizarán aquí.</translation>
+    </message>
+    <message>
+        <source>Like the system</source>
+        <translation>Como el sistema</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>As the theme</source>
+        <translation>Como el tema</translation>
+    </message>
+    <message>
+        <source>Window appearance</source>
+        <translation>Apariencia de la ventana</translation>
+    </message>
+    <message>
+        <source>Light theme</source>
+        <translation>Tema claro</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>Tema oscuro</translation>
+    </message>
+    <message>
+        <source>Page in light themes</source>
+        <translation>Página en los temas claros</translation>
+    </message>
+    <message>
+        <source>Page in dark themes</source>
+        <translation>Página en los temas oscuros</translation>
+    </message>
+    <message>
         <source>Within 0.7 seconds</source>
         <translation>En 0,7 segundos</translation>
     </message>
@@ -4816,10 +4963,6 @@
     <message>
         <source>Second digit of a fret</source>
         <translation>Segundo dígito de un traste</translation>
-    </message>
-    <message>
-        <source>Sets how long typing waits for a second digit before finishing a fret number.</source>
-        <translation>Define cuánto tiempo espera la escritura por un segundo dígito antes de cerrar un número de traste.</translation>
     </message>
     <message>
         <source>Keyboard shortcut preset</source>
@@ -4900,6 +5043,34 @@
     <message>
         <source>Score width</source>
         <translation>Ancho de la partitura</translation>
+    </message>
+    <message>
+        <source>Search settings (e.g. theme, metronome, export)…</source>
+        <translation>Buscar ajustes (p. ej. tema, metrónomo, exportar)…</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Buscar ajustes</translation>
+    </message>
+    <message>
+        <source>Clear search</source>
+        <translation>Borrar búsqueda</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Ajuste</translation>
+    </message>
+    <message>
+        <source>No settings match “%1”.</source>
+        <translation>Ningún ajuste coincide con «%1».</translation>
+    </message>
+    <message>
+        <source>Try a setting name, a category like Appearance or Playback, or a term such as theme, click, or export.</source>
+        <translation>Prueba con el nombre de un ajuste, una categoría como Apariencia o Reproducción, o un término como tema, clic o exportar.</translation>
+    </message>
+    <message>
+        <source>Pan dial, level meter, and channel display</source>
+        <translation>Dial de panorama, medidor de nivel y visualización de canales</translation>
     </message>
     <message>
         <source>Extends the lower panel across the entire window width beneath the side panels.</source>
@@ -5036,10 +5207,6 @@
     <message>
         <source>Default audio export format</source>
         <translation>Formato predeterminado de exportación de audio</translation>
-    </message>
-    <message>
-        <source>Sets the audio file format used by one-click export and preselected in the export dialog.</source>
-        <translation>Establece el formato de archivo de audio usado en la exportación rápida y preseleccionado en el diálogo de exportación.</translation>
     </message>
     <message>
         <source>Recovery folder: %1</source>

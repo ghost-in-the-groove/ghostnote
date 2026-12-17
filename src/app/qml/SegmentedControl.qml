@@ -18,6 +18,8 @@ Rectangle {
     property int currentIndex: 0
     /// Room either side of each label.
     property real sidePadding: 12
+    readonly property Item currentChoice: (currentIndex >= 0 && currentIndex < repeater.count)
+                                         ? repeater.itemAt(currentIndex) : null
 
     signal activated(int index)
 

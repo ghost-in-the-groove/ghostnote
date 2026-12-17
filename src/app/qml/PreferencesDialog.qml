@@ -33,51 +33,283 @@ AppDialog {
     readonly property string defaultDarkTheme: Themes.darkThemes.length > 0
                                                ? Themes.darkThemes[0].id : ""
 
-    readonly property var categories: [
-        {
-            id: "general",
-            label: qsTr("General"),
-            summary: qsTr("Startup behaviour and application updates.")
-        },
-        {
-            id: "appearance",
-            label: qsTr("Appearance"),
-            summary: qsTr("Window colour scheme, themes, paper, interface size, and mixer style.")
-        },
-        {
-            id: "editor",
-            label: qsTr("Editor"),
-            summary: qsTr("Tablature entry timing and keyboard shortcuts.")
-        },
-        {
-            id: "score",
-            label: qsTr("Score"),
-            summary: qsTr("Score scroll mode, voice dimming, and layout indicators.")
-        },
-        {
-            id: "playback",
-            label: qsTr("Playback"),
-            summary: qsTr("Metronome, count-in, and score following during playback.")
-        },
-        {
-            id: "audio",
-            label: qsTr("Audio"),
-            summary: qsTr("Output device and instrument sound sources.")
-        },
-        {
-            id: "files",
-            label: qsTr("Files"),
-            summary: qsTr("Audio export defaults and unsaved song recovery.")
-        },
-        {
-            id: "advanced",
-            label: qsTr("Advanced"),
-            summary: qsTr("Diagnostics and performance settings.")
-        }
+    readonly property var categories: PreferencesCatalog.categories
+    readonly property var appearances: [
+        { id: "system", label: qsTr("Like the system") },
+        { id: "light", label: qsTr("Light") },
+        { id: "dark", label: qsTr("Dark") }
     ]
+    readonly property var scalePercents: [90, 100, 110, 120]
+    readonly property var pageChoices: {
+        const list = [{ id: "", name: qsTr("As the theme") }];
+        for (const page of Themes.pages)
+            list.push(page);
+        return list;
+    }
+    readonly property var secondDigitChoices: [
+        { value: 700, label: qsTr("Within 0.7 seconds") },
+        { value: 1500, label: qsTr("Within 1.5 seconds") },
+        { value: 0, label: qsTr("Until another key") }
+    ]
+    readonly property var formats: [
+        { name: "wav16", label: qsTr("WAV, 16 bits") },
+        { name: "wav24", label: qsTr("WAV, 24 bits") },
+        { name: "wav32f", label: qsTr("WAV, 32-bit floats") },
+        { name: "flac16", label: qsTr("FLAC, 16 bits") },
+        { name: "flac24", label: qsTr("FLAC, 24 bits") },
+        { name: "mp3", label: qsTr("MP3") },
+        { name: "ogg", label: qsTr("Ogg Vorbis") }
+    ]
+
+    function labelForId(list, id: string, fallback: string): string {
+        const found = list.find(entry => entry.id === id);
+        return found ? (found.name ?? found.label ?? fallback) : fallback;
+    }
+
+    function currentValueText(prefId: string): string {
+        switch (prefId) {
+        case "checkUpdatesAtStart":
+            return updateCheck.checkAtStart ? qsTr("On") : qsTr("Off");
+        case "appearance":
+            return labelForId(appearances, Themes.appearance, qsTr("Like the system"));
+        case "lightTheme":
+            return labelForId(Themes.lightThemes, Themes.lightTheme, Themes.lightTheme);
+        case "darkTheme":
+            return labelForId(Themes.darkThemes, Themes.darkTheme, Themes.darkTheme);
+        case "lightThemePage":
+            return labelForId(pageChoices, Themes.lightThemePage, qsTr("As the theme"));
+        case "darkThemePage":
+            return labelForId(pageChoices, Themes.darkThemePage, qsTr("As the theme"));
+        case "interfaceScale":
+            return windowSettings.interfaceScale + " %";
+        case "mixerDial":
+            return MixerStyle.dials[MixerStyle.dial] ?? "";
+        case "mixerMeter":
+            return MixerStyle.meters[MixerStyle.meter] ?? "";
+        case "mixerStereo":
+            return MixerStyle.channels[MixerStyle.stereo ? 1 : 0] ?? "";
+        case "secondDigit": {
+            const found = secondDigitChoices.find(c => c.value === windowSettings.secondDigit);
+            return found ? found.label : qsTr("Within 0.7 seconds");
+        }
+        case "keyPreset":
+            return KeyMap.presetLabel(KeyMap.preset);
+        case "continuous":
+            return windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view");
+        case "dimInactiveVoices":
+            return windowSettings.dimInactiveVoices ? qsTr("Dim inactive voices")
+                                                    : qsTr("Show all voices");
+        case "layoutMarks":
+            return windowSettings.layoutMarks ? qsTr("On") : qsTr("Off");
+        case "lowerPanelFullWidth":
+            return windowSettings.lowerPanelFullWidth ? qsTr("Full window")
+                                                      : qsTr("Score width");
+        case "metronome":
+            return (document && document.metronome) ? qsTr("On") : qsTr("Off");
+        case "countIn":
+            return playback.countIn ? qsTr("On") : qsTr("Off");
+        case "followPlayback":
+            return (view && view.followCursor) ? qsTr("On") : qsTr("Off");
+        case "outputDevice":
+            return playback.outputDeviceName.length > 0
+                   ? playback.outputDeviceType + " / " + playback.outputDeviceName
+                   : qsTr("System default");
+        case "soundFont":
+            return playback.loadingSoundFont
+                   ? qsTr("Opening…")
+                   : playback.soundFontName.length > 0
+                     ? playback.soundFontName
+                     : qsTr("Built-in synthesizer");
+        case "guitarSfz":
+            return playback.guitarSfzName.length > 0 ? playback.guitarSfzName : qsTr("None");
+        case "bassSfz":
+            return playback.bassSfzName.length > 0 ? playback.bassSfzName : qsTr("None");
+        case "audioFormat": {
+            const found = formats.find(f => f.name === playback.audioFormat);
+            return found ? found.label : playback.audioFormat;
+        }
+        }
+        return "";
+    }
 
     property int currentCategory: 0
     readonly property string activeCategoryId: categories[currentCategory]?.id ?? "general"
+
+    property var expandedSections: ({})
+    property int categoryBeforeSearch: -1
+    property bool suppressRestoreOnClear: false
+    property int currentSearchResult: -1
+    property string pendingFocusPrefId: ""
+    readonly property bool searching: searchField.text.trim().length > 0
+
+    function isSectionExpanded(sectionId: string): bool {
+        return sectionId.length === 0 || !!expandedSections[sectionId];
+    }
+
+    function setSectionExpanded(sectionId: string, expanded: bool) {
+        if (sectionId.length === 0)
+            return;
+        const next = Object.assign({}, expandedSections);
+        next[sectionId] = expanded;
+        expandedSections = next;
+    }
+
+    function rebuildSearchIndex() {
+        prefSearch.setCommands(PreferencesCatalog.entries.map(entry => ({
+            id: entry.prefId,
+            name: entry.title,
+            group: PreferencesCatalog.categoryPath(entry.prefId),
+            words: entry.description + " " + entry.keywords,
+            enabled: true
+        })));
+    }
+
+    function handleSearchTextChanged() {
+        const active = searchField.text.trim().length > 0;
+        if (active) {
+            if (categoryBeforeSearch < 0)
+                categoryBeforeSearch = currentCategory;
+            prefSearch.find(searchField.text);
+            currentSearchResult = prefSearch.count > 0 ? 0 : -1;
+            searchResultsList.positionViewAtBeginning();
+        } else {
+            currentSearchResult = -1;
+            if (suppressRestoreOnClear) {
+                suppressRestoreOnClear = false;
+                categoryBeforeSearch = -1;
+            } else if (categoryBeforeSearch >= 0) {
+                const prev = categoryBeforeSearch;
+                categoryBeforeSearch = -1;
+                selectCategory(prev);
+            }
+        }
+    }
+
+    function clearSearch() {
+        if (searchField.text.length > 0)
+            searchField.clear();
+    }
+
+    function moveSearchSelection(delta: int, focusDelegate: bool) {
+        const count = prefSearch.count;
+        if (count <= 0)
+            return;
+        const base = currentSearchResult < 0 ? 0 : currentSearchResult;
+        const next = Math.max(0, Math.min(count - 1, base + delta));
+        currentSearchResult = next;
+        searchResultsList.positionViewAtIndex(next, ListView.Contain);
+        if (focusDelegate) {
+            const item = searchResultsList.itemAtIndex(next);
+            if (item)
+                item.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+
+    function activateSelectedSearchResult() {
+        if (currentSearchResult >= 0)
+            activateSearchResult(currentSearchResult);
+        else if (prefSearch.count > 0)
+            activateSearchResult(0);
+    }
+
+    function activateSearchResult(row: int) {
+        if (row < 0 || row >= prefSearch.count)
+            return;
+        const cmdIndex = prefSearch.commandAt(row);
+        if (cmdIndex < 0 || cmdIndex >= PreferencesCatalog.entries.length)
+            return;
+        const entry = PreferencesCatalog.entries[cmdIndex];
+        suppressRestoreOnClear = true;
+        openPreference(entry.prefId);
+    }
+
+    function findObjectByName(item, name: string) {
+        if (!item)
+            return null;
+        if (item.objectName === name)
+            return item;
+        const children = item.children;
+        if (!children)
+            return null;
+        for (let i = 0; i < children.length; ++i) {
+            const found = findObjectByName(children[i], name);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    function findFocusableTarget(item) {
+        if (!item || !item.visible || !item.enabled)
+            return null;
+        if (item.activeFocusOnTab)
+            return item;
+        if (item.currentChoice && item.currentChoice.visible && item.currentChoice.enabled
+                && item.currentChoice.activeFocusOnTab)
+            return item.currentChoice;
+        const children = item.children;
+        if (!children)
+            return null;
+        for (let i = 0; i < children.length; ++i) {
+            const found = findFocusableTarget(children[i]);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    function ensureVisibleInPage(item) {
+        if (!item || !pageFlickable)
+            return;
+        const pos = item.mapToItem(pageColumn, 0, 0);
+        const top = pos.y;
+        const bottom = pos.y + item.height;
+        const viewTop = pageFlickable.contentY;
+        const viewBottom = viewTop + pageFlickable.height;
+        const maxScroll = Math.max(0, pageFlickable.contentHeight - pageFlickable.height);
+        if (top < viewTop)
+            pageFlickable.contentY = Math.max(0, top - 8);
+        else if (bottom > viewBottom)
+            pageFlickable.contentY = Math.min(maxScroll, bottom - pageFlickable.height + 8);
+    }
+
+    function applyPendingPreferenceFocus() {
+        const prefId = pendingFocusPrefId;
+        if (prefId.length === 0)
+            return;
+        if (categoryPageLoader.status !== Loader.Ready || !categoryPageLoader.item) {
+            Qt.callLater(applyPendingPreferenceFocus);
+            return;
+        }
+        const row = findObjectByName(categoryPageLoader.item, "prefRow-" + prefId);
+        const control = findObjectByName(categoryPageLoader.item, "prefControl-" + prefId);
+        pendingFocusPrefId = "";
+        const target = findFocusableTarget(control) ?? findFocusableTarget(row);
+        if (target)
+            target.forceActiveFocus(Qt.TabFocusReason);
+        if (row)
+            Qt.callLater(() => ensureVisibleInPage(row));
+    }
+
+    function openPreference(prefId: string): bool {
+        const entry = PreferencesCatalog.entryById(prefId);
+        if (!entry)
+            return false;
+        categoryBeforeSearch = -1;
+        if (searchField.text.length > 0) {
+            suppressRestoreOnClear = true;
+            searchField.clear();
+        }
+        if (entry.sectionId.length > 0)
+            setSectionExpanded(entry.sectionId, true);
+        pendingFocusPrefId = prefId;
+        selectCategoryById(entry.categoryId);
+        if (!opened)
+            open();
+        else
+            Qt.callLater(applyPendingPreferenceFocus);
+        return true;
+    }
 
     function selectCategory(index: int) {
         if (index < 0 || index >= categories.length || index === currentCategory)
@@ -122,23 +354,50 @@ AppDialog {
     width: Math.min(760, (parent ? parent.width : 760) - 48)
     standardButtons: Dialog.Close
 
+    Component.onCompleted: rebuildSearchIndex()
+
     onOpened: {
         pageFlickable.contentY = 0;
-        Qt.callLater(() => {
-            const item = categoryList.itemAtIndex(root.currentCategory);
-            if (item)
-                item.forceActiveFocus();
-        });
+        if (pendingFocusPrefId.length > 0) {
+            Qt.callLater(applyPendingPreferenceFocus);
+        } else {
+            Qt.callLater(() => searchField.forceActiveFocus());
+        }
+    }
+
+    onClosed: {
+        pendingFocusPrefId = "";
+        categoryBeforeSearch = -1;
+        if (searchField.text.length > 0) {
+            suppressRestoreOnClear = true;
+            searchField.clear();
+        }
+    }
+
+    CommandSearch {
+        id: prefSearch
+
+        remember: false
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: root.opened
+        onActivated: {
+            searchField.forceActiveFocus();
+            searchField.selectAll();
+        }
     }
 
     component PreferenceRow: Rectangle {
         id: prefRow
 
         required property string prefId
-        required property string title
+        readonly property var meta: PreferencesCatalog.entryById(prefId)
+        property string title: meta ? meta.title : ""
         required property string scope
-        required property string valueText
-        required property string helpText
+        property string valueText: root.currentValueText(prefId)
+        property string helpText: meta ? meta.description : ""
         property bool isDefault: true
         default property alias controlData: controlSlot.data
 
@@ -237,14 +496,362 @@ AppDialog {
         wrapMode: Text.Wrap
     }
 
+    component FoldableSection: ColumnLayout {
+        id: section
+
+        required property string sectionId
+        required property string title
+        property string summary: ""
+        readonly property bool expanded: root.isSectionExpanded(sectionId)
+        default property alias contentData: sectionBody.data
+
+        objectName: "prefSection-" + sectionId
+        Layout.fillWidth: true
+        spacing: 8
+
+        AbstractButton {
+            id: sectionToggle
+
+            objectName: "prefSectionToggle-" + section.sectionId
+            Layout.fillWidth: true
+            implicitHeight: Math.max(Theme.control, toggleRow.implicitHeight + 10)
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            Accessible.role: Accessible.Button
+            Accessible.name: section.title
+            Accessible.description: section.summary
+            Accessible.expandable: true
+            Accessible.expanded: section.expanded
+            onClicked: root.setSectionExpanded(section.sectionId, !section.expanded)
+            Keys.onReturnPressed: event => {
+                root.setSectionExpanded(section.sectionId, !section.expanded);
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: event => {
+                root.setSectionExpanded(section.sectionId, !section.expanded);
+                event.accepted = true;
+            }
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: sectionToggle.hovered ? Theme.hover : Theme.bar
+                border.width: sectionToggle.visualFocus ? 2 : 1
+                border.color: sectionToggle.visualFocus ? Theme.accentInk : Theme.line
+            }
+
+            contentItem: RowLayout {
+                id: toggleRow
+
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Icon {
+                    width: 14
+                    height: 14
+                    path: section.expanded ? Icons.chevronDown : Icons.chevronRight
+                    color: Theme.inkSoft
+                }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    text: section.title
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                    elide: Text.ElideRight
+                }
+                PlainLabel {
+                    visible: !section.expanded && section.summary.length > 0
+                    text: section.summary
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    elide: Text.ElideRight
+                }
+            }
+        }
+
+        ColumnLayout {
+            id: sectionBody
+
+            Layout.fillWidth: true
+            spacing: 10
+            visible: section.expanded
+        }
+    }
+
     ColumnLayout {
         width: root.availableWidth
-        spacing: 12
+        spacing: 10
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: Theme.control + 4
+            radius: Theme.radiusSmall
+            color: Theme.surface
+            border.width: searchField.activeFocus ? 2 : 1
+            border.color: searchField.activeFocus ? Theme.accentInk
+                                                  : searchField.hovered ? Theme.faint : Theme.line
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 6
+                spacing: 6
+
+                Icon {
+                    width: 15
+                    height: 15
+                    path: Icons.search
+                    color: searchField.length > 0 ? Theme.ink : Theme.inkSoft
+                }
+                Field {
+                    id: searchField
+
+                    objectName: "preferencesSearchField"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    leftPadding: 0
+                    rightPadding: 0
+                    background: Item {}
+                    placeholderText: qsTr("Search settings (e.g. theme, metronome, export)…")
+                    Accessible.name: qsTr("Search settings")
+                    onTextChanged: root.handleSearchTextChanged()
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Down && root.searching) {
+                            root.moveSearchSelection(1, false);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Up && root.searching) {
+                            root.moveSearchSelection(-1, false);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_PageDown && root.searching) {
+                            root.moveSearchSelection(5, false);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_PageUp && root.searching) {
+                            root.moveSearchSelection(-5, false);
+                            event.accepted = true;
+                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                   && root.searching) {
+                            root.activateSelectedSearchResult();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Escape && searchField.text.length > 0) {
+                            root.clearSearch();
+                            event.accepted = true;
+                        }
+                    }
+                }
+                IconButton {
+                    id: searchClearButton
+
+                    objectName: "preferencesSearchClear"
+                    implicitWidth: Theme.toolSmall
+                    implicitHeight: Theme.toolSmall
+                    padding: 5
+                    visible: searchField.length > 0
+                    iconPath: Icons.close
+                    tip: qsTr("Clear search")
+                    focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
+                    onClicked: {
+                        root.clearSearch();
+                        searchField.forceActiveFocus();
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: searchPane
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(180, Math.min(430,
+                                                           (root.parent ? root.parent.height : 680) - 280))
+            visible: root.searching
+
+            ListView {
+                id: searchResultsList
+
+                objectName: "preferencesSearchList"
+                anchors.fill: parent
+                visible: prefSearch.count > 0
+                clip: true
+                cacheBuffer: 0
+                spacing: 6
+                model: prefSearch
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: Scroll {}
+
+                delegate: Rectangle {
+                    id: resultDelegate
+
+                    required property int index
+                    required property string marked
+                    required property string group
+
+                    readonly property int entryIndex: prefSearch.revision >= 0
+                                                      ? prefSearch.commandAt(index) : -1
+                    readonly property var prefEntry: (entryIndex >= 0
+                                                      && entryIndex < PreferencesCatalog.entries.length)
+                                                     ? PreferencesCatalog.entries[entryIndex] : null
+                    readonly property string prefId: prefEntry ? prefEntry.prefId : ""
+                    readonly property string valueText: prefId.length > 0
+                                                        ? root.currentValueText(prefId) : ""
+                    readonly property bool selected: index === root.currentSearchResult
+
+                    objectName: prefId.length > 0 ? ("prefSearchResult-" + prefId) : ""
+                    width: ListView.view ? Math.max(0, ListView.view.width - 14) : 0
+                    implicitHeight: resultColumn.implicitHeight + 16
+                    height: implicitHeight
+                    radius: Theme.radiusCard
+                    color: selected ? Theme.accentWash
+                                    : resultHover.hovered ? Theme.hover : Theme.bar
+                    border.width: activeFocus ? 2 : 1
+                    border.color: activeFocus ? Theme.accentInk : Theme.line
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: prefEntry
+                                     ? (prefEntry.title + ", " + group + ", " + valueText)
+                                     : qsTr("Setting")
+                    Accessible.selected: selected
+
+                    onActiveFocusChanged: {
+                        if (activeFocus) {
+                            root.currentSearchResult = index;
+                            ListView.view.positionViewAtIndex(index, ListView.Contain);
+                        }
+                    }
+
+                    Keys.onUpPressed: event => {
+                        root.moveSearchSelection(-1, true);
+                        event.accepted = true;
+                    }
+                    Keys.onDownPressed: event => {
+                        root.moveSearchSelection(1, true);
+                        event.accepted = true;
+                    }
+                    Keys.onReturnPressed: event => {
+                        root.activateSearchResult(resultDelegate.index);
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: event => {
+                        root.activateSearchResult(resultDelegate.index);
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: event => {
+                        root.activateSearchResult(resultDelegate.index);
+                        event.accepted = true;
+                    }
+                    Keys.onEscapePressed: event => {
+                        root.clearSearch();
+                        searchField.forceActiveFocus();
+                        event.accepted = true;
+                    }
+
+                    HoverHandler {
+                        id: resultHover
+
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        onTapped: root.activateSearchResult(resultDelegate.index)
+                    }
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 3
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: Math.max(14, parent.height - 16)
+                        radius: 1.5
+                        visible: resultDelegate.selected
+                        color: Theme.accentInk
+                    }
+
+                    ColumnLayout {
+                        id: resultColumn
+
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        anchors.leftMargin: 12
+                        spacing: 3
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: resultDelegate.marked
+                                textFormat: Text.StyledText
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.DemiBold
+                                color: Theme.ink
+                                elide: Text.ElideRight
+                            }
+                            PlainLabel {
+                                objectName: resultDelegate.prefId.length > 0
+                                            ? ("prefSearchPath-" + resultDelegate.prefId) : ""
+                                Layout.maximumWidth: Theme.scaled(220)
+                                text: resultDelegate.group
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                                elide: Text.ElideMiddle
+                            }
+                            PlainLabel {
+                                objectName: resultDelegate.prefId.length > 0
+                                            ? ("prefSearchValue-" + resultDelegate.prefId) : ""
+                                Layout.maximumWidth: Theme.scaled(190)
+                                text: resultDelegate.valueText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                color: Theme.accentInk
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: resultDelegate.prefEntry ? resultDelegate.prefEntry.description : ""
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.inkSoft
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                objectName: "preferencesSearchEmpty"
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 32, Theme.scaled(460))
+                visible: root.searching && prefSearch.count === 0
+                spacing: 6
+
+                PlainLabel {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No settings match “%1”.").arg(searchField.text.trim())
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                    wrapMode: Text.Wrap
+                }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Try a setting name, a category like Appearance or Playback, or a term such as theme, click, or export.")
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(220, Math.min(460,
-                                                           (root.parent ? root.parent.height : 680) - 240))
+            Layout.preferredHeight: Math.max(180, Math.min(430,
+                                                           (root.parent ? root.parent.height : 680) - 280))
+            visible: !root.searching
             spacing: 12
 
             ListView {
@@ -496,32 +1103,11 @@ AppDialog {
         id: appearancePage
 
         ColumnLayout {
-            readonly property var appearances: [
-                { id: "system", label: qsTr("Like the system") },
-                { id: "light", label: qsTr("Light") },
-                { id: "dark", label: qsTr("Dark") }
-            ]
-            readonly property var scalePercents: [90, 100, 110, 120]
-            readonly property var pageChoices: {
-                const list = [{ id: "", name: qsTr("As the theme") }];
-                for (const page of Themes.pages)
-                    list.push(page);
-                return list;
-            }
-
-            function labelForId(list, id: string, fallback: string): string {
-                const found = list.find(entry => entry.id === id);
-                return found ? (found.name ?? found.label ?? fallback) : fallback;
-            }
-
             spacing: 10
 
             PreferenceRow {
                 prefId: "appearance"
-                title: qsTr("Window appearance")
                 scope: root.scopeWindow
-                valueText: labelForId(appearances, Themes.appearance, qsTr("Like the system"))
-                helpText: qsTr("Chooses whether the window follows the system colour scheme or stays light or dark.")
                 isDefault: Themes.appearance === "system"
                 onResetRequested: Themes.appearance = "system"
 
@@ -529,19 +1115,16 @@ AppDialog {
                     objectName: "prefControl-appearance"
                     Layout.preferredWidth: Theme.scaled(200)
                     takesFocus: false
-                    model: appearances.map(entry => entry.label)
-                    currentIndex: Math.max(0, appearances.findIndex(entry => entry.id === Themes.appearance))
+                    model: root.appearances.map(entry => entry.label)
+                    currentIndex: Math.max(0, root.appearances.findIndex(entry => entry.id === Themes.appearance))
                     Accessible.name: qsTr("Window appearance")
-                    onActivated: index => Themes.appearance = appearances[index].id
+                    onActivated: index => Themes.appearance = root.appearances[index].id
                 }
             }
 
             PreferenceRow {
                 prefId: "lightTheme"
-                title: qsTr("Light theme")
                 scope: root.scopeWindow
-                valueText: labelForId(Themes.lightThemes, Themes.lightTheme, Themes.lightTheme)
-                helpText: qsTr("Selects the colour theme used whenever the window is in light appearance.")
                 isDefault: Themes.lightTheme === root.defaultLightTheme
                 onResetRequested: Themes.lightTheme = root.defaultLightTheme
 
@@ -558,10 +1141,7 @@ AppDialog {
 
             PreferenceRow {
                 prefId: "darkTheme"
-                title: qsTr("Dark theme")
                 scope: root.scopeWindow
-                valueText: labelForId(Themes.darkThemes, Themes.darkTheme, Themes.darkTheme)
-                helpText: qsTr("Selects the colour theme used whenever the window is in dark appearance.")
                 isDefault: Themes.darkTheme === root.defaultDarkTheme
                 onResetRequested: Themes.darkTheme = root.defaultDarkTheme
 
@@ -578,10 +1158,7 @@ AppDialog {
 
             PreferenceRow {
                 prefId: "lightThemePage"
-                title: qsTr("Page in light themes")
                 scope: root.scopeWindow
-                valueText: labelForId(pageChoices, Themes.lightThemePage, qsTr("As the theme"))
-                helpText: qsTr("Overrides the score paper style whenever a light theme is active.")
                 isDefault: Themes.lightThemePage.length === 0
                 onResetRequested: Themes.lightThemePage = ""
 
@@ -589,19 +1166,16 @@ AppDialog {
                     objectName: "prefControl-lightThemePage"
                     Layout.preferredWidth: Theme.scaled(200)
                     takesFocus: false
-                    model: pageChoices.map(entry => entry.name)
-                    currentIndex: Math.max(0, pageChoices.findIndex(entry => entry.id === Themes.lightThemePage))
+                    model: root.pageChoices.map(entry => entry.name)
+                    currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.lightThemePage))
                     Accessible.name: qsTr("Page in light themes")
-                    onActivated: index => Themes.lightThemePage = pageChoices[index].id
+                    onActivated: index => Themes.lightThemePage = root.pageChoices[index].id
                 }
             }
 
             PreferenceRow {
                 prefId: "darkThemePage"
-                title: qsTr("Page in dark themes")
                 scope: root.scopeWindow
-                valueText: labelForId(pageChoices, Themes.darkThemePage, qsTr("As the theme"))
-                helpText: qsTr("Overrides the score paper style whenever a dark theme is active.")
                 isDefault: Themes.darkThemePage.length === 0
                 onResetRequested: Themes.darkThemePage = ""
 
@@ -609,78 +1183,72 @@ AppDialog {
                     objectName: "prefControl-darkThemePage"
                     Layout.preferredWidth: Theme.scaled(200)
                     takesFocus: false
-                    model: pageChoices.map(entry => entry.name)
-                    currentIndex: Math.max(0, pageChoices.findIndex(entry => entry.id === Themes.darkThemePage))
+                    model: root.pageChoices.map(entry => entry.name)
+                    currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.darkThemePage))
                     Accessible.name: qsTr("Page in dark themes")
-                    onActivated: index => Themes.darkThemePage = pageChoices[index].id
+                    onActivated: index => Themes.darkThemePage = root.pageChoices[index].id
                 }
             }
 
             PreferenceRow {
                 prefId: "interfaceScale"
-                title: qsTr("Interface size")
                 scope: root.scopeWindow
-                valueText: root.windowSettings.interfaceScale + " %"
-                helpText: qsTr("Scales shared controls, icons, and text independently of score zoom.")
                 isDefault: root.windowSettings.interfaceScale === 100
                 onResetRequested: root.windowSettings.interfaceScale = 100
 
                 SegmentedControl {
                     objectName: "prefControl-interfaceScale"
-                    labels: scalePercents.map(value => value + " %")
-                    currentIndex: Math.max(0, scalePercents.indexOf(root.windowSettings.interfaceScale))
-                    onActivated: index => root.windowSettings.interfaceScale = scalePercents[index]
+                    labels: root.scalePercents.map(value => value + " %")
+                    currentIndex: Math.max(0, root.scalePercents.indexOf(root.windowSettings.interfaceScale))
+                    onActivated: index => root.windowSettings.interfaceScale = root.scalePercents[index]
                 }
             }
 
-            PreferenceRow {
-                prefId: "mixerDial"
-                title: qsTr("Mixer pan control")
-                scope: root.scopeApp
-                valueText: MixerStyle.dials[MixerStyle.dial] ?? ""
-                helpText: qsTr("Chooses the dial style used for track pan controls in the mixer.")
-                isDefault: MixerStyle.dial === 0
-                onResetRequested: MixerStyle.dial = 0
+            FoldableSection {
+                sectionId: "mixerStyle"
+                title: PreferencesCatalog.sectionTitle("mixerStyle")
+                summary: qsTr("Pan dial, level meter, and channel display")
 
-                SegmentedControl {
-                    objectName: "prefControl-mixerDial"
-                    labels: MixerStyle.dials
-                    currentIndex: MixerStyle.dial
-                    onActivated: index => MixerStyle.dial = index
+                PreferenceRow {
+                    prefId: "mixerDial"
+                    scope: root.scopeApp
+                    isDefault: MixerStyle.dial === 0
+                    onResetRequested: MixerStyle.dial = 0
+
+                    SegmentedControl {
+                        objectName: "prefControl-mixerDial"
+                        labels: MixerStyle.dials
+                        currentIndex: MixerStyle.dial
+                        onActivated: index => MixerStyle.dial = index
+                    }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "mixerMeter"
-                title: qsTr("Mixer level meter")
-                scope: root.scopeApp
-                valueText: MixerStyle.meters[MixerStyle.meter] ?? ""
-                helpText: qsTr("Chooses whether mixer track meters draw continuous bars or luminous dots.")
-                isDefault: MixerStyle.meter === 0
-                onResetRequested: MixerStyle.meter = 0
+                PreferenceRow {
+                    prefId: "mixerMeter"
+                    scope: root.scopeApp
+                    isDefault: MixerStyle.meter === 0
+                    onResetRequested: MixerStyle.meter = 0
 
-                SegmentedControl {
-                    objectName: "prefControl-mixerMeter"
-                    labels: MixerStyle.meters
-                    currentIndex: MixerStyle.meter
-                    onActivated: index => MixerStyle.meter = index
+                    SegmentedControl {
+                        objectName: "prefControl-mixerMeter"
+                        labels: MixerStyle.meters
+                        currentIndex: MixerStyle.meter
+                        onActivated: index => MixerStyle.meter = index
+                    }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "mixerStereo"
-                title: qsTr("Mixer meter channels")
-                scope: root.scopeApp
-                valueText: MixerStyle.channels[MixerStyle.stereo ? 1 : 0] ?? ""
-                helpText: qsTr("Displays either a combined mono level or separate left and right meter bars.")
-                isDefault: !MixerStyle.stereo
-                onResetRequested: MixerStyle.stereo = false
+                PreferenceRow {
+                    prefId: "mixerStereo"
+                    scope: root.scopeApp
+                    isDefault: !MixerStyle.stereo
+                    onResetRequested: MixerStyle.stereo = false
 
-                SegmentedControl {
-                    objectName: "prefControl-mixerStereo"
-                    labels: MixerStyle.channels
-                    currentIndex: MixerStyle.stereo ? 1 : 0
-                    onActivated: index => MixerStyle.stereo = (index === 1)
+                    SegmentedControl {
+                        objectName: "prefControl-mixerStereo"
+                        labels: MixerStyle.channels
+                        currentIndex: MixerStyle.stereo ? 1 : 0
+                        onActivated: index => MixerStyle.stereo = (index === 1)
+                    }
                 }
             }
         }
@@ -690,24 +1258,13 @@ AppDialog {
         id: editorPage
 
         ColumnLayout {
-            readonly property var secondDigitChoices: [
-                { value: 700, label: qsTr("Within 0.7 seconds") },
-                { value: 1500, label: qsTr("Within 1.5 seconds") },
-                { value: 0, label: qsTr("Until another key") }
-            ]
             readonly property var keyPresets: KeyMap.presets()
 
             spacing: 10
 
             PreferenceRow {
                 prefId: "secondDigit"
-                title: qsTr("Second digit of a fret")
                 scope: root.scopeWindow
-                valueText: {
-                    const found = secondDigitChoices.find(c => c.value === root.windowSettings.secondDigit);
-                    return found ? found.label : qsTr("Within 0.7 seconds");
-                }
-                helpText: qsTr("Sets how long typing waits for a second digit before finishing a fret number.")
                 isDefault: root.windowSettings.secondDigit === 700
                 onResetRequested: root.windowSettings.secondDigit = 700
 
@@ -715,11 +1272,11 @@ AppDialog {
                     objectName: "prefControl-secondDigit"
                     Layout.preferredWidth: Theme.scaled(220)
                     takesFocus: false
-                    model: secondDigitChoices.map(choice => choice.label)
-                    currentIndex: Math.max(0, secondDigitChoices.findIndex(
+                    model: root.secondDigitChoices.map(choice => choice.label)
+                    currentIndex: Math.max(0, root.secondDigitChoices.findIndex(
                                                choice => choice.value === root.windowSettings.secondDigit))
                     Accessible.name: qsTr("Second digit of a fret")
-                    onActivated: index => root.windowSettings.secondDigit = secondDigitChoices[index].value
+                    onActivated: index => root.windowSettings.secondDigit = root.secondDigitChoices[index].value
                 }
             }
 
@@ -1040,27 +1597,11 @@ AppDialog {
         id: filesPage
 
         ColumnLayout {
-            readonly property var formats: [
-                { name: "wav16", label: qsTr("WAV, 16 bits") },
-                { name: "wav24", label: qsTr("WAV, 24 bits") },
-                { name: "wav32f", label: qsTr("WAV, 32-bit floats") },
-                { name: "flac16", label: qsTr("FLAC, 16 bits") },
-                { name: "flac24", label: qsTr("FLAC, 24 bits") },
-                { name: "mp3", label: qsTr("MP3") },
-                { name: "ogg", label: qsTr("Ogg Vorbis") }
-            ]
-
             spacing: 10
 
             PreferenceRow {
                 prefId: "audioFormat"
-                title: qsTr("Default audio export format")
                 scope: root.scopeApp
-                valueText: {
-                    const found = formats.find(f => f.name === root.playback.audioFormat);
-                    return found ? found.label : root.playback.audioFormat;
-                }
-                helpText: qsTr("Sets the audio file format used by one-click export and preselected in the export dialog.")
                 isDefault: root.playback.audioFormat === "wav16"
                 onResetRequested: root.playback.audioFormat = "wav16"
 
@@ -1068,10 +1609,10 @@ AppDialog {
                     objectName: "prefControl-audioFormat"
                     Layout.preferredWidth: Theme.scaled(200)
                     takesFocus: false
-                    model: formats.map(entry => entry.label)
-                    currentIndex: Math.max(0, formats.findIndex(entry => entry.name === root.playback.audioFormat))
+                    model: root.formats.map(entry => entry.label)
+                    currentIndex: Math.max(0, root.formats.findIndex(entry => entry.name === root.playback.audioFormat))
                     Accessible.name: qsTr("Default audio export format")
-                    onActivated: index => root.playback.audioFormat = formats[index].name
+                    onActivated: index => root.playback.audioFormat = root.formats[index].name
                 }
             }
 

@@ -39,6 +39,8 @@ Popup {
     /// How wide the column of the keys is: the widest keys it offers.
     property real keysWidth: 0
 
+    signal openPreferenceRequested(string prefId)
+
     readonly property bool hasScore: document.pageCount > 0
     readonly property bool hasCaret: document.caretPage >= 0
     readonly property var chosenCommand: search.revision >= 0 ? commandOf(current) : null
@@ -220,6 +222,7 @@ Popup {
         entryCommands(all);
         effectCommands(all);
         placeCommands(all);
+        preferenceCommands(all);
         const help = menus.menuAt(menus.count - 1);
         if (help && help.objectName === "helpMenu")
             menuCommands(help, help.title.replace("&", ""), true, all);
@@ -549,6 +552,19 @@ Popup {
                             () => document.track = index,
                             { chosen: document.track === index, words: "show track" }));
         });
+    }
+
+    /// Individual application and window preferences, opened directly on
+    /// their category and focused control.
+    function preferenceCommands(into) {
+        const settingsPrefix = qsTranslate("PreferencesDialog", "Settings");
+        for (const item of PreferencesCatalog.entries) {
+            const group = settingsPrefix + " › " + PreferencesCatalog.categoryPath(item.prefId);
+            into.push(entry("pref:" + item.prefId, group, item.title,
+                            () => root.openPreferenceRequested(item.prefId), {
+                                words: item.description + " " + item.keywords
+                            }));
+        }
     }
 
     /// What the text says beyond the commands' names: a measure number, a

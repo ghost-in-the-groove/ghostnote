@@ -1459,6 +1459,39 @@ ApplicationWindow {
     }
 
     Loader {
+        id: preferencesDialogLoader
+
+        objectName: "preferencesDialogLoader"
+        active: false
+        sourceComponent: PreferencesDialog {
+            parent: window.contentItem
+            anchors.centerIn: parent
+            windowSettings: windowState
+            updateCheck: updates
+            playback: audio
+            view: scoreView
+            document: score
+            documentSet: documents
+            onOpenKeysRequested: window.made(keysDialogLoader).open()
+            onChooseSoundFontRequested: soundFontDialog.open()
+            onChooseGuitarSfzRequested: {
+                sfzDialog.tracks = "guitars";
+                sfzDialog.open();
+            }
+            onChooseBassSfzRequested: {
+                sfzDialog.tracks = "basses";
+                sfzDialog.open();
+            }
+            onOpenSongInspectorRequested: {
+                panelLayout.song.open = true;
+                const pane = window.songPane();
+                if (pane)
+                    pane.tab = 0;
+            }
+        }
+    }
+
+    Loader {
         id: keyboardGuideLoader
 
         objectName: "keyboardGuideLoader"
@@ -2152,6 +2185,13 @@ ApplicationWindow {
                         command: "edit.keys"
                         text: qsTr("Keys…")
                         onTriggered: window.made(keysDialogLoader).open()
+                    }
+                    AppMenuItem {
+                        objectName: "preferencesItem"
+                        command: "edit.preferences"
+                        text: qsTr("Settings…")
+                        readonly property string paletteWords: qsTr("preferences options")
+                        onTriggered: window.made(preferencesDialogLoader).open()
                     }
                 }
 

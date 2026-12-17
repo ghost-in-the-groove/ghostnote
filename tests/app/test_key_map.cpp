@@ -55,6 +55,11 @@ TEST_CASE("key map: every key of the defaults runs one command and none types") 
     CHECK(keys.portable(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier) ==
           QStringLiteral("Ctrl+Shift+Backtab"));
     CHECK(keys.keys(QStringLiteral("edit.chord")) == QStringList{QStringLiteral("Ctrl+K")});
+    CHECK(keys.keys(QStringLiteral("edit.preferences")) == QStringList{QStringLiteral("Ctrl+,")});
+    CHECK(keys.refusal(QStringLiteral("Ctrl+,")).isEmpty());
+    CHECK(keys.portable(Qt::Key_Comma, Qt::ControlModifier) == QStringLiteral("Ctrl+,"));
+    CHECK(keys.portable(Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier) ==
+          QStringLiteral("Ctrl+,"));
     CHECK(keys.keys(QStringLiteral("sound.play")) == QStringList{QStringLiteral("Space")});
     CHECK(keys.labels().value(QStringLiteral("edit.chord")).toString() ==
           keys.label(QStringLiteral("Ctrl+K")));

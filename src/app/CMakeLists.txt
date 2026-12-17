@@ -238,6 +238,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KnobField.qml
     qml/AddTrackMenu.qml
     qml/KeysDialog.qml
+    qml/PreferencesDialog.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml

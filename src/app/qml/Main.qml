@@ -1943,15 +1943,8 @@ ApplicationWindow {
                         onTriggered: scoreView.openMeasurePopupAtCaret()
                     }
                     AppMenuItem {
-                        command: "edit.chordExplorer"
-                        text: qsTr("Chord explorer…")
-                        disabledReason: menuBar.caretHint
-                        enabled: score.caretPage >= 0
-                        onTriggered: scoreView.exploreChord(caretEditor.caretChord)
-                    }
-                    AppMenuItem {
                         command: "edit.chord"
-                        text: qsTr("Chord symbol…")
+                        text: qsTr("Chord symbol and explorer…")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openChordPopupAtCaret()

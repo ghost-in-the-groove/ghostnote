@@ -43,11 +43,16 @@ TEST_CASE("Chord explorer loads from the menu and inserts the original shape", "
     const QQmlListReference commands(window, "commandItems");
     for (qsizetype i = 0; i < commands.count(); ++i) {
         auto* item = commands.at(i);
-        if (item->property("command").toString() == QStringLiteral("edit.chordExplorer")) {
+        if (item->property("command").toString() == QStringLiteral("edit.chord")) {
             REQUIRE(QMetaObject::invokeMethod(item, "triggered"));
             break;
         }
     }
+    auto* quick = window->findChild<QObject*>(QStringLiteral("chordPopup"));
+    REQUIRE(quick);
+    auto* explore = quick->findChild<QObject*>(QStringLiteral("exploreChordButton"));
+    REQUIRE(explore);
+    REQUIRE(QMetaObject::invokeMethod(explore, "clicked"));
     auto* popup = window->findChild<QObject*>(QStringLiteral("chordExplorer"));
     REQUIRE(popup);
     REQUIRE(waitFor([&] { return popup->property("ready").toBool(); }));

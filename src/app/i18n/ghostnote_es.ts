@@ -3384,12 +3384,8 @@
         <translation>Compás…</translation>
     </message>
     <message>
-        <source>Chord explorer…</source>
-        <translation>Explorador de acordes…</translation>
-    </message>
-    <message>
-        <source>Chord symbol…</source>
-        <translation>Cifrado…</translation>
+        <source>Chord symbol and explorer…</source>
+        <translation>Cifrado y explorador de acordes…</translation>
     </message>
     <message>
         <source>Text…</source>

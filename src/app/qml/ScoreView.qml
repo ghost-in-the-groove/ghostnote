@@ -1748,7 +1748,10 @@ Item {
             current: root.editor.caretChord
             onOpening: offered = root.editor.songChords()
             onApplied: words => root.editor.setChordSymbol(words)
-            onClosed: root.forceActiveFocus()
+            onClosed: {
+                if (!explorerLoader.item?.visible)
+                    root.forceActiveFocus();
+            }
             onOpened: root.keepInside(chordPopup)
             onHeightChanged: {
                 if (visible)

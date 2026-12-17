@@ -315,7 +315,7 @@ writes songs.
 
 ### Editing
 
-- Open the chord explorer from Edit or the chord symbol field. Build a chord
+- Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,
   save favourites and insert a symbol with an optional diagram.
 

@@ -90,6 +90,7 @@ Sheet {
 
         TextButton {
             Layout.fillWidth: true
+            objectName: "exploreChordButton"
             visible: root.canExplore
             text: qsTr("Explore chords…")
             onClicked: root.explore(nameField.text)

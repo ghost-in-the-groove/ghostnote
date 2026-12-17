@@ -111,6 +111,9 @@ class AudioController : public QObject {
     // The guitar SFZ instrument that comes with Ghostnote, empty for none
     // (ADR-0072).
     Q_PROPERTY(QString includedGuitarSfz READ includedGuitarSfz CONSTANT)
+    // Master playback output volume [0.0, 1.0], 1.0 at unity.
+    Q_PROPERTY(
+        double masterVolume READ masterVolume WRITE setMasterVolume NOTIFY masterVolumeChanged)
 
 public:
     /// Makes the output device, on the thread the controller lives on, when
@@ -201,6 +204,10 @@ public:
     Q_INVOKABLE void stopPlayback();
     /// Moves the transport to `seconds` into the score.
     Q_INVOKABLE void seek(double seconds);
+
+    /// Master playback output volume [0.0, 1.0], 1.0 at unity.
+    [[nodiscard]] double masterVolume() const noexcept { return masterVolume_; }
+    Q_INVOKABLE void setMasterVolume(double volume);
 
     /// True when playing starts with a measure of clicks.
     [[nodiscard]] bool countIn() const { return countIn_; }
@@ -441,6 +448,7 @@ signals:
     void soundFontChanged();
     void sfzChanged();
     void loadingSoundFontChanged();
+    void masterVolumeChanged();
     void rememberSoundChanged();
     void audioFormatChanged();
     /// Another player plays (the first, or one made at the device's new
@@ -614,6 +622,7 @@ private:
     double position_ = 0.0;
     bool countIn_ = false;
     bool countingIn_ = false;
+    double masterVolume_ = 1.0;
     Loop loop_ = Loop::None;
     double loopFrom_ = 0.0;
     double loopTo_ = 0.0;

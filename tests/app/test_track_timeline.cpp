@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "audio_controller.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +16,18 @@
 #include <memory>
 
 namespace {
+
+QQuickItem* findItem(QQuickItem* item, const QString& name) {
+    if (item == nullptr || item->objectName() == name) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = findItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
 
 std::unique_ptr<QObject> watchScrollbar(QQmlEngine& engine, QQuickItem* scrollBar) {
     QQmlComponent watcherComponent(&engine);
@@ -170,4 +186,261 @@ TEST_CASE(
             list->property("count").toInt());
     CHECK(trackTop >= contentY - 1.0);
     CHECK(trackBottom <= contentY + listHeight + 1.0);
+}
+
+TEST_CASE("Tracks pane: UX-05 fixed master strip alignment, folding, scrolling, short panel, and "
+          "detached window",
+          "[app][tracks][master]") {
+    QQmlEngine engine;
+    QList<QQmlError> qmlWarnings;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine,
+                     [&](const QList<QQmlError>& warnings) { qmlWarnings.append(warnings); });
+
+    ghostnote::app::ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    for (int i = 0; i < 7; ++i) {
+        score.addTrack(QStringLiteral("acoustic-guitar"));
+    }
+
+    AudioController audio;
+    ghostnote::app::MeterHub meters;
+    meters.setTransport(&audio);
+
+    QQmlComponent settingsComponent(&engine);
+    settingsComponent.setData("import QtQuick\n"
+                              "QtObject {\n"
+                              "  property bool timeline: true\n"
+                              "  property bool compact: false\n"
+                              "  property bool folded: false\n"
+                              "  property int side: 442\n"
+                              "}\n",
+                              QUrl());
+    REQUIRE(settingsComponent.isReady());
+    std::unique_ptr<QObject> settings(settingsComponent.create());
+    REQUIRE(settings);
+
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TracksPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("settings"), QVariant::fromValue(settings.get())},
+         {QStringLiteral("position"), 0.0},
+         {QStringLiteral("speed"), 1.0},
+         {QStringLiteral("playing"), false},
+         {QStringLiteral("width"), 900},
+         {QStringLiteral("height"), 300}}));
+    auto* pane = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(pane);
+
+    QQuickWindow window;
+    window.resize(900, 300);
+    window.show();
+    pane->setParentItem(window.contentItem());
+    QCoreApplication::processEvents();
+
+    auto* list = pane->findChild<QQuickItem*>(QStringLiteral("lowerTracksList"));
+    auto* master = pane->findChild<QQuickItem*>(QStringLiteral("tracksMaster"));
+    auto* masterPeak = pane->findChild<QQuickItem*>(QStringLiteral("tracksMasterPeak"));
+    auto* masterVolume = pane->findChild<QQuickItem*>(QStringLiteral("masterVolume"));
+    auto* navStrip = pane->findChild<QQuickItem*>(QStringLiteral("timelineNavStrip"));
+    auto* splitter = pane->findChild<QQuickItem*>(QStringLiteral("trackSplitter"));
+    auto* fold = pane->findChild<QQuickItem*>(QStringLiteral("tracksFold"));
+    REQUIRE(list);
+    REQUIRE(master);
+    REQUIRE(masterPeak);
+    REQUIRE(masterVolume);
+    REQUIRE(navStrip);
+    REQUIRE(splitter);
+    REQUIRE(fold);
+
+    // 1. Pinned below track controls, matching side width, with timeline nav beside it.
+    CHECK(master->isVisible());
+    CHECK(master->x() == 0.0);
+    CHECK(master->width() == pane->property("side").toDouble());
+    CHECK(master->y() + master->height() == pane->height());
+    CHECK(list->y() + list->height() <= master->y() + 0.5);
+    CHECK(masterPeak->isVisible());
+    CHECK(masterPeak->property("stereo").toBool());
+    CHECK_FALSE(masterPeak->property("dots").toBool());
+    CHECK(masterPeak->width() > 0.0);
+    CHECK(masterPeak->height() > 0.0);
+    CHECK(masterVolume->isVisible());
+    CHECK(masterVolume->width() > 0.0);
+    CHECK(navStrip->isVisible());
+    CHECK(navStrip->mapToItem(pane, QPointF(0, 0)).x() == pane->property("side").toDouble());
+    CHECK(navStrip->mapToItem(pane, QPointF(0, 0)).y() == master->y());
+    CHECK(navStrip->height() == master->height());
+    CHECK(navStrip->width() == pane->property("timelineWidth").toDouble() - 8.0);
+
+    // 2. Resizing the divider preserves alignment of master and timeline nav row.
+    for (int key : {Qt::Key_Home, Qt::Key_End}) {
+        QKeyEvent resize(QEvent::KeyPress, key, Qt::NoModifier);
+        QCoreApplication::sendEvent(splitter, &resize);
+        QCoreApplication::processEvents();
+        const double side = pane->property("side").toDouble();
+        CHECK(master->width() == side);
+        CHECK(navStrip->mapToItem(pane, QPointF(0, 0)).x() == side);
+        CHECK(navStrip->width() == pane->property("timelineWidth").toDouble() - 8.0);
+        CHECK(masterPeak->isVisible());
+        CHECK(masterPeak->width() > 0.0);
+        CHECK(masterVolume->isVisible());
+        CHECK(masterVolume->width() > 0.0);
+    }
+
+    // 3. Clicking timeline navigation row seeks playback without changing track selection.
+    QQmlComponent seekWatcherComponent(&engine);
+    seekWatcherComponent.setData("import QtQuick\n"
+                                 "Connections {\n"
+                                 "  property int count: 0\n"
+                                 "  function onSeekRequested(seconds) { count += 1; }\n"
+                                 "}\n",
+                                 QUrl());
+    REQUIRE(seekWatcherComponent.isReady());
+    std::unique_ptr<QObject> seekWatcher(seekWatcherComponent.createWithInitialProperties(
+        {{QStringLiteral("target"), QVariant::fromValue(pane)}}));
+    REQUIRE(seekWatcher);
+    score.focusTrack(1);
+    QCoreApplication::processEvents();
+    const QPointF navCenter = navStrip->mapToScene(QPointF(navStrip->width() * 0.5, 4.0));
+    QMouseEvent navPress(QEvent::MouseButtonPress, navCenter, navCenter, QPointF(), Qt::LeftButton,
+                         Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent navRelease(QEvent::MouseButtonRelease, navCenter, navCenter, QPointF(),
+                           Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &navPress);
+    QCoreApplication::sendEvent(&window, &navRelease);
+    QCoreApplication::processEvents();
+    CHECK(seekWatcher->property("count").toInt() >= 1);
+    CHECK(score.track() == 1);
+
+    // 4. Master cannot be mistaken for a selectable instrument track.
+    CHECK(list->property("count").toInt() == 8); // only the 8 instrument tracks
+    const QPointF masterCenter = master->mapToScene(QPointF(16.0, master->height() * 0.5));
+    QMouseEvent masterPress(QEvent::MouseButtonPress, masterCenter, masterCenter, QPointF(),
+                            Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent masterRelease(QEvent::MouseButtonRelease, masterCenter, masterCenter, QPointF(),
+                              Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &masterPress);
+    QCoreApplication::sendEvent(&window, &masterRelease);
+    QCoreApplication::processEvents();
+    CHECK(score.track() == 1);
+    CHECK(score.caretTrack() == 1);
+
+    // 5. Scrolling tracks keeps master visible, unclipped, and master volume interactive.
+    list->setProperty("contentY", 250.0);
+    QCoreApplication::processEvents();
+    CHECK(master->isVisible());
+    CHECK(master->y() + master->height() <= pane->height());
+    CHECK(masterPeak->isVisible());
+    CHECK(masterVolume->isVisible());
+
+    // Master volume via keyboard Return -> exact % popup updates AudioController::masterVolume.
+    masterVolume->forceActiveFocus(Qt::TabFocusReason);
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QCoreApplication::sendEvent(masterVolume, &enter);
+    QCoreApplication::processEvents();
+    auto* masterPercent = findItem(window.contentItem(), QStringLiteral("masterVolumePercent"));
+    REQUIRE(masterPercent != nullptr);
+    CHECK(masterPercent->isVisible());
+    masterPercent->setProperty("text", QStringLiteral("65"));
+    QMetaObject::invokeMethod(masterPercent, "accepted");
+    QCoreApplication::processEvents();
+    CHECK(audio.masterVolume() == 0.65);
+
+    // 6. Folding defines a compact master matching the folded width with stereo channels + volume.
+    QMetaObject::invokeMethod(fold, "clicked");
+    QCoreApplication::processEvents();
+    CHECK(pane->property("folded").toBool());
+    CHECK(pane->property("side").toInt() == 58);
+    CHECK(master->isVisible());
+    CHECK(master->width() == 58.0);
+    CHECK(masterPeak->isVisible());
+    CHECK(masterPeak->property("stereo").toBool());
+    CHECK(masterPeak->width() > 0.0);
+    CHECK(masterPeak->height() > 0.0);
+    CHECK(masterVolume->isVisible());
+    CHECK(masterVolume->width() > 0.0);
+    CHECK(navStrip->isVisible());
+    CHECK(navStrip->mapToItem(pane, QPointF(0, 0)).x() == 58.0);
+
+    // 7. Short panel (lowest panel height minus tool row = 80px) keeps master reachable &
+    // unclipped.
+    pane->setHeight(ghostnote::app::WindowState::kLowestPanel - 40);
+    QCoreApplication::processEvents();
+    CHECK(master->isVisible());
+    CHECK(master->y() >= 0.0);
+    CHECK(master->y() + master->height() <= pane->height());
+    CHECK(masterPeak->isVisible());
+    CHECK(masterPeak->width() > 0.0);
+    CHECK(masterPeak->height() > 0.0);
+    CHECK(masterVolume->isVisible());
+
+    // Unfold on short panel: master remains reachable and unclipped.
+    QMetaObject::invokeMethod(fold, "clicked");
+    QCoreApplication::processEvents();
+    CHECK_FALSE(pane->property("folded").toBool());
+    CHECK(master->isVisible());
+    CHECK(master->y() + master->height() <= pane->height());
+    CHECK(masterPeak->isVisible());
+    CHECK(masterVolume->isVisible());
+
+    // 8. Narrow table mode and detached PanelWindow parity.
+    pane->setHeight(240);
+    pane->setWidth(240);
+    QCoreApplication::processEvents();
+    CHECK_FALSE(pane->property("timeline").toBool());
+    CHECK(master->isVisible());
+    CHECK(master->width() == 240.0);
+    CHECK(masterPeak->isVisible());
+    CHECK(masterPeak->width() > 0.0);
+    CHECK(masterVolume->isVisible());
+    CHECK(masterVolume->width() > 0.0);
+
+    QQmlComponent panelWinComponent(&engine);
+    panelWinComponent.loadFromModule("Ghostnote.App", "PanelWindow");
+    INFO(panelWinComponent.errorString().toStdString());
+    REQUIRE(panelWinComponent.isReady());
+    std::unique_ptr<QObject> winObj(panelWinComponent.createWithInitialProperties(
+        {{QStringLiteral("panel"), QStringLiteral("tracks")}}));
+    auto* panelWin = qobject_cast<QQuickWindow*>(winObj.get());
+    REQUIRE(panelWin);
+    auto* slot = panelWin->findChild<QQuickItem*>(QStringLiteral("panelWindowSlot"));
+    REQUIRE(slot);
+    QElapsedTimer waitTimer;
+    waitTimer.start();
+    while (waitTimer.elapsed() < 2000 && (slot->width() < 240.0 || slot->height() < 120.0)) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    REQUIRE(slot->width() >= 240.0);
+    pane->setParentItem(slot);
+    pane->setWidth(slot->width());
+    pane->setHeight(slot->height());
+    QCoreApplication::processEvents();
+    CHECK(master->isVisible());
+    CHECK(master->width() == pane->property("side").toDouble());
+    CHECK(master->y() + master->height() == pane->height());
+    CHECK(masterPeak->isVisible());
+    CHECK(masterPeak->property("stereo").toBool());
+    CHECK(masterVolume->isVisible());
+    navStrip = findItem(pane, QStringLiteral("timelineNavStrip"));
+    REQUIRE(navStrip != nullptr);
+    CHECK(navStrip->isVisible());
+    CHECK(navStrip->mapToItem(pane, QPointF(0, 0)).y() == master->y());
+
+    pane->setParentItem(window.contentItem());
+    panelWin->close();
+    winObj.reset();
+
+    QStringList warningStrings;
+    for (const QQmlError& err : qmlWarnings) {
+        if (!err.toString().contains(
+                QStringLiteral("The current style does not support customization"))) {
+            warningStrings << err.toString();
+        }
+    }
+    INFO("QML warnings (" << warningStrings.size()
+                          << "): " << warningStrings.join(QStringLiteral(" | ")).toStdString());
+    CHECK(warningStrings.isEmpty());
 }

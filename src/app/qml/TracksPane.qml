@@ -37,6 +37,23 @@ Item {
                                                           - (names ? 84 : 0) - (instruments ? 96 : 0)))
     readonly property int rowHeight: settings.compact ? Theme.scaled(44) : Theme.scaled(64)
     readonly property real timelineWidth: timeline ? width - side : 0
+    readonly property bool shortPanel: height < columnHeader.height + Theme.scaled(48) + 44
+    readonly property int masterHeight: Math.min(
+                                            Math.max(Theme.scaled(28), height - columnHeader.height),
+                                            folded ? (shortPanel ? Theme.scaled(36) : Theme.scaled(52))
+                                                   : (shortPanel ? Theme.scaled(34) : Theme.scaled(48)))
+    property real localMasterVolume: 1.0
+    readonly property real masterVolume: meters && meters.transport
+                                         ? meters.transport.masterVolume
+                                         : localMasterVolume
+
+    function setMasterVolume(volume: real) {
+        const clamped = Math.max(0.0, Math.min(1.0, volume));
+        if (meters && meters.transport)
+            meters.transport.masterVolume = clamped;
+        else
+            localMasterVolume = clamped;
+    }
 
     function resizeSide(pixels: real) {
         settings.side = Math.round(Math.max(minimum, Math.min(maximum, pixels)));
@@ -203,17 +220,161 @@ Item {
         }
     }
 
-    TrackMeter {
+    Rectangle {
         id: master
 
         objectName: "tracksMaster"
         anchors.bottom: parent.bottom
-        x: 10
-        width: Math.max(0, parent.width - 20)
-        visible: root.height >= columnHeader.height + implicitHeight + 54 && root.width >= 300
-        height: visible ? implicitHeight : 0
-        hub: root.meters
-        point: "master"
+        x: 0
+        width: root.side
+        height: root.masterHeight
+        z: 2
+        color: Theme.dark ? Qt.tint(Theme.bar, Qt.alpha(Theme.accentInk, 0.08))
+                          : Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.05))
+        Accessible.role: Accessible.Grouping
+        Accessible.name: qsTr("Master")
+
+        Rectangle {
+            anchors.top: parent.top
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            width: 3
+            color: Theme.accentInk
+            Accessible.ignored: true
+        }
+
+        Row {
+            id: masterLabelRow
+
+            x: root.folded ? 5 : 10
+            y: root.folded ? 2 : Math.round((parent.height - height) / 2)
+            width: root.folded ? Math.max(0, parent.width - 22) : implicitWidth
+            height: root.folded ? 11 : implicitHeight
+            spacing: 5
+
+            Icon {
+                visible: !root.folded && root.side >= 320 && !root.shortPanel
+                width: Theme.scaled(16)
+                height: Theme.scaled(16)
+                path: Icons.sound
+                color: Theme.accentInk
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            PlainLabel {
+                width: root.folded ? parent.width : implicitWidth
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Master")
+                font.pixelSize: root.folded ? 9 : root.shortPanel ? Theme.fontCaption : Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.ink
+                elide: Text.ElideRight
+            }
+        }
+
+        AbstractButton {
+            id: foldedPeakReset
+
+            objectName: "masterFoldedPeakReset"
+            visible: root.folded
+            x: parent.width - 17
+            y: 2
+            width: 13
+            height: 11
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Reset master peak %1").arg(masterMeter.peakText)
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.text: qsTr("Master level %1, peak %2").arg(masterMeter.levelText).arg(masterMeter.peakText)
+                          + "\n" + Accessible.name
+            onClicked: masterMeter.clearPeak()
+            background: Rectangle {
+                radius: 2
+                color: masterMeter.clipped ? Theme.danger
+                                           : foldedPeakReset.hovered || foldedPeakReset.visualFocus
+                                             ? Theme.hover : "transparent"
+                border.width: foldedPeakReset.visualFocus ? 1 : 0
+                border.color: Theme.accentInk
+            }
+            contentItem: PlainLabel {
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: masterMeter.clipped ? "!" : "×"
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+                color: masterMeter.clipped ? Theme.tintText : Theme.inkSoft
+            }
+        }
+
+        Item {
+            id: masterVolumeBox
+
+            readonly property bool showPercent: !root.folded && root.side >= 360 && !root.shortPanel
+
+            x: root.folded ? 5 : masterLabelRow.x + masterLabelRow.width + 8
+            y: root.folded ? (root.shortPanel ? 13 : 15) : Math.round((parent.height - height) / 2)
+            width: root.folded
+                   ? Math.max(0, parent.width - 9)
+                   : root.side >= 360 ? Math.max(88, Math.min(148, Math.round(root.side * 0.28)))
+                                      : Math.max(56, Math.round(root.side * 0.24))
+            height: root.folded ? (root.shortPanel ? 11 : 16) : (root.shortPanel ? 20 : 24)
+
+            TrackFader {
+                id: masterVolumeControl
+
+                objectName: "masterVolume"
+                width: Math.max(0, parent.width - (masterVolumeBox.showPercent ? masterVolumePercentLabel.width + 4 : 0))
+                height: parent.height
+                tint: Theme.accentInk
+                stored: root.masterVolume
+                popupObjectName: "masterVolumePopup"
+                percentObjectName: "masterVolumePercent"
+                percentAccessibleName: qsTr("Master volume (%)")
+                tip: qsTr("Master volume %1 %").arg(Math.round(value * 100))
+                onPreview: v => root.setMasterVolume(v)
+                onCommit: v => root.setMasterVolume(v)
+            }
+
+            PlainLabel {
+                id: masterVolumePercentLabel
+
+                visible: masterVolumeBox.showPercent
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: visible ? Theme.scaled(32) : 0
+                horizontalAlignment: Text.AlignRight
+                text: qsTr("%1%").arg(Math.round(masterVolumeControl.value * 100))
+                font: Theme.figuresCaption
+                color: Theme.inkSoft
+                Accessible.ignored: true
+            }
+        }
+
+        TrackMeter {
+            id: masterMeter
+
+            readonly property int foldedY: root.shortPanel ? 24 : 33
+            readonly property int unfoldedHeight: Math.min(implicitHeight, parent.height - 2)
+
+            objectName: "tracksMasterMeter"
+            x: root.folded ? 5 : masterVolumeBox.x + masterVolumeBox.width + 8
+            y: root.folded ? foldedY : Math.round((parent.height - unfoldedHeight) / 2)
+            width: Math.max(0, parent.width - x - (root.folded ? 4 : 8))
+            height: root.folded ? Math.max(10, parent.height - foldedY - 2) : unfoldedHeight
+            hub: root.meters
+            point: "master"
+            showTitle: false
+            compact: root.folded || root.shortPanel
+            showReset: !root.folded
+        }
     }
 
     ListView {
@@ -224,7 +385,6 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: master.top
-        anchors.bottomMargin: root.timeline ? 10 : 0
         clip: true
         cacheBuffer: 0
         boundsBehavior: Flickable.StopAtBounds
@@ -528,7 +688,7 @@ Item {
         active: root.timeline
         x: root.side
         width: Math.max(0, root.timelineWidth - 8)
-        height: master.y
+        height: root.height
         sourceComponent: TrackTimeline {
             document: root.document
             position: root.position
@@ -538,6 +698,7 @@ Item {
             scroll: tracksView.contentY - tracksView.originY
             count: tracksView.count
             header: columnHeader.height
+            footerHeight: master.height
             onSeek: (track, seconds) => {
                 if (track >= 0)
                     root.document.focusTrack(track);
@@ -553,7 +714,8 @@ Item {
         visible: root.timeline && !root.folded
         x: root.side - width / 2
         width: 10
-        height: master.y
+        height: parent.height
+        z: 3
         hoverEnabled: true
         preventStealing: true
         cursorShape: Qt.SizeHorCursor

@@ -1295,6 +1295,14 @@ bool Player::isCountingIn() const noexcept {
     return (transport_.load(std::memory_order_acquire) & kCountingIn) != 0;
 }
 
+void Player::setMasterVolume(double volume) noexcept {
+    masterVolume_.store(std::clamp(volume, 0.0, 1.0), std::memory_order_relaxed);
+}
+
+double Player::masterVolume() const noexcept {
+    return masterVolume_.load(std::memory_order_relaxed);
+}
+
 void Player::setLoop(double from, double to) noexcept {
     loop_.store(loopFrames(from, to, duration_, sampleRate_), std::memory_order_release);
 }
@@ -1305,6 +1313,9 @@ void Player::seek(double seconds) noexcept {
 }
 
 void Player::takeOver(const Player& other) noexcept {
+    const double volume = other.masterVolume();
+    masterVolume_.store(volume, std::memory_order_relaxed);
+    masterGainNow_ = static_cast<float>(volume * volume);
     seek(other.position());
     // The loop in seconds, from the frames at the other player's rate.
     const std::uint64_t loop = other.loop_.load(std::memory_order_acquire);
@@ -1704,6 +1715,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             mixTrack(track, mixLeft, mixRight);
         }
     }
+    const double masterVol = std::clamp(masterVolume_.load(std::memory_order_relaxed), 0.0, 1.0);
+    const float masterGainTarget = static_cast<float>(masterVol * masterVol);
     buses.end(
         mixLeft, mixRight, songPieces, true,
         [&](detail::Buses::Frames past) {
@@ -1722,7 +1735,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
                 }
             }
         },
-        meters.active() ? &meters : nullptr);
+        meters.active() ? &meters : nullptr, masterGainNow_, masterGainTarget);
+    masterGainNow_ = masterGainTarget;
     meters.end(n);
     std::ranges::copy(mixLeft, left.begin());
     std::ranges::copy(mixRight, right.begin());

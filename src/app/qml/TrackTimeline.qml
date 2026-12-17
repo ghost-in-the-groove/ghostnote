@@ -16,6 +16,10 @@ Item {
     required property real scroll
     required property real header
     required property int count
+    property real footerHeight: 0
+    readonly property real overviewBottom: root.footerHeight > 0
+                                           ? Math.max(root.header, root.height - root.footerHeight)
+                                           : bar.y
     signal seek(int track, real seconds)
 
     clip: true
@@ -73,7 +77,7 @@ Item {
         objectName: "tracksOverview"
         y: root.header
         width: parent.width
-        height: Math.max(0, bar.y - y)
+        height: Math.max(0, root.overviewBottom - y)
         axis: root.axis
         hues: Theme.trackHues
         rowHeight: root.rowHeight
@@ -82,7 +86,7 @@ Item {
 
     MouseArea {
         width: parent.width
-        height: Math.max(0, bar.y)
+        height: Math.max(0, root.overviewBottom)
         Accessible.ignored: true
         onClicked: mouse => {
             const row = mouse.y < root.header ? -1 : Math.floor((mouse.y - root.header + root.scroll) / root.rowHeight);
@@ -106,13 +110,54 @@ Item {
         }
     }
 
+    Rectangle {
+        id: navStrip
+
+        objectName: "timelineNavStrip"
+        visible: root.footerHeight > 0
+        y: root.overviewBottom
+        width: parent.width
+        height: Math.max(0, root.height - y)
+        color: Theme.bar
+
+        Rectangle {
+            anchors.top: parent.top
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            Accessible.ignored: true
+            onClicked: mouse => root.seek(-1, root.axis.seekAt(mouse.x))
+            onDoubleClicked: {
+                root.fitted = true;
+                root.fit();
+            }
+            onWheel: wheel => {
+                const delta = wheel.angleDelta.x || wheel.angleDelta.y;
+                if (wheel.modifiers & Qt.ControlModifier) {
+                    root.fitted = false;
+                    root.axis.zoomAround(Math.pow(1.25, delta / 120), wheel.x);
+                } else {
+                    root.axis.scrollBy(-delta / 120 * root.axis.span / 8);
+                }
+            }
+        }
+    }
+
     Scroll {
         id: bar
 
         readonly property real total: Math.max(root.axis.duration, root.axis.start + root.axis.span)
-        anchors.bottom: parent.bottom
+        z: 1
+        y: root.footerHeight > 0
+           ? Math.round(root.overviewBottom + (root.height - root.overviewBottom - height) / 2)
+           : parent.height - height
         width: parent.width
         orientation: Qt.Horizontal
+        Accessible.name: qsTr("Timeline scroll")
         size: total <= root.axis.span + 1e-8 ? 1 : root.axis.span / total
         Binding on position {
             when: !bar.pressed
@@ -127,7 +172,7 @@ Item {
     Rectangle {
         visible: root.axis.cursorShown
         x: root.axis.cursorX - 1
-        height: bar.y
+        height: root.footerHeight > 0 ? root.height : bar.y
         width: 2
         color: Theme.success
     }

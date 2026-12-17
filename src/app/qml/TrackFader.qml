@@ -9,6 +9,9 @@ Fader {
     id: root
 
     required property real stored
+    property string popupObjectName: "trackVolumePopup"
+    property string percentObjectName: "trackVolumePercent"
+    property string percentAccessibleName: qsTr("Track volume (%)")
     value: drag.pressed ? drag.shown : stored
 
     stepSize: 0.01
@@ -29,7 +32,7 @@ Fader {
 
     handle: Rectangle {
         width: 10
-        height: 16
+        height: Math.min(16, Math.max(10, root.height - 2))
         x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
         y: (root.height - height) / 2
         radius: 3
@@ -82,8 +85,8 @@ Fader {
     Popup {
         id: entry
 
-        objectName: "trackVolumePopup"
-        x: (parent.width - width) * root.position
+        objectName: root.popupObjectName
+        x: parent.width >= width ? (parent.width - width) * root.position : 0
         y: -height
         margins: 4
         padding: 2
@@ -101,11 +104,11 @@ Fader {
         contentItem: Field {
             id: amount
 
-            objectName: "trackVolumePercent"
+            objectName: root.percentObjectName
             implicitWidth: Theme.scaled(78)
             maximumLength: 3
             validator: IntValidator { bottom: 0; top: 100 }
-            Accessible.name: qsTr("Track volume (%)")
+            Accessible.name: root.percentAccessibleName
             onAccepted: {
                 root.commit(Number.fromLocaleString(Qt.locale(), text) / 100);
                 entry.close();

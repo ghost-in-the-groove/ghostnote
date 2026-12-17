@@ -469,6 +469,7 @@ void AudioController::makePlayer() {
     player_->setSoundBank(bank_);
     player_->setCaptureSource(ghostnote::audio::namCaptures());
     player_->setCostStore(timings_->store());
+    player_->setMasterVolume(masterVolume_);
     attachRecordingToPlayer(player_.get());
     preparing_.drop();
     if (training_ && loop_ == Loop::Looping) {
@@ -1198,6 +1199,18 @@ void AudioController::followDeviceRate() {
             // transport timer does not retry the same preparation every tick.
             setErrorMessage(ghostnote::app::workerError(error));
         });
+}
+
+void AudioController::setMasterVolume(double volume) {
+    const double clamped = std::clamp(volume, 0.0, 1.0);
+    if (std::abs(clamped - masterVolume_) < 1e-9) {
+        return;
+    }
+    masterVolume_ = clamped;
+    if (player_) {
+        player_->setMasterVolume(masterVolume_);
+    }
+    emit masterVolumeChanged();
 }
 
 void AudioController::setCountIn(bool countIn) {

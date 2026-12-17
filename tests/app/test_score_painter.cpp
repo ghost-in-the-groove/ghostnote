@@ -191,7 +191,7 @@ TEST_CASE("Score painter: lines, dashed lines and beams", "[app]") {
 
 TEST_CASE("Score painter: glyphs from the music font at their SMuFL origin", "[app]") {
     DisplayList list = blank();
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::NoteheadWhole, .origin = {5.0, 2.0}});
+    list.glyphs.push_back(GlyphItem{.origin = {5.0, 2.0}, .glyph = Glyph::NoteheadWhole});
     constexpr double kScale = 20.0;
     const QImage image = painter().render(list, kScale);
 
@@ -351,7 +351,7 @@ TEST_CASE("Score painter: without a music font, everything but glyphs is painted
     CHECK_FALSE(broken.isValid());
     DisplayList list = blank();
     list.lines.push_back(LineItem{.from = {0.0, 0.0}, .to = {20.0, 0.0}, .thickness = 0.2});
-    list.glyphs.push_back(GlyphItem{.glyph = Glyph::NoteheadBlack, .origin = {5.0, 2.0}});
+    list.glyphs.push_back(GlyphItem{.origin = {5.0, 2.0}, .glyph = Glyph::NoteheadBlack});
     const QImage image = broken.render(list, 10.0);
     CHECK(inkAt(image, list, 10.0, 10.0, 0.0));
     CHECK_FALSE(inkAt(image, list, 10.0, 5.5, 2.0));

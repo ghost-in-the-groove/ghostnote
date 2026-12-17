@@ -295,7 +295,8 @@ void nameTracks(DisplayList& system, const core::Song& song, std::span<const Sta
             text.size = kTrackNameSize;
             text.align = TextAlign::Right;
             text.role = Role::TrackName;
-            text.measure = system.measures.empty() ? 0 : system.measures.front().index;
+            text.measure = static_cast<std::uint32_t>(
+                system.measures.empty() ? 0 : system.measures.front().index);
             system.texts.push_back(std::move(text));
         }
         s = end;
@@ -351,11 +352,12 @@ void braceStaves(DisplayList& system, std::span<const StaffSelection> staves,
         const double bottom = system.staves[last - 1].y + system.staves[last - 1].height;
         const double scale = glyphHeight > 0.0 ? (bottom - top) / glyphHeight : 1.0;
         system.glyphs.push_back(GlyphItem{
-            .glyph = Glyph::Brace,
             .origin = {-kBraceGap - box.northEast.x * scale, bottom + box.southWest.y * scale},
-            .role = Role::Brace,
-            .measure = system.measures.empty() ? 0 : system.measures.front().index,
-            .scale = scale});
+            .scale = scale,
+            .measure = static_cast<std::uint32_t>(
+                system.measures.empty() ? 0 : system.measures.front().index),
+            .glyph = Glyph::Brace,
+            .role = Role::Brace});
     }
 }
 
@@ -402,8 +404,11 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
     const double baseline = y + kVoltaTextGap + kTextAscent * kVoltaSize;
     const double thickness = font.defaults().repeatEndingLineThickness;
     const auto line = [&](Point from, Point to, std::size_t m) {
-        system.lines.push_back(LineItem{
-            .from = from, .to = to, .thickness = thickness, .role = Role::Volta, .measure = m});
+        system.lines.push_back(LineItem{.from = from,
+                                        .to = to,
+                                        .thickness = thickness,
+                                        .role = Role::Volta,
+                                        .measure = static_cast<std::uint32_t>(m)});
     };
     const auto text = [&](std::string content, double x, TextAlign align, Role role,
                           std::size_t m) {
@@ -413,7 +418,7 @@ void markRepeats(DisplayList& system, const core::Song& song, std::span<const Me
         item.size = kVoltaSize;
         item.align = align;
         item.role = role;
-        item.measure = m;
+        item.measure = static_cast<std::uint32_t>(m);
         system.texts.push_back(std::move(item));
     };
     // A run of measures with the same endings is one bracket. It has no start
@@ -584,12 +589,12 @@ void markNavigation(DisplayList& system, const core::Song& song,
         if (mark.text.empty()) {
             const BoundingBox& box = font.metrics(mark.glyph).box;
             system.glyphs.push_back(
-                GlyphItem{.glyph = mark.glyph,
-                          .origin = {mark.left - box.southWest.x * kNavigationScale,
+                GlyphItem{.origin = {mark.left - box.southWest.x * kNavigationScale,
                                      baseline + box.southWest.y * kNavigationScale},
-                          .role = Role::Navigation,
-                          .measure = mark.measure,
-                          .scale = kNavigationScale});
+                          .scale = kNavigationScale,
+                          .measure = static_cast<std::uint32_t>(mark.measure),
+                          .glyph = mark.glyph,
+                          .role = Role::Navigation});
         } else {
             TextItem item;
             item.text = std::move(mark.text);
@@ -598,7 +603,7 @@ void markNavigation(DisplayList& system, const core::Song& song,
             item.align = TextAlign::Right;
             item.face = TextFace::Italic;
             item.role = Role::Navigation;
-            item.measure = mark.measure;
+            item.measure = static_cast<std::uint32_t>(mark.measure);
             system.texts.push_back(std::move(item));
         }
     }
@@ -648,14 +653,14 @@ void markSections(DisplayList& system, const core::Song& song, std::span<const M
         item.align = TextAlign::Left;
         item.face = TextFace::Bold;
         item.role = Role::Section;
-        item.measure = m;
+        item.measure = static_cast<std::uint32_t>(m);
         system.texts.push_back(std::move(item));
         const auto side = [&](Point from, Point to) {
             system.lines.push_back(LineItem{.from = from,
                                             .to = to,
                                             .thickness = thickness,
                                             .role = Role::Section,
-                                            .measure = m});
+                                            .measure = static_cast<std::uint32_t>(m)});
         };
         const double half = thickness / 2;
         side({left - half, top}, {right + half, top});
@@ -702,11 +707,11 @@ double drawTempo(DisplayList& system, const EngravingFont& font, const core::Tem
     const BoundingBox& box = font.metrics(note).box;
     const double y = baseline - kTempoNoteLift;
     const auto place = [&](Glyph which, double at) {
-        system.glyphs.push_back(GlyphItem{.glyph = which,
-                                          .origin = {at, y},
-                                          .role = Role::Tempo,
-                                          .measure = m,
-                                          .scale = kTempoNoteScale});
+        system.glyphs.push_back(GlyphItem{.origin = {at, y},
+                                          .scale = kTempoNoteScale,
+                                          .measure = static_cast<std::uint32_t>(m),
+                                          .glyph = which,
+                                          .role = Role::Tempo});
     };
     place(note, x - box.southWest.x * kTempoNoteScale);
     highest = std::min(highest, y - box.northEast.y * kTempoNoteScale);
@@ -724,7 +729,7 @@ double drawTempo(DisplayList& system, const EngravingFont& font, const core::Tem
     text.align = TextAlign::Left;
     text.face = TextFace::Bold;
     text.role = Role::Tempo;
-    text.measure = m;
+    text.measure = static_cast<std::uint32_t>(m);
     end = text.origin.x + textWidth(text);
     system.texts.push_back(std::move(text));
     return end;
@@ -751,11 +756,11 @@ double drawTripletFeel(DisplayList& system, const EngravingFont& font, core::Tri
     const auto put = [&](Glyph glyph, double gap = 0.0) {
         const GlyphMetrics& metrics = font.metrics(glyph);
         at += gap;
-        system.glyphs.push_back(GlyphItem{.glyph = glyph,
-                                          .origin = {at, y},
-                                          .role = Role::Tempo,
-                                          .measure = m,
-                                          .scale = kTempoNoteScale});
+        system.glyphs.push_back(GlyphItem{.origin = {at, y},
+                                          .scale = kTempoNoteScale,
+                                          .measure = static_cast<std::uint32_t>(m),
+                                          .glyph = glyph,
+                                          .role = Role::Tempo});
         highest = std::min(highest, y - metrics.box.northEast.y * kTempoNoteScale);
         at += metrics.advanceWidth * kTempoNoteScale;
     };
@@ -773,7 +778,7 @@ double drawTripletFeel(DisplayList& system, const EngravingFont& font, core::Tri
                                     .align = TextAlign::Left,
                                     .face = TextFace::Bold,
                                     .role = Role::Tempo,
-                                    .measure = m});
+                                    .measure = static_cast<std::uint32_t>(m)});
     at += textWidth("=", kTempoSize, TextFace::Bold) + kFeelEqualsGap;
     // The notes of a pair played long and short: a triplet's, or a dotted
     // note's and the note a third its length.
@@ -993,7 +998,7 @@ void markTempo(DisplayList& system, const core::Song& song, std::span<const Meas
                                             .align = TextAlign::Left,
                                             .face = TextFace::Italic,
                                             .role = Role::Tempo,
-                                            .measure = mark.measure});
+                                            .measure = static_cast<std::uint32_t>(mark.measure)});
             after += textWidth(mark.word, kTempoSize);
         }
         // A line going on from an earlier system starts at the measure.
@@ -1021,9 +1026,9 @@ void markTempo(DisplayList& system, const core::Song& song, std::span<const Meas
             system.lines.push_back(LineItem{.from = {from, y},
                                             .to = {to, y},
                                             .thickness = kRampThickness,
+                                            .dash = kRampDash,
                                             .role = Role::Tempo,
-                                            .measure = mark.measure,
-                                            .dash = kRampDash});
+                                            .measure = static_cast<std::uint32_t>(mark.measure)});
             drawn.back().to = to;
         }
     }
@@ -1293,7 +1298,7 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
                                         .to = {thin / 2, height},
                                         .thickness = thin,
                                         .role = Role::Barline,
-                                        .measure = first});
+                                        .measure = static_cast<std::uint32_t>(first)});
     }
     if (options.numbered) {
         TextItem number;
@@ -1303,7 +1308,7 @@ DisplayList layoutLine(const core::Song& song, std::span<const StaffSelection> s
         number.align = TextAlign::Left;
         number.face = TextFace::Italic;
         number.role = Role::MeasureNumber;
-        number.measure = first;
+        number.measure = static_cast<std::uint32_t>(first);
         system.top = std::min(system.top, number.origin.y - kTextAscent * kMeasureNumberSize);
         system.texts.push_back(std::move(number));
     }

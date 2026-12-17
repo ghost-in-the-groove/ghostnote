@@ -572,7 +572,7 @@ void DynamicMarks::placeWedges(DisplayList& list, double middle, double end) {
                                           .to = {wedge.right, middle + side * atRight},
                                           .thickness = thickness,
                                           .role = Role::Hairpin,
-                                          .measure = wedge.measure});
+                                          .measure = static_cast<std::uint32_t>(wedge.measure)});
         }
     }
 }
@@ -614,10 +614,10 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
         limit = origins_[i] + box.southWest.x - kDynamicGap;
     }
     for (std::size_t i = 0; i < marks_.size(); ++i) {
-        list.glyphs.push_back(GlyphItem{.glyph = dynamicGlyph(marks_[i].dynamic),
-                                        .origin = {origins_[i], baseline},
-                                        .role = Role::Dynamic,
-                                        .measure = marks_[i].measure});
+        list.glyphs.push_back(GlyphItem{.origin = {origins_[i], baseline},
+                                        .measure = static_cast<std::uint32_t>(marks_[i].measure),
+                                        .glyph = dynamicGlyph(marks_[i].dynamic),
+                                        .role = Role::Dynamic});
     }
     placeWedges(list, baseline - rise, end);
     marks_.clear();
@@ -741,7 +741,7 @@ void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double
         item.size = kLaneTextSize;
         item.align = TextAlign::Left;
         item.role = Role::Technique;
-        item.measure = measure;
+        item.measure = static_cast<std::uint32_t>(measure);
         items(Lane::Ornament).texts.push_back(std::move(item));
     } else if (marks.ornament != core::Ornament::None) {
         mark(Lane::Ornament, ornamentGlyph(marks.ornament), centre, measure, kLaneGlyphScale);
@@ -765,7 +765,7 @@ void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double
         item.origin = {centre, -kLaneBaseline};
         item.size = kLaneTextSize;
         item.role = Role::Technique;
-        item.measure = measure;
+        item.measure = static_cast<std::uint32_t>(measure);
         items(Lane::Wah).texts.push_back(std::move(item));
         use(Lane::Wah);
     }
@@ -784,7 +784,7 @@ void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double
         item.origin = {centre, -kLaneBaseline};
         item.size = kLaneTextSize;
         item.role = Role::Technique;
-        item.measure = measure;
+        item.measure = static_cast<std::uint32_t>(measure);
         items(Lane::Bass).texts.push_back(std::move(item));
         use(Lane::Bass);
     }
@@ -812,7 +812,7 @@ void TechniqueLanes::column(const ColumnTechniques& marks, double centre, double
         item.origin = {centre, -kLaneBaseline};
         item.size = kLaneTextSize;
         item.role = Role::Technique;
-        item.measure = measure;
+        item.measure = static_cast<std::uint32_t>(measure);
         items(Lane::Harmonic).texts.push_back(std::move(item));
         use(Lane::Harmonic);
     }
@@ -826,18 +826,18 @@ void TechniqueLanes::tremolo(int strokes, double centre, std::size_t measure) {
     const double middle = -kLaneBaseline - kTremoloStem / 2; // of the stem and the slashes
     DisplayList& out = items(Lane::Tremolo);
     out.glyphs.push_back(
-        GlyphItem{.glyph = slashes,
-                  .origin = {centre - (box.southWest.x + box.northEast.x) * kTremoloScale / 2,
+        GlyphItem{.origin = {centre - (box.southWest.x + box.northEast.x) * kTremoloScale / 2,
                              middle + (box.southWest.y + box.northEast.y) * kTremoloScale / 2},
-                  .role = Role::Technique,
-                  .measure = measure,
-                  .scale = kTremoloScale});
+                  .scale = kTremoloScale,
+                  .measure = static_cast<std::uint32_t>(measure),
+                  .glyph = slashes,
+                  .role = Role::Technique});
     LineItem stem;
     stem.from = {centre, -kLaneBaseline};
     stem.to = {centre, -kLaneBaseline - kTremoloStem};
     stem.thickness = font_.defaults().stemThickness;
     stem.role = Role::Technique;
-    stem.measure = measure;
+    stem.measure = static_cast<std::uint32_t>(measure);
     out.lines.push_back(stem);
     use(Lane::Tremolo);
 }
@@ -872,7 +872,7 @@ void TechniqueLanes::whammy(const core::BendCurve& curve, double centre, double 
         item.to = to;
         item.thickness = thickness;
         item.role = Role::Bend;
-        item.measure = measure;
+        item.measure = static_cast<std::uint32_t>(measure);
         out.lines.push_back(item);
     };
     // Pushed or pulled before the attack: upright from the written pitch.
@@ -913,7 +913,7 @@ void TechniqueLanes::whammyText(std::string text, double left, std::size_t measu
     item.size = kWhammyTextSize;
     item.align = TextAlign::Left;
     item.role = Role::Bend;
-    item.measure = measure;
+    item.measure = static_cast<std::uint32_t>(measure);
     whammyRight_ = left + textWidth(item.text, kWhammyTextSize);
     items(Lane::Whammy).texts.push_back(std::move(item));
 }
@@ -922,12 +922,12 @@ void TechniqueLanes::mark(Lane lane, Glyph glyph, double centre, std::size_t mea
                           double scale) {
     const BoundingBox& box = font_.metrics(glyph).box;
     items(lane).glyphs.push_back(
-        GlyphItem{.glyph = glyph,
-                  .origin = {centre - (box.southWest.x + box.northEast.x) * scale / 2,
+        GlyphItem{.origin = {centre - (box.southWest.x + box.northEast.x) * scale / 2,
                              -kLaneBaseline + box.southWest.y * scale},
-                  .role = Role::Technique,
-                  .measure = measure,
-                  .scale = scale});
+                  .scale = scale,
+                  .measure = static_cast<std::uint32_t>(measure),
+                  .glyph = glyph,
+                  .role = Role::Technique});
     use(lane);
 }
 
@@ -963,10 +963,10 @@ void TechniqueLanes::close(Lane lane, bool cut, double end) {
         const int count =
             std::max(1, static_cast<int>(std::floor((run.to - from) / advance + kEpsilon)));
         for (int i = 0; i < count; ++i) {
-            out.glyphs.push_back(GlyphItem{.glyph = stroke,
-                                           .origin = {from + i * advance, -kVibratoLift},
-                                           .role = Role::Vibrato,
-                                           .measure = run.measure});
+            out.glyphs.push_back(GlyphItem{.origin = {from + i * advance, -kVibratoLift},
+                                           .measure = static_cast<std::uint32_t>(run.measure),
+                                           .glyph = stroke,
+                                           .role = Role::Vibrato});
         }
         return;
     }
@@ -981,7 +981,7 @@ void TechniqueLanes::close(Lane lane, bool cut, double end) {
     item.align = TextAlign::Left;
     item.face = face;
     item.role = Role::Technique;
-    item.measure = run.measure;
+    item.measure = static_cast<std::uint32_t>(run.measure);
     out.texts.push_back(std::move(item));
     const double lineFrom = left + width + kRunLineGap;
     if (run.to - lineFrom < 2 * kRunDash) {
@@ -996,7 +996,7 @@ void TechniqueLanes::close(Lane lane, bool cut, double end) {
     dashes.to = {run.to, y};
     dashes.thickness = thickness;
     dashes.role = Role::Technique;
-    dashes.measure = run.measure;
+    dashes.measure = static_cast<std::uint32_t>(run.measure);
     dashes.dash = kRunDash;
     out.lines.push_back(dashes);
     if (cut) {
@@ -1007,7 +1007,7 @@ void TechniqueLanes::close(Lane lane, bool cut, double end) {
     hook.to = {run.to, -kLaneBaseline};
     hook.thickness = thickness;
     hook.role = Role::Technique;
-    hook.measure = run.measure;
+    hook.measure = static_cast<std::uint32_t>(run.measure);
     out.lines.push_back(hook);
 }
 
@@ -1232,7 +1232,7 @@ void AboveRow::place(DisplayList& list, double top, double width) {
                                           .knockout = false,
                                           .role = Role::Chord,
                                           .symbol = mark.number,
-                                          .measure = mark.measure});
+                                          .measure = static_cast<std::uint32_t>(mark.measure)});
         }
         if (showsDiagram(*mark.symbol)) {
             diagram(list, *mark.symbol->diagram, mark.centre, diagramTop, mark.measure,
@@ -1294,14 +1294,15 @@ void AboveRow::placeTexts(DisplayList& list, double top, double width) {
             continue;
         }
         if (item.sound != nullptr) {
-            list.texts.push_back(TextItem{.text = std::string(item.sound->name),
-                                          .origin = {item.left, baseline},
-                                          .size = kBeatTextSize,
-                                          .align = TextAlign::Left,
-                                          .knockout = false,
-                                          .role = item.sound->role,
-                                          .symbol = item.sound->number,
-                                          .measure = item.sound->measure});
+            list.texts.push_back(
+                TextItem{.text = std::string(item.sound->name),
+                         .origin = {item.left, baseline},
+                         .size = kBeatTextSize,
+                         .align = TextAlign::Left,
+                         .knockout = false,
+                         .role = item.sound->role,
+                         .symbol = item.sound->number,
+                         .measure = static_cast<std::uint32_t>(item.sound->measure)});
             continue;
         }
         list.texts.push_back(TextItem{.text = *item.text->text,
@@ -1312,7 +1313,7 @@ void AboveRow::placeTexts(DisplayList& list, double top, double width) {
                                       .knockout = false,
                                       .role = Role::BeatText,
                                       .symbol = item.text->number,
-                                      .measure = item.text->measure});
+                                      .measure = static_cast<std::uint32_t>(item.text->measure)});
     }
     texts_.clear();
     tunings_.clear();
@@ -1352,7 +1353,7 @@ void AboveRow::drawTuning(DisplayList& list, const TuningMark& mark, double left
                           .thickness = kTuningCircleThickness,
                           .endThickness = kTuningCircleThickness,
                           .role = Role::Tuning,
-                          .measure = mark.measure});
+                          .measure = static_cast<std::uint32_t>(mark.measure)});
         }
         list.texts.push_back(TextItem{.text = std::to_string(string.string),
                                       .origin = {cx, cy + (capHeight(kTuningDigitSize) / 2)},
@@ -1360,7 +1361,7 @@ void AboveRow::drawTuning(DisplayList& list, const TuningMark& mark, double left
                                       .align = TextAlign::Centre,
                                       .knockout = false,
                                       .role = Role::Tuning,
-                                      .measure = mark.measure});
+                                      .measure = static_cast<std::uint32_t>(mark.measure)});
         const double label = cx + r + kTuningNoteGap;
         list.texts.push_back(TextItem{.text = string.label,
                                       .origin = {label, baseline},
@@ -1368,7 +1369,7 @@ void AboveRow::drawTuning(DisplayList& list, const TuningMark& mark, double left
                                       .align = TextAlign::Left,
                                       .knockout = false,
                                       .role = Role::Tuning,
-                                      .measure = mark.measure});
+                                      .measure = static_cast<std::uint32_t>(mark.measure)});
         x = label + textWidth(string.label, kBeatTextSize) + kTuningStringSpace;
     }
 }
@@ -1383,10 +1384,10 @@ void AboveRow::diagram(DisplayList& list, const core::ChordDiagram& shape, doubl
         list.lines.push_back(LineItem{.from = from,
                                       .to = to,
                                       .thickness = thickness,
+                                      .dash = 0.0,
                                       .role = Role::Chord,
                                       .symbol = number,
-                                      .measure = measure,
-                                      .dash = 0.0});
+                                      .measure = static_cast<std::uint32_t>(measure)});
     };
     // String 1, the highest, on the right.
     const auto stringX = [&](std::size_t i) {
@@ -1412,18 +1413,18 @@ void AboveRow::diagram(DisplayList& list, const core::ChordDiagram& shape, doubl
                      .knockout = false,
                      .role = Role::Chord,
                      .symbol = number,
-                     .measure = measure});
+                     .measure = static_cast<std::uint32_t>(measure)});
     }
     const auto mark = [&](Glyph glyph, double x, double y) {
         const BoundingBox& box = font_.metrics(glyph).box;
         list.glyphs.push_back(
-            GlyphItem{.glyph = glyph,
-                      .origin = {x - (box.southWest.x + box.northEast.x) / 2 * kChordMarkScale,
+            GlyphItem{.origin = {x - (box.southWest.x + box.northEast.x) / 2 * kChordMarkScale,
                                  y + (box.southWest.y + box.northEast.y) / 2 * kChordMarkScale},
-                      .role = Role::Chord,
+                      .scale = kChordMarkScale,
+                      .measure = static_cast<std::uint32_t>(measure),
                       .symbol = number,
-                      .measure = measure,
-                      .scale = kChordMarkScale});
+                      .glyph = glyph,
+                      .role = Role::Chord});
     };
     for (std::size_t i = 0; i < shape.frets.size(); ++i) {
         const int fret = shape.frets[i];
@@ -1639,9 +1640,9 @@ void LyricsRow::place(DisplayList& list, double bottom, double staffHeight, doub
         list.lines.push_back(LineItem{.from = {from, y},
                                       .to = {to, y},
                                       .thickness = kLyricLineThickness,
+                                      .dash = 0.0,
                                       .role = Role::Lyric,
-                                      .measure = measure,
-                                      .dash = 0.0});
+                                      .measure = static_cast<std::uint32_t>(measure)});
     };
     // Hyphens evenly over the room from `from` to `to`, one per kHyphenSpacing.
     const auto hyphens = [&](double from, double to, double y, std::size_t measure) {
@@ -1670,7 +1671,7 @@ void LyricsRow::place(DisplayList& list, double bottom, double staffHeight, doub
                      .align = syllable.extend ? TextAlign::Left : TextAlign::Centre,
                      .knockout = false,
                      .role = Role::Lyric,
-                     .measure = sung.measure});
+                     .measure = static_cast<std::uint32_t>(sung.measure)});
         if (syllable.hyphen) {
             const double rise = y - kHyphenRise * kLyricSize;
             const bool joined = i + 1 < syllables_.size() && syllables_[i + 1].verse == sung.verse;
@@ -1823,9 +1824,10 @@ DisplayList StaffWriter::finish(double width) {
         staff.push_back(LineItem{.from = {0.0, y},
                                  .to = {width, y},
                                  .thickness = defaults_.staffLineThickness,
+                                 .dash = 0.0,
                                  .role = Role::StaffLine,
-                                 .measure = list_.measures.empty() ? 0 : list_.measures[0].index,
-                                 .dash = 0.0});
+                                 .measure = static_cast<std::uint32_t>(
+                                     list_.measures.empty() ? 0 : list_.measures[0].index)});
     }
     list_.lines.insert(list_.lines.begin(), staff.begin(), staff.end());
     measureExtents(list_, font_, height_);
@@ -1859,7 +1861,7 @@ void StaffWriter::text(std::string content, Point origin, double size, Role role
     item.knockout = knockout;
     item.role = role;
     item.voice = voice_;
-    item.measure = measure_;
+    item.measure = static_cast<std::uint32_t>(measure_);
     markVoice(voice_);
     list_.texts.push_back(std::move(item));
 }
@@ -1880,7 +1882,7 @@ void StaffWriter::curve(Point from, Point to, double height, double thickness, d
     item.endThickness = endThickness;
     item.role = role;
     item.voice = voice_;
-    item.measure = measure_;
+    item.measure = static_cast<std::uint32_t>(measure_);
     markVoice(voice_);
     list_.curves.push_back(item);
 }
@@ -1890,7 +1892,7 @@ void StaffWriter::polygon(std::vector<Point> points, Role role) {
     item.points = std::move(points);
     item.role = role;
     item.voice = voice_;
-    item.measure = measure_;
+    item.measure = static_cast<std::uint32_t>(measure_);
     markVoice(voice_);
     list_.polygons.push_back(std::move(item));
 }

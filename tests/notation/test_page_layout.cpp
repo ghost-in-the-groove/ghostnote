@@ -664,3 +664,17 @@ TEST_CASE("Page layout: strips stacked straight, cut between their systems", "[n
     paged.stripHeight = kHeight;
     CHECK_THROWS_AS(pages(song, paged), std::invalid_argument);
 }
+
+// Size guards for packed display-list items (64-bit layout; std::string and
+// std::vector vary by standard library ABI and MSVC iterator debug level).
+static_assert(sizeof(GlyphItem) == 40);
+static_assert(sizeof(ghostnote::notation::LineItem) == 56);
+static_assert(sizeof(ghostnote::notation::BeamItem) == 48);
+static_assert(sizeof(TextItem) == sizeof(std::string) + 40);
+static_assert(sizeof(CurveItem) == 88);
+static_assert(sizeof(ghostnote::notation::PolygonItem) ==
+              sizeof(std::vector<ghostnote::notation::Point>) + 8);
+#if !defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL == 0
+static_assert(sizeof(TextItem) <= 72);
+static_assert(sizeof(ghostnote::notation::PolygonItem) == 32);
+#endif

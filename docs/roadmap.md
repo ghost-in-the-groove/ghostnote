@@ -552,7 +552,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         and can be found on restart (ADR-0106).
 - [x] Saving and PDF export on workers: the window goes on while they are
       written, and edits made meanwhile stay unsaved (ADR-0107)
-- [ ] Saving and PDF export checked at their edges: two saves asked one after
+- [x] Saving and PDF export checked at their edges: two saves asked one after
       the other, a PDF exported while the song plays, and a save from the app
       that fails at its destination, the file before kept whole and the edits
       still unsaved

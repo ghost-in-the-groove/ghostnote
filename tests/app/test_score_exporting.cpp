@@ -7,7 +7,9 @@
 // song as it was when asked for, and none changes the song.
 #include <ghostnote/audio/audio_export.hpp>
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/audio/audio_source.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
+#include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
@@ -41,13 +43,20 @@
 #include <catch2/generators/catch_generators_range.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -174,6 +183,59 @@ QStringList filesIn(const QTemporaryDir& folder) {
     return QDir(folder.path()).entryList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden);
 }
 
+// Output device for testing export concurrently with active audio playback.
+class PlaybackDevice final : public ghostnote::audio::OutputDevice {
+public:
+    [[nodiscard]] bool hasSource() const {
+        const std::scoped_lock lock(sourceMutex_);
+        return source_ != nullptr;
+    }
+
+    float renderBlock(double seconds = 0.01) {
+        const std::scoped_lock lock(sourceMutex_);
+        if (source_ == nullptr) {
+            return 0.0F;
+        }
+        auto frames = static_cast<std::size_t>(std::lround(seconds * 48000.0));
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        float peak = 0.0F;
+        while (frames > 0) {
+            const std::size_t count = std::min(frames, left.size());
+            source_->render(std::span(left.data(), count), std::span(right.data(), count));
+            for (const float sample : std::span(left).first(count)) {
+                peak = std::max(peak, std::abs(sample));
+            }
+            frames -= count;
+        }
+        return peak;
+    }
+
+    std::expected<void, std::string> open(const ghostnote::audio::OutputDeviceChoice&) override {
+        open_ = true;
+        return {};
+    }
+    std::vector<ghostnote::audio::OutputDeviceInfo> outputDevices() override { return {}; }
+    [[nodiscard]] std::string deviceDescription() const override {
+        return open_ ? std::string("Test / Playback") : std::string();
+    }
+    [[nodiscard]] double sampleRate() const override { return open_ ? 48000.0 : 0.0; }
+    void setSource(ghostnote::audio::AudioSource* source) override {
+        const std::scoped_lock lock(sourceMutex_);
+        source_ = source;
+    }
+    void playTone(double, double) noexcept override {}
+    void stop() noexcept override {}
+    [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override { return {}; }
+    void resetBlockTiming() noexcept override {}
+
+private:
+    mutable std::mutex sourceMutex_;
+    ghostnote::audio::AudioSource* source_ = nullptr;
+    bool open_ = false;
+};
+
 } // namespace
 
 TEST_CASE("exporting: a PDF is a whole document with the pages the score shows") {
@@ -260,6 +322,75 @@ TEST_CASE("exporting: a PDF of a song on Letter paper has Letter pages") {
     REQUIRE_FALSE(pdf.isEmpty());
     // 8.5 by 11 inches, in points.
     CHECK(pdf.count("/MediaBox [0 0 612 792]") == song.score.pageCount());
+}
+
+TEST_CASE("exporting: a PDF exported while the song plays finishes whole without stopping "
+          "playback") {
+    const auto outlines = ghostnote::notation::FontOutlines::fromFile(
+        std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.otf");
+    REQUIRE(outlines);
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+
+    SongToEdit song("band.gp");
+    ScoreDocument& score = song.score;
+    auto made = std::make_unique<PlaybackDevice>();
+    PlaybackDevice& device = *made;
+    AudioController audio([&made] { return std::move(made); });
+    audio.setDocument(&score);
+
+    audio.togglePlayback();
+    REQUIRE(settle([&] { return !audio.openingDevice() && audio.playingSong(); }));
+    REQUIRE(device.hasSource());
+
+    // Pull audio blocks continuously on a background thread while the export
+    // runs on the export worker and the event loop drives the transport.
+    std::atomic<bool> keepPlaying{true};
+    std::atomic<bool> renderedAudio{false};
+    std::thread audioThread([&] {
+        while (keepPlaying.load()) {
+            if (device.renderBlock(0.01) > 0.0F) {
+                renderedAudio.store(true);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    REQUIRE(settle([&] { return renderedAudio.load() && audio.position() > 0.0; }));
+    const double positionBeforeExport = audio.position();
+
+    const QString path = folder.filePath(QStringLiteral("while-playing.pdf"));
+    const Finished done = exported(score, [&] { score.exportPdf(QUrl::fromLocalFile(path)); });
+
+    CHECK(done.told == QStringList{QStringLiteral("notice"), QStringLiteral("finished")});
+    REQUIRE(done.written == true);
+    CHECK(done.file == QUrl::fromLocalFile(path));
+    CHECK(audio.playingSong());
+    CHECK(settle([&] { return audio.position() > positionBeforeExport; }));
+
+    keepPlaying.store(false);
+    audioThread.join();
+
+    audio.togglePlayback();
+    REQUIRE(settle([&] { return !audio.playingSong(); }));
+    audio.setDocument(nullptr);
+
+    const QByteArray pdf = contents(path);
+    REQUIRE_FALSE(pdf.isEmpty());
+    CHECK(pdf.startsWith("%PDF-1.7\n"));
+    CHECK(pdf.endsWith("%%EOF\n"));
+    CHECK(pdf.count("/Type /Page ") == score.pageCount());
+
+    std::vector<ghostnote::notation::DisplayList> pages;
+    for (int i = 0; i < score.pageCount(); ++i) {
+        pages.push_back(*score.page(i));
+    }
+    const QByteArray expected = QByteArray::fromStdString(
+        ghostnote::notation::toPdf(pages, *outlines,
+                                   {.staffSpace = score.staffSpace() * 72.0 / 25.4,
+                                    .title = score.song()->info().title,
+                                    .compress = ghostnote::io::zlibCompress}));
+    CHECK(pdf == expected);
+    CHECK(song.unchanged());
 }
 
 TEST_CASE("exporting: MusicXML and MIDI read back, each telling what its format left out") {

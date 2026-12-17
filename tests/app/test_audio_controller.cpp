@@ -2395,9 +2395,13 @@ TEST_CASE("A clip is latched until clicked, and the level says why it is greyed"
     costs.setWanted(false);
     costs.setWanted(true);
     CHECK(costs.anyClipped());
-    // The level is told in dB, or says why it is silent, once the probe has run.
-    CHECK(
-        (costs.levelText().isEmpty() || costs.levelText().startsWith(QStringLiteral("Level in"))));
+    // The level the probe set shows once the tab reads again while the song plays.
+    REQUIRE(settle([&] {
+        c.listen(300);
+        costs.setWanted(false);
+        costs.setWanted(true);
+        return costs.levelText().startsWith(QStringLiteral("Level in"));
+    }));
     costs.clearClips();
     CHECK_FALSE(costs.anyClipped());
 }

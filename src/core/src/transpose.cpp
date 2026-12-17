@@ -78,10 +78,11 @@ void transposeChord(Beat& beat, Interval interval, int maxFret, MovedChords& mov
     beat.chord = std::move(result);
 }
 
-// Transposes one measure of a staff.
-void transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval interval,
+// Transposes one measure of a staff. Returns whether any note pitch moved.
+bool transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval interval,
                       detail::FollowedByVoice& followed, std::size_t measure, MovedChords& chords) {
     const int maxFret = Tuning::kMaxFret - capo;
+    bool pitchMoved = false;
     for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
         for (Beat& beat : content.voices[v].beats) {
             transposeChord(beat, interval, maxFret, chords);
@@ -92,6 +93,9 @@ void transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval
                         throw std::invalid_argument(
                             std::format("measure {}: {} would leave the MIDI range", measure + 1,
                                         note.pitch.toString()));
+                    }
+                    if (note.pitch != *moved) {
+                        pitchMoved = true;
                     }
                     note.pitch = *moved;
                 }
@@ -105,6 +109,7 @@ void transposeMeasure(Measure& content, const Tuning* tuning, int capo, Interval
     if (tuning != nullptr) {
         detail::placeOnStrings(content, *tuning, capo, followed, measure);
     }
+    return pitchMoved;
 }
 
 } // namespace
@@ -240,10 +245,13 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
                     tuning = &*source.tuning;
                 }
                 Measure content = source;
-                transposeMeasure(content, tuning, staff.capo(), interval, followed, m, chords);
+                const bool pitchMoved =
+                    transposeMeasure(content, tuning, staff.capo(), interval, followed, m, chords);
                 if (content != source) {
-                    commands.push_back(
-                        std::make_unique<ReplaceMeasure>(t, s, m, std::move(content)));
+                    commands.push_back(std::make_unique<ReplaceMeasure>(
+                        t, s, m, std::move(content), std::string(edit_names::kEditMeasure),
+                        pitchMoved ? ReplaceMeasure::SoundChange::Changed
+                                   : ReplaceMeasure::SoundChange::Unknown));
                 }
             }
         }

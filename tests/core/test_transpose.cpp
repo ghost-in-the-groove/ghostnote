@@ -444,3 +444,36 @@ TEST_CASE("Transposing across mid-song tuning changes uses each measure's tuning
         CHECK(doc.song() == song);
     }
 }
+
+TEST_CASE("Transposing reports sound change when pitches move and not for chord-only rests",
+          "[core][transpose]") {
+    using ghostnote::core::Changes;
+
+    SECTION("pitched notes report sound = true on execute, undo, and redo") {
+        Document doc = transposedBand(band({{6, 3}}), {.semitones = 2, .tracks = {0}});
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+    }
+
+    SECTION("rests with chord symbols only report sound = false") {
+        Song song;
+        song.addTrack(preset("electric-guitar"));
+        song.addTrack(preset("flute"));
+        song.appendMeasures(1);
+        song.track(0).staff(0).measure(0).voices[0].beats.push_back(
+            Beat{.duration = Duration(NoteValue::Whole),
+                 .chord = SharedOptional<ChordSymbol>(ChordSymbol{.name = "Am7"})});
+
+        Document doc(song);
+        doc.execute(makeTranspose(doc.song(), {.semitones = 2, .tracks = {0}}));
+        CHECK(doc.song().track(0).staff(0).measure(0).voices[0].beats[0].chord->name == "Bm7");
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.undo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+        doc.redo();
+        CHECK(doc.lastChanges() == Changes{.notation = true, .sound = false});
+    }
+}

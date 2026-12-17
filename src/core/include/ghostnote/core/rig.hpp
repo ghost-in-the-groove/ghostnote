@@ -12,10 +12,48 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace ghostnote::core {
+
+/// Why an edit of a rig's cables and blocks is refused, as a code a window
+/// can put into the player's language; the English sentence stays for the
+/// command line and the logs.
+enum class RigRefusal : std::uint8_t {
+    Other,           ///< Anything else a rig's rules refuse.
+    MadeAtSource,    ///< A block made from the notes must stand at the input, before the others.
+    OneOfAKind,      ///< A rig holds one of this kind at most.
+    ReachesNoOutput, ///< A block would reach no output.
+    TooManyPaths,    ///< More paths side by side than kMaxRigPaths.
+    TooManyBlocks,   ///< More blocks than kMaxRigBlocks.
+    NoIdentifier,    ///< No block identifier is left in the rig.
+    NoSuchCable,     ///< The block takes no such cable.
+    LastCable,       ///< A block takes at least one cable.
+    Loop,            ///< The cable would make a block feed itself.
+    CableTaken,      ///< The block takes that cable already.
+    NotBefore,       ///< A cable comes from a block that does not stand before it.
+    BoardCell,       ///< A place on the board outside kMaxBoardCell.
+    NoOutputPort,    ///< The block the cable leaves has no such output.
+    NoInputPort,     ///< The block the cable enters has no such input.
+    PathOrder,       ///< A path goes beside blocks from the first to the last.
+    PathRoom,        ///< A path's split and mix would not fit in the rig.
+};
+/// The last code, for walking them all.
+inline constexpr RigRefusal kLastRigRefusal = RigRefusal::PathRoom;
+
+/// The exception a rig's edit throws: an invalid argument that also says why
+/// by code.
+class RigRefused : public std::invalid_argument {
+public:
+    RigRefused(RigRefusal why, const std::string& words)
+        : std::invalid_argument(words), why_(why) {}
+    [[nodiscard]] RigRefusal why() const noexcept { return why_; }
+
+private:
+    RigRefusal why_;
+};
 
 /// The most rigs a track holds.
 inline constexpr std::size_t kMaxRigs = 8;

@@ -114,6 +114,16 @@ void refused(const Document& doc, const std::function<void()>& edit, std::string
     CHECK(doc.song().track(0).rigs() == before);
 }
 
+// `edit` is refused with a RigRefused that carries `code`.
+void refusedWith(const std::function<void()>& edit, core::RigRefusal code) {
+    try {
+        edit();
+        FAIL("the edit was not refused");
+    } catch (const core::RigRefused& refusal) {
+        CHECK(refusal.why() == code);
+    }
+}
+
 } // namespace
 
 TEST_CASE("rig board: a block dropped on a cable goes into it", "[core][rig][board]") {
@@ -528,4 +538,54 @@ TEST_CASE("rig board: a block dragged onto a cable is taken out and put there",
         "");
     CHECK_THROWS_AS(core::moveRigBlockOntoCable(plain.song(), 0, 1, 9, 3, cableFrom(2)),
                     std::out_of_range);
+}
+
+TEST_CASE("rig board: each refusal says why by a code a window can translate",
+          "[core][rig][board]") {
+    using core::RigRefusal;
+    Document row = aRow();
+    refusedWith(
+        [&] {
+            (void)core::insertRigBlockOnCable(row.song(), 0, 1, EffectKind::Utility, 3,
+                                              cableFrom(1));
+        },
+        RigRefusal::NoSuchCable);
+    refusedWith(
+        [&] {
+            (void)core::insertRigBlockOnCable(row.song(), 0, 1, EffectKind::Octaver, 3,
+                                              cableFrom(2));
+        },
+        RigRefusal::MadeAtSource);
+    refusedWith([&] { (void)core::addRigPath(row.song(), 0, 1, 3, 2); }, RigRefusal::PathOrder);
+    refusedWith([&] { (void)core::connectRigBlocks(row.song(), 0, 1, 1, cableFrom(3)); },
+                RigRefusal::Loop);
+    refusedWith([&] { (void)core::connectRigBlocks(row.song(), 0, 1, 2, cableFrom(2)); },
+                RigRefusal::Loop);
+    refusedWith([&] { (void)core::connectRigBlocks(row.song(), 0, 1, 3, cableFrom(2)); },
+                RigRefusal::CableTaken);
+    refusedWith([&] { (void)core::connectRigBlocks(row.song(), 0, 1, 3, cableFrom(1, 1)); },
+                RigRefusal::NoOutputPort);
+    refusedWith([&] { (void)core::connectRigBlocks(row.song(), 0, 1, 3, cableFrom(1, 0, 1)); },
+                RigRefusal::NoInputPort);
+
+    Document paths = aRow();
+    for (int i = 0; i < 3; ++i) {
+        paths.execute(core::addRigPath(paths.song(), 0, 1, 2, 2));
+    }
+    refusedWith([&] { (void)core::addRigPath(paths.song(), 0, 1, 2, 2); },
+                RigRefusal::TooManyPaths);
+
+    std::vector<RigBlock> full;
+    for (RigBlockId id = 1; id <= core::kMaxRigBlocks; ++id) {
+        full.push_back(blockOf(id));
+    }
+    Document crowded = documentWith(std::move(full));
+    refusedWith(
+        [&] {
+            (void)core::insertRigBlockOnCable(crowded.song(), 0, 1, EffectKind::Utility, 2,
+                                              cableFrom(1));
+        },
+        RigRefusal::TooManyBlocks);
+    // The refusal is still an invalid argument with core's sentence.
+    CHECK_THROWS_AS(core::addRigPath(crowded.song(), 0, 1, 2, 2), std::invalid_argument);
 }

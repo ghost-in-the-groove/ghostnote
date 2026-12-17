@@ -246,7 +246,7 @@ TextItem creditText(std::string text, Point origin, double size, TextAlign align
     item.size = size;
     item.align = align;
     item.role = Role::Credit;
-    item.measure = measure;
+    item.measure = static_cast<std::uint32_t>(measure);
     return item;
 }
 

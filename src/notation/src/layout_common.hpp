@@ -759,12 +759,12 @@ protected:
 
     // Inline: layout draws tens of thousands of glyphs and lines.
     void glyph(Glyph which, double x, double y, Role role, double scale = 1.0) {
-        list_.glyphs.push_back(GlyphItem{.glyph = which,
-                                         .origin = {x, y},
+        list_.glyphs.push_back(GlyphItem{.origin = {x, y},
+                                         .scale = scale,
+                                         .measure = static_cast<std::uint32_t>(measure_),
+                                         .glyph = which,
                                          .role = role,
-                                         .voice = voice_,
-                                         .measure = measure_,
-                                         .scale = scale});
+                                         .voice = voice_});
         markVoice(voice_);
     }
 
@@ -773,7 +773,7 @@ protected:
                                        .right = right,
                                        .thickness = thickness,
                                        .voice = voice_,
-                                       .measure = measure_});
+                                       .measure = static_cast<std::uint32_t>(measure_)});
         markVoice(voice_);
     }
 
@@ -801,10 +801,10 @@ protected:
         list_.lines.push_back(LineItem{.from = from,
                                        .to = to,
                                        .thickness = thickness,
+                                       .dash = dash,
                                        .role = role,
                                        .voice = voice_,
-                                       .measure = measure_,
-                                       .dash = dash});
+                                       .measure = static_cast<std::uint32_t>(measure_)});
         markVoice(voice_);
     }
 

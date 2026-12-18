@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 
@@ -83,8 +84,11 @@ public:
     [[nodiscard]] static int keptCount();
     /// Pages and bands being painted on a worker now: once none is, the next
     /// frame shows every page as the last layout left it (for the checks that
-    /// time an edit to the frame showing it, scripts/usage.py).
+    /// time an edit to the frame showing it, scripts/usage.py). Includes at
+    /// most one running and one coalesced pending paint per page.
     [[nodiscard]] static int paintingCount();
+    /// Worker jobs currently executing `ScorePainter::render` across all pages.
+    [[nodiscard]] static int activePaintCount();
 
 signals:
     void documentChanged();
@@ -103,6 +107,10 @@ private:
     void followStyle(QQuickWindow* target);
     void schedule();
     void repaint();
+    void cancelActive();
+    void setPending(bool next);
+    void startPaint();
+    void finishPaint();
     /// What it shows as the document has it now: its band, or the page.
     [[nodiscard]] std::shared_ptr<const notation::DisplayList> shownList();
 
@@ -111,7 +119,10 @@ private:
     int band_ = -1;
     QTimer settle_;
     std::uint64_t ticket_ = 0;
-    int painting_ = 0; ///< paints of this page still on a worker
+    std::shared_ptr<std::atomic<std::uint64_t>> activeTicket_ =
+        std::make_shared<std::atomic<std::uint64_t>>(0);
+    bool running_ = false; ///< a paint of this page is on a worker now
+    bool pending_ = false; ///< a newer paint waits for the running one to finish
     /// The page or band last sent to the painter, and the scale and pixel
     /// ratio it was painted at: what the texture shows, or soon will.
     std::shared_ptr<const notation::DisplayList> shown_;

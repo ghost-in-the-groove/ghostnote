@@ -333,11 +333,13 @@ void sendKey(QQuickWindow& window, Qt::Key key) {
 
 struct SignalCounter {
     int count = 0;
+    QMetaObject::Connection conn;
 
     template <typename Obj, typename Sig>
-    SignalCounter(Obj* obj, Sig sig) {
-        QObject::connect(obj, sig, obj, [this] { ++count; });
-    }
+    SignalCounter(Obj* obj, Sig sig) : conn(QObject::connect(obj, sig, obj, [this] { ++count; })) {}
+    ~SignalCounter() { QObject::disconnect(conn); }
+    SignalCounter(const SignalCounter&) = delete;
+    SignalCounter& operator=(const SignalCounter&) = delete;
 };
 
 } // namespace
@@ -518,8 +520,6 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
 
     // 5. Drag preview -> Escape restores without firing an edit.
     const QPointF dragStart = tracksSlider->mapToScene(QPointF(16.0, tracksSlider->height() * 0.5));
-    const QPointF dragMid = tracksSlider->mapToScene(
-        QPointF(tracksSlider->width() * 0.5, tracksSlider->height() * 0.5));
     const QPointF dragEnd = tracksSlider->mapToScene(
         QPointF(tracksSlider->width() - 10.0, tracksSlider->height() * 0.5));
     {
@@ -550,23 +550,28 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     //    mix automation present on the track.
     rig.score.setMixPoint(0, QStringLiteral("volume"), 0, 0, 1, 0.5, false);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
+    const QPointF autoStart = tracksSlider->mapToScene(QPointF(16.0, tracksSlider->height() * 0.5));
+    const QPointF autoMid = tracksSlider->mapToScene(
+        QPointF(tracksSlider->width() * 0.5, tracksSlider->height() * 0.5));
+    const QPointF autoEnd = tracksSlider->mapToScene(
+        QPointF(tracksSlider->width() - 10.0, tracksSlider->height() * 0.5));
     {
         SignalCounter previewSpy(&rig.score, &ScoreDocument::mixPreviewed);
         SignalCounter editSpy(&rig.score, &ScoreDocument::songChanged);
-        QMouseEvent press(QEvent::MouseButtonPress, dragStart, dragStart, QPointF(), Qt::LeftButton,
+        QMouseEvent press(QEvent::MouseButtonPress, autoStart, autoStart, QPointF(), Qt::LeftButton,
                           Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &press);
-        QMouseEvent move1(QEvent::MouseMove, dragMid, dragMid, QPointF(), Qt::NoButton,
+        QMouseEvent move1(QEvent::MouseMove, autoMid, autoMid, QPointF(), Qt::NoButton,
                           Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &move1);
-        QMouseEvent move2(QEvent::MouseMove, dragEnd, dragEnd, QPointF(), Qt::NoButton,
+        QMouseEvent move2(QEvent::MouseMove, autoEnd, autoEnd, QPointF(), Qt::NoButton,
                           Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &move2);
         QCoreApplication::processEvents();
         CHECK(previewSpy.count >= 2);
         CHECK(editSpy.count == 0);
 
-        QMouseEvent release(QEvent::MouseButtonRelease, dragEnd, dragEnd, QPointF(), Qt::LeftButton,
+        QMouseEvent release(QEvent::MouseButtonRelease, autoEnd, autoEnd, QPointF(), Qt::LeftButton,
                             Qt::NoButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&rig.window, &release);
         QCoreApplication::processEvents();

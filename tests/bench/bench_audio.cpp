@@ -67,6 +67,66 @@
 #include <utility>
 #include <vector>
 
+namespace {
+
+struct ProcessMemorySnapshot {
+    std::size_t workingSet = 0;
+    std::size_t peakWorkingSet = 0;
+    std::size_t privateCommit = 0;
+    std::size_t peakCommit = 0;
+};
+
+ProcessMemorySnapshot memorySnapshot() {
+    ProcessMemorySnapshot out;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof(counters);
+    if (GetProcessMemoryInfo(GetCurrentProcess(),
+                             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                             sizeof(counters)) != 0) {
+        out.workingSet = counters.WorkingSetSize;
+        out.peakWorkingSet = counters.PeakWorkingSetSize;
+        out.privateCommit = counters.PrivateUsage;
+        out.peakCommit = counters.PeakPagefileUsage;
+    }
+#endif
+    return out;
+}
+
+double mib(std::size_t bytes) {
+    return static_cast<double>(bytes) / (1024.0 * 1024.0);
+}
+
+ghostnote::core::Song withPlayedOverrides(ghostnote::core::Song song, bool withStartOffset) {
+    using namespace ghostnote::core;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        auto& track = song.track(t);
+        for (std::size_t s = 0; s < track.staffCount(); ++s) {
+            auto& staff = track.staff(s);
+            for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+                for (auto& voice : staff.measure(m).voices) {
+                    for (std::size_t b = 0; b < voice.beats.size(); ++b) {
+                        const std::int16_t shift =
+                            withStartOffset ? static_cast<std::int16_t>((b % 2 == 0) ? 45 : -45)
+                                            : static_cast<std::int16_t>(0);
+                        for (std::size_t n = 0; n < voice.beats[b].notes.size(); ++n) {
+                            Note& note = voice.beats[b].notes[n];
+                            note.effects.timing =
+                                NoteTiming{.startOffset = shift, .playedLength = 240};
+                            note.effects.velocity = NoteVelocity{
+                                .mode = (n % 2 == 0) ? VelocityMode::Offset : VelocityMode::Value,
+                                .value = static_cast<std::int8_t>((n % 2 == 0) ? 10 : 92)};
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return song;
+}
+
+} // namespace
+
 TEST_CASE("sequencer benchmarks", "[benchmark][audio]") {
     ghostnote::core::Song song = ghostnote::bench::largeSong();
     BENCHMARK("sounding notes of the large song (what the sequencer starts from)") {
@@ -114,6 +174,153 @@ TEST_CASE("sequence memory footprint", "[benchmark][audio][memory]") {
     }
     print("every four measures repeated", ghostnote::audio::Sequence(song));
     SUCCEED();
+}
+
+// Release measurement of ADR-0211 / ADR-0303 / ADR-0306 ("Paid by the songs
+// that use it"): compares sequencing time and memory on the 20-track x
+// 500-measure song with unused overrides vs playedLength/velocity overrides vs
+// startOffset + playedLength/velocity overrides (which triggers reordering).
+TEST_CASE("ADR-0211 sequence timing and memory delta", "[.][adr0211]") {
+    using ghostnote::audio::NoteEvent;
+    using ghostnote::audio::PlayedMeasure;
+    using ghostnote::audio::PlayedNote;
+    using ghostnote::audio::Sequence;
+    using ghostnote::core::Beat;
+    using ghostnote::core::Measure;
+    using ghostnote::core::Note;
+    using ghostnote::core::NoteEffects;
+    using ghostnote::core::NoteTiming;
+    using ghostnote::core::NoteVelocity;
+    using ghostnote::core::Song;
+
+    std::printf("sizeof: PlayedNote %zu, NoteEvent %zu, PlayedMeasure %zu, "
+                "core::Note %zu, core::NoteEffects %zu, core::Beat %zu, core::Measure %zu, "
+                "NoteTiming %zu, NoteVelocity %zu\n",
+                sizeof(PlayedNote), sizeof(NoteEvent), sizeof(PlayedMeasure), sizeof(Note),
+                sizeof(NoteEffects), sizeof(Beat), sizeof(Measure), sizeof(NoteTiming),
+                sizeof(NoteVelocity));
+
+    const Song plain = ghostnote::bench::largeSong();
+    const Song lenAndVel = withPlayedOverrides(plain, /*withStartOffset=*/false);
+    const Song startLenAndVel = withPlayedOverrides(plain, /*withStartOffset=*/true);
+
+    Song repeatedPlain = plain;
+    for (std::size_t m = 0; m < repeatedPlain.measureCount(); m += 4) {
+        repeatedPlain.measureHeader(m).repeatStart = true;
+        repeatedPlain.measureHeader(m + 3).repeatTimes = 2;
+    }
+    const Song repeatedOverridden = withPlayedOverrides(repeatedPlain, /*withStartOffset=*/true);
+
+    const auto songTrackBytes = [](const Song& s) {
+        std::size_t total = 0;
+        for (std::size_t t = 0; t < s.trackCount(); ++t) {
+            total += ghostnote::core::approximateBytes(s.track(t));
+        }
+        return total;
+    };
+    const std::size_t bytesPlain = songTrackBytes(plain);
+    const std::size_t bytesLenVel = songTrackBytes(lenAndVel);
+    const std::size_t bytesStart = songTrackBytes(startLenAndVel);
+    std::printf("core track bytes: plain %zu (%.3f MB), len+vel %zu (delta %+lld B), "
+                "start+len+vel %zu (delta %+lld B)\n",
+                bytesPlain, static_cast<double>(bytesPlain) / 1e6, bytesLenVel,
+                static_cast<long long>(bytesLenVel) - static_cast<long long>(bytesPlain),
+                bytesStart,
+                static_cast<long long>(bytesStart) - static_cast<long long>(bytesPlain));
+
+    const auto measureMemory = [](const char* label, const Song& s) {
+        const ProcessMemorySnapshot before = memorySnapshot();
+        const Sequence seq(s);
+        const ProcessMemorySnapshot during = memorySnapshot();
+        const double notesMb =
+            static_cast<double>(seq.notes().capacity() * sizeof(PlayedNote)) / 1e6;
+        const double eventsMb = static_cast<double>(seq.eventCount() * sizeof(NoteEvent)) / 1e6;
+        const double measuresMb =
+            static_cast<double>(seq.measures().capacity() * sizeof(PlayedMeasure)) / 1e6;
+        const double wsDeltaMib = during.workingSet >= before.workingSet
+                                      ? mib(during.workingSet - before.workingSet)
+                                      : -mib(before.workingSet - during.workingSet);
+        const double commitDeltaMib = during.privateCommit >= before.privateCommit
+                                          ? mib(during.privateCommit - before.privateCommit)
+                                          : -mib(before.privateCommit - during.privateCommit);
+        std::printf("mem %-28s: %zu notes (cap %zu, %.2f MB) + %zu events (%.2f MB) "
+                    "+ %zu measures (%.2f MB) = %.2f MB | WS %+.2f MiB, commit %+.2f MiB\n",
+                    label, seq.notes().size(), seq.notes().capacity(), notesMb, seq.eventCount(),
+                    eventsMb, seq.measures().size(), measuresMb, notesMb + eventsMb + measuresMb,
+                    wsDeltaMib, commitDeltaMib);
+    };
+
+    measureMemory("plain (500m, 160k notes)", plain);
+    measureMemory("len+vel (500m, 160k notes)", lenAndVel);
+    measureMemory("start+len+vel (500m, 160k)", startLenAndVel);
+    measureMemory("repeated plain (320k notes)", repeatedPlain);
+    measureMemory("repeated start+len+vel", repeatedOverridden);
+
+    const auto measureTime = [](const char* label, int rounds, auto&& fn) {
+        std::size_t sink = fn(); // warm-up
+        std::vector<double> ms;
+        ms.reserve(static_cast<std::size_t>(rounds));
+        for (int r = 0; r < rounds; ++r) {
+            const auto t0 = std::chrono::steady_clock::now();
+            sink += fn();
+            const auto t1 = std::chrono::steady_clock::now();
+            ms.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+        }
+        std::sort(ms.begin(), ms.end());
+        double sum = 0.0;
+        for (double v : ms) {
+            sum += v;
+        }
+        const double mean = sum / static_cast<double>(ms.size());
+        const double median = ms[ms.size() / 2];
+        double sq = 0.0;
+        for (double v : ms) {
+            const double d = v - mean;
+            sq += d * d;
+        }
+        const double sd = std::sqrt(sq / static_cast<double>(ms.size()));
+        std::printf(
+            "time %-30s: median %.2f ms, mean %.2f ms, min %.2f ms, sd %.2f ms (sink=%zu)\n", label,
+            median, mean, ms.front(), sd, sink % 97);
+        return median;
+    };
+
+    constexpr int kRounds = 15;
+    measureTime("soundingNotes (plain)", kRounds,
+                [&] { return ghostnote::core::soundingNotes(plain).size(); });
+    const double medPlain =
+        measureTime("Sequence plain (160k)", kRounds, [&] { return Sequence(plain).eventCount(); });
+    const double medLenVel = measureTime("Sequence len+vel (160k)", kRounds,
+                                         [&] { return Sequence(lenAndVel).eventCount(); });
+    const double medStart = measureTime("Sequence start+len+vel (160k)", kRounds,
+                                        [&] { return Sequence(startLenAndVel).eventCount(); });
+    const double medRepPlain = measureTime("Sequence repeated plain (320k)", kRounds,
+                                           [&] { return Sequence(repeatedPlain).eventCount(); });
+    const double medRepStart = measureTime("Sequence repeated start+len+vel", kRounds, [&] {
+        return Sequence(repeatedOverridden).eventCount();
+    });
+
+    std::printf("delta (median): len+vel %+.2f ms (%+.1f%%), start+len+vel %+.2f ms (%+.1f%%), "
+                "repeated start+len+vel %+.2f ms (%+.1f%%)\n",
+                medLenVel - medPlain, 100.0 * (medLenVel - medPlain) / medPlain,
+                medStart - medPlain, 100.0 * (medStart - medPlain) / medPlain,
+                medRepStart - medRepPlain, 100.0 * (medRepStart - medRepPlain) / medRepPlain);
+
+    BENCHMARK("sequence plain (500 measures, 160k notes)") {
+        return Sequence(plain).eventCount();
+    };
+    BENCHMARK("sequence len+vel overrides (no start offset)") {
+        return Sequence(lenAndVel).eventCount();
+    };
+    BENCHMARK("sequence start+len+vel overrides (with reorder)") {
+        return Sequence(startLenAndVel).eventCount();
+    };
+    BENCHMARK("sequence repeated plain (320k notes)") {
+        return Sequence(repeatedPlain).eventCount();
+    };
+    BENCHMARK("sequence repeated start+len+vel overrides") {
+        return Sequence(repeatedOverridden).eventCount();
+    };
 }
 
 TEST_CASE("synthesizer benchmarks", "[benchmark][audio]") {
@@ -1839,34 +2046,6 @@ TEST_CASE("sampler benchmarks", "[benchmark][audio][sfz]") {
 }
 
 namespace {
-
-struct ProcessMemorySnapshot {
-    std::size_t workingSet = 0;
-    std::size_t peakWorkingSet = 0;
-    std::size_t privateCommit = 0;
-    std::size_t peakCommit = 0;
-};
-
-ProcessMemorySnapshot memorySnapshot() {
-    ProcessMemorySnapshot out;
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS_EX counters{};
-    counters.cb = sizeof(counters);
-    if (GetProcessMemoryInfo(GetCurrentProcess(),
-                             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
-                             sizeof(counters)) != 0) {
-        out.workingSet = counters.WorkingSetSize;
-        out.peakWorkingSet = counters.PeakWorkingSetSize;
-        out.privateCommit = counters.PrivateUsage;
-        out.peakCommit = counters.PeakPagefileUsage;
-    }
-#endif
-    return out;
-}
-
-double mib(std::size_t bytes) {
-    return static_cast<double>(bytes) / (1024.0 * 1024.0);
-}
 
 std::filesystem::path writeMixedSfzLibrary(const std::filesystem::path& folder, double pitchScale,
                                            std::uintmax_t& totalFileBytes, bool includeMissing) {

@@ -3799,3 +3799,35 @@ horizontal travel cost for the inline `16` px clip badge (`0.74 %/px` vs
 stepping and single-click exact `%` entry. UX-07 will preserve `MixerStyle`
 stereo L/R and luminous-dot modes when applying this control to `TracksPane` and
 `SongPane`.
+
+## Pool contention under 4-core affinity (DESIGN-3)
+
+**2026-12-18, `release` preset (`d937e226`) on Windows 11 10.0.26300 (AMD Ryzen 9 5900X, Direct3D 11 (`windows`)).**
+Measured `ghostnote.exe <large.ghost> --size 1280x860 [--track all] [--play] --type-notes 40`
+(20 tracks × 500 measures, 120,624 notes; 40 notes typed at 200 ms pace; 3 runs
+per scenario, medians reported) unpinned (`0xFFFFFF`), pinned to 4 physical cores
+(`0x55`), and pinned to 4 logical CPUs / 2 physical cores (`0xF`) via
+`SetProcessAffinityMask`, with live OS thread counts sampled every 10 ms via
+`NtQuerySystemInformation`:
+
+| Affinity | Scenario | Peak threads | Notes shown | Key to frame (med / p95 / worst ms) | Key to layout (med / p95 / worst ms) | Audio blocks (med / p99 / worst µs, overruns) |
+|---|---|---|---|---|---|---|
+| `0xFFFFFF` (24 threads) | one track, idle | 68 | 40 / 40 | 11.5 / 16.6 / 31.9 | 4.6 / 6.9 / 15.4 | - |
+| `0xFFFFFF` (24 threads) | one track, playing | 70 | 40 / 40 | 10.9 / 19.5 / 35.2 | 4.3 / 6.9 / 26.9 | 23.2 / 209.1 / 283.0 (2.8 %), 0 |
+| `0xFFFFFF` (24 threads) | all tracks, idle | 67 | 40 / 40 | 35.4 / 38.3 / 39.0 | 10.1 / 11.1 / 16.6 | - |
+| `0xFFFFFF` (24 threads) | all tracks, playing | 68 | 40 / 40 | 37.4 / 39.4 / 43.7 | 10.4 / 11.7 / 17.4 | 23.2 / 227.2 / 309.0 (3.1 %), 0 |
+| `0x55` (4 physical cores) | one track, idle | 68 | 40 / 40 | 17.1 / 22.0 / 86.8 | 4.1 / 9.0 / 69.5 | - |
+| `0x55` (4 physical cores) | one track, playing | 70 | 40 / 40 | 18.0 / 23.7 / 88.5 | 4.4 / 9.6 / 72.5 | 22.3 / 159.3 / 193.5 (1.9 %), 0 |
+| `0x55` (4 physical cores) | all tracks, idle | 67 | 40 / 40 | 32.6 / 38.3 / 41.6 | 8.3 / 11.0 / 12.7 | - |
+| `0x55` (4 physical cores) | all tracks, playing | 68 | 40 / 40 | 32.1 / 39.2 / 44.1 | 8.5 / 9.9 / 19.8 | 23.2 / 163.8 / 214.1 (2.1 %), 0 |
+| `0xF` (4 logical CPUs) | one track, idle | 68 | 40 / 40 | 20.6 / 29.6 / 97.3 | 4.0 / 10.5 / 79.1 | - |
+| `0xF` (4 logical CPUs) | one track, playing | 70 | 40 / 40 | 20.9 / 29.6 / 93.1 | 4.0 / 10.8 / 80.9 | 22.7 / 207.5 / 275.8 (2.8 %), 0 |
+| `0xF` (4 logical CPUs) | all tracks, idle | 67 | 40 / 40 | 41.9 / 46.4 / 50.2 | 10.1 / 11.7 / 16.0 | - |
+| `0xF` (4 logical CPUs) | all tracks, playing | 68 | 40 / 40 | 43.7 / 49.7 / 54.7 | 10.3 / 12.6 / 19.0 | 26.8 / 210.2 / 319.1 (3.2 %), 0 |
+
+Audio device in all playing runs: 44,100 Hz, 441 frames (10,000.0 µs budget,
+721–745 blocks per run). Unpinned `scripts/usage.py --bin build/release/bin
+--only "type 40 notes"` gave the same profile (`10.8 / 18.8 / 34.6 ms` one track
+playing, `37.4 / 39.8 / 43.5 ms` all tracks playing, 0 overruns). Across all 36
+runs, `layouts` ran 41–42/41–42 (0 skipped, 0 stale) and `sequences` ran 40/40
+(0 skipped, 0 stale). `DESIGN-3` is closed with no code change.

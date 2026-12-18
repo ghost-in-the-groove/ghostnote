@@ -49,7 +49,7 @@ below say what that measurement is missing today.
 | DESIGN-5 | The latency of a keystroke from end to end is not measured | latency | medium | M | confirmed | `src/app/src/startup.cpp:2303` |
 | DESIGN-1 | Layout memories are bounded by count, not bytes | memory | medium | M | partial | `src/app/src/score_document.cpp:122` |
 | DESIGN-2 | Page textures have a cap per page and no total | memory | low | M | partial | `src/app/src/score_page.cpp:24` |
-| DESIGN-3 | Qt's global pool and `WorkerPool` can run together | design | low | M | partial | `src/app/src/job_lane.hpp:48` |
+| DESIGN-3 | Qt's global pool and `WorkerPool` can run together | design | low | M | done | `src/app/src/job_lane.hpp:48` |
 | DESIGN-6 | Wake-ups while idle are not counted | cpu | low | S | partial | `src/app/src/audio_controller.cpp:33` |
 
 ### DESIGN-4 · `usage.py` measures one fresh process and one memory sample per scenario
@@ -314,6 +314,36 @@ second full pool. The page painter does not fan out, which the first reading
 left open. `threadsFor` also limits the fan-out by the size of the work, so a
 one-track edit uses few threads. No cost to a person is shown: impact lowered
 from medium to low, and the proposal reduced to measuring first.
+
+Done (2026-12-18, closed with measurement): measured the `release` build
+(`d937e226`, MSVC 19.44, Windows 11 10.0.26300, Direct3D 11 (`windows`), AMD
+Ryzen 9 5900X) on the generated large song (20 tracks × 500 measures, 120,624
+notes) with `ghostnote.exe <large.ghost> --size 1280x860 [--track all]
+[--play] --type-notes 40` (3 runs per scenario, medians; `NtQuerySystemInformation`
+sampled every 10 ms for live OS threads) unpinned (`0xFFFFFF`, 24 logical CPUs)
+and pinned via `SetProcessAffinityMask` to 4 physical cores (`0x55`) and 4
+logical CPUs (`0xF`, 2 physical cores × 2 SMT threads):
+
+- **Audio block overruns**: `0` overruns in every playing run across all three
+  affinity masks (44,100 Hz, 441 frames, 10,000.0 µs budget):
+  - `0xFFFFFF`: one track median `23.2` µs / 99th `209.1` µs / worst `283.0` µs (`2.8 %`); all tracks `23.2` / `227.2` / `309.0` µs (`3.1 %`).
+  - `0x55` (4 physical cores): one track `22.3` / `159.3` / `193.5` µs (`1.9 %`); all tracks `23.2` / `163.8` / `214.1` µs (`2.1 %`).
+  - `0xF` (4 logical CPUs): one track `22.7` / `207.5` / `275.8` µs (`2.8 %`); all tracks `26.8` / `210.2` / `319.1` µs (`3.2 %`).
+- **Peak live OS threads**: `67` (`all tracks, idle`), `68` (`one track, idle`;
+  `all tracks, playing`), and `70` (`one track, playing`) across all three
+  masks (`WorkerPool::shared()` sizes to `hardware_concurrency() - 1` = 23
+  threads regardless of process affinity; idle baseline is `65`–`67` threads).
+- **Keystroke latency (DESIGN-5)**: `40 / 40` notes shown in every run, with
+  `layouts: 41–42 asked, 41–42 run, 0 skipped, 0 stale` and
+  `sequences: 40 asked, 40 run, 0 skipped, 0 stale`. Key-to-frame (median /
+  95th / worst ms) on `all tracks, playing`: `37.4 / 39.4 / 43.7 ms` (`0xFFFFFF`),
+  `32.1 / 39.2 / 44.1 ms` (`0x55`), and `43.7 / 49.7 / 54.7 ms` (`0xF`), all
+  better than the 2026-12-01 unpinned baseline (`62.4 / 94.4 / 184.3 ms`)
+  following banded painting (`PAINT-1`/`PAINT-2`) and shared layout geometry
+  (`LAYOUT-1`/`LAYOUT-4`).
+
+No audio overruns or late frames occur even under 4-CPU contention, so no
+scheduler or page-paint concurrency cap is warranted; see `docs/performance.md`.
 
 ### DESIGN-6 · Wake-ups while idle are not counted
 

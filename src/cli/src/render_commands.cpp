@@ -59,6 +59,9 @@ struct RenderOptions {
     std::string view = "standard";
     // TRACK=VIEW: a track of `tracks` shown another way than `view` (ADR-0418).
     std::vector<std::string> trackViews;
+    std::string tabRhythm = "auto";
+    // TRACK=MODE: a track of `tracks` with another tab rhythm mode than `tabRhythm` (SE-21).
+    std::vector<std::string> trackTabRhythms;
     std::string layout = "line";
     // The song's layout settings unless given (ADR-0153).
     std::optional<std::string> paper;
@@ -558,6 +561,24 @@ std::filesystem::path pagePath(const std::filesystem::path& svg, std::size_t pag
     return path;
 }
 
+constexpr notation::TabRhythm tabRhythmNamed(std::string_view name) noexcept {
+    return name == "show"   ? notation::TabRhythm::Show
+           : name == "hide" ? notation::TabRhythm::Hide
+                            : notation::TabRhythm::Auto;
+}
+
+constexpr std::string_view tabRhythmName(notation::TabRhythm mode) noexcept {
+    switch (mode) {
+    case notation::TabRhythm::Auto:
+        return "auto";
+    case notation::TabRhythm::Show:
+        return "show";
+    case notation::TabRhythm::Hide:
+        return "hide";
+    }
+    return "auto";
+}
+
 // The staves to lay out, or a usage error.
 std::expected<std::vector<notation::StaffSelection>, std::string>
 selectStaves(const core::Song& song, const RenderOptions& options) {
@@ -567,6 +588,10 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
     if (options.tracks.empty() && !options.trackViews.empty()) {
         return std::unexpected(std::string("--track-view needs --tracks"));
     }
+    if (options.tracks.empty() && !options.trackTabRhythms.empty()) {
+        return std::unexpected(std::string("--track-tab-rhythm needs --tracks"));
+    }
+    const notation::TabRhythm defaultTabRhythm = tabRhythmNamed(options.tabRhythm);
     if (options.tracks.empty()) {
         if (options.track >= song.trackCount()) {
             return std::unexpected(
@@ -589,7 +614,8 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
         if (tablature) {
             selection.push_back({.track = options.track,
                                  .staff = options.staff,
-                                 .view = notation::StaffView::Tablature});
+                                 .view = notation::StaffView::Tablature,
+                                 .tabRhythm = defaultTabRhythm});
         }
         return selection;
     }
@@ -638,7 +664,27 @@ selectStaves(const core::Song& song, const RenderOptions& options) {
         }
         views[static_cast<std::size_t>(at - tracks.begin())] = viewNamed(name);
     }
-    return notation::selectTracks(song, tracks, views);
+    std::vector<notation::TabRhythm> tabRhythms(tracks.size(), defaultTabRhythm);
+    for (const std::string& text : options.trackTabRhythms) {
+        const std::size_t equals = text.find('=');
+        const std::string_view name = equals == std::string::npos
+                                          ? std::string_view{}
+                                          : std::string_view(text).substr(equals + 1);
+        std::size_t index = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + equals, index);
+        if (equals == std::string::npos || error != std::errc{} || end != text.data() + equals ||
+            (name != "auto" && name != "show" && name != "hide")) {
+            return std::unexpected(std::format(
+                "--track-tab-rhythm: not TRACK=MODE with a mode of auto, show or hide: {}", text));
+        }
+        const auto at = std::ranges::find(tracks, index);
+        if (at == tracks.end()) {
+            return std::unexpected(
+                std::format("--track-tab-rhythm: track {} is not one of --tracks", index));
+        }
+        tabRhythms[static_cast<std::size_t>(at - tracks.begin())] = tabRhythmNamed(name);
+    }
+    return notation::selectTracks(song, tracks, views, tabRhythms);
 }
 
 // The song's layout settings, with what the options give instead (ADR-0153).
@@ -857,6 +903,21 @@ int runRender(bool json, RenderOptions options) {
         if (options.fitStaves) {
             out.field("staffSpace", staffSpace);
         }
+        if (options.tabRhythm != "auto" || !options.trackTabRhythms.empty()) {
+            out.field("tabRhythm", options.tabRhythm);
+            out.key("tabRhythms").beginArray();
+            for (const notation::StaffSelection& each : *selection) {
+                if (each.view == notation::StaffView::Tablature) {
+                    out.beginObject()
+                        .field("track", each.track)
+                        .field("staff", each.staff)
+                        .field("choice", tabRhythmName(each.tabRhythm))
+                        .field("shown", notation::showsTabRhythm(each, *selection))
+                        .endObject();
+                }
+            }
+            out.endArray();
+        }
         if (options.cursorAt >= 0.0) {
             out.key("cursor").raw(cursorReport(*song, pages, options.cursorAt).json);
         }
@@ -961,9 +1022,8 @@ int runRender(bool json, RenderOptions options) {
 void addRenderCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<RenderOptions>();
     auto* render = app.add_subcommand(
-        "render", "Lay out staves of a song in standard notation, tablature or both, on one line "
-                  "or on pages: print the display list (glyphs, lines, beams, text and curves in "
-                  "staff spaces) or write it as SVG or PDF");
+        "render", "Lay out staves in standard notation, tablature or both, on one line or on "
+                  "pages: print the display list or write SVG or PDF");
     render->preparse_callback([render, options,
                                attached = std::make_shared<bool>(false)](std::size_t) {
         if (*attached) {
@@ -991,6 +1051,14 @@ void addRenderCommands(CLI::App& app, Context& context) {
         render
             ->add_option("--track-view", options->trackViews,
                          "TRACK=VIEW: a track of --tracks shown another way than --view")
+            ->delimiter(',');
+        render
+            ->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm: auto, show or hide")
+            ->check(CLI::IsMember({"auto", "show", "hide"}))
+            ->capture_default_str();
+        render
+            ->add_option("--track-tab-rhythm", options->trackTabRhythms,
+                         "TRACK=MODE: tab rhythm for a track of --tracks")
             ->delimiter(',');
         render
             ->add_option("--layout", options->layout,

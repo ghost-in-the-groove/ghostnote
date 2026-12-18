@@ -17,6 +17,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::core {
 
@@ -223,6 +224,13 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
     const Interval interval =
         Interval::fromSemitones(what.semitones, song.measureHeader(what.first).keySignature);
 
+    struct ReusedMeasure {
+        const Measure* source = nullptr;
+        std::vector<SharedValue<Measure>> results;
+    };
+    std::vector<const Measure*> sharedPtrs;
+    std::vector<ReusedMeasure> reused;
+
     std::vector<std::unique_ptr<Command>> commands;
     bool everyPitched = true;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
@@ -236,11 +244,30 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
         }
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
+            sharedPtrs.clear();
+            reused.clear();
+            if (last - what.first > 1) {
+                for (std::size_t m = what.first; m < last; ++m) {
+                    const SharedValue<Measure>& shared = staff.sharedMeasure(m);
+                    if (shared.isShared()) {
+                        sharedPtrs.push_back(&shared.get());
+                    }
+                }
+                if (sharedPtrs.size() > 1) {
+                    std::ranges::sort(sharedPtrs);
+                    for (std::size_t i = 1; i < sharedPtrs.size(); ++i) {
+                        if (sharedPtrs[i] == sharedPtrs[i - 1] &&
+                            (reused.empty() || reused.back().source != sharedPtrs[i])) {
+                            reused.push_back({.source = sharedPtrs[i], .results = {}});
+                        }
+                    }
+                }
+            }
             detail::FollowedByVoice followed{};
             MovedChords chords;
             const Tuning* tuning = what.first < last ? staff.tuningAt(what.first) : nullptr;
             for (std::size_t m = what.first; m < last; ++m) {
-                const Measure& source = staff.measure(m);
+                const Measure& source = staff.sharedMeasure(m).get();
                 if (m > what.first && tuning != nullptr && source.tuning) {
                     tuning = &*source.tuning;
                 }
@@ -248,10 +275,34 @@ std::unique_ptr<Command> makeTranspose(const Song& song, const Transposition& wh
                 const bool pitchMoved =
                     transposeMeasure(content, tuning, staff.capo(), interval, followed, m, chords);
                 if (content != source) {
-                    commands.push_back(std::make_unique<ReplaceMeasure>(
-                        t, s, m, std::move(content), std::string(edit_names::kEditMeasure),
-                        pitchMoved ? ReplaceMeasure::SoundChange::Changed
-                                   : ReplaceMeasure::SoundChange::Unknown));
+                    const auto soundChange = pitchMoved ? ReplaceMeasure::SoundChange::Changed
+                                                        : ReplaceMeasure::SoundChange::Unknown;
+                    auto slot = reused.empty() ? reused.end()
+                                               : std::ranges::lower_bound(reused, &source, {},
+                                                                          &ReusedMeasure::source);
+                    if (slot != reused.end() && slot->source == &source) {
+                        const auto match =
+                            std::ranges::find_if(slot->results, [&](const SharedValue<Measure>& v) {
+                                return v.get() == content;
+                            });
+                        if (match != slot->results.end()) {
+                            commands.push_back(std::make_unique<ReplaceMeasure>(
+                                t, s, m, *match, std::string(edit_names::kEditMeasure),
+                                soundChange));
+                            continue;
+                        }
+                        SharedValue<Measure> sharedResult(std::move(content));
+                        if (slot->results.size() < 8) {
+                            slot->results.push_back(sharedResult);
+                        }
+                        commands.push_back(std::make_unique<ReplaceMeasure>(
+                            t, s, m, std::move(sharedResult), std::string(edit_names::kEditMeasure),
+                            soundChange));
+                    } else {
+                        commands.push_back(std::make_unique<ReplaceMeasure>(
+                            t, s, m, std::move(content), std::string(edit_names::kEditMeasure),
+                            soundChange));
+                    }
                 }
             }
         }

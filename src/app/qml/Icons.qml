@@ -27,6 +27,7 @@ QtObject {
     readonly property string tuner:"M9 3 L9 10 Q9 14 12 14 Q15 14 15 10 L15 3 M12 14 L12 21"
 
     // Panels and views.
+    readonly property string chat: "M5 4.5 H19 Q21 4.5 21 6.5 V15 Q21 17 19 17 H11 L5 21 V17 Q3 17 3 15 V6.5 Q3 4.5 5 4.5 Z M7.5 9 H16.5 M7.5 12.5 H13"
     readonly property string panelLeft: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M9.5 4.5 L9.5 19.5 M6.25 8 L7.25 8 M6.25 11 L7.25 11"
     readonly property string panelRight: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M14.5 4.5 L14.5 19.5 M16.75 8 L17.75 8 M16.75 11 L17.75 11"
     readonly property string panelBottom: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M4 13.5 L20 13.5 M7 16.5 L11 16.5"

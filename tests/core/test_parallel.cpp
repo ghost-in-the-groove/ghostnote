@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -11,6 +12,32 @@
 #include <vector>
 
 using ghostnote::core::forEachIndex;
+using ghostnote::core::threadsFor;
+
+TEST_CASE("threadsFor picks one below parallelFrom and bounds by cores, jobs and 64",
+          "[parallel]") {
+    const unsigned cores = std::clamp(std::thread::hardware_concurrency(), 1U, 64U);
+
+    CHECK(threadsFor(0, 0, 64, 100) == 1U);
+    CHECK(threadsFor(0, 63, 64, 100) == 1U);
+    CHECK(threadsFor(0, 64, 64, 100) == cores);
+    CHECK(threadsFor(0, 128, 64, 100) == cores);
+    CHECK(threadsFor(0, 512, 64, 100) == cores);
+
+    CHECK(threadsFor(0, 128, 64, 2) == 2U);
+    CHECK(threadsFor(0, 128, 64, 1) == 1U);
+    CHECK(threadsFor(0, 128, 64, 0) == 1U);
+    CHECK(threadsFor(0, 128, 64, 128) == cores);
+
+    CHECK(threadsFor(0, 0, 0, 2) == std::min(cores, 2U));
+    CHECK(threadsFor(0, 0, 0, 1) == 1U);
+
+    CHECK(threadsFor(4, 0, 64, 100) == 4U);
+    CHECK(threadsFor(4, 10, 64, 2) == 2U);
+    CHECK(threadsFor(4, 10, 64, 0) == 1U);
+    CHECK(threadsFor(100, 10, 64, 100) == 64U);
+    CHECK(threadsFor(1, 512, 64, 100) == 1U);
+}
 
 TEST_CASE("forEachIndex runs every index once, whatever the thread count", "[parallel]") {
     for (const unsigned threads : {1U, 2U, 3U, 8U, 64U}) {

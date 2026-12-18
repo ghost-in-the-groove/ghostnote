@@ -42,8 +42,7 @@ MenuItem {
     readonly property color ink: Theme.ink
 
     visible: shown
-    implicitWidth: leftPadding + name.implicitWidth + rightPadding
-                   + (keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
+    implicitWidth: leftPadding + implicitContentWidth + rightPadding
     implicitHeight: visible ? Theme.control : 0
     Accessible.checked: chosen || checked
     leftPadding: 30
@@ -52,75 +51,79 @@ MenuItem {
     bottomPadding: 0
     spacing: 0
 
-    // The check mark and the arrow are made only for the items that show
-    // one: a window has some sixty items, and a shape for each adds up.
-    indicator: Loader {
-        readonly property bool checkedMark: root.chosen || (root.checkable && root.checked)
+    // Make the whole row together, synchronously before AppMenu fits its
+    // width. The loader fills the space between the two icon gutters.
+    indicator: null
+    arrow: null
+    contentItem: Loader {
+        active: root.menu?.rowsReady === true
 
-        x: 8
-        y: (root.height - height) / 2
-        width: 16
-        height: 16
-        active: checkedMark || root.iconPath.length > 0
+        sourceComponent: Item {
+            id: row
 
-        sourceComponent: Icon {
-            path: active && (root.chosen || (root.checkable && root.checked)) ? Icons.check
-                                                                              : root.iconPath
-            solid: !(active && (root.chosen || (root.checkable && root.checked))) && root.iconSolid
-            lineWidth: root.chosen || (root.checkable && root.checked) ? 2.2 : 1.7
-            color: root.chosen || (root.checkable && root.checked) ? Theme.accentInk : Theme.inkSoft
+            readonly property bool tick: root.chosen || (root.checkable && root.checked)
+
+            implicitWidth: name.implicitWidth + (root.keys.length > 0 ? keysLabel.implicitWidth + 28 : 0)
             opacity: root.enabled ? 1.0 : 0.60
-        }
-    }
 
-    Rectangle {
-        x: 13
-        y: (root.height - height) / 2
-        width: 6
-        height: 6
-        radius: 3
-        color: Theme.accent
-        opacity: root.enabled ? 1.0 : 0.60
-        visible: !root.chosen && !(root.checkable && root.checked)
-                 && root.iconPath.length === 0 && root.marked
-    }
+            Loader {
+                x: 8 - root.leftPadding
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16
+                height: 16
+                active: row.tick || root.iconPath.length > 0
 
-    arrow: Loader {
-        x: root.width - width - 8
-        y: (root.height - height) / 2
-        width: 14
-        height: 14
-        active: root.subMenu !== null
+                sourceComponent: Icon {
+                    path: row.tick ? Icons.check : root.iconPath
+                    solid: !row.tick && root.iconSolid
+                    lineWidth: row.tick ? 2.2 : 1.7
+                    color: row.tick ? Theme.accentInk : Theme.inkSoft
+                }
+            }
 
-        sourceComponent: Icon {
-            path: Icons.chevronRight
-            color: Theme.inkSoft
-            opacity: root.enabled ? 1.0 : 0.60
-        }
-    }
+            Rectangle {
+                x: 13 - root.leftPadding
+                anchors.verticalCenter: parent.verticalCenter
+                width: 6
+                height: 6
+                radius: 3
+                color: Theme.accent
+                visible: !row.tick && root.iconPath.length === 0 && root.marked
+            }
 
-    contentItem: Item {
-        PlainLabel {
-            id: name
+            PlainLabel {
+                id: name
 
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width)
-            text: root.text
-            elide: Text.ElideRight
-            font.pixelSize: Theme.fontBody
-            color: root.ink
-            opacity: root.enabled ? 1.0 : 0.60
-        }
-        Label {
-            id: keysLabel
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width)
+                text: root.text
+                elide: Text.ElideRight
+                font.pixelSize: Theme.fontBody
+                color: root.ink
+            }
+            Label {
+                id: keysLabel
 
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            visible: root.keys.length > 0
-            text: root.keys
-            font.pixelSize: Theme.fontSmall
-            color: Theme.inkSoft
-            opacity: root.enabled ? 1.0 : 0.60
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                visible: root.keys.length > 0
+                text: root.keys
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
+
+            Loader {
+                x: parent.width + root.rightPadding - width - 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14
+                height: 14
+                active: root.subMenu !== null
+
+                sourceComponent: Icon {
+                    path: Icons.chevronRight
+                    color: Theme.inkSoft
+                }
+            }
         }
     }
 

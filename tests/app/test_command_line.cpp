@@ -212,6 +212,16 @@ TEST_CASE("The smoke test's checks without a file go one at a time", "[app][comm
               "--hold-still and --window-state are checks of their own: give one at a time"));
 }
 
+TEST_CASE("Chat measurements need a hold and a song", "[app][command line]") {
+    for (const char* mode : {"closed", "open", "turn"}) {
+        CHECK(startup({"--hold", "1", "--chat-check", mode, "song.ghost"}).chatCheck ==
+              QString::fromLatin1(mode));
+        CHECK_FALSE(read({"--chat-check", mode, "song.ghost"}).has_value());
+        CHECK_FALSE(read({"--hold", "1", "--chat-check", mode}).has_value());
+    }
+    CHECK_FALSE(read({"--hold", "1", "--chat-check", "remote", "song.ghost"}).has_value());
+}
+
 TEST_CASE("The menus --menu opens are one list, which the help names", "[app][command line]") {
     const QStringList& menus = ghostnote::app::menuNames();
     CHECK(menus == QStringList{QStringLiteral("file"), QStringLiteral("edit"),

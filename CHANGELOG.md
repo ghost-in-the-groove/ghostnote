@@ -11,6 +11,17 @@ prepare X.Y.Z` turns Unreleased into a version's section
 The first preview: a tablature and score editor that opens, plays, edits and
 writes songs.
 
+### Chat
+
+- Open Chat from the right rail to ask about a passage or edit the score
+  in words. Choose a service and preview the context before sending.
+  Mention a measure range with `@m12-16`, a track or a section.
+- Review requests in the panel. Undo a turn while it is the latest edit.
+  The score highlights changed measures until the next edit or Escape.
+  Conversation history stays in the application's data folder.
+- Share score tools with another local program from Chat settings, or run
+  `ghostnote-cli mcp --in song.ghost` to work on a file in memory.
+
 ### Files
 
 - A save waits up to two seconds, on Windows, for a file that something else
@@ -515,6 +526,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   delay, each opening that effect in the Effects tab; a send is set there too, with a fader in
   a row at the top of a bus's strip.
 - Every undo step name from core is declared once (`edit_names.hpp`), tuning preset names share one translation table between the document and the tuner (`translations.hpp`), and the app's translation tests verify complete coverage in `ghostnote_es.ts`.
+- The window starts faster by drawing menu labels and icons on first use.
+  Keyboard shortcuts and command search are available immediately.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before
@@ -525,7 +538,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 - Submenus keep their parent row in view and open on the side with room in short windows.
 - The Tracks timeline stays fitted as a side panel opens or closes. Manual zoom still scrolls.
 - The staves stay visible when you add, change or remove the title, artist
-  or other credits above the score.
+  or other credits above the score, resize the lower panel or add and remove
+  page breaks.
 - The command bar is laid out in two rows: a thin one with the menus, and under
   it the mark and the name with the file tools at the left, the transport in the
   middle of the window with the measure, time and tempo readings in one pill

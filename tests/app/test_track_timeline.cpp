@@ -690,7 +690,7 @@ TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density sc
         auto* mute = findItem(row0, QStringLiteral("trackMuteButton"));
         auto* solo = findItem(row0, QStringLiteral("trackSoloButton"));
         auto* vol = findItem(row0, QStringLiteral("trackVolume"));
-        auto* meter = findItem(row0, QStringLiteral("trackMeter"));
+        auto* reset = findItem(vol, QStringLiteral("trackMeterFaderReset"));
         auto* pan = findItem(row0, QStringLiteral("trackPan"));
         REQUIRE(tile);
         REQUIRE(detail);
@@ -698,11 +698,12 @@ TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density sc
         REQUIRE(mute);
         REQUIRE(solo);
         REQUIRE(vol);
-        REQUIRE(meter);
+        REQUIRE(reset);
         REQUIRE(pan);
 
         CHECK(detail->isVisible() == expectDetail);
-        CHECK(meter->property("showReset").toBool() == expectReset);
+        CHECK(vol->property("showReset").toBool());
+        CHECK(reset->isVisible());
         const double tileIcon = tile->property("iconSize").toDouble();
         CHECK(tileIcon >= minIcon);
         CHECK(tileIcon <= maxIcon);
@@ -714,12 +715,14 @@ TEST_CASE("Tracks pane: UX-04 compact default, continuous row resize, density sc
         CHECK(mute->height() >= 22.0);
         CHECK(solo->width() >= 22.0);
         CHECK(solo->height() >= 22.0);
-        CHECK(vol->height() >= 18.0);
+        CHECK(vol->height() >= 26.0);
         CHECK(pan->width() >= 24.0);
         CHECK(pan->height() >= 24.0);
         CHECK(tile->height() <= h);
         CHECK(eye->height() <= h);
+        CHECK(vol->height() <= h);
         CHECK(pan->height() <= h);
+        (void)expectReset;
     };
 
     checkDensity(64, true, true, 20.0, 22.0);

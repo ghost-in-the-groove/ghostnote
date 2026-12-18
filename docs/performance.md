@@ -543,6 +543,62 @@ MusicXML, 0.32 MiB as `.ghost`); the huge one 1500 measures (360k notes,
 73.3 MiB of MusicXML, 0.95 MiB as `.ghost`). Each scenario runs three times and
 reports the median.
 
+### Chat on the large song
+
+Run `python scripts/ghostnote.py usage -- --only "app: chat" --runs 3 --hold 3`
+for the three cases in ADR-0452. Add `--offscreen` for a headless run and
+`--json chat.json` for each run's figures. Keep the rendering backend and
+window size the same across runs.
+
+Each process opens the same score. **Closed** checks that neither the panel
+nor its controller was created. **Open** shows the panel and leaves it idle.
+**Turn** also sends a prompt to a recorded stream on loopback, approves only
+the expected edit to the first section, checks the edit and streamed answer,
+then undoes the turn and checks that the original revision is back. The log
+for this turn lives in a temporary directory.
+
+The window check samples every 30 ms. Panel time runs from the open request
+to the first sample with a visible panel of nonzero size. Turn time runs
+from sending to the completed answer and settled edit, including the wait
+for the scripted approval. Process peaks include the turn. The hold starts
+after undo has settled. The chat table subtracts the closed run's median
+private memory during the hold from each case's median. The idle table also
+gives CPU use, wake-ups and frames during the hold.
+
+**2026-12-16, Windows, release build.** The large file for this measurement
+has 20 tracks, 500 measures and 120,624 notes. The separate tool benchmark
+uses a generated song with 160,000 notes. Three runs per case with
+`scripts/usage.py --bin build/release/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering gave these medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 55.5 | – | 3.8 | 8.7 | 4.0 |
+| After a turn | 50.4 | 57.3 | 6.9 | 8.7 | 4.0 |
+
+Opening met the 100 ms and 20 MiB targets. With the composer focused,
+the window kept drawing frames during the hold. Median CPU use was
+1.56% of one core while open and 0.00% while closed and after undo.
+These runs include the recorded server in the process for the turn.
+They exclude a hosted process and any remote service latency.
+
+**2026-12-16, Windows, development build.** Three runs per case with
+`scripts/usage.py --bin build/dev/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering. Medians on the large song follow. The private
+memory difference uses the unrounded medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 497.2 | – | 3.1 | 6.0 | 2.7 |
+| After a turn | 500.0 | 441.7 | 8.5 | 4.7 | 2.0 |
+
+The open panel stayed within 20 MiB but exceeded the 100 ms opening
+target in this build. The composer had focus during the hold. Median
+CPU use rounded to 0.00% of one core in all three cases. These figures
+exclude a hosted process.
+
 **2026-11-27, Windows package.** Before: the package of `main` that morning.
 After: with the release build optimised as MSVC's release (ADR-0144), the
 packages trimmed (ADR-0145), XML element text kept in its element on import,
@@ -1021,6 +1077,63 @@ What it shows:
   put a person's warm start at 14 to 20 ms more to the first frame, 13 of
   them before the engine (`docs/resource-study/startup-and-footprint.md`).
   The 94 ms was the load of that earlier pass.
+
+**2026-12-13, PS-03: draw each menu on first use.** A QML trace of the
+welcome window found 280 menu items. Their labels and icons were made
+before the first frame, even for nested menus. Search and shortcuts need
+the commands immediately. The menu now builds just its own row visuals
+before it measures its width on first opening and keeps them for reuse.
+
+Windows, Qt 6.12.1, release preset (RelWithDebInfo), offscreen at 1280 × 860
+and 1× scale, Segoe UI, without the profiler. Compare `3dcd9b24` with the
+same sources plus this change. One warm-up per build, then five pairs per
+row, reversing the order each round. Each process had an isolated settings
+folder. The score was `tests/corpus/gp/band.gp`. The restored session had
+Note Effects, Song and Tracks open. The missing device case saved a
+nonexistent output and requested `--play` on opening the score.
+
+Run with `--hold 0.35 --size 1280x860 --settings <folder>`. Load is the
+engine-to-loaded interval and Frame is time from process creation to the
+first swap. Ready measures from launching the process until the driver
+prints `hold:` after servicing the event loop, including initial layout
+and paint for a score. It approximates when a command can run and does
+not wait for audio output. Private commit was sampled 140 ms into the
+hold with `process_counters` from `scripts/usage.py`. The last row uses
+`fresh_copy` for the executable and its local DLLs. System and Qt libraries
+may still be cached. All other rows are warm starts.
+
+Before → after, medians except the slowest ready time, which is also the
+nearest-rank 95th percentile for five samples.
+
+| Launch | Load (ms) | Frame (ms) | Ready (ms) | Worst ready (ms) | Private (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Welcome, no recent file | 284.0 → 225.8 | 400.8 → 338.3 | 431.4 → 355.7 | 484.1 → 382.2 | 70.5 → 62.0 |
+| Welcome, one recent file | 280.0 → 235.5 | 392.0 → 344.1 | 411.8 → 362.5 | 493.6 → 375.6 | 70.8 → 62.0 |
+| Open the score | 301.1 → 234.4 | 415.8 → 347.5 | 440.6 → 375.8 | 539.4 → 397.0 | 87.3 → 75.9 |
+| Open with panels restored | 288.8 → 234.5 | 404.1 → 365.0 | 517.8 → 465.4 | 559.6 → 568.6 | 107.8 → 95.4 |
+| Open and request Play, missing device | 292.0 → 232.0 | 427.9 → 346.6 | 520.1 → 437.9 | 595.4 → 468.3 | 83.2 → 74.7 |
+| Welcome, fresh executable and DLL copies | 282.5 → 250.8 | 477.6 → 435.1 | 545.6 → 474.5 | 795.5 → 526.2 | 70.6 → 62.0 |
+
+The welcome window was ready 75.7 ms sooner by the two medians and
+used 8.5 MiB less private memory. The slowest restored-panel run took
+9 ms longer. All measured release starts met the provisional 1.5 s target
+on this setup.
+
+A separate release probe timed the first synchronous activation of each
+menu's row visuals in order after the welcome window appeared. It sampled
+process private commit immediately around that step. This isolates the
+work moved to first use, excluding popup placement, animation and display.
+Commit changes depend on allocator reuse. Five runs, with the same menus
+and submenus still closed when measured.
+
+| Menu | Items incl. separators | Median (ms) | Worst / p95 (ms) | Median extra commit (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| File | 11 | 2.44 | 2.67 | 108 |
+| Edit | 28 | 4.33 | 4.54 | 812 |
+| View | 29 | 3.90 | 4.11 | 960 |
+| Layout | 20 | 2.45 | 2.56 | 144 |
+| Sound | 20 | 3.17 | 3.46 | 896 |
+| Help | 7 | 0.75 | 0.79 | 260 |
 
 ## Amp captures
 
@@ -3833,6 +3946,43 @@ playing, `37.4 / 39.8 / 43.5 ms` all tracks playing, 0 overruns). Across all 36
 runs, `layouts` ran 41–42/41–42 (0 skipped, 0 stale) and `sequences` ran 40/40
 (0 skipped, 0 stale). `DESIGN-3` is closed with no code change.
 
+## Chat requests (ADR-0452)
+
+Measured on 2026-12-16 by the six offline replays in
+`tests/chat/tasks/reply_bytes.json`. Count the UTF-8 bytes of the context
+tool's header and song summary once, then the compact replies to the
+listed calls. Exclude fixture setup, player text, the fixed instructions
+and definitions, transport framing and provider-specific history.
+The test rejects a larger reply budget or a different number of calls.
+
+| Task | Calls | Bytes |
+|---|---:|---:|
+| Write four measures | 1 | 248 |
+| Drum fill | 1 | 226 |
+| Transpose a section | 2 | 335 |
+| Change a tuning | 1 | 256 |
+| Explain a passage | 1 | 213 |
+| Clear a validation issue | 2 | 424 |
+
+On Windows, the release build of `bench -- "[chat]"` took **293 µs** on
+average to return the first page of four measures across all 20 tracks
+of the 500-measure song (100 samples, 2026-12-16). The limit is 5 ms.
+
+| Operation | Original | Skip unchanged staves |
+|---|---:|---:|
+| Read four measures | 296 µs | 293 µs |
+| Write one measure and undo directly | 2.08 µs | 2.27 µs |
+| Write one measure and undo through the tool | 8.89 ms | 0.59 ms |
+| Lay out eight visible measures | 64.1 µs | 60.6 µs |
+
+The original reply validated all 160,000 notes twice. When the meter and
+measure count agree, the comparison now skips matching staves in the two
+songs. It checks every measure of a changed staff because a tuning or tie
+can affect later measures. The edit benchmark includes parsing, staging,
+the change summary and handover of the steps. It excludes the window,
+transport and network. Preparing a reply still costs more than making the
+edit directly.
+
 ## SFZ libraries in the release build
 
 **2026-12-18, `release` preset (`RelWithDebInfo`, MSVC 19.44, Windows 11, AMD Ryzen 9 5900X).**
@@ -3868,3 +4018,81 @@ Measured via `ghostnote_benchmarks.exe "realistic SFZ library footprint and swit
 - **Multi-track sharing**: scaling from `1` track to `4` tracks sharing `SfzBank` adds `+0.1 MiB` working set / `+0.1 MiB` committed in `Player`, and `0.0 MiB` peak committed in `ghostnote-cli render-audio` (`169.4 MiB` for both), confirming `SfzData` is shared rather than duplicated per track.
 - **Missing sample handling**: adding an absent region (`missing_sample.flac`) preserves load time (`47.7–47.8 ms`) and memory footprint (`144.2 / 167.3 MiB`), loads all `64` valid samples, and lists only the missing path in `missingSamples()`.
 - **Library change and render determinism**: opening the replacement bank before retiring the old one briefly holds both banks during the swap (`255.5 MiB` peak working set, `283.4 MiB` peak committed) and settles back to a single-library footprint (`118.7`–`120.3 MiB` working set, `116.9`–`118.7 MiB` committed) once `Player::tidy()` retires the previous `Loaded` state and `weak_ptr<const SfzBank>` expires. `OfflineRenderer` output before and after switching (`Library A -> Library B -> Library A`) is sample-for-sample identical in `bench_audio.cpp` (`REQUIRE(renderAfter == renderBefore)`) and byte-for-byte identical in `ghostnote-cli render-audio --no-dither`.
+
+## `threadsFor` threshold scaling (CORE-4)
+
+**2026-12-18, `release` preset on Windows 11 (AMD Ryzen 9 5900X, 24 threads).**
+Measured `ghostnote_benchmarks.exe "[core4]"` (5 rounds per scenario, medians of
+wall time via `std::chrono::steady_clock` and process CPU time across all
+threads via `GetProcessTimes`) at `1x`, `2x`, and `8x` of each call site's
+`parallelFrom` threshold, comparing baseline `threadsFor` against the proposed
+`std::min(cores, 1 + work / parallelFrom)` scaling:
+
+| Scenario | Baseline wall / CPU (ms) | Scaled wall / CPU (ms) | Wall change |
+|---|---:|---:|---:|
+| Empty jobs: `page_layout` `1x`/`2x`/`8x` (`48`/`96`/`384`) | 0.033 / 0.155, 0.033 / 0.158, 0.042 / 0.319 | 0.003 / 0.009, 0.004 / 0.016, 0.016 / 0.108 | -91 %, -88 %, -62 % |
+| Empty jobs: `perf` `1x`/`2x`/`8x` (`4096`/`8192`/`32768`, 80 jobs) | 0.033 / 0.166, 0.033 / 0.166, 0.033 / 0.181 | 0.003 / 0.009, 0.004 / 0.017, 0.008 / 0.083 | -91 %, -88 %, -76 % |
+| Empty jobs: `seq/io` `1x`/`2x`/`8x` (`20k`/`40k`/`160k`, 20 jobs) | 0.010 / 0.131, 0.011 / 0.133, 0.010 / 0.133 | 0.002 / 0.008, 0.004 / 0.019, 0.007 / 0.066 | -80 %, -64 %, -30 % |
+| `soundingNotes` `1x`/`2x`/`8x`/`500m` (`20×52`/`103`/`410`/`500`) | 1.341 / 5.78, 2.974 / 15.37, 11.293 / 50.00, 12.420 / 60.94 | 1.445 / 2.03, 3.830 / 6.51, 13.414 / 40.63, 15.706 / 47.66 | +8 %, +29 %, +19 %, +26 % |
+| `Sequence` `1x`/`2x`/`8x` (`20×63`/`125`/`500` measures) | 4.473 / 18.75, 7.535 / 23.83, 27.296 / 169.79 | 5.471 / 8.59, 10.851 / 22.66, 31.360 / 106.25 | +22 %, +44 %, +15 % |
+| `layoutPages` 1 track `1x`/`2x`/`8x`/`500m` (`48`/`96`/`384`/`500`) | 0.707 / 2.58, 1.009 / 5.86, 2.341 / 31.25, 2.815 / 28.91 | 1.037 / 1.88, 1.444 / 3.65, 2.925 / 19.06, 3.549 / 28.91 | +47 %, +43 %, +25 %, +26 % |
+| `layoutPages` 20 tracks `1x`/`2x`/`8x`/`500m` (`48`/`96`/`384`/`500`) | 7.050 / 30.47, 11.582 / 70.63, 22.352 / 290.63, 26.613 / 378.91 | 13.039 / 24.22, 17.918 / 47.50, 33.342 / 245.31, 34.612 / 330.08 | +85 %, +55 %, +49 %, +30 % |
+| `exportMusicXml` `1x`/`2x`/`8x`/`500m` (`20×42`/`84`/`334`/`500`) | 8.151 / 109.90, 14.559 / 165.63, 70.988 / 653.13, 112.882 / 1062.50 | 15.919 / 41.67, 28.881 / 110.42, 78.394 / 593.75, 114.917 / 1093.75 | +95 %, +98 %, +10 %, +2 % |
+| `exportMidi` `1x`/`2x`/`8x` (`20×63`/`125`/`500`) | 3.116 / 9.38, 6.110 / 34.38, 24.049 / 158.20 | 5.364 / 8.98, 9.284 / 21.25, 31.524 / 126.95 | +72 %, +52 %, +31 % |
+| `importMidi` `1x`/`2x`/`8x` (`20×63`/`125`/`500`) | 5.621 / 44.14, 11.737 / 93.13, 46.529 / 326.17 | 19.934 / 35.55, 31.190 / 78.13, 71.315 / 320.31 | +255 %, +166 %, +53 % |
+| `toPdf` compressed (21 pages, `parallelFrom = 2`, `work == jobs`) | 5.537 / 72.66 | 7.087 / 65.63 | +28 % |
+| `OfflineRenderer` 2 s (`48000`-frame blocks) | 5.643 / 45.63 | 6.234 / 43.75 | +10 % |
+| `OfflineRenderer` 1 s (`512`-frame blocks) | 7.446 / 41.02 | 13.695 / 23.05 | +84 % |
+
+`"run 64 empty jobs on every core"` baseline in the same run: `39.1 µs` mean
+(`17.0 µs` std dev). Because existing `parallelFrom` thresholds already keep
+parallel calls well above the `11–39 µs` pool dispatch cost, scaling threads
+with `1 + work / parallelFrom` trades away parallelism on real work and slows
+down all 27 measured call-site scenarios in wall time (`+2 %` to `+255 %`),
+including `work == jobs` sites (`toPdf`, audio stems, SFZ loading) where
+`1 + work / 2` halves available threads. `threadsFor` is kept unchanged and
+`CORE-4` is closed.
+
+## Real-device playback
+
+**2026-12-18, `release` preset (base `33a2d41b`, MSVC 19.44, Windows 11 10.0.26300, AMD Ryzen 9 5900X).**
+Measured on the real default output device `Windows Audio / OUT 1-2 (2- BEHRINGER UMC 404HD 192k) @ 44100 Hz, 441 samples` (`10,000.0 µs` block budget, driver-reported output latency `441` frames / `10.0 ms`).
+Runs executed sequentially through the shared machine slot so no concurrent compilation competed with the audio callback.
+
+Workload: a 20-track × 500-measure guitar song (`120,624` notes, `338,895 B` `.ghost`, derived from `scripts/usage.py`'s `write_song()` with GM program 26 / 0-based `25` Steel String Guitar set on every track so all 20 tracks route through the selected engine). Sound banks:
+
+- **Built-in synthesizer**
+- **SoundFont**: `MuseScore_General.sf3` (`309` presets; verified via `--smoke-test` printing `sound: MuseScore_General`)
+- **SFZ library**: `FreePats Clean Guitar.sfz` (`13` regions, `13` FLAC samples, `21,704,972 B` decoded mono, `0` missing, `17.3 ms` load; verified via `--smoke-test` printing `sfz: guitars FreePats Clean Guitar, basses none` and `FreePats Clean Guitar` on all 20 tracks)
+
+### Time from first Play to first sample out (`ghostnote-cli play --seconds 8 --json`, 3 runs each)
+
+`firstSample` measures steady-clock elapsed time from `SystemAudio::markPlayRequested()` (immediately before `player.play()` and `system.setSource(&player)`) until the real audio callback writes the first non-zero sample into the device output buffer:
+
+| Engine | First Play → first sample (med, range) | Wait frames | Device latency | Blocks / run | Median / p99 / worst callback (µs) | Max worst (% budget) | Overruns | Peak WS / commit (MiB) |
+|---|---|---:|---|---:|---|---:|---:|---:|
+| Built-in synth | `6.46 ms` (`6.28–8.67 ms`) | `0` | `441` fr (`10.0 ms`) | `814–816` | `89.9 / 186.6 / 245.8` (`228.8–286.1`) | `286.1 µs` (`2.9 %`) | `0` (all 3) | `73.5 / 71.3` |
+| SoundFont (`MuseScore_General.sf3`) | `4.12 ms` (`1.12–5.10 ms`) | `1` | `441` fr (`10.0 ms`) | `850–852` | `326.2 / 567.4 / 635.6` (`614.9–7471.3`) | `7471.3 µs` (`74.7 %`) | `0` (all 3) | `109.5 / 104.9` |
+| SFZ (`FreePats Clean Guitar.sfz`) | `7.30 ms` (`7.26–7.33 ms`) | `0` | `441` fr (`10.0 ms`) | `850–851` | `1193.2 / 1446.0 / 1540.6` (`1443.4–8459.2`) | `8459.2 µs` (`84.6 %`) | `0` (all 3) | `94.6 / 88.9` |
+
+Two single-run spikes occurred on run 1 of SoundFont (`7471.3 µs`, `74.7 %`) and run 1 of SFZ (`8459.2 µs`, `84.6 %`); runs 2 and 3 stayed at `614.9–635.6 µs` (`6.1–6.4 %`) and `1443.4–1540.6 µs` (`14.4–15.4 %`). Every callback across all 9 runs finished inside the `10,000.0 µs` budget with `0` overruns.
+
+### Desktop app idle and while editing (`ghostnote.exe --size 1280x860 --play`, 3 runs each)
+
+Idle runs used `--hold 10`; editing runs used `--type-notes 40` (40 notes typed at 200 ms pace; every run reported `40 / 40` notes shown, `layouts: 41 asked, 41 run`, `sequences: 40 asked, 40 run`, `0` skipped, `0` stale):
+
+| Engine | Mode | Blocks / run | Median / p99 / worst callback (µs, range) | Max worst (% budget) | Overruns | Peak WS / commit (MiB) |
+|---|---|---:|---|---:|---:|---:|
+| Built-in synth | Idle (`--hold 10`) | `940–950` | `89.3 / 196.0 / 269.4` (`261.9–325.7`) | `325.7 µs` (`3.3 %`) | `0` (all 3) | `292.1 / 268.0` |
+| Built-in synth | Editing (`--type-notes 40`) | `733–750` | `20.4 / 154.7 / 245.1` (`172.8–317.2`) | `317.2 µs` (`3.2 %`) | `0` (all 3) | `336.0 / 331.1` |
+| SoundFont (`MuseScore_General.sf3`) | Idle (`--hold 10`) | `940–942` | `328.5 / 595.2 / 641.2` (`633.6–677.6`) | `677.6 µs` (`6.8 %`) | `0` (all 3) | `303.3 / 299.4` |
+| SoundFont (`MuseScore_General.sf3`) | Editing (`--type-notes 40`) | `737–740` | `58.8 / 345.7 / 683.7` (`620.3–935.0`) | `935.0 µs` (`9.3 %`) | `0` (all 3) | `384.7 / 385.5` |
+| SFZ (`FreePats Clean Guitar.sfz`) | Idle (`--hold 10`) | `944–948` | `1127.9 / 1393.4 / 1446.8` (`1428.3–1542.4`) | `1542.4 µs` (`15.4 %`) | `0` (all 3) | `312.4 / 289.8` |
+| SFZ (`FreePats Clean Guitar.sfz`) | Editing (`--type-notes 40`) | `720–737` | `20.8 / 364.0 / 506.5` (`443.0–536.9`) | `536.9 µs` (`5.4 %`) | `0` (all 3) | `351.3 / 347.9` |
+
+Notes and limits:
+
+- **Key-to-frame / key-to-layout during editing**: medians were `10.3–11.4 ms` / `4.1–4.4 ms` (built-in), `10.6–12.7 ms` / `4.1–4.3 ms` (SoundFont), and `10.7–12.3 ms` / `4.5 ms` (SFZ); worst key-to-frame was `37.3 ms` (built-in), `86.7 ms` (SoundFont), and `89.6 ms` (SFZ).
+- **Sustained vs editing medians**: median callback times were lower under `--type-notes 40` than under `--hold 10` while `sequences: 40 asked, 40 run` replaced the playing sequence every ~200 ms; sustained-polyphony cost is captured by the idle rows and edit-reload contention by the editing rows.
+- **Grand Piano SoundFont reference**: in a preliminary pass on the unmodified `usage.py` song (which omits `<midi-program>` and imports all 20 tracks as Grand Piano), `MuseScore_General.sf3` stayed heavier (`1452.7–1479.3 µs` median, `2515.5–3363.7 µs` worst, `25.2–33.6 %`, `0` overruns in app idle; `1.43–8.84 ms` first sample in CLI play), confirming headroom even with denser SoundFont voices.
+- **Not measured**: acoustic speaker/microphone round-trip latency beyond callback entry and driver-reported output latency (`441` frames / `10.0 ms`), `firstSample` directly inside `ghostnote.exe` (reported by `ghostnote-cli play`), and hardware/driver glitches occurring outside callback execution time.

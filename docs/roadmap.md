@@ -910,16 +910,16 @@ limits.
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
       part)
-  - [ ] As light as the piano roll: drawn from the played notes playback
+  - [x] As light as the piano roll: drawn from the played notes playback
         already holds, which know their string (see "The piano roll"), as one
         item; drawn again only when the notes sounding change, not every frame
-  - [ ] The notes sounding lit as they play, the caret's beat while stopped;
+  - [x] The notes sounding lit as they play, the caret's beat while stopped;
         the neck with the track's tuning, capo and frets, and a finger number
         where one is written; the other tracks' notes faint in their hues on
         request
   - [ ] A click on a string and fret adds that note to the caret's beat, or
         removes it, heard as it is clicked; one undo step
-  - [ ] Simple: it opens showing the notes; deep on demand ("Show"): the
+  - [x] Simple: it opens showing the notes; deep on demand ("Show"): the
         next notes faint before they come, the note names or the scale degrees
         of the key, the key's scale or the chord symbol's notes over the whole
         neck, a left-handed neck; each kept from one run to the next
@@ -1021,10 +1021,14 @@ limits.
               `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
               ignoring `budget.maxRegions`), and open `SfzRoot` once in
               `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
-      - [ ] Playback on a real output device: the time from the first Play to
+      - [x] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
-            built-in synthesizer, a SoundFont and an SFZ library
+            built-in synthesizer, a SoundFont and an SFZ library (measured
+            2026-12-18 in `release` on `Windows Audio / OUT 1-2 (2- BEHRINGER
+            UMC 404HD 192k)` @ 44.1 kHz / 441 frames, 10 ms budget: `1.1–8.7 ms`
+            first Play to first sample out, `0` overruns across all 27 runs;
+            `docs/performance.md`)
     - [ ] The resource study's findings each done, or closed with the
           measurement and the reason recorded (`docs/resource-study/README.md`:
           45 findings in eight areas, none of high impact); each change
@@ -1387,7 +1391,7 @@ section 6).
         captures), deduplicate the Win32/POSIX bounded regular-file reader
         currently copied in `archive.cpp` and `sfz_path.cpp`
         (`docs/architecture-review.md`, candidate 37)
-  - [ ] The chat: a song's text sent as the file's content, never as
+  - [x] The chat: a song's text sent as the file's content, never as
         instructions; no permission widened by what a tool returns; an API
         key sent only over HTTPS or to the loopback
 
@@ -1877,29 +1881,29 @@ servers of tools, at the two protocols and at what keeps the tokens down
 code lives, the eight tools, how an edit lands, what is allowed and the order
 of its twenty pull requests are in ADR-0452.
 
-- [ ] Few tokens: what Ghostnote sends held to its limits by tests, and recorded
+- [x] Few tokens: what Ghostnote sends held to its limits by tests, and recorded
       (`docs/chat-study.md`, section 5)
-  - [ ] At most eight tools, their whole definition under 4 KB; the grammar
+  - [x] At most eight tools, their whole definition under 4 KB; the grammar
         of the edit steps a resource read on demand, by section, never in the
         definitions
-  - [ ] Each message's context a header under 300 bytes (the song, the track
+  - [x] Each message's context a header under 300 bytes (the song, the track
         and staff, the caret's measure and beat, the selection, the view); the
         song's summary under 1 KB with the first message and again only when
         it changes; the whole song only when the player widens the context to
         it
-  - [ ] Measures read in the compact notation of `ghostnote-cli read` (below);
+  - [x] Measures read in the compact notation of `ghostnote-cli read` (below);
         JSON only when asked
-  - [ ] A tool's reply under 4 KB by default, saying how much more there is,
+  - [x] A tool's reply under 4 KB by default, saying how much more there is,
         with a cursor; up to 32 KB when asked; an edit replies with what
         changed (measures, issues raised or cleared, the undo step's name),
         never with the song
-  - [ ] One call for one intention: many steps in one `edit`, applied as one
+  - [x] One call for one intention: many steps in one `edit`, applied as one
         undo step; several tracks and a range in one `read`; `find` filters in
         Ghostnote and sends the matches only
-  - [ ] The tool list and Ghostnote's instructions the same byte for byte from one
+  - [x] The tool list and Ghostnote's instructions the same byte for byte from one
         turn to the next (no clock, no counts, a fixed order), so the
         providers' prompt caches hit; what changes goes after them
-  - [ ] A set of tasks replayed in the tests (write four measures, a drum
+  - [x] A set of tasks replayed in the tests (write four measures, a drum
         fill, transpose a section, change a tuning, explain a passage, clear a
         validation issue): the bytes sent and the tool calls of each recorded
         in `docs/performance.md`; a change that raises them says why
@@ -1915,7 +1919,7 @@ of its twenty pull requests are in ADR-0452.
         what the same edit typed costs, one undo step, one layout and one
         sequence; the relay of `ghostnote-cli mcp` under 1 ms a call; nothing of
         the chat on the audio thread
-  - [ ] The answer appended as it streams, at most once a frame; the score
+  - [x] The answer appended as it streams, at most once a frame; the score
         laid out only when an edit lands; a long chat drawing only the messages
         in view
 - [x] `ghostnote-cli` ready for agents, before the chat's tools are built on
@@ -1954,82 +1958,82 @@ of its twenty pull requests are in ADR-0452.
         tests under the limits of "Few tokens"; a change that raises them
         says why (pages of 4 KB with a cursor, `tests/cli/reply_bytes.py`;
         ADR-0234)
-- [ ] Ghostnote's tools over MCP (the revisions 2025-11-25 and 2026-07-28 on
+- [x] Ghostnote's tools over MCP (the revisions 2025-11-25 and 2026-07-28 on
       one connection, ADR-0452), served by the app on the song the player sees
-  - [ ] The tools: `context` (the caret, the selection, the song's summary),
+  - [x] The tools: `context` (the caret, the selection, the song's summary),
         `read` (as `ghostnote-cli read`), `edit` (the steps of `ghostnote-cli
-        edit`, parsed by `ghostnote_cli_steps`), `find` (as `ghostnote-cli
+        edit`, parsed by `ghostnote_steps`), `find` (as `ghostnote-cli
         find`: notes, techniques, sections, issues),
         `play` (play, stop, loop, speed), `view` (a measure, a track, a view
         shown), `render` (an image of measures, only on request) and `file`
         (save, export, open; always asking)
-  - [ ] The tool list built from the steps' declarations, so a new step of
+  - [x] The tool list built from the steps' declarations, so a new step of
         `ghostnote-cli edit` reaches the chat with no code of its own; a wrong
         step answered with the parser's message, naming the right form
     - [x] First, each step of `ghostnote-cli edit` declared in one place, its form,
           what it reads and what it runs, where the app may use it
           (`docs/architecture-review.md`, candidate 7): a row each in the
-          table of `ghostnote_cli_steps`, which the app links when it first runs
+          table of `ghostnote_steps`, which the app links when it first runs
           steps (ADR-0218)
-  - [ ] `ghostnote-cli mcp`: over standard input and output, a relay to the
+  - [x] `ghostnote-cli mcp`: over standard input and output, a relay to the
         running app through a local socket with a token, for the agents that
         only take a server they start (every ACP agent does); with `--in
         FILE`, the same tools on a file, for the tests and for agents run
         outside Ghostnote
-  - [ ] The library chosen after trying cxxmcp, mcpp, cpp-mcp and gopher-mcp
+  - [x] The library chosen after trying cxxmcp, mcpp, cpp-mcp and gopher-mcp
         (licence fit for AGPL-3.0, maturity, size), or JSON-RPC of Ghostnote's own
         over the JSON it already reads if they cost more than they give (an
         ADR)
-  - [ ] Reached from outside (Claude Desktop, an agent in a terminal) only
+  - [x] Reached from outside (Claude Desktop, an agent in a terminal) only
         when the player turns it on, on the local socket, with a token; no
         server on the loopback (ADR-0452)
-- [ ] Agents hosted over ACP, JSON-RPC over the agent's standard input and
+- [x] Agents hosted over ACP, JSON-RPC over the agent's standard input and
       output (`QProcess`), with no SDK
-  - [ ] Initialise, a session with Ghostnote's MCP server, prompts, the answer
+  - [x] Initialise, a session with Ghostnote's MCP server, prompts, the answer
         streamed, permission asked, cancel; a chat resumed where the agent
         allows it
-  - [ ] The registry's agents offered when installed: Claude Code (through
+  - [x] The registry's agents offered when installed: Claude Code (through
         `claude-agent-acp`), Codex, Gemini CLI, OpenCode; one that is missing
         named with how to install it, nothing installed by Ghostnote
-  - [ ] Sign-in left to each agent's CLI, as "use the CLI's sign-in"; no
+  - [x] Sign-in left to each agent's CLI, as "use the CLI's sign-in"; no
         secrets of these kept by Ghostnote
-  - [ ] Ghostnote's tools offered and nothing else: whatever an agent asks to do
+  - [x] Ghostnote's tools offered and nothing else: whatever an agent asks to do
         outside them (a command, a file written) asks the player and is
         refused by default
-- [ ] Local models and API keys through a loop of Ghostnote's own, the OpenAI chat
+- [x] Local models and API keys through a loop of Ghostnote's own, the OpenAI chat
       API with tools, over the network code of the update check (ADR-0192)
-  - [ ] Ollama, LM Studio and llama.cpp's server found on the machine and
+  - [x] Ollama, LM Studio and llama.cpp's server found on the machine and
         their models listed; any server of that API given by its address
-  - [ ] A key for a provider's API kept in the system's keychain (Windows'
+  - [x] A key for a provider's API kept in the system's keychain (Windows'
         Credential Manager, macOS' Keychain, the Secret Service), never in the
         settings or the song
-  - [ ] The loop: the tool calls run, their replies sent, until the answer or
+  - [x] The loop: the tool calls run, their replies sent, until the answer or
         a limit of tool calls a turn; streamed; stopped at any time
-  - [ ] Made for small models: the context window read from the server, the
+  - [x] Made for small models: the context window read from the server, the
         history trimmed to it, the oldest tool replies shortened first
-- [ ] The chat panel, opened from the strip of panels (`docs/chat-study.md`,
+- [x] The chat panel, opened from the strip of panels (`docs/chat-study.md`,
       section 7)
-  - [ ] A header with the agent picker, a new chat and the history; chats kept
+  - [x] A header with the agent picker, a new chat and the history; chats kept
         as text in the app's data, never in the song
-  - [ ] The chip of what goes with the message, removed or widened to the
+  - [x] The chip of what goes with the message, removed or widened to the
         track or the song with a click; `@` naming a place or a track
         (`@m12-16`, `@Bass`, `@Chorus`)
-  - [ ] Each action of the agent one line with its undo, its calls unfolded
+  - [x] Each action of the agent one line with its undo, its calls unfolded
         on request; the measures it changed lit in the score; each turn one
         undo step named after the request, undone whole
-  - [ ] Permissions asked in the chat: allow once, always in this chat, deny;
+  - [x] Permissions asked in the chat: allow once, always in this chat, deny;
         reading never asks; saving, exporting and opening files always ask
-  - [ ] Deep on demand (`docs/interface.md`, principle 6): the tokens and the
+  - [x] Deep on demand (`docs/interface.md`, principle 6): the tokens and the
         cost of each turn where the agent reports them, the bytes sent, the
         model, each tool's permission, the player's own instructions, the
         address for outside agents
-  - [ ] From the command palette, a sentence that is no command offers "Ask in
+  - [x] From the command palette, a sentence that is no command offers "Ask in
         the chat"; every action of the panel in the palette, with keys
-- [ ] Safe and private: nothing leaves the machine until the player picks an
+- [x] Safe and private: nothing leaves the machine until the player picks an
       agent and writes, and then only what the chip shows, the panel naming
       where it goes; a turn that fails leaves the song as it was; no telemetry,
       no account, no server of Ghostnote's
-- [ ] Tested with no network: a fake ACP agent and a fake server of the OpenAI
+- [x] Tested with no network: a fake ACP agent and a fake server of the OpenAI
       chat API replaying recorded turns; the MCP tools through `ghostnote-cli mcp
       --in FILE` in CTest; the panel in the app's smoke test
 
@@ -2040,7 +2044,7 @@ work. Start with the [reported problems and baselines](editor-plan.md#9a-perform
 
 - [x] [PS-01](editor-plan.md#ps-01-keep-staves-visible-when-metadata-changes) Keep staves visible when metadata changes
 - [ ] [PS-02](editor-plan.md#ps-02-establish-timing-and-memory-baselines) Establish timing and memory baselines
-- [ ] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
+- [x] [PS-03](editor-plan.md#ps-03-reduce-time-to-the-first-usable-window) Reduce time to the first usable window
 - [x] [PS-04](editor-plan.md#ps-04-make-the-tuner-responsive-on-first-use) Make the tuner responsive on first use
 - [ ] [PS-05](editor-plan.md#ps-05-shorten-the-wait-for-a-detached-panel) Shorten the wait for a detached panel
 - [x] [PS-06](editor-plan.md#ps-06-stop-transient-scrollbars-in-tracks) Stop transient scrollbars in Tracks
@@ -2058,7 +2062,7 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
-- [ ] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action

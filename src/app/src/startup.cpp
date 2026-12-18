@@ -14,6 +14,7 @@
 #include "accessible_controls.hpp"
 #include "audio_controller.hpp"
 #include "caret_editor.hpp"
+#include "chat_controller.hpp"
 #include "compressor_editor.hpp"
 #include "delay_editor.hpp"
 #include "dynamics_lane_item.hpp"
@@ -307,7 +308,7 @@ struct TabRegion {
     const char* name;
     bool bar;
 };
-constexpr std::array<TabRegion, 11> kTabRegions = {{
+constexpr std::array<TabRegion, 12> kTabRegions = {{
     {"commandBar", true},
     {"songString", true},
     {"toolRow", true},
@@ -317,6 +318,7 @@ constexpr std::array<TabRegion, 11> kTabRegions = {{
     {"scoreView", false},
     {"songPane", false},
     {"tunerPane", false},
+    {"chatPane", false},
     {"rightPanelRail", false},
     {"statusBar", true},
 }};
@@ -3145,7 +3147,7 @@ void Startup::queueLowerPanel() {
         check(mixer != nullptr, "missing mixer settings");
         if (mixer) {
             QMetaObject::invokeMethod(mixer, "open");
-            auto* meter = findItem(pane, QStringLiteral("trackPeak"));
+            auto* meter = findItem(pane, QStringLiteral("trackMeterFaderPeak"));
             auto* master = findItem(pane, QStringLiteral("tracksMasterPeak"));
             for (int d = 0; d < 3; ++d) {
                 for (int m = 0; m < 2; ++m) {
@@ -5581,7 +5583,167 @@ void Startup::tick() {
     }
 }
 
+// A recording served on a fresh loopback port. No account or installed
+// program is involved. The next request receives the streamed answer.
+static QTcpServer* recordedTurn(QObject* parent) {
+    auto* server = new QTcpServer(parent);
+    if (!server->listen(QHostAddress::LocalHost)) {
+        delete server;
+        return nullptr;
+    }
+    QObject::connect(server, &QTcpServer::newConnection, server, [server] {
+        auto* socket = server->nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        QObject::connect(
+            socket, &QTcpSocket::readyRead, socket,
+            [socket, server, data = QByteArray()]() mutable {
+                data += socket->readAll();
+                if (data.size() > 1024 * 1024) {
+                    socket->abort();
+                    return;
+                }
+                const auto body = data.indexOf("\r\n\r\n");
+                if (body < 0) {
+                    return;
+                }
+                for (const auto& line : data.first(body).toLower().split('\n')) {
+                    if (line.startsWith("content-length:") &&
+                        data.size() < body + 4 + line.mid(15).trimmed().toInt()) {
+                        return;
+                    }
+                }
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                              "Connection: close\r\n\r\n");
+                if (data.mid(body).contains("\"tool_call_id\"")) {
+                    server->close();
+                    socket->write(
+                        R"(data: {"choices":[{"delta":{"content":"Marked "}}]})"
+                        "\n\n"
+                        R"(data: {"choices":[{"delta":{"content":"the intro."},"finish_reason":"stop"}]})"
+                        "\n\n");
+                } else {
+                    socket->write(
+                        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"e","function":{"name":"edit","arguments":"{\"steps\":[\"section 0 Recorded intro\"]}"}}]},"finish_reason":"tool_calls"}]})"
+                        "\n\n");
+                }
+                socket->write("data: [DONE]\n\n");
+                socket->disconnectFromHost();
+            });
+    });
+    return server;
+}
+
+bool Startup::measureChat() {
+    const auto& mode = options_.chatCheck;
+    auto* panel = window_->findChild<QQuickItem*>(QStringLiteral("chatPane"));
+    auto* controller = window_->findChild<ChatController*>(QStringLiteral("chatController"));
+    if (!chatClock_.isValid()) {
+        if (panel || controller) {
+            finish(false, QStringLiteral("the conversation was loaded before use"));
+            return true;
+        }
+        chatClock_.start();
+        if (mode != QStringLiteral("closed")) {
+            if (!QMetaObject::invokeMethod(window_, "openChat", Q_ARG(QString, QString()))) {
+                finish(false, QStringLiteral("could not open the conversation"));
+            }
+            return true;
+        }
+    }
+    if (chatClock_.elapsed() > kStepTimeoutMilliseconds) {
+        finish(false, QStringLiteral("timed out measuring the conversation"));
+        return true;
+    }
+    if (mode != QStringLiteral("closed")) {
+        if (!panel || !controller || !panel->isVisible() || panel->width() <= 0 ||
+            panel->height() <= 0) {
+            return true;
+        }
+        if (!chatSent_) {
+            chatPanelMs_ = static_cast<double>(chatClock_.nsecsElapsed()) / 1e6;
+        }
+    }
+    double turn = 0;
+    if (mode == QStringLiteral("turn")) {
+        if (!chatSent_) {
+            if (!scratch_) {
+                scratch_.emplace();
+            }
+            auto* server = recordedTurn(this);
+            if (!server || !scratch_->isValid()) {
+                finish(false, QStringLiteral("could not prepare the recorded conversation"));
+                return true;
+            }
+            static_cast<ChatLog*>(controller->messages())
+                ->isolate(scratch_->filePath(QStringLiteral("chat")));
+            const QString url =
+                QStringLiteral("http://127.0.0.1:%1/v1/chat/completions").arg(server->serverPort());
+            controller->chooseServer(url, QStringLiteral("recording"), 32768, {});
+            chatRevision_ = score_->editRevision();
+            chatSent_ = true;
+            chatClock_.restart();
+            if (!controller->send(QStringLiteral("Mark the intro"))) {
+                finish(false, QStringLiteral("could not start the recorded turn"));
+            }
+            return true;
+        }
+        if (!controller->ask().isEmpty()) {
+            if (chatAnswered_ || !controller->repeatable() ||
+                controller->ask() !=
+                    QStringLiteral("edit\n{\"steps\":[\"section 0 Recorded intro\"]}")) {
+                finish(false, QStringLiteral("unexpected permission in the recorded turn"));
+                return true;
+            }
+            chatAnswered_ = true;
+            const auto number = controller->requestNumber();
+            controller->decide(number + 1, true, true);
+            if (controller->requestNumber() != number) {
+                finish(false, QStringLiteral("a stale approval changed the recorded turn"));
+                return true;
+            }
+            controller->decide(number, true, false);
+            return true;
+        }
+        if (controller->busy() || score_->busy()) {
+            return true;
+        }
+        auto* messages = controller->messages();
+        const auto last = messages->index(messages->rowCount() - 1, 0);
+        const auto reply = messages->index(messages->rowCount() - 2, 0);
+        if (!last.isValid() || controller->undoRow() != last.row() ||
+            messages->data(last, ChatLog::Speaker).toString() != QStringLiteral("edit") ||
+            !chatAnswered_ || !score_->editedSong() || score_->measureCount() == 0 ||
+            score_->editedSong()->measureHeader(0).section != "Recorded intro" ||
+            messages->data(reply, ChatLog::Body).toString() !=
+                QStringLiteral("Marked the intro.")) {
+            finish(false, QStringLiteral("the recorded turn did not complete"));
+            return true;
+        }
+        turn = static_cast<double>(chatClock_.nsecsElapsed()) / 1e6;
+        controller->undo();
+        if (score_->editRevision() != chatRevision_) {
+            finish(false, QStringLiteral("undo did not restore the recorded turn"));
+            return true;
+        }
+    }
+    std::printf("chat: %s, panel %.1f ms, turn %.1f ms\n", qPrintable(mode), chatPanelMs_, turn);
+    std::fflush(stdout);
+    chatDone_ = true;
+    return false;
+}
+
 bool Startup::measureFirst() {
+    if (!options_.chatCheck.isEmpty()) {
+        if (!chatDone_ && measureChat()) {
+            return true;
+        }
+        if (score_->busy()) {
+            if (chatClock_.elapsed() > kStepTimeoutMilliseconds) {
+                finish(false, QStringLiteral("timed out waiting for the recorded undo"));
+            }
+            return true;
+        }
+    }
     if (options_.stopAfter && !stopped_) {
         stopped_ = true;
         timer_.stop();

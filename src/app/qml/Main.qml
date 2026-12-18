@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
+import QtCore as Core
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Dialogs
@@ -302,6 +303,8 @@ ApplicationWindow {
     function panelWindowSize(name: string): size {
         if (PanelNames.isLower(name))
             return Qt.size(760, 400);
+        if (name === "chat")
+            return Qt.size(420, 660);
         if (name === "tuner")
             return Qt.size(440, 600);
         if (name === "song")
@@ -317,7 +320,7 @@ ApplicationWindow {
         if (entry.detached) {
             const host = name === "note-effects" ? panelHosts.noteEffects
                                                  : name === "song" ? panelHosts.song
-                                                                   : panelHosts.tuner;
+                                                                   : name === "chat" ? panelHosts.chat : panelHosts.tuner;
             if (host)
                 return host;
         }
@@ -397,6 +400,79 @@ ApplicationWindow {
     /// The song panel, made now if it has not been yet (START-1).
     function songPane(): SongPane {
         return made(songPaneLoader) as SongPane;
+    }
+
+    function chatFile(action: string, format: string) {
+        if (action === "open")
+            window.openScore();
+        else if (action === "save")
+            window.saveAs(score, null);
+        else if (format === "pdf")
+            window.exportPdf();
+        else if (format === "musicxml")
+            window.exportMusicXml();
+        else if (format === "midi")
+            window.exportMidi(false, false);
+        else if (format === "audio")
+            window.exportAudio();
+    }
+
+    Loader {
+        id: outsideSettings
+        active: window.rememberSettings
+        sourceComponent: Core.Settings {
+            category: "Chat"
+            property bool enabled: false
+            property list<string> askTools: []
+        }
+    }
+    Loader {
+        id: outsideChat
+        property list<string> temporaryTools: []
+        readonly property list<string> rules: outsideSettings.item ? outsideSettings.item.askTools : temporaryTools
+        property bool temporary: false
+        active: outsideSettings.item ? outsideSettings.item.enabled : temporary
+        sourceComponent: ChatController {
+            askTools: outsideChat.rules
+            Component.onCompleted: {
+                if (!listen(documents, audio)) {
+                    toast.show(qsTr("Could not start the private connection."));
+                    Qt.callLater(() => {
+                        outsideChat.temporary = false;
+                        if (outsideSettings.item)
+                            outsideSettings.item.enabled = false;
+                    });
+                }
+            }
+            onFileRequested: (action, format) => window.chatFile(action, format)
+            onOutsideRequest: {
+                if (!panelLayout.chat.open || !chatPaneLoader.item?.showOutside) {
+                    toast.offer(qsTr("A program is using the score tools."), qsTr("Review"), () => {
+                        window.openChat("");
+                        Qt.callLater(() => {
+                            if (chatPaneLoader.status === Loader.Ready)
+                                chatPaneLoader.item.showOutside = true;
+                        });
+                    });
+                }
+            }
+        }
+    }
+
+    function openChat(prompt: string) {
+        panelLayout.show("chat");
+        Qt.callLater(() => {
+            if (chatPaneLoader.status === Loader.Ready)
+                chatPaneLoader.item.compose(prompt);
+        });
+    }
+
+    function runChat(command: string) {
+        panelLayout.show("chat");
+        Qt.callLater(() => {
+            if (chatPaneLoader.status === Loader.Ready)
+                chatPaneLoader.item.run(command);
+        });
     }
 
     function toggleTuner() {
@@ -815,6 +891,7 @@ ApplicationWindow {
         property Item noteEffects: null
         property Item song: null
         property Item tuner: null
+        property Item chat: null
         property LowerPanel rollInWindow: null
         /// The lower panel showing the piano roll, wherever it is; null while
         /// none has been made there.
@@ -837,6 +914,8 @@ ApplicationWindow {
                     window.makePanel(name, null);
             } else if (name === "tuner") {
                 tuner = slot;
+            } else if (name === "chat") {
+                chat = slot;
             }
         }
     }
@@ -1329,6 +1408,8 @@ ApplicationWindow {
     // tablature editors, or Ctrl+Shift+P.
     CommandPalette {
         id: commandPalette
+
+        onChatRequested: prompt => window.openChat(prompt)
 
         menus: menuBar
         document: score
@@ -2477,6 +2558,79 @@ ApplicationWindow {
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
                         onTriggered: window.togglePanel("song")
+                    }
+                    AppMenuItem {
+                        command: "view.chat"
+                        text: qsTr("Chat")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: panelLayout.chat.open
+                        onTriggered: window.togglePanel("chat")
+                    }
+                    AppMenu {
+                        title: qsTr("Chat actions")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+
+                        AppMenuItem {
+                            command: "chat.new"
+                            text: qsTr("New chat")
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.history"
+                            text: qsTr("Chat history")
+                            enabled: window.hasScore && (chatPaneLoader.status !== Loader.Ready
+                                                        || !chatPaneLoader.item.canStop)
+                            disabledReason: window.hasScore ? qsTr("Stop the current reply first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.context"
+                            text: qsTr("Change chat context")
+                            enabled: window.hasScore
+                            disabledReason: menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.send"
+                            text: qsTr("Send message")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canSend
+                            disabledReason: window.hasScore ? qsTr("Write a message and choose a destination first.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.stop"
+                            text: qsTr("Stop reply")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canStop
+                            disabledReason: window.hasScore ? qsTr("No reply is in progress.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.undo"
+                            text: qsTr("Undo chat changes")
+                            enabled: window.hasScore && chatPaneLoader.status === Loader.Ready
+                                     && chatPaneLoader.item.canUndo
+                            disabledReason: window.hasScore ? qsTr("There are no chat changes to undo.")
+                                                            : menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
+                        AppMenuItem {
+                            command: "chat.settings"
+                            text: qsTr("Chat settings")
+                            enabled: window.hasScore
+                            disabledReason: menuBar.songHint
+                            onTriggered: window.runChat(command)
+                        }
                     }
                     AppMenuItem {
                         command: "view.tuner"
@@ -3994,6 +4148,37 @@ ApplicationWindow {
                                     Qt.callLater(() => panel.axis.showMeasure(measure));
                             }
                         }
+                    }
+                }
+
+                Loader {
+                    id: chatPaneLoader
+                    objectName: "chatPaneLoader"
+                    parent: window.slotFor("chat")
+                    anchors.fill: parent
+                    active: window.hasScore && panelLayout.chat.open
+                    visible: window.panelVisible("chat")
+                    sourceComponent: ChatPane {
+                        objectName: "chatPane"
+                        songs: documents
+                        transport: audio
+                        onCloseRequested: panelLayout.chat.open = false
+                        outside: outsideChat.item as ChatController
+                        external: outsideChat.active
+                        initialAskTools: outsideChat.rules
+                        onRulesChangedByPlayer: tools => {
+                            if (outsideSettings.item)
+                                outsideSettings.item.askTools = tools;
+                            else
+                                outsideChat.temporaryTools = tools;
+                        }
+                        onExternalRequested: enabled => {
+                            if (outsideSettings.item)
+                                outsideSettings.item.enabled = enabled;
+                            else
+                                outsideChat.temporary = enabled;
+                        }
+                        onFileRequested: (action, format) => window.chatFile(action, format)
                     }
                 }
 

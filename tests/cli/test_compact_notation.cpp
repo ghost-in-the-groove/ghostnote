@@ -7,9 +7,9 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/open.hpp>
+#include <ghostnote/steps/compact_notation.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
 
-#include "compact_notation.hpp"
-#include "edit_steps.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -24,14 +24,14 @@
 #include <string_view>
 #include <vector>
 
-using ghostnote::cli::measureText;
-using ghostnote::cli::parseMeasureText;
-using ghostnote::cli::readLines;
-using ghostnote::cli::ReadRange;
-using ghostnote::cli::runStep;
-using ghostnote::cli::StaffMeasure;
-using ghostnote::cli::StepState;
-using ghostnote::cli::StepSyntaxError;
+using ghostnote::steps::measureText;
+using ghostnote::steps::parseMeasureText;
+using ghostnote::steps::readLines;
+using ghostnote::steps::ReadRange;
+using ghostnote::steps::runStep;
+using ghostnote::steps::StaffMeasure;
+using ghostnote::steps::StepState;
+using ghostnote::steps::StepSyntaxError;
 using namespace ghostnote::core;
 
 namespace {
@@ -433,9 +433,9 @@ TEST_CASE("Compact notation: per-note velocity values and offsets round-trip", "
               .beats[0]
               .notes[0]
               .effects.velocity == NoteVelocity{.mode = VelocityMode::Offset, .value = 0});
-    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "vel"));
-    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "vel"));
-    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[2], "vel"));
+    CHECK_FALSE(ghostnote::steps::hasMark(measure.voices[0].beats[0], "vel"));
+    CHECK(ghostnote::steps::hasMark(measure.voices[0].beats[1], "vel"));
+    CHECK(ghostnote::steps::hasMark(measure.voices[0].beats[2], "vel"));
 }
 
 TEST_CASE("Compact notation: a trill to a lower note round-trips", "[cli][read]") {
@@ -496,10 +496,10 @@ TEST_CASE("Compact notation: per-note played timing offsets and lengths round-tr
               .beats[0]
               .notes[0]
               .effects.timing == NoteTiming{});
-    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "off"));
-    CHECK_FALSE(ghostnote::cli::hasMark(measure.voices[0].beats[0], "plen"));
-    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "off"));
-    CHECK(ghostnote::cli::hasMark(measure.voices[0].beats[1], "plen"));
+    CHECK_FALSE(ghostnote::steps::hasMark(measure.voices[0].beats[0], "off"));
+    CHECK_FALSE(ghostnote::steps::hasMark(measure.voices[0].beats[0], "plen"));
+    CHECK(ghostnote::steps::hasMark(measure.voices[0].beats[1], "off"));
+    CHECK(ghostnote::steps::hasMark(measure.voices[0].beats[1], "plen"));
 }
 
 TEST_CASE("Compact notation: every corpus measure is read back as it was", "[cli][read]") {

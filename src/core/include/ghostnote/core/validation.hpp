@@ -94,6 +94,11 @@ struct Issue {
 /// (well_formed.hpp).
 [[nodiscard]] std::vector<Issue> validate(const Song& song);
 
+/// For an issue difference, validate only staves whose issues could differ
+/// from the same track and staff in `other`. Call in both directions. Each
+/// result keeps the original song's indices and the order of validate().
+[[nodiscard]] std::vector<Issue> validateChangedStaves(const Song& song, const Song& other);
+
 /// The voices of the staves of `tracks` (in ascending order) that do not fill
 /// their measure: validate()'s VoiceIncomplete and VoiceOverfull issues of
 /// those tracks, in its order. Given the song this was asked for before and

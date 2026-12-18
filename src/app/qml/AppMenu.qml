@@ -9,6 +9,10 @@ Menu {
 
     property string disabledReason
 
+    // Keep commands available to shortcuts and search from startup. Only
+    // this menu needs its row visuals when it opens, even for a submenu.
+    property bool rowsReady: false
+
     /// As wide as the widest item needs, measured when the menu opens: items
     /// arrive and change their text while it is closed.
     function fitWidth() {
@@ -32,6 +36,7 @@ Menu {
     margins: 4
     overlap: -leftPadding
     onAboutToShow: {
+        rowsReady = true;
         fitWidth();
         leftMargin = margins;
         rightMargin = margins;

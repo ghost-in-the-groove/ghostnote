@@ -60,4 +60,16 @@ std::string formatBlockTiming(const BlockTiming& timing) {
                        timing.worstUs, timing.worstPercent, timing.overruns);
 }
 
+std::string formatFirstSampleTiming(const FirstSampleTiming& timing) {
+    const double latencyMs = timing.latencyUs / 1000.0;
+    if (timing.outputLatencyFrames > 0 && timing.sampleRate > 0.0) {
+        return std::format("first-sample: {:.2f} ms ({:.1f} us, {} frames @ {:.0f} Hz; "
+                           "device latency {} frames / {:.1f} ms)",
+                           latencyMs, timing.latencyUs, timing.framesWait, timing.sampleRate,
+                           timing.outputLatencyFrames, timing.outputLatencyMs);
+    }
+    return std::format("first-sample: {:.2f} ms ({:.1f} us, {} frames @ {:.0f} Hz)", latencyMs,
+                       timing.latencyUs, timing.framesWait, timing.sampleRate);
+}
+
 } // namespace ghostnote::audio

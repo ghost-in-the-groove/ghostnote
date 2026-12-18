@@ -41,6 +41,8 @@ public:
     [[nodiscard]] bool isPlaying() const noexcept override;
     [[nodiscard]] BlockTiming blockTiming() const override;
     void resetBlockTiming() noexcept override;
+    void markPlayRequested() noexcept override;
+    [[nodiscard]] FirstSampleTiming firstSampleTiming() const override;
 
 private:
     struct Impl;

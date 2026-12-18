@@ -95,6 +95,15 @@ public:
 
     /// Clears recorded block timings while keeping the device open.
     virtual void resetBlockTiming() noexcept = 0;
+
+    /// Marks the start of a playback request for first-sample latency
+    /// measurement. Implementations that do not track first-sample latency may
+    /// leave this as a no-op.
+    virtual void markPlayRequested() noexcept {}
+
+    /// Latency from the first play request since reset to the first non-zero
+    /// output sample emitted by the audio callback (`recorded == false` before then).
+    [[nodiscard]] virtual FirstSampleTiming firstSampleTiming() const { return {}; }
 };
 
 } // namespace ghostnote::audio

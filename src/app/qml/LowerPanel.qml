@@ -65,6 +65,7 @@ Rectangle {
     /// A tab's menu was asked for (right click): where it docks, its window.
     signal tabMenuRequested(string tab, Item button)
     signal tuningRequested(int track)
+    signal addTrackRequested
     signal noteAuditionRequested(int midi)
 
     readonly property real timeWidth: Math.max(1, width - Theme.laneHeader)
@@ -1082,13 +1083,7 @@ Rectangle {
                     visible: root.document !== null
                     iconPath: Icons.plus
                     tip: qsTr("Add track…")
-                    onClicked: addTrackMenu.popup(lowerAddTrackBtn, 0, lowerAddTrackBtn.height + 4)
-                }
-
-                AddTrackMenu {
-                    id: addTrackMenu
-
-                    document: root.document
+                    onClicked: root.addTrackRequested()
                 }
             }
 
@@ -1530,6 +1525,7 @@ Rectangle {
                 root.tabRequested("piano-roll");
             }
             onTuningRequested: track => root.tuningRequested(track)
+            onAddTrackRequested: root.addTrackRequested()
         }
     }
 

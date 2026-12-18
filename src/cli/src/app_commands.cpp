@@ -53,6 +53,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("edit.selectAll", "view"),
     byStep("edit.insertMeasure", "insert-measures <at>"),
     byStep("edit.deleteMeasure", "remove-measures <at>"),
+    byStep("edit.addTrack", "add-track <preset> [at]"),
     byStep("edit.insertMode", "typing <insert|overwrite>"),
     byStep("edit.notesByClick", "pitch <C|D|E|F|G|A|B><octave> [add]"),
     inWindow("edit.secondDigitShort", "settings"),

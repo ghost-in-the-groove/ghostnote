@@ -244,7 +244,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MacroKnobs.qml
     qml/Knob.qml
     qml/KnobField.qml
-    qml/AddTrackMenu.qml
+    qml/AddTrackDialog.qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml

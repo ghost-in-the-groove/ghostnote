@@ -1448,6 +1448,27 @@ ApplicationWindow {
     }
 
     Loader {
+        id: addTrackDialogLoader
+
+        objectName: "addTrackDialogLoader"
+        active: false
+        sourceComponent: AddTrackDialog {
+            parent: window.contentItem
+            anchors.centerIn: parent
+            document: score
+            remember: window.rememberSettings
+        }
+    }
+
+    function openAddTrackDialog() {
+        if (!hasScore)
+            return;
+        const dialog = made(addTrackDialogLoader);
+        if (dialog)
+            dialog.open();
+    }
+
+    Loader {
         id: keysDialogLoader
 
         objectName: "keysDialogLoader"
@@ -1845,6 +1866,16 @@ ApplicationWindow {
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: window.edit(() => score.removeMeasure())
+                    }
+                    AppMenuItem {
+                        objectName: "addTrackItem"
+                        command: "edit.addTrack"
+                        text: qsTr("Add track…")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        readonly property string paletteWords: qsTr("new track instrument")
+                                                               + " add pista añadir instrumento"
+                        onTriggered: window.openAddTrackDialog()
                     }
                     AppMenuItem {
                         objectName: "insertModeItem"
@@ -4077,6 +4108,7 @@ ApplicationWindow {
                     if (pane)
                         pane.openTuning(track);
                 }
+                onAddTrackRequested: window.openAddTrackDialog()
                 onSeekRequested: seconds => audio.seek(seconds)
                 onCloseRequested: panelLayout.hide(activeTab)
                 onDetachRequested: window.detachPanel(activeTab, null)

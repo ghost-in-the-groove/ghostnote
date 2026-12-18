@@ -2,6 +2,30 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en">
 <context>
+    <name>AddTrackDialog</name>
+    <message numerus="yes">
+        <source>%1 · %n string(s) · %2</source>
+        <translation>
+            <numerusform>%1 · %n string · %2</numerusform>
+            <numerusform>%1 · %n strings · %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n string(s)</source>
+        <translation>
+            <numerusform>%1 · %n string</numerusform>
+            <numerusform>%1 · %n strings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %2 · %n stave(s)</source>
+        <translation>
+            <numerusform>%1 · %2 · %n stave</numerusform>
+            <numerusform>%1 · %2 · %n staves</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>AudioController</name>
     <message numerus="yes">
         <source>%n sample(s) of the SFZ instrument could not be read</source>

@@ -55,7 +55,18 @@ std::unique_ptr<QSettings> openSettings(const QString& file) {
 InstrumentChoices::InstrumentChoices(QObject* parent) : QObject(parent) {}
 
 void InstrumentChoices::setSettingsFile(const QString& file) {
+    if (file == settingsFile_) {
+        return;
+    }
     settingsFile_ = file;
+    if (remember_) {
+        const auto settings = openSettings(settingsFile_);
+        favourites_ = sanitiseIds(settings->value(kFavouritesKey).toStringList());
+        recent_ = sanitiseIds(settings->value(kRecentKey).toStringList(), kRecentLimit);
+        emit favouritesChanged();
+        emit recentChanged();
+    }
+    emit settingsFileChanged();
 }
 
 void InstrumentChoices::setRemember(bool remember) {

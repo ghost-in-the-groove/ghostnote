@@ -195,8 +195,96 @@ constexpr std::array kPresetAliases{
                                            "5-string banjo, five-string banjo", "search aliases")},
 };
 
+// Canonical Spanish family labels and preset names/aliases kept alongside
+// English core names so bilingual alias search works regardless of active UI
+// language.
+constexpr std::array<const char*, 9> kSpanishFamilyLabels{
+    "Guitarras", "Bajos",   "Teclados", "Percusión",          "Cuerdas",
+    "Vientos",   "Metales", "Voces",    "Otros instrumentos",
+};
+
+constexpr std::array kSpanishPresetTerms{
+    LabelEntry{"electric-guitar",
+               "Guitarra eléctrica, guitarra, guitarra limpia, guitarra solista, guitarra rítmica, "
+               "guitarra de 6 cuerdas"},
+    LabelEntry{"distortion-guitar",
+               "Guitarra con distorsión, guitarra saturada, guitarra rock, guitarra metal, "
+               "distorsión, overdrive"},
+    LabelEntry{"acoustic-guitar", "Guitarra acústica, acústica, cuerdas de acero, guitarra folk"},
+    LabelEntry{"classical-guitar",
+               "Guitarra clásica, guitarra española, guitarra de nailon, nailon, criolla"},
+    LabelEntry{
+        "seven-string-guitar",
+        "Guitarra de 7 cuerdas, guitarra 7 cuerdas, siete cuerdas, 7 cuerdas, rango extendido"},
+    LabelEntry{
+        "eight-string-guitar",
+        "Guitarra de 8 cuerdas, guitarra 8 cuerdas, ocho cuerdas, 8 cuerdas, rango extendido"},
+    LabelEntry{"electric-bass", "Bajo eléctrico, bajo, bajo de 4 cuerdas, bajo con dedos"},
+    LabelEntry{"five-string-bass", "Bajo de 5 cuerdas, bajo 5 cuerdas, cinco cuerdas, 5 cuerdas"},
+    LabelEntry{"six-string-bass", "Bajo de 6 cuerdas, bajo 6 cuerdas, seis cuerdas, 6 cuerdas"},
+    LabelEntry{"fretless-bass",
+               "Bajo sin trastes, sin trastes, bajo eléctrico sin trastes, fretless"},
+    LabelEntry{"piano", "Piano, piano de cola, piano acústico, teclado, teclas"},
+    LabelEntry{"electric-piano", "Piano eléctrico, teclado eléctrico, rhodes, wurlitzer, teclas"},
+    LabelEntry{"organ", "Órgano, hammond, órgano de tubos, órgano rock, teclas"},
+    LabelEntry{"drum-kit", "Batería, kit de batería, set de batería, percusión, tambores"},
+    LabelEntry{"violin", "Violín, cuerda frotada, cuerdas frotadas"},
+    LabelEntry{"viola", "Viola, cuerda frotada, cuerdas frotadas"},
+    LabelEntry{"cello", "Violonchelo, chelo, cello, cuerda frotada, cuerdas frotadas"},
+    LabelEntry{"contrabass", "Contrabajo, bajo acústico, contrabajo acústico, cuerda frotada"},
+    LabelEntry{"flute", "Flauta, flauta travesera, viento madera"},
+    LabelEntry{"clarinet", "Clarinete en si bemol, clarinete, clarinete en sib, viento madera"},
+    LabelEntry{"alto-sax", "Saxofón alto, saxo alto, saxo en mib, saxofón, saxo"},
+    LabelEntry{"tenor-sax", "Saxofón tenor, saxo tenor, saxo en sib, saxofón, saxo"},
+    LabelEntry{"trumpet", "Trompeta en si bemol, trompeta, trompeta en sib, metal"},
+    LabelEntry{"french-horn", "Trompa en fa, corno francés, trompa, corno en fa"},
+    LabelEntry{"trombone", "Trombón, trombón tenor, trombón de varas"},
+    LabelEntry{"tuba", "Tuba, tuba baja, helicón, sousafón"},
+    LabelEntry{"voice", "Voz, vocal, voz principal, cantante, canto"},
+    LabelEntry{"choir", "Coro, coros, conjunto vocal, voces de acompañamiento"},
+    LabelEntry{"ukulele", "Ukelele, uke, ukelele soprano"},
+    LabelEntry{"mandolin", "Mandolina, bandurria"},
+    LabelEntry{"banjo", "Banjo, banjo de 5 cuerdas, banyo"},
+};
+
 QString qstring(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QString bilingualKeywords(const core::InstrumentPreset& preset, const QString& familyName,
+                          const QStringList& aliases, const QString& soundLabel,
+                          const QString& tuningNotes) {
+    QStringList parts;
+    parts.append(qstring(preset.id));
+    parts.append(qstring(preset.name));
+    parts.append(qstring(core::instrumentFamilyName(preset.family)));
+    parts.append(qstring(core::nameOf(preset.family)));
+    if (const auto famIdx = static_cast<std::size_t>(preset.family);
+        famIdx < kSpanishFamilyLabels.size()) {
+        parts.append(QString::fromUtf8(kSpanishFamilyLabels[famIdx]));
+    }
+    if (!familyName.isEmpty()) {
+        parts.append(familyName);
+    }
+    for (const std::string_view alias : preset.aliases) {
+        parts.append(qstring(alias));
+    }
+    if (const auto found = std::ranges::find(kPresetAliases, preset.id, &AliasEntry::id);
+        found != kPresetAliases.end()) {
+        parts.append(QString::fromUtf8(found->aliases.text));
+    }
+    if (const auto found = std::ranges::find(kSpanishPresetTerms, preset.id, &LabelEntry::id);
+        found != kSpanishPresetTerms.end()) {
+        parts.append(QString::fromUtf8(found->text));
+    }
+    parts.append(aliases);
+    if (!soundLabel.isEmpty()) {
+        parts.append(soundLabel);
+    }
+    if (!tuningNotes.isEmpty()) {
+        parts.append(tuningNotes);
+    }
+    return parts.join(QLatin1Char(' '));
 }
 
 void appendUniqueAlias(QStringList& out, QStringList& foldedSeen, const QString& raw) {
@@ -233,13 +321,14 @@ bool wordMatchesField(const QString& word, const QString& field, bool& exactHit,
 
 int scorePresetMatch(const QStringList& queryWords, const QString& foldedQuery,
                      const core::InstrumentPreset& preset, const QString& localisedName,
-                     const QString& familyName, const QStringList& aliases,
+                     const QString& familyName, const QStringList& aliases, const QString& keywords,
                      const QString& soundLabel, const QString& tuningNotes) {
     const QString foldedName = foldForSearch(localisedName);
     const QString foldedCoreName = foldForSearch(qstring(preset.name));
     const QString foldedId = foldForSearch(qstring(preset.id));
     const QString foldedFamily = foldForSearch(familyName);
     const QString foldedFamilyId = foldForSearch(qstring(core::nameOf(preset.family)));
+    const QString foldedKeywords = foldForSearch(keywords);
     const QString foldedSound = foldForSearch(soundLabel);
     const QString foldedTuning = foldForSearch(tuningNotes);
     QStringList foldedAliases;
@@ -272,6 +361,7 @@ int scorePresetMatch(const QStringList& queryWords, const QString& foldedQuery,
         for (const QString& alias : foldedAliases) {
             checkField(alias, 240, 170, 95);
         }
+        checkField(foldedKeywords, 210, 150, 85);
         checkField(foldedFamily, 140, 110, 60);
         checkField(foldedFamilyId, 130, 100, 50);
         checkField(foldedSound, 110, 80, 40);
@@ -340,6 +430,10 @@ QVariantMap instrumentCatalogueEntry(const core::InstrumentPreset& preset) {
         clefs.append(qstring(core::nameOf(preset.clefs[static_cast<std::size_t>(i)])));
     }
 
+    const QString soundLabel = percussion ? QString() : soundName(preset.midiProgram);
+    const QString tuningNotes = tuning ? qstring(tuning->toString()) : QString();
+    const QStringList aliases = instrumentPresetAliases(preset.id);
+
     return QVariantMap{
         {QStringLiteral("id"), qstring(preset.id)},
         {QStringLiteral("name"), instrumentPresetName(preset.id)},
@@ -350,17 +444,19 @@ QVariantMap instrumentCatalogueEntry(const core::InstrumentPreset& preset) {
         {QStringLiteral("icon"),
          instrumentIcon(preset.kind, preset.midiProgram, preset.clefs[0], strings)},
         {QStringLiteral("midiProgram"), preset.midiProgram},
-        {QStringLiteral("soundName"), percussion ? QString() : soundName(preset.midiProgram)},
+        {QStringLiteral("soundName"), soundLabel},
         {QStringLiteral("writtenOffset"), preset.writtenOffset},
         {QStringLiteral("staffCount"), preset.staffCount},
         {QStringLiteral("clefs"), clefs},
         {QStringLiteral("fretted"), fretted},
         {QStringLiteral("stringCount"), strings},
         {QStringLiteral("tuningPreset"), qstring(preset.tuningPreset)},
-        {QStringLiteral("tuningNotes"), tuning ? qstring(tuning->toString()) : QString()},
+        {QStringLiteral("tuningNotes"), tuningNotes},
         {QStringLiteral("defaultView"),
          fretted ? QStringLiteral("both") : QStringLiteral("standard")},
-        {QStringLiteral("aliases"), instrumentPresetAliases(preset.id)},
+        {QStringLiteral("aliases"), aliases},
+        {QStringLiteral("keywords"),
+         bilingualKeywords(preset, familyName, aliases, soundLabel, tuningNotes)},
     };
 }
 
@@ -440,6 +536,7 @@ QVariantList searchInstrumentCatalogue(const QString& query, const QString& fami
                                            entry.value(QStringLiteral("name")).toString(),
                                            entry.value(QStringLiteral("familyName")).toString(),
                                            entry.value(QStringLiteral("aliases")).toStringList(),
+                                           entry.value(QStringLiteral("keywords")).toString(),
                                            entry.value(QStringLiteral("soundName")).toString(),
                                            entry.value(QStringLiteral("tuningNotes")).toString());
         if (score > 0) {

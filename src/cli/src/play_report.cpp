@@ -46,6 +46,16 @@ std::string playReportJson(const PlayReport& report) {
             .field("overruns", report.blocks.overruns)
             .endObject();
     }
+    if (report.firstSample.recorded) {
+        out.key("firstSample")
+            .beginObject()
+            .field("latencyUs", report.firstSample.latencyUs)
+            .field("framesWait", report.firstSample.framesWait)
+            .field("sampleRate", report.firstSample.sampleRate)
+            .field("outputLatencyFrames", report.firstSample.outputLatencyFrames)
+            .field("outputLatencyMs", report.firstSample.outputLatencyMs)
+            .endObject();
+    }
     if (report.recording) {
         out.key("recording")
             .beginObject()
@@ -65,6 +75,10 @@ std::string playReportText(const PlayReport& report) {
                                    report.from, report.to, report.device);
     if (report.blocks.count > 0) {
         text += audio::formatBlockTiming(report.blocks);
+        text += '\n';
+    }
+    if (report.firstSample.recorded) {
+        text += audio::formatFirstSampleTiming(report.firstSample);
         text += '\n';
     }
     if (report.recording) {

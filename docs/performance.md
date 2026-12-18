@@ -4052,3 +4052,47 @@ down all 27 measured call-site scenarios in wall time (`+2 %` to `+255 %`),
 including `work == jobs` sites (`toPdf`, audio stems, SFZ loading) where
 `1 + work / 2` halves available threads. `threadsFor` is kept unchanged and
 `CORE-4` is closed.
+
+## Real-device playback
+
+**2026-12-18, `release` preset (base `33a2d41b`, MSVC 19.44, Windows 11 10.0.26300, AMD Ryzen 9 5900X).**
+Measured on the real default output device `Windows Audio / OUT 1-2 (2- BEHRINGER UMC 404HD 192k) @ 44100 Hz, 441 samples` (`10,000.0 µs` block budget, driver-reported output latency `441` frames / `10.0 ms`).
+Runs executed sequentially through the shared machine slot so no concurrent compilation competed with the audio callback.
+
+Workload: a 20-track × 500-measure guitar song (`120,624` notes, `338,895 B` `.ghost`, derived from `scripts/usage.py`'s `write_song()` with GM program 26 / 0-based `25` Steel String Guitar set on every track so all 20 tracks route through the selected engine). Sound banks:
+
+- **Built-in synthesizer**
+- **SoundFont**: `MuseScore_General.sf3` (`309` presets; verified via `--smoke-test` printing `sound: MuseScore_General`)
+- **SFZ library**: `FreePats Clean Guitar.sfz` (`13` regions, `13` FLAC samples, `21,704,972 B` decoded mono, `0` missing, `17.3 ms` load; verified via `--smoke-test` printing `sfz: guitars FreePats Clean Guitar, basses none` and `FreePats Clean Guitar` on all 20 tracks)
+
+### Time from first Play to first sample out (`ghostnote-cli play --seconds 8 --json`, 3 runs each)
+
+`firstSample` measures steady-clock elapsed time from `SystemAudio::markPlayRequested()` (immediately before `player.play()` and `system.setSource(&player)`) until the real audio callback writes the first non-zero sample into the device output buffer:
+
+| Engine | First Play → first sample (med, range) | Wait frames | Device latency | Blocks / run | Median / p99 / worst callback (µs) | Max worst (% budget) | Overruns | Peak WS / commit (MiB) |
+|---|---|---:|---|---:|---|---:|---:|---:|
+| Built-in synth | `6.46 ms` (`6.28–8.67 ms`) | `0` | `441` fr (`10.0 ms`) | `814–816` | `89.9 / 186.6 / 245.8` (`228.8–286.1`) | `286.1 µs` (`2.9 %`) | `0` (all 3) | `73.5 / 71.3` |
+| SoundFont (`MuseScore_General.sf3`) | `4.12 ms` (`1.12–5.10 ms`) | `1` | `441` fr (`10.0 ms`) | `850–852` | `326.2 / 567.4 / 635.6` (`614.9–7471.3`) | `7471.3 µs` (`74.7 %`) | `0` (all 3) | `109.5 / 104.9` |
+| SFZ (`FreePats Clean Guitar.sfz`) | `7.30 ms` (`7.26–7.33 ms`) | `0` | `441` fr (`10.0 ms`) | `850–851` | `1193.2 / 1446.0 / 1540.6` (`1443.4–8459.2`) | `8459.2 µs` (`84.6 %`) | `0` (all 3) | `94.6 / 88.9` |
+
+Two single-run spikes occurred on run 1 of SoundFont (`7471.3 µs`, `74.7 %`) and run 1 of SFZ (`8459.2 µs`, `84.6 %`); runs 2 and 3 stayed at `614.9–635.6 µs` (`6.1–6.4 %`) and `1443.4–1540.6 µs` (`14.4–15.4 %`). Every callback across all 9 runs finished inside the `10,000.0 µs` budget with `0` overruns.
+
+### Desktop app idle and while editing (`ghostnote.exe --size 1280x860 --play`, 3 runs each)
+
+Idle runs used `--hold 10`; editing runs used `--type-notes 40` (40 notes typed at 200 ms pace; every run reported `40 / 40` notes shown, `layouts: 41 asked, 41 run`, `sequences: 40 asked, 40 run`, `0` skipped, `0` stale):
+
+| Engine | Mode | Blocks / run | Median / p99 / worst callback (µs, range) | Max worst (% budget) | Overruns | Peak WS / commit (MiB) |
+|---|---|---:|---|---:|---:|---:|
+| Built-in synth | Idle (`--hold 10`) | `940–950` | `89.3 / 196.0 / 269.4` (`261.9–325.7`) | `325.7 µs` (`3.3 %`) | `0` (all 3) | `292.1 / 268.0` |
+| Built-in synth | Editing (`--type-notes 40`) | `733–750` | `20.4 / 154.7 / 245.1` (`172.8–317.2`) | `317.2 µs` (`3.2 %`) | `0` (all 3) | `336.0 / 331.1` |
+| SoundFont (`MuseScore_General.sf3`) | Idle (`--hold 10`) | `940–942` | `328.5 / 595.2 / 641.2` (`633.6–677.6`) | `677.6 µs` (`6.8 %`) | `0` (all 3) | `303.3 / 299.4` |
+| SoundFont (`MuseScore_General.sf3`) | Editing (`--type-notes 40`) | `737–740` | `58.8 / 345.7 / 683.7` (`620.3–935.0`) | `935.0 µs` (`9.3 %`) | `0` (all 3) | `384.7 / 385.5` |
+| SFZ (`FreePats Clean Guitar.sfz`) | Idle (`--hold 10`) | `944–948` | `1127.9 / 1393.4 / 1446.8` (`1428.3–1542.4`) | `1542.4 µs` (`15.4 %`) | `0` (all 3) | `312.4 / 289.8` |
+| SFZ (`FreePats Clean Guitar.sfz`) | Editing (`--type-notes 40`) | `720–737` | `20.8 / 364.0 / 506.5` (`443.0–536.9`) | `536.9 µs` (`5.4 %`) | `0` (all 3) | `351.3 / 347.9` |
+
+Notes and limits:
+
+- **Key-to-frame / key-to-layout during editing**: medians were `10.3–11.4 ms` / `4.1–4.4 ms` (built-in), `10.6–12.7 ms` / `4.1–4.3 ms` (SoundFont), and `10.7–12.3 ms` / `4.5 ms` (SFZ); worst key-to-frame was `37.3 ms` (built-in), `86.7 ms` (SoundFont), and `89.6 ms` (SFZ).
+- **Sustained vs editing medians**: median callback times were lower under `--type-notes 40` than under `--hold 10` while `sequences: 40 asked, 40 run` replaced the playing sequence every ~200 ms; sustained-polyphony cost is captured by the idle rows and edit-reload contention by the editing rows.
+- **Grand Piano SoundFont reference**: in a preliminary pass on the unmodified `usage.py` song (which omits `<midi-program>` and imports all 20 tracks as Grand Piano), `MuseScore_General.sf3` stayed heavier (`1452.7–1479.3 µs` median, `2515.5–3363.7 µs` worst, `25.2–33.6 %`, `0` overruns in app idle; `1.43–8.84 ms` first sample in CLI play), confirming headroom even with denser SoundFont voices.
+- **Not measured**: acoustic speaker/microphone round-trip latency beyond callback entry and driver-reported output latency (`441` frames / `10.0 ms`), `firstSample` directly inside `ghostnote.exe` (reported by `ghostnote-cli play`), and hardware/driver glitches occurring outside callback execution time.

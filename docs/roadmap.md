@@ -1021,10 +1021,14 @@ limits.
               `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
               ignoring `budget.maxRegions`), and open `SfzRoot` once in
               `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
-      - [ ] Playback on a real output device: the time from the first Play to
+      - [x] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
-            built-in synthesizer, a SoundFont and an SFZ library
+            built-in synthesizer, a SoundFont and an SFZ library (measured
+            2026-12-18 in `release` on `Windows Audio / OUT 1-2 (2- BEHRINGER
+            UMC 404HD 192k)` @ 44.1 kHz / 441 frames, 10 ms budget: `1.1–8.7 ms`
+            first Play to first sample out, `0` overruns across all 27 runs;
+            `docs/performance.md`)
     - [ ] The resource study's findings each done, or closed with the
           measurement and the reason recorded (`docs/resource-study/README.md`:
           45 findings in eight areas, none of high impact); each change

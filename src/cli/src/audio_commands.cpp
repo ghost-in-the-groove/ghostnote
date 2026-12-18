@@ -1554,6 +1554,7 @@ int runPlay(bool json, const PlayOptions& options) {
         player.setLoop((*loop)->first, (*loop)->second);
     }
     const audio::CountIn countIn = options.countIn ? sequence.countInAt(from) : audio::CountIn{};
+    system.markPlayRequested();
     player.play(countIn);
     system.setSource(&player);
 
@@ -1599,6 +1600,7 @@ int runPlay(bool json, const PlayOptions& options) {
         .countIn = countIn,
         .loop = looping ? std::optional{std::pair{loopFrom, loopTo}} : std::nullopt,
         .blocks = system.blockTiming(),
+        .firstSample = system.firstSampleTiming(),
         .recording = recording ? std::optional{RecordingReport{
                                      .path = recording->displayPath,
                                      .volume = recording->volume,

@@ -32,6 +32,7 @@ struct PlayReport {
     audio::CountIn countIn{};
     std::optional<std::pair<double, double>> loop;
     audio::BlockTiming blocks{};
+    audio::FirstSampleTiming firstSample{};
     std::optional<RecordingReport> recording{};
 };
 

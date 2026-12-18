@@ -266,6 +266,174 @@ private:
     std::atomic<double> sampleRate_{0.0};
 };
 
+/// Off-audio-thread summary of latency from the first playback request to the
+/// first non-zero output sample emitted by the audio callback.
+struct FirstSampleTiming {
+    bool recorded = false;        ///< true once a non-zero sample followed a play request
+    double latencyUs = 0.0;       ///< microseconds from play request to first non-zero block
+    std::uint64_t framesWait = 0; ///< output frames processed before the first non-zero sample
+    double sampleRate = 0.0;      ///< device sample rate when recorded, in Hz
+    std::size_t outputLatencyFrames = 0; ///< device-reported output latency in frames, if known
+    double outputLatencyMs = 0.0;        ///< outputLatencyFrames as milliseconds at sampleRate
+
+    friend bool operator==(const FirstSampleTiming&, const FirstSampleTiming&) = default;
+};
+
+/// Formats `timing` as a single-line `first-sample:` summary shared by
+/// `ghostnote-cli play` and real-device playback measurements.
+[[nodiscard]] std::string formatFirstSampleTiming(const FirstSampleTiming& timing);
+
+/// Lock-free, zero-allocation tracker for the time from the first Play request
+/// to the first non-zero output sample written by the audio callback.
+///
+/// Threads:
+/// - Any off-audio thread: calls markPlayRequested() (only the first call per
+///   reset epoch records the start time) and snapshot().
+/// - Control thread: calls reset() to clear the current epoch.
+/// - Audio thread (single producer): calls isWaiting(), recordSilentBlock(),
+///   and recordFirstSample() using only lock-free atomic operations.
+class FirstSampleTracker {
+public:
+    FirstSampleTracker() = default;
+    FirstSampleTracker(const FirstSampleTracker&) = delete;
+    FirstSampleTracker& operator=(const FirstSampleTracker&) = delete;
+    FirstSampleTracker(FirstSampleTracker&&) = delete;
+    FirstSampleTracker& operator=(FirstSampleTracker&&) = delete;
+
+    /// Records the timestamp of the first playback request since reset.
+    /// Subsequent calls while waiting or after a sample is recorded do nothing.
+    void markPlayRequested(
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) noexcept {
+        const std::int64_t nowNs =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
+        std::uint64_t cur = state_.load(std::memory_order_acquire);
+        while ((cur & kPhaseMask) == kIdle) {
+            const std::uint64_t epoch = cur & ~kPhaseMask;
+            if (state_.compare_exchange_weak(cur, epoch | kArming, std::memory_order_acq_rel,
+                                             std::memory_order_acquire)) {
+                requestedAtNs_.store(nowNs, std::memory_order_relaxed);
+                std::uint64_t arming = epoch | kArming;
+                static_cast<void>(state_.compare_exchange_strong(arming, epoch | kWaiting,
+                                                                 std::memory_order_release,
+                                                                 std::memory_order_relaxed));
+                return;
+            }
+        }
+    }
+
+    /// Discards the current request/measurement and starts a fresh epoch.
+    void reset() noexcept {
+        std::uint64_t cur = state_.load(std::memory_order_acquire);
+        for (;;) {
+            const std::uint64_t nextEpoch = (cur >> 2U) + std::uint64_t{1};
+            if (state_.compare_exchange_weak(cur, (nextEpoch << 2U) | kIdle,
+                                             std::memory_order_acq_rel,
+                                             std::memory_order_acquire)) {
+                return;
+            }
+        }
+    }
+
+    /// Audio thread: returns true when armed and awaiting the first non-zero sample.
+    [[nodiscard]] bool isWaiting() const noexcept {
+        return (state_.load(std::memory_order_acquire) & kPhaseMask) == kWaiting;
+    }
+
+    /// Audio thread: counts an all-zero block processed while waiting.
+    void recordSilentBlock(std::size_t blockFrames) noexcept {
+        const std::uint64_t cur = state_.load(std::memory_order_acquire);
+        if ((cur & kPhaseMask) != kWaiting) {
+            return;
+        }
+        const std::uint64_t epoch = cur >> 2U;
+        if (localEpoch_ != epoch) {
+            localEpoch_ = epoch;
+            localFrames_ = 0;
+        }
+        localFrames_ += static_cast<std::uint64_t>(blockFrames);
+    }
+
+    /// Audio thread: records the first non-zero output sample of the epoch.
+    void recordFirstSample(
+        std::size_t firstNonZeroFrame, double sampleRate, std::size_t outputLatencyFrames,
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) noexcept {
+        const std::uint64_t cur = state_.load(std::memory_order_acquire);
+        if ((cur & kPhaseMask) != kWaiting) {
+            return;
+        }
+        const std::uint64_t epoch = cur >> 2U;
+        if (localEpoch_ != epoch) {
+            localEpoch_ = epoch;
+            localFrames_ = 0;
+        }
+        const std::int64_t nowNs =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
+        firstSampleAtNs_.store(nowNs, std::memory_order_relaxed);
+        framesWait_.store(localFrames_ + static_cast<std::uint64_t>(firstNonZeroFrame),
+                          std::memory_order_relaxed);
+        sampleRate_.store(sampleRate > 0.0 ? sampleRate : 0.0, std::memory_order_relaxed);
+        outputLatencyFrames_.store(static_cast<std::uint64_t>(outputLatencyFrames),
+                                   std::memory_order_relaxed);
+        std::uint64_t expected = cur;
+        static_cast<void>(state_.compare_exchange_strong(expected, (epoch << 2U) | kRecorded,
+                                                         std::memory_order_release,
+                                                         std::memory_order_relaxed));
+    }
+
+    /// Off-audio-thread: reads a consistent snapshot of the recorded latency.
+    [[nodiscard]] FirstSampleTiming snapshot() const noexcept {
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const std::uint64_t state = state_.load(std::memory_order_acquire);
+            if ((state & kPhaseMask) != kRecorded) {
+                return {};
+            }
+            const std::int64_t reqNs = requestedAtNs_.load(std::memory_order_relaxed);
+            const std::int64_t firstNs = firstSampleAtNs_.load(std::memory_order_relaxed);
+            const std::uint64_t frames = framesWait_.load(std::memory_order_relaxed);
+            const double rate = sampleRate_.load(std::memory_order_relaxed);
+            const auto outLatency =
+                static_cast<std::size_t>(outputLatencyFrames_.load(std::memory_order_relaxed));
+            if (state_.load(std::memory_order_acquire) != state) {
+                continue;
+            }
+            const std::int64_t deltaNs = firstNs >= reqNs ? (firstNs - reqNs) : std::int64_t{0};
+            FirstSampleTiming result;
+            result.recorded = true;
+            result.latencyUs = static_cast<double>(deltaNs) / 1000.0;
+            result.framesWait = frames;
+            result.sampleRate = rate;
+            result.outputLatencyFrames = outLatency;
+            if (rate > 0.0 && outLatency > 0) {
+                result.outputLatencyMs = (static_cast<double>(outLatency) / rate) * 1000.0;
+            }
+            return result;
+        }
+        return {};
+    }
+
+private:
+    static constexpr std::uint64_t kPhaseMask = 3;
+    static constexpr std::uint64_t kIdle = 0;
+    static constexpr std::uint64_t kWaiting = 1;
+    static constexpr std::uint64_t kRecorded = 2;
+    static constexpr std::uint64_t kArming = 3;
+
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+    static_assert(std::atomic<std::int64_t>::is_always_lock_free);
+    static_assert(std::atomic<double>::is_always_lock_free);
+
+    std::atomic<std::uint64_t> state_{kIdle};
+    std::atomic<std::int64_t> requestedAtNs_{0};
+    std::atomic<std::int64_t> firstSampleAtNs_{0};
+    std::atomic<std::uint64_t> framesWait_{0};
+    std::atomic<double> sampleRate_{0.0};
+    std::atomic<std::uint64_t> outputLatencyFrames_{0};
+
+    // Audio-thread-only frame accumulator for the active epoch.
+    std::uint64_t localEpoch_ = 0;
+    std::uint64_t localFrames_ = 0;
+};
+
 using BlockTimer = BasicBlockTimer<8192>;
 
 } // namespace ghostnote::audio

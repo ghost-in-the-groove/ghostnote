@@ -91,3 +91,40 @@ TEST_CASE("play report: JSON and text include recording when attached", "[cli][p
     CHECK(text.find("recording: backing.wav (volume 0.60, A4 432.0 Hz, muted)\n") !=
           std::string::npos);
 }
+
+TEST_CASE("play report: JSON and text include first-sample latency when recorded", "[cli][play]") {
+    PlayReport report{
+        .file = "song.gp",
+        .device = "Test / Speakers @ 44100 Hz, 441 samples",
+        .from = 0.0,
+        .to = 2.0,
+        .finished = true,
+        .speed = 1.0,
+        .metronome = false,
+        .countIn = {.clicks = 0, .interval = 0.0},
+        .loop = std::nullopt,
+        .blocks = {},
+        .firstSample = {},
+    };
+
+    CHECK(playReportJson(report).find(R"("firstSample")") == std::string::npos);
+    CHECK(playReportText(report).find("first-sample:") == std::string::npos);
+
+    report.firstSample = {
+        .recorded = true,
+        .latencyUs = 12345.6,
+        .framesWait = 441,
+        .sampleRate = 44100.0,
+        .outputLatencyFrames = 882,
+        .outputLatencyMs = 20.0,
+    };
+
+    const std::string json = playReportJson(report);
+    CHECK(json.find(R"("firstSample":{"latencyUs":12345.6,"framesWait":441,)"
+                    R"("sampleRate":44100,"outputLatencyFrames":882,"outputLatencyMs":20})") !=
+          std::string::npos);
+
+    const std::string text = playReportText(report);
+    CHECK(text.find("first-sample: 12.35 ms (12345.6 us, 441 frames @ 44100 Hz; "
+                    "device latency 882 frames / 20.0 ms)\n") != std::string::npos);
+}

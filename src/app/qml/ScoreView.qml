@@ -233,6 +233,7 @@ Item {
     /// or the playback cursor, or zooming to fit.
     readonly property bool settling: scrollY.running || scrollX.running || followY.running
                                      || followX.running || refit.running || shownZoom !== zoom
+                                     || pendingHold !== null
     /// Whether one of the sheets over the score is open.
     readonly property bool sheetOpen: [explorerLoader, measurePopupLoader, chordPopupLoader, textPopupLoader,
                                        lyricsPopupLoader, symbolCardLoader]
@@ -321,6 +322,8 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
+        pendingHold = null;
+        returnBand = null;
         if (shownSong)
             shownSong.viewCentre = centre;
         shownSong = document;
@@ -347,7 +350,26 @@ Item {
     /// pages before stood, which says nothing about the new ones.
     property bool jumpPending: false
 
+    // When an edit carries the staff onto another page, load the destination
+    // band before moving the viewport. The old page stays on screen meanwhile.
+    property var pendingHold: null
+    // A break can leave the preceding system far above a large blank margin.
+    // Keep that one painted band while its sheet is buffered for a return.
+    property Item returnBand: null
+
+    function finishHold() {
+        const hold = pendingHold;
+        if (!hold)
+            return;
+        const sheet = sheets.itemAt(hold.page);
+        if (!sheet || !sheet.readyAt(hold.staffY))
+            return;
+        list.contentY = hold.y;
+        pendingHold = null;
+    }
+
     function reveal() {
+        pendingHold = null;
         revealPending = true;
         revealCaret();
         touched();
@@ -523,6 +545,7 @@ Item {
                  list.contentX);
     }
     function scrollTo(y: real, x: real) {
+        pendingHold = null;
         scrollY.stop();
         scrollX.stop();
         scrollY.to = y;
@@ -576,6 +599,9 @@ Item {
             root.revealPending = !root.playing;
             root.jumpPending = root.revealPending;
         }
+        function onLayoutChanged() {
+            root.pendingHold = null;
+        }
         // An edit's layout moved the caret's staff: scroll as far, so that it
         // stays where it was on screen, when it was in view.
         function onCaretHeld(spaces: real, pages: int) {
@@ -584,7 +610,7 @@ Item {
             const scale = root.unit * root.shownZoom;
             const shift = spaces * scale + pages * root.gap;
             const caret = root.document.caretRect;
-            const y = scrollY.running ? scrollY.to : list.contentY;
+            const y = scrollY.running ? scrollY.to : (list.beforeClamp ?? list.contentY);
             const top = list.originY + root.pageY(root.document.caretPage) + caret.y * scale - shift;
             if (shift === 0 || top < y || top + caret.height * scale > y + list.height)
                 return;
@@ -592,9 +618,20 @@ Item {
             followY.stop();
             const highest = list.originY - list.topMargin;
             const lowest = list.originY + list.contentHeight + list.bottomMargin - list.height;
-            list.contentY = Math.max(highest, Math.min(Math.max(highest, lowest), y + shift));
+            const to = Math.max(highest, Math.min(Math.max(highest, lowest), y + shift));
+            if (pages !== 0) {
+                const from = sheets.itemAt(root.document.caretPage - pages);
+                if (pages > 0 && from)
+                    root.returnBand = from.lastPainted();
+                root.pendingHold = { page: root.document.caretPage, y: to,
+                                     staffY: (caret.y + caret.height / 2) * scale };
+                root.finishHold();
+            } else {
+                list.contentY = to;
+            }
         }
         function onCaretChanged() {
+            list.beforeClamp = null;
             // The caret of another track or view waits for its pages: those
             // shown meanwhile are the ones it leaves.
             if (root.jumpPending && !root.document.busy) {
@@ -659,6 +696,8 @@ Item {
     property string followedSystem: ""
 
     function scrolledByHand() {
+        pendingHold = null;
+        returnBand = null;
         heldByHand = true;
         scrolledByHandAt = Date.now();
         followY.stop();
@@ -733,6 +772,8 @@ Item {
     // Keep the page under the middle of the view in place while zooming, or
     // the top of the first page when the view was there.
     onShownZoomChanged: {
+        pendingHold = null;
+        returnBand = null;
         zooming = true;
         if (heldAtTop) {
             list.contentY = list.originY - list.topMargin;
@@ -753,7 +794,10 @@ Item {
         // loaded: a page, but no more than the view's own height, so that at
         // a high zoom only the bands in and next to the view hold a texture
         // (ADR-0248).
-        readonly property real buffer: Math.max(0, Math.min(root.pageHeight, height))
+        // Dock changes can temporarily leave the viewport with no height.
+        // Keep the last valid loading range until its geometry settles.
+        property real viewportHeight: 0
+        readonly property real buffer: Math.min(root.pageHeight, viewportHeight)
 
         anchors.fill: parent
         topMargin: 24
@@ -762,13 +806,28 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
         contentWidth: Math.max(width, root.pageWidth + 2 * root.sideMargin)
-        contentHeight: Math.max(0, root.pageY(root.document.pageCount) - root.gap)
+        // Flickable clamps contentY synchronously when the final page goes
+        // away. The caretHeld signal follows layoutChanged and needs the
+        // position from before that clamp.
+        property var beforeClamp: null
+        readonly property real span: Math.max(0, root.pageY(root.tops.length - 1) - root.gap)
+        contentHeight: 0
+        onSpanChanged: {
+            beforeClamp = span < contentHeight && contentY > span + bottomMargin - height
+                          ? contentY : null;
+            contentHeight = span;
+        }
 
         onContentYChanged: {
             if (!root.zooming)
                 root.centre = root.pagesAt(contentY - originY + height / 2);
         }
-        onHeightChanged: root.centre = root.pagesAt(contentY - originY + height / 2)
+        onHeightChanged: {
+            if (height > 0) {
+                viewportHeight = height;
+                root.centre = root.pagesAt(contentY - originY + height / 2);
+            }
+        }
 
         // Ctrl + wheel (or a pinch on a touchpad) zooms. The handler belongs
         // to the pages, so it takes the wheel before they do: a Flickable
@@ -824,8 +883,25 @@ Item {
             color: Theme.pageVeiled ? Theme.veiledPage : root.paper
         }
 
+        // Preserve the existing sheets and their painted bands when a break
+        // changes the number of pages. A numeric model resets every delegate.
         Repeater {
-            model: root.document.pageCount
+            id: sheets
+
+            readonly property int pageCount: root.document.pageCount
+
+            function fit(): void {
+                if (sheetSlots.count > pageCount)
+                    sheetSlots.remove(pageCount, sheetSlots.count - pageCount);
+                while (sheetSlots.count < pageCount)
+                    sheetSlots.append({});
+            }
+
+            onPageCountChanged: fit()
+            Component.onCompleted: fit()
+            model: ListModel {
+                id: sheetSlots
+            }
 
             delegate: Item {
                 id: sheet
@@ -843,10 +919,36 @@ Item {
                 width: list.contentWidth
                 height: root.pageExtent(index)
 
+                readonly property bool arriving: root.pendingHold?.page === index
+                function lastPainted(): Item {
+                    if (!sheetLoader.item)
+                        return null;
+                    const rows = sheetLoader.item.rows;
+                    let last = null;
+                    for (let i = 0; i < rows.count; ++i) {
+                        const row = rows.itemAt(i);
+                        if (row?.ready && (!last || row.y > last.y))
+                            last = row;
+                    }
+                    return last;
+                }
+                function readyAt(staffY: real): bool {
+                    if (!sheetLoader.item)
+                        return false;
+                    const rows = sheetLoader.item.rows;
+                    for (let i = 0; i < rows.count; ++i) {
+                        const row = rows.itemAt(i);
+                        if (row && row.y <= staffY && staffY < row.y + row.height)
+                            return row.ready;
+                    }
+                    return true;
+                }
+
                 Loader {
+                    id: sheetLoader
                     anchors.fill: parent
-                    active: sheet.y + sheet.height >= list.contentY - list.buffer
-                            && sheet.y <= list.contentY + list.height + list.buffer
+                    active: sheet.arriving || sheet.y + sheet.height >= list.contentY - list.buffer
+                            && sheet.y <= list.contentY + list.viewportHeight + list.buffer
                     sourceComponent: sheetContent
                 }
 
@@ -854,6 +956,7 @@ Item {
                     id: sheetContent
 
                     Item {
+                        readonly property alias rows: bands
                         // A soft shadow under the paper, drawn analytically on the GPU.
                         RectangularShadow {
                             anchors.fill: paper
@@ -929,12 +1032,22 @@ Item {
                                     height: ((bands.edges[2 * index + 1] ?? topEdge) - topEdge)
                                             * staffSpace
 
+                                    readonly property bool ready: bandLoader.item?.painted ?? false
+                                    onReadyChanged: {
+                                        if (arriving && ready)
+                                            root.finishHold();
+                                    }
+                                    readonly property bool arriving: sheet.arriving
+                                        && y <= root.pendingHold?.staffY && root.pendingHold?.staffY < y + height
+
                                     Loader {
+                                        id: bandLoader
                                         anchors.fill: parent
-                                        active: sheet.y + bandSlot.y + bandSlot.height
+                                        active: bandSlot.arriving || bandSlot === root.returnBand
+                                                || sheet.y + bandSlot.y + bandSlot.height
                                                 >= list.contentY - list.buffer
                                                 && sheet.y + bandSlot.y
-                                                <= list.contentY + list.height + list.buffer
+                                                <= list.contentY + list.viewportHeight + list.buffer
 
                                         sourceComponent: ScorePage {
                                             document: root.document
@@ -947,13 +1060,6 @@ Item {
                                             activeVoice: root.dimInactiveVoices && root.document
                                                          ? root.document.caretVoice : 0
                                             voiceInks: root.voiceInks
-                                            opacity: painted ? 1.0 : 0.0
-
-                                            Behavior on opacity {
-                                                NumberAnimation {
-                                                    duration: 160
-                                                }
-                                            }
                                         }
                                     }
                                 }

@@ -5,24 +5,25 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
-#include "edit_steps.hpp"
-#include "song_changes.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <initializer_list>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-using ghostnote::cli::MeasureSpan;
-using ghostnote::cli::runStep;
-using ghostnote::cli::songChanges;
-using ghostnote::cli::StepState;
 using ghostnote::core::Document;
 using ghostnote::core::IssueKind;
 using ghostnote::core::Song;
+using ghostnote::steps::MeasureSpan;
+using ghostnote::steps::runStep;
+using ghostnote::steps::songChanges;
+using ghostnote::steps::StepState;
 
 namespace {
 
@@ -41,7 +42,7 @@ struct Run {
     }
 
     // What `steps` change in the song as it is.
-    ghostnote::cli::SongChanges changes(std::initializer_list<std::string_view> steps) {
+    ghostnote::steps::SongChanges changes(std::initializer_list<std::string_view> steps) {
         const Song before = doc.song();
         for (const std::string_view step : steps) {
             runStep(doc, step, state);
@@ -120,4 +121,58 @@ TEST_CASE("Song changes: the issues raised and cleared", "[cli][changes]") {
     REQUIRE(changes.cleared.size() == 1);
     CHECK(changes.cleared[0].measure == 2);
     CHECK(changes.measures == std::vector<MeasureSpan>{{.first = 2, .last = 2}});
+}
+
+TEST_CASE("Song changes find the same issues as two full checks", "[cli][changes]") {
+    using namespace ghostnote::core;
+    Run run;
+    runStep(run.doc, "add-track piano", run.state);
+    Song before = run.doc.song();
+    // Keep an unrelated issue on the lower staff. It must not appear on
+    // either side of the difference unless that staff also changes.
+    auto& lower = before.track(1).staff(1);
+    lower.measure(3).voices[0].beats.push_back(
+        Beat{.duration = Duration(NoteValue::Half), .notes = {}});
+    Song after = before;
+    SECTION("A new tuning affects the unchanged measures after it") {
+        const auto tuning = Tuning::preset("guitar-drop-d");
+        REQUIRE(tuning.has_value());
+        after.track(0).staff(0).measure(1).tuning = SharedOptional<Tuning>(*tuning);
+    }
+    SECTION("A capo affects a whole staff even with all measures shared") {
+        auto& staff = after.track(0).staff(0);
+        staff.setTuning(staff.tuning(), 2);
+    }
+    SECTION("A change of meter affects staves with no notes edited") {
+        after.measureHeader(0).timeSignature = TimeSignature(3, 4);
+    }
+    SECTION("A tie loses its predecessor in the previous measure") {
+        auto& staff = before.track(0).staff(0);
+        auto& tied = staff.measure(1).voices[0].beats.front().notes.front();
+        tied = staff.frettedNote(6, 0);
+        tied.effects.tiedFromPrevious = true;
+        after = before;
+        after.track(0).staff(0).measure(0).voices[0].beats.clear();
+    }
+    SECTION("Only the second staff of the second track changes") {
+        after.track(1).staff(1).measure(3).voices[0].beats.clear();
+    }
+    SECTION("The affected track moves to another index") {
+        after.removeTrack(0);
+    }
+    SECTION("A new measure affects only one staff") {
+        after.appendMeasures(1);
+        after.track(1).staff(1).measure(4).voices[0].beats = lower.measure(3).voices[0].beats;
+    }
+    const auto old = validate(before);
+    const auto now = validate(after);
+    const auto difference = [](std::vector<Issue> issues, const std::vector<Issue>& other) {
+        std::erase_if(issues,
+                      [&](const Issue& issue) { return std::ranges::contains(other, issue); });
+        return issues;
+    };
+    const auto changes = songChanges(before, after);
+    CHECK(changes.raised == difference(now, old));
+    CHECK(changes.cleared == difference(old, now));
+    CHECK_FALSE((changes.raised.empty() && changes.cleared.empty()));
 }

@@ -440,6 +440,349 @@
     </message>
 </context>
 <context>
+    <name>ChatPane</name>
+    <message>
+        <source>Context for this message</source>
+        <translation>Contexto de este mensaje</translation>
+    </message>
+    <message>
+        <source>Chat history</source>
+        <translation>Historial de chats</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Eliminar chat</translation>
+    </message>
+    <message>
+        <source>Delete all chats</source>
+        <translation>Eliminar todos los chats</translation>
+    </message>
+    <message>
+        <source>Delete all chats?</source>
+        <translation>¿Eliminar todos los chats?</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>New chat</source>
+        <translation>Nuevo chat</translation>
+    </message>
+    <message>
+        <source>Chat settings</source>
+        <translation>Ajustes del chat</translation>
+    </message>
+    <message>
+        <source>Close chat</source>
+        <translation>Cerrar el chat</translation>
+    </message>
+    <message>
+        <source>Choose a service</source>
+        <translation>Elegir un servicio</translation>
+    </message>
+    <message>
+        <source>Messages go to %1. The service can read this score and request edits.</source>
+        <translation>Los mensajes se envían a %1. El servicio puede leer esta partitura y solicitar cambios.</translation>
+    </message>
+    <message>
+        <source>Choose a service before sending a message.</source>
+        <translation>Elige un servicio antes de enviar un mensaje.</translation>
+    </message>
+    <message>
+        <source>Return to chat</source>
+        <translation>Volver al chat</translation>
+    </message>
+    <message>
+        <source>From outside</source>
+        <translation>Desde otros programas</translation>
+    </message>
+    <message>
+        <source>Ask about a passage or describe an edit.</source>
+        <translation>Pregunta por un pasaje o describe un cambio.</translation>
+    </message>
+    <message>
+        <source>Allow this action?</source>
+        <translation>¿Permitir esta acción?</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Denegar</translation>
+    </message>
+    <message>
+        <source>Allow once</source>
+        <translation>Permitir una vez</translation>
+    </message>
+    <message>
+        <source>Always in this chat</source>
+        <translation>Siempre en este chat</translation>
+    </message>
+    <message>
+        <source>No context</source>
+        <translation>Sin contexto</translation>
+    </message>
+    <message>
+        <source>%1 · m%2</source>
+        <translation>%1 · c. %2</translation>
+    </message>
+    <message>
+        <source>Track · %1</source>
+        <translation>Pista · %1</translation>
+    </message>
+    <message>
+        <source>Whole song</source>
+        <translation>Canción completa</translation>
+    </message>
+    <message>
+        <source>Change context, currently %1</source>
+        <translation>Cambiar el contexto actual (%1)</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Vista previa</translation>
+    </message>
+    <message>
+        <source>Undo turn</source>
+        <translation>Deshacer turno</translation>
+    </message>
+    <message>
+        <source>Ask about the score</source>
+        <translation>Pregunta sobre la partitura</translation>
+    </message>
+    <message>
+        <source>Insert a track, section or measure</source>
+        <translation>Insertar una pista, una sección o un compás</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Enviar</translation>
+    </message>
+    <message>
+        <source>This chat is read-only. Start a new chat to send a message.</source>
+        <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPicker</name>
+    <message>
+        <source>Choose where to send messages</source>
+        <translation>Elige dónde enviar los mensajes</translation>
+    </message>
+    <message>
+        <source>Chat completions URL</source>
+        <translation>URL de respuestas del chat</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modelo</translation>
+    </message>
+    <message>
+        <source>Context</source>
+        <translation>Contexto</translation>
+    </message>
+    <message>
+        <source>Context size in tokens</source>
+        <translation>Tamaño del contexto en tokens</translation>
+    </message>
+    <message>
+        <source>Optional API key</source>
+        <translation>Clave de API opcional</translation>
+    </message>
+    <message>
+        <source>Use server</source>
+        <translation>Usar servidor</translation>
+    </message>
+</context>
+<context>
+    <name>ChatServices</name>
+    <message>
+        <source>Chat completions server</source>
+        <translation>Servidor de respuestas del chat</translation>
+    </message>
+    <message>
+        <source>Use HTTPS or a server on this machine. Choosing a connection starts a new chat.</source>
+        <translation>Usa HTTPS o un servidor en este equipo. Al elegir una conexión se inicia un chat nuevo.</translation>
+    </message>
+    <message>
+        <source>Endpoint URL</source>
+        <translation>URL del servicio</translation>
+    </message>
+    <message>
+        <source>https://example.org/v1/chat/completions</source>
+        <translation>https://example.org/v1/chat/completions</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modelo</translation>
+    </message>
+    <message>
+        <source>Context (tokens)</source>
+        <translation>Contexto (tokens)</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>Clave de API</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Opcional</translation>
+    </message>
+    <message>
+        <source>Keys stay in your system keychain. If it is unavailable, the key lasts until you quit.</source>
+        <translation>Las claves se guardan en el llavero del sistema. Si no está disponible, la clave se conserva hasta que cierres la aplicación.</translation>
+    </message>
+    <message>
+        <source>Use server</source>
+        <translation>Usar servidor</translation>
+    </message>
+    <message>
+        <source>Forget current key</source>
+        <translation>Olvidar la clave actual</translation>
+    </message>
+    <message>
+        <source>Custom ACP program</source>
+        <translation>Programa ACP personalizado</translation>
+    </message>
+    <message>
+        <source>Command and arguments</source>
+        <translation>Comando y argumentos</translation>
+    </message>
+    <message>
+        <source>Use program</source>
+        <translation>Usar programa</translation>
+    </message>
+</context>
+<context>
+    <name>ChatSettings</name>
+    <message>
+        <source>Chat settings</source>
+        <translation>Ajustes del chat</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Permisos</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Conexión</translation>
+    </message>
+    <message>
+        <source>No service selected</source>
+        <translation>Ningún servicio seleccionado</translation>
+    </message>
+    <message>
+        <source>Your instructions</source>
+        <translation>Tus instrucciones</translation>
+    </message>
+    <message>
+        <source>For example, use standard tuning.</source>
+        <translation>Por ejemplo, usa la afinación estándar.</translation>
+    </message>
+    <message>
+        <source>Instructions apply to new chats. Leave passwords and keys out of this field.</source>
+        <translation>Las instrucciones se aplican a los chats nuevos. Evita incluir contraseñas y claves en este campo.</translation>
+    </message>
+    <message>
+        <source>Score tools</source>
+        <translation>Herramientas de partitura</translation>
+    </message>
+    <message>
+        <source>Read the current place</source>
+        <translation>Leer la posición actual</translation>
+    </message>
+    <message>
+        <source>Read measures</source>
+        <translation>Leer compases</translation>
+    </message>
+    <message>
+        <source>Search the score</source>
+        <translation>Buscar en la partitura</translation>
+    </message>
+    <message>
+        <source>Request a score image</source>
+        <translation>Solicitar una imagen de la partitura</translation>
+    </message>
+    <message>
+        <source>Control playback</source>
+        <translation>Controlar la reproducción</translation>
+    </message>
+    <message>
+        <source>Change the view</source>
+        <translation>Cambiar la vista</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Permitir</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Preguntar</translation>
+    </message>
+    <message>
+        <source>Always allow edits for this service</source>
+        <translation>Permitir siempre los cambios de este servicio</translation>
+    </message>
+    <message>
+        <source>Saving, exporting and opening files always require your approval.</source>
+        <translation>Siempre se pedirá tu permiso para guardar, exportar o abrir archivos.</translation>
+    </message>
+    <message>
+        <source>Other programs</source>
+        <translation>Otros programas</translation>
+    </message>
+    <message>
+        <source>Share tools with local programs</source>
+        <translation>Compartir herramientas con programas locales</translation>
+    </message>
+    <message>
+        <source>While sharing is on, tools remain available even when the chat is closed.</source>
+        <translation>Mientras las compartas, las herramientas seguirán disponibles aunque cierres el chat.</translation>
+    </message>
+    <message>
+        <source>Command to paste in the other program</source>
+        <translation>Comando para pegar en el otro programa</translation>
+    </message>
+</context>
+<context>
+    <name>ChatThread</name>
+    <message>
+        <source>You</source>
+        <translation>Tú</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Respuesta</translation>
+    </message>
+    <message>
+        <source>Thinking</source>
+        <translation>Razonamiento</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Acción</translation>
+    </message>
+    <message>
+        <source>Ghostnote</source>
+        <translation>Ghostnote</translation>
+    </message>
+    <message>
+        <source>Show or hide details</source>
+        <translation>Mostrar u ocultar detalles</translation>
+    </message>
+    <message>
+        <source>Undo turn</source>
+        <translation>Deshacer turno</translation>
+    </message>
+</context>
+<context>
     <name>ChordBoard</name>
     <message>
         <source>Lower frets</source>
@@ -726,6 +1069,14 @@
 </context>
 <context>
     <name>CommandPalette</name>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Ask in the chat</source>
+        <translation>Preguntar en el chat</translation>
+    </message>
     <message>
         <source>Open or start a song first.</source>
         <translation>Abre o empieza una canción primero.</translation>
@@ -2816,6 +3167,54 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Stop the current reply first.</source>
+        <translation>Detén primero la respuesta en curso.</translation>
+    </message>
+    <message>
+        <source>Chat actions</source>
+        <translation>Acciones del chat</translation>
+    </message>
+    <message>
+        <source>New chat</source>
+        <translation>Nuevo chat</translation>
+    </message>
+    <message>
+        <source>Chat history</source>
+        <translation>Historial del chat</translation>
+    </message>
+    <message>
+        <source>Change chat context</source>
+        <translation>Cambiar el contexto del chat</translation>
+    </message>
+    <message>
+        <source>Send message</source>
+        <translation>Enviar mensaje</translation>
+    </message>
+    <message>
+        <source>Write a message and choose a destination first.</source>
+        <translation>Escribe un mensaje y elige un destino primero.</translation>
+    </message>
+    <message>
+        <source>Stop reply</source>
+        <translation>Detener respuesta</translation>
+    </message>
+    <message>
+        <source>No reply is in progress.</source>
+        <translation>No hay ninguna respuesta en curso.</translation>
+    </message>
+    <message>
+        <source>Undo chat changes</source>
+        <translation>Deshacer los cambios del chat</translation>
+    </message>
+    <message>
+        <source>There are no chat changes to undo.</source>
+        <translation>No hay cambios del chat que deshacer.</translation>
+    </message>
+    <message>
+        <source>Chat settings</source>
+        <translation>Ajustes del chat</translation>
+    </message>
+    <message>
         <source>Open or start a song first.</source>
         <translation>Abre o crea una canción primero.</translation>
     </message>
@@ -3225,6 +3624,18 @@
     <message>
         <source>No tab is docked at the bottom.</source>
         <translation>No hay ninguna pestaña acoplada abajo.</translation>
+    </message>
+    <message>
+        <source>Could not start the private connection.</source>
+        <translation>No se ha podido iniciar la conexión privada.</translation>
+    </message>
+    <message>
+        <source>A program is using the score tools.</source>
+        <translation>Un programa está usando las herramientas de partitura.</translation>
+    </message>
+    <message>
+        <source>Review</source>
+        <translation>Revisar</translation>
     </message>
     <message>
         <source>MP3 audio (*.mp3)</source>
@@ -3658,6 +4069,10 @@
     <message>
         <source>Note effects</source>
         <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Tuner</source>
@@ -4721,6 +5136,10 @@
     <message>
         <source>Song and track</source>
         <translation>Canción y pista</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Tuner</source>
@@ -9570,6 +9989,99 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChatController</name>
+    <message>
+        <source>The key will only be available until the application closes.</source>
+        <translation>La clave solo estará disponible hasta que cierres la aplicación.</translation>
+    </message>
+    <message>
+        <source>From outside</source>
+        <translation>Desde otros programas</translation>
+    </message>
+    <message>
+        <source>%1 bytes sent</source>
+        <translation>%1 bytes enviados</translation>
+    </message>
+    <message>
+        <source>The selected program could not be found.</source>
+        <translation>No se ha encontrado el programa elegido.</translation>
+    </message>
+    <message>
+        <source>Enter a secure address, a model and a context size.</source>
+        <translation>Indica una dirección segura, un modelo y un tamaño de contexto.</translation>
+    </message>
+    <message>
+        <source>Open a score to start a conversation.</source>
+        <translation>Abre una partitura para iniciar una conversación.</translation>
+    </message>
+    <message>
+        <source>An intervening edit prevented a full undo.</source>
+        <translation>Un cambio intermedio ha impedido deshacer todo el turno.</translation>
+    </message>
+    <message>
+        <source>Stopped. Completed edits are still in the score.</source>
+        <translation>Se ha detenido el turno. La partitura conserva los cambios ya realizados.</translation>
+    </message>
+    <message>
+        <source>Undid the turn.</source>
+        <translation>Se ha deshecho el turno.</translation>
+    </message>
+    <message>
+        <source>This turn is no longer the latest edit.</source>
+        <translation>Hay cambios posteriores a este turno.</translation>
+    </message>
+    <message>
+        <source>%1 input, %2 output tokens</source>
+        <translation>%1 tokens de entrada, %2 de salida</translation>
+    </message>
+    <message>
+        <source>Start a new chat to continue.</source>
+        <translation>Inicia un chat nuevo para continuar.</translation>
+    </message>
+    <message>
+        <source>Measures edited: %1</source>
+        <translation>Compases editados: %1</translation>
+    </message>
+    <message>
+        <source>Score edited</source>
+        <translation>Partitura modificada</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ChatProcess</name>
+    <message>
+        <source>Cannot write to the chat program.</source>
+        <translation>No se puede escribir en el programa de chat.</translation>
+    </message>
+    <message>
+        <source>The chat program sent an oversized message.</source>
+        <translation>El programa de chat envió un mensaje demasiado grande.</translation>
+    </message>
+    <message>
+        <source>Cannot start the chat program.</source>
+        <translation>No se puede iniciar el programa de chat.</translation>
+    </message>
+    <message>
+        <source>The chat program exited unexpectedly.</source>
+        <translation>El programa de chat se cerró inesperadamente.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ChatServer</name>
+    <message>
+        <source>Check the chat address and key.</source>
+        <translation>Comprueba la dirección del chat y la clave.</translation>
+    </message>
+    <message>
+        <source>Use HTTPS or a server on this machine.</source>
+        <translation>Usa HTTPS o un servidor en este equipo.</translation>
+    </message>
+    <message>
+        <source>The chat server did not accept the request.</source>
+        <translation>El servidor del chat no ha aceptado la solicitud.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::DocumentSet</name>
     <message>
         <source>Pasted tablature</source>
@@ -13828,6 +14340,10 @@
     <message>
         <source>Open the command palette at start.</source>
         <translation>Abrir la paleta de comandos al iniciar.</translation>
+    </message>
+    <message>
+        <source>Measure the chat with --hold (closed, open or turn).</source>
+        <translation>Medir el chat con --hold (closed, open o turn).</translation>
     </message>
     <message>
         <source>Show the score as one continuous scroll.</source>

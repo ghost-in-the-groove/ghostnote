@@ -1,0 +1,49 @@
+# ACP v1 sessions played through the same client as the window (ADR-0452).
+[[case]]
+name = 'chat_replay_turn'
+run = '--json chat-replay {src}/../fuzz/corpus/fuzz_acp/turn.jsonl --context "Measure 3" --prompt "Explain this"'
+json_has = [
+  '{"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}',
+  '{"method":"session/new","params":{"mcpServers":[{"name":"ghostnote","command":"ghostnote-cli","args":["mcp"],"env":[{"name":"GHOSTNOTE_MCP_SOCKET","value":"replay"},{"name":"GHOSTNOTE_MCP_TOKEN","value":"dummy"}]}]}}',
+  '{"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"Measure 3"},{"type":"text","text":"Explain this"}]}}',
+  '{"kind":"thought","text":"Thinking"}',
+  '{"kind":"tool","id":"tool","text":"Read","details":{"status":"pending"}}',
+  '{"kind":"tool","id":"tool","details":{"status":"completed"}}',
+  '{"kind":"message","text":"OK"}',
+  '{"kind":"usage","details":{"used":18,"cost":{"amount":0.02,"currency":"USD"}}}',
+  '{"kind":"done","text":"end_turn"}',
+]
+
+[[case]]
+name = 'chat_replay_permission_denied'
+run = '--json chat-replay {src}/../fuzz/corpus/fuzz_acp/permission.jsonl'
+json_has = [
+  '{"kind":"permission","text":"Run command"}',
+  '{"id":"ask","result":{"outcome":{"outcome":"selected","optionId":"n"}}}',
+]
+
+[[case]]
+name = 'chat_replay_permission_once'
+run = '--json chat-replay {src}/../fuzz/corpus/fuzz_acp/permission.jsonl --allow'
+json_has = '{"id":"ask","result":{"outcome":{"outcome":"selected","optionId":"y"}}}'
+
+[[case]]
+name = 'chat_replay_cancellation'
+run = '--json chat-replay {src}/../fuzz/corpus/fuzz_acp/cancel.jsonl --cancel'
+json_has = [
+  '{"id":"ask","result":{"outcome":{"outcome":"cancelled"}}}',
+  '{"method":"session/cancel","params":{"sessionId":"s"}}',
+  '{"kind":"done","text":"cancelled"}',
+]
+
+[[case]]
+name = 'chat_replay_resume'
+run = '--json chat-replay {src}/../fuzz/corpus/fuzz_acp/resume.jsonl --session s'
+json_has = '{"method":"session/resume","params":{"sessionId":"s"}}'
+absent = 'session/new'
+
+[[case]]
+name = 'chat_replay_skips_unknown_updates'
+run = 'chat-replay {src}/../fuzz/corpus/fuzz_acp/unknown.jsonl'
+stdout = 'done end_turn'
+absent = 'ignored|newer'

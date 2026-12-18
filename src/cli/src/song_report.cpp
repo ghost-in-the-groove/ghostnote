@@ -16,17 +16,6 @@ namespace ghostnote::cli {
 
 namespace {
 
-// `"name":3`, or `"name":null` without a value.
-void writeOptional(JsonWriter& json, std::string_view name,
-                   const std::optional<std::size_t>& value) {
-    json.key(name);
-    if (value) {
-        json.value(*value);
-    } else {
-        json.null();
-    }
-}
-
 // A track's own measure layouts (ADR-0152): its breaks as `"breaks":[...]` and
 // the measures spaced otherwise as `"spacing":[...]`; nothing when it holds none.
 void writeMeasureLayouts(JsonWriter& json, const core::MeasureLayouts& layouts) {
@@ -141,20 +130,6 @@ void writeLoops(JsonWriter& json, const core::Song& song) {
     json.endArray();
 }
 
-void writeHandMoves(JsonWriter& json, const core::HandMoves& moves) {
-    json.beginObject()
-        .field("shifts", moves.shifts)
-        .field("frets", moves.frets)
-        .field("stretches", moves.stretches)
-        .endObject();
-}
-
-std::string handMovesText(const core::HandMoves& moves) {
-    return std::format("{} shift{} over {} fret{}, {} stretch{}", moves.shifts,
-                       moves.shifts == 1 ? "" : "s", moves.frets, moves.frets == 1 ? "" : "s",
-                       moves.stretches, moves.stretches == 1 ? "" : "es");
-}
-
 void writeMeasures(JsonWriter& json, const core::Song& song) {
     json.beginArray();
     for (std::size_t m = 0; m < song.measureCount(); ++m) {
@@ -229,52 +204,6 @@ void writeMeasures(JsonWriter& json, const core::Song& song) {
     json.endArray();
 }
 
-namespace {
-
-bool isVoiceLength(core::IssueKind kind) {
-    return kind == core::IssueKind::VoiceIncomplete || kind == core::IssueKind::VoiceOverfull;
-}
-
-// The voice an issue of its length is about, and its measure's time signature.
-std::pair<const core::Voice&, core::TimeSignature> voiceOf(const core::Song& song,
-                                                           const core::Issue& issue) {
-    return {song.track(issue.track).staff(issue.staff).measure(issue.measure).voices[issue.voice],
-            song.measureHeader(issue.measure).timeSignature};
-}
-
-} // namespace
-
-void writeIssues(JsonWriter& json, const core::Song& song, std::span<const core::Issue> issues) {
-    json.beginArray();
-    for (const auto& issue : issues) {
-        json.beginObject()
-            .field("kind", core::issueName(issue.kind))
-            .field("track", issue.track)
-            .field("staff", issue.staff)
-            .field("measure", issue.measure)
-            .field("voice", issue.voice);
-        writeOptional(json, "beat", issue.beat);
-        writeOptional(json, "note", issue.note);
-        // How much a voice is short (positive) or long (negative), and the
-        // rests that would fill a short one (null when none can).
-        if (isVoiceLength(issue.kind)) {
-            const auto [voice, time] = voiceOf(song, issue);
-            json.field("gap", core::voiceGap(voice, time).toString()).key("rests");
-            if (const auto rests = core::restsToFill(voice, time)) {
-                json.beginArray();
-                for (const core::Duration& rest : *rests) {
-                    json.value(rest.toString());
-                }
-                json.endArray();
-            } else {
-                json.null();
-            }
-        }
-        json.endObject();
-    }
-    json.endArray();
-}
-
 void printSongText(const core::Song& song) {
     const auto& info = song.info();
     const double seconds = song.durationSeconds();
@@ -321,28 +250,6 @@ void printSongText(const core::Song& song) {
     for (const auto& issue : issues) {
         std::cout << "  issue: " << issueText(song, issue) << '\n';
     }
-}
-
-std::string issueText(const core::Song& song, const core::Issue& issue) {
-    std::string text =
-        std::format("{} (track {}, staff {}, measure {}, voice {})", core::issueName(issue.kind),
-                    issue.track, issue.staff, issue.measure, issue.voice);
-    if (isVoiceLength(issue.kind)) {
-        const auto [voice, time] = voiceOf(song, issue);
-        const core::Fraction gap = core::voiceGap(voice, time);
-        if (gap > core::Fraction(0)) {
-            text += std::format(": {} short", gap.toString());
-            if (const auto rests = core::restsToFill(voice, time)) {
-                text += ", rests";
-                for (const core::Duration& rest : *rests) {
-                    (text += ' ') += rest.toString();
-                }
-            }
-        } else {
-            text += std::format(": {} long", (core::Fraction(0) - gap).toString());
-        }
-    }
-    return text;
 }
 
 } // namespace ghostnote::cli

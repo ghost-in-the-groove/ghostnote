@@ -5,6 +5,16 @@ look at a score, so every capability must be observable from here:
 
 ```text
 ghostnote-cli [--json] version                         # with --json, the commit it was built from too
+ghostnote-cli mcp                # relay standard input and output to the running window
+                                 # the window supplies GHOSTNOTE_MCP_SOCKET and GHOSTNOTE_MCP_TOKEN
+                                 # outside tools use the private discovery file while enabled
+ghostnote-cli mcp --in SONG [--out FILE.ghost] [--requests FILE]
+                                 # JSON-RPC on stdin or a recording, one JSON reply per line
+                                 # edits stay in memory until file/save, which needs --out
+ghostnote-cli [--json] chat-replay FILE [--loop] [--session ID] [--context TEXT] [--prompt TEXT] [--allow | --cancel]
+                                 # recorded ACP replies, one JSON object per line, up to 8 MiB
+                                 # print the requests and events, with a dummy relay token
+                                 # deny by default, allow once or stop at the first request
 ghostnote-cli [--json] update-check --releases FILE [--main FILE] [--main-link LINK]
                                  [--build-version V] [--build-commit SHA] [--build-time T]
                                  # what a check for a newer Ghostnote finds in GitHub's
@@ -1164,9 +1174,8 @@ Run it with `python scripts/ghostnote.py cli -- <args>`. Conventions:
   to run, the exit code and the output it must give, as data (ADR-0213).
 - Subcommands are grouped in `src/*_commands.cpp` (audio, theory); each registers
   itself with a callback that stores its exit code in the shared `Context`.
-- The steps of `edit` are parsed and run in `src/edit_steps.cpp`, the
-  `ghostnote_cli_steps` library, which uses core and notation only so that the app
-  can link it (ADR-0218): `runStep()` throws `StepSyntaxError` for a step that
+- The steps of `edit` are parsed and run in `../steps/src/edit_steps.cpp`, in the
+  shared `ghostnote_steps` library (ADR-0218, ADR-0452): `runStep()` throws `StepSyntaxError` for a step that
   is not well formed (exit 2) and lets what the song refuses through (exit 1).
   The caret and the input duration of a run of steps are a `core::EditSession`,
   the one the app's keys use (ADR-0127).
@@ -1185,3 +1194,15 @@ Run it with `python scripts/ghostnote.py cli -- <args>`. Conventions:
   `cli.edit_rejects_*` cases check the message each step fails with.
 
 - **May depend on:** every Ghostnote module except `app`. **Must not include:** Qt.
+
+### Replay a streamed completion
+
+`ghostnote-cli --json chat-replay --loop tests/chat/streams/read.sse`
+consumes a recorded server stream. Each `data:` line is a completion chunk
+or `[DONE]`. Lines starting with `prompt: ` and `reply: ` supply player text
+and tool replies. `cancel` stops a turn. An optional initial `address: ` line
+tests destination checks. The command sends nothing and executes no tool.
+The trace includes the outgoing requests, calls and answer. A turn allows
+16 calls. Before a request, older tool results are shortened first, then
+whole turns are removed. The window estimate counts three UTF-8 bytes per
+token including JSON, with one eighth reserved for the answer (ADR-0452).

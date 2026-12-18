@@ -11,6 +11,9 @@ on:
       - src/files/**
       - src/audio/**
       - src/io/**
+      - src/notation/**
+      - src/steps/**
+      - src/chat/**
       - tests/fuzz/**
       - tests/**/CMakeLists.txt
       - cmake/**

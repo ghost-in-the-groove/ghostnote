@@ -21,6 +21,7 @@
 #include <QUrl>
 
 #include <atomic>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -90,6 +91,7 @@ private:
     /// hold: stops playback, types notes, runs the cycles or minimises the
     /// window, each once. True while one of them runs, the timer stopped.
     [[nodiscard]] bool measureFirst();
+    [[nodiscard]] bool measureChat();
     void clickCursor();
     [[nodiscard]] bool uncoverScore();
     [[nodiscard]] bool ensureWindowFocus(qint64& waitStarted);
@@ -137,8 +139,14 @@ private:
     QString layoutSteps_; ///< the steps after which each layout came, for the report
     qint64 settledAt_ = -1;
     bool queued_ = false;
-    bool played_ = false;               ///< `--play` started playback
-    bool held_ = false;                 ///< `--hold` has held the window open
+    bool played_ = false; ///< `--play` started playback
+    bool held_ = false;   ///< `--hold` has held the window open
+    QElapsedTimer chatClock_;
+    double chatPanelMs_ = 0;
+    std::uint64_t chatRevision_ = 0;
+    bool chatSent_ = false;
+    bool chatAnswered_ = false;
+    bool chatDone_ = false;
     bool stopped_ = false;              ///< `--stop-after` has stopped playback
     bool typed_ = false;                ///< `--type-notes` has typed its notes
     bool cycled_ = false;               ///< `--cycles` has run its cycles

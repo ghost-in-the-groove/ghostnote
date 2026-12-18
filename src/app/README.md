@@ -14,6 +14,24 @@ Qt Quick / QML user interface.
 
 ## The score view (ADR-0015)
 
+`ChatHost` (`src/chat_host.hpp`, ADR-0452) starts each edit with the shown
+document's session and a separate clipboard. A turn is tied to that tab and
+song. `ScoreDocument::EditRun` joins consecutive calls before the window sees
+the edit, and a failed turn can undo only its own latest revision. View and
+transport requests go through the document and its audio controller.
+The host and score share the ranges a turn changed. Only visible pages
+look up their boxes. Escape or another edit clears the marks without
+touching the selection. Reading leaves the last edit available to undo.
+`src/chat_window.hpp` paints up to eight measures into a PNG at most 1024
+pixels across. File requests need consent every time. Saving in place uses
+the current native file, and the window asks the player to choose any other
+file through its existing dialogs.
+
+`ChatSocket` (`src/chat_socket.hpp`) serves one conversation on the window
+thread through a local socket. A separate instance for outside programs can
+publish its name and token to an owner-only file in the app's local data
+folder. Stopping it closes existing connections and removes its file.
+
 | File | What it does |
 |---|---|
 | `src/score_style_settings.hpp`, `src/score_style.hpp` | `WindowState` remembers the engraving and staff stroke from Settings ▸ Score. Each window publishes changes through `ScoreStyleSettings`. A page captures its style when dispatching a paint and compares it before reusing a texture. `ScoreArtwork` builds an alternative family’s paths once on demand. PDF export captures the same style from the document’s window before queuing the job (ADR-0455). |
@@ -103,7 +121,7 @@ Qt Quick / QML user interface.
 | `src/tempo_map_view.hpp` | `TempoMapModel` (`QAbstractListModel`, QML) and `TempoMapGraph` (`QQuickPaintedItem`, QML): exposes the song's written tempo points, beat units, transitions and effective playback BPM (staying idle while closed), draws step and gradual (`accel.` / `rit.`) tempo curve segments with double-click point creation and zero-rebuild drag preview (`beginDrag()`, `updateDrag()`, `commitDrag()`, `cancelDrag()`), and executes single-undo add/move/gradual/remove edits. |
 | `qml/TempoMapPopover.qml` | The written tempo map popover opened from `tempoReadout` in `CommandBar.qml`: shows written BPM, practice speed and effective playback BPM separately, lets users draw/drag points on `TempoMapGraph`, choose `Hold` or `Gradual to next`, audition the passage directly, validate or replace occupied positions, and jump playback from the accessible point table. |
 | `qml/StatusBar.qml`, `qml/ScoreOrientationMenu.qml` | The status bar: where the caret is and whether typing inserts, the page, the measures, and the changes on import, the measures that do not add up and the layout issues (each opens its list) at the left; score orientation menu (vertical or horizontal reading direction, page versus continuous view, portrait or landscape paper summary, and paper/layout settings trigger), page or continuous view and the zoom at the right. |
-| `qml/AppMenuBar.qml`, `qml/AppMenu.qml`, `qml/AppMenuItem.qml`, `qml/AppMenuSeparator.qml` | The menus on the command bar: a menu as wide as its widest item, each item with the keys that do the same and a check mark while it is the current choice or on (`chosen`). An item that names its `command` gets its keys from the key map, and the window runs it from them (ADR-0202). |
+| `qml/AppMenuBar.qml`, `qml/AppMenu.qml`, `qml/AppMenuItem.qml`, `qml/AppMenuSeparator.qml` | The menus on the command bar: a menu as wide as its widest item, each item with the keys that do the same and a check mark while it is the current choice or on (`chosen`). An item that names its `command` gets its keys from the key map, and the window runs it from them (ADR-0202). Commands are available at startup. Each menu builds its row labels and icons synchronously just before it first measures its width, keeping them for subsequent openings. Submenus do this independently. |
 | `qml/Picker.qml` | A choice from a list, as high as the other controls, with a check mark on the chosen one and, given `swatches`, a dot of colour before each (the tracks' hues in the track picker). |
 | `qml/Field.qml`, `qml/Stepper.qml`, `qml/Fader.qml` | A line of text to type, a number to step or type, and a slider with a thin groove (filled from its middle for a pan), built on Qt Quick's templates so that they are as high as the other controls and take the theme's colours. |
 | `qml/Chip.qml`, `qml/TextButton.qml` | A mark that is on or off, and a button with words (`kind`: "main" for the one a dialog is there for, "danger" for the one that takes something away). |
@@ -151,7 +169,7 @@ Qt Quick / QML user interface.
 | `src/section_passage_model.hpp` | `SectionPassageModel`: previews turning a selected measure passage into a section at the first selected measure, explains interior boundaries, enforces replacement confirmation and applies undoable section edits (SE-17). Built into `ghostnote_app_view`. |
 | `src/included_sound.hpp` | The SoundFont that comes with the packages (ADR-0069): `includedSoundFont()` finds it around the executable, `startingSoundFont()` picks what the app opens at start from the saved choice. `includedGuitarSfz()` finds the guitar SFZ instrument that comes with them (ADR-0072). |
 | `qml/SongPane.qml` | The song panel at the right of the score (Ctrl+I), each track in its own hue (`Theme.trackHue`): title, artist, the other lines of the credits folded under Credits (`ScoreDocument::credits`, `setCredit`; ADR-0059), tempo, time and key signatures from the first measure, length, and the tracks, which can be shown, removed or added for any instrument preset; a double click on a track's name types another (`setTrackName`). Under each track its mix: mute, solo, a volume and a pan fader, heard while they move and kept as one undo step when let go; a track mute or solo keeps quiet fades (ADR-0039). A track whose volume or pan changes during the song shows a lane for each under its faders, which then set the start: the value as a line across the written song, a dot at each change, and clicking the strip or a dot opens that track's volume or pan lane in the lower panel scrolled to its measure (`mixLaneRequested`, ADR-0298). A track with strings shows its tuning and capo under its row (ADR-0046). A track other than drums has a button for its sound, which opens one `ProgramMenu` shared by the rows (ADR-0206). |
-| `qml/ScoreView.qml` | Pages on a desk, or the strips of the continuous view on one sheet (ADR-0057), each placed where `pageTops` puts it and loaded only near the view, and painted in bands, one a system, each loaded only near the view too (ADR-0248); smooth zoom (Ctrl + wheel, pinch, Ctrl +/-/0); a song opens at the zoom chosen last (`fitSong()`, ADR-0137), by default with its page across the view, at most at 150 % (`readingZoom`, ADR-0133), from its top (a zoom that starts at the top stays there, `heldAtTop`), and the zoom keeps fitting the page or the width when a panel opens or closes until it is chosen by hand (`fit`); the playback cursor and following it a system at a time, and the measure playing or the caret's shaded across its system (ADR-0170). The caret over its page, a band that says its beat across the notation and the tablature of its staff and a cell on the band for the string (`ScoreDocument::caretColumn` and `caretRect`, ADR-0132), a frame that never covers the fret number or the note (ADR-0173), keyboard entry (digits, arrows, Delete, Insert, `+`, `-`, `.`, Ctrl+2 to Ctrl+9 for tuplets) and clicks that place the caret and move playback to the note there, or, while notes go in by click (`notesByClick`, ADR-0200), put the note written there on a staff of notation, Shift and a click adding it to the chord, the note shown under the pointer before it is put with the ledger lines it needs (`ScoreDocument::notePlaceAt()`, `CaretEditor::putWritten()`); the view scrolls to keep the caret in sight, and goes to it at once, with no scroll, when another track or view comes. After a layout an edit, an undo or a redo caused, the caret's staff stays at its height on screen while the caret stays in its system and was in view (`ScoreDocument::caretHeld`): the view scrolls as far as the layout moved it, at once. Shift+Left/Right select measures, tinted on the page, Ctrl+A selects all and Escape lets go; Ctrl+C copies, Ctrl+V pastes over (Ctrl+Shift+V inserts), and Alt+Up/Down transposes the selection (ADR-0036). Letters A to G type note names (with Shift they join the beat's chord) and Alt+Up/Down moves the pitch a semitone (with Ctrl an octave); Ctrl+Up/Down moves the note to the string above or below, keeping its pitch, with the notes tied to it, the caret following (`CaretEditor::moveToString()`). Alt+1 to Alt+4 pick the voice typing goes into. On a drum track Up and Down move over the lanes, one per kit piece, and Enter adds or removes the lane's hit (ADR-0035). A click on a time signature, a key signature, a clef, a tempo mark or a section's name opens its card under it (`SymbolCard.qml`) and leaves the caret and playback where they were, and on a chord symbol or a beat's text the popup of its beat; the one under the pointer is lit (ADR-0130, ADR-0178). Ctrl+M or a right click opens the caret's measure, Ctrl+K the chord symbol of its beat and Ctrl+T its text (`WordsPopup.qml`), Ctrl+Shift+L the lyrics of its staff (`LyricsPopup.qml`), Edit > Volume and pan here… the volume and pan of its beat (`MixPopup.qml`, `openMixPopupAtCaret`), Sound > Sound from here the sound played from its beat on (`ProgramMenu.qml` with `atCaret`, `ScoreDocument::setCaretSound()`, ADR-0208); Ctrl+Insert inserts a measure before it, Ctrl+Shift+Delete deletes it. A short voice's gap is a light band from after its last beat to the barline (`gapMarks()`), over the page and never printed. Note effects take one key each: T tie, H hammer-on or pull-off, S slide, U bend, V vibrato, P palm mute, X dead note, L let ring, N natural harmonic, O ghost note, `>` accent, `'` staccato, `_` tenuto, `"` staccatissimo (ADR-0038, ADR-0088, ADR-0094). |
+| `qml/ScoreView.qml` | Pages on a desk, or the strips of the continuous view on one sheet (ADR-0057), each placed where `pageTops` puts it and loaded only near the view, and painted in bands, one a system, loaded near the view (ADR-0248). Page count changes preserve existing sheets. A page break loads the destination system before scrolling and keeps one preceding painted band while its sheet stays buffered for the return. The last positive viewport height keeps bands loaded during panel resizing; smooth zoom (Ctrl + wheel, pinch, Ctrl +/-/0); a song opens at the zoom chosen last (`fitSong()`, ADR-0137), by default with its page across the view, at most at 150 % (`readingZoom`, ADR-0133), from its top (a zoom that starts at the top stays there, `heldAtTop`), and the zoom keeps fitting the page or the width when a panel opens or closes until it is chosen by hand (`fit`); the playback cursor and following it a system at a time, and the measure playing or the caret's shaded across its system (ADR-0170). The caret over its page, a band that says its beat across the notation and the tablature of its staff and a cell on the band for the string (`ScoreDocument::caretColumn` and `caretRect`, ADR-0132), a frame that never covers the fret number or the note (ADR-0173), keyboard entry (digits, arrows, Delete, Insert, `+`, `-`, `.`, Ctrl+2 to Ctrl+9 for tuplets) and clicks that place the caret and move playback to the note there, or, while notes go in by click (`notesByClick`, ADR-0200), put the note written there on a staff of notation, Shift and a click adding it to the chord, the note shown under the pointer before it is put with the ledger lines it needs (`ScoreDocument::notePlaceAt()`, `CaretEditor::putWritten()`); the view scrolls to keep the caret in sight, and goes to it at once, with no scroll, when another track or view comes. After a layout an edit, an undo or a redo caused, the caret's staff stays at its height on screen while the caret stays in its system and was in view (`ScoreDocument::caretHeld`): the view scrolls as far as the layout moved it, at once. Shift+Left/Right select measures, tinted on the page, Ctrl+A selects all and Escape lets go; Ctrl+C copies, Ctrl+V pastes over (Ctrl+Shift+V inserts), and Alt+Up/Down transposes the selection (ADR-0036). Letters A to G type note names (with Shift they join the beat's chord) and Alt+Up/Down moves the pitch a semitone (with Ctrl an octave); Ctrl+Up/Down moves the note to the string above or below, keeping its pitch, with the notes tied to it, the caret following (`CaretEditor::moveToString()`). Alt+1 to Alt+4 pick the voice typing goes into. On a drum track Up and Down move over the lanes, one per kit piece, and Enter adds or removes the lane's hit (ADR-0035). A click on a time signature, a key signature, a clef, a tempo mark or a section's name opens its card under it (`SymbolCard.qml`) and leaves the caret and playback where they were, and on a chord symbol or a beat's text the popup of its beat; the one under the pointer is lit (ADR-0130, ADR-0178). Ctrl+M or a right click opens the caret's measure, Ctrl+K the chord symbol of its beat and Ctrl+T its text (`WordsPopup.qml`), Ctrl+Shift+L the lyrics of its staff (`LyricsPopup.qml`), Edit > Volume and pan here… the volume and pan of its beat (`MixPopup.qml`, `openMixPopupAtCaret`), Sound > Sound from here the sound played from its beat on (`ProgramMenu.qml` with `atCaret`, `ScoreDocument::setCaretSound()`, ADR-0208); Ctrl+Insert inserts a measure before it, Ctrl+Shift+Delete deletes it. A short voice's gap is a light band from after its last beat to the barline (`gapMarks()`), over the page and never printed. Note effects take one key each: T tie, H hammer-on or pull-off, S slide, U bend, V vibrato, P palm mute, X dead note, L let ring, N natural harmonic, O ghost note, `>` accent, `'` staccato, `_` tenuto, `"` staccatissimo (ADR-0038, ADR-0088, ADR-0094). |
 | `qml/EntryBar.qml` | The entry tools, at the left of the tool row (dimmed while there is no caret): the note value typing uses, the dot, the tuplet (a click toggles a triplet, the arrow or a right click picks another), the voice (a click goes on to the next, a right click picks one), notes by click (lit while on, ADR-0200), insert a rest (R or Insert), delete, the chord symbol, the text, the lyrics and the measure popup. Where the caret is shows in the status bar. |
 | `src/voice_gap_fill_model.hpp` | `VoiceGapFillModel`: inspects SE-14 gap markers per voice, previews appended measures on incomplete final bars, applies explicit single-voice rest fills and gates opt-in completion on Write advance (SE-15). Built into `ghostnote_app_view`. |
 | `qml/CommandPalette.qml` | The command palette (Ctrl+E or Ctrl+Shift+P, the Help menu, the command bar's search button; ADR-0135): every item of the menus, read from the menu bar each time it opens, the entry tools, every note effect in the effects palette's groups, the places to go and the tracks to show, found by typing and shown with their keys, dimmed with what they wait for when they cannot run. A number goes to its measure, "tempo 90" and "3/4" set the tempo and the time signature from the caret's measure. Enter runs the command and closes it, Shift+Enter keeps it open, and its own key closes it; opened again, the command used last is chosen. Its rows are `CommandRow.qml`, reused as the text changes; keys are drawn by `KeyCap.qml` (ADR-0420). |
@@ -262,6 +280,7 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
       [--smoke-test [--hold-still | --follow | --updates-from FOLDER
                      | --crash-after-recovery-copy]]
       [--screenshot OUT.png] [--play] [--hold SECONDS] [--every-view]
+      [--chat-check closed|open|turn]
       [--stop-after SECONDS] [--minimised] [--type-notes COUNT] [--cycles COUNT]
 ```
 
@@ -304,6 +323,10 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   ADR-0192). Every smoke test also fails when no TLS backend loads.
 - `--screenshot OUT.png` saves the window once it is shown and quits.
 - `--play` starts playback once the song is shown; when any audio blocks run during a check or measurement, the app prints an `audio-blocks:` line with the device's rate, block size, frame budget, median, 99th percentile, worst block time, and overruns for `scripts/usage.py`.
+- `--chat-check closed|open|turn` with `--hold` measures the window with the
+  chat unloaded, open and idle, or after a recorded edit and its undo. The
+  recorded turn uses a temporary folder and a loopback server. See the
+  [measurements](../../docs/performance.md#chat-on-the-large-song).
 - `--hold SECONDS`, for measuring: once the window is ready (the song laid out
   and painted, playing with `--play`), prints `hold: N s`, stays open that long
   with nothing of the check running, then quits as a check does, leaving the
@@ -414,6 +437,32 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   `--screenshot` the app prints `theme: ID (light|dark)`, which
   `app.smoke_theme_*` check, one test a theme; an unknown id is refused with
   the list.
+
+## Chat servers
+
+Opening the picker probes only the local Ollama (11434), LM Studio (1234)
+and llama.cpp (8080) ports, without credentials. A custom address names
+the full chat completions endpoint. Enter the context size when the server
+does not report one. Redirects are refused. For an endpoint with a key,
+Ghostnote uses the system keychain (ADR-0453). Linux needs
+`/usr/bin/secret-tool` from libsecret for persistence. Without a working
+keychain the key lasts for this run.
+
+## Chat commands
+
+View ▸ Chat actions lists the conversation controls. Bind them like the
+other menu commands in Keys. When a sentence matches no command, the
+palette offers **Ask in the chat**. Enter copies the words into the
+composer for review. Only Send starts the turn.
+
+## Hosted chat
+
+An open chat starts its selected ACP command on the first message. The
+command runs in a temporary directory in the application data directory.
+Only the relay gets the socket name and token in its environment. A Windows
+job or a Unix process group stops the command and its children together
+when the window closes or after ten idle minutes. The test executable
+`ghostnote_recorded_acp` exercises the same relay without a sign-in.
 
 ## Tests
 

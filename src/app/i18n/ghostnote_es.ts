@@ -352,6 +352,232 @@
     </message>
 </context>
 <context>
+    <name>ChordBoard</name>
+    <message>
+        <source>Lower frets</source>
+        <translation>Trastes inferiores</translation>
+    </message>
+    <message>
+        <source>Frets %1–%2</source>
+        <translation>Trastes %1–%2</translation>
+    </message>
+    <message>
+        <source>Higher frets</source>
+        <translation>Trastes superiores</translation>
+    </message>
+    <message>
+        <source>String %1, %2</source>
+        <translation>Cuerda %1, %2</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>silenciada</translation>
+    </message>
+</context>
+<context>
+    <name>ChordExplorer</name>
+    <message>
+        <source>Cannot insert here. Check the beat and fingering.</source>
+        <translation>No se puede insertar aquí. Revisa el tiempo y la digitación.</translation>
+    </message>
+    <message>
+        <source>Chord explorer</source>
+        <translation>Explorador de acordes</translation>
+    </message>
+    <message>
+        <source>Capo %1</source>
+        <translation>Cejilla %1</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Fretboard</source>
+        <translation>Diapasón</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Teclado</translation>
+    </message>
+    <message>
+        <source>Favourites</source>
+        <translation>Favoritos</translation>
+    </message>
+    <message>
+        <source>Chord name</source>
+        <translation>Nombre del acorde</translation>
+    </message>
+    <message>
+        <source>Try Cmaj7, Dm9 or G/B</source>
+        <translation>Prueba Cmaj7, Dm9 o G/B</translation>
+    </message>
+    <message>
+        <source>Root, quality and seventh</source>
+        <translation>Fundamental, tipo y séptima</translation>
+    </message>
+    <message>
+        <source>Root</source>
+        <translation>Fundamental</translation>
+    </message>
+    <message>
+        <source>Accidental</source>
+        <translation>Alteración</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Tipo</translation>
+    </message>
+    <message>
+        <source>Major</source>
+        <translation>Mayor</translation>
+    </message>
+    <message>
+        <source>Minor</source>
+        <translation>Menor</translation>
+    </message>
+    <message>
+        <source>Seventh</source>
+        <translation>Séptima</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Extensiones</translation>
+    </message>
+    <message>
+        <source>Notes at the cursor</source>
+        <translation>Notas del tiempo actual</translation>
+    </message>
+    <message>
+        <source>No chord identified at this beat.</source>
+        <translation>No se ha identificado un acorde en este tiempo.</translation>
+    </message>
+    <message>
+        <source>Low to high, e.g. x32010</source>
+        <translation>De grave a agudo, p. ej. x32010</translation>
+    </message>
+    <message>
+        <source>Octave down</source>
+        <translation>Bajar una octava</translation>
+    </message>
+    <message>
+        <source>Octave %1</source>
+        <translation>Octava %1</translation>
+    </message>
+    <message>
+        <source>Octave up</source>
+        <translation>Subir una octava</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpiar</translation>
+    </message>
+    <message>
+        <source>Possible chords · ≈ approximate</source>
+        <translation>Acordes posibles · ≈ aproximado</translation>
+    </message>
+    <message>
+        <source>Select notes to identify a chord.</source>
+        <translation>Selecciona notas para identificar el acorde.</translation>
+    </message>
+    <message>
+        <source>Save a position to find it here.</source>
+        <translation>Guarda una posición para verla aquí.</translation>
+    </message>
+    <message>
+        <source>Different tuning or capo. Showing new positions.</source>
+        <translation>La afinación o la cejilla han cambiado. Se muestran nuevas posiciones.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
+        <source>Positions</source>
+        <translation>Posiciones</translation>
+    </message>
+    <message>
+        <source>Difficulty</source>
+        <translation>Dificultad</translation>
+    </message>
+    <message>
+        <source>Beginner</source>
+        <translation>Principiante</translation>
+    </message>
+    <message>
+        <source>Intermediate</source>
+        <translation>Intermedio</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Avanzado</translation>
+    </message>
+    <message>
+        <source>Original · %1</source>
+        <translation>Original · %1</translation>
+    </message>
+    <message>
+        <source>Choose a chord</source>
+        <translation>Elige un acorde</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>No positions for this filter</source>
+        <translation>No hay posiciones con este filtro</translation>
+    </message>
+    <message>
+        <source>Previous positions</source>
+        <translation>Posiciones anteriores</translation>
+    </message>
+    <message>
+        <source>%1–%2 of %3</source>
+        <translation>%1–%2 de %3</translation>
+    </message>
+    <message>
+        <source>More positions</source>
+        <translation>Más posiciones</translation>
+    </message>
+    <message>
+        <source>Save favourite</source>
+        <translation>Guardar favorito</translation>
+    </message>
+    <message>
+        <source>Saved to favourites.</source>
+        <translation>Guardado en favoritos.</translation>
+    </message>
+    <message>
+        <source>Could not save this favourite.</source>
+        <translation>No se ha podido guardar el favorito.</translation>
+    </message>
+    <message>
+        <source>Replace with diagram</source>
+        <translation>Sustituir con diagrama</translation>
+    </message>
+    <message>
+        <source>Insert with diagram</source>
+        <translation>Insertar con diagrama</translation>
+    </message>
+    <message>
+        <source>Replace symbol</source>
+        <translation>Sustituir cifrado</translation>
+    </message>
+    <message>
+        <source>Insert symbol</source>
+        <translation>Insertar cifrado</translation>
+    </message>
+</context>
+<context>
     <name>CommandBar</name>
     <message>
         <source>Pause</source>
@@ -3158,8 +3384,8 @@
         <translation>Compás…</translation>
     </message>
     <message>
-        <source>Chord symbol…</source>
-        <translation>Cifrado…</translation>
+        <source>Chord symbol and explorer…</source>
+        <translation>Cifrado y explorador de acordes…</translation>
     </message>
     <message>
         <source>Text…</source>
@@ -8518,6 +8744,10 @@
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Explore chords…</source>
+        <translation>Explorar acordes…</translation>
     </message>
 </context>
 <context>

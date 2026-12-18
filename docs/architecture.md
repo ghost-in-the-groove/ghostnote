@@ -80,6 +80,15 @@ without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.
 Mixer appearance belongs to the user settings and never changes the song.
 
+### Chord exploration
+
+The score view loads the explorer on demand. A modal session keeps the
+instrument at the caret and the original fingering while browsing alternatives.
+Reverse lookup uses core identification directly. A short typing delay feeds
+the existing cancellable position search. The library stores favourites
+separately from the song. Inserting a symbol or diagram uses the same undo
+history as the quick chord field.
+
 ## Threads
 
 | Thread | Owner | Rules |

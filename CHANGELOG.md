@@ -315,6 +315,10 @@ writes songs.
 
 ### Editing
 
+- Open the chord explorer from the chord symbol field in Edit. Build a chord
+  by name, identify notes on a fretboard or keyboard, listen to positions,
+  save favourites and insert a symbol with an optional diagram.
+
 - Press R or Insert for a rest. The two entry modes show examples and the
   tuplet menu shows ratios with musical brackets. Hover over the striped
   end of an incomplete voice to see how much time remains.

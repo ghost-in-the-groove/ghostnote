@@ -1944,7 +1944,7 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "edit.chord"
-                        text: qsTr("Chord symbol…")
+                        text: qsTr("Chord symbol and explorer…")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openChordPopupAtCaret()
@@ -3765,6 +3765,8 @@ ApplicationWindow {
             id: scoreView
 
             objectName: "scoreView"
+            chordAudio: audio
+            rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
             anchors.top: parent.top
             anchors.bottom: bottomDock.top

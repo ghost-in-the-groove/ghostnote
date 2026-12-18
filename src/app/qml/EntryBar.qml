@@ -102,8 +102,9 @@ Item {
                 height: 6
                 radius: 3
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 4
+                // Leave the upper corner free for the chord extension.
+                anchors.bottom: parent.bottom
+                anchors.margins: 3
                 color: Theme.accent
                 visible: iconTool.marked
             }
@@ -670,7 +671,7 @@ Item {
                 tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "
                           + "it joins the chord")
                 keys: KeyMap.labels["edit.notesByClick"] ?? ""
-                path: Icons.notesByClick
+                path: "M3.5 20.5 L4.5 16 L16 4.5 Q17.5 3 19.5 5 Q21 6.5 19.5 8 L8 19.5 Z M13.5 7 L17 10.5 M13 20 H20"
                 lit: root.notesByClick
                 onClicked: root.notesByClickRequested()
             }
@@ -688,7 +689,7 @@ Item {
             IconTool {
                 tip: qsTr("Delete the note (%1); the beat with %2").arg(KeyNames.native("Del"))
                      .arg(KeyNames.native("Ctrl+Del"))
-                path: Icons.trash
+                path: "M4.5 6.5 H19.5 M9 6.5 V4 H15 V6.5 M6 6.5 L7 18 Q7 20 9 20 H15 Q17 20 17 18 L18 6.5 M10 10 V16 M14 10 V16"
                 onClicked: root.editor.deleteAtCaret()
             }
         }
@@ -702,7 +703,7 @@ Item {
             IconTool {
                 tip: qsTr("Chord symbol")
                 keys: KeyMap.labels["edit.chord"] ?? ""
-                path: Icons.chord
+                path: "M12 8.5 C9 4.5 3.5 6.5 3.5 13 C3.5 19.5 9 21.5 12 17.5 M14.5 4.5 H20.5 L16.5 12"
                 marked: root.editor.caretChord.length > 0
                 onClicked: root.chordRequested()
             }
@@ -716,13 +717,13 @@ Item {
             IconTool {
                 tip: qsTr("Lyrics")
                 keys: KeyMap.labels["edit.lyrics"] ?? ""
-                path: Icons.lyrics
+                path: "M9 7 A3 3 0 0 1 15 7 V11 A3 3 0 0 1 9 11 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20 M9 20 H15"
                 onClicked: root.lyricsRequested()
             }
             IconTool {
                 tip: qsTr("Measure: signatures, insert, delete")
                 keys: KeyMap.labels["edit.measure"] ?? ""
-                path: Icons.measure
+                path: "M6.5 5 H3.5 V19 H6.5 M17.5 5 H20.5 V19 H17.5 M14.5 6 V15 C14.5 18.5 8.5 19.5 8.5 16 C8.5 13.5 12 12 14.5 13.5"
                 onClicked: root.measureRequested()
             }
         }

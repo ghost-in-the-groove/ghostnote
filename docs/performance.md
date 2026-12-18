@@ -4018,3 +4018,37 @@ Measured via `ghostnote_benchmarks.exe "realistic SFZ library footprint and swit
 - **Multi-track sharing**: scaling from `1` track to `4` tracks sharing `SfzBank` adds `+0.1 MiB` working set / `+0.1 MiB` committed in `Player`, and `0.0 MiB` peak committed in `ghostnote-cli render-audio` (`169.4 MiB` for both), confirming `SfzData` is shared rather than duplicated per track.
 - **Missing sample handling**: adding an absent region (`missing_sample.flac`) preserves load time (`47.7–47.8 ms`) and memory footprint (`144.2 / 167.3 MiB`), loads all `64` valid samples, and lists only the missing path in `missingSamples()`.
 - **Library change and render determinism**: opening the replacement bank before retiring the old one briefly holds both banks during the swap (`255.5 MiB` peak working set, `283.4 MiB` peak committed) and settles back to a single-library footprint (`118.7`–`120.3 MiB` working set, `116.9`–`118.7 MiB` committed) once `Player::tidy()` retires the previous `Loaded` state and `weak_ptr<const SfzBank>` expires. `OfflineRenderer` output before and after switching (`Library A -> Library B -> Library A`) is sample-for-sample identical in `bench_audio.cpp` (`REQUIRE(renderAfter == renderBefore)`) and byte-for-byte identical in `ghostnote-cli render-audio --no-dither`.
+
+## `threadsFor` threshold scaling (CORE-4)
+
+**2026-12-18, `release` preset on Windows 11 (AMD Ryzen 9 5900X, 24 threads).**
+Measured `ghostnote_benchmarks.exe "[core4]"` (5 rounds per scenario, medians of
+wall time via `std::chrono::steady_clock` and process CPU time across all
+threads via `GetProcessTimes`) at `1x`, `2x`, and `8x` of each call site's
+`parallelFrom` threshold, comparing baseline `threadsFor` against the proposed
+`std::min(cores, 1 + work / parallelFrom)` scaling:
+
+| Scenario | Baseline wall / CPU (ms) | Scaled wall / CPU (ms) | Wall change |
+|---|---:|---:|---:|
+| Empty jobs: `page_layout` `1x`/`2x`/`8x` (`48`/`96`/`384`) | 0.033 / 0.155, 0.033 / 0.158, 0.042 / 0.319 | 0.003 / 0.009, 0.004 / 0.016, 0.016 / 0.108 | -91 %, -88 %, -62 % |
+| Empty jobs: `perf` `1x`/`2x`/`8x` (`4096`/`8192`/`32768`, 80 jobs) | 0.033 / 0.166, 0.033 / 0.166, 0.033 / 0.181 | 0.003 / 0.009, 0.004 / 0.017, 0.008 / 0.083 | -91 %, -88 %, -76 % |
+| Empty jobs: `seq/io` `1x`/`2x`/`8x` (`20k`/`40k`/`160k`, 20 jobs) | 0.010 / 0.131, 0.011 / 0.133, 0.010 / 0.133 | 0.002 / 0.008, 0.004 / 0.019, 0.007 / 0.066 | -80 %, -64 %, -30 % |
+| `soundingNotes` `1x`/`2x`/`8x`/`500m` (`20×52`/`103`/`410`/`500`) | 1.341 / 5.78, 2.974 / 15.37, 11.293 / 50.00, 12.420 / 60.94 | 1.445 / 2.03, 3.830 / 6.51, 13.414 / 40.63, 15.706 / 47.66 | +8 %, +29 %, +19 %, +26 % |
+| `Sequence` `1x`/`2x`/`8x` (`20×63`/`125`/`500` measures) | 4.473 / 18.75, 7.535 / 23.83, 27.296 / 169.79 | 5.471 / 8.59, 10.851 / 22.66, 31.360 / 106.25 | +22 %, +44 %, +15 % |
+| `layoutPages` 1 track `1x`/`2x`/`8x`/`500m` (`48`/`96`/`384`/`500`) | 0.707 / 2.58, 1.009 / 5.86, 2.341 / 31.25, 2.815 / 28.91 | 1.037 / 1.88, 1.444 / 3.65, 2.925 / 19.06, 3.549 / 28.91 | +47 %, +43 %, +25 %, +26 % |
+| `layoutPages` 20 tracks `1x`/`2x`/`8x`/`500m` (`48`/`96`/`384`/`500`) | 7.050 / 30.47, 11.582 / 70.63, 22.352 / 290.63, 26.613 / 378.91 | 13.039 / 24.22, 17.918 / 47.50, 33.342 / 245.31, 34.612 / 330.08 | +85 %, +55 %, +49 %, +30 % |
+| `exportMusicXml` `1x`/`2x`/`8x`/`500m` (`20×42`/`84`/`334`/`500`) | 8.151 / 109.90, 14.559 / 165.63, 70.988 / 653.13, 112.882 / 1062.50 | 15.919 / 41.67, 28.881 / 110.42, 78.394 / 593.75, 114.917 / 1093.75 | +95 %, +98 %, +10 %, +2 % |
+| `exportMidi` `1x`/`2x`/`8x` (`20×63`/`125`/`500`) | 3.116 / 9.38, 6.110 / 34.38, 24.049 / 158.20 | 5.364 / 8.98, 9.284 / 21.25, 31.524 / 126.95 | +72 %, +52 %, +31 % |
+| `importMidi` `1x`/`2x`/`8x` (`20×63`/`125`/`500`) | 5.621 / 44.14, 11.737 / 93.13, 46.529 / 326.17 | 19.934 / 35.55, 31.190 / 78.13, 71.315 / 320.31 | +255 %, +166 %, +53 % |
+| `toPdf` compressed (21 pages, `parallelFrom = 2`, `work == jobs`) | 5.537 / 72.66 | 7.087 / 65.63 | +28 % |
+| `OfflineRenderer` 2 s (`48000`-frame blocks) | 5.643 / 45.63 | 6.234 / 43.75 | +10 % |
+| `OfflineRenderer` 1 s (`512`-frame blocks) | 7.446 / 41.02 | 13.695 / 23.05 | +84 % |
+
+`"run 64 empty jobs on every core"` baseline in the same run: `39.1 µs` mean
+(`17.0 µs` std dev). Because existing `parallelFrom` thresholds already keep
+parallel calls well above the `11–39 µs` pool dispatch cost, scaling threads
+with `1 + work / parallelFrom` trades away parallelism on real work and slows
+down all 27 measured call-site scenarios in wall time (`+2 %` to `+255 %`),
+including `work == jobs` sites (`toPdf`, audio stems, SFZ loading) where
+`1 + work / 2` halves available threads. `threadsFor` is kept unchanged and
+`CORE-4` is closed.

@@ -23,7 +23,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 | CORE-2 | Tuning and clef in force are found by a backward scan per call, quadratic when a caller asks once per measure | cpu | low | S | done | `src/core/src/song.cpp:188`, `src/core/src/transpose.cpp:235`, `src/notation/src/layout_common.cpp:1051` |
 | CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | done | `src/core/src/transpose.cpp:232` |
 | CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | done | `src/core/src/commands.cpp:121` |
-| CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | partial | `src/core/include/ghostnote/core/parallel.hpp:21` |
+| CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | done | `src/core/include/ghostnote/core/parallel.hpp:21` |
 | CORE-5 | Command objects, headers and song information are not counted by the history cap | memory | low | S | partial | `src/core/src/commands.cpp:390`, `src/core/include/ghostnote/core/document.hpp:58` |
 
 ### CORE-2 · Tuning and clef in force are found by a backward scan per call
@@ -181,7 +181,7 @@ Where: `src/core/include/ghostnote/core/parallel.hpp:21`; `src/core/src/parallel
 
 DESIGN-3 in `design-and-measurement-gaps.md` covers the two pools running together.
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -204,7 +204,7 @@ How to measure it: extend the benchmark "run 64 empty jobs on every core" with j
 
 Second reading: the code is as quoted. Two corrections. The call at `score_document.cpp:281` passes the number of changed pages as both work and jobs, so two changed pages use two threads, not every core: the limit by jobs already scales that site. The two private pools (`saveQueue_`, `exportQueue_`) are set to one thread each (`score_document.cpp:637`), so they add at most two threads. The oversubscription is unmeasured; impact stays low.
 
-Status note (2026-12-18): the pool-contention half is covered by `DESIGN-3` and closed with measurement in PR #839 (`0` audio overruns and no late frames under 4-core affinity). The `threadsFor` threshold-scaling half remains unmeasured (`partial`).
+Status note (2026-12-18): the pool-contention half is covered by `DESIGN-3` and closed with measurement in PR #839 (`0` audio overruns and no late frames under 4-core affinity). The `threadsFor` threshold-scaling half is now measured (`release` preset on 24 threads; see `docs/performance.md`, "threadsFor threshold scaling (CORE-4)"): scaling with `1 + work / parallelFrom` cuts idle wakeup CPU on empty jobs (e.g. `155–181 µs` to `9–108 µs`) and trims total CPU at 1x–2x, but regresses real wall-time latency on all 27 measured call-site scenarios across 1x, 2x, and 8x (e.g. `layoutPages` 20 tracks `+85 %` / `+55 %` / `+49 %`, `importMidi` `+255 %` / `+166 %` / `+53 %`, `exportMusicXml` `+95 %` / `+98 %` / `+10 %`, `Sequence` `+22 %` / `+44 %` / `+15 %`, `toPdf` `+28 %`, `OfflineRenderer` 512-frame blocks `+84 %`). Existing `parallelFrom` thresholds are already well above the `11–39 µs` pool dispatch cost, so `threadsFor` is kept as-is and `CORE-4` is closed (`done`).
 
 ### CORE-5 · Command objects, headers and song information are not counted by the history cap
 

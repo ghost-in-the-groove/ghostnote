@@ -1015,7 +1015,7 @@ limits.
             working set recorded apart with the time to load, and the render
             the same before and after (the figures recorded so far are from a
             debug build and a made library)
-        - [ ] When SFZ loading, budgets or opcodes are next touched, unify
+        - [x] When SFZ loading, budgets or opcodes are next touched, unify
               `SfzRegion` bounds, `SfzTarget` limits and
               `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
               ignoring `budget.maxRegions`), and open `SfzRoot` once in

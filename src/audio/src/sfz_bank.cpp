@@ -20,6 +20,7 @@
 #include <initializer_list>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -62,10 +63,6 @@ constexpr double kMinPlaybackStep = 1.0 / 65536.0;
 constexpr double kMaxPlaybackStep = 65536.0;
 constexpr double kMaxGain = 10000.0;
 
-double finiteOr(double value, double fallback) noexcept {
-    return std::isfinite(value) ? value : fallback;
-}
-
 double clampSampleRate(double rate) noexcept {
     if (!std::isfinite(rate) || rate <= 0.0) {
         return static_cast<double>(kDefaultSampleRate);
@@ -100,67 +97,6 @@ double wrapLoopPosition(double position, double loopStart, double loopEnd) noexc
         return loopStart;
     }
     return std::max(wrapped, loopStart);
-}
-
-void sanitizeRegion(SfzRegion& region) {
-    region.loKey = core::clampMidi(region.loKey);
-    region.hiKey = core::clampMidi(region.hiKey);
-    region.loVel = std::clamp(region.loVel, 0, 128);
-    region.hiVel = std::clamp(region.hiVel, 0, 128);
-    region.keyCenter = core::clampMidi(region.keyCenter);
-    region.tune = std::clamp(finiteOr(region.tune, 0.0), -12700.0, 12700.0);
-    region.transpose = std::clamp(region.transpose, -127, 127);
-    region.pitchKeytrack = std::clamp(finiteOr(region.pitchKeytrack, 100.0), -1200.0, 1200.0);
-    region.volume = std::clamp(finiteOr(region.volume, 0.0), -144.0, 48.0);
-    region.amplitude = std::clamp(finiteOr(region.amplitude, 0.0), 0.0, 1000.0);
-    region.ampVeltrack = std::clamp(finiteOr(region.ampVeltrack, 100.0), -100.0, 100.0);
-    region.ampKeytrack = std::clamp(finiteOr(region.ampKeytrack, 0.0), -96.0, 24.0);
-    region.ampKeycenter = core::clampMidi(region.ampKeycenter);
-    for (auto& [velocity, gain] : region.ampVelcurve) {
-        gain = std::clamp(finiteOr(gain, 0.0), 0.0, 1.0);
-    }
-    region.ampegDelay = std::clamp(finiteOr(region.ampegDelay, 0.0), 0.0, 100.0);
-    region.ampegAttack = std::clamp(finiteOr(region.ampegAttack, 0.0), 0.0, 100.0);
-    region.ampegHold = std::clamp(finiteOr(region.ampegHold, 0.0), 0.0, 100.0);
-    region.ampegDecay = std::clamp(finiteOr(region.ampegDecay, 0.0), 0.0, 100.0);
-    region.ampegSustain = std::clamp(finiteOr(region.ampegSustain, 100.0), 0.0, 100.0);
-    region.ampegRelease = std::clamp(finiteOr(region.ampegRelease, kMinRelease), 0.0, 100.0);
-    region.seqLength = std::clamp(region.seqLength, 1, 1024);
-    region.seqPosition = std::clamp(region.seqPosition, 1, 1024);
-    region.loRand = std::clamp(finiteOr(region.loRand, 0.0), 0.0, 1.0);
-    region.hiRand = std::clamp(finiteOr(region.hiRand, 1.0), 0.0, 1.0);
-    region.group = std::clamp<std::int64_t>(region.group, 0, 1'000'000'000);
-    region.offBy = std::clamp<std::int64_t>(region.offBy, 0, 1'000'000'000);
-    region.loopStart = std::max<std::int64_t>(region.loopStart, -1);
-    region.loopEnd = std::max<std::int64_t>(region.loopEnd, -1);
-    region.offset = std::max<std::int64_t>(region.offset, 0);
-    region.end = std::max<std::int64_t>(region.end, -1);
-    region.rtDecay = std::clamp(finiteOr(region.rtDecay, 0.0), 0.0, 200.0);
-    for (SfzCcModulation& mod : region.ccModulations) {
-        if (!std::isfinite(mod.depth)) {
-            mod.depth = 0.0;
-            continue;
-        }
-        switch (mod.target) {
-        case SfzTarget::Amplitude:
-            mod.depth = std::clamp(mod.depth, -1000.0, 1000.0);
-            break;
-        case SfzTarget::Volume:
-            mod.depth = std::clamp(mod.depth, -144.0, 48.0);
-            break;
-        case SfzTarget::Tune:
-            mod.depth = std::clamp(mod.depth, -12700.0, 12700.0);
-            break;
-        case SfzTarget::AmpegDelay:
-        case SfzTarget::AmpegAttack:
-        case SfzTarget::AmpegHold:
-        case SfzTarget::AmpegDecay:
-        case SfzTarget::AmpegRelease:
-        case SfzTarget::AmpegSustain:
-            mod.depth = std::clamp(mod.depth, -100.0, 100.0);
-            break;
-        }
-    }
 }
 
 double keyFrequency(double key) noexcept {
@@ -668,15 +604,15 @@ private:
                 break;
             }
         }
-        amplitude = std::clamp(finiteOr(amplitude, 0.0), 0.0, 1000.0);
-        volume = std::clamp(finiteOr(volume, 0.0), -144.0, 48.0);
-        tune = std::clamp(finiteOr(tune, 0.0), -12700.0, 12700.0);
-        delay = std::clamp(finiteOr(delay, 0.0), 0.0, 100.0);
-        attackTime = std::clamp(finiteOr(attackTime, 0.0), 0.0, 100.0);
-        hold = std::clamp(finiteOr(hold, 0.0), 0.0, 100.0);
-        decay = std::clamp(finiteOr(decay, 0.0), 0.0, 100.0);
-        sustain = std::clamp(finiteOr(sustain, 100.0), 0.0, 100.0);
-        releaseTime = std::clamp(finiteOr(releaseTime, kMinRelease), 0.0, 100.0);
+        amplitude = clampTargetValue(SfzTarget::Amplitude, amplitude);
+        volume = clampTargetValue(SfzTarget::Volume, volume);
+        tune = clampTargetValue(SfzTarget::Tune, tune);
+        delay = clampTargetValue(SfzTarget::AmpegDelay, delay);
+        attackTime = clampTargetValue(SfzTarget::AmpegAttack, attackTime);
+        hold = clampTargetValue(SfzTarget::AmpegHold, hold);
+        decay = clampTargetValue(SfzTarget::AmpegDecay, decay);
+        sustain = clampTargetValue(SfzTarget::AmpegSustain, sustain);
+        releaseTime = clampTargetValue(SfzTarget::AmpegRelease, releaseTime);
 
         const double rawSemitones = (key - region.keyCenter) * region.pitchKeytrack / 100.0 +
                                     region.transpose + tune / 100.0;
@@ -1097,34 +1033,14 @@ std::vector<float> generator(std::string_view name) {
     return {};
 }
 
-} // namespace
-
 std::expected<std::shared_ptr<const SfzBank>, std::string>
-SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
-              SfzTracks tracks) {
-    auto program = readSfz(path);
-    if (!program) {
-        return std::unexpected(program.error());
-    }
-    const std::filesystem::path folder =
-        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-    auto bank =
-        load(*std::move(program), folder, files::utf8(path.stem()), std::move(others), tracks);
-    if (!bank) {
-        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), bank.error()));
-    }
-    return bank;
-}
-
-namespace detail {
-
-std::expected<std::shared_ptr<const SfzBank>, std::string>
-loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std::string name,
-                   std::shared_ptr<const SoundBank> others, SfzTracks tracks,
-                   const SfzBankBudget& budget) {
-    if (program.regions.size() > SfzParseBudget{}.maxRegions) {
+loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
+                const std::filesystem::path& folder, std::string name,
+                std::shared_ptr<const SoundBank> others, SfzTracks tracks,
+                const detail::SfzBudget& budget) {
+    if (program.regions.size() > budget.maxRegions) {
         return std::unexpected(
-            std::format("SFZ bank exceeds the {} region limit", SfzParseBudget{}.maxRegions));
+            std::format("SFZ bank exceeds the {} region limit", budget.maxRegions));
     }
     auto data = std::make_shared<SfzData>();
     data->name = std::move(name);
@@ -1136,7 +1052,7 @@ loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std:
     for (std::size_t r = 0; r < program.regions.size(); ++r) {
         const std::string& rawSample = program.regions[r].sample;
         std::string key =
-            rawSample.starts_with('*') ? rawSample : normalizeLexicalSamplePath(rawSample);
+            rawSample.starts_with('*') ? rawSample : detail::normalizeLexicalSamplePath(rawSample);
         const auto [it, inserted] =
             keyIndexOf.try_emplace(key, static_cast<std::uint32_t>(uniqueKeys.size()));
         if (inserted) {
@@ -1152,10 +1068,16 @@ loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std:
     std::vector<std::size_t> fileOf(uniqueKeys.size(), uniqueKeys.size());
     const bool hasFileSamples = std::ranges::any_of(
         uniqueKeys, [](const std::string& sampleName) { return !sampleName.starts_with('*'); });
-    const std::expected<SfzRoot, std::string> root =
-        hasFileSamples ? SfzRoot::open(folder) : std::unexpected(std::string("no bank folder"));
+    std::optional<detail::SfzRoot> ownedRoot;
+    const detail::SfzRoot* root = preopenedRoot;
+    if (root == nullptr && hasFileSamples) {
+        if (auto opened = detail::SfzRoot::open(folder); opened) {
+            ownedRoot = std::move(*opened);
+            root = &*ownedRoot;
+        }
+    }
     for (std::size_t i = 0; i < uniqueKeys.size(); ++i) {
-        if (!uniqueKeys[i].starts_with('*') && root) {
+        if (!uniqueKeys[i].starts_with('*') && root != nullptr) {
             if (auto resolved = root->resolve(uniqueKeys[i]); resolved) {
                 const auto [it, inserted] = fileIndexOf.try_emplace(*resolved, files.size());
                 if (inserted) {
@@ -1222,7 +1144,7 @@ loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std:
             continue;
         }
         SfzRegion region = rawRegion;
-        sanitizeRegion(region);
+        clampRegionBounds(region);
         const auto r = static_cast<std::uint32_t>(kept.regions.size());
         data->regionSample.push_back(sampleOfKey[keyIdx]);
         const int lo = core::clampMidi(region.loKey);
@@ -1267,6 +1189,39 @@ loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std:
     data->techniques = sfzTechniques(kept);
     data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data), std::move(others), tracks);
+}
+
+} // namespace
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
+              SfzTracks tracks) {
+    return detail::openSfzBankBounded(path, std::move(others), tracks, {});
+}
+
+namespace detail {
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+loadSfzBankBounded(SfzProgram program, const std::filesystem::path& folder, std::string name,
+                   std::shared_ptr<const SoundBank> others, SfzTracks tracks,
+                   const SfzBudget& budget) {
+    return loadSfzBankImpl(std::move(program), nullptr, folder, std::move(name), std::move(others),
+                           tracks, budget);
+}
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+openSfzBankBounded(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,
+                   SfzTracks tracks, const SfzBudget& budget) {
+    auto read = readSfzWithRoot(path, budget);
+    if (!read) {
+        return std::unexpected(std::move(read.error()));
+    }
+    auto bank = loadSfzBankImpl(std::move(read->program), &read->root, {}, files::utf8(path.stem()),
+                                std::move(others), tracks, budget);
+    if (!bank) {
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), bank.error()));
+    }
+    return bank;
 }
 
 } // namespace detail

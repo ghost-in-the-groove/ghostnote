@@ -3145,7 +3145,7 @@ void Startup::queueLowerPanel() {
         check(mixer != nullptr, "missing mixer settings");
         if (mixer) {
             QMetaObject::invokeMethod(mixer, "open");
-            auto* meter = findItem(pane, QStringLiteral("trackPeak"));
+            auto* meter = findItem(pane, QStringLiteral("trackMeterFaderPeak"));
             auto* master = findItem(pane, QStringLiteral("tracksMasterPeak"));
             for (int d = 0; d < 3; ++d) {
                 for (int m = 0; m < 2; ++m) {

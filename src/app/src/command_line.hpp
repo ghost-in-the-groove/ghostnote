@@ -99,6 +99,7 @@ struct StartupOptions {
     /// the check's own, then quit (`--hold`): what the app costs meanwhile is
     /// measured from outside (scripts/usage.py).
     std::optional<double> hold;
+    QString chatCheck; ///< Measure a closed or open panel or an offline turn (ADR-0452).
     /// Start playback once the window is ready (`--play`).
     bool play = false;
     /// Stop playback this many seconds after `--play` started it, before the

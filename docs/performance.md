@@ -542,6 +542,62 @@ MusicXML, 0.32 MiB as `.ghost`); the huge one 1500 measures (360k notes,
 73.3 MiB of MusicXML, 0.95 MiB as `.ghost`). Each scenario runs three times and
 reports the median.
 
+### Chat on the large song
+
+Run `python scripts/ghostnote.py usage -- --only "app: chat" --runs 3 --hold 3`
+for the three cases in ADR-0452. Add `--offscreen` for a headless run and
+`--json chat.json` for each run's figures. Keep the rendering backend and
+window size the same across runs.
+
+Each process opens the same score. **Closed** checks that neither the panel
+nor its controller was created. **Open** shows the panel and leaves it idle.
+**Turn** also sends a prompt to a recorded stream on loopback, approves only
+the expected edit to the first section, checks the edit and streamed answer,
+then undoes the turn and checks that the original revision is back. The log
+for this turn lives in a temporary directory.
+
+The window check samples every 30 ms. Panel time runs from the open request
+to the first sample with a visible panel of nonzero size. Turn time runs
+from sending to the completed answer and settled edit, including the wait
+for the scripted approval. Process peaks include the turn. The hold starts
+after undo has settled. The chat table subtracts the closed run's median
+private memory during the hold from each case's median. The idle table also
+gives CPU use, wake-ups and frames during the hold.
+
+**2026-12-16, Windows, release build.** The large file for this measurement
+has 20 tracks, 500 measures and 120,624 notes. The separate tool benchmark
+uses a generated song with 160,000 notes. Three runs per case with
+`scripts/usage.py --bin build/release/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering gave these medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 55.5 | – | 3.8 | 8.7 | 4.0 |
+| After a turn | 50.4 | 57.3 | 6.9 | 8.7 | 4.0 |
+
+Opening met the 100 ms and 20 MiB targets. With the composer focused,
+the window kept drawing frames during the hold. Median CPU use was
+1.56% of one core while open and 0.00% while closed and after undo.
+These runs include the recorded server in the process for the turn.
+They exclude a hosted process and any remote service latency.
+
+**2026-12-16, Windows, development build.** Three runs per case with
+`scripts/usage.py --bin build/dev/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering. Medians on the large song follow. The private
+memory difference uses the unrounded medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 497.2 | – | 3.1 | 6.0 | 2.7 |
+| After a turn | 500.0 | 441.7 | 8.5 | 4.7 | 2.0 |
+
+The open panel stayed within 20 MiB but exceeded the 100 ms opening
+target in this build. The composer had focus during the hold. Median
+CPU use rounded to 0.00% of one core in all three cases. These figures
+exclude a hosted process.
+
 **2026-11-27, Windows package.** Before: the package of `main` that morning.
 After: with the release build optimised as MSVC's release (ADR-0144), the
 packages trimmed (ADR-0145), XML element text kept in its element on import,
@@ -3888,3 +3944,40 @@ Audio device in all playing runs: 44,100 Hz, 441 frames (10,000.0 µs budget,
 playing, `37.4 / 39.8 / 43.5 ms` all tracks playing, 0 overruns). Across all 36
 runs, `layouts` ran 41–42/41–42 (0 skipped, 0 stale) and `sequences` ran 40/40
 (0 skipped, 0 stale). `DESIGN-3` is closed with no code change.
+
+## Chat requests (ADR-0452)
+
+Measured on 2026-12-16 by the six offline replays in
+`tests/chat/tasks/reply_bytes.json`. Count the UTF-8 bytes of the context
+tool's header and song summary once, then the compact replies to the
+listed calls. Exclude fixture setup, player text, the fixed instructions
+and definitions, transport framing and provider-specific history.
+The test rejects a larger reply budget or a different number of calls.
+
+| Task | Calls | Bytes |
+|---|---:|---:|
+| Write four measures | 1 | 248 |
+| Drum fill | 1 | 226 |
+| Transpose a section | 2 | 335 |
+| Change a tuning | 1 | 256 |
+| Explain a passage | 1 | 213 |
+| Clear a validation issue | 2 | 424 |
+
+On Windows, the release build of `bench -- "[chat]"` took **293 µs** on
+average to return the first page of four measures across all 20 tracks
+of the 500-measure song (100 samples, 2026-12-16). The limit is 5 ms.
+
+| Operation | Original | Skip unchanged staves |
+|---|---:|---:|
+| Read four measures | 296 µs | 293 µs |
+| Write one measure and undo directly | 2.08 µs | 2.27 µs |
+| Write one measure and undo through the tool | 8.89 ms | 0.59 ms |
+| Lay out eight visible measures | 64.1 µs | 60.6 µs |
+
+The original reply validated all 160,000 notes twice. When the meter and
+measure count agree, the comparison now skips matching staves in the two
+songs. It checks every measure of a changed staff because a tuning or tie
+can affect later measures. The edit benchmark includes parsing, staging,
+the change summary and handover of the steps. It excludes the window,
+transport and network. Preparing a reply still costs more than making the
+edit directly.

@@ -44,6 +44,18 @@ def _mark(private: float, threads: int, handles: int) -> dict:
 
 
 class AppLines(unittest.TestCase):
+    def test_chat_checks_require_the_requested_stage(self) -> None:
+        scenario = usage.Scenario("chat", ["app", "--chat-check", "turn"], hold=10)
+        run = usage.Run(0, 10.1, 0.1, 80, 90, 0, 0, output=HELD)
+        self.assertIsNotNone(usage._run_failure_reason(scenario, run))
+        run.output += "chat: open, panel 23.5 ms, turn 0.0 ms\r\n"
+        self.assertIsNotNone(usage._run_failure_reason(scenario, run))
+        run.output = HELD + "chat: turn, panel 23.5 ms, turn 51.2 ms\r\n"
+        self.assertIsNone(usage._run_failure_reason(scenario, run))
+        self.assertEqual(usage.parse_chat(run.output),
+                         {"mode": "turn", "panel_ms": 23.5, "turn_ms": 51.2})
+        self.assertIsNone(usage.parse_chat("chat: turn, panel 23.5 ms"))
+
     def test_held_counts_become_rates_over_the_span_counted(self) -> None:
         self.assertEqual(usage.parse_held(HELD), {"wake_ups_per_s": 2.4, "frames_per_s": 0.0})
 

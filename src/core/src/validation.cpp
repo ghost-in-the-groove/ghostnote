@@ -274,12 +274,34 @@ std::string_view issueName(IssueKind kind) noexcept {
     return "unknown";
 }
 
-std::vector<Issue> validate(const Song& song) {
+namespace {
+
+bool sameMeter(const Song& song, const Song& other) {
+    if (song.measureCount() != other.measureCount()) {
+        return false;
+    }
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        if (song.measureHeader(m).timeSignature != other.measureHeader(m).timeSignature) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<Issue> validateStaves(const Song& song, const Song* skipMatching) {
     std::vector<Issue> issues;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const Track& track = song.track(t);
+        const auto* other =
+            skipMatching && t < skipMatching->trackCount() ? &skipMatching->track(t) : nullptr;
         for (std::size_t s = 0; s < track.staffCount(); ++s) {
             const Staff& staff = track.staff(s);
+            // Tuning, ties and measure repeats can reach beyond an edited
+            // measure, but never into another staff. Unchanged measures
+            // compare by address in a copy of the song (ADR-0051).
+            if (other && s < other->staffCount() && staff == other->staff(s)) {
+                continue;
+            }
             const Tuning* tuning = staff.tuning() ? &*staff.tuning() : nullptr;
             for (std::size_t m = 0; m < staff.measureCount(); ++m) {
                 if (const SharedOptional<Tuning>& change = staff.measure(m).tuning;
@@ -308,6 +330,16 @@ std::vector<Issue> validate(const Song& song) {
         }
     }
     return issues;
+}
+
+} // namespace
+
+std::vector<Issue> validate(const Song& song) {
+    return validateStaves(song, nullptr);
+}
+
+std::vector<Issue> validateChangedStaves(const Song& song, const Song& other) {
+    return validateStaves(song, sameMeter(song, other) ? &other : nullptr);
 }
 
 namespace {

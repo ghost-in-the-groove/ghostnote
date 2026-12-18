@@ -21,6 +21,7 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/page_layout.hpp>
+#include <ghostnote/steps/song_changes.hpp>
 
 #include "job_lane.hpp"
 #include "layout_memories.hpp"
@@ -228,6 +229,7 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int selectionFirst READ selectionFirst NOTIFY selectionChanged)
     Q_PROPERTY(int selectionLast READ selectionLast NOTIFY selectionChanged)
     Q_PROPERTY(int selectionRevision READ selectionRevision NOTIFY selectionChanged)
+    Q_PROPERTY(bool hasHighlights READ hasHighlights NOTIFY highlightsChanged)
     // Piano roll note selection (ADR-0302).
     Q_PROPERTY(bool hasRollSelection READ hasRollSelection NOTIFY selectionChanged)
     Q_PROPERTY(int rollSelectionCount READ rollSelectionCount NOTIFY selectionChanged)
@@ -1049,6 +1051,13 @@ public:
     /// Where the selected measures are on page `index`, in staff spaces from the
     /// page's top-left corner: one rectangle per measure, across its system.
     Q_INVOKABLE QVariantList selectionBoxes(int index) const;
+    /// Just the measures an action changed (ADR-0452), separate from the
+    /// player's selection. Ranges are inclusive, sorted and disjoint.
+    using Highlights = std::vector<steps::MeasureSpan>;
+    void highlight(std::shared_ptr<const Highlights> ranges);
+    [[nodiscard]] bool hasHighlights() const { return highlights_ && !highlights_->empty(); }
+    Q_INVOKABLE QVariantList highlightBoxes(int index) const;
+    Q_INVOKABLE void clearHighlights();
     /// Where measure `measure` (from 0) is on page `index`, as selectionBoxes()
     /// gives it; an empty rectangle when the page does not show it.
     Q_INVOKABLE [[nodiscard]] QRectF measureBox(int index, int measure) const;
@@ -1189,6 +1198,11 @@ public:
     }
     /// The caret, the input duration and the selection.
     [[nodiscard]] const core::EditSession& session() const noexcept { return session_; }
+    /// The metrics used to lay out this song, including for edits that lock breaks.
+    [[nodiscard]] static const notation::EngravingFont* musicFont();
+    /// A revision is unique within one document, not across songs opened here.
+    [[nodiscard]] std::uint64_t documentNumber() const noexcept { return documentsMade_; }
+    [[nodiscard]] std::uint64_t editRevision() const noexcept { return states_.now().revision; }
     /// Ends the wait for a second digit, as an edit at the caret does before
     /// it is made (core::EditSession::endTyping()).
     void endTyping() noexcept { session_.endTyping(); }
@@ -1212,6 +1226,17 @@ public:
     /// holds beside its measures, such as its chains of effects
     /// (EffectChainEditor, ADR-0413).
     bool executeEdit(std::unique_ptr<core::Command> command) { return execute(std::move(command)); }
+
+    /// A run of edits with a common intention, split at intervening edits or
+    /// the history limit. Keep the revision before notifying the window.
+    struct EditRun {
+        std::uint64_t revision = 0;
+        bool split = false;
+        core::IndexMove measures{};
+    };
+    bool executeEdit(std::unique_ptr<core::Command> command, EditRun& run) {
+        return execute(std::move(command), &run);
+    }
 
     class RollSelectionScope {
     public:
@@ -1279,6 +1304,7 @@ signals:
     void caretHeld(double spaces, int pages);
     void inputChanged();
     void selectionChanged();
+    void highlightsChanged();
     void customVelocityChanged();
     void customTimingChanged();
     void clipboardChanged();
@@ -1327,7 +1353,7 @@ private:
     /// Keeps the recovery copy in step with the history: written a while
     /// after an unsaved change, removed once there are none.
     void keepRecovery();
-    bool execute(std::unique_ptr<core::Command> command);
+    bool execute(std::unique_ptr<core::Command> command, EditRun* run = nullptr);
     void syncRecordingState();
     /// The measures a lock, an unlock or a count of layout adjustments acts
     /// on, [first, last): the selected ones (the caret's when none is
@@ -1493,6 +1519,7 @@ private:
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;
     int selectionRevision_ = 0;
+    std::shared_ptr<const Highlights> highlights_;
     std::vector<core::RollNoteRef> rollSelection_{};
     std::optional<core::RollNoteRef> rollAnchor_{};
     std::optional<core::RollNoteRef> rollFocus_{};

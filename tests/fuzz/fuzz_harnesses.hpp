@@ -29,6 +29,8 @@ int ghost(std::span<const std::uint8_t> bytes) noexcept;
 int sfz(std::span<const std::uint8_t> bytes) noexcept;
 int wav(std::span<const std::uint8_t> bytes) noexcept;
 int flac(std::span<const std::uint8_t> bytes) noexcept;
+int mcp(std::span<const std::uint8_t> bytes) noexcept;
+int acp(std::span<const std::uint8_t> bytes) noexcept;
 int nam(std::span<const std::uint8_t> bytes) noexcept;
 
 } // namespace ghostnote::fuzz

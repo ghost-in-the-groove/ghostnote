@@ -14,6 +14,24 @@ Qt Quick / QML user interface.
 
 ## The score view (ADR-0015)
 
+`ChatHost` (`src/chat_host.hpp`, ADR-0452) starts each edit with the shown
+document's session and a separate clipboard. A turn is tied to that tab and
+song. `ScoreDocument::EditRun` joins consecutive calls before the window sees
+the edit, and a failed turn can undo only its own latest revision. View and
+transport requests go through the document and its audio controller.
+The host and score share the ranges a turn changed. Only visible pages
+look up their boxes. Escape or another edit clears the marks without
+touching the selection. Reading leaves the last edit available to undo.
+`src/chat_window.hpp` paints up to eight measures into a PNG at most 1024
+pixels across. File requests need consent every time. Saving in place uses
+the current native file, and the window asks the player to choose any other
+file through its existing dialogs.
+
+`ChatSocket` (`src/chat_socket.hpp`) serves one conversation on the window
+thread through a local socket. A separate instance for outside programs can
+publish its name and token to an owner-only file in the app's local data
+folder. Stopping it closes existing connections and removes its file.
+
 | File | What it does |
 |---|---|
 | `src/score_style_settings.hpp`, `src/score_style.hpp` | `WindowState` remembers the engraving and staff stroke from Settings ▸ Score. Each window publishes changes through `ScoreStyleSettings`. A page captures its style when dispatching a paint and compares it before reusing a texture. `ScoreArtwork` builds an alternative family’s paths once on demand. PDF export captures the same style from the document’s window before queuing the job (ADR-0455). |
@@ -261,6 +279,7 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
       [--smoke-test [--hold-still | --follow | --updates-from FOLDER
                      | --crash-after-recovery-copy]]
       [--screenshot OUT.png] [--play] [--hold SECONDS] [--every-view]
+      [--chat-check closed|open|turn]
       [--stop-after SECONDS] [--minimised] [--type-notes COUNT] [--cycles COUNT]
 ```
 
@@ -303,6 +322,10 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   ADR-0192). Every smoke test also fails when no TLS backend loads.
 - `--screenshot OUT.png` saves the window once it is shown and quits.
 - `--play` starts playback once the song is shown; when any audio blocks run during a check or measurement, the app prints an `audio-blocks:` line with the device's rate, block size, frame budget, median, 99th percentile, worst block time, and overruns for `scripts/usage.py`.
+- `--chat-check closed|open|turn` with `--hold` measures the window with the
+  chat unloaded, open and idle, or after a recorded edit and its undo. The
+  recorded turn uses a temporary folder and a loopback server. See the
+  [measurements](../../docs/performance.md#chat-on-the-large-song).
 - `--hold SECONDS`, for measuring: once the window is ready (the song laid out
   and painted, playing with `--play`), prints `hold: N s`, stays open that long
   with nothing of the check running, then quits as a check does, leaving the
@@ -413,6 +436,32 @@ ghostnote [FILE...] [--track N|all] [--view notation|tab|both] [--seek SECONDS]
   `--screenshot` the app prints `theme: ID (light|dark)`, which
   `app.smoke_theme_*` check, one test a theme; an unknown id is refused with
   the list.
+
+## Chat servers
+
+Opening the picker probes only the local Ollama (11434), LM Studio (1234)
+and llama.cpp (8080) ports, without credentials. A custom address names
+the full chat completions endpoint. Enter the context size when the server
+does not report one. Redirects are refused. For an endpoint with a key,
+Ghostnote uses the system keychain (ADR-0453). Linux needs
+`/usr/bin/secret-tool` from libsecret for persistence. Without a working
+keychain the key lasts for this run.
+
+## Chat commands
+
+View ▸ Chat actions lists the conversation controls. Bind them like the
+other menu commands in Keys. When a sentence matches no command, the
+palette offers **Ask in the chat**. Enter copies the words into the
+composer for review. Only Send starts the turn.
+
+## Hosted chat
+
+An open chat starts its selected ACP command on the first message. The
+command runs in a temporary directory in the application data directory.
+Only the relay gets the socket name and token in its environment. A Windows
+job or a Unix process group stops the command and its children together
+when the window closes or after ten idle minutes. The test executable
+`ghostnote_recorded_acp` exercises the same relay without a sign-in.
 
 ## Tests
 

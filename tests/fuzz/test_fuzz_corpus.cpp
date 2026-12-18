@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Replays every fuzz corpus seed and regression case without libFuzzer so all
-// 11 reader fuzz targets run under CTest on every platform and sanitizer preset.
+// reader fuzz targets run under CTest on every platform and sanitizer preset.
 #include <ghostnote/audio/flac_reader.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/sfz.hpp>
@@ -34,7 +34,7 @@ struct TargetSpec {
     FuzzFn run;
 };
 
-constexpr std::array<TargetSpec, 11> kTargets{{
+constexpr std::array<TargetSpec, 13> kTargets{{
     {"fuzz_gp3_5", &ghostnote::fuzz::gp35},
     {"fuzz_gpx", &ghostnote::fuzz::gpx},
     {"fuzz_gp6_8", &ghostnote::fuzz::gp68},
@@ -46,6 +46,8 @@ constexpr std::array<TargetSpec, 11> kTargets{{
     {"fuzz_wav", &ghostnote::fuzz::wav},
     {"fuzz_flac", &ghostnote::fuzz::flac},
     {"fuzz_nam", &ghostnote::fuzz::nam},
+    {"fuzz_acp", &ghostnote::fuzz::acp},
+    {"fuzz_mcp", &ghostnote::fuzz::mcp},
 }};
 
 std::vector<std::uint8_t> readBytes(const std::filesystem::path& path) {

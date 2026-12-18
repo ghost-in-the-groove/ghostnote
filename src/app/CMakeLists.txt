@@ -7,6 +7,10 @@ qt_standard_project_setup(REQUIRES 6.12
 # Painting of display lists and the list models the views show, in a library
 # of their own so that tests link them without the QML application.
 add_library(ghostnote_app_view STATIC
+  src/chat_keys.cpp
+  src/chat_keys.hpp
+  src/chat_server.cpp
+  src/chat_server.hpp
   src/chord_explorer_model.cpp
   src/chord_explorer_model.hpp
   src/chord_library_model.cpp
@@ -85,7 +89,12 @@ add_library(ghostnote_app_view STATIC
   src/window_state.cpp)
 target_include_directories(ghostnote_app_view PUBLIC src)
 # Qt Network asks GitHub whether a newer Ghostnote is out (ADR-0192).
-target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
+target_link_libraries(ghostnote_app_view PUBLIC Qt6::Gui ghostnote::audio ghostnote::notation ghostnote::update ghostnote::chat PRIVATE ghostnote::io ghostnote::files Qt6::Concurrent Qt6::Network)
+if(WIN32)
+  target_link_libraries(ghostnote_app_view PRIVATE advapi32)
+elseif(APPLE)
+  target_link_libraries(ghostnote_app_view PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 ghostnote_own_source_warnings(ghostnote_app_view)
 
 # The app icon (ADR-0064), drawn from icons/ghostnote.svg (and icons/ghostnote-small.svg
@@ -187,6 +196,11 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Logo.qml
     qml/PublisherLogo.qml
     qml/MusicSymbol.qml
+    qml/ChatPane.qml
+    qml/ChatPicker.qml
+    qml/ChatSettings.qml
+    qml/ChatServices.qml
+    qml/ChatThread.qml
     qml/TunerPane.qml
     qml/UpdatesDialog.qml
     qml/LayoutSettingsDialog.qml
@@ -259,6 +273,14 @@ qt_add_qml_module(ghostnote_app_qml
     src/accessible_controls.cpp
     src/audio_controller.hpp
     src/audio_controller.cpp
+    src/chat_host.hpp
+    src/chat_host.cpp
+    src/chat_window.hpp
+    src/chat_window.cpp
+    src/chat_socket.hpp
+    src/chat_socket.cpp
+    src/chat_process.hpp
+    src/chat_process.cpp
     src/rig_timings.hpp
     src/rig_timings.cpp
     src/asset_loader.hpp
@@ -380,6 +402,10 @@ qt_add_qml_module(ghostnote_app_qml
     src/start_times.cpp
     src/startup.hpp
     src/startup.cpp
+    src/chat_controller.hpp
+    src/chat_controller.cpp
+    src/chat_log.hpp
+    src/chat_log.cpp
     src/tuner_controller.hpp
     src/tuner_controller.cpp
     src/pedal_controller.hpp

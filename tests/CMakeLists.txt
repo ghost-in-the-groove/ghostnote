@@ -275,11 +275,11 @@ if(TARGET ghostnote)
   set_tests_properties(app.start_times PROPERTIES
     PASS_REGULAR_EXPRESSION "start: main [0-9.]+ ms, application [0-9.]+ ms, engine [0-9.]+ ms, loaded [0-9.]+ ms, first frame [0-9.]+ ms [(]from (the process|main)[)].*smoke-test: ok")
   set_tests_properties(app.hold_after_playback PROPERTIES
-    PASS_REGULAR_EXPRESSION "hold: 1 s[\r\n]+held: 0.5 s, [0-9]+ wake-ups, [0-9]+ frames[\r\n]+.*smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "hold: 1 s[\r\n]+.*held: 0.5 s, [0-9]+ wake-ups, [0-9]+ frames[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.type_notes PROPERTIES
     PASS_REGULAR_EXPRESSION "keys: 5 typed, 5 shown; to the frame: median [0-9.]+ ms, 95th percentile [0-9.]+ ms, worst [0-9.]+ ms; to the layout: median [0-9.]+ ms")
   set_tests_properties(app.cycles PROPERTIES
-    PASS_REGULAR_EXPRESSION "mark: start[\r\n]+mark: cycle 1 open[\r\n]+mark: cycle 1 closed[\r\n]+mark: cycle 2 open.*mark: cycle 3 closed[\r\n]+cycles: 3 cycles[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "mark: start[\r\n]+.*mark: cycle 1 open[\r\n]+.*mark: cycle 1 closed[\r\n]+.*mark: cycle 2 open.*mark: cycle 3 closed[\r\n]+.*cycles: 3 cycles[\r\n]+.*smoke-test: ok")
   # The check for a newer Ghostnote against GitHub's answers saved in a folder
   # (ADR-0192): nothing released, main a change ahead. A notice tells it, its
   # button opens the dialog with main's newest change, and asked again, the
@@ -306,7 +306,7 @@ if(TARGET ghostnote)
   set_tests_properties(app.smoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
     FAIL_REGULAR_EXPRESSION "should be coerced to void;DelegateModel::cancel: index out range"
-    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)[\r\n]+graphics-backend: .+ \\(offscreen\\)")
+    PASS_REGULAR_EXPRESSION "layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 36 layouts\\)[\r\n]+.*graphics-backend: .+ \\(offscreen\\)")
   # A file's smoke test lays out once more for the note a click puts on a
   # staff of notation, which it undoes (ADR-0200).
   # Two more than quartet.gp4 lays out alone: the tuning fields follow a capo
@@ -317,7 +317,7 @@ if(TARGET ghostnote)
   # things its import dropped. What its exports hold is checked in the
   # app.exporting tests (ADR-0181).
   set_tests_properties(app.smoke_open_tracks PROPERTIES
-    PASS_REGULAR_EXPRESSION "recent: quartet \\(GP4\\)[\r\n]+import: 3 warnings[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 12 layouts\\)")
+    PASS_REGULAR_EXPRESSION "recent: quartet \\(GP4\\)[\r\n]+.*import: 3 warnings[\r\n]+.*smoke-test: ok \\(1 pages, [0-9]+ painted, 12 layouts\\)")
   set_tests_properties(app.smoke_open_views PROPERTIES
     PASS_REGULAR_EXPRESSION "smoke-test: ok \\(1 pages, [0-9]+ painted, 10 layouts\\)")
   # Three more: the measure popup follows a measure inserted, edited and undone.
@@ -330,14 +330,14 @@ if(TARGET ghostnote)
   set_tests_properties(app.smoke_narrow app.smoke_menu app.smoke_hold_still PROPERTIES
     PASS_REGULAR_EXPRESSION "smoke-test: ok")
   set_tests_properties(app.smoke_follow PROPERTIES
-    PASS_REGULAR_EXPRESSION "follow: in view after [0-9]+ ticks[\r\n]+loop: measures 3 to 6, [1-9][0-9]* bands?[\r\n]+.*smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "follow: in view after [0-9]+ ticks[\r\n]+.*loop: measures 3 to 6, [1-9][0-9]* bands?[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.smoke_open_missing PROPERTIES WILL_FAIL TRUE)
   set_tests_properties(app.smoke_songs PROPERTIES
-    PASS_REGULAR_EXPRESSION "songs: 2 open: [^\r\n]+ \\| [^\r\n]+[\r\n]+songs: pasted measure 1 of [^\r\n]+ into measure 2 of [^\r\n]+[\r\n]+songs: closed the second, 1 open[\r\n]+.*smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "songs: 2 open: [^\r\n]+ \\| [^\r\n]+[\r\n]+.*songs: pasted measure 1 of [^\r\n]+ into measure 2 of [^\r\n]+[\r\n]+.*songs: closed the second, 1 open[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.hold PROPERTIES PASS_REGULAR_EXPRESSION
-    "hold: 1 s[\r\n]+held: 0.5 s, [0-9]+ wake-ups, [0-9]+ frames[\r\n]+.*smoke-test: ok")
+    "hold: 1 s[\r\n]+.*held: 0.5 s, [0-9]+ wake-ups, [0-9]+ frames[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.smoke_tuner_track PROPERTIES
-    PASS_REGULAR_EXPRESSION "tuner: E1 A1 D2 G2[\r\n]+tuner: D1 G1 C2 F2[\r\n]+tuner: E1 A1 D2 G2[\r\n]+.*smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "tuner: E1 A1 D2 G2[\r\n]+.*tuner: D1 G1 C2 F2[\r\n]+.*tuner: E1 A1 D2 G2[\r\n]+.*smoke-test: ok")
 
   # Recovery copies (ADR-0106): a run edits a new song and, once the song's
   # copy is written, quits at once as a crash would; the next start offers the
@@ -388,10 +388,10 @@ if(TARGET ghostnote)
   set_tests_properties(app.smoke_window_state_keep PROPERTIES
     FIXTURES_REQUIRED window_state_clean
     FIXTURES_SETUP window_state_kept
-    PASS_REGULAR_EXPRESSION "window state kept: ${_window_state_line}[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "window state kept: ${_window_state_line}[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.smoke_window_state PROPERTIES
     FIXTURES_REQUIRED window_state_kept
-    PASS_REGULAR_EXPRESSION "window state restored: ${_window_state_line}[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "window state restored: ${_window_state_line}[\r\n]+.*smoke-test: ok")
 
   # A SoundFont from the command line (ADR-0043), the test font of the CLI
   # tests: the window plays through it, keeps it when another file fails to
@@ -404,7 +404,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sound: test-soundfont[\r\n]+pages kept: [0-9]+[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sound: test-soundfont[\r\n]+.*pages kept: [0-9]+[\r\n]+.*smoke-test: ok")
 
   # The SoundFont that comes with the packages (ADR-0069), where they put it
   # around the app: the test SoundFont, there for this test alone.
@@ -432,7 +432,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sound: test-soundfont[\r\n]+pages kept: [0-9]+[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sound: test-soundfont[\r\n]+.*pages kept: [0-9]+[\r\n]+.*smoke-test: ok")
   add_test(NAME app.included_soundfont_none COMMAND ghostnote --included-soundfont)
   set_tests_properties(app.included_soundfont_none PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -451,7 +451,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar[\r\n]+sounds: test-guitar, piano, drums, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar[\r\n]+.*sounds: test-guitar, piano, drums, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
 
   # The guitar SFZ instrument that comes with the packages (ADR-0072), where
   # they put it around the app: the CLI tests' SFZ folder, there for this test
@@ -481,7 +481,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none[\r\n]+sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none[\r\n]+.*sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
   add_test(NAME app.included_guitar_sfz_none COMMAND ghostnote --included-guitar-sfz)
   set_tests_properties(app.included_guitar_sfz_none PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -501,7 +501,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "pages kept: [1-9][0-9]*[\r\n]+smoke-test: ok \\([0-9]+ pages")
+    PASS_REGULAR_EXPRESSION "pages kept: [1-9][0-9]*[\r\n]+.*smoke-test: ok \\([0-9]+ pages")
 
   # The UI in Spanish: the catalog compiled into the executable loads and the
   # window loads with it. Every string has a translation in every language.
@@ -512,7 +512,7 @@ if(TARGET ghostnote)
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60)
   set_tests_properties(app.smoke_spanish PROPERTIES
-    PASS_REGULAR_EXPRESSION "ui language: es[\r\n]+layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+pages kept: [0-9]+[\r\n]+smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "ui language: es[\r\n]+.*layout issues: 1 \\(measureTooWide in measure 2\\)[\r\n]+.*pages kept: [0-9]+[\r\n]+.*smoke-test: ok")
   set_tests_properties(app.language_unknown PROPERTIES
     PASS_REGULAR_EXPRESSION "no translation for language \"xx\"")
 

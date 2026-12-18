@@ -784,6 +784,15 @@ _AUDIO_BLOCKS = re.compile(
 _GRAPHICS_BACKEND = re.compile(r"^graphics-backend: (.+?) \(([^()\r\n]+)\)\r?$", re.MULTILINE)
 
 
+def parse_chat(output: str) -> dict | None:
+    """Timing of a completed, requested panel check (ADR-0452)."""
+    match = re.search(r"^chat: (closed|open|turn), panel (\d+\.\d+) ms, turn (\d+\.\d+) ms\r?$",
+                      output, re.MULTILINE)
+    if not match:
+        return None
+    return {"mode": match[1], "panel_ms": float(match[2]), "turn_ms": float(match[3])}
+
+
 def parse_held(output: str) -> dict | None:
     """The app's `held:` line as rates: wake-ups of its event loop and frames
     shown, a second, over the span it counted."""
@@ -1080,6 +1089,10 @@ def _run_failure_reason(scenario: Scenario, run: Run) -> str | None:
         return "truncated output: missing keys summary"
     if "--cycles" in scenario.cmd and not run.marks:
         return "truncated output: missing cycle marks"
+    if "--chat-check" in scenario.cmd:
+        result = parse_chat(run.output)
+        if not result or result["mode"] != scenario.cmd[scenario.cmd.index("--chat-check") + 1]:
+            return "missing or incomplete chat check"
     if "--smoke-test" in scenario.cmd and "smoke-test: ok" not in run.output:
         return "truncated output: missing smoke-test ok line"
     if scenario.validate is not None:
@@ -1146,6 +1159,9 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
                 "written_mib": run.written,
                 "output_mib": file_mib,
             }
+            chat = parse_chat(run.output)
+            if chat:
+                record["chat"] = chat
             graphics = parse_graphics_backend(run.output)
             if graphics is not None:
                 record["graphics_backend"] = graphics["label"]
@@ -1201,6 +1217,11 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
                 row[f"hold_{key}"] = _median([r.hold.get(key) for r in all_runs])
             for key in ("wake_ups_per_s", "frames_per_s"):
                 row[f"hold_{key}"] = _median([h.get(key) for h in held])
+        chat_runs = [record["chat"] for record in run_records if "chat" in record]
+        if chat_runs:
+            row["chat_mode"] = chat_runs[0]["mode"]
+            for key in ("panel_ms", "turn_ms"):
+                row["chat_" + key] = _median([item[key] for item in chat_runs])
         starts = [m for m in (parse_start(r.output) for r in all_runs) if m is not None]
         if starts:
             row["start_from"] = starts[0]["from"]
@@ -1330,6 +1351,16 @@ def markdown(results: list[dict], *, system: str | None = None) -> str:
             f"{_fmt(r.get('hold_wake_ups_per_s'))} | {_fmt(r.get('hold_switches_per_s'))} | "
             f"{_fmt(r.get('hold_frames_per_s'))} | {_count(r.get('hold_threads'))} | "
             f"{_count(r.get('hold_handles'))} |\n" for r in held)
+    chat = [r for r in passing if "chat_mode" in r]
+    if chat:
+        baseline = next((r.get("hold_private") for r in chat if r["chat_mode"] == "closed"), None)
+        text += ("\n| Chat | Panel ms | Recorded turn ms | Private MiB above closed |\n"
+                 "|---|---|---|---|\n")
+        for r in chat:
+            private = r.get("hold_private")
+            delta = private - baseline if private is not None and baseline is not None else None
+            text += (f"| {r['chat_mode']} | {_fmt(r['chat_panel_ms'])} | "
+                     f"{_fmt(r['chat_turn_ms'])} | {_signed(delta)} |\n")
     started = [r for r in passing if "start_from" in r]
     if started:
         text += ("\n| Start-up, ms from the process | Main | Application made | Engine loading "
@@ -1644,6 +1675,12 @@ def main(argv: list[str] | None = None) -> int:
                     Scenario("app: large song open and idle", [a, str(large), *size, "--hold",
                                                                hold], hold=args.hold, app=True),
                 ]
+                if "--chat-check" in help_text:
+                    for mode in ("closed", "open", "turn"):
+                        scenarios.append(Scenario(
+                            f"app: chat {mode} on the large song",
+                            [a, str(large), *size, "--hold", hold, "--chat-check", mode],
+                            hold=args.hold, app=True))
                 if "--every-view" in help_text:
                     # One view of every track kept laid out, then the six of them
                     # (ADR-0175, ADR-0242).

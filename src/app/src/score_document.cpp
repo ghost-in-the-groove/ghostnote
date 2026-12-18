@@ -3927,7 +3927,11 @@ void ScoreDocument::exportPdf(const QUrl& file) {
         [this, local](const std::exception_ptr& failure) { exportFailed(local, failure); });
 }
 
-bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
+const notation::EngravingFont* ScoreDocument::musicFont() {
+    return musicMetrics();
+}
+
+bool ScoreDocument::execute(std::unique_ptr<core::Command> command, EditRun* run) {
     if (!document_ || !command) {
         return false;
     }
@@ -3938,6 +3942,14 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
         emit editFailed(qstring(error.what()));
         return false;
     }
+    if (run) {
+        if (run->revision != 0 &&
+            !document_->joinNewest(run->revision, std::string(document_->undoName()))) {
+            run->split = true;
+        }
+        run->revision = document_->revision();
+        run->measures = document_->lastChanges().measures;
+    }
     readings_.discardHistory(document_->oldestRevision(), parent);
     session_.songChanged(document_->song(), document_->lastChanges());
     edited();
@@ -3947,6 +3959,7 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command) {
 // After an edit, undo or redo: show the new song, the indices held following
 // the tracks and measures it moved.
 void ScoreDocument::edited() {
+    clearHighlights();
     const core::Changes changes = document_->lastChanges();
     // Playback hears the edit once its sequence is built (resequence()); until
     // then it plays on as before, with the new mix. An edit of no sound or
@@ -5074,6 +5087,7 @@ bool ScoreDocument::showEdit(bool changed) {
 }
 
 void ScoreDocument::startSession(std::size_t track) {
+    clearHighlights();
     const core::Duration input = session_.input();
     const bool hadRoll = clearRollSelectionInternal();
     session_.start(track);
@@ -5196,6 +5210,43 @@ QVariantList ScoreDocument::selectionBoxes(int index) const {
     const core::EditSession::Measures selected = session_.selection();
     for (const notation::MeasureBox& box : (*pages_)[static_cast<std::size_t>(index)]->measures) {
         if (box.index >= selected.first && box.index <= selected.last()) {
+            boxes.append(QRectF(box.x, box.y, box.width, box.height));
+        }
+    }
+    return boxes;
+}
+
+void ScoreDocument::highlight(std::shared_ptr<const Highlights> ranges) {
+    highlights_ = std::move(ranges);
+    emit highlightsChanged();
+}
+
+void ScoreDocument::clearHighlights() {
+    if (highlights_) {
+        highlight(nullptr);
+    }
+}
+
+QVariantList ScoreDocument::highlightBoxes(int index) const {
+    QVariantList boxes;
+    if (!hasHighlights() || !pages_ || index < 0 || index >= static_cast<int>(pages_->size())) {
+        return boxes;
+    }
+    const auto& measures = (*pages_)[static_cast<std::size_t>(index)]->measures;
+    if (measures.empty()) {
+        return boxes;
+    }
+    // Both sequences are ordered. Skip everything before this visible page.
+    auto range = std::ranges::lower_bound(*highlights_, measures.front().index, {},
+                                          &steps::MeasureSpan::last);
+    for (const auto& box : measures) {
+        while (range != highlights_->end() && range->last < box.index) {
+            ++range;
+        }
+        if (range == highlights_->end()) {
+            break;
+        }
+        if (box.index >= range->first) {
             boxes.append(QRectF(box.x, box.y, box.width, box.height));
         }
     }

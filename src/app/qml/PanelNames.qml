@@ -15,6 +15,8 @@ QtObject {
             return qsTr("Note effects");
         case "song":
             return qsTr("Song and track");
+        case "chat":
+            return qsTr("Chat");
         case "tuner":
             return qsTr("Tuner");
         case "tracks":
@@ -37,6 +39,8 @@ QtObject {
             return Icons.vibrato;
         case "song":
             return Icons.allTracks;
+        case "chat":
+            return Icons.chat;
         case "tuner":
             return Icons.tuner;
         case "tracks":
@@ -60,6 +64,8 @@ QtObject {
             return "view.noteEffects";
         case "song":
             return "view.songAndTracks";
+        case "chat":
+            return "view.chat";
         case "tuner":
             return "view.tuner";
         case "tracks":

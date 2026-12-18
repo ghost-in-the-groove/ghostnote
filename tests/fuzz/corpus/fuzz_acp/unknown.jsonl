@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"resume":{}}}}}
+{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","configOptions":[]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"newer","text":"ignored"}}}
+{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}

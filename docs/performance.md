@@ -543,6 +543,62 @@ MusicXML, 0.32 MiB as `.ghost`); the huge one 1500 measures (360k notes,
 73.3 MiB of MusicXML, 0.95 MiB as `.ghost`). Each scenario runs three times and
 reports the median.
 
+### Chat on the large song
+
+Run `python scripts/ghostnote.py usage -- --only "app: chat" --runs 3 --hold 3`
+for the three cases in ADR-0452. Add `--offscreen` for a headless run and
+`--json chat.json` for each run's figures. Keep the rendering backend and
+window size the same across runs.
+
+Each process opens the same score. **Closed** checks that neither the panel
+nor its controller was created. **Open** shows the panel and leaves it idle.
+**Turn** also sends a prompt to a recorded stream on loopback, approves only
+the expected edit to the first section, checks the edit and streamed answer,
+then undoes the turn and checks that the original revision is back. The log
+for this turn lives in a temporary directory.
+
+The window check samples every 30 ms. Panel time runs from the open request
+to the first sample with a visible panel of nonzero size. Turn time runs
+from sending to the completed answer and settled edit, including the wait
+for the scripted approval. Process peaks include the turn. The hold starts
+after undo has settled. The chat table subtracts the closed run's median
+private memory during the hold from each case's median. The idle table also
+gives CPU use, wake-ups and frames during the hold.
+
+**2026-12-16, Windows, release build.** The large file for this measurement
+has 20 tracks, 500 measures and 120,624 notes. The separate tool benchmark
+uses a generated song with 160,000 notes. Three runs per case with
+`scripts/usage.py --bin build/release/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering gave these medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 55.5 | – | 3.8 | 8.7 | 4.0 |
+| After a turn | 50.4 | 57.3 | 6.9 | 8.7 | 4.0 |
+
+Opening met the 100 ms and 20 MiB targets. With the composer focused,
+the window kept drawing frames during the hold. Median CPU use was
+1.56% of one core while open and 0.00% while closed and after undo.
+These runs include the recorded server in the process for the turn.
+They exclude a hosted process and any remote service latency.
+
+**2026-12-16, Windows, development build.** Three runs per case with
+`scripts/usage.py --bin build/dev/bin --only "app: chat" --runs 3 --hold 3 --offscreen`
+and software rendering. Medians on the large song follow. The private
+memory difference uses the unrounded medians.
+
+| Case | Panel ms | Turn ms | Private MiB above closed | Wake-ups/s | Frames/s |
+|---|---:|---:|---:|---:|---:|
+| Closed | – | – | 0.0 | 0.7 | 0.0 |
+| Open | 497.2 | – | 3.1 | 6.0 | 2.7 |
+| After a turn | 500.0 | 441.7 | 8.5 | 4.7 | 2.0 |
+
+The open panel stayed within 20 MiB but exceeded the 100 ms opening
+target in this build. The composer had focus during the hold. Median
+CPU use rounded to 0.00% of one core in all three cases. These figures
+exclude a hosted process.
+
 **2026-11-27, Windows package.** Before: the package of `main` that morning.
 After: with the release build optimised as MSVC's release (ADR-0144), the
 packages trimmed (ADR-0145), XML element text kept in its element on import,
@@ -1021,6 +1077,63 @@ What it shows:
   put a person's warm start at 14 to 20 ms more to the first frame, 13 of
   them before the engine (`docs/resource-study/startup-and-footprint.md`).
   The 94 ms was the load of that earlier pass.
+
+**2026-12-13, PS-03: draw each menu on first use.** A QML trace of the
+welcome window found 280 menu items. Their labels and icons were made
+before the first frame, even for nested menus. Search and shortcuts need
+the commands immediately. The menu now builds just its own row visuals
+before it measures its width on first opening and keeps them for reuse.
+
+Windows, Qt 6.12.1, release preset (RelWithDebInfo), offscreen at 1280 × 860
+and 1× scale, Segoe UI, without the profiler. Compare `3dcd9b24` with the
+same sources plus this change. One warm-up per build, then five pairs per
+row, reversing the order each round. Each process had an isolated settings
+folder. The score was `tests/corpus/gp/band.gp`. The restored session had
+Note Effects, Song and Tracks open. The missing device case saved a
+nonexistent output and requested `--play` on opening the score.
+
+Run with `--hold 0.35 --size 1280x860 --settings <folder>`. Load is the
+engine-to-loaded interval and Frame is time from process creation to the
+first swap. Ready measures from launching the process until the driver
+prints `hold:` after servicing the event loop, including initial layout
+and paint for a score. It approximates when a command can run and does
+not wait for audio output. Private commit was sampled 140 ms into the
+hold with `process_counters` from `scripts/usage.py`. The last row uses
+`fresh_copy` for the executable and its local DLLs. System and Qt libraries
+may still be cached. All other rows are warm starts.
+
+Before → after, medians except the slowest ready time, which is also the
+nearest-rank 95th percentile for five samples.
+
+| Launch | Load (ms) | Frame (ms) | Ready (ms) | Worst ready (ms) | Private (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Welcome, no recent file | 284.0 → 225.8 | 400.8 → 338.3 | 431.4 → 355.7 | 484.1 → 382.2 | 70.5 → 62.0 |
+| Welcome, one recent file | 280.0 → 235.5 | 392.0 → 344.1 | 411.8 → 362.5 | 493.6 → 375.6 | 70.8 → 62.0 |
+| Open the score | 301.1 → 234.4 | 415.8 → 347.5 | 440.6 → 375.8 | 539.4 → 397.0 | 87.3 → 75.9 |
+| Open with panels restored | 288.8 → 234.5 | 404.1 → 365.0 | 517.8 → 465.4 | 559.6 → 568.6 | 107.8 → 95.4 |
+| Open and request Play, missing device | 292.0 → 232.0 | 427.9 → 346.6 | 520.1 → 437.9 | 595.4 → 468.3 | 83.2 → 74.7 |
+| Welcome, fresh executable and DLL copies | 282.5 → 250.8 | 477.6 → 435.1 | 545.6 → 474.5 | 795.5 → 526.2 | 70.6 → 62.0 |
+
+The welcome window was ready 75.7 ms sooner by the two medians and
+used 8.5 MiB less private memory. The slowest restored-panel run took
+9 ms longer. All measured release starts met the provisional 1.5 s target
+on this setup.
+
+A separate release probe timed the first synchronous activation of each
+menu's row visuals in order after the welcome window appeared. It sampled
+process private commit immediately around that step. This isolates the
+work moved to first use, excluding popup placement, animation and display.
+Commit changes depend on allocator reuse. Five runs, with the same menus
+and submenus still closed when measured.
+
+| Menu | Items incl. separators | Median (ms) | Worst / p95 (ms) | Median extra commit (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| File | 11 | 2.44 | 2.67 | 108 |
+| Edit | 28 | 4.33 | 4.54 | 812 |
+| View | 29 | 3.90 | 4.11 | 960 |
+| Layout | 20 | 2.45 | 2.56 | 144 |
+| Sound | 20 | 3.17 | 3.46 | 896 |
+| Help | 7 | 0.75 | 0.79 | 260 |
 
 ## Amp captures
 
@@ -3832,6 +3945,43 @@ Audio device in all playing runs: 44,100 Hz, 441 frames (10,000.0 µs budget,
 playing, `37.4 / 39.8 / 43.5 ms` all tracks playing, 0 overruns). Across all 36
 runs, `layouts` ran 41–42/41–42 (0 skipped, 0 stale) and `sequences` ran 40/40
 (0 skipped, 0 stale). `DESIGN-3` is closed with no code change.
+
+## Chat requests (ADR-0452)
+
+Measured on 2026-12-16 by the six offline replays in
+`tests/chat/tasks/reply_bytes.json`. Count the UTF-8 bytes of the context
+tool's header and song summary once, then the compact replies to the
+listed calls. Exclude fixture setup, player text, the fixed instructions
+and definitions, transport framing and provider-specific history.
+The test rejects a larger reply budget or a different number of calls.
+
+| Task | Calls | Bytes |
+|---|---:|---:|
+| Write four measures | 1 | 248 |
+| Drum fill | 1 | 226 |
+| Transpose a section | 2 | 335 |
+| Change a tuning | 1 | 256 |
+| Explain a passage | 1 | 213 |
+| Clear a validation issue | 2 | 424 |
+
+On Windows, the release build of `bench -- "[chat]"` took **293 µs** on
+average to return the first page of four measures across all 20 tracks
+of the 500-measure song (100 samples, 2026-12-16). The limit is 5 ms.
+
+| Operation | Original | Skip unchanged staves |
+|---|---:|---:|
+| Read four measures | 296 µs | 293 µs |
+| Write one measure and undo directly | 2.08 µs | 2.27 µs |
+| Write one measure and undo through the tool | 8.89 ms | 0.59 ms |
+| Lay out eight visible measures | 64.1 µs | 60.6 µs |
+
+The original reply validated all 160,000 notes twice. When the meter and
+measure count agree, the comparison now skips matching staves in the two
+songs. It checks every measure of a changed staff because a tuning or tie
+can affect later measures. The edit benchmark includes parsing, staging,
+the change summary and handover of the steps. It excludes the window,
+transport and network. Preparing a reply still costs more than making the
+edit directly.
 
 ## SFZ libraries in the release build
 

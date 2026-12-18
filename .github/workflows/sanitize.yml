@@ -17,6 +17,8 @@ on:
       - src/io/**
       - src/notation/**
       - src/update/**
+      - src/steps/**
+      - src/chat/**
       - src/cli/**
       - tests/**
       - "!tests/app/**"

@@ -21,7 +21,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 | --- | --- | --- | --- | --- | --- | --- |
 | CORE-2 | Tuning and clef in force are found by a backward scan per call, quadratic when a caller asks once per measure | cpu | low | S | done | `src/core/src/song.cpp:188`, `src/core/src/transpose.cpp:235`, `src/notation/src/layout_common.cpp:1051` |
-| CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | partial | `src/core/src/transpose.cpp:232` |
+| CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | done | `src/core/src/transpose.cpp:232` |
 | CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | done | `src/core/src/commands.cpp:121` |
 | CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | partial | `src/core/include/ghostnote/core/parallel.hpp:21` |
 | CORE-5 | Command objects, headers and song information are not counted by the history cap | memory | low | S | partial | `src/core/src/commands.cpp:390`, `src/core/include/ghostnote/core/document.hpp:58` |
@@ -79,7 +79,7 @@ Measured (`release` preset, Windows MSVC x64, 100 samples mean):
 
 Where: `src/core/src/transpose.cpp:232`.
 
-Axis, impact, effort, verdict: memory, low, M, partial.
+Axis, impact, effort, verdict: memory, low, M, done.
 
 Evidence:
 
@@ -101,6 +101,32 @@ Proposal: measure first. If real songs hold shared measures, then in `makeTransp
 How to measure it: count distinct measure objects before and after a transposition on real files (a debug counter over `sharedMeasure` addresses) to see whether sharing inside a song exists at all; then the recorded case "transpose 20 times: peak working set; undo steps kept" (404 MB, 5 steps) and `Document::historyBytes()` per step.
 
 Second reading: the code and the recorded numbers are as stated (`docs/performance.md`, row of 2026-11-26; ADR-0121). The clipboard does share measures on paste. What changed: the headline 49 to 58 MB is the price of a decision already taken, not a defect, so the impact is set to low. Only the object overhead (estimate) and the loss of sharing (unknown until counted) are open, and the reuse must compare results, since the same source measure can be placed differently on the strings.
+
+Measured before changing anything:
+
+- **Corpus sharing**: across 59 corpus files (`.gp`, `.gpx`, `.gp5`, `.gp4`, `.gp3`, `.musicxml`, `.mid`, `.kar`, `.txt`), 0 files started with shared measures (`distinctPtrs == totalMeasures` in every file; importers build independent `Measure` objects). Sharing within a song arises from `makePaste` (`src/core/src/clipboard.cpp`) and empty measures from `appendMeasures` / `insertMeasures` (`src/core/src/song.cpp`).
+- **20 transpositions on 20 tracks x 1500 measures (`release` preset, Windows MSVC x64)**:
+  - Unshared (`240,000` notes, `30,000` distinct `sharedMeasure` pointers): `Document::historyBytes()` is `62.03 MiB` per step (`248.11 MiB` for the `4` steps kept under the `256 MiB` cap), peak working set `432.3 MiB`, private bytes `439.2 MiB` at step 20.
+  - Pasted/shared (`50` measures copied and pasted `29` times via `makePaste`, `1,000` distinct `sharedMeasure` pointers): on step 1, distinct `sharedMeasure` pointers exploded from `1,000` to `30,000`, `Document::historyBytes()` reached `62.03 MiB` (`248.11 MiB` across `4` kept steps), and memory grew from `10.1 MiB` working set (`5.7 MiB` private bytes) to `80.4 MiB` (`77.3 MiB` private) at step 1 and `431.9 MiB` peak working set (`441.6 MiB` private) at step 20.
+- **Per-command objects**: `sizeof(ReplaceMeasure)` is `88` bytes (`sizeof(CommandGroup)` is `80` bytes). For `30,000` measures, the command structs add `2.64 MB` (`~3.4 MB` with `unique_ptr` entries and heap headers, ~5 % of the `62.03 MiB` step, uncounted by `heldBytes()`), and `apply` / `revert` on `20 tracks x 500 measures` takes `196.3 µs`.
+
+Done (2026-12-18):
+
+- `makeTranspose` (`src/core/src/transpose.cpp`) detects repeated `SharedValue<Measure>` handles per staff (scanning pointers only where `shared.isShared()` is true, so unshared staves without a snapshot pay no extra allocations, and sorting once per staff when a snapshot is alive), caches transposed `SharedValue<Measure>` results per source pointer, and passes the cached `SharedValue<Measure>` to `ReplaceMeasure` whenever `*cached == content` (so tuning changes and string-following divergence stay exact).
+- Kept per-measure `ReplaceMeasure` commands rather than adding a `ReplaceMeasureRun` command: the ~5 % per-command overhead does not justify a new command structure. `ReplaceMeasure::heldBytes()` continues to count `content_.get()` by value (`62.03 MiB` per 30,000-measure step).
+- Covered across equal pasted measures, tuning-change divergence, string-following divergence, chord-only rests, undo, and redo in `tests/core/test_core3_transpose_sharing.cpp`.
+
+Measured after (`release` preset, Windows MSVC x64):
+
+| Case | Before | After | Change |
+|---|---:|---:|---:|
+| Pasted `20 x 1500`, distinct `sharedMeasure` pointers (steps 1..20) | `1,000 -> 30,000` | `1,000 -> 1,000` | sharing preserved |
+| Pasted `20 x 1500`, 20 transpositions peak working set | `431.9 MiB` | `38.7 MiB` | `-91.0 %` |
+| Pasted `20 x 1500`, 20 transpositions private bytes at step 20 | `441.6 MiB` | `32.7 MiB` | `-92.6 %` |
+| Pasted `20 x 1500`, `Document::historyBytes()` / kept steps | `248.11 MiB` (`4` steps) | `248.11 MiB` (`4` steps) | — (`heldBytes()` counts by value) |
+| `makeTranspose: 20 tracks x 500 measures` (100 samples mean) | `18.32 ms` | `18.21 ms` | within noise |
+| `makeTranspose: 20 tracks x 2000 measures` (100 samples mean) | `104.04 ms` | `103.03 ms` | within noise |
+| `transpose every track a semitone and undo, a snapshot alive` (100 samples mean) | — | `26.76 ms` | — |
 
 ### CORE-1 · `ReplaceMeasure::apply` copies beats to decide whether the sound changed
 

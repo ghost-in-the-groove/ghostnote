@@ -22,7 +22,7 @@ Interface thread. It pays `publish()`, the deletion of the song before, and the 
 | AUDIO-4 | Each SoundFont track is its own FluidSynth with 128 voices, and the per-voice cost has no recorded breakdown | cpu | medium | M | partial | `src/audio/backend_fluid/src/sound_font.cpp:99` |
 | AUDIO-2 | A track with no voice sounding still runs its whole sound chain while the song plays | cpu | low | M | partial | `src/audio/src/playback.hpp:246` |
 | AUDIO-3 | The song let go of is freed on the interface thread, and only when the transport ticks | memory | low | S | partial | `src/app/src/audio_controller.cpp:405` |
-| AUDIO-5 | The tuner opens its input device and detects pitch on the interface thread | latency | low | S | partial | `src/app/src/tuner_controller.cpp:174` |
+| AUDIO-5 | The tuner opens its input device on a worker thread (`QtConcurrent::run`) | latency | low | S | done (`PS-04`, `0b205aba`, PR #701) | `src/app/src/tuner_controller.cpp:227` |
 
 ### AUDIO-1 · Muted and soloed-out tracks are synthesised in full and then discarded
 
@@ -150,29 +150,26 @@ How to measure it: app `--hold`: open the large song with MuseScore General, pla
 
 Second reading: the code is as described and `docs/performance-study.md` lists it as audio/A8 (low, confirmed), not done. The memory is held, not leaked: it goes at the next play, seek or edit. For an ordinary edit the sounds are kept and shared, so the stale song is only events and buffers, a few megabytes (estimate). The 140 MiB case (old SoundFont sounds held after a switch while paused) was not verified: it holds only if nothing else keeps the font alive, and the app may keep it so the person can switch back. The 10 to 50 ms hitch is a guess with no number behind it. Impact lowered from medium to low. The single-shot tick alone fixes the memory part with a few lines; moving the deletion to a worker is worth it only if the timer shows a hitch.
 
-### AUDIO-5 · The tuner opens its input device and detects pitch on the interface thread
+### AUDIO-5 · The tuner opens its input device on a worker thread (`QtConcurrent::run`)
 
-Where: `src/app/src/tuner_controller.cpp:174`, `src/audio/backend_juce/src/microphone_input.cpp:127`, `src/app/src/tuner_controller.cpp:210`.
+Where: `src/app/src/tuner_controller.cpp:227`, `src/audio/backend_juce/src/microphone_input.cpp:127`.
 
-Axis, impact, effort, verdict: latency, low, S, partial.
+Axis, impact, effort, verdict: latency, low, S, done (`PS-04`, `0b205aba`, PR #701).
 
 Evidence:
 
 ```cpp
-    auto input = std::make_unique<ghostnote::audio::MicrophoneInput>();
-    if (auto opened = input->open(); !opened) {
-        setErrorMessage(tr("No audio input: %1").arg(QString::fromStdString(opened.error())));
-        return;
-    }
+    ghostnote::audio::MicrophoneSource* input =
+        input_.get(); // outlives the job: see ~TunerController()
+    job_ = QtConcurrent::run([input] {
+        auto result = input->open();
+        return result ? QString() : QString::fromStdString(result.error());
+    });
 ```
 
 Why it matters: interface thread, once each time the tuner is shown. `MicrophoneInput::open()` calls `initialiseWithDefaultDevices(2, 0)` and returns when the device is open. The output device was moved to a worker for this reason (ADR-0122); the input was not. Then, every 30 ms, `poll()` runs the detection on the interface thread: 12 to 32 ms per second of interface time from the recorded 0.39 to 1.07 ms per window, with single stalls of about 1 ms.
 
-Proposal: open the input the way the output is opened: a worker job, with `listening` turning true when it ends and a second press while it opens taking it back. Leave detection where it is unless a profile shows dropped frames.
-
-How to measure it: a timer around `TunerController::start()` in the release app, cold device then warm, and the longest frame when the tuner panel opens, before and after.
-
-Second reading: the code is as quoted; `start()` is synchronous and no worker is involved. The per-window times are recorded; the length of the freeze is not: no number exists for opening the input, so "seconds" is an estimate that rests on the output's case. It is paid once per opening, by a person who asked for the tuner. Impact lowered from medium to low; the proposal stays because it is small and follows a decision already taken. One qualification: the device manager must be made, used and destroyed in a way its library allows across threads, as the output path already does. The detection part is too small to act on.
+Status: Done via `PS-04` (commit `0b205aba`, PR #701). `TunerController` now opens `MicrophoneInput` asynchronously on a worker thread via `QtConcurrent::run` and properly handles cancellation/retries (`stop()`), while pitch detection stays on the timer as intended ("Leave detection where it is unless a profile shows dropped frames").
 
 ## Already solved
 

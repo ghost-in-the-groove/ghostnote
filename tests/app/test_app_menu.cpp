@@ -9,6 +9,92 @@
 
 #include <memory>
 
+namespace {
+
+// Walk the visual children: a command has text even before it has a label.
+QQuickItem* labelOf(QQuickItem* parent, const QString& text) {
+    for (auto* child : parent->childItems()) {
+        if (child->property("text").toString() == text) {
+            return child;
+        }
+        if (auto* label = labelOf(child, text)) {
+            return label;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("App menu: commands work before the first opening and only that menu makes labels") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(900, 500);
+    window.show();
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import Ghostnote.App
+        Item {
+            id: host
+            property int runs: 0
+            AppMenu {
+                id: menu
+                objectName: "mainMenu"
+                AppMenuItem {
+                    objectName: "command"
+                    command: "file.open"
+                    text: "Open"
+                    keys: "Ctrl+O"
+                    onTriggered: host.runs++
+                }
+                AppMenu {
+                    id: childMenu
+                    title: "Tools"
+                    AppMenuItem {
+                        objectName: "nested"
+                        text: "Nested"
+                    }
+                }
+            }
+            function runShortcut() { menu.itemAt(0).triggered(); }
+            function showMenu() { menu.open(); }
+            function showChild() { childMenu.open(); }
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.create());
+    auto* host = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(host);
+    host->setParentItem(window.contentItem());
+    auto* menu = host->findChild<QObject*>(QStringLiteral("mainMenu"));
+    auto* command = host->findChild<QQuickItem*>(QStringLiteral("command"));
+    auto* nested = host->findChild<QQuickItem*>(QStringLiteral("nested"));
+    REQUIRE(menu);
+    REQUIRE(command);
+    REQUIRE(nested);
+    REQUIRE(QMetaObject::invokeMethod(host, "runShortcut"));
+    CHECK(host->property("runs").toInt() == 1);
+    CHECK(command->property("command").toString() == QStringLiteral("file.open"));
+    CHECK(command->property("keys").toString() == QStringLiteral("Ctrl+O"));
+    CHECK_FALSE(labelOf(command, QStringLiteral("Open")));
+    CHECK_FALSE(labelOf(command, QStringLiteral("Ctrl+O")));
+
+    const auto name = QStringLiteral("Open a score with a much longer name");
+    command->setProperty("text", name);
+    REQUIRE(QMetaObject::invokeMethod(host, "showMenu"));
+    auto* label = labelOf(command, name);
+    auto* keys = labelOf(command, QStringLiteral("Ctrl+O"));
+    REQUIRE(label);
+    REQUIRE(keys);
+    CHECK(menu->property("width").toReal() >= label->implicitWidth() + keys->implicitWidth() + 70);
+    CHECK_FALSE(labelOf(nested, QStringLiteral("Nested")));
+    REQUIRE(QMetaObject::invokeMethod(host, "showChild"));
+    CHECK(labelOf(nested, QStringLiteral("Nested")));
+}
+
 TEST_CASE("App menu: a submenu stays beside its scrolled parent at either window edge") {
     QQmlEngine engine;
     QQuickWindow window;

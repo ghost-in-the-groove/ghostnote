@@ -30,7 +30,7 @@ def _make_fake_workspace(root: Path, targets: tuple[str, ...] = run_fuzzers.FUZZ
 
 class DiscoverPlansTest(unittest.TestCase):
     def test_discovers_every_target(self) -> None:
-        self.assertEqual(len(run_fuzzers.FUZZER_TARGETS), 11)
+        self.assertEqual(len(run_fuzzers.FUZZER_TARGETS), 13)
         with tempfile.TemporaryDirectory() as folder:
             build_dir, corpus_dir, artifacts_dir = _make_fake_workspace(Path(folder))
             plans = run_fuzzers.discover_plans(

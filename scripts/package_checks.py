@@ -128,12 +128,19 @@ class ContainerSpec:
     runtime_packages: tuple[str, ...]
 
 
+# A mirror can change between the Release file and the package index. Retry
+# once, then stop before installing or testing against an incomplete image.
+_UBUNTU_UPDATE = "apt-get update -o APT::Update::Error-Mode=any"
+
 LINUX_CONTAINER_SPECS: tuple[ContainerSpec, ...] = (
     ContainerSpec(
         name="ubuntu-24.04",
         image="ubuntu:24.04",
         install_prefix=(
-            "apt-get update && "
+            f"if ! {_UBUNTU_UPDATE}; then\n"
+            "  sleep 15\n"
+            f"  {_UBUNTU_UPDATE}\n"
+            "fi\n"
             "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends"
         ),
         runtime_packages=UBUNTU_RUNTIME_PACKAGES,

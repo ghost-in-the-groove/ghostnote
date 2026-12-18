@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Micro-benchmarks for ghostnote_core hot paths. Run optimised builds only:
 //   python scripts/ghostnote.py bench
+#include <ghostnote/audio/offline_renderer.hpp>
+#include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/duration.hpp>
@@ -8,9 +10,18 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/parallel.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/io/compression.hpp>
+#include <ghostnote/io/midi.hpp>
+#include <ghostnote/io/musicxml.hpp>
+#include <ghostnote/notation/font_outlines.hpp>
+#include <ghostnote/notation/page_layout.hpp>
+#include <ghostnote/notation/pdf.hpp>
+#include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/notation/staff_layout.hpp>
 
 #include "bench_songs.hpp"
 #include <catch2/benchmark/catch_benchmark.hpp>
@@ -19,11 +30,27 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
+#include <span>
 #include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
 
 using ghostnote::core::Duration;
 using ghostnote::core::Fraction;
@@ -348,5 +375,233 @@ TEST_CASE("model memory footprint", "[benchmark][core][memory]") {
                 song.trackCount(), song.measureCount(), beats, notes,
                 static_cast<double>(bytes) / 1e6,
                 static_cast<double>(bytes) / static_cast<double>(std::max<std::size_t>(notes, 1)));
+    SUCCEED();
+}
+
+namespace {
+
+double processCpuSeconds() {
+#ifdef _WIN32
+    FILETIME created{};
+    FILETIME exited{};
+    FILETIME kernel{};
+    FILETIME user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+        return 0.0;
+    }
+    const auto to100ns = [](FILETIME ft) -> std::uint64_t {
+        return (static_cast<std::uint64_t>(ft.dwHighDateTime) << 32) |
+               static_cast<std::uint64_t>(ft.dwLowDateTime);
+    };
+    return static_cast<double>(to100ns(kernel) + to100ns(user)) * 1e-7;
+#else
+    rusage ru{};
+    if (getrusage(RUSAGE_SELF, &ru) != 0) {
+        return 0.0;
+    }
+    return static_cast<double>(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) +
+           static_cast<double>(ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) * 1e-6;
+#endif
+}
+
+template <typename Fn>
+void measureCore4(const char* label, int rounds, int itersPerRound, Fn&& fn) {
+    std::vector<double> wallMs;
+    std::vector<double> cpuMs;
+    wallMs.reserve(static_cast<std::size_t>(rounds));
+    cpuMs.reserve(static_cast<std::size_t>(rounds));
+    // Warm up once before timing.
+    std::size_t sink = fn();
+
+    for (int r = 0; r < rounds; ++r) {
+        const double cpuStart = processCpuSeconds();
+        const auto wallStart = std::chrono::steady_clock::now();
+        for (int i = 0; i < itersPerRound; ++i) {
+            sink += fn();
+        }
+        const auto wallEnd = std::chrono::steady_clock::now();
+        const double cpuEnd = processCpuSeconds();
+        const double w = std::chrono::duration<double, std::milli>(wallEnd - wallStart).count() /
+                         static_cast<double>(itersPerRound);
+        const double c = ((cpuEnd - cpuStart) * 1000.0) / static_cast<double>(itersPerRound);
+        wallMs.push_back(w);
+        cpuMs.push_back(c);
+    }
+
+    std::sort(wallMs.begin(), wallMs.end());
+    std::sort(cpuMs.begin(), cpuMs.end());
+    const double medWall = wallMs[wallMs.size() / 2];
+    const double medCpu = cpuMs[cpuMs.size() / 2];
+    const double ratio = medWall > 0.0 ? medCpu / medWall : 0.0;
+    std::printf("%-54s | wall %9.3f ms | cpu %9.3f ms | cpu/wall %5.2fx | sink=%zu\n", label,
+                medWall, medCpu, ratio, sink % 97);
+}
+
+} // namespace
+
+TEST_CASE("CORE-4 threshold scaling", "[.][core4]") {
+    using namespace ghostnote::core;
+    // Warm up WorkerPool::shared().
+    {
+        std::atomic<std::size_t> sum{0};
+        forEachIndex(0, 64, std::max(1U, std::thread::hardware_concurrency()),
+                     [&](std::size_t i) { sum += i; });
+    }
+    const unsigned cores = std::max(1U, std::thread::hardware_concurrency());
+    std::printf("Hardware concurrency: %u\n", cores);
+
+    // 1. Empty / lightweight jobs at 1x, 2x, 8x thresholds.
+    const auto runEmpty = [&](const char* name, std::size_t work, std::size_t parallelFrom,
+                              std::size_t jobs, int iters) {
+        const unsigned t = threadsFor(0, work, parallelFrom, jobs);
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "%s (t=%u, j=%zu)", name, t, jobs);
+        measureCore4(buf, 5, iters, [&] {
+            std::atomic<std::size_t> sum{0};
+            forEachIndex(0, jobs, t, [&](std::size_t i) { sum += i; });
+            return sum.load();
+        });
+    };
+
+    std::printf("\n--- Empty jobs ---\n");
+    runEmpty("sys_layout 1x (64m)", 64, 64, 2, 10000);
+    runEmpty("sys_layout 2x (128m)", 128, 64, 4, 10000);
+    runEmpty("sys_layout 8x (512m)", 512, 64, 16, 10000);
+    runEmpty("page_layout 1x (48m)", 48, 48, 48, 10000);
+    runEmpty("page_layout 2x (96m)", 96, 48, 96, 10000);
+    runEmpty("page_layout 8x (384m)", 384, 48, 384, 10000);
+    runEmpty("perf 1x (4096)", 4096, 4096, 80, 10000);
+    runEmpty("perf 2x (8192)", 8192, 4096, 80, 10000);
+    runEmpty("perf 8x (32768)", 32768, 4096, 80, 10000);
+    runEmpty("seq/io 1x (20k)", 20000, 20000, 20, 10000);
+    runEmpty("seq/io 2x (40k)", 40000, 20000, 20, 10000);
+    runEmpty("seq/io 8x (160k)", 160000, 20000, 20, 10000);
+    runEmpty("work==jobs p=2 (n=2)", 2, 2, 2, 10000);
+    runEmpty("work==jobs p=2 (n=4)", 4, 2, 4, 10000);
+    runEmpty("work==jobs p=2 (n=20)", 20, 2, 20, 10000);
+
+    // 2. Real call sites at 1x, 2x, 8x.
+    std::printf(
+        "\n--- Core soundingNotes (kParallelVoiceMeasures=4096, 20 tracks -> 80 parts) ---\n");
+    const Song s52 = ghostnote::bench::largeSong(20, 52);   // 4160 voice-measures (~1x)
+    const Song s103 = ghostnote::bench::largeSong(20, 103); // 8240 (~2x)
+    const Song s410 = ghostnote::bench::largeSong(20, 410); // 32800 (~8x)
+    const Song s500 = ghostnote::bench::largeSong(20, 500); // 40000 (largeSong)
+    measureCore4("soundingNotes 1x (20x52, w=4160)", 5, 100,
+                 [&] { return soundingNotes(s52).size(); });
+    measureCore4("soundingNotes 2x (20x103, w=8240)", 5, 60,
+                 [&] { return soundingNotes(s103).size(); });
+    measureCore4("soundingNotes 8x (20x410, w=32800)", 5, 25,
+                 [&] { return soundingNotes(s410).size(); });
+    measureCore4("soundingNotes large (20x500, w=40000)", 5, 20,
+                 [&] { return soundingNotes(s500).size(); });
+
+    std::printf("\n--- Audio Sequence (kParallelNotes=20000, 20 tracks) ---\n");
+    const Song s63 = ghostnote::bench::largeSong(20, 63);   // 20,160 notes (~1x)
+    const Song s125 = ghostnote::bench::largeSong(20, 125); // 40,000 notes (~2x)
+    measureCore4("Sequence 1x (20x63, 20160 notes)", 5, 60,
+                 [&] { return ghostnote::audio::Sequence(s63).eventCount(); });
+    measureCore4("Sequence 2x (20x125, 40000 notes)", 5, 40,
+                 [&] { return ghostnote::audio::Sequence(s125).eventCount(); });
+    measureCore4("Sequence 8x (20x500, 160000 notes)", 5, 15,
+                 [&] { return ghostnote::audio::Sequence(s500).eventCount(); });
+
+    std::printf("\n--- Notation layoutPages (kParallelMeasures=48/64) ---\n");
+    const auto loadedFont = ghostnote::notation::EngravingFont::fromMetadataFile(
+        std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.json");
+    REQUIRE(loadedFont.has_value());
+    const auto& font = *loadedFont;
+    const std::array<ghostnote::notation::StaffSelection, 2> both{
+        ghostnote::notation::StaffSelection{.view = ghostnote::notation::StaffView::Standard},
+        ghostnote::notation::StaffSelection{.view = ghostnote::notation::StaffView::Tablature}};
+    std::vector<ghostnote::notation::StaffSelection> score;
+    for (std::size_t t = 0; t < s500.trackCount(); ++t) {
+        score.push_back({.track = t});
+    }
+    const auto lay1 = [&](std::size_t m, int iters, const char* lbl) {
+        ghostnote::notation::PageLayoutOptions opts;
+        opts.measureCount = m;
+        measureCore4(lbl, 5, iters, [&] {
+            return ghostnote::notation::layoutPages(s500, both, font, opts).size();
+        });
+    };
+    lay1(48, 200, "layoutPages 1-trk 1x (48m)");
+    lay1(96, 120, "layoutPages 1-trk 2x (96m)");
+    lay1(384, 50, "layoutPages 1-trk 8x (384m)");
+    lay1(500, 40, "layoutPages 1-trk large (500m)");
+
+    const auto lay20 = [&](std::size_t m, int iters, const char* lbl) {
+        ghostnote::notation::PageLayoutOptions opts;
+        opts.measureCount = m;
+        measureCore4(lbl, 5, iters, [&] {
+            return ghostnote::notation::layoutPages(s500, score, font, opts).size();
+        });
+    };
+    lay20(48, 40, "layoutPages 20-trk 1x (48m)");
+    lay20(96, 25, "layoutPages 20-trk 2x (96m)");
+    lay20(384, 10, "layoutPages 20-trk 8x (384m)");
+    lay20(500, 8, "layoutPages 20-trk large (500m)");
+
+    std::printf("\n--- IO MusicXML / MIDI ---\n");
+    const Song s42 = ghostnote::bench::largeSong(20, 42);   // 20,160 beats+notes (~1x)
+    const Song s84 = ghostnote::bench::largeSong(20, 84);   // 40,320 (~2x)
+    const Song s334 = ghostnote::bench::largeSong(20, 334); // 160,320 (~8x)
+    measureCore4("exportMusicXml 1x (20x42, 20k work)", 5, 30,
+                 [&] { return ghostnote::io::exportMusicXml(s42).data.size(); });
+    measureCore4("exportMusicXml 2x (20x84, 40k work)", 5, 15,
+                 [&] { return ghostnote::io::exportMusicXml(s84).data.size(); });
+    measureCore4("exportMusicXml 8x (20x334, 160k work)", 5, 5,
+                 [&] { return ghostnote::io::exportMusicXml(s334).data.size(); });
+    measureCore4("exportMusicXml large (20x500, 240k work)", 5, 4,
+                 [&] { return ghostnote::io::exportMusicXml(s500).data.size(); });
+
+    const auto midi63 = ghostnote::io::exportMidi(s63).data;
+    const auto midi125 = ghostnote::io::exportMidi(s125).data;
+    const auto midi500 = ghostnote::io::exportMidi(s500).data;
+    const std::vector<std::uint8_t> m63(midi63.begin(), midi63.end());
+    const std::vector<std::uint8_t> m125(midi125.begin(), midi125.end());
+    const std::vector<std::uint8_t> m500(midi500.begin(), midi500.end());
+    measureCore4("exportMidi 1x (20x63, 20k notes)", 5, 40,
+                 [&] { return ghostnote::io::exportMidi(s63).data.size(); });
+    measureCore4("exportMidi 2x (20x125, 40k notes)", 5, 25,
+                 [&] { return ghostnote::io::exportMidi(s125).data.size(); });
+    measureCore4("exportMidi 8x (20x500, 160k notes)", 5, 8,
+                 [&] { return ghostnote::io::exportMidi(s500).data.size(); });
+    measureCore4("importMidi 1x (20x63, 20k notes)", 5, 40,
+                 [&] { return ghostnote::io::importMidi(m63)->song.measureCount(); });
+    measureCore4("importMidi 2x (20x125, 40k notes)", 5, 25,
+                 [&] { return ghostnote::io::importMidi(m125)->song.measureCount(); });
+    measureCore4("importMidi 8x (20x500, 160k notes)", 5, 8,
+                 [&] { return ghostnote::io::importMidi(m500)->song.measureCount(); });
+
+    std::printf("\n--- Notation PDF (work==jobs, p=2, 21 pages) ---\n");
+    const auto paged = ghostnote::notation::layoutPages(s500, both, font, {});
+    const auto outlines = ghostnote::notation::FontOutlines::fromFile(
+        std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.otf");
+    REQUIRE(outlines.has_value());
+    const ghostnote::notation::PdfOptions pdfCompressed{.compress = ghostnote::io::zlibCompress};
+    measureCore4("toPdf compressed (21 pages)", 5, 60, [&] {
+        return ghostnote::notation::toPdf(paged, *outlines, pdfCompressed).size();
+    });
+
+    std::printf("\n--- OfflineRenderer (kParallelFrames=8192) ---\n");
+    const ghostnote::audio::Sequence seq500(s500);
+    measureCore4("OfflineRenderer 2s (48000-frame blocks)", 5, 25, [&] {
+        ghostnote::audio::OfflineRenderer renderer(s500, seq500, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 48000);
+        for (int s = 0; s < 2; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return static_cast<std::size_t>(block[0] != 0.0f);
+    });
+    measureCore4("OfflineRenderer 1s (512-frame blocks)", 5, 40, [&] {
+        ghostnote::audio::OfflineRenderer renderer(s500, seq500, {.sampleRate = 48000.0});
+        std::vector<float> block(2 * 512);
+        for (int s = 0; s < 94; ++s) {
+            static_cast<void>(renderer.render(block));
+        }
+        return static_cast<std::size_t>(block[0] != 0.0f);
+    });
+
     SUCCEED();
 }

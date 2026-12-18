@@ -3,7 +3,7 @@
 
 add_library(ghostnote_fuzz_harnesses STATIC fuzz_harnesses.cpp)
 target_link_libraries(ghostnote_fuzz_harnesses PUBLIC ghostnote::io ghostnote::audio
-  ghostnote::audio_nam)
+  ghostnote::audio_nam ghostnote::chat)
 ghostnote_target_warnings(ghostnote_fuzz_harnesses)
 
 if(GHOSTNOTE_BUILD_FUZZERS)
@@ -18,7 +18,9 @@ if(GHOSTNOTE_BUILD_FUZZERS)
     fuzz_sfz
     fuzz_wav
     fuzz_flac
-    fuzz_nam)
+    fuzz_nam
+    fuzz_acp
+    fuzz_mcp)
   foreach(target IN LISTS GHOSTNOTE_FUZZER_TARGETS)
     add_executable(${target} ${target}.cpp)
     target_link_libraries(${target} PRIVATE ghostnote_fuzz_harnesses)

@@ -1,0 +1,4 @@
+prompt: Too many calls
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":16,"id":"never","type":"function","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}
+
+data: [DONE]

@@ -1,0 +1,27 @@
+# Feed recorded chat streams through the same parser as the window (ADR-0452).
+[[case]]
+name = 'chat_loop_read'
+run = '--json chat-replay --loop {src}/../chat/streams/read.sse'
+json_has = [
+  '{"name":"read","arguments":{}}',
+  '{"role":"tool","tool_call_id":"note","content":"C E G"}',
+  '{"answer":"C major.","done":true,"requests":2}'
+]
+
+[[case]]
+name = 'chat_loop_refused'
+run = '--json chat-replay --loop {src}/../chat/streams/refused.sse'
+exit = 1
+stdout = 'Use HTTPS'
+absent = 'No bytes sent'
+
+[[case]]
+name = 'chat_loop_limit'
+run = '--json chat-replay --loop {src}/../chat/streams/limit.sse'
+exit = 1
+stdout = 'at most 16 tool calls'
+
+[[case]]
+name = 'chat_loop_cancel'
+run = '--json chat-replay --loop {src}/../chat/streams/cancel.sse'
+json = '{"answer":"Partial","cancelled":true,"done":false,"requests":1}'

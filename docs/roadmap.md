@@ -910,16 +910,16 @@ limits.
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
       part)
-  - [ ] As light as the piano roll: drawn from the played notes playback
+  - [x] As light as the piano roll: drawn from the played notes playback
         already holds, which know their string (see "The piano roll"), as one
         item; drawn again only when the notes sounding change, not every frame
-  - [ ] The notes sounding lit as they play, the caret's beat while stopped;
+  - [x] The notes sounding lit as they play, the caret's beat while stopped;
         the neck with the track's tuning, capo and frets, and a finger number
         where one is written; the other tracks' notes faint in their hues on
         request
   - [ ] A click on a string and fret adds that note to the caret's beat, or
         removes it, heard as it is clicked; one undo step
-  - [ ] Simple: it opens showing the notes; deep on demand ("Show"): the
+  - [x] Simple: it opens showing the notes; deep on demand ("Show"): the
         next notes faint before they come, the note names or the scale degrees
         of the key, the key's scale or the chord symbol's notes over the whole
         neck, a left-handed neck; each kept from one run to the next
@@ -1021,10 +1021,14 @@ limits.
               `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`
               ignoring `budget.maxRegions`), and open `SfzRoot` once in
               `SfzBank::open` (`docs/architecture-review.md`, candidate 34)
-      - [ ] Playback on a real output device: the time from the first Play to
+      - [x] Playback on a real output device: the time from the first Play to
             the first sample out, the longest audio callback against its
             block's time, and the dropouts, idle and while editing, with the
-            built-in synthesizer, a SoundFont and an SFZ library
+            built-in synthesizer, a SoundFont and an SFZ library (measured
+            2026-12-18 in `release` on `Windows Audio / OUT 1-2 (2- BEHRINGER
+            UMC 404HD 192k)` @ 44.1 kHz / 441 frames, 10 ms budget: `1.1–8.7 ms`
+            first Play to first sample out, `0` overruns across all 27 runs;
+            `docs/performance.md`)
     - [ ] The resource study's findings each done, or closed with the
           measurement and the reason recorded (`docs/resource-study/README.md`:
           45 findings in eight areas, none of high impact); each change
@@ -2058,7 +2062,7 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
-- [ ] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action

@@ -36,6 +36,7 @@ static_assert(std::chrono::steady_clock::is_steady);
 class ToneCallback final : public juce::AudioIODeviceCallback {
 public:
     void request(double frequencyHz, double seconds) noexcept {
+        firstSample_.markPlayRequested();
         tone_.request(frequencyHz, seconds);
     }
 
@@ -65,7 +66,12 @@ public:
     }
 
     [[nodiscard]] BlockTiming blockTiming() const { return timing_.snapshot(); }
-    void resetTiming() noexcept { timing_.reset(); }
+    void resetTiming() noexcept {
+        timing_.reset();
+        firstSample_.reset();
+    }
+    void markPlayRequested() noexcept { firstSample_.markPlayRequested(); }
+    [[nodiscard]] FirstSampleTiming firstSampleTiming() const { return firstSample_.snapshot(); }
 
     void
     audioDeviceIOCallbackWithContext(const float* const* /*inputs*/, int /*numInputs*/,
@@ -80,6 +86,9 @@ public:
             return;
         }
         const auto started = std::chrono::steady_clock::now();
+        const bool waitingForFirstSample = firstSample_.isWaiting();
+        bool sawNonZero = false;
+        std::size_t firstNonZeroFrame = 0;
         if (const auto request = tone_.take()) {
             generator_ = ToneGenerator(request->frequencyHz, sampleRate_, kToneAmplitude);
             totalFrames_ = std::llround(request->seconds * sampleRate_);
@@ -103,9 +112,14 @@ public:
                 const float right = right_[frame] + tone;
                 for (int channel = 0; channel < numOutputs; ++channel) {
                     if (outputs[channel] != nullptr) {
-                        outputs[channel][start + i] = numOutputs == 1    ? 0.5f * (left + right)
-                                                      : channel % 2 == 0 ? left
-                                                                         : right;
+                        const float sample = numOutputs == 1    ? 0.5f * (left + right)
+                                             : channel % 2 == 0 ? left
+                                                                : right;
+                        outputs[channel][start + i] = sample;
+                        if (waitingForFirstSample && !sawNonZero && sample != 0.0f) {
+                            sawNonZero = true;
+                            firstNonZeroFrame = static_cast<std::size_t>(start + i);
+                        }
                     }
                 }
             }
@@ -115,10 +129,21 @@ public:
         if (position_ >= totalFrames_) {
             tone_.finish();
         }
-        if (source_ != nullptr && numSamples > 0 && source_->wasActive()) {
-            const auto elapsed = std::chrono::steady_clock::now() - started;
-            timing_.record(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed),
-                           sampleRate_, static_cast<std::size_t>(numSamples));
+        const bool activeBlock = source_ != nullptr && numSamples > 0 && source_->wasActive();
+        if (activeBlock || sawNonZero) {
+            const auto finished = std::chrono::steady_clock::now();
+            if (sawNonZero) {
+                firstSample_.recordFirstSample(firstNonZeroFrame, sampleRate_,
+                                               outputLatencyFrames_.load(std::memory_order_relaxed),
+                                               finished);
+            }
+            if (activeBlock) {
+                const auto elapsed = finished - started;
+                timing_.record(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed),
+                               sampleRate_, static_cast<std::size_t>(numSamples));
+            }
+        } else if (waitingForFirstSample && numSamples > 0) {
+            firstSample_.recordSilentBlock(static_cast<std::size_t>(numSamples));
         }
     }
 
@@ -133,6 +158,9 @@ public:
             return;
         }
         sampleRate_ = device->getCurrentSampleRate();
+        outputLatencyFrames_.store(
+            static_cast<std::size_t>(std::max(device->getOutputLatencyInSamples(), 0)),
+            std::memory_order_relaxed);
         position_ = totalFrames_ = 0;
         timing_.setFormat(sampleRate_, static_cast<std::size_t>(
                                            std::max(device->getCurrentBufferSizeSamples(), 0)));
@@ -181,6 +209,8 @@ private:
     std::int64_t position_ = 0;
     AudioSource* source_ = nullptr;
     BlockTimer timing_;
+    FirstSampleTracker firstSample_;
+    std::atomic<std::size_t> outputLatencyFrames_{0};
     std::vector<float> left_ = std::vector<float>(512, 0.0f);
     std::vector<float> right_ = std::vector<float>(512, 0.0f);
 };
@@ -353,6 +383,14 @@ void SystemAudio::resetBlockTiming() noexcept {
             device->getCurrentSampleRate(),
             static_cast<std::size_t>(std::max(device->getCurrentBufferSizeSamples(), 0)));
     }
+}
+
+void SystemAudio::markPlayRequested() noexcept {
+    impl_->callback.markPlayRequested();
+}
+
+FirstSampleTiming SystemAudio::firstSampleTiming() const {
+    return impl_->callback.firstSampleTiming();
 }
 
 } // namespace ghostnote::audio

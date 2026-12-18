@@ -660,14 +660,13 @@ Item {
                 }
 
                 Item {
-                    readonly property int faderHeight: root.rowHeight < 36 ? 18 : root.rowHeight < 42 ? 20 : 23
-                    readonly property int meterHeight: root.rowHeight < 36 ? 10 : root.rowHeight < 42 ? 12 : 14
+                    readonly property int faderHeight: root.rowHeight < 36 ? 26 : root.rowHeight < 42 ? 30 : 34
 
                     Layout.preferredWidth: root.volumeWidth
-                    Layout.preferredHeight: faderHeight + meterHeight
+                    Layout.preferredHeight: faderHeight
                     visible: root.controls
 
-                    TrackFader {
+                    TrackMeterFader {
                         id: volume
 
                         objectName: "trackVolume"
@@ -675,6 +674,13 @@ Item {
                         height: parent.faderHeight
                         tint: row.hue
                         stored: row.modelData.volume
+                        hub: root.meters
+                        point: "track:" + row.index
+                        active: root.controls
+                                && row.y < tracksView.contentY + tracksView.height
+                                && row.y + row.height > tracksView.contentY
+                                && row.modelData.mute !== true
+                                && row.modelData.audible !== false
                         tip: row.hasVolumeAuto
                              ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
                              : qsTr("Volume %1 %").arg(Math.round(value * 100))
@@ -682,20 +688,9 @@ Item {
                         onCommit: v => root.document.setTrackMix(row.index, v, pan.value,
                                                                   row.modelData.mute, row.modelData.solo)
                     }
-                    TrackMeter {
-                        objectName: "trackMeter"
-                        y: volume.height
-                        height: parent.meterHeight
-                        width: parent.width
-                        showReset: root.rowHeight >= 36
-                        hub: root.meters
-                        point: "track:" + row.index
-                        active: row.y < tracksView.contentY + tracksView.height
-                                && row.y + row.height > tracksView.contentY
-                    }
                     AutomationDot {
                         anchors.right: parent.right
-                        height: Math.min(22, volume.height)
+                        anchors.verticalCenter: parent.verticalCenter
                         visible: row.hasVolumeAuto
                         hue: row.hue
                         tip: qsTr("Edit volume automation in Piano roll")

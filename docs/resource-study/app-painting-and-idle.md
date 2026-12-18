@@ -18,18 +18,18 @@ Disk. Nothing in this area writes to disk. The fonts are read from the app's res
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| PAINT-1 | A page is one texture of up to 128 MiB, painted and held whole | memory | medium | L | partial | `src/app/src/score_page.cpp:24` |
-| PAINT-2 | One changed note repaints and uploads the whole page | cpu | medium | L | partial | `src/app/src/score_page.cpp:142` |
-| PAINT-4 | A page not yet painted paints on every size change, and stale paints run to the end | cpu | low | S | partial | `src/app/src/score_page.cpp:115` |
+| PAINT-1 | A page is one texture of up to 128 MiB, painted and held whole | memory | medium | L | done | `src/app/src/score_page.cpp:24` |
+| PAINT-2 | One changed note repaints and uploads the whole page | cpu | medium | L | done | `src/app/src/score_page.cpp:142` |
+| PAINT-4 | A page not yet painted paints on every size change, and stale paints run to the end | cpu | low | S | done | `src/app/src/score_page.cpp:115` |
 | PAINT-3 | The playback cursor is driven by a 16 ms precise timer, not by the screen | cpu | low | M | partial | `src/app/src/audio_controller.cpp:36` |
-| PAINT-5 | Fonts and glyph outlines are rebuilt for every page paint, and font bytes are held twice | cpu | low | S | partial | `src/app/src/score_painter.cpp:138` |
+| PAINT-5 | Fonts and glyph outlines are rebuilt for every page paint, and font bytes are held twice | cpu | low | S | done | `src/app/src/score_painter.cpp:138` |
 | PAINT-6 | Every page of the song has a live delegate whose bindings run on each scroll and zoom frame | design | low | S | partial | `src/app/qml/ScoreView.qml:878` |
 
 ### PAINT-1 · A page is one texture of up to 128 MiB, painted and held whole
 
 Where: `src/app/src/score_page.cpp:24` (the cap), `src/app/src/score_page.cpp:135-139` (how it is applied), `src/app/qml/ScoreView.qml:797` (the loaded range).
 
-Axis, impact, effort, verdict: memory, medium, L, partial.
+Axis, impact, effort, verdict: memory, medium, L, done.
 
 DESIGN-2 in `design-and-measurement-gaps.md` is the same cap, seen as a total that is missing.
 
@@ -56,7 +56,7 @@ Done on 2026-12-02 (ADR-0248), with PAINT-2: a page is painted in bands, one a s
 
 Where: `src/app/src/score_page.cpp:142-168`.
 
-Axis, impact, effort, verdict: cpu, medium, L, partial.
+Axis, impact, effort, verdict: cpu, medium, L, done.
 
 Also reported as UI-6 in `app-interface-thread.md`, which rates it low at ordinary sizes.
 
@@ -85,7 +85,7 @@ Done on 2026-12-02 (ADR-0248), with PAINT-1: a typed note paints and uploads the
 
 Where: `src/app/src/score_page.cpp:115-121`, `src/app/src/score_page.cpp:152-168`.
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -140,7 +140,7 @@ Second reading: the code is as quoted, and the timer does stop itself when playb
 
 Where: `src/app/src/score_painter.cpp:138` (music font), `src/app/src/score_painter.cpp:45` and `167-181` (text faces), `src/app/src/score_painter.cpp:267-272` and `src/app/src/main.cpp:414` (the bytes).
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 

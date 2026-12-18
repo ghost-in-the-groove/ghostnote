@@ -30,9 +30,9 @@ Disk:
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| UI-1 | MusicXML and MIDI export run whole on the interface thread | latency | medium | S | partial | `src/app/src/score_document.cpp:2636` |
-| UI-2 | `tracks()` is rebuilt on every edit, and once more per song-panel row | cpu | medium | S | partial | `src/app/src/score_document.cpp:614` |
-| UI-6 | A one-note edit paints and uploads the whole page texture again | memory | low | L | partial | `src/app/src/score_page.cpp:153` |
+| UI-1 | MusicXML and MIDI export run whole on the interface thread | latency | medium | S | done | `src/app/src/score_document.cpp:2636` |
+| UI-2 | `tracks()` is rebuilt on every edit, and once more per song-panel row | cpu | medium | S | done | `src/app/src/score_document.cpp:614` |
+| UI-6 | A one-note edit paints and uploads the whole page texture again | memory | low | L | done | `src/app/src/score_page.cpp:153` |
 | UI-3 | One `songChanged` and one `caretChanged` notify every bound property on every edit | design | low | M | partial | `src/app/src/score_document.cpp:2780` |
 | UI-4 | Stale worker jobs are discarded, never stopped, and the lane is serial | latency | low | M | partial | `src/app/src/job_lane.hpp:92` |
 | UI-5 | The playback tick asks for a map and two measure lookups 60 times a second | cpu | low | M | confirmed | `src/app/src/audio_controller.cpp:409` |
@@ -41,7 +41,7 @@ Disk:
 
 Where: `src/app/src/score_document.cpp:2636` (`exportMusicXml`), `:2655` (`exportMidi`), `:2669` (`writeExport`).
 
-Axis, impact, effort, verdict: latency, medium, S, partial.
+Axis, impact, effort, verdict: latency, medium, S, done.
 
 Also reported as IO-1 in `io-files-and-disk.md`, which adds the flush to disk and the two write paths.
 
@@ -65,11 +65,13 @@ How to measure it: a temporary timer around the two calls on the interface threa
 
 Second reading: the code is as quoted. The callers in `src/app/qml/Main.qml:678` and `:688` do not use the returned `bool`, so the change of contract costs nothing in QML; tests that read it must be checked. The first reading called the impact high and gave 0.2 s and 0.3 s as recorded times: `docs/performance.md` records those figures on the 240k-note row but the benchmark rows for the large song are the ones above. The stall is under half a second, once per export, after a file dialog: lowered to medium.
 
+Done on 2026-12-02 (ADR-0238, PR #395): MusicXML and MIDI export run on `exportQueue_` with the shared `const` song, matching `exportPdf`, and MIDI uses `io::exportMidiFile`'s atomic write. Measured on the large song (`docs/performance.md`): interface-thread time drops from `100`–`155 ms` (MusicXML), `349`–`389 ms` (`.mxl`), and `29`–`32 ms` (MIDI) to `0.014`–`0.032 ms` median (`0.069 ms` max).
+
 ### UI-2 · `tracks()` is rebuilt on every edit, and once more per song-panel row
 
 Where: `src/app/src/score_document.cpp:614`, `:1401` (`tracks()`), `:1466` (`presetOf`); `src/app/qml/SongPane.qml:680`.
 
-Axis, impact, effort, verdict: cpu, medium, S, partial.
+Axis, impact, effort, verdict: cpu, medium, S, done.
 
 Evidence:
 
@@ -96,11 +98,13 @@ How to measure it: the timers of the 2026-11-24 row "time the song's change sign
 
 Second reading: both quotes are in place, and the row delegate is inside the `Repeater` over `root.document.trackList` (`SongPane.qml:505` to `:508`). The first reading estimated a further 5 to 20 ms with the panel open. That is not supported: the recorded row says the signal measured the same with the panel open or closed. Either the binding came after that measurement or 20 more builds fit inside 1.8 ms; it was not checked which. The saving is therefore somewhere between a fraction of a millisecond and a few milliseconds per keystroke. Step (3) adds a field to a core structure and waits for a measured need. Impact lowered from high to medium.
 
+Done on 2026-12-02 (PR #402): `tracks()` is built once per song state and shared across `TrackList` and the two sound menus, `SongPane` rows read the panel's track count, and tuning presets are parsed once. Measured on the large song (`docs/performance.md`): track-list builds per edit drop from `23` to `1`, and the change signal drops from `4.3`–`5.9 ms` to `0.65`–`0.93 ms`.
+
 ### UI-6 · A one-note edit paints and uploads the whole page texture again
 
 Where: `src/app/src/score_page.cpp:153` (paint), `:187` (upload), `:25` (`kMaxPixels`).
 
-Axis, impact, effort, verdict: memory, low, L, partial.
+Axis, impact, effort, verdict: memory, low, L, done.
 
 The same subject as PAINT-2 in `app-painting-and-idle.md`, which rates it medium for a high zoom on a high-density screen.
 

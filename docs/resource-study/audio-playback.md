@@ -18,9 +18,9 @@ Interface thread. It pays `publish()`, the deletion of the song before, and the 
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| AUDIO-1 | Muted and soloed-out tracks are synthesised in full and then discarded | cpu | medium | S | partial | `src/audio/src/player.cpp:574` |
-| AUDIO-4 | Each SoundFont track is its own FluidSynth with 128 voices, and the per-voice cost has no recorded breakdown | cpu | medium | M | partial | `src/audio/backend_fluid/src/sound_font.cpp:99` |
-| AUDIO-2 | A track with no voice sounding still runs its whole sound chain while the song plays | cpu | low | M | partial | `src/audio/src/playback.hpp:246` |
+| AUDIO-1 | Muted and soloed-out tracks are synthesised in full and then discarded | cpu | medium | S | done | `src/audio/src/player.cpp:574` |
+| AUDIO-4 | Each SoundFont track is its own FluidSynth with 128 voices, and the per-voice cost has no recorded breakdown | cpu | medium | M | closed | `src/audio/backend_fluid/src/sound_font.cpp:99` |
+| AUDIO-2 | A track with no voice sounding still runs its whole sound chain while the song plays | cpu | low | M | closed | `src/audio/src/playback.hpp:246` |
 | AUDIO-3 | The song let go of is freed on the interface thread, and only when the transport ticks | memory | low | S | partial | `src/app/src/audio_controller.cpp:405` |
 | AUDIO-5 | The tuner opens its input device on a worker thread (`QtConcurrent::run`) | latency | low | S | done (`PS-04`, `0b205aba`, PR #701) | `src/app/src/tuner_controller.cpp:227` |
 
@@ -28,7 +28,7 @@ Interface thread. It pays `publish()`, the deletion of the song before, and the 
 
 Where: `src/audio/src/player.cpp:574` (the render), `src/audio/src/player.cpp:612` (the mix), `src/audio/src/playback.hpp:172` (the early return at level zero), `src/audio/src/offline_renderer.cpp:137`.
 
-Axis, impact, effort, verdict: cpu, medium, S, partial.
+Axis, impact, effort, verdict: cpu, medium, S, done.
 
 Evidence:
 
@@ -48,11 +48,13 @@ How to measure it: a bench row next to the paused-player one: one second of the 
 
 Second reading: the code is as quoted, at the line cited, and nothing mitigates it; `docs/performance-study.md` already lists it as audio/A4 (low, partial) with the same proposal, and it was not done. The size in the first reading does not hold: 19 tracks at 2.4 % would be 45 % of a core, more than the 16.7 % recorded for all 20 tracks in the app. The saving in the app is bounded by that 16.7 %, so at most about 15 % of one core with one track soloed (estimate); impact lowered from high to medium. Two qualifications to the proposal. A note already sounding when a track is unmuted stays silent until its next attack: a person who toggles solo while listening will hear long notes missing, so this needs a listening check, or the skip can wait a short time after the level reaches zero. And a track that is not audible mixes to zero with or without a mix curve (`levelOf` returns silence), so the offline skip does not need the "no mix curve" condition.
 
+Done on 2026-12-01 (ADR-0222, PR #390): muted and soloed-out tracks skip rendering once their mix level reaches zero and advance `track.next` so held notes strike again when unmuted. Measured on `1 s` of the 20-track large song with 19 tracks muted (`docs/performance.md`): `10.45 ms` -> `0.58 ms` (built-in synth) and `73.9 ms` -> `3.70 ms` (MuseScore General); offline renderer leaves quiet tracks out with 76 corpus WAV renders identical byte for byte.
+
 ### AUDIO-4 · Each SoundFont track is its own FluidSynth with 128 voices, and the per-voice cost has no recorded breakdown
 
 Where: `src/audio/backend_fluid/src/sound_font.cpp:99` (settings), `:34` (`kPolyphony = 128`), `:499` (where it is used).
 
-Axis, impact, effort, verdict: cpu, medium, M, partial.
+Axis, impact, effort, verdict: cpu, medium, M, closed.
 
 Evidence:
 
@@ -105,11 +107,13 @@ of the processor time and changes nearly every sample.
 
 Second reading: the settings are as quoted and no call sets the interpolation; `kPolyphony` is 128. This is a question to measure, not a defect: no cost is shown beyond the recorded total. Both knobs change the sound (a stolen voice is a cut tail; linear interpolation dulls high notes), so every golden render changes and the gain must be weighed by ear. The memory share put on the 128 voices is a guess. Verdict partial; impact kept at medium only because the total it aims at is the largest recorded in the area.
 
+Closed on 2026-12-02 (ADR-0240, PR #405): per-voice counts and A/B renders are recorded above and in `docs/performance.md`; neither lower polyphony nor linear interpolation was kept because both change the rendered audio.
+
 ### AUDIO-2 · A track with no voice sounding still runs its whole sound chain while the song plays
 
 Where: `src/audio/src/playback.hpp:246`, `src/audio/backend_fluid/src/sound_font.cpp:362`, `src/audio/src/drive.cpp:80`, `src/audio/src/program_set.cpp:66`.
 
-Axis, impact, effort, verdict: cpu, low, M, partial.
+Axis, impact, effort, verdict: cpu, low, M, closed.
 
 Evidence:
 
@@ -127,6 +131,8 @@ Proposal: measure first: one second of an idle `FluidSound`, an idle `DrivenSoun
 How to measure it: new bench rows for the idle second of each sound; then the "1 s of the large song" player bench and the CLI SoundFont render of the large song before and after, with the WAV compared byte for byte.
 
 Second reading: all four places are as described. `docs/performance.md` says of the paused case that a SoundFont's synthesizer "should save more per track; not measured", so the cost is known to exist and has no number. The 0.1 to 0.3 % per idle track is a guess. The skip for FluidSynth is the risky part: it adds a catch-up render before the next note on the audio thread and a way for the output to depend on the calls if it is wrong. Impact lowered from medium to low until the idle rows exist. The cheap half can stand alone: `ProgramSet` could render only members with a voice, and `DrivenSound` could skip the drive when its sound has no voice and its own tail has passed.
+
+Closed on 2026-12-01 (ADR-0222, PR #390; `docs/performance.md`): 1 s of a sound with no voice sounding in 512-frame blocks measured `7.6 µs` (built-in synth), `135 µs` (SoundFont, `0.014 %` of a core), `4.1 µs` (SFZ sampler), and `0.78 ms` (distortion, `0.08 %` of a core; later `40 µs` on silence under ADR-0344). Not skipped because the gain is at most `0.08 %` of a core per resting track and skipping FluidSynth would require catch-up rendering to keep output chunk-independent; empty tracks also no longer create sounds until their first note (PR #444).
 
 ### AUDIO-3 · The song let go of is freed on the interface thread, and only when the transport ticks
 

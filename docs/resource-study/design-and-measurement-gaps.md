@@ -45,18 +45,18 @@ below say what that measurement is missing today.
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| DESIGN-4 | `usage.py` measures one fresh process and one memory sample per scenario | design | medium | M | confirmed | `scripts/usage.py:126` |
-| DESIGN-5 | The latency of a keystroke from end to end is not measured | latency | medium | M | confirmed | `src/app/src/startup.cpp:2303` |
-| DESIGN-1 | Layout memories are bounded by count, not bytes | memory | medium | M | partial | `src/app/src/score_document.cpp:122` |
-| DESIGN-2 | Page textures have a cap per page and no total | memory | low | M | partial | `src/app/src/score_page.cpp:24` |
+| DESIGN-4 | `usage.py` measures one fresh process and one memory sample per scenario | design | medium | M | done | `scripts/usage.py:126` |
+| DESIGN-5 | The latency of a keystroke from end to end is not measured | latency | medium | M | done | `src/app/src/startup.cpp:2303` |
+| DESIGN-1 | Layout memories are bounded by count, not bytes | memory | medium | M | done | `src/app/src/score_document.cpp:122` |
+| DESIGN-2 | Page textures have a cap per page and no total | memory | low | M | done | `src/app/src/score_page.cpp:24` |
 | DESIGN-3 | Qt's global pool and `WorkerPool` can run together | design | low | M | done | `src/app/src/job_lane.hpp:48` |
-| DESIGN-6 | Wake-ups while idle are not counted | cpu | low | S | partial | `src/app/src/audio_controller.cpp:33` |
+| DESIGN-6 | Wake-ups while idle are not counted | cpu | low | S | done | `src/app/src/audio_controller.cpp:33` |
 
 ### DESIGN-4 · `usage.py` measures one fresh process and one memory sample per scenario
 
 Where: `scripts/usage.py:126` (the held window), `scripts/usage.py:527` to `562` (the app scenarios).
 
-Axis, impact, effort, verdict: design, medium, M, confirmed.
+Axis, impact, effort, verdict: design, medium, M, done.
 
 Evidence:
 
@@ -102,11 +102,13 @@ open task, so this finding gives that task its shape; it is not a new one.
 No cost to a person is shown, only that one could hide: impact lowered from
 high to medium.
 
+Done on 2026-12-01 (ADR-0214, PR #394): `mark:` lines and 20-cycle scenarios on both the generated songs and the Guitar Pro corpus were added to `scripts/usage.py` and recorded under "Measured on 2026-12-01" below; follow-up Windows segment-heap retention work landed in ADR-0307 (PR #527).
+
 ### DESIGN-5 · The latency of a keystroke from end to end is not measured
 
 Where: `src/app/src/startup.cpp:2303` (what the smoke test reports), `docs/performance.md` section "Switching tracks".
 
-Axis, impact, effort, verdict: latency, medium, M, confirmed.
+Axis, impact, effort, verdict: latency, medium, M, done.
 
 Evidence:
 
@@ -148,11 +150,13 @@ frame for one track on the reference machine (estimate: about 7 ms before
 the frame), so a person there likely feels nothing; the gap matters for
 all-tracks views and slower machines. Impact lowered from high to medium.
 
+Done on 2026-12-01 (ADR-0214, PR #394): end-to-end key-to-frame latency is measured via `--type-notes` and `scripts/usage.py` and recorded under "Measured on 2026-12-01" below (re-measured after `PAINT-1`/`PAINT-2`, `LAYOUT-1`/`LAYOUT-4`, and in PR #839).
+
 ### DESIGN-1 · Layout memories are bounded by count, not bytes
 
 Where: `src/app/src/score_document.cpp:122` (the bound), `:130` (letting a view go), `:93` (what a memory holds).
 
-Axis, impact, effort, verdict: memory, medium, M, partial.
+Axis, impact, effort, verdict: memory, medium, M, done.
 
 Also reported as LAYOUT-2 in `notation-layout.md`.
 
@@ -214,11 +218,13 @@ find the page issues again (1.3 ms for 72 pages, recorded) where today it
 returns the same pages with nothing done. That is a change to an accepted
 decision and needs the measurement behind it.
 
+Done on 2026-12-02 (ADR-0242, PR #397): `LayoutMemories` bounds kept views by `128 MiB` as well as `kMost = 6`, keeping the view shown last; six all-tracks views idle drop from `545.5` / `585.7 MiB` to `360.3` / `371.7 MiB` working set / private (`docs/performance.md`).
+
 ### DESIGN-2 · Page textures have a cap per page and no total
 
 Where: `src/app/src/score_page.cpp:24` (the caps), `:153` (the paint), `src/app/qml/ScoreView.qml:797` (the pages kept loaded).
 
-Axis, impact, effort, verdict: memory, low, M, partial.
+Axis, impact, effort, verdict: memory, low, M, done.
 
 The same cap as PAINT-1 in `app-painting-and-idle.md`, which proposes bands
 of a page as the way to bound it.
@@ -273,7 +279,7 @@ Done on 2026-12-02 with PAINT-1 (ADR-0248): the textures held are those of the b
 
 Where: `src/app/src/job_lane.hpp:48` and `:90`, `src/core/src/parallel.cpp:27`, `src/app/src/score_page.cpp:153`.
 
-Axis, impact, effort, verdict: design, low, M, partial.
+Axis, impact, effort, verdict: design, low, M, done.
 
 CORE-4 in `core-model-and-history.md` covers the thresholds of the same pool.
 
@@ -349,7 +355,7 @@ scheduler or page-paint concurrency cap is warranted; see `docs/performance.md`.
 
 Where: `src/app/src/audio_controller.cpp:33` to `38` (the timers), `:423` and `:1001` (where they stop).
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -389,6 +395,8 @@ at once, so a seek while nothing plays stops it in the same call (`:388` to
 the tone ends (`:996`, `:1001`). The tuner's 30 ms poll starts and stops with
 the tuner. So no timer of this area runs while idle, and the finding is only
 the missing count. The line reference moved from 36 to 33.
+
+Done on 2026-12-01 (ADR-0214, PR #394): idle event-loop wake-ups, frames/s, and context switches are measured across welcome, open, minimised, and stopped-playback holds and recorded under "Measured on 2026-12-01" below (`0.4` wake-ups/s and `0.0` frames/s on the welcome pane, minimised, and after playback).
 
 ## Already solved
 

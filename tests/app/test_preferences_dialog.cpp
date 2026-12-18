@@ -200,7 +200,12 @@ TEST_CASE("Preferences dialog: opens from menu and palette, keyboard navigation,
     REQUIRE(QMetaObject::invokeMethod(dialog, "buttonsBottomGap", Q_RETURN_ARG(QVariant, gap)));
     CHECK(gap.toDouble() >= 16.0);
 
-    // Keyboard category navigation: Down, End, Home, Up.
+    // Keyboard category navigation: Down, End, Up, Home.
+    auto* initialSearch =
+        visualChild(window->contentItem(), QStringLiteral("preferencesSearchField"));
+    REQUIRE(initialSearch != nullptr);
+    REQUIRE(settle([&] { return initialSearch->hasActiveFocus(); }));
+
     CHECK(dialog->property("currentCategory").toInt() == 0);
     auto* firstCategory =
         visualChild(window->contentItem(), QStringLiteral("preferencesCategory-general"));
@@ -214,6 +219,9 @@ TEST_CASE("Preferences dialog: opens from menu and palette, keyboard navigation,
 
     sendKey(window, Qt::Key_End);
     CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("advanced"));
+
+    sendKey(window, Qt::Key_Up);
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("files"));
 
     sendKey(window, Qt::Key_Home);
     CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("general"));
@@ -249,6 +257,21 @@ TEST_CASE("Preferences dialog: opens from menu and palette, keyboard navigation,
     CHECK(palette->property("chosenId").toString().contains(QStringLiteral("preferencesItem")));
     REQUIRE(QMetaObject::invokeMethod(palette, "runChosen", Q_ARG(bool, false)));
     REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+
+    // Focusing the category list right as the dialog opens must not be stolen by onOpened.
+    firstCategory =
+        visualChild(window->contentItem(), QStringLiteral("preferencesCategory-general"));
+    REQUIRE(firstCategory != nullptr);
+    firstCategory->forceActiveFocus();
+    REQUIRE(settle([&] { return firstCategory->hasActiveFocus(); }));
+    sendKey(window, Qt::Key_Home);
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("general"));
+    sendKey(window, Qt::Key_Down);
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("appearance"));
+    sendKey(window, Qt::Key_End);
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("advanced"));
+    sendKey(window, Qt::Key_Home);
+    CHECK(dialog->property("activeCategoryId").toString() == QStringLiteral("general"));
 
     // Open a song so we can verify two-way sync and that score.modified stays false.
     auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));

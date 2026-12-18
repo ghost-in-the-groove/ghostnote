@@ -518,6 +518,17 @@ AppDialog {
         return null;
     }
 
+    function hasDescendantFocus(container): bool {
+        const win = searchField.Window.window;
+        let current = win ? win.activeFocusItem : null;
+        while (current) {
+            if (current === container)
+                return true;
+            current = current.parent;
+        }
+        return false;
+    }
+
     function findFocusableTarget(item) {
         if (!item || !item.visible || !item.enabled)
             return null;
@@ -613,6 +624,7 @@ AppDialog {
         if (next === currentCategory)
             return;
         selectCategory(next);
+        categoryList.positionViewAtIndex(next, ListView.Contain);
         const item = categoryList.itemAtIndex(next);
         if (item)
             item.forceActiveFocus();
@@ -621,6 +633,7 @@ AppDialog {
     function jumpCategory(index: int) {
         const bounded = Math.max(0, Math.min(categories.length - 1, index));
         selectCategory(bounded);
+        categoryList.positionViewAtIndex(bounded, ListView.Contain);
         const item = categoryList.itemAtIndex(bounded);
         if (item)
             item.forceActiveFocus();
@@ -640,7 +653,15 @@ AppDialog {
         if (pendingFocusPrefId.length > 0) {
             Qt.callLater(applyPendingPreferenceFocus);
         } else {
-            Qt.callLater(() => searchField.forceActiveFocus());
+            searchField.forceActiveFocus();
+            Qt.callLater(() => {
+                if (root.opened && root.pendingFocusPrefId.length === 0
+                        && !categoryList.activeFocus
+                        && !searchResultsList.activeFocus
+                        && !hasDescendantFocus(pageFlickable)) {
+                    searchField.forceActiveFocus();
+                }
+            });
         }
     }
 
@@ -1209,6 +1230,13 @@ AppDialog {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: Scroll {}
 
+                Keys.onShortcutOverride: event => {
+                    if (event.modifiers === Qt.NoModifier
+                            && (event.key === Qt.Key_Up || event.key === Qt.Key_Down
+                                || event.key === Qt.Key_Home || event.key === Qt.Key_End)) {
+                        event.accepted = true;
+                    }
+                }
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Up)
                         root.moveCategory(-1);

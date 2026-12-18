@@ -417,18 +417,21 @@ ApplicationWindow {
             window.exportAudio();
     }
 
-    Core.Settings {
+    Loader {
         id: outsideSettings
-        category: "Chat"
-        property bool enabled: false
-        property list<string> askTools: []
+        active: window.rememberSettings
+        sourceComponent: Core.Settings {
+            category: "Chat"
+            property bool enabled: false
+            property list<string> askTools: []
+        }
     }
     Loader {
         id: outsideChat
         property list<string> temporaryTools: []
-        readonly property list<string> rules: window.rememberSettings ? outsideSettings.askTools : temporaryTools
+        readonly property list<string> rules: outsideSettings.item ? outsideSettings.item.askTools : temporaryTools
         property bool temporary: false
-        active: window.rememberSettings ? outsideSettings.enabled : temporary
+        active: outsideSettings.item ? outsideSettings.item.enabled : temporary
         sourceComponent: ChatController {
             askTools: outsideChat.rules
             Component.onCompleted: {
@@ -436,8 +439,8 @@ ApplicationWindow {
                     toast.show(qsTr("Could not start the private connection."));
                     Qt.callLater(() => {
                         outsideChat.temporary = false;
-                        if (window.rememberSettings)
-                            outsideSettings.enabled = false;
+                        if (outsideSettings.item)
+                            outsideSettings.item.enabled = false;
                     });
                 }
             }
@@ -4164,14 +4167,14 @@ ApplicationWindow {
                         external: outsideChat.active
                         initialAskTools: outsideChat.rules
                         onRulesChangedByPlayer: tools => {
-                            if (window.rememberSettings)
-                                outsideSettings.askTools = tools;
+                            if (outsideSettings.item)
+                                outsideSettings.item.askTools = tools;
                             else
                                 outsideChat.temporaryTools = tools;
                         }
                         onExternalRequested: enabled => {
-                            if (window.rememberSettings)
-                                outsideSettings.enabled = enabled;
+                            if (outsideSettings.item)
+                                outsideSettings.item.enabled = enabled;
                             else
                                 outsideChat.temporary = enabled;
                         }

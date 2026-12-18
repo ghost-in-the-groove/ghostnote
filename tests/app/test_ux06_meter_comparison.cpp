@@ -506,15 +506,20 @@ Connections {
     // Single-click opens exact percentage entry; Escape cancels, Return commits.
     mouseClick(window, pair.combSlider->mapToScene(QPointF(24.0, 13.0)));
     auto* popupField = findItem(window.contentItem(), QStringLiteral("trackVolumePercent"));
-    if (popupField != nullptr && popupField->isVisible()) {
+    if (settle([&] {
+            popupField = findItem(window.contentItem(), QStringLiteral("trackVolumePercent"));
+            return popupField != nullptr && popupField->isVisible();
+        })) {
         QKeyEvent escPress(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QCoreApplication::sendEvent(&window, &escPress);
         QCoreApplication::processEvents();
         CHECK(commitList().size() == 2);
     }
     mouseClick(window, pair.combSlider->mapToScene(QPointF(24.0, 13.0)));
-    popupField = findItem(window.contentItem(), QStringLiteral("trackVolumePercent"));
-    if (popupField != nullptr && popupField->isVisible()) {
+    if (settle([&] {
+            popupField = findItem(window.contentItem(), QStringLiteral("trackVolumePercent"));
+            return popupField != nullptr && popupField->isVisible();
+        })) {
         popupField->setProperty("text", QStringLiteral("45"));
         QKeyEvent enterKey(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(popupField, &enterKey);

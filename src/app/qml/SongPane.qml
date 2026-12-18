@@ -902,7 +902,7 @@ Rectangle {
                         id: mixRow
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: Math.max(26, volume.implicitHeight)
                         spacing: 5
 
                         MixToggle {
@@ -921,22 +921,30 @@ Rectangle {
                             onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
                                                                  trackPanel.info.mute, !trackPanel.info.solo)
                         }
-                        Fader {
+                        TrackMeterFader {
                             id: volume
 
+                            objectName: "songTrackVolume"
                             Layout.fillWidth: true
                             Layout.leftMargin: 4
+                            Layout.preferredHeight: implicitHeight
                             tint: trackPanel.hue
-                            from: 0
-                            to: 1
-                            value: trackPanel.info.volume ?? 1
+                            stored: trackPanel.info.volume ?? 0.8
+                            hub: root.meters
+                            point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
+                            active: root.visible && root.tab === 1
+                                    && trackPanel.index >= 0
+                                    && trackPanel.info.mute !== true
+                                    && trackPanel.info.audible !== false
+                            popupObjectName: "songTrackVolumePopup"
+                            percentObjectName: "songTrackVolumePercent"
                             // With changes during the song, it is the start.
                             tip: trackPanel.changing.length > 0
                                  ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
                                  : qsTr("Volume %1 %").arg(Math.round(value * 100))
-                            onMoved: root.document.previewTrackMix(trackPanel.index, value, pan.value)
-                            onReleased: root.document.setTrackMix(trackPanel.index, value, pan.value,
-                                                                  trackPanel.info.mute, trackPanel.info.solo)
+                            onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
+                            onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
+                                                                      trackPanel.info.mute, trackPanel.info.solo)
                         }
                         Fader {
                             id: pan

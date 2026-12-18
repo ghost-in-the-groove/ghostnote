@@ -15,9 +15,11 @@ Item {
     property bool active: true
     property bool example: false
     property bool stereo: point === "master" || MixerStyle.stereo
+    property int design: point === "master" ? 0 : MixerStyle.meter
     property color tint: Theme.accent
     property real from: 0
     property real to: 1
+    property real defaultValue: 0.8
     property real stepSize: 0.01
     property string tip
     property string popupObjectName: "trackVolumePopup"
@@ -44,8 +46,75 @@ Item {
         bars.clearPeak();
     }
 
+    function openEntry() {
+        clickTimer.stop();
+        entry.open();
+    }
+
+    function openMenu() {
+        if (!root.example)
+            menu.createObject(root, { dial: false }).popup();
+    }
+
+    function commitStep(next: real) {
+        const clamped = Math.max(root.from, Math.min(root.to, next));
+        if (clamped !== slider.value) {
+            root.preview(clamped);
+            root.commit(clamped);
+        }
+    }
+
+    function resetToDefault() {
+        const target = Math.max(root.from, Math.min(root.to, root.defaultValue));
+        drag.shown = target;
+        root.preview(target);
+        root.commit(target);
+    }
+
     implicitWidth: 120
     implicitHeight: 26
+
+    onActiveFocusChanged: {
+        if (activeFocus && !slider.activeFocus)
+            slider.forceActiveFocus(Qt.TabFocusReason);
+    }
+    Keys.onReturnPressed: event => {
+        if (!reset.activeFocus) {
+            event.accepted = true;
+            root.openEntry();
+        }
+    }
+    Keys.onEnterPressed: event => {
+        if (!reset.activeFocus) {
+            event.accepted = true;
+            root.openEntry();
+        }
+    }
+    Keys.onPressed: event => {
+        if (!reset.activeFocus && event.key === Qt.Key_F2) {
+            event.accepted = true;
+            root.openEntry();
+        } else if (!root.example && event.key === Qt.Key_Menu) {
+            event.accepted = true;
+            root.openMenu();
+        }
+    }
+
+    Component {
+        id: menu
+        MixerMenu {}
+    }
+
+    Timer {
+        id: clickTimer
+
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (root.visible && root.enabled && !drag.pressed)
+                entry.open();
+        }
+    }
 
     T.Slider {
         id: slider
@@ -61,6 +130,7 @@ Item {
         value: drag.pressed ? drag.shown : root.stored
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
+        Accessible.ignored: root.example
         opacity: root.enabled ? 1.0 : 0.38
         Accessible.name: qsTr("%1, %2").arg(root.volumeSummary).arg(root.meterSummary)
 
@@ -74,13 +144,48 @@ Item {
             if (!pressed)
                 root.commit(value);
         }
-        Keys.onReturnPressed: entry.open()
-        Keys.onEnterPressed: entry.open()
+        Keys.onReturnPressed: event => {
+            event.accepted = true;
+            root.openEntry();
+        }
+        Keys.onEnterPressed: event => {
+            event.accepted = true;
+            root.openEntry();
+        }
+        Keys.onEscapePressed: event => {
+            if (drag.pressed) {
+                drag.cancelDrag();
+                event.accepted = true;
+            } else {
+                event.accepted = false;
+            }
+        }
         Keys.onPressed: event => {
             if (event.key === Qt.Key_F2) {
                 event.accepted = true;
-                entry.open();
+                root.openEntry();
+            } else if (event.key === Qt.Key_Up) {
+                event.accepted = true;
+                root.commitStep(slider.value + root.stepSize);
+            } else if (event.key === Qt.Key_Down) {
+                event.accepted = true;
+                root.commitStep(slider.value - root.stepSize);
+            } else if (event.key === Qt.Key_PageUp) {
+                event.accepted = true;
+                root.commitStep(slider.value + root.stepSize * 10);
+            } else if (event.key === Qt.Key_PageDown) {
+                event.accepted = true;
+                root.commitStep(slider.value - root.stepSize * 10);
+            } else if (!root.example && event.key === Qt.Key_Menu) {
+                event.accepted = true;
+                root.openMenu();
             }
+        }
+
+        TapHandler {
+            enabled: !root.example
+            acceptedButtons: Qt.RightButton
+            onTapped: root.openMenu()
         }
 
         ToolTip.visible: !entry.visible && (drag.pressed || slider.hovered || slider.visualFocus)
@@ -114,7 +219,8 @@ Item {
                     width: Math.max(0, parent.width - 4)
                     height: Math.max(6, parent.height - 8)
                     stereo: root.stereo
-                    dots: false
+                    dots: root.design === 1
+                    opacity: dots ? 0 : 1
                     Component.onCompleted: {
                         if (root.example)
                             preview();
@@ -127,6 +233,47 @@ Item {
                     warning: Theme.solo
                     hot: Theme.danger
                     marker: root.clipped ? Theme.dangerInk : Theme.ink
+                }
+
+                Loader {
+                    active: bars.dots
+                    x: bars.x
+                    y: bars.y
+                    width: bars.width
+                    height: bars.height
+                    sourceComponent: Item {
+                        Repeater {
+                            model: root.stereo ? 2 : 1
+                            delegate: Item {
+                                id: strip
+
+                                required property int index
+                                width: parent.width
+                                height: root.stereo ? parent.height / 2 : parent.height
+                                y: index * height
+                                readonly property real level: !root.stereo ? Math.max(bars.leftLevel, bars.rightLevel)
+                                                                         : index ? bars.rightLevel : bars.leftLevel
+                                readonly property real peak: !root.stereo ? Math.max(bars.heldLeft, bars.heldRight)
+                                                                        : index ? bars.heldRight : bars.heldLeft
+                                readonly property int count: Math.max(4, Math.floor(width / 6))
+                                Repeater {
+                                    model: strip.count
+                                    Rectangle {
+                                        required property int index
+                                        readonly property real db: -60 + 66 * (index + 0.5) / strip.count
+                                        width: root.stereo ? 4 : 5
+                                        height: width
+                                        radius: width / 2
+                                        y: (parent.height - height) / 2
+                                        x: index * (parent.width - width) / (strip.count - 1)
+                                        color: index === Math.min(strip.count - 1, Math.floor((strip.peak + 60) * strip.count / 66))
+                                               ? bars.marker : db > strip.level ? bars.track
+                                               : db >= 0 ? bars.hot : db >= -6 ? bars.warning : bars.colour
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Separate stationary value rail so the set volume span remains
@@ -182,30 +329,62 @@ Item {
             property real origin: root.stored
             property real start: 0
             property bool dragged: false
+            property bool justReset: false
+            property bool canceledByKey: false
+
+            function cancelDrag() {
+                canceledByKey = true;
+                dragged = false;
+                shown = origin;
+                clickTimer.stop();
+                root.preview(origin);
+            }
 
             anchors.fill: parent
             cursorShape: Qt.SizeHorCursor
             onPressed: mouse => {
+                clickTimer.stop();
+                slider.forceActiveFocus(Qt.MouseFocusReason);
                 origin = root.stored;
                 shown = origin;
                 start = mouse.x;
                 dragged = false;
+                justReset = false;
+                canceledByKey = false;
             }
             onPositionChanged: mouse => {
-                if (!pressed || (!dragged && Math.abs(mouse.x - start) < 2))
+                if (!pressed || canceledByKey || (!dragged && Math.abs(mouse.x - start) < 2))
                     return;
                 dragged = true;
                 const pos = (mouse.x - slider.handle.width / 2) / Math.max(1, width - slider.handle.width);
                 shown = slider.valueAt(Math.max(0, Math.min(1, pos)));
                 root.preview(shown);
             }
+            onDoubleClicked: {
+                clickTimer.stop();
+                entry.close();
+                dragged = false;
+                justReset = true;
+                root.resetToDefault();
+            }
             onReleased: {
+                if (canceledByKey) {
+                    canceledByKey = false;
+                    return;
+                }
+                if (justReset) {
+                    justReset = false;
+                    return;
+                }
                 if (dragged)
                     root.commit(shown);
                 else
-                    entry.open();
+                    clickTimer.restart();
             }
             onCanceled: {
+                clickTimer.stop();
+                dragged = false;
+                shown = origin;
                 root.preview(origin);
             }
         }
@@ -238,7 +417,12 @@ Item {
                 validator: IntValidator { bottom: 0; top: 100 }
                 Accessible.name: root.percentAccessibleName
                 onAccepted: {
-                    root.commit(Number.fromLocaleString(Qt.locale(), text) / 100);
+                    const trimmed = text.trim();
+                    if (trimmed.length > 0) {
+                        const parsed = Number.fromLocaleString(Qt.locale(), trimmed);
+                        if (isFinite(parsed))
+                            root.commit(Math.max(root.from, Math.min(root.to, parsed / 100)));
+                    }
                     entry.close();
                 }
                 Keys.onEscapePressed: entry.close()
@@ -259,6 +443,7 @@ Item {
 
         objectName: "trackMeterFaderReset"
         visible: root.showReset
+        Accessible.ignored: root.example
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: 16

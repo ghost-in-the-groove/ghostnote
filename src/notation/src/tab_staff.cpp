@@ -124,11 +124,11 @@ public:
     /// `track`: the staff's track when the staff is its first, whose sound
     /// and rig changes it writes when alone (ADR-0208, ADR-0410).
     TabWriter(const core::Song& song, const core::Staff& staff, const EngravingFont& font,
-              bool alone, const core::Track* track)
+              bool alone, bool rhythm, const core::Track* track)
         : StaffWriter(font, kLineSpace * (staff.tuning()->stringCount() - 1),
                       static_cast<std::size_t>(staff.tuning()->stringCount())),
-          song_(song), staff_(staff), alone_(alone), lanes_(font), dynamics_(font),
-          aboveRow_(font, true, track), lyrics_(staff) {}
+          song_(song), staff_(staff), alone_(alone), showRhythm_(rhythm), lanes_(font),
+          dynamics_(font), aboveRow_(font, true, track), lyrics_(staff) {}
 
     double header(std::size_t first) override {
         measure_ = first;
@@ -236,7 +236,7 @@ public:
             collectAbove(m, ink);
             return;
         }
-        if (alone_) {
+        if (showRhythm_) {
             readRhythm(staff_.measure(m));
         }
         for (TabColumn& column : columns_) {
@@ -250,7 +250,7 @@ public:
                 item.right = centre + kRhythmDotGap + dotsWidth(beat->duration.dots());
             }
             if (column.notes.empty()) {
-                const double width = alone_ ? widthOf(restFor(*column.beats.front())) : 0.0;
+                const double width = showRhythm_ ? widthOf(restFor(*column.beats.front())) : 0.0;
                 item.left = centre - width / 2;
                 item.right = centre + width / 2;
                 ink.push_back(item);
@@ -292,7 +292,7 @@ public:
     }
 
     [[nodiscard]] double emptyWidth() const override {
-        return std::max(alone_ ? widthOf(Glyph::RestWhole) : 0.0, repeatWidth(repeat_));
+        return std::max(showRhythm_ ? widthOf(Glyph::RestWhole) : 0.0, repeatWidth(repeat_));
     }
 
     void draw(std::span<const ColumnPosition> positions, double start, double barline) override {
@@ -304,7 +304,7 @@ public:
         }
         measureRepeat(repeat_, start, barline);
         if (columns_.empty()) {
-            if (alone_ && repeat_ == core::MeasureRepeat::None) {
+            if (showRhythm_ && repeat_ == core::MeasureRepeat::None) {
                 const ScopedVoice scopedVoice(*this, 1);
                 glyphCentred(Glyph::RestWhole, (start + barline) / 2, height() / 2, Role::Rest);
             }
@@ -315,8 +315,9 @@ public:
             column.x = columnX(positions, column.start);
             const double centre = column.x + centreOf(column);
             if (column.notes.empty()) {
-                if (alone_) {
-                    const ScopedVoice scopedVoice(*this, 1);
+                if (showRhythm_) {
+                    const ScopedVoice scopedVoice(
+                        *this, rhythmVoice_ != 0 ? rhythmVoice_ : static_cast<std::uint8_t>(1));
                     glyphCentred(restFor(*column.beats.front()), centre, height() / 2, Role::Rest);
                 }
             }
@@ -756,7 +757,8 @@ private:
     const core::Staff& staff_;
     // What a measure reads from others (ADR-0396); kept from measure to measure.
     mutable StaffContext context_{song_, staff_};
-    bool alone_; // no standard notation of the staff: rests and rhythm show here
+    bool alone_;      // no standard notation of the staff: signature, chords, lyrics, dynamics
+    bool showRhythm_; // rhythm stems, beams, flags, dots, rests and tuplets show (SE-21)
     std::uint8_t rhythmVoice_ = 0;
     std::vector<RhythmItem> rhythm_; // the voice whose rhythm shows, in the measure read last
     std::vector<double> rhythmX_;    // the stems' x
@@ -774,10 +776,10 @@ private:
 } // namespace
 
 std::unique_ptr<StaffWriter> makeTabWriter(const core::Song& song, std::size_t track,
-                                           std::size_t staff, const EngravingFont& font,
-                                           bool alone) {
+                                           std::size_t staff, const EngravingFont& font, bool alone,
+                                           bool rhythm) {
     const core::Track& part = song.track(track);
-    return std::make_unique<TabWriter>(song, part.staff(staff), font, alone,
+    return std::make_unique<TabWriter>(song, part.staff(staff), font, alone, rhythm,
                                        staff == 0 ? &part : nullptr);
 }
 

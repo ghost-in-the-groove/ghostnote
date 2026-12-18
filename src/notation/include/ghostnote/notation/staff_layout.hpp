@@ -21,11 +21,20 @@ struct StaffLayoutOptions {
     std::size_t measureCount = kAllMeasures; ///< clipped to the end of the song
 };
 
+/// Whether rhythm (stems, beams, flags, dots, rests and tuplets) is shown on
+/// tablature (SE-21):
+/// - Auto: shown only when the system shows no standard notation of the same
+///   staff (ADR-0041).
+/// - Show: shown even when standard notation is above the tablature.
+/// - Hide: suppressed even when tablature stands alone.
+enum class TabRhythm : std::uint8_t { Auto, Show, Hide };
+
 /// One staff of a system and how it is shown.
 struct StaffSelection {
     std::size_t track = 0;
     std::size_t staff = 0;
     StaffView view = StaffView::Standard;
+    TabRhythm tabRhythm = TabRhythm::Auto;
     friend bool operator==(const StaffSelection&, const StaffSelection&) = default;
 };
 
@@ -33,19 +42,49 @@ struct StaffSelection {
 /// or both (notation above tablature).
 enum class TrackView : std::uint8_t { Standard, Tablature, Both };
 
-/// Every staff of `tracks`, in order, shown as `view`. Staves without a tuning
-/// have no tablature, so they show standard notation in every view. Throws
-/// std::out_of_range for a missing track.
-[[nodiscard]] std::vector<StaffSelection>
-selectTracks(const core::Song& song, std::span<const std::size_t> tracks, TrackView view);
+/// Whether `selection` shows rhythm under tablature within `staves`: false for
+/// standard notation, and for tablature resolved from `selection.tabRhythm`
+/// (`Auto` shows rhythm when `staves` has no standard notation of the same
+/// track and staff, ADR-0041).
+[[nodiscard]] bool showsTabRhythm(const StaffSelection& selection,
+                                  std::span<const StaffSelection> staves) noexcept;
 
-/// Every staff of `tracks`, in order, each track shown as the view at the same
-/// place in `views` (ADR-0418), as selectTracks() above shows them. Throws
-/// std::invalid_argument when `views` is not as long as `tracks`, and
+/// Every staff of `tracks`, in order, shown as `view` with `tabRhythm` for
+/// tablature staves. Staves without a tuning have no tablature, so they show
+/// standard notation in every view. Throws std::out_of_range for a missing
+/// track.
+[[nodiscard]] std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                                       std::span<const std::size_t> tracks,
+                                                       TrackView view,
+                                                       TabRhythm tabRhythm = TabRhythm::Auto);
+
+/// Every staff of `tracks`, in order, shown as `view`, each track's tablature
+/// using the rhythm choice at the same place in `tabRhythms`. Throws
+/// std::invalid_argument when `tabRhythms` is not as long as `tracks`, and
 /// std::out_of_range for a missing track.
 [[nodiscard]] std::vector<StaffSelection> selectTracks(const core::Song& song,
                                                        std::span<const std::size_t> tracks,
-                                                       std::span<const TrackView> views);
+                                                       TrackView view,
+                                                       std::span<const TabRhythm> tabRhythms);
+
+/// Every staff of `tracks`, in order, each track shown as the view at the same
+/// place in `views` (ADR-0418), as selectTracks() above shows them, with
+/// `tabRhythm` for tablature staves. Throws std::invalid_argument when `views`
+/// is not as long as `tracks`, and std::out_of_range for a missing track.
+[[nodiscard]] std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                                       std::span<const std::size_t> tracks,
+                                                       std::span<const TrackView> views,
+                                                       TabRhythm tabRhythm = TabRhythm::Auto);
+
+/// Every staff of `tracks`, in order, each track shown as the view and
+/// tablature rhythm choice at the same place in `views` and `tabRhythms`
+/// (ADR-0418, SE-21). Throws std::invalid_argument when `views` or
+/// `tabRhythms` is not as long as `tracks`, and std::out_of_range for a
+/// missing track.
+[[nodiscard]] std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                                       std::span<const std::size_t> tracks,
+                                                       std::span<const TrackView> views,
+                                                       std::span<const TabRhythm> tabRhythms);
 
 /// Whether a staff of `tracks` has a tuning, so that it can be shown as
 /// tablature. Throws std::out_of_range for a missing track.
@@ -65,8 +104,10 @@ selectTracks(const core::Song& song, std::span<const std::size_t> tracks, TrackV
 /// ghost, tied and harmonic notes, hammer-ons and pull-offs, slides and bends.
 /// Palm mutes, let ring, vibrato, harmonics and pick strokes go in lanes above
 /// the tablature, or above the standard notation when the system has no
-/// tablature of that staff. Rests, rhythm and dynamics marks show in tablature
-/// only without standard notation of the same staff.
+/// tablature of that staff. Dynamics marks show in tablature only without
+/// standard notation of the same staff; rests and rhythm show when
+/// showsTabRhythm() holds (`Auto`: only without standard notation; `Show`: even
+/// under standard notation; `Hide`: suppressed).
 ///
 /// Throws std::out_of_range for a missing track, staff or first measure and
 /// std::invalid_argument for no staves or tablature of a staff without tuning.

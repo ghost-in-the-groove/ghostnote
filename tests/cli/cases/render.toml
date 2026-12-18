@@ -453,3 +453,43 @@ stdout = '"issues":\[{"kind":"keepBroken","page":0,"measure":4,"roles":\[\],'
 name = 'render_issues_keep_broken_text'
 run = 'render {out}/cli-breaks.ghost --track 1 --layout page --measures-per-system 2 --issues'
 stdout = 'issue: measure 5 on page 1 starts a system, though kept with the one before'
+
+# Per-track tablature rhythm choices (SE-21): Hide suppresses stems, beams,
+# flags, dots, rests and tuplets in tab alone; Show draws them in combined view.
+[[case]]
+name = 'render_tab_rhythm_hide'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --tab-rhythm hide'
+stdout = '"tabRhythm":"hide","tabRhythms":\[{"track":0,"staff":0,"choice":"hide","shown":false}\].*"dot":0,"stem":0,"flag":0,"beam":0,"rest":0,"fretNumber":12.*"tuplet":0'
+
+[[case]]
+name = 'render_tab_rhythm_show'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view both --tab-rhythm show'
+stdout = '"tabRhythm":"show","tabRhythms":\[{"track":0,"staff":0,"choice":"show","shown":true}\].*"dot":2,"stem":23,"flag":4,"beam":2,"rest":2,"fretNumber":12.*"tuplet":2'
+
+[[case]]
+name = 'edit_two_track_tab_rhythm'
+run = 'edit --out {out}/cli-tab-rhythm.ghost "add-track electric-guitar" "add-track electric-bass" "append-measures 1" "write 0 0 8 1:0 1:2 1:3 1:5 1:7 1:8 1:10 1:12" "write 1 0 4 4:0 4:3 4:5 4:7"'
+makes = 'cli-tab-rhythm.ghost'
+
+[[case]]
+name = 'render_track_tab_rhythm_two_tracks'
+run = '--json render {out}/cli-tab-rhythm.ghost --tracks all --view both --track-tab-rhythm 0=show,1=hide --layout page --issues'
+stdout = '"tabRhythm":"auto","tabRhythms":\[{"track":0,"staff":0,"choice":"show","shown":true},{"track":1,"staff":0,"choice":"hide","shown":false}\].*"issues":\[\]'
+
+[[case]]
+name = 'render_track_tab_rhythm_needs_tracks'
+run = 'render {corpus}/gp/band.gp --track-tab-rhythm 0=show'
+exit = 2
+stderr = '--track-tab-rhythm needs --tracks'
+
+[[case]]
+name = 'render_track_tab_rhythm_unknown'
+run = 'render {corpus}/gp/band.gp --tracks all --track-tab-rhythm 0=always'
+exit = 2
+stderr = 'not TRACK=MODE'
+
+[[case]]
+name = 'render_track_tab_rhythm_not_shown'
+run = 'render {corpus}/gp/band.gp --tracks 0,1 --track-tab-rhythm 3=show'
+exit = 2
+stderr = 'track 3 is not one of --tracks'

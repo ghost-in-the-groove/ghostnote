@@ -1139,7 +1139,8 @@ std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
             throw std::invalid_argument("layout: tablature of a staff without tuning");
         }
         writers.push_back(makeTabWriter(song, selection.track, selection.staff, font,
-                                        !shows(selection, StaffView::Standard)));
+                                        !shows(selection, StaffView::Standard),
+                                        showsTabRhythm(selection, staves)));
     }
     return writers;
 }
@@ -1355,9 +1356,9 @@ DisplayList layoutSystem(const core::Song& song, std::span<const StaffSelection>
 
 namespace {
 
-// Appends the staves of track `t` shown as `view`: a staff without a tuning
-// shows standard notation in every view.
-void selectTrack(const core::Song& song, std::size_t t, TrackView view,
+// Appends the staves of track `t` shown as `view` with `tabRhythm`: a staff
+// without a tuning shows standard notation in every view.
+void selectTrack(const core::Song& song, std::size_t t, TrackView view, TabRhythm tabRhythm,
                  std::vector<StaffSelection>& selection) {
     if (t >= song.trackCount()) {
         throw std::out_of_range("selectTracks: no such track");
@@ -1370,31 +1371,82 @@ void selectTrack(const core::Song& song, std::size_t t, TrackView view,
             selection.push_back({.track = t, .staff = s, .view = StaffView::Standard});
         }
         if (tablature && fretted) {
-            selection.push_back({.track = t, .staff = s, .view = StaffView::Tablature});
+            selection.push_back(
+                {.track = t, .staff = s, .view = StaffView::Tablature, .tabRhythm = tabRhythm});
         }
     }
 }
 
 } // namespace
 
+bool showsTabRhythm(const StaffSelection& selection,
+                    std::span<const StaffSelection> staves) noexcept {
+    if (selection.view != StaffView::Tablature) {
+        return false;
+    }
+    switch (selection.tabRhythm) {
+    case TabRhythm::Auto:
+        return std::ranges::none_of(staves, [&](const StaffSelection& other) {
+            return other.track == selection.track && other.staff == selection.staff &&
+                   other.view == StaffView::Standard;
+        });
+    case TabRhythm::Show:
+        return true;
+    case TabRhythm::Hide:
+        return false;
+    }
+    return false;
+}
+
 std::vector<StaffSelection> selectTracks(const core::Song& song,
-                                         std::span<const std::size_t> tracks, TrackView view) {
+                                         std::span<const std::size_t> tracks, TrackView view,
+                                         TabRhythm tabRhythm) {
     std::vector<StaffSelection> selection;
     for (const std::size_t t : tracks) {
-        selectTrack(song, t, view, selection);
+        selectTrack(song, t, view, tabRhythm, selection);
+    }
+    return selection;
+}
+
+std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                         std::span<const std::size_t> tracks, TrackView view,
+                                         std::span<const TabRhythm> tabRhythms) {
+    if (tabRhythms.size() != tracks.size()) {
+        throw std::invalid_argument("selectTracks: a tab rhythm choice for each track");
+    }
+    std::vector<StaffSelection> selection;
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        selectTrack(song, tracks[i], view, tabRhythms[i], selection);
     }
     return selection;
 }
 
 std::vector<StaffSelection> selectTracks(const core::Song& song,
                                          std::span<const std::size_t> tracks,
-                                         std::span<const TrackView> views) {
+                                         std::span<const TrackView> views, TabRhythm tabRhythm) {
     if (views.size() != tracks.size()) {
         throw std::invalid_argument("selectTracks: a view for each track");
     }
     std::vector<StaffSelection> selection;
     for (std::size_t i = 0; i < tracks.size(); ++i) {
-        selectTrack(song, tracks[i], views[i], selection);
+        selectTrack(song, tracks[i], views[i], tabRhythm, selection);
+    }
+    return selection;
+}
+
+std::vector<StaffSelection> selectTracks(const core::Song& song,
+                                         std::span<const std::size_t> tracks,
+                                         std::span<const TrackView> views,
+                                         std::span<const TabRhythm> tabRhythms) {
+    if (views.size() != tracks.size()) {
+        throw std::invalid_argument("selectTracks: a view for each track");
+    }
+    if (tabRhythms.size() != tracks.size()) {
+        throw std::invalid_argument("selectTracks: a tab rhythm choice for each track");
+    }
+    std::vector<StaffSelection> selection;
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        selectTrack(song, tracks[i], views[i], tabRhythms[i], selection);
     }
     return selection;
 }

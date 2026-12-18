@@ -184,6 +184,7 @@ Windows 11, MSVC 19.44, `release` preset (RelWithDebInfo).
 | 2026-12-08 | one second at 48 kHz of a chord of six SFZ voices through the distortion, less the same chord clean; a sampler with no voice sounding, through the distortion (`bench -- "sampler benchmarks"`, release build, under load, three rounds: median and lowest) | 1.78 ms (lowest 1.14); 40 µs, was 1.1 to 1.75 ms | the drive on the saturation core (ADR-0344): the same cost while it sounds as the first version (1.2 ms), the curve antialiased and the half-band filters doing what `tanh` and linear interpolation did; and asleep on silence, as an effect chain is, so a resting distortion track costs 40 µs a second instead of 0.78 ms. Where it sleeps and wakes is counted sample by sample, so its output still depends on the samples alone |
 | 2026-12-10 | the command palette, ten texts typed and taken back a key at a time (`palm mute`, `export pdf`, `8va`...): the search alone, `CommandSearch` built with `cl /O2` against Qt 6.12, 236 commands, with the bold names of the 12 rows shown; making the commands ready as it opens; the palette in the app (debug build, 283 commands), `refresh()` and the list laid out, 1,720 keys | 10 µs a key, was 300; 290 µs, was 205; 12.3 ms a key, was 54.5 | ADR-0420: the commands are folded and sketched once as the palette opens, a growing text searches only what the shorter one found, Backspace shows again what a shorter text found, the bold names are made for the rows shown, and the rows change in place so that the list keeps its items. The old and new search built from one harness and run in turns, three rounds; the app's two runs in turns with `main`'s. `bench -- "[palette]"` (hidden) holds the search's cases |
 | 2026-12-17 | whole-song transposition of the large song (20 tracks x 500 measures, `release` preset, 100 samples mean): `apply` and `revert`; `Document::redo` and `undo`; `execute` and `undo` with a snapshot alive | 1.87 ms; 6.19 ms; 30.94 ms before. Now 180.0 µs; 3.96 ms; 25.98 ms | CORE-1: `ReplaceMeasure` takes an optional `SoundChange` hint (`Unknown`, `Changed`, `Unchanged`) and caches the result of `soundTheSame()` on first `apply()`; `makeTranspose` marks pitched measures as `Changed` and `resetLayout`/`setVerse` mark `Unchanged`, skipping beat copies and allocations during `apply()` and `redo()` |
+| 2026-12-18 | SFZ library of 64 mixed samples (16 mono WAV, 16 stereo WAV, 16 mono FLAC, 16 stereo FLAC; 10 s each at 44.1 kHz: 43.14 MiB on disk, 107.7 MiB mono floats), `release` preset (`ghostnote-cli` and `bench -- "realistic SFZ library footprint and switching"`): open; open with 1 missing sample; 1 vs 4 shared tracks (`render-audio`); library switch A -> B -> A | `sfz` load 49.3 ms (peak WS 144.0 MiB, peak commit 167.2 MiB); missing 47.8 ms (144.2 / 167.3 MiB); render 1 track 148.4 / 169.4 MiB, 4 tracks 147.0 / 169.4 MiB; in-process switch 51.2 / 50.8 ms (settled 118.7 / 120.3 MiB WS, 116.9 / 118.7 MiB commit) | Release figures replacing the 2026-11-26 debug row (which took 310 ms and 177 MB peak working set on WAV-only samples): mono/stereo WAV and FLAC share one `SfzData` across 4 tracks with no per-track sample growth, missing samples drop only their region cleanly, old banks release on switch, and renders before and after are byte-for-byte identical (see section below) |
 
 The painting and export benchmarks (`-- "[app]"`) live with the app tests, which need Qt;
 `bench` builds and runs them after the others when the app is built.
@@ -3831,6 +3832,42 @@ Audio device in all playing runs: 44,100 Hz, 441 frames (10,000.0 µs budget,
 playing, `37.4 / 39.8 / 43.5 ms` all tracks playing, 0 overruns). Across all 36
 runs, `layouts` ran 41–42/41–42 (0 skipped, 0 stale) and `sequences` ran 40/40
 (0 skipped, 0 stale). `DESIGN-3` is closed with no code change.
+
+## SFZ libraries in the release build
+
+**2026-12-18, `release` preset (`RelWithDebInfo`, MSVC 19.44, Windows 11, AMD Ryzen 9 5900X).**
+Replaces the 2026-11-26 debug-build measurement (`310 ms`, `177 MB` peak working set on a WAV-only library). Two 64-sample libraries (`16` mono 16-bit WAV, `16` stereo 16-bit WAV, `16` mono 16-bit FLAC, `16` stereo 16-bit FLAC; `10 s` each at `44.1 kHz`) were built with `libsndfile`: Library A (`43.14 MiB` on disk, `112,896,000 B` / `107.7 MiB` decoded mono float32) and Library B (`43.31 MiB` on disk, `1.25x` pitch scale).
+
+### Standalone CLI processes (`ghostnote-cli.exe`, `GetProcessMemoryInfo`)
+
+Each row ran in a fresh OS process (warm OS file cache; medians of 5 runs for `sfz`, 3 runs for `render-audio` on a 4-measure guitar song with `--no-dither`). Peak working set (`PeakWorkingSetSize`) and peak committed bytes (`PeakPagefileUsage`) are recorded separately:
+
+| Scenario | Load time (`loadSeconds`) | Wall / CPU time | Peak working set | Peak committed | Output / diagnostics |
+|---|---:|---:|---:|---:|---|
+| `sfz` Library A (64 mixed samples) | 49.3 ms (47.9–50.8 ms) | 159.3 / 640.6 ms | 144.0 MiB | 167.2 MiB | `64` samples, `112,896,000 B`, `missing: []` |
+| `sfz` Library A + 1 missing sample | 47.8 ms (46.9–57.5 ms) | 155.8 / 625.0 ms | 144.2 MiB | 167.3 MiB | `64` samples, `missing: ["missing_sample.flac"]` |
+| `render-audio` 1 track (Library A) | - | 171.1 / 656.2 ms | 148.4 MiB | 169.4 MiB | - |
+| `render-audio` 4 tracks sharing Library A | - | 185.3 / 671.9 ms | 147.0 MiB | 169.4 MiB | SHA-256 `6721ef35...5521` (repeat identical) |
+| `render-audio` 4 tracks (Library B) | - | 205.9 / 781.2 ms | 133.7 MiB | 140.4 MiB | SHA-256 `82ab3f85...82c8` (distinct audio) |
+| `render-audio` 4 tracks (Library A after) | - | 281.9 / 578.1 ms | 143.1 MiB | 168.0 MiB | SHA-256 `6721ef35...5521` (byte-identical) |
+
+### In-process multi-track sharing and library change (`ghostnote_benchmarks`)
+
+Measured via `ghostnote_benchmarks.exe "realistic SFZ library footprint and switching"` (3 rounds, medians reported) using `PROCESS_MEMORY_COUNTERS_EX` (`WorkingSetSize`, `PrivateUsage`, `PeakWorkingSetSize`, `PeakPagefileUsage`):
+
+| Step | Load time | Working set | Peak working set | Committed (`PrivateUsage`) | Peak committed |
+|---|---:|---:|---:|---:|---:|
+| Baseline process | - | 7.4 MiB | - | 2.5 MiB | - |
+| Open Library A (`43.2 MiB` files, `107.7 MiB` mono floats) | 46.7 ms (42.8–65.1 ms) | 116.4 MiB | 143.8 MiB | 115.3 MiB | 162.5 MiB |
+| Attach `Player` to 1 guitar track | - | 116.9 MiB | - | 115.4 MiB | - |
+| Attach `Player` to 4 guitar tracks sharing Library A | - | 117.0 MiB | - | 115.5 MiB | - |
+| Switch `Player` to Library B and release Library A (`tidy()`) | 51.2 ms (43.3–67.9 ms) | 118.7 MiB | - | 116.9 MiB | - |
+| Switch `Player` back to Library A and release Library B (`tidy()`) | 50.8 ms (42.9–70.5 ms) | 120.3 MiB | 255.5 MiB | 118.7 MiB | 283.4 MiB |
+| Open Library A with 1 missing sample (`missing_sample.flac`) | 47.7 ms (42.4–52.7 ms) | - | - | - | - |
+
+- **Multi-track sharing**: scaling from `1` track to `4` tracks sharing `SfzBank` adds `+0.1 MiB` working set / `+0.1 MiB` committed in `Player`, and `0.0 MiB` peak committed in `ghostnote-cli render-audio` (`169.4 MiB` for both), confirming `SfzData` is shared rather than duplicated per track.
+- **Missing sample handling**: adding an absent region (`missing_sample.flac`) preserves load time (`47.7–47.8 ms`) and memory footprint (`144.2 / 167.3 MiB`), loads all `64` valid samples, and lists only the missing path in `missingSamples()`.
+- **Library change and render determinism**: opening the replacement bank before retiring the old one briefly holds both banks during the swap (`255.5 MiB` peak working set, `283.4 MiB` peak committed) and settles back to a single-library footprint (`118.7`–`120.3 MiB` working set, `116.9`–`118.7 MiB` committed) once `Player::tidy()` retires the previous `Loaded` state and `weak_ptr<const SfzBank>` expires. `OfflineRenderer` output before and after switching (`Library A -> Library B -> Library A`) is sample-for-sample identical in `bench_audio.cpp` (`REQUIRE(renderAfter == renderBefore)`) and byte-for-byte identical in `ghostnote-cli render-audio --no-dither`.
 
 ## `threadsFor` threshold scaling (CORE-4)
 

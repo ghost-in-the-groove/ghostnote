@@ -102,16 +102,6 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         run: ccache --zero-stats
 
-      # The offline Ubuntu package tests run Bash functions. Windows also
-      # provides a bash.exe launcher that requires a configured WSL distro.
-      - name: Select Git Bash for shell tests on Windows
-        if: steps.changes.outputs.build == 'true' && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $bin = Join-Path $env:ProgramFiles 'Git/bin'
-          if (!(Test-Path -LiteralPath "$bin/bash.exe")) { throw "Git Bash is missing" }
-          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
       - name: Check, build and test
         id: ci
         if: steps.changes.outputs.build == 'true'

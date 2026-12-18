@@ -208,8 +208,16 @@ class WindowsMsiHelpersTest(unittest.TestCase):
 
 
 class LinuxContainerChecksTest(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("bash"), "requires Bash")
     def test_ubuntu_retries_a_bad_index_once_and_stops_before_install_if_it_stays_bad(self) -> None:
+        # On Windows the system bash.exe launches WSL, which may have no
+        # distribution installed. Use Git Bash directly, as the runner does.
+        if os.name == "nt":
+            git_bin = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git" / "bin"
+            bash = shutil.which("bash", path=str(git_bin))
+        else:
+            bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("requires Bash")
         script = package_checks.container_inner_script(
             package_checks.LINUX_CONTAINER_SPECS[0], "test.tar.gz", "test.AppImage", "0.1.0"
         )
@@ -234,7 +242,7 @@ apt-get() {
         ):
             with self.subTest(failures=failures):
                 result = subprocess.run(
-                    ["bash", "-c", f"failures={failures}" + stubs + setup],
+                    [bash, "-c", f"failures={failures}" + stubs + setup],
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(result.returncode, status, result.stderr)

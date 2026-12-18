@@ -15,7 +15,28 @@ AppDialog {
     signal templateChosen(string templateId)
 
     readonly property var summary: root.chooser.selectedSummary
-    readonly property bool isPersonal: root.summary && root.summary.builtIn === false
+    readonly property bool isPersonal: Boolean(root.summary && root.summary.builtIn === false)
+
+    function selectTemplate(templateId) {
+        root.renaming = false;
+        root.confirmingDelete = false;
+        root.chooser.selectedTemplateId = templateId;
+    }
+
+    function selectIndex(targetIndex) {
+        const items = root.chooser.templates;
+        if (!items || items.length === 0)
+            return;
+        const clamped = Math.max(0, Math.min(items.length - 1, targetIndex));
+        const target = items[clamped];
+        if (!target)
+            return;
+        root.selectTemplate(target.id);
+        templateList.currentIndex = clamped;
+        templateList.positionViewAtIndex(clamped, ListView.Contain);
+        if (templateList.currentItem)
+            templateList.currentItem.forceActiveFocus();
+    }
 
     objectName: "songTemplateDialog"
     title: qsTr("Song templates")
@@ -114,14 +135,16 @@ AppDialog {
                     id: row
 
                     required property var modelData
+                    required property int index
 
                     readonly property bool selected: modelData.id === root.chooser.selectedTemplateId
 
-                    width: templateList.width - 10
+                    width: Math.max(0, templateList.width - 10)
                     height: 54
                     activeFocusOnTab: true
-                    Accessible.role: Accessible.Button
+                    Accessible.role: Accessible.ListItem
                     Accessible.name: modelData.name
+                    Accessible.selected: row.selected
 
                     HoverHandler {
                         id: rowHover
@@ -130,9 +153,41 @@ AppDialog {
 
                     TapHandler {
                         onTapped: {
-                            root.renaming = false;
-                            root.confirmingDelete = false;
-                            root.chooser.selectedTemplateId = row.modelData.id;
+                            root.selectTemplate(row.modelData.id);
+                            templateList.currentIndex = row.index;
+                        }
+                    }
+
+                    Keys.onUpPressed: event => {
+                        root.selectIndex(row.index - 1);
+                        event.accepted = true;
+                    }
+                    Keys.onDownPressed: event => {
+                        root.selectIndex(row.index + 1);
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: event => {
+                        root.selectTemplate(row.modelData.id);
+                        templateList.currentIndex = row.index;
+                        event.accepted = true;
+                    }
+                    Keys.onReturnPressed: event => {
+                        root.selectTemplate(row.modelData.id);
+                        templateList.currentIndex = row.index;
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: event => {
+                        root.selectTemplate(row.modelData.id);
+                        templateList.currentIndex = row.index;
+                        event.accepted = true;
+                    }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Home) {
+                            root.selectIndex(0);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_End) {
+                            root.selectIndex(root.chooser.templates.length - 1);
+                            event.accepted = true;
                         }
                     }
 
@@ -141,7 +196,7 @@ AppDialog {
                         radius: Theme.radiusSmall
                         color: row.selected ? Theme.accentWash
                                             : rowHover.hovered ? Theme.hover : "transparent"
-                        border.width: row.selected ? 1 : 0
+                        border.width: row.activeFocus ? 2 : row.selected ? 1 : 0
                         border.color: Theme.accentInk
                     }
 
@@ -203,7 +258,7 @@ AppDialog {
                 ColumnLayout {
                     id: detailsColumn
 
-                    width: parent.width - 10
+                    width: Math.max(0, parent.width - 10)
                     spacing: 10
 
                     PlainLabel {
@@ -249,7 +304,7 @@ AppDialog {
 
                     PlainLabel {
                         Layout.fillWidth: true
-                        visible: root.summary.sections && root.summary.sections.length > 0
+                        visible: Boolean(root.summary.sections && root.summary.sections.length > 0)
                         text: {
                             if (!root.summary.sections)
                                 return "";
@@ -322,6 +377,10 @@ AppDialog {
                                 root.confirmingDelete = false;
                                 renameField.text = root.summary.name ?? "";
                                 root.renaming = !root.renaming;
+                                if (root.renaming) {
+                                    renameField.forceActiveFocus();
+                                    renameField.selectAll();
+                                }
                             }
                         }
 
@@ -345,6 +404,7 @@ AppDialog {
                         Field {
                             id: renameField
                             Layout.fillWidth: true
+                            Accessible.name: qsTr("New template name")
                             placeholderText: qsTr("New template name")
                             onAccepted: {
                                 if (root.chooser.renameTemplate(root.chooser.selectedTemplateId, text)) {

@@ -515,6 +515,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   delay, each opening that effect in the Effects tab; a send is set there too, with a fader in
   a row at the top of a bus's strip.
 - Every undo step name from core is declared once (`edit_names.hpp`), tuning preset names share one translation table between the document and the tuner (`translations.hpp`), and the app's translation tests verify complete coverage in `ghostnote_es.ts`.
+- The window starts faster by drawing menu labels and icons on first use.
+  Keyboard shortcuts and command search are available immediately.
 - The toolbar starts with file actions. Clickable controls use a hand
   pointer and theme search marks only the active theme.
 - The tuner shows its opening state while the panel loads. Closing it before

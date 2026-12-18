@@ -583,11 +583,12 @@ boundary. Cancelling leaves the previous section names and range intact.
 
 ### SE-18 Group writing tools on the left
 
-Make three labelled groups easy to switch between. **Entry** covers values,
-rests, dots, tuplets, voices, chords, ties and accidentals. **Expression**
-covers bends, slides, vibrato, hammer-ons, palm mute, harmonics, dynamics
-and articulations. **Measure and structure** opens the controls in SE-19.
-Keep frequent actions visible and show a summary for a folded active group.
+Keep note values, rests, dots, tuplets, voices and chords in the toolbar
+above the score. Start the left palette with **Expression**, including
+ties, semitone changes, bends, slides, vibrato, hammer-ons, palm mute,
+harmonics, dynamics and articulations. **Measure and structure** opens
+the controls in SE-19. Both groups fold independently and summarise
+their active settings when folded.
 
 **Verify** a player can reach every group by keyboard and find its commands
 by name. Preserve custom shortcuts, active state and a usable narrow view.

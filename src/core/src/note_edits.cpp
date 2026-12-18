@@ -188,16 +188,12 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
     if (string == 0) {
         return refuse(caret, Refusal::NoString);
     }
-    constexpr int kTenths = 10;
-    Harmonic harmonic = note->effects.harmonic;
-    if (harmonic.kind == HarmonicKind::Natural) {
-        harmonic.fretTenths = static_cast<std::int16_t>(harmonic.fretTenths +
-                                                        (fret - note->position->fret) * kTenths);
-        if (!naturalHarmonicSemitones(static_cast<double>(harmonic.fretTenths) /
-                                      static_cast<double>(kTenths))) {
-            return refuse(caret, Refusal::NoNaturalHarmonic);
-        }
+    const std::optional<Harmonic> shiftedHarmonic =
+        movedHarmonic(note->effects.harmonic, note->position->fret, fret);
+    if (!shiftedHarmonic) {
+        return refuse(caret, Refusal::NoNaturalHarmonic);
     }
+    const Harmonic harmonic = *shiftedHarmonic;
 
     const FretPosition place{.string = static_cast<std::int8_t>(string),
                              .fret = static_cast<std::int8_t>(fret)};
@@ -220,6 +216,22 @@ Entry moveChainToString(const Song& song, const Caret& caret, int strings, std::
     Caret moved = caret;
     moved.string = string;
     return entryOf(std::move(commands), name, moved);
+}
+
+std::optional<Harmonic> movedHarmonic(Harmonic harmonic, int fromFret, int toFret) {
+    if (harmonic.kind != HarmonicKind::Natural) {
+        return harmonic;
+    }
+    constexpr int kTenths = 10;
+    const int shifted = static_cast<int>(harmonic.fretTenths) + (toFret - fromFret) * kTenths;
+    if (shifted < 0 || shifted > Tuning::kMaxFret * kTenths) {
+        return std::nullopt;
+    }
+    if (!naturalHarmonicSemitones(static_cast<double>(shifted) / static_cast<double>(kTenths))) {
+        return std::nullopt;
+    }
+    harmonic.fretTenths = static_cast<std::int16_t>(shifted);
+    return harmonic;
 }
 
 const Note* noteOnString(const Beat& beat, int string) noexcept {

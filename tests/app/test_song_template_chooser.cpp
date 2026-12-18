@@ -1,11 +1,72 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_rigs.hpp>
+#include <ghostnote/core/tuning.hpp>
+#include <ghostnote/io/song_template_io.hpp>
+
 #include "song_template_chooser.hpp"
+#include <QTemporaryDir>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <string>
 
 namespace {
 
 using ghostnote::app::SongTemplateChooser;
+
+void writeText(const std::filesystem::path& path, std::string_view content) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    REQUIRE(out.good());
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    out.flush();
+    REQUIRE(out.good());
+}
+
+std::string readText(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in.good());
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+ghostnote::core::Song makePersonalTestSong() {
+    using namespace ghostnote::core;
+    Song song;
+    song.info().title = "My Open Song";
+    song.info().artist = "Composer";
+    song.setStartTempo(Tempo(136.0));
+
+    Track guitar = Track::fromPreset(*findInstrumentPreset("electric-guitar"));
+    guitar.setName("Drop D Guitar");
+    guitar.setColour(Colour{0xAA, 0x33, 0x22});
+    guitar.staff(0).setTuning(Tuning::preset("guitar-drop-d"), 0);
+    song.addTrack(std::move(guitar));
+
+    Track bass = Track::fromPreset(*findInstrumentPreset("electric-bass"));
+    bass.setName("Bass");
+    song.addTrack(std::move(bass));
+
+    Rig rig = builtinRigs()[*findBuiltinRig("clean")].rig;
+    rig.id = 1;
+    const auto customIr = Asset::make({9, 8, 7, 6}, AssetAbout{.kind = AssetKind::ImpulseResponse,
+                                                               .extension = "wav",
+                                                               .name = "Custom Vintage 4x12",
+                                                               .author = "Player",
+                                                               .licence = "CC0-1.0"});
+    rig.blocks.push_back(RigBlock{
+        .id = rig.nextBlock++, .effect = Effect::of(EffectKind::Cabinet), .files = {customIr}});
+    song.setRigs(0, {rig});
+
+    song.appendMeasures(3);
+    song.measureHeader(0).section = "Intro";
+    song.measureHeader(2).section = "Riff";
+    song.track(0).staff(0).measure(0).voices[0].beats.push_back(Beat{
+        .duration = Duration(NoteValue::Quarter), .notes = {Note{.pitch = Pitch(Step::D, 0, 2)}}});
+    return song;
+}
 
 } // namespace
 
@@ -49,4 +110,113 @@ TEST_CASE("SongTemplateChooser previews and instantiates every built-in template
     const QVariantMap missing = chooser.instantiateSummary(QStringLiteral("unknown-preset"));
     REQUIRE(!missing.value(QStringLiteral("ok")).toBool());
     REQUIRE(!chooser.lastError().isEmpty());
+}
+
+TEST_CASE("SongTemplateChooser saves, manages, persists and isolates personal templates",
+          "[song_templates][personal_templates][app]") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const std::filesystem::path dirPath(tempDir.path().toStdU16String());
+
+    const ghostnote::core::Song source = makePersonalTestSong();
+
+    SongTemplateChooser chooser;
+    chooser.setStorageDirectory(tempDir.path());
+    chooser.setRemember(true);
+
+    // Preview before saving shows IT-10 choices + missing optional sound warning.
+    const ghostnote::core::SongTemplateOptions opts{.includeEnsemble = true,
+                                                    .includeScoreSetup = true,
+                                                    .includeStructure = true,
+                                                    .includeSound = true,
+                                                    .includeMusic = false};
+    const QVariantMap preview =
+        chooser.previewFromSong(source, opts, {}, QStringLiteral("Drop D Rig"));
+    REQUIRE(preview.value(QStringLiteral("trackCount")).toInt() == 2);
+    REQUIRE(preview.value(QStringLiteral("measureCount")).toInt() == 3);
+    REQUIRE(preview.value(QStringLiteral("hasWarnings")).toBool());
+
+    // Save personal template from the open song without mutating `source`.
+    REQUIRE(chooser.savePersonalTemplateFromSong(source, QStringLiteral("Drop D Rig"), opts, {},
+                                                 QStringLiteral("Band setup")));
+    REQUIRE(source.info().title == "My Open Song");
+    REQUIRE(!source.track(0).staff(0).measure(0).isEmpty());
+    REQUIRE(chooser.personalTemplates().size() == 1);
+    REQUIRE(chooser.templates().size() == 12);
+
+    const QString savedId =
+        chooser.personalTemplates().front().toMap().value(QStringLiteral("id")).toString();
+    const std::filesystem::path savedFilePath =
+        ghostnote::io::personalTemplateFilePath(dirPath, savedId.toUtf8().toStdString());
+    REQUIRE(std::filesystem::exists(savedFilePath));
+    const std::string v1DiskContent = readText(savedFilePath);
+
+    // Replacing by name requires explicit confirmation.
+    REQUIRE(!chooser.savePersonalTemplateFromSong(source, QStringLiteral("Drop D Rig"), opts, {},
+                                                  QStringLiteral("New desc"), false));
+    REQUIRE(chooser.pendingReplaceId() == savedId);
+
+    // Simulated failed write preserves previous template on disk and in memory, and leaves source
+    // untouched.
+    chooser.setAtomicWriterForTesting([](const std::filesystem::path&, std::string_view) {
+        throw std::runtime_error("simulated write failure");
+    });
+    REQUIRE(!chooser.savePersonalTemplateFromSong(source, QStringLiteral("Drop D Rig"), opts, {},
+                                                  QStringLiteral("Should fail"), true));
+    REQUIRE(!chooser.lastError().isEmpty());
+    REQUIRE(readText(savedFilePath) == v1DiskContent);
+    REQUIRE(chooser.previewTemplate(savedId).value(QStringLiteral("description")).toString() ==
+            QStringLiteral("Band setup"));
+    REQUIRE(source.info().title == "My Open Song");
+
+    // Restore normal atomic writer and confirm replace + rename + duplicate.
+    chooser.setAtomicWriterForTesting({});
+    REQUIRE(chooser.replacePersonalTemplateFromSong(savedId, source, opts, {},
+                                                    QStringLiteral("Updated setup"), true));
+    REQUIRE(chooser.previewTemplate(savedId).value(QStringLiteral("description")).toString() ==
+            QStringLiteral("Updated setup"));
+    REQUIRE(chooser.renameTemplate(savedId, QStringLiteral("Drop D Studio")));
+    REQUIRE(chooser.previewTemplate(savedId).value(QStringLiteral("name")).toString() ==
+            QStringLiteral("Drop D Studio"));
+    REQUIRE(chooser.duplicateTemplate(QStringLiteral("rock-band")));
+    REQUIRE(chooser.personalTemplates().size() == 2);
+
+    // Instantiating reports missing optional sounds and produces independent songs.
+    const QVariantMap instSummary = chooser.instantiateSummary(savedId);
+    REQUIRE(instSummary.value(QStringLiteral("ok")).toBool());
+    REQUIRE(instSummary.value(QStringLiteral("hasWarnings")).toBool());
+
+    auto songOne = chooser.createSong(savedId);
+    auto songTwo = chooser.createSong(savedId);
+    REQUIRE(songOne.has_value());
+    REQUIRE(songTwo.has_value());
+    songOne->info().title = "Draft 1";
+    songOne->track(0).setName("Altered Track");
+    songOne->track(0).staff(0).setTuning(ghostnote::core::Tuning::standardGuitar(), 0);
+    REQUIRE(songTwo->info().title.empty());
+    REQUIRE(songTwo->track(0).name() == "Drop D Guitar");
+    REQUIRE(songTwo->track(0).staff(0).tuning() ==
+            ghostnote::core::Tuning::preset("guitar-drop-d"));
+
+    // Restart: new chooser reads persisted personal templates, plus unsupported & damaged files.
+    writeText(dirPath / "future.ghosttemplate",
+              R"({"formatVersion":99,"id":"future","name":"Future","song":{"formatVersion":1}})");
+    writeText(dirPath / "broken.ghosttemplate", "{corrupt");
+
+    SongTemplateChooser restarted;
+    restarted.setStorageDirectory(tempDir.path());
+    restarted.setRemember(true);
+    REQUIRE(restarted.personalTemplates().size() == 2);
+    REQUIRE(restarted.templateIssues().size() == 2);
+
+    const auto reopenedSongTwo = restarted.createSong(savedId);
+    REQUIRE(reopenedSongTwo.has_value());
+    REQUIRE(reopenedSongTwo->track(0).name() == "Drop D Guitar");
+
+    // Deleting requires confirmation when confirm == false, succeeds with confirm == true.
+    REQUIRE(!restarted.removeTemplate(savedId, false));
+    REQUIRE(restarted.pendingReplaceId() == savedId);
+    REQUIRE(restarted.removeTemplate(savedId, true));
+    REQUIRE(!std::filesystem::exists(savedFilePath));
+    REQUIRE(restarted.personalTemplates().size() == 1);
 }

@@ -17,6 +17,7 @@ and the `ghostnote_core` model; nothing is stored in this module.
 | `compression.hpp` | `zlibCompress()` and `zlibDecompress()` (with a size limit): zlib streams through miniz, for the PDF writer's streams (ADR-0074). |
 | `open.hpp` | `songFormats()` and `songFormatFor()` declare every song format, its identifier, name and extensions once; `openFile()` reads any of them with optional `OpenOptions` (case-insensitively by extension: `.ghost`, Guitar Pro, MusicXML, MIDI, text tablature as `.txt`), and `openExtensions()` flattens all supported extensions. The CLI and the app read and list formats through it. |
 | `personal_tuning_io.hpp` | Versioned JSON serialization (`serializePersonalTuningsJson()`, `parsePersonalTuningsJson()`) and atomic file persistence (`savePersonalTuningsFile()`, `loadPersonalTuningsFile()`) for `core::PersonalTuningLibrary` (IT-09). |
+| `song_template_io.hpp` | Versioned JSON serialization (`serializeSongTemplateJson()`, `parseSongTemplateJson()`) and atomic `.ghosttemplate` directory persistence (`savePersonalTemplateFile()`, `loadPersonalTemplateFile()`, `loadPersonalTemplatesDirectory()`, `removePersonalTemplateFile()`) classifying unsupported versions and damaged files without blocking valid templates and flagging missing optional rig sound assets (IT-12). |
 
 The `.ghost` file is a zip archive with a `mimetype` entry and a `song.json`
 that uses the model's names and text forms (`"8."`, `"F#3"`, `"6/8"`) and omits

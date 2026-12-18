@@ -78,6 +78,7 @@ add_library(ghostnote_core STATIC
   src/parameter_scale.cpp
   src/parameter_text.cpp
   src/performance.cpp
+  src/personal_templates.cpp
   src/personal_tuning.cpp
   src/piano_roll.cpp
   src/pitch.cpp

@@ -13,6 +13,7 @@
 #include <lower_panel.hpp>
 #include <panel_layout.hpp>
 #include <recent_scores.hpp>
+#include <song_template_chooser.hpp>
 #include <themes.hpp>
 #include <updates.hpp>
 #include <window_state.hpp>
@@ -66,6 +67,14 @@ struct RecentScoresForeign {
     Q_GADGET
     QML_FOREIGN(RecentScores)
     QML_NAMED_ELEMENT(RecentScores)
+};
+
+/// SongTemplateChooser, as `SongTemplateChooser` in Ghostnote.App: built-in
+/// and personal song templates with preview and management (IT-11, IT-12).
+struct SongTemplateChooserForeign {
+    Q_GADGET
+    QML_FOREIGN(SongTemplateChooser)
+    QML_NAMED_ELEMENT(SongTemplateChooser)
 };
 
 /// InstrumentChoices, as `InstrumentChoices` in Ghostnote.App: user favourites

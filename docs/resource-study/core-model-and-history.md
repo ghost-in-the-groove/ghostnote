@@ -181,7 +181,7 @@ Where: `src/core/include/ghostnote/core/parallel.hpp:21`; `src/core/src/parallel
 
 DESIGN-3 in `design-and-measurement-gaps.md` covers the two pools running together.
 
-Axis, impact, effort, verdict: cpu, low, S, done.
+Axis, impact, effort, verdict: cpu, low, S, partial.
 
 Evidence:
 
@@ -203,6 +203,8 @@ Proposal: scale instead of switching: `threads = min(cores, jobs, 1 + work / par
 How to measure it: extend the benchmark "run 64 empty jobs on every core" with jobs sized at 1, 2 and 8 times each call site's threshold and compare wall time and total processor time before and after. For the pools, the whole-app load measurement planned in "Checks before 1.0": context switches and audio underruns while editing during playback.
 
 Second reading: the code is as quoted. Two corrections. The call at `score_document.cpp:281` passes the number of changed pages as both work and jobs, so two changed pages use two threads, not every core: the limit by jobs already scales that site. The two private pools (`saveQueue_`, `exportQueue_`) are set to one thread each (`score_document.cpp:637`), so they add at most two threads. The oversubscription is unmeasured; impact stays low.
+
+Status note (2026-12-18): the pool-contention half is covered by `DESIGN-3` and closed with measurement in PR #839 (`0` audio overruns and no late frames under 4-core affinity). The `threadsFor` threshold-scaling half remains unmeasured (`partial`).
 
 ### CORE-5 · Command objects, headers and song information are not counted by the history cap
 

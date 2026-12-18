@@ -35,6 +35,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <sndfile.h>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+// windows.h first
+#include <psapi.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <bitset>
@@ -1828,6 +1836,202 @@ TEST_CASE("sampler benchmarks", "[benchmark][audio][sfz]") {
         return second(*driven, 0, false);
     };
     std::filesystem::remove_all(folder);
+}
+
+namespace {
+
+struct ProcessMemorySnapshot {
+    std::size_t workingSet = 0;
+    std::size_t peakWorkingSet = 0;
+    std::size_t privateCommit = 0;
+    std::size_t peakCommit = 0;
+};
+
+ProcessMemorySnapshot memorySnapshot() {
+    ProcessMemorySnapshot out;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof(counters);
+    if (GetProcessMemoryInfo(GetCurrentProcess(),
+                             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                             sizeof(counters)) != 0) {
+        out.workingSet = counters.WorkingSetSize;
+        out.peakWorkingSet = counters.PeakWorkingSetSize;
+        out.privateCommit = counters.PrivateUsage;
+        out.peakCommit = counters.PeakPagefileUsage;
+    }
+#endif
+    return out;
+}
+
+double mib(std::size_t bytes) {
+    return static_cast<double>(bytes) / (1024.0 * 1024.0);
+}
+
+std::filesystem::path writeMixedSfzLibrary(const std::filesystem::path& folder, double pitchScale,
+                                           std::uintmax_t& totalFileBytes, bool includeMissing) {
+    std::filesystem::create_directories(folder);
+    totalFileBytes = 0;
+    std::string text;
+    constexpr int kRate = 44100;
+    constexpr double kSeconds = 10.0;
+    for (int idx = 0; idx < 64; ++idx) {
+        const int key = 30 + idx;
+        const bool isFlac = (idx % 2) == 1;
+        const int channels = ((idx / 2) % 2) == 1 ? 2 : 1;
+        const char* ext = isFlac ? "flac" : "wav";
+        const int format = (isFlac ? SF_FORMAT_FLAC : SF_FORMAT_WAV) | SF_FORMAT_PCM_16;
+        const auto name = std::format("key{}_{}_{}ch.{}", key, ext, channels, ext);
+        const auto path = folder / name;
+        const double hz = pitchScale * 440.0 * std::exp2((key - 69) / 12.0);
+        REQUIRE(writeSndFile(path, format, benchPluck(hz, kSeconds, kRate), channels, kRate));
+        totalFileBytes += std::filesystem::file_size(path);
+        text += std::format("<region> sample={} key={}\n", name, key);
+    }
+    if (includeMissing) {
+        text += "<region> sample=missing_sample.flac key=95\n";
+    }
+    const auto sfzPath = folder / "library.sfz";
+    std::ofstream out(sfzPath, std::ios::binary);
+    out << text;
+    REQUIRE(out.good());
+    return sfzPath;
+}
+
+ghostnote::core::Song makeMultiTrackSfzSong(std::size_t tracks) {
+    ghostnote::core::Song song;
+    for (std::size_t t = 0; t < tracks; ++t) {
+        song.addTrack(ghostnote::core::Track(
+            std::format("Guitar {}", t + 1),
+            ghostnote::core::Instrument{.name = "Guitar",
+                                        .kind = ghostnote::core::InstrumentKind::Fretted,
+                                        .midiProgram = 24 + static_cast<int>(t % 4)},
+            {ghostnote::core::Staff{}}));
+    }
+    song.appendMeasures(2);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        for (std::size_t m = 0; m < 2; ++m) {
+            auto& beats = song.track(t).staff(0).measure(m).voices.at(0).beats;
+            for (std::size_t b = 0; b < 4; ++b) {
+                ghostnote::core::Beat beat{
+                    .duration = ghostnote::core::Duration(ghostnote::core::NoteValue::Quarter)};
+                const int key = 40 + static_cast<int>(((t * 4) + (m * 4) + b) % 40);
+                beat.notes.push_back({.pitch = ghostnote::core::Pitch::fromMidi(key)});
+                beats.push_back(std::move(beat));
+            }
+        }
+    }
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("realistic SFZ library footprint and switching", "[benchmark][audio][sfz][memory]") {
+    const auto root = ghostnote::testing::temporaryPath("ghostnote-bench-sfz-realistic");
+    const ghostnote::testing::RemovedAfter removed(root);
+    std::uintmax_t filesBytesA = 0;
+    std::uintmax_t filesBytesB = 0;
+    const auto sfzA = writeMixedSfzLibrary(root / "lib_a", 1.0, filesBytesA, false);
+    const auto sfzB = writeMixedSfzLibrary(root / "lib_b", 1.25, filesBytesB, false);
+    const auto sfzMissing = root / "lib_a" / "library_missing.sfz";
+    {
+        std::ifstream in(sfzA, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        text += "<region> sample=missing_sample.flac key=95\n";
+        std::ofstream out(sfzMissing, std::ios::binary);
+        out << text;
+    }
+
+    const ProcessMemorySnapshot base = memorySnapshot();
+    const auto t0 = std::chrono::steady_clock::now();
+    auto openedA = ghostnote::audio::SfzBank::open(sfzA);
+    const double loadMsA =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    REQUIRE(openedA.has_value());
+    std::shared_ptr<const ghostnote::audio::SfzBank> bankA = *std::move(openedA);
+    const ProcessMemorySnapshot afterA = memorySnapshot();
+
+    const ghostnote::core::Song song1 = makeMultiTrackSfzSong(1);
+    const ghostnote::core::Song song4 = makeMultiTrackSfzSong(4);
+    const ghostnote::audio::Sequence seq1(song1);
+    const ghostnote::audio::Sequence seq4(song4);
+
+    ghostnote::audio::Player player(48000.0);
+    player.setSoundBank(bankA);
+    player.load(song1, seq1);
+    const ProcessMemorySnapshot after1Track = memorySnapshot();
+
+    player.load(song4, seq4);
+    const ProcessMemorySnapshot after4Tracks = memorySnapshot();
+
+    auto renderWith = [&](const std::shared_ptr<const ghostnote::audio::SoundBank>& bank) {
+        ghostnote::audio::OfflineRenderer renderer(
+            song4, seq4, {.sampleRate = 48000.0, .tail = 0.2, .bank = bank});
+        return renderer.renderRest();
+    };
+    const std::vector<float> renderBefore = renderWith(bankA);
+
+    const auto t1 = std::chrono::steady_clock::now();
+    auto openedB = ghostnote::audio::SfzBank::open(sfzB);
+    const double loadMsB =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+    REQUIRE(openedB.has_value());
+    std::shared_ptr<const ghostnote::audio::SfzBank> bankB = *std::move(openedB);
+    std::weak_ptr<const ghostnote::audio::SfzBank> weakA = bankA;
+    player.setSoundBank(bankB);
+    player.load(song4, seq4);
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    player.play();
+    player.render(left, right);
+    player.tidy();
+    bankA.reset();
+    REQUIRE(weakA.expired());
+    const ProcessMemorySnapshot afterSwitchB = memorySnapshot();
+    const std::vector<float> renderB = renderWith(bankB);
+    REQUIRE(renderB != renderBefore);
+
+    const auto t2 = std::chrono::steady_clock::now();
+    auto bankAReloaded = ghostnote::audio::SfzBank::open(sfzA);
+    const double loadMsA2 =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
+    REQUIRE(bankAReloaded.has_value());
+    player.setSoundBank(*bankAReloaded);
+    player.load(song4, seq4);
+    player.render(left, right);
+    player.tidy();
+    bankB.reset();
+    const ProcessMemorySnapshot afterSwitchBackA = memorySnapshot();
+    const std::vector<float> renderAfter = renderWith(*bankAReloaded);
+    REQUIRE(renderAfter == renderBefore);
+
+    const auto t3 = std::chrono::steady_clock::now();
+    const auto bankMissing = ghostnote::audio::SfzBank::open(sfzMissing);
+    const double loadMsMissing =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t3).count();
+    REQUIRE(bankMissing.has_value());
+    REQUIRE((*bankMissing)->missingSamples() == std::vector<std::string>{"missing_sample.flac"});
+
+    std::printf(
+        "SFZ realistic (64 samples: 16 mono WAV, 16 stereo WAV, 16 mono FLAC, 16 stereo FLAC; "
+        "%.1f MiB files, %.1f MiB mono floats):\n"
+        "  base: ws %.1f MiB, commit %.1f MiB\n"
+        "  open A: %.1f ms | ws %.1f MiB (peak %.1f MiB), commit %.1f MiB (peak %.1f MiB)\n"
+        "  1 track: ws %.1f MiB, commit %.1f MiB | 4 tracks: ws %.1f MiB, commit %.1f MiB\n"
+        "  switch B (A released): %.1f ms | ws %.1f MiB, commit %.1f MiB\n"
+        "  switch back A (B released): %.1f ms | ws %.1f MiB (peak %.1f MiB), commit %.1f MiB "
+        "(peak %.1f MiB)\n"
+        "  open with 1 missing sample: %.1f ms (%zu samples, %zu missing)\n",
+        mib(static_cast<std::size_t>(filesBytesA)), mib((*bankAReloaded)->sampleBytes()),
+        mib(base.workingSet), mib(base.privateCommit), loadMsA, mib(afterA.workingSet),
+        mib(afterA.peakWorkingSet), mib(afterA.privateCommit), mib(afterA.peakCommit),
+        mib(after1Track.workingSet), mib(after1Track.privateCommit), mib(after4Tracks.workingSet),
+        mib(after4Tracks.privateCommit), loadMsB, mib(afterSwitchB.workingSet),
+        mib(afterSwitchB.privateCommit), loadMsA2, mib(afterSwitchBackA.workingSet),
+        mib(afterSwitchBackA.peakWorkingSet), mib(afterSwitchBackA.privateCommit),
+        mib(afterSwitchBackA.peakCommit), loadMsMissing, (*bankMissing)->sampleCount(),
+        (*bankMissing)->missingSamples().size());
+    SUCCEED();
 }
 
 TEST_CASE("FLAC benchmarks", "[benchmark][audio][flac]") {

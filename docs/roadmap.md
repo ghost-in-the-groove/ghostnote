@@ -1009,12 +1009,13 @@ limits.
             Measured 2026-12-02: loading the window is 63 % to 74 % of the
             start, and a person's cold start loads it 94 ms more slowly than
             the checks' start, not yet explained
-      - [ ] SFZ libraries as people use them, in the release build: a library
+      - [x] SFZ libraries as people use them, in the release build: a library
             of mono and stereo WAV and FLAC samples shared by several tracks, a
             sample missing and a change of library; the peak committed and the
             working set recorded apart with the time to load, and the render
             the same before and after (the figures recorded so far are from a
-            debug build and a made library)
+            debug build and a made library; `docs/performance.md`,
+            `tests/audio/test_sfz_realistic.cpp`, 2026-12-18)
         - [x] When SFZ loading, budgets or opcodes are next touched, unify
               `SfzRegion` bounds, `SfzTarget` limits and
               `SfzParseBudget`/`SfzBankBudget` (fixing `loadSfzBankBounded`

@@ -252,6 +252,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml
     qml/SongTabs.qml
+    qml/SongTemplateDialog.qml
     qml/ProgramMenu.qml
     qml/TempoMapPopover.qml
   SOURCES

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ghostnote::core {
 
@@ -62,6 +63,7 @@ struct SongTemplate {
     SongTemplateOptions included{};
     TemplateViewHints viewHints{};
     Song song;
+    std::vector<std::string> missingSounds{};
 
     friend bool operator==(const SongTemplate&, const SongTemplate&) = default;
 };

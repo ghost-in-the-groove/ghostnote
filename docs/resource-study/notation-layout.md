@@ -45,10 +45,10 @@ that grows faster than linearly with the song.
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| LAYOUT-1 | Every edit copies every system into new pages, and the geometry is held twice | design | medium | M | partial | `src/notation/src/page_layout.cpp:504` |
-| LAYOUT-2 | Up to six views stay laid out, bounded by count and not by bytes | memory | medium | S | partial | `src/app/src/score_document.cpp:122` |
-| LAYOUT-3 | The continuous view builds one page of the whole song on one thread, then copies it again into strips, on every edit | cpu | medium | M | partial | `src/notation/src/page_layout.cpp:984` |
-| LAYOUT-4 | After each edit every page is compared item by item with the page before | cpu | low | S | partial | `src/app/src/score_document.cpp:273` |
+| LAYOUT-1 | Every edit copies every system into new pages, and the geometry is held twice | design | medium | M | done | `src/notation/src/page_layout.cpp:504` |
+| LAYOUT-2 | Up to six views stay laid out, bounded by count and not by bytes | memory | medium | S | done | `src/app/src/score_document.cpp:122` |
+| LAYOUT-3 | The continuous view builds one page of the whole song on one thread, then copies it again into strips, on every edit | cpu | medium | M | done | `src/notation/src/page_layout.cpp:984` |
+| LAYOUT-4 | After each edit every page is compared item by item with the page before | cpu | low | S | done | `src/app/src/score_document.cpp:273` |
 | LAYOUT-5 | Display-list items carry 8 to 16 bytes of padding each | memory | low | M | done | `src/notation/include/ghostnote/notation/display_list.hpp:89` |
 | LAYOUT-6 | A change of page geometry measures every measure again although widths do not depend on the page | cpu | low | S | done | `src/notation/src/page_layout.cpp:844` |
 
@@ -56,7 +56,7 @@ that grows faster than linearly with the song.
 
 Where: `src/notation/src/page_layout.cpp:504` (`stackPages`) and `:790` (`PageLayoutCache::State::System`).
 
-Axis, impact, effort, verdict: design, medium, M, partial.
+Axis, impact, effort, verdict: design, medium, M, done.
 
 Evidence:
 
@@ -115,11 +115,17 @@ The effort stays M but is at its upper end. Impact lowered from high to
 medium: no person waits for these milliseconds, and the memory saved matters
 only for full scores (the 2026-11-26 row already says so).
 
+Done on 2026-12-02 (ADR-0244, PR #406): `PageLayoutCache` keeps and returns
+shared pages directly instead of keeping duplicate system geometry and copying
+every system per edit. Measured on the large song (`docs/performance.md`):
+the six views of every track drop from `468.6 MB` to `335.6 MB`, and laying out
+20 staves after a one-note edit drops from `4.5`–`4.8 ms` to `1.37 ms`.
+
 ### LAYOUT-2 · Up to six views stay laid out, bounded by count and not by bytes
 
 Where: `src/app/src/score_document.cpp:122` and `:130`.
 
-Axis, impact, effort, verdict: memory, medium, S, partial.
+Axis, impact, effort, verdict: memory, medium, S, done.
 
 Also reported as DESIGN-1 in `design-and-measurement-gaps.md`, which puts
 the effort at M: the kept views are the layout worker's state, so trimming
@@ -168,11 +174,16 @@ example of 64 MiB. Impact lowered from high to medium for that reason. A
 byte count for a `DisplayList` was not found in `src` by name; the bench
 counts it by capacity, so the function may have to move into the library.
 
+Done on 2026-12-02 (ADR-0242, PR #397): `LayoutMemories` bounds kept views by
+`128 MiB` as well as `kMost = 6`, always keeping the view shown last. Measured
+on the large song (`docs/performance.md`): six all-tracks views idle drop from
+`545.5` / `585.7 MiB` to `360.3` / `371.7 MiB` working set / private.
+
 ### LAYOUT-3 · The continuous view builds one page of the whole song on one thread, then copies it again into strips, on every edit
 
 Where: `src/notation/src/page_layout.cpp:984` (`cutIntoStrips`), called from `src/app/src/score_document.cpp:369`.
 
-Axis, impact, effort, verdict: cpu, medium, M, partial.
+Axis, impact, effort, verdict: cpu, medium, M, done.
 
 Evidence:
 
@@ -220,11 +231,17 @@ partial because the cost has no number yet. One care for the larger step:
 into strips gives the same lists only if no item of a system lies past the
 cut halfway to its neighbour; the equality test decides it.
 
+Done on 2026-12-02 (ADR-0245, PR #410): continuous views stack straight into
+strips from their own tops so each strip is a page in `PageLayoutCache`.
+Measured on the large song (`docs/performance.md`): 20-staff strip relayout
+after a one-note edit drops from `30.7`–`31.5 ms` to `3.7`–`3.9 ms`, and strip
+view memory drops from `102.5 MB` to `46.6 MB`.
+
 ### LAYOUT-4 · After each edit every page is compared item by item with the page before
 
 Where: `src/app/src/score_document.cpp:273` (`findIssues`).
 
-Axis, impact, effort, verdict: cpu, low, S, partial.
+Axis, impact, effort, verdict: cpu, low, S, done.
 
 Evidence:
 
@@ -260,6 +277,11 @@ size fitting and, in the continuous view, `cutIntoStrips`, so the flag would
 need to be carried through both. The comparison by value also keeps the
 issues of a page that was laid out again and came out the same, which a flag
 would not. Do it only as a by-product of LAYOUT-1.
+
+Done on 2026-12-02 (ADR-0244, PR #406): with `LAYOUT-1` returning unchanged
+pages as the same shared pointers, `findIssues` tells pages apart by address;
+checking the 126 pages of 20 staves drops from `2.1`–`2.4 ms` to `10`–`17 µs`
+(`docs/performance.md`).
 
 ### LAYOUT-5 · Display-list items carry 8 to 16 bytes of padding each
 

@@ -20,17 +20,17 @@ Disk. Recorded: install folder 112.7 MiB in 120 files, zip 68.4 MiB of which the
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| START-5 | Start-up has one whole-process number and no breakdown | startup | medium | S | confirmed | `src/app/src/main.cpp:463` |
-| START-2 | The recorded start is not the start a person gets | design | medium | S | confirmed | `src/app/src/main.cpp:462` |
-| START-1 | The whole window is built before the first frame | startup | medium | M | partial | `src/app/qml/Main.qml:2132` |
-| START-4 | Every DLL vcpkg built is installed | disk | low | S | partial | `cmake/GhostnotePackaging.cmake:38` |
-| START-3 | The fonts ship twice | disk | low | S | partial | `cmake/GhostnotePackaging.cmake:20` |
+| START-5 | Start-up has one whole-process number and no breakdown | startup | medium | S | done | `src/app/src/main.cpp:463` |
+| START-2 | The recorded start is not the start a person gets | design | medium | S | done | `src/app/src/main.cpp:462` |
+| START-1 | The whole window is built before the first frame | startup | medium | M | done | `src/app/qml/Main.qml:2132` |
+| START-4 | Every DLL vcpkg built is installed | disk | low | S | done | `cmake/GhostnotePackaging.cmake:38` |
+| START-3 | The fonts ship twice | disk | low | S | done | `cmake/GhostnotePackaging.cmake:20` |
 
 ### START-5 · Start-up has one whole-process number and no breakdown
 
 Where: `src/app/src/main.cpp:463`
 
-Axis, impact, effort, verdict: startup, medium, S, confirmed.
+Axis, impact, effort, verdict: startup, medium, S, done.
 
 Evidence:
 
@@ -50,11 +50,13 @@ How to measure it: The four timestamps, warm and after a restart, on the referen
 
 Second reading: The code is at the cited line. The checks in `startup.cpp` keep a clock for the time limits of their steps (`src/app/src/startup.hpp:136`), started when the checks start and not with the process; nothing in `src` stamps the start or listens to `frameSwapped`, and `docs/performance.md` has no start-up breakdown. One qualification: the 0.72 s is processor time over all threads, so the time spent waiting is 0.9 s at least, not exactly. Do this before START-1.
 
+Done on 2026-12-02 (ADR-0246, PR #401): the app stamps six start-up moments through the first `frameSwapped`, measured warm and cold under "Measured on 2026-12-02: the start, moment by moment" below (loading the window accounts for `63`–`74 %` of start-up).
+
 ### START-2 · The recorded start is not the start a person gets
 
 Where: `src/app/src/main.cpp:462`; `src/app/qml/Main.qml:134`; `src/app/src/audio_controller.cpp:876`
 
-Axis, impact, effort, verdict: design, medium, S, confirmed.
+Axis, impact, effort, verdict: design, medium, S, done.
 
 Evidence:
 
@@ -71,11 +73,13 @@ How to measure it: A new row in the package scenarios of `docs/performance.md`: 
 
 Second reading: All three places are as quoted. `setSoundFont` does run `SoundFont::open` through `QtConcurrent::run`, so the interface thread does not pay; the cost is a worker and memory. The measuring half is certain and cheap. The deferring half is conditional: the sound menu and the instrument pickers list the font's presets, so a deferred open must not leave them empty, and the first play must not become slower than it is today.
 
+Done on 2026-12-02 (ADR-0246, PR #401): `--settings` measures a real start with the included SoundFont restored, recorded under "Measured on 2026-12-02" below. Deferring the SoundFont open is not needed for start-up latency because `restoreSound()` runs on a worker after window load (finishing `14`–`23 ms` later), costing `~10 MiB` and `14`–`20 ms` over the checks' start (`docs/performance.md`).
+
 ### START-1 · The whole window is built before the first frame
 
 Where: `src/app/qml/Main.qml:2132` (and the direct children from line 560 to 1061)
 
-Axis, impact, effort, verdict: startup, medium, M, partial.
+Axis, impact, effort, verdict: startup, medium, M, done.
 
 Evidence:
 
@@ -104,7 +108,7 @@ Done on 2026-12-02 (ADR-0247): the song panel, thirteen dialogs and the seven po
 
 Where: `cmake/GhostnotePackaging.cmake:38`
 
-Axis, impact, effort, verdict: disk, low, S, partial.
+Axis, impact, effort, verdict: disk, low, S, done.
 
 Evidence:
 
@@ -127,7 +131,7 @@ Done on 2026-12-16: `cmake/GhostnotePackaging.cmake` no longer globs vcpkg's `bi
 
 Where: `cmake/GhostnotePackaging.cmake:20`; `src/app/CMakeLists.txt:161`
 
-Axis, impact, effort, verdict: disk, low, S, partial.
+Axis, impact, effort, verdict: disk, low, S, done.
 
 Evidence:
 

@@ -16,18 +16,18 @@ Compression. Archive entries use the default deflate level. Recorded: level 1 sa
 
 | Id | Finding | Axis | Impact | Effort | Verdict | Where |
 |---|---|---|---|---|---|---|
-| IO-1 | MusicXML and MIDI export run on the interface thread, flush included | latency | medium | S | partial | `src/app/src/score_document.cpp:2636` |
-| IO-4 | MusicXML import keeps the whole tree and the text until the last part is read | memory | medium | M | partial | `src/io/src/musicxml.cpp:3297` |
-| IO-2 | `.mxl` export reserves about twice the text it writes | memory | low | S | partial | `src/io/src/musicxml_export.cpp:2442` |
+| IO-1 | MusicXML and MIDI export run on the interface thread, flush included | latency | medium | S | done | `src/app/src/score_document.cpp:2636` |
+| IO-4 | MusicXML import keeps the whole tree and the text until the last part is read | memory | medium | M | done | `src/io/src/musicxml.cpp:3297` |
+| IO-2 | `.mxl` export reserves about twice the text it writes | memory | low | S | done | `src/io/src/musicxml_export.cpp:2442` |
 | IO-5 | The recovery copy is a full, flushed save every 5 s of editing | disk | low | S | partial | `src/app/src/score_document.hpp:233` |
-| IO-3 | `.mxl` export holds every part's text and the archive before the first byte is written | memory | low | L | partial | `src/io/src/musicxml_export.cpp:2509` |
+| IO-3 | `.mxl` export holds every part's text and the archive before the first byte is written | memory | low | L | closed | `src/io/src/musicxml_export.cpp:2509` |
 | IO-6 | An interrupted write leaves `<name>.saving` behind; the temporary name is fixed | design | low | S | done | `src/io/src/archive.cpp:277` |
 
 ### IO-1 · MusicXML and MIDI export run on the interface thread, including the forced flush to disk
 
 Where: `src/app/src/score_document.cpp:2636` (`exportMusicXml`), `:2655` (`exportMidi`), `:2669` (`writeExport`); called from `src/app/qml/Main.qml:678` and `:688`.
 
-Axis, impact, effort, verdict: latency, medium, S, partial.
+Axis, impact, effort, verdict: latency, medium, S, done.
 
 Also reported as UI-1 in `app-interface-thread.md`, from the interface thread's side.
 
@@ -58,11 +58,13 @@ How to measure it: a timer around the export call, or the QML profiler, in the r
 
 Second reading: the code is as quoted at the cited lines and nothing moves the work off the thread; `Main.qml:678` and `:688` call the functions and drop the result. Two qualifications. The impact is lowered from high to medium: the freeze happens once per export, on an action the person asked for, and is under half a second on the reference song. The claim of two durability behaviours is weaker than stated: `QSaveFile::commit` also syncs the file before its rename, so the difference is one of code path (a different temporary name, no write-through rename), not of safety. Unifying the path is tidy, not urgent.
 
+Done on 2026-12-02 (ADR-0238, PR #395): MusicXML and MIDI export run on `exportQueue_` with the shared `const` song, matching `exportPdf`, and MIDI uses `io::exportMidiFile`'s atomic write. Measured on the large song (`docs/performance.md`): interface-thread time drops to `0.014`–`0.032 ms` median (`0.069 ms` max).
+
 ### IO-4 · MusicXML import keeps the whole pugixml tree and the 73 MiB text alive until the last part is read
 
 Where: `src/io/src/musicxml.cpp:3297` (`importInPlace`), `:3199` to `:3214` (the parts are read), `:50` (`kParseOptions`).
 
-Axis, impact, effort, verdict: memory, medium, M, partial.
+Axis, impact, effort, verdict: memory, medium, M, done.
 
 Evidence:
 
@@ -92,11 +94,13 @@ How to measure it: `scripts/usage.py`, scenario "import the huge MusicXML, save 
 
 Second reading: the code is as quoted; in-place parsing and `parse_embed_pcdata` are already in use (recorded 579 to 412 MiB), and no later decision covers the tree. `PUGIXML_COMPACT` is defined nowhere in the repository. The first reading's first step ("a build flag, no code change") does not hold: pugixml comes prebuilt through vcpkg (`find_package(pugixml CONFIG REQUIRED)` in `src/io/CMakeLists.txt`), and compact mode changes the library's layout, so the library itself must be rebuilt with it (an overlay port or a vendored copy), and it slows parsing and traversal. The order of the two steps is therefore swapped here: the split by part needs no change to the dependency. The per-part `PartReader` objects, also held until the end, were not counted by the first reading and may be a real share of the peak; measure before choosing. Impact stays medium: a short peak, on a worker, on a rare import of a very large file.
 
+Done on 2026-12-02 (ADR-0239, PR #404): MusicXML file import splits at `<part>` boundaries and parses and frees each part's tree on its worker (at most four parts in flight). Measured on the huge song (`docs/performance.md`): peak working set / private drops from `413` / `408 MiB` to `181` / `176 MiB`.
+
 ### IO-2 · `.mxl` export reserves about twice the text it writes: one bytes-per-item constant serves both indented and compact XML
 
 Where: `src/io/src/musicxml_export.cpp:2442`, `:2450`, `:2470`; `src/io/src/archive.cpp:234`.
 
-Axis, impact, effort, verdict: memory, low, S, partial.
+Axis, impact, effort, verdict: memory, low, S, done.
 
 Evidence:
 
@@ -122,6 +126,8 @@ Proposal: measure bytes per item for compact output on the benchmark song and us
 How to measure it: `python scripts/usage.py --bin build/release/bin --no-app --only export`: peak private MiB of "export it as `.mxl`" before and after (expected about 373 to about 230), wall time unchanged, the `.mxl` equal byte for byte.
 
 Second reading: the code is as quoted and the constant is shared by the indented and compact writers at `musicxml_export.cpp:2452`, `:2462` and `:2471`. The 224 / 373 figures and the "commits 373 MiB" note are in `docs/performance.md`. The arithmetic of the gap holds. The impact is lowered from medium to low: the cost is commit charge, not RAM, and no person notices it unless the machine is near its commit limit. Note that `writeZip` also serves `.ghost` saves; a smaller first reservation there costs a few regrowths of a small buffer, so check the save time row (70.4 ms recorded) as well.
+
+Done on 2026-12-02 (ADR-0239, PR #404): compact `.mxl` part buffers reserve `150` bytes per item instead of `260`, and `writeZip` starts at `total / 32` instead of `total / 4`. Measured on the huge song (`docs/performance.md`): `.mxl` export committed memory drops from `373 MiB` to `222 MiB` private bytes with identical output (`70`–`72 ms` `.ghost` save unchanged).
 
 ### IO-5 · The recovery copy is a full, flushed save every 5 seconds of editing, whatever the song's size
 
@@ -161,7 +167,7 @@ Second reading: the code is as quoted; writes never overlap (`recoveryWriting_`)
 
 Where: `src/io/src/musicxml_export.cpp:2488` to `:2519`.
 
-Axis, impact, effort, verdict: memory, low, L, partial.
+Axis, impact, effort, verdict: memory, low, L, closed.
 
 Evidence:
 
@@ -184,6 +190,8 @@ Proposal: only if a limit in the roadmap is not met after IO-2. Write the parts 
 How to measure it: `scripts/usage.py --only export` on the huge song: peak working set and private MiB and wall time for `.mxl` and `.musicxml`, before and after; compare the files byte for byte with 1 and with N threads.
 
 Second reading: the code is as quoted, and `docs/performance.md` records the cause in the same words. Three qualifications. The working set of `.mxl` export is only 67 MiB above opening the song, so the gain for `.mxl` is small; the larger gain is on plain `.musicxml`, which the first reading mentioned only in passing. The effort is raised from M to L for `.mxl`: `writeZip` feeds miniz through one read callback over all pieces and collects the archive in memory, and both would change. And the window gives up some of the parallel speed-up recorded for export, since writing and deflating would alternate. Impact is lowered to low; keep it as an option, not as planned work.
+
+Closed on 2026-12-18: `IO-2` already cut `.mxl` committed memory from `373 MiB` to `222 MiB` (`224 MiB` working set, `docs/performance.md`, 2026-12-02). Per this finding's proposal ("only if a limit in the roadmap is not met after IO-2; keep it as an option, not as planned work"), streaming `.mxl` parts is closed as not needed.
 
 ### IO-6 · An interrupted save leaves `<name>.saving` behind, and two writes to one path share one temporary name
 

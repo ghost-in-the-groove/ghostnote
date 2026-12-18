@@ -75,6 +75,8 @@ struct RenderOptions {
     bool gaps = false;   // report where the short voices' gaps show (ADR-0021)
     std::string svg;
     std::string pdf;
+    std::string scoreStyle = "Bravura";
+    std::string staffStroke = "auto";
     std::string metadata;
     double cursorAt = -1.0;       // seconds; negative for no cursor
     std::vector<double> timeAt;   // page (from 0), x and y in staff spaces; empty for none
@@ -670,6 +672,13 @@ notation::ViewOptions viewOptions(const RenderOptions& options) {
 }
 
 int runRender(bool json, RenderOptions options) {
+    const auto style = notation::ScoreStyle::named(options.scoreStyle, options.staffStroke);
+    if (!style) {
+        return usageError("unknown score style or staff stroke");
+    }
+    if (*style != notation::ScoreStyle{} && (options.pdf.empty() || !options.metadata.empty())) {
+        return usageError("score styles need --pdf and the default metadata");
+    }
     const auto song = openSong(options.file);
     if (!song) {
         return fail(song.error());
@@ -756,10 +765,37 @@ int runRender(bool json, RenderOptions options) {
         if (!outlines) {
             return fail(outlines.error());
         }
+        std::optional<notation::FontOutlines> alternative;
+        std::optional<notation::ChordFont> chords;
+        if (style->face != notation::ScoreFace::Bravura) {
+            const auto base = metadata.parent_path();
+            const auto metrics =
+                notation::EngravingFont::fromMetadataFile(base / (options.scoreStyle + ".json"));
+            if (!metrics) {
+                return fail(metrics.error().message);
+            }
+            auto face = notation::FontOutlines::fromFile(base / (options.scoreStyle + ".otf"));
+            if (!face) {
+                return fail(face.error());
+            }
+            face->fitTo(*metrics, *font);
+            alternative = std::move(*face);
+            if (!style->spec().chords.empty()) {
+                auto letters = notation::ChordFont::fromFile(
+                    base / (std::string(style->spec().chords) + ".otf"));
+                if (!letters) {
+                    return fail(letters.error());
+                }
+                chords = std::move(*letters);
+            }
+        }
         const notation::PdfOptions pdf{.staffSpace = staffSpace * 72.0 / 25.4,
                                        .margin = paged ? 0.0 : 2.0, // pages have their own
                                        .title = song->info().title,
-                                       .compress = io::zlibCompress};
+                                       .compress = io::zlibCompress,
+                                       .style = *style,
+                                       .alternative = alternative ? &*alternative : nullptr,
+                                       .chords = chords ? &*chords : nullptr};
         const std::string document = notation::toPdf(pages, *outlines, pdf);
         const std::filesystem::path out(options.pdf);
         std::ofstream file(out, std::ios::binary);
@@ -810,8 +846,12 @@ int runRender(bool json, RenderOptions options) {
             out.beginObject()
                 .field("file", options.pdf)
                 .field("pages", pages.size())
-                .field("bytes", pdfBytes)
-                .endObject();
+                .field("bytes", pdfBytes);
+            if (*style != notation::ScoreStyle{}) {
+                out.field("scoreStyle", options.scoreStyle)
+                    .field("staffStroke", options.staffStroke);
+            }
+            out.endObject();
         }
         out.field("view", options.view).field("layout", options.layout);
         if (options.fitStaves) {
@@ -1008,23 +1048,21 @@ void addRenderCommands(CLI::App& app, Context& context) {
         render->add_flag("--no-credits", options->noCredits,
                          "Leave out the title, credits and page numbers");
         render->add_flag("--issues", options->issues,
-                         "Report what the layout could not keep: ink that overlaps, measures wider "
-                         "than the page");
+                         "Report overlaps and measures wider than the page");
         render->add_flag("--marks", options->marks,
-                         "Report where the layout is adjusted (room, spacing, breaks, measures "
-                         "kept together), as an editor marks it");
+                         "Report adjusted spacing, room, breaks and measures kept together");
         render->add_flag("--gaps", options->gaps,
                          "Report the gaps short voices leave after their last beat");
         render->add_option("--svg", options->svg,
-                           "Also write SVG; with --layout page or strips and several pages or "
-                           "strips, one file each (name-1.svg, ...)");
+                           "Write one SVG per page or strip (name-1.svg, ...)");
+        render->add_option("--pdf", options->pdf, "Write all pages or the line to one PDF");
         render->add_option(
-            "--pdf", options->pdf,
-            "Also write a PDF of every page (or of the line), in the music font next "
-            "to the metadata (Bravura.otf)");
-        render->add_option(
-            "--metadata", options->metadata,
-            "SMuFL metadata file (default: fonts/Bravura.json next to ghostnote-cli)");
+            "--score-style", options->scoreStyle,
+            "PDF engraving: Bravura, Leland, FinaleMaestro, Petaluma, MuseJazz or FinaleBroadway");
+        render->add_option("--staff-stroke", options->staffStroke,
+                           "PDF staff lines: auto, straight, fine or heavy");
+        render->add_option("--metadata", options->metadata,
+                           "SMuFL metadata (default: fonts/Bravura.json)");
     });
     render->callback([&context, options] { context.exitCode = runRender(context.json, *options); });
 }

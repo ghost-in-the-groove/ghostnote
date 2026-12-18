@@ -281,7 +281,7 @@ std::string glyphPath(const std::vector<OutlineStep>& outline, std::array<double
 // The content stream of one page: staff spaces, y down from the top of the
 // page, `m` of them around it, mapped to `k` points each.
 std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size_t>& glyphs,
-                        double k, double m) {
+                        double k, double m, const PdfOptions& options) {
     Content content;
     std::string& ops = content.ops();
     ops.reserve(48 * (page.lines.size() + page.glyphs.size() + page.texts.size()) + 256);
@@ -293,14 +293,19 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
     ops += " cm\n0 g 0 G 0 J 0 j\n";
     for (const LineItem& line : page.lines) {
         content.roundJoin(false);
-        content.lineWidth(line.thickness);
+        content.lineWidth(options.style.width(line));
         content.dash(line.dash);
         putPath(ops, {line.from}, "m ");
-        putPath(ops, {line.to}, "l S\n");
+        if (line.role == Role::StaffLine && options.style.handStaff()) {
+            const auto controls = ScoreStyle::staffControls(line);
+            putPath(ops, {controls[0], controls[1], line.to}, "c S\n");
+        } else {
+            putPath(ops, {line.to}, "l S\n");
+        }
     }
     content.dash(0.0);
     for (const BeamItem& beam : page.beams) {
-        const double half = beam.thickness / 2;
+        const double half = options.style.beamWidth(beam.thickness) / 2;
         const std::array<Point, 4> corners{
             Point{beam.left.x, beam.left.y - half}, Point{beam.right.x, beam.right.y - half},
             Point{beam.right.x, beam.right.y + half}, Point{beam.left.x, beam.left.y + half}};
@@ -320,6 +325,21 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
         }
     }
     for (const TextItem& text : page.texts) {
+        if (options.chords) {
+            if (const auto run = chordRun(text, *options.chords)) {
+                double x = run->left;
+                for (const char c : text.text) {
+                    const auto index = static_cast<unsigned char>(c);
+                    if (c != ' ') {
+                        ops += std::format("q {} 0 0 {} {} {} cm /C{} Do Q\n", number(run->xScale),
+                                           number(-run->yScale), number(x), number(text.origin.y),
+                                           index);
+                    }
+                    x += options.chords->letters[index].advance * run->xScale;
+                }
+                continue;
+            }
+        }
         const double left = textLeft(text);
         if (text.knockout) {
             const double pad = kKnockoutPad * text.size;
@@ -333,7 +353,9 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
                            number(text.origin.y), literal(text.text));
     }
     for (const CurveItem& curve : page.curves) {
-        writeCurve(content, curve);
+        auto styled = curve;
+        styled.thickness = options.style.curveWidth(curve);
+        writeCurve(content, styled);
     }
     for (const PolygonItem& polygon : page.polygons) {
         content.polygon(polygon.points);
@@ -424,9 +446,16 @@ std::string toPdf(std::span<const DisplayList> pages, const FontOutlines& font,
     std::map<Glyph, std::size_t> glyphs;
     for (const DisplayList& page : pages) {
         for (const GlyphItem& item : page.glyphs) {
-            if (!glyphs.contains(item.glyph) && !font.outline(item.glyph).empty()) {
+            if (glyphs.contains(item.glyph)) {
+                continue;
+            }
+            const auto& face =
+                options.alternative && !options.alternative->outline(item.glyph).empty()
+                    ? *options.alternative
+                    : font;
+            if (!face.outline(item.glyph).empty()) {
                 std::array<double, 4> box{};
-                const std::string path = glyphPath(font.outline(item.glyph), box);
+                const std::string path = glyphPath(face.outline(item.glyph), box);
                 glyphs[item.glyph] = document.add(document.stream(
                     std::format("/Type /XObject /Subtype /Form /BBox [{} {} {} {}]", number(box[0]),
                                 number(box[1]), number(box[2]), number(box[3])),
@@ -438,6 +467,30 @@ std::string toPdf(std::span<const DisplayList> pages, const FontOutlines& font,
     for (const auto& [glyph, object] : glyphs) {
         xobjects += std::format(" /G{} {} 0 R", static_cast<int>(glyph), object);
     }
+    if (options.chords) {
+        std::array<bool, 127> used{};
+        for (const auto& page : pages) {
+            for (const auto& text : page.texts) {
+                if (chordRun(text, *options.chords)) {
+                    for (const char c : text.text) {
+                        used[static_cast<unsigned char>(c)] = true;
+                    }
+                }
+            }
+        }
+        for (std::size_t i = 33; i < used.size(); ++i) {
+            if (!used[i]) {
+                continue;
+            }
+            std::array<double, 4> box{};
+            const auto path = glyphPath(options.chords->letters[i].outline, box);
+            const auto object = document.add(document.stream(
+                std::format("/Type /XObject /Subtype /Form /BBox [{} {} {} {}]", number(box[0]),
+                            number(box[1]), number(box[2]), number(box[3])),
+                path));
+            xobjects += std::format(" /C{} {} 0 R", i, object);
+        }
+    }
     const std::size_t resources = document.add(
         std::format("<< /Font << /F1 {} 0 R /F2 {} 0 R /F3 {} 0 R >> /XObject <<{} >> >>", regular,
                     italic, bold, xobjects));
@@ -446,11 +499,11 @@ std::string toPdf(std::span<const DisplayList> pages, const FontOutlines& font,
     const double k = options.staffSpace;
     const double m = options.margin;
     std::vector<std::string> contents(pages.size());
-    core::forEachIndex(0, pages.size(),
-                       core::threadsFor(options.threads, pages.size(), 2, pages.size()),
-                       [&](std::size_t p) {
-                           contents[p] = document.stream("", pageContent(pages[p], glyphs, k, m));
-                       });
+    core::forEachIndex(
+        0, pages.size(), core::threadsFor(options.threads, pages.size(), 2, pages.size()),
+        [&](std::size_t p) {
+            contents[p] = document.stream("", pageContent(pages[p], glyphs, k, m, options));
+        });
     std::string kids;
     for (std::size_t p = 0; p < pages.size(); ++p) {
         const DisplayList& page = pages[p];

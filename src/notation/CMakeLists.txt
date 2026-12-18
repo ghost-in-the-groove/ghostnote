@@ -16,6 +16,7 @@ add_library(ghostnote_notation STATIC
   src/measure_context.cpp
   src/page_layout.cpp
   src/pdf.cpp
+  src/score_style.cpp
   src/smufl.cpp
   src/staff_size.cpp
   src/standard_staff.cpp

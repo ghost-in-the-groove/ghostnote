@@ -11,6 +11,7 @@
 #include "key_map.hpp"
 #include "recovery_store.hpp"
 #include "score_document.hpp"
+#include "score_style_settings.hpp"
 #include "songs_to_edit.hpp"
 #include "themes.hpp"
 #include "updates.hpp"
@@ -906,6 +907,39 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
     REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, switched),
                                       Q_ARG(QString, QStringLiteral("score"))));
     REQUIRE(switched);
+    const auto laidOut = score->page(0);
+    const auto layoutJobs = score->layoutWork();
+    const auto sequenceJobs = score->sequenceWork();
+    auto* stylePicker =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-scoreStyle"));
+    auto* strokePicker =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-staffStroke"));
+    auto* resetStyle = visualChild(window->contentItem(), QStringLiteral("prefReset-scoreStyle"));
+    auto* resetStroke = visualChild(window->contentItem(), QStringLiteral("prefReset-staffStroke"));
+    REQUIRE(stylePicker);
+    REQUIRE(strokePicker);
+    REQUIRE(resetStyle);
+    REQUIRE(resetStroke);
+    REQUIRE(QMetaObject::invokeMethod(stylePicker, "activated", Q_ARG(int, 3)));
+    REQUIRE(QMetaObject::invokeMethod(strokePicker, "activated", Q_ARG(int, 2)));
+    REQUIRE(settle([&] {
+        return stylePicker->property("currentIndex").toInt() == 3 &&
+               strokePicker->property("currentIndex").toInt() == 2;
+    }));
+    CHECK(stylePicker->property("currentText").toString().contains(QStringLiteral("Petaluma")));
+    const auto exportStyle = ghostnote::app::ScoreStyleSettings::styleOf(score);
+    CHECK(exportStyle.face == ghostnote::notation::ScoreFace::Petaluma);
+    CHECK(exportStyle.stroke == ghostnote::notation::StaffStroke::Fine);
+    REQUIRE(QMetaObject::invokeMethod(resetStyle, "clicked"));
+    CHECK(stylePicker->property("currentIndex").toInt() == 0);
+    CHECK(strokePicker->property("currentIndex").toInt() == 2);
+    REQUIRE(QMetaObject::invokeMethod(resetStroke, "clicked"));
+    CHECK(strokePicker->property("currentIndex").toInt() == 0);
+    CHECK(score->page(0) == laidOut);
+    CHECK(score->layoutWork() == layoutJobs);
+    CHECK(score->sequenceWork() == sequenceJobs);
+    CHECK_FALSE(score->modified());
+
     auto* scoreViewScope =
         visualChild(window->contentItem(), QStringLiteral("prefScope-scoreView"));
     auto* scoreViewValue =

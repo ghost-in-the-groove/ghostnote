@@ -38,6 +38,9 @@ TEST_CASE("Painting benchmarks", "[!benchmark][app][.]") {
     BENCHMARK("paint an A4 page of notation and tablature at 100 %") {
         return painter.render(page, 6.6);
     };
+    BENCHMARK("paint the same page in Petaluma at 100 %") {
+        return painter.render(page, 6.6, 1.0, {}, {ghostnote::notation::ScoreFace::Petaluma});
+    };
     BENCHMARK("the same on a high-density screen (2 device pixels per pixel)") {
         return painter.render(page, 6.6, 2.0);
     };

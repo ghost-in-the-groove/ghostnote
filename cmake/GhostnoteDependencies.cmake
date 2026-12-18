@@ -101,6 +101,8 @@ foreach(_entry IN ITEMS
   file(COPY "${_cached}" DESTINATION "${GHOSTNOTE_FONT_DIR}")
 endforeach()
 
+include(${CMAKE_CURRENT_LIST_DIR}/ScoreStyles.cmake)
+
 # Arimo (sans-serif text font, SIL OFL 1.1, ADR-0015): metric-compatible with
 # Arial and Helvetica, the widths layout assumes for text. Two files of a pinned
 # commit of the Google Fonts repository and their licence, each checked against

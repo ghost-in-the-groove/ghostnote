@@ -234,6 +234,21 @@ AppDialog {
                                                ? Themes.darkThemes[0].id : ""
 
     readonly property var categories: PreferencesCatalog.categories
+    readonly property var scoreStyles: [
+        { id: "Bravura", name: qsTr("Bravura · Classic") },
+        { id: "Leland", name: "Leland" },
+        { id: "FinaleMaestro", name: "Finale Maestro" },
+        { id: "Petaluma", name: qsTr("Petaluma · Jazz") },
+        { id: "MuseJazz", name: "MuseJazz" },
+        { id: "FinaleBroadway", name: "Finale Broadway" }
+    ]
+    readonly property var staffStrokes: [
+        { id: "auto", name: qsTr("Follow style") },
+        { id: "straight", name: qsTr("Straight · Regular") },
+        { id: "fine", name: qsTr("Straight · Fine") },
+        { id: "heavy", name: qsTr("Straight · Heavy") }
+    ]
+
     readonly property var appearances: [
         { id: "system", label: qsTr("Like the system") },
         { id: "light", label: qsTr("Light") },
@@ -309,6 +324,10 @@ AppDialog {
         }
         case "mouseGestures":
             return qsTr("%n gesture(s)", "", mouseGestures.length);
+        case "scoreStyle":
+            return labelForId(scoreStyles, windowSettings.scoreStyle, scoreStyles[0].name);
+        case "staffStroke":
+            return labelForId(staffStrokes, windowSettings.staffStroke, staffStrokes[0].name);
         case "continuous":
             return windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view");
         case "scoreView":
@@ -1880,6 +1899,40 @@ AppDialog {
 
             SectionHeading {
                 title: qsTr("View defaults")
+            }
+
+            PreferenceRow {
+                prefId: "scoreStyle"
+                scope: root.scopeWindow
+                isDefault: root.windowSettings.scoreStyle === "Bravura"
+                onResetRequested: root.windowSettings.scoreStyle = "Bravura"
+
+                Picker {
+                    objectName: "prefControl-scoreStyle"
+                    Layout.preferredWidth: Theme.scaled(200)
+                    takesFocus: false
+                    model: root.scoreStyles.map(entry => entry.name)
+                    currentIndex: root.scoreStyles.findIndex(entry => entry.id === root.windowSettings.scoreStyle)
+                    Accessible.name: qsTr("Engraving style")
+                    onActivated: index => root.windowSettings.scoreStyle = root.scoreStyles[index].id
+                }
+            }
+
+            PreferenceRow {
+                prefId: "staffStroke"
+                scope: root.scopeWindow
+                isDefault: root.windowSettings.staffStroke === "auto"
+                onResetRequested: root.windowSettings.staffStroke = "auto"
+
+                Picker {
+                    objectName: "prefControl-staffStroke"
+                    Layout.preferredWidth: Theme.scaled(200)
+                    takesFocus: false
+                    model: root.staffStrokes.map(entry => entry.name)
+                    currentIndex: root.staffStrokes.findIndex(entry => entry.id === root.windowSettings.staffStroke)
+                    Accessible.name: qsTr("Staff lines")
+                    onActivated: index => root.windowSettings.staffStroke = root.staffStrokes[index].id
+                }
             }
 
             PreferenceRow {

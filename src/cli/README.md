@@ -100,6 +100,7 @@ ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] 
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
                            [--svg OUT] [--pdf OUT] [--metadata FILE]
+                           [--score-style NAME] [--staff-stroke auto|straight|fine|heavy]
                            [--cursor-at SECONDS] [--time-at PAGE X Y]
                            [--symbol-at PAGE X Y] [--note-at PAGE X Y]
                            [--issues] [--marks] [--gaps]
@@ -429,6 +430,12 @@ next to `ghostnote-cli`; pages go to `OUT-1.svg`, `OUT-2.svg`... when there are
 several. `--pdf OUT` writes every page (or the line) as one PDF document, the
 glyphs drawn from `Bravura.otf` next to the metadata (ADR-0074); `"pdf"` is then
 `{"file", "pages", "bytes"}` instead of `null`.
+
+For PDF with the default metadata, `--score-style` selects Bravura, Leland,
+FinaleMaestro, Petaluma, MuseJazz or FinaleBroadway. `--staff-stroke` defaults
+to `auto` (the face's own lines). With a non-default choice the PDF report
+includes `scoreStyle` and `staffStroke`. The layout, SVG and picking coordinates
+stay the same (ADR-0455).
 
 The playback cursor and clicks on the score (the app's transport): with
 `--cursor-at SECONDS`, `--json` adds `"cursor": {"seconds", "played",

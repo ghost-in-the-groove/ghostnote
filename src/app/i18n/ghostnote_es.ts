@@ -7713,6 +7713,14 @@
         <source>Position in the song</source>
         <translation>Posición en la canción</translation>
     </message>
+    <message>
+        <source>Loop start, measure %1</source>
+        <translation>Inicio del bucle, compás %1</translation>
+    </message>
+    <message>
+        <source>Loop end, measure %1</source>
+        <translation>Fin del bucle, compás %1</translation>
+    </message>
 </context>
 <context>
     <name>SongTabs</name>

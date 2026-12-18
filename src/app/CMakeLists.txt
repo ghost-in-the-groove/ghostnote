@@ -408,11 +408,13 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   ghostnote::audio_nam
   ghostnote::audio_sndfile)
 
-# The fonts scores are painted with, built into the library so that the app
-# and the tests find them wherever they run.
+# The fonts scores are painted with, built into the library uncompressed so that
+# the app and the tests find them wherever they run and read them directly from
+# static storage without inflating private heap copies (START-3).
 qt_add_resources(ghostnote_app_qml "fonts"
   PREFIX "/fonts"
   BASE "${GHOSTNOTE_FONT_DIR}"
+  OPTIONS --no-compress
   FILES
     ${GHOSTNOTE_SCORE_FONTS}
     "${GHOSTNOTE_FONT_DIR}/Bravura.otf"

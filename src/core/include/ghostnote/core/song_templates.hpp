@@ -36,12 +36,19 @@ struct BuiltInTemplateSummary {
     std::string keySignature{};
     int tempoBpm = 120;
     std::vector<BuiltInTemplateSection> sections{};
+    bool builtIn = true;
+    SongTemplateOptions included{};
+    TemplateViewHints viewHints{};
+    std::vector<std::string> missingSounds{};
 
     friend bool operator==(const BuiltInTemplateSummary&, const BuiltInTemplateSummary&) = default;
 };
 
 /// Ordered identifiers of every shipped song template.
 [[nodiscard]] std::span<const std::string_view> builtInSongTemplateIds() noexcept;
+
+/// True when `id` names one of the shipped built-in templates.
+[[nodiscard]] bool isBuiltInSongTemplateId(std::string_view id) noexcept;
 
 /// Returns a validated built-in template matching `id` (or std::nullopt).
 [[nodiscard]] std::optional<SongTemplate> builtInSongTemplate(std::string_view id);

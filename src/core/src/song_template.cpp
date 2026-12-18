@@ -45,12 +45,36 @@ std::vector<Effect> sanitizeEffects(const std::vector<Effect>& effects, const So
     return clean;
 }
 
+void appendMissingSound(std::vector<std::string>& missingSounds, std::string_view trackName,
+                        std::string_view rigName, const RigBlock& block, const Asset& asset) {
+    const std::string_view assetName = asset.about().name.empty()
+                                           ? nameOf(block.effect.kind)
+                                           : std::string_view(asset.about().name);
+    std::string label;
+    if (!trackName.empty() && !rigName.empty()) {
+        label = std::format("{} / {}: {}", trackName, rigName, assetName);
+    } else if (!trackName.empty()) {
+        label = std::format("{}: {}", trackName, assetName);
+    } else {
+        label = std::string(assetName);
+    }
+    if (std::ranges::find(missingSounds, label) == missingSounds.end()) {
+        missingSounds.push_back(std::move(label));
+    }
+}
+
 std::vector<Rig> sanitizeRigs(const std::vector<Rig>& rigs, const Song& target,
-                              bool includeStructure) {
+                              bool includeStructure, std::string_view trackName,
+                              std::vector<std::string>& missingSounds) {
     std::vector<Rig> clean = rigs;
     for (Rig& rig : clean) {
         for (RigBlock& block : rig.blocks) {
             if (!block.files.empty()) {
+                for (const AssetRef& file : block.files) {
+                    if (file) {
+                        appendMissingSound(missingSounds, trackName, rig.name, block, *file);
+                    }
+                }
                 block.files.clear();
                 block.effect.bypassed = true;
             }
@@ -212,7 +236,8 @@ SongTemplate extractSongTemplate(const Song& source, const SongTemplateOptions& 
                 if (!trackEffects.empty()) {
                     out.setEffects(ChainPlace::ofTrack(addedIndex), std::move(trackEffects));
                 }
-                auto rigs = sanitizeRigs(srcTrack.rigs(), out, options.includeStructure);
+                auto rigs = sanitizeRigs(srcTrack.rigs(), out, options.includeStructure,
+                                         srcTrack.name(), tmpl.missingSounds);
                 if (!rigs.empty()) {
                     auto rigChanges = sanitizeRigChanges(srcTrack.rigChanges(), rigs, out,
                                                          options.includeStructure);

@@ -346,6 +346,10 @@ std::span<const std::string_view> builtInSongTemplateIds() noexcept {
     return kTemplateIds;
 }
 
+bool isBuiltInSongTemplateId(std::string_view id) noexcept {
+    return std::ranges::find(kTemplateIds, id) != kTemplateIds.end();
+}
+
 std::optional<SongTemplate> builtInSongTemplate(std::string_view id) {
     const auto it = std::ranges::find(kTemplateSpecs, id, &TemplateSpec::id);
     if (it == kTemplateSpecs.end()) {
@@ -362,6 +366,10 @@ BuiltInTemplateSummary summarizeSongTemplate(const SongTemplate& tmpl) {
     summary.trackCount = tmpl.song.trackCount();
     summary.measureCount = tmpl.song.measureCount();
     summary.tempoBpm = static_cast<int>(std::lround(tmpl.song.startTempo().bpm()));
+    summary.builtIn = isBuiltInSongTemplateId(tmpl.id);
+    summary.included = tmpl.included;
+    summary.viewHints = tmpl.viewHints;
+    summary.missingSounds = tmpl.missingSounds;
 
     summary.trackNames.reserve(tmpl.song.trackCount());
     for (std::size_t t = 0; t < tmpl.song.trackCount(); ++t) {

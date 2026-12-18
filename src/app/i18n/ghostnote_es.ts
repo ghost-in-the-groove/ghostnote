@@ -7722,6 +7722,85 @@
     </message>
 </context>
 <context>
+    <name>SongTemplateDialog</name>
+    <message>
+        <source>Song templates</source>
+        <translation>Plantillas de canción</translation>
+    </message>
+    <message>
+        <source>Some personal template files could not be loaded:</source>
+        <translation>No se pudieron cargar algunos archivos de plantillas personales:</translation>
+    </message>
+    <message>
+        <source>%1 (%2): %3</source>
+        <translation>%1 (%2): %3</translation>
+    </message>
+    <message>
+        <source>Personal</source>
+        <translation>Personal</translation>
+    </message>
+    <message>
+        <source>Built-in</source>
+        <translation>Integrada</translation>
+    </message>
+    <message>
+        <source>%1 tracks · %2 measures · %3</source>
+        <translation>%1 pistas · %2 compases · %3</translation>
+    </message>
+    <message>
+        <source>Key: %1 · Time: %2 · Tempo: %3 BPM · %4 measures</source>
+        <translation>Tonalidad: %1 · Compás: %2 · Tempo: %3 BPM · %4 compases</translation>
+    </message>
+    <message>
+        <source>Ensemble: %1</source>
+        <translation>Conjunto: %1</translation>
+    </message>
+    <message>
+        <source>No tracks</source>
+        <translation>Sin pistas</translation>
+    </message>
+    <message>
+        <source>Sections: %1</source>
+        <translation>Secciones: %1</translation>
+    </message>
+    <message>
+        <source>Optional sound notices</source>
+        <translation>Avisos de sonidos opcionales</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Renombrar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>New template name</source>
+        <translation>Nuevo nombre de plantilla</translation>
+    </message>
+    <message>
+        <source>Save name</source>
+        <translation>Guardar nombre</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Remove personal template &quot;%1&quot;? Existing songs created from it will not change.</source>
+        <translation>¿Quitar la plantilla personal «%1»? Las canciones ya creadas con ella no cambiarán.</translation>
+    </message>
+    <message>
+        <source>Confirm remove</source>
+        <translation>Confirmar eliminación</translation>
+    </message>
+</context>
+<context>
     <name>StatusBar</name>
     <message>
         <source>Insert</source>

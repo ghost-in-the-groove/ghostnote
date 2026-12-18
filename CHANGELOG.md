@@ -506,6 +506,10 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- The piano roll aligns a piano keyboard with its note names. Octave lines,
+  a hover guide and pitch labels in longer notes help locate notes. The end
+  grip marks where to resize a note.
+
 - The song panel's Track tab shows the track's effects at a glance: a small curve of its
   equalisers that are on, the gain its dynamics take off, and its sends to the reverb and the
   delay, each opening that effect in the Effects tab; a send is set there too, with a fader in

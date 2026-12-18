@@ -559,6 +559,21 @@ TEST_CASE("NotesLaneView & PitchHeaderView: paint, zero cursor repaints, click, 
     CHECK(PitchHeaderView::paints() == headerPaintsBefore + 1);
     CHECK(hasInk(headerImg, QColor(Qt::white).rgb()));
 
+    // Black keys extend from the left over the natural key bed, with a
+    // separate light gutter towards the grid for pitch names.
+    int accidentals = 0;
+    for (std::size_t row = 0; row < lane.rows().size(); ++row) {
+        const double center = (static_cast<double>(row) + 0.5) * lane.rowHeight() - lane.scrollY();
+        if (center < 0 || center >= headerImg.height() || !lane.rows()[row].blackKey) {
+            continue;
+        }
+        const int y = static_cast<int>(center);
+        CHECK(headerImg.pixelColor(42, y).lightness() < 100);
+        CHECK(headerImg.pixelColor(72, y).lightness() > 150);
+        ++accidentals;
+    }
+    CHECK(accidentals > 0);
+
     // Playback cursor ticks must NOT repaint NotesLaneView.
     int paintedCount = 0;
     QObject::connect(&lane, &NotesLaneView::painted, &lane, [&] { ++paintedCount; });

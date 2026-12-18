@@ -88,7 +88,7 @@ target_compile_definitions(ghostnote_notation_tests PRIVATE GHOSTNOTE_FONT_DIR="
 
 # The steps of `ghostnote-cli edit` against a song, without the executable; the
 # compact notation read back on the corpus files (ADR-0231).
-ghostnote_add_unit_tests(cli LIBRARIES ghostnote_cli_steps ghostnote_cli_json ghostnote::io ghostnote::audio)
+ghostnote_add_unit_tests(cli LIBRARIES ghostnote::steps ghostnote_cli_json ghostnote::io ghostnote::audio)
 target_sources(ghostnote_cli_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/cli/src/play_report.cpp")
 # lock-breaks lays the song out with the music font.
 target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
@@ -96,6 +96,10 @@ target_compile_definitions(ghostnote_cli_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${C
 
 # Whether a newer Ghostnote is out, from GitHub's answers (ADR-0192).
 ghostnote_add_unit_tests(update LIBRARIES ghostnote::update)
+find_package(yyjson CONFIG REQUIRED)
+ghostnote_add_unit_tests(chat LIBRARIES ghostnote::chat yyjson::yyjson)
+target_compile_definitions(ghostnote_chat_tests PRIVATE GHOSTNOTE_CHAT_DIR="${PROJECT_SOURCE_DIR}/tests/chat")
+target_include_directories(ghostnote_chat_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/chat/src")
 ghostnote_add_unit_tests(files LIBRARIES ghostnote::files)
 target_compile_definitions(ghostnote_update_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 
@@ -105,14 +109,14 @@ add_subdirectory(fuzz)
 # Benchmarks: built on demand (`python scripts/ghostnote.py bench`, release preset),
 # never part of CTest or the gate.
 add_executable(ghostnote_benchmarks EXCLUDE_FROM_ALL bench/bench_audio.cpp bench/bench_cabinet.cpp bench/bench_captures.cpp bench/bench_rig_costs.cpp
-  bench/bench_cli.cpp bench/bench_core.cpp bench/bench_io.cpp bench/bench_meters.cpp
+  bench/bench_chat.cpp bench/bench_cli.cpp bench/bench_core.cpp bench/bench_io.cpp bench/bench_meters.cpp
   bench/bench_notation.cpp bench/bench_rig_changes.cpp bench/bench_rig_macros.cpp bench/bench_score_lanes.cpp bench/bench_shared_section.cpp)
 # The cabinet's preparation is measured through the audio module's own parts.
 target_include_directories(ghostnote_benchmarks PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src")
 # libsndfile encodes the sampler's and the FLAC decoder's input, as in the tests;
 # FluidSynth plays the SoundFont rows.
 target_link_libraries(ghostnote_benchmarks PRIVATE ghostnote::audio ghostnote::audio_fluid ghostnote::audio_nam ghostnote::core ghostnote::io
-  ghostnote::notation ghostnote_cli_steps SndFile::sndfile Catch2::Catch2WithMain)
+  ghostnote::notation ghostnote::steps ghostnote::chat SndFile::sndfile Catch2::Catch2WithMain)
 target_compile_definitions(ghostnote_benchmarks PRIVATE GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}")
 ghostnote_target_warnings(ghostnote_benchmarks)
 
@@ -146,8 +150,17 @@ if(TARGET ghostnote)
   ghostnote_add_unit_tests(app MAIN app/main.cpp
     LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
+  # Catch2 registers these cases at test time. Apply their scheduling rules afterwards.
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
+  add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
+  target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)
+  ghostnote_target_warnings(ghostnote_recorded_acp)
+  add_dependencies(ghostnote_app_tests ghostnote-cli ghostnote_recorded_acp)
   target_compile_definitions(ghostnote_app_tests PRIVATE
+    GHOSTNOTE_RECORDED_ACP="$<TARGET_FILE:ghostnote_recorded_acp>"
+    GHOSTNOTE_CHAT_CLI="$<TARGET_FILE:ghostnote-cli>"
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"
@@ -216,6 +229,14 @@ if(TARGET ghostnote)
     COMMAND ghostnote --smoke-test --menu view "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/band.gp")
   # The caret holds still on screen while an edit above it changes the layout.
   add_test(NAME app.smoke_hold_still COMMAND ghostnote --smoke-test --hold-still)
+  foreach(mode IN ITEMS closed open turn)
+    add_test(NAME app.chat_${mode} COMMAND ghostnote --hold 0.1 --chat-check ${mode}
+      "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/quartet.gp4")
+    set_tests_properties(app.chat_${mode} PROPERTIES
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+      TIMEOUT 60)
+  endforeach()
   # The view follows playback through a song several pages long in a short
   # window, holds still once scrolled by hand and not at all with following off.
   add_test(NAME app.smoke_follow COMMAND ghostnote --smoke-test --follow --size 760x480)

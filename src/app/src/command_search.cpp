@@ -689,7 +689,7 @@ void CommandSearch::setCommands(const QVariantList& commands) {
 
 void CommandSearch::find(const QString& text, const QVariant& lead) {
     const QVariantMap given = lead.toMap();
-    const bool hasLead = !given.isEmpty();
+    bool hasLead = !given.isEmpty();
     if (hasLead) {
         lead_ = {
             .id = given.value(QStringLiteral("id")).toString(),
@@ -727,6 +727,9 @@ void CommandSearch::find(const QString& text, const QVariant& lead) {
         }
     }
     text_ = text;
+    if (!matches.empty() && given.value(QStringLiteral("onlyIfEmpty")).toBool()) {
+        hasLead = false;
+    }
 
     std::vector<Row> rows;
     rows.reserve(static_cast<std::size_t>(matches.size()) + 3);

@@ -91,8 +91,9 @@ class WhatTheTableDerives(unittest.TestCase):
     def test_the_guard_may_include_what_a_module_links_through_others(self) -> None:
         self.assertEqual(table.allowed_includes("core"), set())
         self.assertEqual(table.allowed_includes("audio_juce"), {"core", "files", "audio"})
-        self.assertEqual(table.allowed_includes("cli"), {"core", "files", "audio", "io", "notation", "update"})
-        self.assertEqual(table.allowed_includes("app"), {"core", "files", "audio", "io", "notation", "update"})
+        self.assertEqual(table.allowed_includes("steps"), {"core", "files", "io", "notation"})
+        self.assertEqual(table.allowed_includes("cli"), {"core", "files", "audio", "io", "notation", "update", "steps", "chat"})
+        self.assertEqual(table.allowed_includes("app"), {"core", "files", "audio", "io", "notation", "update", "steps", "chat"})
 
     def test_the_guard_checks_a_backend_before_its_parent(self) -> None:
         prefixes = [rule[0] for rule in verify_architecture.RULES]
@@ -104,7 +105,7 @@ class WhatTheTableDerives(unittest.TestCase):
 
     def test_a_directory_reaches_the_tests_that_link_it_or_run_the_cli(self) -> None:
         self.assertEqual(table.tests_reached_by("audio"), {"audio", "io", "cli", "app", "fuzz"})
-        self.assertEqual(table.tests_reached_by("io"), {"io", "notation", "cli", "app", "fuzz"})
+        self.assertEqual(table.tests_reached_by("io"), {"io", "notation", "chat", "cli", "app", "fuzz"})
         self.assertEqual(table.tests_reached_by("cli"), {"cli", "app"})
         self.assertEqual(table.tests_reached_by("app"), {"app"})
         self.assertEqual(table.tests_reached_by("core"), set(table.TEST_FOLDERS) - {"files"})
@@ -115,8 +116,8 @@ class WhatTheTableDerives(unittest.TestCase):
                  for path in (table.ROOT / ".github/workflows").glob("*.yml")}
         self.assertNotIn("src/app/**", files["sanitize.yml"])
         self.assertIn("      - src/update/**\n", files["sanitize.yml"])
-        self.assertNotIn("src/notation/**", files["fuzz.yml"])
-        self.assertIn("src/(core|files|audio|io|notation|update|cli)/", files["callgrind.yml"])
+        self.assertIn("src/notation/**", files["fuzz.yml"])
+        self.assertIn("src/(core|files|audio|io|notation|update|steps|chat|cli)/", files["callgrind.yml"])
 
     def test_a_new_module_is_one_row(self) -> None:
         row = table.Module("dsp", uses=("core",), never=("Qt", "JUCE"))

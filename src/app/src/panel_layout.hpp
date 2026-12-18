@@ -128,7 +128,7 @@ private:
 /// left and the right do not both show: opening one closes the other.
 ///
 /// The panels are known here, each with the edge it starts at:
-/// "note-effects" at the left; "song" and "tuner" at the right; "tracks",
+/// "note-effects" at the left; "song", "tuner" and "chat" at the right; "tracks",
 /// "piano-roll", "instrument", "rig" and "effects" at the bottom.
 ///
 /// `state` holds all of it as text for the window's state: read back, a
@@ -141,6 +141,7 @@ class PanelLayout : public QObject {
     Q_PROPERTY(PanelPlace* bottom READ bottom CONSTANT)
     Q_PROPERTY(PanelEntry* noteEffects READ noteEffects CONSTANT)
     Q_PROPERTY(PanelEntry* song READ song CONSTANT)
+    Q_PROPERTY(PanelEntry* chat READ chat CONSTANT)
     Q_PROPERTY(PanelEntry* tuner READ tuner CONSTANT)
     Q_PROPERTY(PanelEntry* tracks READ tracks CONSTANT)
     Q_PROPERTY(PanelEntry* pianoRoll READ pianoRoll CONSTANT)
@@ -166,7 +167,7 @@ public:
         const char* name;
         Place place;
     };
-    static constexpr std::array<Home, 8> kPanels{{
+    static constexpr std::array<Home, 9> kPanels{{
         {"note-effects", Place::left},
         {"song", Place::right},
         {"tuner", Place::right},
@@ -175,6 +176,7 @@ public:
         {"instrument", Place::bottom},
         {"rig", Place::bottom},
         {"effects", Place::bottom},
+        {"chat", Place::right},
     }};
     /// The least and the most width kept for a panel at the left or the right.
     static constexpr int kNarrowest = 200;
@@ -193,6 +195,7 @@ public:
     [[nodiscard]] PanelEntry* instrument() const { return entries_[5]; }
     [[nodiscard]] PanelEntry* rig() const { return entries_[6]; }
     [[nodiscard]] PanelEntry* effects() const { return entries_[7]; }
+    [[nodiscard]] PanelEntry* chat() const { return entries_[8]; }
     [[nodiscard]] QStringList names() const;
     [[nodiscard]] QStringList detachedPanels() const { return detachedPanels_; }
     [[nodiscard]] bool roomy() const noexcept { return roomy_; }

@@ -12,7 +12,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <utility>
@@ -46,6 +48,10 @@ TEST_CASE("Painting benchmarks", "[!benchmark][app][.]") {
     };
     BENCHMARK("the same at 200 % on a high-density screen") {
         return painter.render(page, 13.2, 2.0);
+    };
+    const std::atomic<std::uint64_t> staleTicket{2};
+    BENCHMARK("the same at 200 % on a high-density screen when superseded before start") {
+        return painter.render(page, 13.2, 2.0, {}, {}, staleTicket, 1);
     };
 
     // The page in bands (ADR-0248): what an edit in one system paints, and

@@ -12,6 +12,7 @@
 #include <QString>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -79,6 +80,15 @@ public:
     [[nodiscard]] QImage render(const notation::DisplayList& list, double scale,
                                 double devicePixelRatio = 1.0, const ScoreColours& colours = {},
                                 notation::ScoreStyle style = {}) const;
+
+    /// Like `render()`, stopping before allocation, between passes, or inside
+    /// a pass if `ticket.load(std::memory_order_acquire) != expected` and
+    /// returning a null image.
+    [[nodiscard]] QImage render(const notation::DisplayList& list, double scale,
+                                double devicePixelRatio, const ScoreColours& colours,
+                                notation::ScoreStyle style,
+                                const std::atomic<std::uint64_t>& ticket,
+                                std::uint64_t expected) const;
 
 private:
     ScoreFonts fonts_;

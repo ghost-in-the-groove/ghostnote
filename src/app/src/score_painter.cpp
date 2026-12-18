@@ -305,12 +305,28 @@ std::uint64_t nextPainterId() noexcept {
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
+struct RenderTicket {
+    const std::atomic<std::uint64_t>* current = nullptr;
+    std::uint64_t expected = 0;
+
+    [[nodiscard]] bool cancelled() const noexcept {
+        return current != nullptr && current->load(std::memory_order_acquire) != expected;
+    }
+};
+
+constexpr std::size_t kCancelCheckInterval = 64;
+
 void paintLines(QPainter& painter, const DisplayList& list, double scale,
-                const ScoreColours& colours, const PaintInk& ink, notation::ScoreStyle style) {
+                const ScoreColours& colours, const PaintInk& ink, notation::ScoreStyle style,
+                RenderTicket ticket) {
     const QColor& staff = colours.staff.isValid() ? colours.staff : colours.ink;
     QPen pen(ink.full);
     pen.setCapStyle(Qt::FlatCap);
+    std::size_t count = 0;
     for (const notation::LineItem& line : list.lines) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
         pen.setWidthF(style.width(line) * scale);
         if (line.dash > 0.0 && line.thickness > 0.0) {
@@ -334,10 +350,14 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
 }
 
 void paintBeams(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink,
-                notation::ScoreStyle style) {
+                notation::ScoreStyle style, RenderTicket ticket) {
     const QColor* current = &ink.full;
     painter.setBrush(*current);
+    std::size_t count = 0;
     for (const notation::BeamItem& beam : list.beams) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         const QColor& target = ink.of(beam.voice);
         if (&target != current) {
             current = &target;
@@ -354,13 +374,18 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
 }
 
 void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
-                 const QByteArray& musicFont, const PaintInk& ink, const ScoreArtwork* art) {
-    if (list.glyphs.empty()) {
+                 const QByteArray& musicFont, const PaintInk& ink, const ScoreArtwork* art,
+                 RenderTicket ticket) {
+    if (list.glyphs.empty() || ticket.cancelled()) {
         return;
     }
     if (art) {
         std::shared_ptr<Outlines> fallback;
+        std::size_t count = 0;
         for (const auto& item : list.glyphs) {
+            if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+                return;
+            }
             const auto& path = art->symbols[static_cast<std::size_t>(item.glyph)];
             const auto origin = at(item.origin, scale);
             if (!path.isEmpty()) {
@@ -387,7 +412,7 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
     }
     const std::shared_ptr<Outlines> outlines =
         threadFontCache().findOrCreateMusic(painterId, musicFont, kStaffSpacesPerEm * scale);
-    if (!outlines) {
+    if (!outlines || ticket.cancelled()) {
         return;
     }
     QString text;
@@ -401,6 +426,9 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
         return;
     }
     for (std::size_t i = 0; i < list.glyphs.size(); ++i) {
+        if ((i % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         const notation::GlyphItem& item = list.glyphs[i];
         outlines->fill(painter, indexes[static_cast<qsizetype>(i)], at(item.origin, scale),
                        ink.of(item.voice), item.scale);
@@ -412,8 +440,8 @@ void paintGlyphs(QPainter& painter, const DisplayList& list, double scale, std::
 // pinned for the duration of this call.
 void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::uint64_t painterId,
                 const ScoreFonts& fonts, const ScoreColours& colours, const PaintInk& ink,
-                const ScoreArtwork* art) {
-    if (list.texts.empty()) {
+                const ScoreArtwork* art, RenderTicket ticket) {
+    if (list.texts.empty() || ticket.cancelled()) {
         return;
     }
     ThreadFontCache& cache = threadFontCache();
@@ -426,7 +454,11 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
     };
     std::vector<Letter> letters;
     letters.reserve(list.texts.size() * 2);
+    std::size_t count = 0;
     for (const notation::TextItem& item : list.texts) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         if (art && art->chords) {
             if (const auto run = notation::chordRun(item, *art->chords)) {
                 double x = run->left;
@@ -480,16 +512,24 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
             x += advances[i].x();
         }
     }
+    count = 0;
     for (const Letter& letter : letters) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         letter.outlines->fill(painter, letter.index, letter.origin, letter.color);
     }
 }
 
 void paintCurves(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink,
-                 notation::ScoreStyle style) {
+                 notation::ScoreStyle style, RenderTicket ticket) {
     const QColor* current = &ink.full;
     painter.setBrush(*current);
+    std::size_t count = 0;
     for (const notation::CurveItem& curve : list.curves) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         const QColor& target = ink.of(curve.voice);
         if (&target != current) {
             current = &target;
@@ -523,10 +563,15 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
     }
 }
 
-void paintPolygons(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink) {
+void paintPolygons(QPainter& painter, const DisplayList& list, double scale, const PaintInk& ink,
+                   RenderTicket ticket) {
     const QColor* current = &ink.full;
     painter.setBrush(*current);
+    std::size_t count = 0;
     for (const notation::PolygonItem& polygon : list.polygons) {
+        if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
+            return;
+        }
         const QColor& target = ink.of(polygon.voice);
         if (&target != current) {
             current = &target;
@@ -539,6 +584,73 @@ void paintPolygons(QPainter& painter, const DisplayList& list, double scale, con
         }
         painter.drawPolygon(points);
     }
+}
+
+void paintWithTicket(QPainter& painter, const DisplayList& list, double scale,
+                     std::uint64_t painterId, const ScoreFonts& fonts, const ScoreColours& colours,
+                     notation::ScoreStyle style, RenderTicket ticket) {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(colours.ink);
+    const PaintInk ink{
+        .full = colours.ink,
+        .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
+        .activeVoice = colours.activeVoice,
+        .voices = colours.voiceInks,
+    };
+    // The order of the SVG writer: knockouts clear lines and glyphs, curves
+    // and polygons go on top.
+    const auto* art = ScoreArtwork::forFace(style.face);
+    paintLines(painter, list, scale, colours, ink, style, ticket);
+    if (!ticket.cancelled()) {
+        paintBeams(painter, list, scale, ink, style, ticket);
+    }
+    if (!ticket.cancelled()) {
+        paintGlyphs(painter, list, scale, painterId, fonts.music, ink, art, ticket);
+    }
+    if (!ticket.cancelled()) {
+        paintTexts(painter, list, scale, painterId, fonts, colours, ink, art, ticket);
+    }
+    if (!ticket.cancelled()) {
+        paintCurves(painter, list, scale, ink, style, ticket);
+    }
+    if (!ticket.cancelled()) {
+        paintPolygons(painter, list, scale, ink, ticket);
+    }
+    painter.restore();
+}
+
+QImage renderWithTicket(const DisplayList& list, double scale, double devicePixelRatio,
+                        std::uint64_t painterId, const ScoreFonts& fonts,
+                        const ScoreColours& colours, notation::ScoreStyle style,
+                        RenderTicket ticket) {
+    if (ticket.cancelled()) {
+        return {};
+    }
+    // Painted in device pixels so that glyphs get their real size, not a
+    // scaled-up small one.
+    const double pixels = scale * devicePixelRatio;
+    const int width = std::max(1, static_cast<int>(std::ceil(list.width * pixels)));
+    const int height = std::max(1, static_cast<int>(std::ceil((list.bottom - list.top) * pixels)));
+    QImage image(width, height, QImage::Format_ARGB32_Premultiplied);
+    if (ticket.cancelled()) {
+        return {};
+    }
+    image.fill(colours.paper);
+    if (ticket.cancelled()) {
+        return {};
+    }
+    {
+        QPainter painter(&image);
+        painter.translate(0.0, -list.top * pixels);
+        paintWithTicket(painter, list, pixels, painterId, fonts, colours, style, ticket);
+    }
+    if (ticket.cancelled()) {
+        return {};
+    }
+    image.setDevicePixelRatio(devicePixelRatio);
+    return image;
 }
 
 } // namespace
@@ -563,44 +675,21 @@ std::size_t ScorePainter::threadCacheSize() {
 
 void ScorePainter::paint(QPainter& painter, const DisplayList& list, double scale,
                          const ScoreColours& colours, notation::ScoreStyle style) const {
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(colours.ink);
-    const PaintInk ink{
-        .full = colours.ink,
-        .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
-        .activeVoice = colours.activeVoice,
-        .voices = colours.voiceInks,
-    };
-    // The order of the SVG writer: knockouts clear lines and glyphs, curves
-    // and polygons go on top.
-    const auto* art = ScoreArtwork::forFace(style.face);
-    paintLines(painter, list, scale, colours, ink, style);
-    paintBeams(painter, list, scale, ink, style);
-    paintGlyphs(painter, list, scale, id_, fonts_.music, ink, art);
-    paintTexts(painter, list, scale, id_, fonts_, colours, ink, art);
-    paintCurves(painter, list, scale, ink, style);
-    paintPolygons(painter, list, scale, ink);
-    painter.restore();
+    paintWithTicket(painter, list, scale, id_, fonts_, colours, style, RenderTicket{});
 }
 
 QImage ScorePainter::render(const DisplayList& list, double scale, double devicePixelRatio,
                             const ScoreColours& colours, notation::ScoreStyle style) const {
-    // Painted in device pixels so that glyphs get their real size, not a
-    // scaled-up small one.
-    const double pixels = scale * devicePixelRatio;
-    const int width = std::max(1, static_cast<int>(std::ceil(list.width * pixels)));
-    const int height = std::max(1, static_cast<int>(std::ceil((list.bottom - list.top) * pixels)));
-    QImage image(width, height, QImage::Format_ARGB32_Premultiplied);
-    image.fill(colours.paper);
-    {
-        QPainter painter(&image);
-        painter.translate(0.0, -list.top * pixels);
-        paint(painter, list, pixels, colours, style);
-    }
-    image.setDevicePixelRatio(devicePixelRatio);
-    return image;
+    return renderWithTicket(list, scale, devicePixelRatio, id_, fonts_, colours, style,
+                            RenderTicket{});
+}
+
+QImage ScorePainter::render(const DisplayList& list, double scale, double devicePixelRatio,
+                            const ScoreColours& colours, notation::ScoreStyle style,
+                            const std::atomic<std::uint64_t>& ticket,
+                            std::uint64_t expected) const {
+    return renderWithTicket(list, scale, devicePixelRatio, id_, fonts_, colours, style,
+                            RenderTicket{&ticket, expected});
 }
 
 } // namespace ghostnote::app

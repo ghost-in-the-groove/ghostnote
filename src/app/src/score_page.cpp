@@ -32,6 +32,7 @@ constexpr double kMaxPixels = 32.0 * 1024 * 1024;
 std::atomic<int> paints{0};
 std::atomic<int> kept{0};
 std::atomic<int> painting{0};
+std::atomic<int> activePaints{0};
 
 } // namespace
 
@@ -55,10 +56,17 @@ int ScorePage::paintingCount() {
     return painting.load();
 }
 
-// A page deleted while a worker paints it never hears back from the paint.
+int ScorePage::activePaintCount() {
+    return activePaints.load();
+}
+
+// A page deleted while a worker paints it cancels its ticket and never hears
+// back from the paint.
 ScorePage::~ScorePage() {
-    if (painting_ != 0) {
-        painting -= painting_;
+    cancelActive();
+    const int outstanding = (running_ ? 1 : 0) + (pending_ ? 1 : 0);
+    if (outstanding != 0) {
+        painting -= outstanding;
     }
 }
 
@@ -211,11 +219,26 @@ void ScorePage::itemChange(ItemChange change, const ItemChangeData& value) {
 // be thrown away for the next: a page coming into view would show nothing,
 // and a note typed meanwhile would not be seen, until the zoom stopped.
 void ScorePage::schedule() {
-    if (painted_ || painting_ != 0) {
+    if (painted_ || running_ || pending_) {
         settle_.start();
     } else {
         repaint();
     }
+}
+
+void ScorePage::cancelActive() {
+    ++ticket_;
+    if (activeTicket_) {
+        activeTicket_->store(ticket_, std::memory_order_release);
+    }
+}
+
+void ScorePage::setPending(bool next) {
+    if (pending_ == next) {
+        return;
+    }
+    pending_ = next;
+    painting += next ? 1 : -1;
 }
 
 void ScorePage::repaint() {
@@ -225,8 +248,9 @@ void ScorePage::repaint() {
     // the relayout. One that comes into a window paints then (itemChange()).
     if (!isComponentComplete() || document_ == nullptr || window() == nullptr || width() <= 0.0 ||
         height() <= 0.0) {
-        if (document_ == nullptr || painting_ != 0) {
-            ++ticket_;
+        if (document_ == nullptr || running_ || pending_) {
+            cancelActive();
+            setPending(false);
             shown_.reset();
             cut_.reset();
         }
@@ -234,7 +258,8 @@ void ScorePage::repaint() {
     }
     auto page = shownList();
     if (!page || page->width <= 0.0) {
-        ++ticket_;
+        cancelActive();
+        setPending(false);
         shown_.reset();
         cut_.reset();
         return;
@@ -267,43 +292,87 @@ void ScorePage::repaint() {
         ++kept;
         return;
     }
-    const std::uint64_t ticket = ++ticket_;
-    shown_ = page;
+    cancelActive();
+    shown_ = std::move(page);
     shownScale_ = scale;
     shownRatio_ = ratio;
     shownStyle_ = style;
     shownColours_ = effective;
-    ++painting_;
+    if (running_) {
+        setPending(true);
+        return;
+    }
+    startPaint();
+}
+
+void ScorePage::startPaint() {
+    if (!shown_) {
+        return;
+    }
+    const std::uint64_t ticket = ticket_;
+    if (activeTicket_) {
+        activeTicket_->store(ticket, std::memory_order_release);
+    }
+    running_ = true;
     ++painting;
+    ++activePaints;
+    std::shared_ptr<void> activeGuard(nullptr, [](void*) { --activePaints; });
+    const bool opaque = shownColours_.paper.alpha() == 255;
     whenDone(
-        QtConcurrent::run([page = std::move(page), scale, ratio, style, colours = effective] {
-            return ScoreDocument::painter().render(*page, scale, ratio, colours, style);
+        QtConcurrent::run([activeGuard = std::move(activeGuard), page = shown_, scale = shownScale_,
+                           ratio = shownRatio_, style = shownStyle_, colours = shownColours_,
+                           activeTicket = activeTicket_, ticket]() mutable {
+            struct GuardReset {
+                std::shared_ptr<void>& guard;
+                ~GuardReset() { guard.reset(); }
+            } reset{activeGuard};
+            return ScoreDocument::painter().render(*page, scale, ratio, colours, style,
+                                                   *activeTicket, ticket);
         }),
         this,
-        [this, ticket, opaque = colours_.paper.alpha() == 255](const QImage& image) {
-            --painting_;
-            --painting;
-            if (ticket != ticket_) {
-                return;
+        [this, ticket, opaque](const QImage& image) {
+            const bool apply = (ticket == ticket_ && !image.isNull());
+            const bool wasPainted = painted_;
+            if (ticket == ticket_ && image.isNull()) {
+                shown_.reset();
             }
-            image_ = image;
-            imageOpaque_ = opaque;
-            ++paints;
-            update();
-            if (!painted_) {
-                painted_ = true;
-                emit paintedChanged();
+            if (apply) {
+                image_ = image;
+                imageOpaque_ = opaque;
+                ++paints;
+            }
+            finishPaint();
+            if (apply) {
+                update();
+                if (!wasPainted) {
+                    painted_ = true;
+                    emit paintedChanged();
+                }
             }
         },
         [this, ticket](const std::exception_ptr&) {
-            --painting_;
-            --painting;
             // The page shown stays; this one is painted again when asked
             // for again, not taken for the one shown.
             if (ticket == ticket_) {
                 shown_.reset();
             }
+            finishPaint();
         });
+}
+
+void ScorePage::finishPaint() {
+    if (pending_) {
+        pending_ = false;
+        if (shown_) {
+            startPaint();
+        } else {
+            running_ = false;
+        }
+        painting -= 2;
+    } else {
+        running_ = false;
+        --painting;
+    }
 }
 
 QSGNode* ScorePage::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {

@@ -5,7 +5,9 @@
 
 #include <ghostnote/core/midi.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -119,6 +121,75 @@ struct SfzRegion {
 
     friend bool operator==(const SfzRegion&, const SfzRegion&) = default;
 };
+
+/// Inclusive numeric range and non-finite fallback for an SFZ parameter.
+struct SfzRange {
+    double min = 0.0;
+    double max = 0.0;
+    double fallback = 0.0;
+};
+
+/// Value bounds for a modulation target (`SfzTarget`), matching the
+/// corresponding `SfzRegion` field (`Amplitude` is in percent, `0..1000`).
+[[nodiscard]] constexpr SfzRange sfzTargetRange(SfzTarget target) noexcept {
+    switch (target) {
+    case SfzTarget::Amplitude:
+        return {.min = 0.0, .max = 1000.0, .fallback = 0.0};
+    case SfzTarget::Volume:
+        return {.min = -144.0, .max = 48.0, .fallback = 0.0};
+    case SfzTarget::Tune:
+        return {.min = -12700.0, .max = 12700.0, .fallback = 0.0};
+    case SfzTarget::AmpegDelay:
+    case SfzTarget::AmpegAttack:
+    case SfzTarget::AmpegHold:
+    case SfzTarget::AmpegDecay:
+        return {.min = 0.0, .max = 100.0, .fallback = 0.0};
+    case SfzTarget::AmpegSustain:
+        return {.min = 0.0, .max = 100.0, .fallback = 100.0};
+    case SfzTarget::AmpegRelease:
+        return {.min = 0.0, .max = 100.0, .fallback = 0.001};
+    }
+    return {.min = 0.0, .max = 0.0, .fallback = 0.0};
+}
+
+/// Modulation depth bounds for `target` (`amplitude_onccN`, `ampeg_release_onccN`, ...).
+[[nodiscard]] constexpr SfzRange sfzTargetDepthRange(SfzTarget target) noexcept {
+    switch (target) {
+    case SfzTarget::Amplitude:
+        return {.min = -1000.0, .max = 1000.0, .fallback = 0.0};
+    case SfzTarget::Volume:
+        return {.min = -144.0, .max = 48.0, .fallback = 0.0};
+    case SfzTarget::Tune:
+        return {.min = -12700.0, .max = 12700.0, .fallback = 0.0};
+    case SfzTarget::AmpegDelay:
+    case SfzTarget::AmpegAttack:
+    case SfzTarget::AmpegHold:
+    case SfzTarget::AmpegDecay:
+    case SfzTarget::AmpegSustain:
+    case SfzTarget::AmpegRelease:
+        return {.min = -100.0, .max = 100.0, .fallback = 0.0};
+    }
+    return {.min = 0.0, .max = 0.0, .fallback = 0.0};
+}
+
+/// Clamps `value` to `range`, substituting `range.fallback` when non-finite.
+[[nodiscard]] inline double clampSfzValue(double value, SfzRange range) noexcept {
+    return std::clamp(std::isfinite(value) ? value : range.fallback, range.min, range.max);
+}
+
+/// Clamps a target value (`amplitude`, `volume`, `tune`, `ampeg_*`) to its valid bounds.
+[[nodiscard]] inline double clampTargetValue(SfzTarget target, double value) noexcept {
+    return clampSfzValue(value, sfzTargetRange(target));
+}
+
+/// Clamps a modulation depth for `target` to its valid bounds.
+[[nodiscard]] inline double clampTargetDepth(SfzTarget target, double depth) noexcept {
+    return clampSfzValue(depth, sfzTargetDepthRange(target));
+}
+
+/// Clamps all numeric fields, velocity curves, controller ranges and modulation
+/// depths of `region` into valid bounds, substituting safe defaults for non-finite values.
+void clampRegionBounds(SfzRegion& region);
 
 /// An SFZ instrument as written: its regions, in file order.
 struct SfzProgram {

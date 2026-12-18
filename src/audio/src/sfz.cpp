@@ -23,6 +23,33 @@
 namespace ghostnote::audio {
 namespace {
 
+constexpr auto kMaxFrameIndex = static_cast<std::int64_t>(detail::kMaxDecodedSamples);
+
+struct WholeRange {
+    std::int64_t min = 0;
+    std::int64_t max = 0;
+};
+
+constexpr WholeRange kVelocityRange{0, 128};
+constexpr WholeRange kTransposeRange{-127, 127};
+constexpr WholeRange kSeqRange{1, 1024};
+constexpr WholeRange kGroupRange{0, 1'000'000'000};
+constexpr WholeRange kSampleEndRange{-1, kMaxFrameIndex};
+constexpr WholeRange kSampleOffsetRange{0, kMaxFrameIndex};
+constexpr WholeRange kSwitchKeyRange{-1, core::kMidiMax};
+
+constexpr SfzRange kPitchKeytrackRange{-1200.0, 1200.0, 100.0};
+constexpr SfzRange kAmpVeltrackRange{-100.0, 100.0, 100.0};
+constexpr SfzRange kAmpKeytrackRange{-96.0, 24.0, 0.0};
+constexpr SfzRange kAmpVelcurveGainRange{0.0, 1.0, 0.0};
+constexpr SfzRange kLoRandRange{0.0, 1.0, 0.0};
+constexpr SfzRange kHiRandRange{0.0, 1.0, 1.0};
+constexpr SfzRange kRtDecayRange{0.0, 200.0, 0.0};
+
+int clampWholeToInt(int value, WholeRange range) noexcept {
+    return static_cast<int>(std::clamp<std::int64_t>(value, range.min, range.max));
+}
+
 struct StringHash {
     using is_transparent = void;
     [[nodiscard]] std::size_t operator()(std::string_view text) const noexcept {
@@ -113,7 +140,7 @@ enum class Level : std::uint8_t { Control, Global, Master, Group, Region, Skippe
 
 class Parser {
 public:
-    Parser(const SfzIncludeReader& include, const detail::SfzParseBudget& budget)
+    Parser(const SfzIncludeReader& include, const detail::SfzBudget& budget)
         : include_(include), budget_(budget) {}
 
     std::expected<void, std::string> parse(std::string_view text, int depth) {
@@ -505,29 +532,10 @@ private:
             if (!region.sample.starts_with('*') && !detail::hasRootOrDrivePrefix(region.sample)) {
                 region.sample = defaultPath_ + region.sample;
             }
+            clampRegionBounds(region);
             program_.regions.push_back(std::move(region));
         }
         return {};
-    }
-
-    static double clampModulationDepth(SfzTarget target, double depth) noexcept {
-        switch (target) {
-        case SfzTarget::Amplitude:
-            return std::clamp(depth, -1000.0, 1000.0);
-        case SfzTarget::Volume:
-            return std::clamp(depth, -144.0, 48.0);
-        case SfzTarget::Tune:
-            return std::clamp(depth, -12700.0, 12700.0);
-        case SfzTarget::AmpegDelay:
-        case SfzTarget::AmpegAttack:
-        case SfzTarget::AmpegHold:
-        case SfzTarget::AmpegDecay:
-        case SfzTarget::AmpegRelease:
-            return std::clamp(depth, -100.0, 100.0);
-        case SfzTarget::AmpegSustain:
-            return std::clamp(depth, -100.0, 100.0);
-        }
-        return 0.0;
     }
 
     // Sets one opcode on a region. False for one Ghostnote does not play.
@@ -546,23 +554,22 @@ private:
                 field = *k;
             }
         };
-        const auto setClampedReal = [&](double& field, double lo, double hi) {
+        const auto setClampedReal = [&](double& field, SfzRange range) {
             if (const auto v = real(); v && std::isfinite(*v)) {
-                field = std::clamp(*v, lo, hi);
+                field = std::clamp(*v, range.min, range.max);
             }
         };
-        const auto setClampedInt = [&](int& field, std::int64_t lo, std::int64_t hi) {
+        const auto setClampedInt = [&](int& field, WholeRange range) {
             if (const auto v = whole(); v) {
-                field = static_cast<int>(std::clamp(*v, lo, hi));
+                field = static_cast<int>(std::clamp(*v, range.min, range.max));
             }
         };
-        const auto setClampedWhole = [&](std::int64_t& field, std::int64_t lo, std::int64_t hi) {
+        const auto setClampedWhole = [&](std::int64_t& field, WholeRange range) {
             if (const auto v = whole(); v) {
-                field = std::clamp(*v, lo, hi);
+                field = std::clamp(*v, range.min, range.max);
             }
         };
 
-        constexpr auto kMaxFrameIndex = static_cast<std::int64_t>(detail::kMaxDecodedSamples);
         if (const auto modulation = ccModulation(name); modulation) {
             if (const auto depth = real();
                 depth && std::isfinite(*depth) && core::isMidi(modulation->second)) {
@@ -572,7 +579,7 @@ private:
                 });
                 list.push_back({.target = modulation->first,
                                 .cc = modulation->second,
-                                .depth = clampModulationDepth(modulation->first, *depth)});
+                                .depth = clampTargetDepth(modulation->first, *depth)});
             }
         } else if (name == "sample") {
             region.sample = value;
@@ -586,25 +593,25 @@ private:
         } else if (name == "hikey") {
             setKey(region.hiKey);
         } else if (name == "lovel") {
-            setClampedInt(region.loVel, 0, 128);
+            setClampedInt(region.loVel, kVelocityRange);
         } else if (name == "hivel") {
-            setClampedInt(region.hiVel, 0, 128);
+            setClampedInt(region.hiVel, kVelocityRange);
         } else if (name == "pitch_keycenter") {
             setKey(region.keyCenter);
         } else if (name == "tune" || name == "pitch") {
-            setClampedReal(region.tune, -12700.0, 12700.0);
+            setClampedReal(region.tune, sfzTargetRange(SfzTarget::Tune));
         } else if (name == "transpose") {
-            setClampedInt(region.transpose, -127, 127);
+            setClampedInt(region.transpose, kTransposeRange);
         } else if (name == "pitch_keytrack") {
-            setClampedReal(region.pitchKeytrack, -1200.0, 1200.0);
+            setClampedReal(region.pitchKeytrack, kPitchKeytrackRange);
         } else if (name == "volume" || name == "gain") {
-            setClampedReal(region.volume, -144.0, 48.0);
+            setClampedReal(region.volume, sfzTargetRange(SfzTarget::Volume));
         } else if (name == "amplitude") {
-            setClampedReal(region.amplitude, 0.0, 1000.0);
+            setClampedReal(region.amplitude, sfzTargetRange(SfzTarget::Amplitude));
         } else if (name == "amp_veltrack") {
-            setClampedReal(region.ampVeltrack, -100.0, 100.0);
+            setClampedReal(region.ampVeltrack, kAmpVeltrackRange);
         } else if (name == "amp_keytrack") {
-            setClampedReal(region.ampKeytrack, -96.0, 24.0);
+            setClampedReal(region.ampKeytrack, kAmpKeytrackRange);
         } else if (name == "amp_keycenter") {
             setKey(region.ampKeycenter);
         } else if (const auto velocity = suffixNumber(name, "amp_velcurve_"); velocity) {
@@ -614,28 +621,28 @@ private:
             }
             std::erase_if(region.ampVelcurve,
                           [&](const auto& point) { return point.first == *velocity; });
-            region.ampVelcurve.emplace_back(*velocity, std::clamp(*gain, 0.0, 1.0));
+            region.ampVelcurve.emplace_back(*velocity, clampSfzValue(*gain, kAmpVelcurveGainRange));
             std::ranges::sort(region.ampVelcurve);
         } else if (name == "ampeg_delay") {
-            setClampedReal(region.ampegDelay, 0.0, 100.0);
+            setClampedReal(region.ampegDelay, sfzTargetRange(SfzTarget::AmpegDelay));
         } else if (name == "ampeg_attack") {
-            setClampedReal(region.ampegAttack, 0.0, 100.0);
+            setClampedReal(region.ampegAttack, sfzTargetRange(SfzTarget::AmpegAttack));
         } else if (name == "ampeg_hold") {
-            setClampedReal(region.ampegHold, 0.0, 100.0);
+            setClampedReal(region.ampegHold, sfzTargetRange(SfzTarget::AmpegHold));
         } else if (name == "ampeg_decay") {
-            setClampedReal(region.ampegDecay, 0.0, 100.0);
+            setClampedReal(region.ampegDecay, sfzTargetRange(SfzTarget::AmpegDecay));
         } else if (name == "ampeg_sustain") {
-            setClampedReal(region.ampegSustain, 0.0, 100.0);
+            setClampedReal(region.ampegSustain, sfzTargetRange(SfzTarget::AmpegSustain));
         } else if (name == "ampeg_release") {
-            setClampedReal(region.ampegRelease, 0.0, 100.0);
+            setClampedReal(region.ampegRelease, sfzTargetRange(SfzTarget::AmpegRelease));
         } else if (name == "seq_length") {
-            setClampedInt(region.seqLength, 1, 1024);
+            setClampedInt(region.seqLength, kSeqRange);
         } else if (name == "seq_position") {
-            setClampedInt(region.seqPosition, 1, 1024);
+            setClampedInt(region.seqPosition, kSeqRange);
         } else if (name == "lorand") {
-            setClampedReal(region.loRand, 0.0, 1.0);
+            setClampedReal(region.loRand, kLoRandRange);
         } else if (name == "hirand") {
-            setClampedReal(region.hiRand, 0.0, 1.0);
+            setClampedReal(region.hiRand, kHiRandRange);
         } else if (name == "trigger") {
             const std::string kind = lower(value);
             region.trigger = kind == "release" || kind == "release_key" ? SfzTrigger::Release
@@ -655,9 +662,9 @@ private:
         } else if (name == "sw_default") {
             setKey(region.swDefault);
         } else if (name == "group" || name == "polyphony_group") {
-            setClampedWhole(region.group, 0, 1'000'000'000);
+            setClampedWhole(region.group, kGroupRange);
         } else if (name == "off_by") {
-            setClampedWhole(region.offBy, 0, 1'000'000'000);
+            setClampedWhole(region.offBy, kGroupRange);
         } else if (name == "off_mode") {
             region.offFast = lower(value) != "normal";
         } else if (name == "loop_mode" || name == "loopmode") {
@@ -668,15 +675,15 @@ private:
                               : mode == "loop_sustain"    ? SfzLoopMode::Sustain
                                                           : SfzLoopMode::NoLoop;
         } else if (name == "loop_start" || name == "loopstart") {
-            setClampedWhole(region.loopStart, -1, kMaxFrameIndex);
+            setClampedWhole(region.loopStart, kSampleEndRange);
         } else if (name == "loop_end" || name == "loopend") {
-            setClampedWhole(region.loopEnd, -1, kMaxFrameIndex);
+            setClampedWhole(region.loopEnd, kSampleEndRange);
         } else if (name == "offset") {
-            setClampedWhole(region.offset, 0, kMaxFrameIndex);
+            setClampedWhole(region.offset, kSampleOffsetRange);
         } else if (name == "end") {
-            setClampedWhole(region.end, -1, kMaxFrameIndex);
+            setClampedWhole(region.end, kSampleEndRange);
         } else if (name == "rt_decay") {
-            setClampedReal(region.rtDecay, 0.0, 200.0);
+            setClampedReal(region.rtDecay, kRtDecayRange);
         } else if (name == "sw_label") {
             region.swLabel = value;
         } else if (name.starts_with("bend_") || name.starts_with("amplitude_smoothcc")) {
@@ -737,7 +744,7 @@ private:
     }
 
     const SfzIncludeReader& include_;
-    detail::SfzParseBudget budget_;
+    detail::SfzBudget budget_;
     SfzProgram program_;
     Level level_ = Level::Control;
     std::vector<Opcode> global_;
@@ -757,6 +764,57 @@ private:
 };
 
 } // namespace
+
+void clampRegionBounds(SfzRegion& region) {
+    region.loKey = core::clampMidi(region.loKey);
+    region.hiKey = core::clampMidi(region.hiKey);
+    region.loVel = clampWholeToInt(region.loVel, kVelocityRange);
+    region.hiVel = clampWholeToInt(region.hiVel, kVelocityRange);
+    region.keyCenter = core::clampMidi(region.keyCenter);
+    region.tune = clampTargetValue(SfzTarget::Tune, region.tune);
+    region.transpose = clampWholeToInt(region.transpose, kTransposeRange);
+    region.pitchKeytrack = clampSfzValue(region.pitchKeytrack, kPitchKeytrackRange);
+    region.volume = clampTargetValue(SfzTarget::Volume, region.volume);
+    region.amplitude = clampTargetValue(SfzTarget::Amplitude, region.amplitude);
+    region.ampVeltrack = clampSfzValue(region.ampVeltrack, kAmpVeltrackRange);
+    region.ampKeytrack = clampSfzValue(region.ampKeytrack, kAmpKeytrackRange);
+    region.ampKeycenter = core::clampMidi(region.ampKeycenter);
+    for (auto& [velocity, gain] : region.ampVelcurve) {
+        velocity = core::clampMidi(velocity);
+        gain = clampSfzValue(gain, kAmpVelcurveGainRange);
+    }
+    if (!std::ranges::is_sorted(region.ampVelcurve)) {
+        std::ranges::sort(region.ampVelcurve);
+    }
+    region.ampegDelay = clampTargetValue(SfzTarget::AmpegDelay, region.ampegDelay);
+    region.ampegAttack = clampTargetValue(SfzTarget::AmpegAttack, region.ampegAttack);
+    region.ampegHold = clampTargetValue(SfzTarget::AmpegHold, region.ampegHold);
+    region.ampegDecay = clampTargetValue(SfzTarget::AmpegDecay, region.ampegDecay);
+    region.ampegSustain = clampTargetValue(SfzTarget::AmpegSustain, region.ampegSustain);
+    region.ampegRelease = clampTargetValue(SfzTarget::AmpegRelease, region.ampegRelease);
+    region.seqLength = clampWholeToInt(region.seqLength, kSeqRange);
+    region.seqPosition = clampWholeToInt(region.seqPosition, kSeqRange);
+    region.loRand = clampSfzValue(region.loRand, kLoRandRange);
+    region.hiRand = clampSfzValue(region.hiRand, kHiRandRange);
+    for (SfzCcRange& range : region.ccRanges) {
+        range.lo = core::clampMidi(range.lo);
+        range.hi = core::clampMidi(range.hi);
+    }
+    region.swLoKey = clampWholeToInt(region.swLoKey, kSwitchKeyRange);
+    region.swHiKey = clampWholeToInt(region.swHiKey, kSwitchKeyRange);
+    region.swLast = clampWholeToInt(region.swLast, kSwitchKeyRange);
+    region.swDefault = clampWholeToInt(region.swDefault, kSwitchKeyRange);
+    region.group = std::clamp(region.group, kGroupRange.min, kGroupRange.max);
+    region.offBy = std::clamp(region.offBy, kGroupRange.min, kGroupRange.max);
+    region.loopStart = std::clamp(region.loopStart, kSampleEndRange.min, kSampleEndRange.max);
+    region.loopEnd = std::clamp(region.loopEnd, kSampleEndRange.min, kSampleEndRange.max);
+    region.offset = std::clamp(region.offset, kSampleOffsetRange.min, kSampleOffsetRange.max);
+    region.end = std::clamp(region.end, kSampleEndRange.min, kSampleEndRange.max);
+    region.rtDecay = clampSfzValue(region.rtDecay, kRtDecayRange);
+    for (SfzCcModulation& mod : region.ccModulations) {
+        mod.depth = clampTargetDepth(mod.target, mod.depth);
+    }
+}
 
 std::optional<int> sfzKey(std::string_view text) {
     text = trim(text);
@@ -797,14 +855,41 @@ std::optional<int> sfzKey(std::string_view text) {
 
 namespace detail {
 
-std::expected<SfzProgram, std::string> parseSfzBounded(std::string_view text,
-                                                       const SfzIncludeReader& include,
-                                                       const SfzParseBudget& budget) {
+std::expected<SfzProgram, std::string>
+parseSfzBounded(std::string_view text, const SfzIncludeReader& include, const SfzBudget& budget) {
     Parser parser(include, budget);
     if (auto parsed = parser.parse(text, 0); !parsed) {
         return std::unexpected(parsed.error());
     }
     return parser.finish();
+}
+
+std::expected<SfzReadResult, std::string> readSfzWithRoot(const std::filesystem::path& path,
+                                                          const SfzBudget& budget) {
+    const auto text = readRegularTextFile(path, kMaxSfzTextBytes);
+    if (!text) {
+        return std::unexpected(text.error());
+    }
+    const std::filesystem::path folder =
+        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+    auto root = SfzRoot::open(folder);
+    if (!root) {
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), root.error()));
+    }
+    auto program = parseSfzBounded(
+        *text,
+        [&](std::string_view name) -> std::expected<std::string, std::string> {
+            auto resolved = root->resolve(name);
+            if (!resolved) {
+                return std::unexpected(resolved.error());
+            }
+            return readRegularTextFile(*resolved, kMaxSfzTextBytes);
+        },
+        budget);
+    if (!program) {
+        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), program.error()));
+    }
+    return SfzReadResult{.program = std::move(*program), .root = std::move(*root)};
 }
 
 } // namespace detail
@@ -815,28 +900,11 @@ std::expected<SfzProgram, std::string> parseSfz(std::string_view text,
 }
 
 std::expected<SfzProgram, std::string> readSfz(const std::filesystem::path& path) {
-    const auto text = detail::readRegularTextFile(path, detail::kMaxSfzTextBytes);
-    if (!text) {
-        return std::unexpected(text.error());
+    auto result = detail::readSfzWithRoot(path);
+    if (!result) {
+        return std::unexpected(std::move(result.error()));
     }
-    const std::filesystem::path folder =
-        path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-    const auto root = detail::SfzRoot::open(folder);
-    if (!root) {
-        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), root.error()));
-    }
-    auto program =
-        parseSfz(*text, [&](std::string_view name) -> std::expected<std::string, std::string> {
-            auto resolved = root->resolve(name);
-            if (!resolved) {
-                return std::unexpected(resolved.error());
-            }
-            return detail::readRegularTextFile(*resolved, detail::kMaxSfzTextBytes);
-        });
-    if (!program) {
-        return std::unexpected(std::format("{}: {}", files::genericUtf8(path), program.error()));
-    }
-    return program;
+    return std::move(result->program);
 }
 
 } // namespace ghostnote::audio

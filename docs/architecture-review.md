@@ -262,23 +262,20 @@ quit, and save-before-close state transitions in `DocumentSet`.
 ### 34. Unified SFZ region bounds and loading budget
 
 **Strength:** Worth exploring · **Dependencies:** in-process · **Status:**
-explored: wait
+done (2026-12-18)
 
 **Files:** `src/audio/include/ghostnote/audio/sfz.hpp`,
 `src/audio/src/sfz.cpp`, `src/audio/src/sfz_bank.cpp`,
 `src/audio/src/audio_budgets.hpp`
 
-**Explored (2026-12-07).** `SfzRegion` (`sfz.hpp:72`) has 40 public fields
-with no invariant enforcement, so ~25 numeric bounds and the 9-arm
-`SfzTarget` switch are written twice (`sfz.cpp:556-733` and
-`sanitizeRegion()` in `sfz_bank.cpp:104-163`), and envelope/gain bounds are
-clamped a third time in `SfzSound::start` (`sfz_bank.cpp:670-678`).
-`loadSfzBankBounded(..., const SfzBankBudget& budget)` (`sfz_bank.cpp:1105`)
-ignores `budget` and reads `SfzParseBudget{}.maxRegions`, and
-`SfzBank::open` (`sfz_bank.cpp:1084`) opens/canonicalizes `SfzRoot` twice
-(`sfz.cpp:867` and `sfz_bank.cpp:1136`). Zero production callers outside
-`sfz_bank.cpp` call `parseSfz`, `readSfz`, or `SfzBank::load`. Take up
-when SFZ parsing/loading budgets or new opcodes are touched next.
+**Done.** Unified `SfzRegion` bounds and `SfzTarget` clamping via
+`sfzTargetRange()`, `sfzTargetDepthRange()`, `clampTargetValue()`,
+`clampTargetDepth()`, and `clampRegionBounds()` in `sfz.hpp`/`sfz.cpp`,
+replacing the duplicated clamping in `sfz.cpp`, `sanitizeRegion()`, and
+`SfzSound::start()`. Unified `SfzParseBudget` and `SfzBankBudget` into
+`SfzBudget` so `loadSfzBankBounded()` honors `budget.maxRegions`, and
+added `readSfzWithRoot()`/`openSfzBankBounded()` so `SfzBank::open()`
+opens and canonicalizes `SfzRoot` once.
 
 ### 35. Barline tie adjacency and measure-repeat fretting in `core`
 

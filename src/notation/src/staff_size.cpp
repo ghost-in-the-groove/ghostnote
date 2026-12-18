@@ -15,11 +15,12 @@ namespace ghostnote::notation {
 
 namespace {
 
-constexpr double kStandardHeight = 4.0; // five lines
-constexpr double kTabLineSpace = 1.5;   // between string lines, as tablature draws them
-constexpr double kUsualDistance = 5.0;  // between the lines of neighbouring staves
-constexpr double kInkRoom = 8.0;        // above the first staff and below the last
-constexpr double kSystemGap = 2.0;      // between the ink of two systems
+constexpr double kStandardHeight = 4.0;  // five lines
+constexpr double kTabLineSpace = 1.5;    // between string lines, as tablature draws them
+constexpr double kTabRhythmHeight = 3.3; // rhythm gap and stems under tablature (SE-21)
+constexpr double kUsualDistance = 5.0;   // between the lines of neighbouring staves
+constexpr double kInkRoom = 8.0;         // above the first staff and below the last
+constexpr double kSystemGap = 2.0;       // between the ink of two systems
 constexpr int kSystemsPerPage = 2;
 constexpr double kTolerance = 1e-6; // a system that ends on the margin is inside it
 
@@ -34,6 +35,9 @@ double typicalSystemHeight(const core::Song& song, std::span<const StaffSelectio
         const core::Staff& staff = song.track(selection.track).staff(selection.staff);
         if (selection.view == StaffView::Tablature && staff.tuning()) {
             height += kTabLineSpace * static_cast<double>(staff.tuning()->stringCount() - 1);
+            if (showsTabRhythm(selection, staves)) {
+                height += kTabRhythmHeight;
+            }
         } else {
             height += kStandardHeight;
         }

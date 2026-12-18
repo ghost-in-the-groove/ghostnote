@@ -44,6 +44,49 @@ Item {
     readonly property bool moved: position > 0
 
     signal seekRequested(real seconds)
+    signal loopRangePreview(int firstMeasure, int lastMeasure)
+    signal loopMeasuresAdjusted(int firstMeasure, int lastMeasure)
+
+    readonly property int measureCount: measureStarts.length
+    readonly property bool loopHandlesVisible: root.enabled && root.looping && root.measureCount > 0
+    property string draggingHandle: ""
+    property int previewFirstMeasure: -1
+    property int previewLastMeasure: -1
+    property int dragBaseFirstMeasure: -1
+    property int dragBaseLastMeasure: -1
+    property int savedPreviewFirstMeasure: -1
+    property int savedPreviewLastMeasure: -1
+    readonly property int baseFirstMeasure: {
+        if (!looping || measureCount === 0)
+            return -1;
+        return measureAtSeconds(loopFrom);
+    }
+    readonly property int baseLastMeasure: {
+        if (!looping || measureCount === 0)
+            return -1;
+        let at = baseFirstMeasure;
+        for (let index = Math.max(0, baseFirstMeasure); index < measureStarts.length; ++index) {
+            if (Number(measureStarts[index]) < loopTo - 1e-3)
+                at = index;
+            else
+                break;
+        }
+        return at;
+    }
+    readonly property bool hasPreviewMeasures: previewFirstMeasure >= 0
+                                               && previewLastMeasure >= previewFirstMeasure
+                                               && previewLastMeasure < measureCount
+    readonly property int activeFirstMeasure: hasPreviewMeasures
+                                              ? previewFirstMeasure : baseFirstMeasure
+    readonly property int activeLastMeasure: hasPreviewMeasures
+                                             ? previewLastMeasure : baseLastMeasure
+    readonly property real shownLoopFrom: hasPreviewMeasures
+                                          ? measureStartAt(previewFirstMeasure) : loopFrom
+    readonly property real shownLoopTo: hasPreviewMeasures
+                                        ? measureEndAt(previewLastMeasure) : loopTo
+    readonly property real loopStartX: xAt(shownLoopFrom)
+    readonly property real loopEndX: Math.max(loopStartX, xAt(shownLoopTo))
+    readonly property real loopMidX: (loopStartX + loopEndX) / 2
 
     readonly property real span: Math.max(0.001, duration)
     /// Up to where the start of the song keeps clear on the left: the mark of
@@ -91,6 +134,179 @@ Item {
                 name = section.name;
         }
         return name;
+    }
+    function measureStartAt(index: int): real {
+        if (measureStarts.length === 0)
+            return 0;
+        const clamped = Math.max(0, Math.min(measureStarts.length - 1, index));
+        return Number(measureStarts[clamped]);
+    }
+    function measureEndAt(index: int): real {
+        if (measureStarts.length === 0)
+            return duration;
+        const clamped = Math.max(0, Math.min(measureStarts.length - 1, index));
+        const start = Number(measureStarts[clamped]);
+        const end = clamped + 1 < measureStarts.length
+                    ? Number(measureStarts[clamped + 1])
+                    : duration;
+        return Math.max(start, end);
+    }
+    function measureAtSeconds(seconds: real): int {
+        if (measureStarts.length === 0)
+            return -1;
+        let at = 0;
+        for (let index = 0; index < measureStarts.length; ++index) {
+            if (Number(measureStarts[index]) <= seconds + 1e-3)
+                at = index;
+            else
+                break;
+        }
+        return at;
+    }
+    function snapStartMeasure(seconds: real, maxMeasure: int): int {
+        if (measureStarts.length === 0)
+            return -1;
+        const limit = Math.max(0, Math.min(measureStarts.length - 1, maxMeasure));
+        let best = 0;
+        let bestDist = Math.abs(seconds - measureStartAt(0));
+        for (let index = 1; index <= limit; ++index) {
+            const dist = Math.abs(seconds - measureStartAt(index));
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = index;
+            }
+        }
+        return best;
+    }
+    function snapEndMeasure(seconds: real, minMeasure: int): int {
+        if (measureStarts.length === 0)
+            return -1;
+        const floor = Math.max(0, Math.min(measureStarts.length - 1, minMeasure));
+        let best = floor;
+        let bestDist = Math.abs(seconds - measureEndAt(floor));
+        for (let index = floor + 1; index < measureStarts.length; ++index) {
+            const dist = Math.abs(seconds - measureEndAt(index));
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = index;
+            }
+        }
+        return best;
+    }
+    function clearLoopPreview() {
+        draggingHandle = "";
+        previewFirstMeasure = -1;
+        previewLastMeasure = -1;
+        dragBaseFirstMeasure = -1;
+        dragBaseLastMeasure = -1;
+        savedPreviewFirstMeasure = -1;
+        savedPreviewLastMeasure = -1;
+    }
+    function beginHandleDrag(which: string) {
+        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+            return;
+        draggingHandle = which;
+        savedPreviewFirstMeasure = previewFirstMeasure;
+        savedPreviewLastMeasure = previewLastMeasure;
+        dragBaseFirstMeasure = activeFirstMeasure;
+        dragBaseLastMeasure = activeLastMeasure;
+        previewFirstMeasure = activeFirstMeasure;
+        previewLastMeasure = activeLastMeasure;
+    }
+    function updateHandleDrag(which: string, rootX: real) {
+        if (draggingHandle !== which || !loopHandlesVisible)
+            return;
+        const seconds = secondsAt(rootX);
+        if (which === "start") {
+            const snapped = snapStartMeasure(seconds, previewLastMeasure);
+            if (snapped >= 0 && snapped !== previewFirstMeasure) {
+                previewFirstMeasure = snapped;
+                loopRangePreview(previewFirstMeasure, previewLastMeasure);
+            }
+        } else if (which === "end") {
+            const snapped = snapEndMeasure(seconds, previewFirstMeasure);
+            if (snapped >= 0 && snapped !== previewLastMeasure) {
+                previewLastMeasure = snapped;
+                loopRangePreview(previewFirstMeasure, previewLastMeasure);
+            }
+        }
+    }
+    function commitHandleDrag(which: string) {
+        if (draggingHandle !== which)
+            return;
+        const first = previewFirstMeasure;
+        const last = previewLastMeasure;
+        const savedFirst = savedPreviewFirstMeasure;
+        const savedLast = savedPreviewLastMeasure;
+        const changed = first >= 0 && last >= first
+                        && (first !== dragBaseFirstMeasure || last !== dragBaseLastMeasure);
+        draggingHandle = "";
+        dragBaseFirstMeasure = -1;
+        dragBaseLastMeasure = -1;
+        savedPreviewFirstMeasure = -1;
+        savedPreviewLastMeasure = -1;
+        if (!changed) {
+            previewFirstMeasure = savedFirst;
+            previewLastMeasure = savedLast;
+            return;
+        }
+        loopMeasuresAdjusted(first, last);
+    }
+    function cancelHandleDrag(which: string) {
+        if (draggingHandle !== which)
+            return;
+        const wasChanged = previewFirstMeasure !== savedPreviewFirstMeasure
+                           || previewLastMeasure !== savedPreviewLastMeasure;
+        draggingHandle = "";
+        previewFirstMeasure = savedPreviewFirstMeasure;
+        previewLastMeasure = savedPreviewLastMeasure;
+        dragBaseFirstMeasure = -1;
+        dragBaseLastMeasure = -1;
+        savedPreviewFirstMeasure = -1;
+        savedPreviewLastMeasure = -1;
+        if (wasChanged && activeFirstMeasure >= 0 && activeLastMeasure >= activeFirstMeasure)
+            loopRangePreview(activeFirstMeasure, activeLastMeasure);
+    }
+    function stepHandle(which: string, delta: int) {
+        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+            return;
+        let first = activeFirstMeasure;
+        let last = activeLastMeasure;
+        if (which === "start")
+            first = Math.max(0, Math.min(last, first + delta));
+        else if (which === "end")
+            last = Math.max(first, Math.min(measureCount - 1, last + delta));
+        if (first === activeFirstMeasure && last === activeLastMeasure)
+            return;
+        previewFirstMeasure = first;
+        previewLastMeasure = last;
+        loopRangePreview(first, last);
+        loopMeasuresAdjusted(first, last);
+    }
+    function jumpHandle(which: string, toStart: bool) {
+        if (!loopHandlesVisible || activeFirstMeasure < 0 || activeLastMeasure < activeFirstMeasure)
+            return;
+        let first = activeFirstMeasure;
+        let last = activeLastMeasure;
+        if (which === "start")
+            first = toStart ? 0 : last;
+        else if (which === "end")
+            last = toStart ? first : measureCount - 1;
+        if (first === activeFirstMeasure && last === activeLastMeasure)
+            return;
+        previewFirstMeasure = first;
+        previewLastMeasure = last;
+        loopRangePreview(first, last);
+        loopMeasuresAdjusted(first, last);
+    }
+
+    onLoopingChanged: clearLoopPreview()
+    onLoopFromChanged: clearLoopPreview()
+    onLoopToChanged: clearLoopPreview()
+    onMeasureStartsChanged: clearLoopPreview()
+    onEnabledChanged: {
+        if (!enabled)
+            clearLoopPreview();
     }
 
     implicitHeight: 14
@@ -185,8 +401,8 @@ Item {
         objectName: "loopBand"
 
         visible: root.enabled && (root.looping || root.loopMarked)
-        x: root.xAt(root.loopFrom) - (root.looping ? 0 : 1)
-        width: root.looping ? Math.max(2, root.xAt(root.loopTo) - root.xAt(root.loopFrom)) : 2
+        x: root.loopStartX - (root.looping ? 0 : 1)
+        width: root.looping ? Math.max(2, root.loopEndX - root.loopStartX) : 2
         y: root.lineY - height / 2
         height: 8
         radius: root.looping ? 2 : 1
@@ -281,5 +497,119 @@ Item {
             if (pressed)
                 root.seekRequested(root.secondsAt(mouse.x));
         }
+    }
+
+    component LoopHandle: Item {
+        id: handle
+
+        required property string which
+        required property real boundaryX
+        required property int measureIndex
+        required property string label
+
+        property real pressRootX: 0
+        property real pressBoundaryX: 0
+
+        readonly property bool dragging: root.draggingHandle === which
+        readonly property bool hot: handleArea.containsMouse || handleArea.pressed || activeFocus
+
+        visible: root.loopHandlesVisible
+        enabled: visible
+        width: 12
+        height: 16
+        y: Math.round(root.lineY - height / 2)
+        activeFocusOnTab: visible
+        Accessible.role: Accessible.Slider
+        Accessible.name: label
+        ToolTip.visible: visible && (handleArea.containsMouse || handleArea.pressed || activeFocus)
+        ToolTip.delay: handleArea.pressed ? 0 : Theme.tipDelay
+        ToolTip.text: label
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape && handle.dragging) {
+                root.cancelHandleDrag(handle.which);
+                event.accepted = true;
+                return;
+            }
+            const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier;
+            if (!plain)
+                return;
+            if (event.key === Qt.Key_Left)
+                root.stepHandle(handle.which, -1);
+            else if (event.key === Qt.Key_Right)
+                root.stepHandle(handle.which, 1);
+            else if (event.key === Qt.Key_Home)
+                root.jumpHandle(handle.which, true);
+            else if (event.key === Qt.Key_End)
+                root.jumpHandle(handle.which, false);
+            else
+                return;
+            event.accepted = true;
+        }
+
+        Rectangle {
+            objectName: handle.which === "start" ? "loopStartGrip" : "loopEndGrip"
+            width: handle.hot ? 6 : 5
+            height: handle.hot ? 14 : 12
+            radius: 2
+            x: Math.max(0, Math.min(parent.width - width,
+                                    handle.boundaryX - handle.x - width / 2))
+            y: Math.round((parent.height - height) / 2)
+            color: handle.dragging || handle.activeFocus
+                   ? Theme.accent
+                   : handleArea.containsMouse ? Theme.lilac : Theme.pearl
+            border.width: handle.activeFocus ? 2 : 1
+            border.color: handle.activeFocus ? Theme.pearl : Theme.night
+        }
+
+        MouseArea {
+            id: handleArea
+
+            anchors.fill: parent
+            enabled: handle.enabled
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.SizeHorCursor
+            // The parent handle carries the accessible role, name and Tab stop (ADR-0235).
+            Accessible.ignored: true
+
+            onPressed: mouse => {
+                handle.forceActiveFocus(Qt.MouseFocusReason);
+                handle.pressRootX = mapToItem(root, mouse.x, mouse.y).x;
+                handle.pressBoundaryX = handle.boundaryX;
+                root.beginHandleDrag(handle.which);
+            }
+            onPositionChanged: mouse => {
+                if (!pressed || !handle.dragging)
+                    return;
+                const currentRootX = mapToItem(root, mouse.x, mouse.y).x;
+                root.updateHandleDrag(handle.which,
+                                      handle.pressBoundaryX + (currentRootX - handle.pressRootX));
+            }
+            onReleased: root.commitHandleDrag(handle.which)
+            onCanceled: root.cancelHandleDrag(handle.which)
+        }
+    }
+
+    LoopHandle {
+        id: loopStartHandle
+
+        objectName: "loopStartHandle"
+        which: "start"
+        boundaryX: root.loopStartX
+        measureIndex: root.activeFirstMeasure
+        x: Math.min(root.loopStartX - width / 2, root.loopMidX - width)
+        label: qsTr("Loop start, measure %1").arg(Math.max(0, measureIndex) + 1)
+    }
+
+    LoopHandle {
+        id: loopEndHandle
+
+        objectName: "loopEndHandle"
+        which: "end"
+        boundaryX: root.loopEndX
+        measureIndex: root.activeLastMeasure
+        x: Math.max(root.loopEndX - width / 2, root.loopMidX)
+        label: qsTr("Loop end, measure %1").arg(Math.max(0, measureIndex) + 1)
     }
 }

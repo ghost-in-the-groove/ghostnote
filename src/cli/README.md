@@ -106,6 +106,7 @@ ghostnote-cli [--json] soundfont <FILE.sf2>                       # a SoundFont'
 ghostnote-cli [--json] sfz <FILE.sfz>                             # what Ghostnote plays of an SFZ
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
+                           [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]

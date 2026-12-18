@@ -889,11 +889,14 @@ private:
                                                               const EngravingFont& font,
                                                               bool techniques);
 
-/// Tablature of a fretted staff; `alone` (when no standard notation of the
-/// staff shows them), its rests and rhythm show in it (ADR-0041).
+/// Tablature of a fretted staff; `alone` when no standard notation of the
+/// staff shows (time signature, chords, lyrics, dynamics, fermatas), and
+/// `rhythm` when stems, beams, flags, dots, rests and tuplets show (ADR-0041,
+/// SE-21).
 [[nodiscard]] std::unique_ptr<StaffWriter> makeTabWriter(const core::Song& song, std::size_t track,
                                                          std::size_t staff,
-                                                         const EngravingFont& font, bool alone);
+                                                         const EngravingFont& font, bool alone,
+                                                         bool rhythm);
 
 // ---- Lines of music --------------------------------------------------------------------
 

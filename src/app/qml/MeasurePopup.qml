@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The caret's measure, in the parts a person reaches for most first: its time
-// and key signatures, tempo and section; its repeats and endings; its signs and
-// jumps; its clef and tuning; its swing and closing barline. The header names
-// the measure and stays put, as do the buttons that insert or delete one; the
-// parts between them scroll in a room kept clear of the scroll bar. A part that
-// is folded says in a line what it sets.
+// The caret's measure, split into two clear groups: Measure settings (time,
+// key, clef, tuning, tempo, swing and closing barline) and Structure & repeats
+// (measure repeats/simile, repeat signs, alternate endings, sections and
+// navigation signs/jumps). Each group states its track vs global scope and
+// affected measure or range. The header and footer stay put while the parts
+// between them scroll.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -31,17 +31,44 @@ Sheet {
     // The beat as a metronome mark of the music font, dotted when it is.
     readonly property string beatSymbol: {
         const notes = {
-            "1": "",
-            "2": "",
-            "4": "",
-            "8": "",
-            "16": "",
-            "32": ""
+            "1": "\uECA2",
+            "2": "\uECA3",
+            "4": "\uECA5",
+            "8": "\uECA7",
+            "16": "\uECA9",
+            "32": "\uECAB"
         };
-        return (notes[tempo.beat] ?? "") + (tempo.dotted === true ? "" : "");
+        return (notes[tempo.beat] ?? "\uECA5") + (tempo.dotted === true ? "\uECB7" : "");
+    }
+    readonly property string clefSymbol: {
+        switch (editor.caretClef) {
+        case 0:
+            return "\uE050";
+        case 1:
+            return "\uE062";
+        case 2:
+        case 3:
+            return "\uE05C";
+        default:
+            return "";
+        }
+    }
+    readonly property string signSymbol: {
+        if (marks.segno === true || marks.segnoSegno === true)
+            return "\uE047";
+        if (marks.coda === true || marks.doubleCoda === true)
+            return "\uE048";
+        return "";
+    }
+    readonly property string currentTrackName: {
+        const idx = document.caretTrack;
+        const names = document.trackNames ?? [];
+        if (idx >= 0 && idx < names.length && names[idx].length > 0)
+            return names[idx];
+        return qsTr("Current staff");
     }
     /// One width for the name of every field, in every part.
-    readonly property real labelWidth: 132
+    readonly property real labelWidth: 118
     /// The room kept at the right of the parts for the scroll bar.
     readonly property real gutter: 12
     /// The room the view leaves it, top to bottom.
@@ -49,6 +76,27 @@ Sheet {
     /// Several measures are selected: what is edited here is the caret's only.
     readonly property bool selecting: document.hasSelection
                                       && document.selectionLast > document.selectionFirst
+
+    function sameMeasureLength(a: int, b: int): bool {
+        if (a < 0 || b < 0 || a >= document.measureCount || b >= document.measureCount)
+            return false;
+        const sa = document.signatureAt(a);
+        const sb = document.signatureAt(b);
+        if (sa.numerator === undefined || sb.numerator === undefined)
+            return false;
+        return sa.numerator * sb.denominator === sb.numerator * sa.denominator;
+    }
+
+    readonly property bool canRepeat1: document.caretMeasure >= 1
+                                       && document.caretMeasure < document.measureCount
+                                       && sameMeasureLength(document.caretMeasure,
+                                                            document.caretMeasure - 1)
+    readonly property bool canRepeat2: document.caretMeasure >= 2
+                                       && document.caretMeasure + 1 < document.measureCount
+                                       && sameMeasureLength(document.caretMeasure,
+                                                            document.caretMeasure - 2)
+                                       && sameMeasureLength(document.caretMeasure + 1,
+                                                            document.caretMeasure - 1)
 
     // The signs that start a measure and the directions that end it, one
     // choice in each: key in the measure's navigation, name.
@@ -91,8 +139,7 @@ Sheet {
     readonly property var swingNames: [qsTr("Straight"), qsTr("Triplet eighths"),
         qsTr("Triplet sixteenths"), qsTr("Dotted eighths"), qsTr("Dotted sixteenths"),
         qsTr("Scottish eighths"), qsTr("Scottish sixteenths")]
-    readonly property var repeatNames: [qsTr("None"), qsTr("The measure before"),
-        qsTr("The two measures before")]
+    readonly property var repeatNames: [qsTr("None"), qsTr("1 measure"), qsTr("2 measures")]
 
     // What each part sets, in a line, for when it is folded.
     readonly property string timeSummary: {
@@ -101,34 +148,7 @@ Sheet {
                           document.caretKeyFifths + 7] ?? "";
         parts.push(document.caretKeyMinor ? qsTr("%1 minor").arg(tonic) : tonic);
         parts.push(qsTr("%1 bpm").arg(tempo.bpm ?? 120));
-        if (document.caretSection.length > 0)
-            parts.push(document.caretSection);
         return parts.join("  ·  ");
-    }
-    readonly property string repeatSummary: {
-        const parts = [];
-        if (repeats.start === true)
-            parts.push(qsTr("Start"));
-        if ((repeats.times ?? 0) >= 2)
-            parts.push(qsTr("End ×%1").arg(repeats.times));
-        if (endings.length > 0)
-            parts.push(qsTr("Endings %1").arg(endings.join(", ")));
-        if (editor.caretRepeat > 0)
-            parts.push(repeatNames[editor.caretRepeat]);
-        return parts.length > 0 ? parts.join("  ·  ") : qsTr("None");
-    }
-    readonly property string signSummary: {
-        const parts = [];
-        for (const sign of signs.concat(directions)) {
-            if (marks[sign.key] === true)
-                parts.push(sign.label);
-        }
-        const jump = marks.jump ?? 0;
-        if (jump > 0) {
-            parts.push((marks.jumpThen ?? 0) > 0 ? jumpNames[jump] + " " + jumpThenNames[marks.jumpThen]
-                                                 : jumpNames[jump]);
-        }
-        return parts.length > 0 ? parts.join("  ·  ") : qsTr("None");
     }
     readonly property string clefSummary: {
         const parts = [];
@@ -145,6 +165,33 @@ Sheet {
         if (repeats.doubleBar === true)
             parts.push(qsTr("Double barline"));
         return parts.join("  ·  ");
+    }
+    readonly property string simileSummary: editor.caretRepeat > 0
+                                            ? repeatNames[editor.caretRepeat] : qsTr("None")
+    readonly property string repeatSummary: {
+        const parts = [];
+        if (repeats.start === true)
+            parts.push(qsTr("Start"));
+        if ((repeats.times ?? 0) >= 2)
+            parts.push(qsTr("End ×%1").arg(repeats.times));
+        if (endings.length > 0)
+            parts.push(qsTr("Endings %1").arg(endings.join(", ")));
+        return parts.length > 0 ? parts.join("  ·  ") : qsTr("None");
+    }
+    readonly property string sectionSummary: document.caretSection.length > 0
+                                             ? document.caretSection : qsTr("None")
+    readonly property string signSummary: {
+        const parts = [];
+        for (const sign of signs.concat(directions)) {
+            if (marks[sign.key] === true)
+                parts.push(sign.label);
+        }
+        const jump = marks.jump ?? 0;
+        if (jump > 0) {
+            parts.push((marks.jumpThen ?? 0) > 0 ? jumpNames[jump] + " " + jumpThenNames[marks.jumpThen]
+                                                 : jumpNames[jump]);
+        }
+        return parts.length > 0 ? parts.join("  ·  ") : qsTr("None");
     }
 
     // The choice of the signs or directions `group` makes in the measure: 0
@@ -175,13 +222,149 @@ Sheet {
         elide: Text.ElideRight
     }
 
-    // A part of the popup: its name and, folded, a line of what it sets; open,
-    // a grid of names and fields in two columns.
+    // A chip carrying a line icon or a music-font glyph beside its label.
+    component SymbolChip: Chip {
+        id: symbolChip
+
+        property string iconPath: ""
+        property string musicSymbol: ""
+        property real symbolSize: 18
+
+        implicitWidth: Math.ceil(chipContent.implicitWidth) + 2 * sidePadding
+        contentItem: RowLayout {
+            id: chipContent
+
+            spacing: 5
+
+            Item {
+                visible: symbolChip.iconPath.length > 0 || symbolChip.musicSymbol.length > 0
+                implicitWidth: 16
+                implicitHeight: 16
+                Layout.alignment: Qt.AlignVCenter
+
+                Icon {
+                    anchors.centerIn: parent
+                    visible: symbolChip.iconPath.length > 0
+                    width: 15
+                    height: 15
+                    path: symbolChip.iconPath
+                    color: symbolChip.on ? Theme.accentInk : Theme.ink
+                }
+                MusicSymbol {
+                    anchors.centerIn: parent
+                    visible: symbolChip.iconPath.length === 0 && symbolChip.musicSymbol.length > 0
+                    symbol: symbolChip.musicSymbol
+                    size: symbolChip.symbolSize
+                    color: symbolChip.on ? Theme.accentInk : Theme.ink
+                }
+            }
+
+            PlainLabel {
+                text: symbolChip.text
+                font.pixelSize: symbolChip.fontSize
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                color: symbolChip.on ? Theme.accentInk : Theme.ink
+            }
+        }
+    }
+
+    // A top-level card framing either Measure settings or Structure & repeats.
+    component SectionGroup: Rectangle {
+        id: group
+
+        property string title
+        property string subtitle
+        property string scopeTag
+        property string iconPath: ""
+        property string headerObjectName: ""
+        default property alias body: groupBody.data
+
+        Layout.fillWidth: true
+        implicitHeight: groupColumn.implicitHeight + 20
+        radius: Theme.radiusCard
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.line
+
+        ColumnLayout {
+            id: groupColumn
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            spacing: 6
+
+            RowLayout {
+                objectName: group.headerObjectName
+                Layout.fillWidth: true
+                spacing: 6
+
+                Icon {
+                    visible: group.iconPath.length > 0
+                    width: 15
+                    height: 15
+                    path: group.iconPath
+                    color: Theme.inkSoft
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: group.title
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.Bold
+                        color: Theme.ink
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: group.subtitle.length > 0
+                        text: group.subtitle
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                Label {
+                    visible: group.scopeTag.length > 0
+                    text: group.scopeTag
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.inkSoft
+                    Layout.alignment: Qt.AlignTop
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.line
+            }
+
+            ColumnLayout {
+                id: groupBody
+
+                Layout.fillWidth: true
+                spacing: 4
+            }
+        }
+    }
+
+    // A collapsible part inside a group: its name and, folded, a line of what it
+    // sets; open, a scope/range note and a two-column grid of fields.
     component Part: ColumnLayout {
         id: part
 
         property string title
         property string summary
+        property string scopeText: ""
         property bool open: true
         property bool first: false
         default property alias fields: grid.data
@@ -199,6 +382,7 @@ Sheet {
         AbstractButton {
             id: head
 
+            objectName: part.objectName.length > 0 ? part.objectName + "Header" : ""
             Layout.fillWidth: true
             Layout.topMargin: part.first ? 0 : 2
             implicitHeight: Math.max(Theme.control, headText.implicitHeight + 8)
@@ -258,11 +442,23 @@ Sheet {
             id: grid
 
             Layout.fillWidth: true
-            Layout.bottomMargin: 6
+            Layout.bottomMargin: 4
             visible: part.open
             columns: 2
             columnSpacing: 6
             rowSpacing: 8
+
+            Label {
+                objectName: part.objectName.length > 0 ? part.objectName + "Scope" : ""
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                visible: part.scopeText.length > 0
+                text: part.scopeText
+                font.pixelSize: Theme.fontCaption
+                color: Theme.inkSoft
+                wrapMode: Text.Wrap
+            }
         }
     }
 
@@ -274,7 +470,7 @@ Sheet {
         iconPath: Icons.close
     }
 
-    width: 420
+    width: 440
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
@@ -290,14 +486,24 @@ Sheet {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 0
+                spacing: 1
 
                 Label {
+                    objectName: "measurePopupTitle"
                     Layout.fillWidth: true
                     text: qsTr("Measure %1").arg(root.document.caretMeasure + 1)
                     font.pixelSize: Theme.fontBody
                     font.weight: Font.DemiBold
                     color: Theme.ink
+                    elide: Text.ElideRight
+                }
+                Label {
+                    objectName: "measurePopupScopeSummary"
+                    Layout.fillWidth: true
+                    text: qsTr("Staff: %1 · Measure %2 of %3").arg(root.currentTrackName)
+                              .arg(root.document.caretMeasure + 1).arg(root.document.measureCount)
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.inkSoft
                     elide: Text.ElideRight
                 }
                 Label {
@@ -337,390 +543,581 @@ Sheet {
                 id: fields
 
                 width: scroller.width - root.gutter
-                spacing: 4
+                spacing: 10
 
-                // Time, key, tempo and the section the measure starts.
-                Part {
-                    first: true
-                    title: qsTr("Time, tempo and section")
-                    summary: root.timeSummary
+                // ---- 1. Measure settings -------------------------------------
+                SectionGroup {
+                    objectName: "measureSettingsGroup"
+                    headerObjectName: "measureSettingsHeader"
+                    iconPath: Icons.measure
+                    title: qsTr("Measure settings")
+                    subtitle: qsTr("Time, key, clef, tuning, tempo, swing and barline style")
 
-                    SignatureFields {
-                        id: signatures
+                    // Time, key and tempo.
+                    Part {
+                        id: timeKeyTempoPart
 
-                        Layout.columnSpan: 2
-                        Layout.fillWidth: true
-                        labelWidth: root.labelWidth
-                        numerator: root.document.caretTimeNumerator
-                        denominator: root.document.caretTimeDenominator
-                        fifths: root.document.caretKeyFifths
-                        minor: root.document.caretKeyMinor
-                        onTimeChosen: (numerator, denominator) => root.document.setTimeSignatureFrom(
-                                          root.document.caretMeasure, numerator, denominator)
-                        onKeyChosen: (fifths, minor) => root.document.setKeySignatureFrom(
-                                         root.document.caretMeasure, fifths, minor)
+                        objectName: "timeKeyTempoPart"
+                        first: true
+                        title: qsTr("Time, key and tempo")
+                        summary: root.timeSummary
+                        scopeText: qsTr("Scope: All tracks · From measure %1 until the next change.")
+                                       .arg(root.document.caretMeasure + 1)
+
+                        SignatureFields {
+                            id: signatures
+
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            labelWidth: root.labelWidth
+                            showIcons: true
+                            numerator: root.document.caretTimeNumerator
+                            denominator: root.document.caretTimeDenominator
+                            fifths: root.document.caretKeyFifths
+                            minor: root.document.caretKeyMinor
+                            onTimeChosen: (numerator, denominator) => root.document.setTimeSignatureFrom(
+                                              root.document.caretMeasure, numerator, denominator)
+                            onKeyChosen: (fifths, minor) => root.document.setKeySignatureFrom(
+                                             root.document.caretMeasure, fifths, minor)
+                        }
+
+                        // The tempo the measure starts with (ADR-0042), in the
+                        // beat the song counts in there.
+                        FieldLabel {
+                            text: qsTr("Tempo")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            MusicSymbol {
+                                symbol: root.beatSymbol
+                                size: 20
+                                color: Theme.ink
+                            }
+                            Label {
+                                text: "="
+                                color: Theme.inkSoft
+                            }
+                            Stepper {
+                                objectName: "tempoStepper"
+                                Layout.fillWidth: true
+                                Accessible.name: qsTr("Tempo")
+                                from: 10
+                                to: 999
+                                value: root.tempo.bpm ?? 120
+                                onValueModified: root.document.setTempoFrom(root.document.caretMeasure, value)
+                                ToolTip.visible: hovered
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: qsTr("Beats per minute from this measure on")
+                            }
+                        }
+                        FieldLabel {
+                            visible: root.tempo.first !== true
+                            text: qsTr("Tempo change")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: root.tempo.first !== true
+                            spacing: 6
+
+                            Chip {
+                                objectName: "tempoGradualChip"
+                                text: qsTr("Gradual")
+                                on: root.tempo.gradual === true
+                                tip: qsTr("Speed up or slow down to the next tempo change")
+                                onClicked: root.document.setTempoGradual(root.document.caretMeasure, !on)
+                            }
+                            RemoveButton {
+                                objectName: "tempoRemoveButton"
+                                visible: root.tempo.own === true
+                                tip: qsTr("Remove the tempo change")
+                                onClicked: root.document.setTempoFrom(root.document.caretMeasure, 0)
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                        }
                     }
 
-                    // The tempo the measure starts with (ADR-0042), in the beat the
-                    // song counts in there: a new one starts a tempo change, which
-                    // the cross takes away again. On the first measure it is the
-                    // song's tempo. A gradual change speeds up or slows down to the
-                    // next tempo (ADR-0082).
-                    FieldLabel {
-                        text: qsTr("Tempo")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
+                    // The clef of the caret's staff (ADR-0087) and its tuning
+                    // from this measure on (ADR-0201).
+                    Part {
+                        id: clefPart
 
-                        MusicSymbol {
-                            symbol: root.beatSymbol
-                            size: 20
-                            color: Theme.ink
+                        objectName: "clefTuningPart"
+                        visible: root.editor.caretClef >= 0 || root.tuning.fretted === true
+                        open: false
+                        title: qsTr("Clef and tuning")
+                        summary: root.clefSummary
+                        scopeText: qsTr("Scope: %1 only · From measure %2 until the next change.")
+                                       .arg(root.currentTrackName).arg(root.document.caretMeasure + 1)
+
+                        FieldLabel {
+                            visible: root.editor.caretClef >= 0
+                            text: qsTr("Clef")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: root.editor.caretClef >= 0
+                            spacing: 6
+
+                            Item {
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                Layout.alignment: Qt.AlignVCenter
+
+                                MusicSymbol {
+                                    objectName: "clefSymbol"
+                                    anchors.centerIn: parent
+                                    symbol: root.clefSymbol
+                                    size: 20
+                                    color: Theme.ink
+                                }
+                            }
+                            Picker {
+                                objectName: "clefPicker"
+                                Layout.fillWidth: true
+                                takesFocus: false
+                                Accessible.name: qsTr("Clef")
+                                model: root.clefNames
+                                currentIndex: root.editor.caretClef
+                                onActivated: index => root.editor.setClef(index)
+                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: qsTr("The clef of this staff from this measure on")
+                            }
+                        }
+                        FieldLabel {
+                            visible: root.tuning.fretted === true
+                            text: qsTr("Tuning")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: root.tuning.fretted === true
+                            spacing: 6
+
+                            Icon {
+                                width: 16
+                                height: 16
+                                path: Icons.tuning
+                                color: Theme.inkSoft
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+                            TuningPicker {
+                                objectName: "tuningPicker"
+                                Layout.fillWidth: true
+                                presets: root.document.tuningPresets
+                                family: root.tuning.family ?? ""
+                                preset: root.tuning.preset ?? ""
+                                notes: root.tuning.notes ?? ""
+                                fixedStrings: true
+                                onSelected: tuning => confirmation.request(tuning, 0, root.keepFrets)
+                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: qsTr("The tuning of this staff from this measure on")
+                            }
+                            RemoveButton {
+                                objectName: "removeTuningButton"
+                                visible: root.tuning.own === true
+                                tip: qsTr("Remove the tuning change")
+                                onClicked: confirmation.request("", 0, root.keepFrets)
+                            }
+                        }
+                        // What a tuning change keeps: the sound or the frets.
+                        FieldLabel {
+                            visible: root.tuning.fretted === true
+                            text: qsTr("Keep unchanged")
+                        }
+                        SegmentedControl {
+                            objectName: "tuningKeepControl"
+                            visible: root.tuning.fretted === true
+                            labels: [qsTr("Pitches"), qsTr("Fret positions")]
+                            sidePadding: 6
+                            hints: [qsTr("Keep the sound and adjust the frets."),
+                                    qsTr("Keep the fingering and change the sound.")]
+                            currentIndex: root.keepFrets ? 1 : 0
+                            onActivated: index => root.keepFrets = index === 1
                         }
                         Label {
-                            text: "="
+                            objectName: "tuningRangeLabel"
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.labelWidth + 6
+                            visible: root.tuning.fretted === true
+                            text: root.tuning.first === true
+                                  ? qsTr("Staff tuning of %1 from measure 1 (%2).")
+                                        .arg(root.currentTrackName).arg(root.tuning.notes ?? "")
+                                  : qsTr("Applies to %1 from measure %2 until the next tuning change.")
+                                        .arg(root.currentTrackName).arg(root.document.caretMeasure + 1)
+                            font.pixelSize: Theme.fontCaption
                             color: Theme.inkSoft
+                            wrapMode: Text.Wrap
                         }
-                        Stepper {
-                            Layout.fillWidth: true
-                            Accessible.name: qsTr("Tempo")
-                            from: 10
-                            to: 999
-                            value: root.tempo.bpm ?? 120
-                            onValueModified: root.document.setTempoFrom(root.document.caretMeasure, value)
-                            ToolTip.visible: hovered
-                            ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: qsTr("Beats per minute from this measure on")
-                        }
-                    }
-                    FieldLabel {
-                        visible: root.tempo.first !== true
-                        text: qsTr("Tempo change")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: root.tempo.first !== true
-                        spacing: 6
-
-                        Chip {
-                            text: qsTr("Gradual")
-                            on: root.tempo.gradual === true
-                            tip: qsTr("Speed up or slow down to the next tempo change")
-                            onClicked: root.document.setTempoGradual(root.document.caretMeasure, !on)
-                        }
-                        RemoveButton {
-                            visible: root.tempo.own === true
-                            tip: qsTr("Remove the tempo change")
-                            onClicked: root.document.setTempoFrom(root.document.caretMeasure, 0)
-                        }
-                        Item {
-                            Layout.fillWidth: true
-                        }
-                    }
-                    Label {
-                        Layout.columnSpan: 2
-                        Layout.fillWidth: true
-                        Layout.leftMargin: root.labelWidth + 6
-                        text: qsTr("From this measure until the next change.")
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.inkSoft
-                        wrapMode: Text.Wrap
                     }
 
-                    FieldLabel {
-                        text: qsTr("Section")
-                    }
-                    Field {
-                        Accessible.name: qsTr("Section")
-                        Layout.fillWidth: true
-                        text: root.document.caretSection
-                        placeholderText: qsTr("Intro, Verse, Chorus…")
-                        onEditingFinished: root.document.setSection(root.document.caretMeasure, text)
+                    // The triplet feel (ADR-0104) and closing barline style (ADR-0103).
+                    Part {
+                        id: swingPart
+
+                        objectName: "swingBarlinePart"
+                        open: false
+                        title: qsTr("Swing and barline")
+                        summary: root.swingSummary
+                        scopeText: qsTr("Scope: All tracks · Swing from measure %1 until next change; barline closes measure %1.")
+                                       .arg(root.document.caretMeasure + 1)
+
+                        FieldLabel {
+                            text: qsTr("Swing")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Item {
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                Layout.alignment: Qt.AlignVCenter
+
+                                MusicSymbol {
+                                    anchors.centerIn: parent
+                                    symbol: "\uE1F2"
+                                    size: 16
+                                    color: Theme.ink
+                                }
+                            }
+                            Picker {
+                                objectName: "swingPicker"
+                                Layout.fillWidth: true
+                                takesFocus: false
+                                Accessible.name: qsTr("Swing")
+                                model: root.swingNames
+                                currentIndex: root.document.caretTripletFeel
+                                onActivated: index => root.document.setTripletFeelFrom(
+                                                 root.document.caretMeasure, index)
+                                ToolTip.visible: hovered && !popup.visible
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: qsTr("Play pairs of eighths or sixteenths long and short, as in a shuffle")
+                            }
+                        }
+                        FieldLabel {
+                            text: qsTr("Barline style")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            SymbolChip {
+                                objectName: "doubleBarChip"
+                                iconPath: Icons.doubleBar
+                                text: qsTr("Double barline")
+                                on: root.repeats.doubleBar === true
+                                tip: qsTr("Close this measure with a double barline, as at the end of a section")
+                                onClicked: root.document.setRepeats(root.document.caretMeasure, {
+                                                                        doubleBar: !on
+                                                                    })
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                        }
                     }
                 }
 
-                // Repeats: the barlines, how many times, the endings (ADR-0102 for
-                // the measure repeat sign, which plays the one, or the two,
-                // before it; taking it away writes out what it played).
-                Part {
-                    id: repeatsPart
+                // ---- 2. Structure & repeats ----------------------------------
+                SectionGroup {
+                    objectName: "structureRepeatsGroup"
+                    headerObjectName: "structureRepeatsHeader"
+                    iconPath: Icons.wholeSong
+                    title: qsTr("Structure & repeats")
+                    subtitle: qsTr("Measure repeats (simile), repeat signs, endings, sections and jumps")
 
-                    title: qsTr("Repeats and endings")
-                    summary: root.repeatSummary
+                    // Measure repeat (simile): plays the measure, or two measures,
+                    // before this one on the caret's staff (ADR-0102).
+                    Part {
+                        id: similePart
 
-                    FieldLabel {
-                        text: qsTr("Repeat barlines")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
+                        objectName: "measureRepeatPart"
+                        first: true
+                        title: qsTr("Measure repeat (simile)")
+                        summary: root.simileSummary
+                        scopeText: qsTr("Scope: %1 only · Measure %2.")
+                                       .arg(root.currentTrackName).arg(root.document.caretMeasure + 1)
 
-                        Chip {
-                            text: qsTr("Start")
-                            on: root.repeats.start === true
-                            onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                    start: !on
-                                                                })
+                        FieldLabel {
+                            text: qsTr("Simile sign")
                         }
-                        Chip {
-                            text: qsTr("End")
-                            on: (root.repeats.times ?? 0) >= 2
-                            onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                    times: on ? 0 : 2
-                                                                })
-                        }
-                        Item {
+                        Flow {
                             Layout.fillWidth: true
+                            spacing: 6
+
+                            SymbolChip {
+                                objectName: "measureRepeatNoneChip"
+                                text: qsTr("None")
+                                Accessible.name: qsTr("Measure repeat: None")
+                                on: root.editor.caretRepeat === 0
+                                tip: qsTr("Play this measure's own music; clears any simile sign")
+                                onClicked: root.editor.setMeasureRepeat(0)
+                            }
+                            SymbolChip {
+                                objectName: "measureRepeat1Chip"
+                                musicSymbol: "\uE500"
+                                symbolSize: 20
+                                text: qsTr("1 measure")
+                                Accessible.name: qsTr("Measure repeat: 1 measure")
+                                enabled: root.canRepeat1 || root.editor.caretRepeat === 1
+                                on: root.editor.caretRepeat === 1
+                                tip: qsTr("Repeat the preceding measure on this staff")
+                                onClicked: root.editor.setMeasureRepeat(1)
+                            }
+                            SymbolChip {
+                                objectName: "measureRepeat2Chip"
+                                musicSymbol: "\uE501"
+                                symbolSize: 22
+                                text: qsTr("2 measures")
+                                Accessible.name: qsTr("Measure repeat: 2 measures")
+                                enabled: root.canRepeat2 || root.editor.caretRepeat === 2
+                                on: root.editor.caretRepeat === 2
+                                tip: qsTr("Repeat the two preceding measures across two measures on this staff")
+                                onClicked: root.editor.setMeasureRepeat(2)
+                            }
+                        }
+                        Label {
+                            objectName: "measureRepeatRangeLabel"
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: root.labelWidth + 6
+                            text: {
+                                const m = root.document.caretMeasure;
+                                if (root.editor.caretRepeat === 1)
+                                    return qsTr("Plays measure %1 again in measure %2 on %3; clearing writes out its notes.")
+                                        .arg(m).arg(m + 1).arg(root.currentTrackName);
+                                if (root.editor.caretRepeat === 2)
+                                    return qsTr("Repeats two preceding measures on %1; clearing writes out their notes.")
+                                        .arg(root.currentTrackName);
+                                if (m === 0)
+                                    return qsTr("Available from measure 2 on %1.")
+                                        .arg(root.currentTrackName);
+                                if (!root.canRepeat1)
+                                    return qsTr("Needs matching measure lengths on %1.")
+                                        .arg(root.currentTrackName);
+                                if (!root.canRepeat2)
+                                    return qsTr("1-measure repeat copies measure %1 on %2.")
+                                        .arg(m).arg(root.currentTrackName);
+                                return qsTr("Repeats measure %1, or measures %2–%3, on %4.")
+                                    .arg(m).arg(m - 1).arg(m).arg(root.currentTrackName);
+                            }
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.inkSoft
+                            wrapMode: Text.Wrap
                         }
                     }
-                    FieldLabel {
-                        text: qsTr("Times")
-                    }
-                    Stepper {
-                        id: timesField
 
-                        readonly property int times: Math.max(2, root.repeats.times ?? 2)
+                    // Repeat barlines, repeat count and alternate endings.
+                    Part {
+                        id: repeatsPart
 
-                        Layout.fillWidth: true
-                        Accessible.name: qsTr("How many times")
-                        enabled: (root.repeats.times ?? 0) >= 2
-                        from: 2
-                        to: 255
-                        value: times
-                        textFromValue: (value, locale) => qsTr("%1 times").arg(value)
-                        onValueModified: {
-                            root.document.setRepeats(root.document.caretMeasure, {
-                                                         times: value
-                                                     });
-                            value = Qt.binding(() => timesField.times);
+                        objectName: "repeatsPart"
+                        title: qsTr("Repeat signs and alternate endings")
+                        summary: root.repeatSummary
+                        scopeText: qsTr("Scope: All tracks · Measure %1.")
+                                       .arg(root.document.caretMeasure + 1)
+
+                        FieldLabel {
+                            text: qsTr("Repeat signs")
                         }
-                    }
-                    FieldLabel {
-                        text: qsTr("Endings")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
 
-                        Repeater {
-                            model: 8
+                            SymbolChip {
+                                objectName: "repeatStartChip"
+                                iconPath: Icons.repeatStart
+                                text: qsTr("Start")
+                                Accessible.name: qsTr("Repeat start")
+                                on: root.repeats.start === true
+                                tip: qsTr("Open a repeated passage at this measure")
+                                onClicked: root.document.setRepeats(root.document.caretMeasure, {
+                                                                        start: !on
+                                                                    })
+                            }
+                            SymbolChip {
+                                objectName: "repeatEndChip"
+                                iconPath: Icons.repeatEnd
+                                text: qsTr("End")
+                                Accessible.name: qsTr("Repeat end")
+                                on: (root.repeats.times ?? 0) >= 2
+                                tip: qsTr("Close a repeated passage at this measure")
+                                onClicked: root.document.setRepeats(root.document.caretMeasure, {
+                                                                        times: on ? 0 : 2
+                                                                    })
+                            }
+                        }
+                        FieldLabel {
+                            text: qsTr("Times")
+                        }
+                        Stepper {
+                            id: timesField
 
-                            delegate: Chip {
-                                required property int index
+                            readonly property int times: Math.max(2, root.repeats.times ?? 2)
 
-                                readonly property int time: index + 1
+                            objectName: "repeatTimesStepper"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("How many times")
+                            enabled: (root.repeats.times ?? 0) >= 2
+                            from: 2
+                            to: 255
+                            value: times
+                            textFromValue: (value, locale) => qsTr("%1 times").arg(value)
+                            onValueModified: {
+                                root.document.setRepeats(root.document.caretMeasure, {
+                                                             times: value
+                                                         });
+                                value = Qt.binding(() => timesField.times);
+                            }
+                        }
+                        FieldLabel {
+                            text: qsTr("Alternate endings")
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 3
 
-                                implicitWidth: 26
-                                text: qsTr("%1.").arg(time)
-                                on: root.endings.indexOf(time) >= 0
-                                onClicked: {
-                                    const list = root.endings.filter(t => t !== time);
-                                    if (!on) {
-                                        list.push(time);
+                            Repeater {
+                                model: 8
+
+                                delegate: Chip {
+                                    required property int index
+
+                                    readonly property int time: index + 1
+
+                                    objectName: "endingChip" + time
+                                    implicitWidth: 28
+                                    text: qsTr("%1.").arg(time)
+                                    Accessible.name: qsTr("Ending %1").arg(time)
+                                    on: root.endings.indexOf(time) >= 0
+                                    onClicked: {
+                                        const list = root.endings.filter(t => t !== time);
+                                        if (!on) {
+                                            list.push(time);
+                                        }
+                                        root.document.setRepeats(root.document.caretMeasure, {
+                                                                     endings: list
+                                                                 });
                                     }
-                                    root.document.setRepeats(root.document.caretMeasure, {
-                                                                 endings: list
-                                                             });
                                 }
                             }
                         }
-                        Item {
+                    }
+
+                    // Named section starting at this measure.
+                    Part {
+                        id: sectionPart
+
+                        objectName: "sectionPart"
+                        title: qsTr("Section")
+                        summary: root.sectionSummary
+                        scopeText: qsTr("Scope: All tracks · Starts at measure %1.")
+                                       .arg(root.document.caretMeasure + 1)
+
+                        FieldLabel {
+                            text: qsTr("Section name")
+                        }
+                        Field {
+                            objectName: "sectionField"
+                            Accessible.name: qsTr("Section")
                             Layout.fillWidth: true
+                            text: root.document.caretSection
+                            placeholderText: qsTr("Intro, Verse, Chorus…")
+                            onEditingFinished: root.document.setSection(root.document.caretMeasure,
+                                                                        text)
                         }
                     }
-                    FieldLabel {
-                        text: qsTr("Measure repeat")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("Measure repeat")
-                        model: root.repeatNames
-                        currentIndex: root.editor.caretRepeat
-                        onActivated: index => root.editor.setMeasureRepeat(index)
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: qsTr("Play the measure, or the two measures, before this one: the sign takes the place of the music here")
-                    }
-                }
 
-                // Signs and jumps: a sign that starts the measure and a direction
-                // that ends it, each one or none, and a jump with where it goes.
-                Part {
-                    id: signsPart
+                    // Navigation signs and jumps (ADR-0049).
+                    Part {
+                        id: signsPart
 
-                    open: false
-                    title: qsTr("Signs and jumps")
-                    summary: root.signSummary
+                        objectName: "signsPart"
+                        open: false
+                        title: qsTr("Signs and jumps")
+                        summary: root.signSummary
+                        scopeText: qsTr("Scope: All tracks · Measure %1.")
+                                       .arg(root.document.caretMeasure + 1)
 
-                    FieldLabel {
-                        text: qsTr("Sign")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("Sign")
-                        model: [qsTr("None")].concat(root.signs.map(sign => sign.label))
-                        currentIndex: root.chosenIn(root.signs)
-                        onActivated: index => root.chooseIn(root.signs, index)
-                    }
-                    FieldLabel {
-                        text: qsTr("Direction")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("Direction")
-                        model: [qsTr("None")].concat(root.directions.map(sign => sign.label))
-                        currentIndex: root.chosenIn(root.directions)
-                        onActivated: index => root.chooseIn(root.directions, index)
-                    }
-                    FieldLabel {
-                        text: qsTr("Jump")
-                    }
-                    Picker {
-                        id: jumpField
-
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("Jump")
-                        model: root.jumpNames
-                        currentIndex: root.marks.jump ?? 0
-                        onActivated: index => root.document.setNavigation(root.document.caretMeasure, {
-                                                                              jump: index
-                                                                          })
-                    }
-                    FieldLabel {
-                        text: qsTr("After the jump")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("After the jump")
-                        enabled: jumpField.currentIndex > 0
-                        model: root.jumpThenNames
-                        currentIndex: root.marks.jumpThen ?? 0
-                        onActivated: index => root.document.setNavigation(root.document.caretMeasure, {
-                                                                              jumpThen: index
-                                                                          })
-                    }
-                }
-
-                // The clef of the caret's staff (ADR-0087; a guitar keeps its octave
-                // clefs, drums their own) and its tuning from this measure on
-                // (ADR-0201): a preset with as many strings, until the next change;
-                // the cross takes the change away. On the first measure it is the
-                // staff's own.
-                Part {
-                    id: clefPart
-
-                    visible: root.editor.caretClef >= 0 || root.tuning.fretted === true
-                    open: false
-                    title: qsTr("Clef and tuning")
-                    summary: root.clefSummary
-
-                    FieldLabel {
-                        visible: root.editor.caretClef >= 0
-                        text: qsTr("Clef")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        visible: root.editor.caretClef >= 0
-                        takesFocus: false
-                        Accessible.name: qsTr("Clef")
-                        model: root.clefNames
-                        currentIndex: root.editor.caretClef
-                        onActivated: index => root.editor.setClef(index)
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: qsTr("The clef of this staff from this measure on")
-                    }
-                    FieldLabel {
-                        visible: root.tuning.fretted === true
-                        text: qsTr("Tuning")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: root.tuning.fretted === true
-                        spacing: 6
-
-                        TuningPicker {
+                        FieldLabel {
+                            text: qsTr("Sign")
+                        }
+                        RowLayout {
                             Layout.fillWidth: true
-                            presets: root.document.tuningPresets
-                            family: root.tuning.family ?? ""
-                            preset: root.tuning.preset ?? ""
-                            notes: root.tuning.notes ?? ""
-                            fixedStrings: true
-                            onSelected: tuning => confirmation.request(tuning, 0, root.keepFrets)
-                            ToolTip.visible: hovered && !popup.visible
-                            ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: qsTr("The tuning of this staff from this measure on")
+                            spacing: 6
+
+                            Item {
+                                visible: root.signSymbol.length > 0
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                Layout.alignment: Qt.AlignVCenter
+
+                                MusicSymbol {
+                                    anchors.centerIn: parent
+                                    symbol: root.signSymbol
+                                    size: 18
+                                    color: Theme.ink
+                                }
+                            }
+                            Picker {
+                                objectName: "navigationSignPicker"
+                                Layout.fillWidth: true
+                                takesFocus: false
+                                Accessible.name: qsTr("Sign")
+                                model: [qsTr("None")].concat(root.signs.map(sign => sign.label))
+                                currentIndex: root.chosenIn(root.signs)
+                                onActivated: index => root.chooseIn(root.signs, index)
+                            }
                         }
-                        RemoveButton {
-                            visible: root.tuning.own === true
-                            tip: qsTr("Remove the tuning change")
-                            onClicked: confirmation.request("", 0, root.keepFrets)
+                        FieldLabel {
+                            text: qsTr("Direction")
                         }
-                    }
-                    // What a tuning change keeps: the sound or the frets.
-                    FieldLabel {
-                        visible: root.tuning.fretted === true
-                        text: qsTr("Keep unchanged")
-                    }
-                    SegmentedControl {
-                        visible: root.tuning.fretted === true
-                        labels: [qsTr("Pitches"), qsTr("Fret positions")]
-                        sidePadding: 6
-                        hints: [qsTr("Keep the sound and adjust the frets."),
-                                qsTr("Keep the fingering and change the sound.")]
-                        currentIndex: root.keepFrets ? 1 : 0
-                        onActivated: index => root.keepFrets = index === 1
-                    }
-                }
-
-                // The triplet feel (ADR-0104): how the measure plays its pairs of
-                // eighths or sixteenths, drawn above the staff where it changes; and
-                // the barline that closes the measure, where a double one ends a
-                // section (ADR-0103).
-                Part {
-                    id: swingPart
-
-                    open: false
-                    title: qsTr("Swing and barline")
-                    summary: root.swingSummary
-
-                    FieldLabel {
-                        text: qsTr("Swing")
-                    }
-                    Picker {
-                        Layout.fillWidth: true
-                        takesFocus: false
-                        Accessible.name: qsTr("Swing")
-                        model: root.swingNames
-                        currentIndex: root.document.caretTripletFeel
-                        onActivated: index => root.document.setTripletFeelFrom(root.document.caretMeasure,
-                                                                               index)
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: qsTr("Play pairs of eighths or sixteenths long and short, as in a shuffle")
-                    }
-                    FieldLabel {
-                        text: qsTr("Barline")
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Chip {
-                            text: qsTr("Double")
-                            on: root.repeats.doubleBar === true
-                            tip: qsTr("Close this measure with a double barline, as at the end of a section")
-                            onClicked: root.document.setRepeats(root.document.caretMeasure, {
-                                                                    doubleBar: !on
-                                                                })
-                        }
-                        Item {
+                        Picker {
+                            objectName: "navigationDirectionPicker"
                             Layout.fillWidth: true
+                            takesFocus: false
+                            Accessible.name: qsTr("Direction")
+                            model: [qsTr("None")].concat(root.directions.map(sign => sign.label))
+                            currentIndex: root.chosenIn(root.directions)
+                            onActivated: index => root.chooseIn(root.directions, index)
+                        }
+                        FieldLabel {
+                            text: qsTr("Jump")
+                        }
+                        Picker {
+                            id: jumpField
+
+                            objectName: "navigationJumpPicker"
+                            Layout.fillWidth: true
+                            takesFocus: false
+                            Accessible.name: qsTr("Jump")
+                            model: root.jumpNames
+                            currentIndex: root.marks.jump ?? 0
+                            onActivated: index => root.document.setNavigation(
+                                             root.document.caretMeasure, {
+                                                 jump: index
+                                             })
+                        }
+                        FieldLabel {
+                            text: qsTr("After the jump")
+                        }
+                        Picker {
+                            objectName: "navigationJumpThenPicker"
+                            Layout.fillWidth: true
+                            takesFocus: false
+                            Accessible.name: qsTr("After the jump")
+                            enabled: jumpField.currentIndex > 0
+                            model: root.jumpThenNames
+                            currentIndex: root.marks.jumpThen ?? 0
+                            onActivated: index => root.document.setNavigation(
+                                             root.document.caretMeasure, {
+                                                 jumpThen: index
+                                             })
                         }
                     }
                 }
@@ -746,6 +1143,7 @@ Sheet {
                 spacing: 6
 
                 TextButton {
+                    objectName: "insertBeforeButton"
                     text: qsTr("Insert before")
                     onClicked: root.document.insertMeasure(false)
                     ToolTip.visible: hovered
@@ -754,6 +1152,7 @@ Sheet {
                                              KeyMap.labels["edit.insertMeasure"] ?? "")
                 }
                 TextButton {
+                    objectName: "insertAfterButton"
                     text: qsTr("Insert after")
                     onClicked: root.document.insertMeasure(true)
                 }
@@ -761,6 +1160,7 @@ Sheet {
                     Layout.fillWidth: true
                 }
                 TextButton {
+                    objectName: "deleteMeasureButton"
                     enabled: root.document.measureCount > 1
                     kind: "danger"
                     text: qsTr("Delete")

@@ -201,6 +201,12 @@ TEST_CASE("editor controls: left palette starts with expression and folds by key
     sendKey(&fixture.window, Qt::Key_Return);
     CHECK_FALSE(findItem(palette, QStringLiteral("expressionGroup"))->property("open").toBool());
     CHECK(findItem(palette, QStringLiteral("measureGroup"))->property("open").toBool());
+    // Qt can defer positioning until the next frame. Lay out the folded group
+    // before its parent column positions the measure header.
+    for (auto* item = expression->parentItem(); item && item != palette;
+         item = item->parentItem()) {
+        item->ensurePolished();
+    }
     CHECK(measure->mapToItem(palette, QPointF()).y() < palette->height());
     sendKey(&fixture.window, Qt::Key_Return);
     CHECK(findItem(palette, QStringLiteral("expressionGroup"))->property("open").toBool());

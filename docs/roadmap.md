@@ -910,16 +910,16 @@ limits.
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
       part)
-  - [ ] As light as the piano roll: drawn from the played notes playback
+  - [x] As light as the piano roll: drawn from the played notes playback
         already holds, which know their string (see "The piano roll"), as one
         item; drawn again only when the notes sounding change, not every frame
-  - [ ] The notes sounding lit as they play, the caret's beat while stopped;
+  - [x] The notes sounding lit as they play, the caret's beat while stopped;
         the neck with the track's tuning, capo and frets, and a finger number
         where one is written; the other tracks' notes faint in their hues on
         request
   - [ ] A click on a string and fret adds that note to the caret's beat, or
         removes it, heard as it is clicked; one undo step
-  - [ ] Simple: it opens showing the notes; deep on demand ("Show"): the
+  - [x] Simple: it opens showing the notes; deep on demand ("Show"): the
         next notes faint before they come, the note names or the scale degrees
         of the key, the key's scale or the chord symbol's notes over the whole
         neck, a left-handed neck; each kept from one run to the next

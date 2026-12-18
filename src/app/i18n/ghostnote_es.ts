@@ -7390,6 +7390,117 @@
     </message>
 </context>
 <context>
+    <name>ScoreOrientationMenu</name>
+    <message>
+        <source>Horizontal</source>
+        <translation>Horizontal</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>Vertical</translation>
+    </message>
+    <message>
+        <source>Continuous view</source>
+        <translation>Vista continua</translation>
+    </message>
+    <message>
+        <source>Page view</source>
+        <translation>Vista de página</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Apaisado</translation>
+    </message>
+    <message>
+        <source>Portrait</source>
+        <translation>Vertical</translation>
+    </message>
+    <message>
+        <source>Score orientation: %1, %2, %3 paper</source>
+        <translation>Orientación de la partitura: %1, %2, papel %3</translation>
+    </message>
+    <message>
+        <source>Change reading direction, page or continuous view, and open paper settings</source>
+        <translation>Cambia la dirección de lectura, la vista de página o continua y abre los ajustes de papel</translation>
+    </message>
+    <message>
+        <source>Score orientation: %1 · %2 · %3 paper</source>
+        <translation>Orientación de la partitura: %1 · %2 · papel %3</translation>
+    </message>
+    <message>
+        <source>Reading direction</source>
+        <translation>Dirección de lectura</translation>
+    </message>
+    <message>
+        <source>Scroll direction on screen; printed pages stay unchanged</source>
+        <translation>Dirección de desplazamiento en pantalla; las páginas impresas no cambian</translation>
+    </message>
+    <message>
+        <source>Pages stacked top to bottom</source>
+        <translation>Páginas apiladas de arriba abajo</translation>
+    </message>
+    <message>
+        <source>Vertical reading direction</source>
+        <translation>Dirección de lectura vertical</translation>
+    </message>
+    <message>
+        <source>Arrange and scroll score pages top to bottom</source>
+        <translation>Organiza y desplaza las páginas de la partitura de arriba abajo</translation>
+    </message>
+    <message>
+        <source>Pages arranged left to right</source>
+        <translation>Páginas dispuestas de izquierda a derecha</translation>
+    </message>
+    <message>
+        <source>Horizontal reading direction</source>
+        <translation>Dirección de lectura horizontal</translation>
+    </message>
+    <message>
+        <source>Arrange and scroll score pages left to right</source>
+        <translation>Organiza y desplaza las páginas de la partitura de izquierda a derecha</translation>
+    </message>
+    <message>
+        <source>View mode</source>
+        <translation>Modo de vista</translation>
+    </message>
+    <message>
+        <source>Discrete pages with page breaks</source>
+        <translation>Páginas separadas con saltos de página</translation>
+    </message>
+    <message>
+        <source>Show discrete pages separated by page breaks</source>
+        <translation>Muestra páginas separadas por saltos de página</translation>
+    </message>
+    <message>
+        <source>Unbroken scroll without page breaks</source>
+        <translation>Desplazamiento continuo sin saltos de página</translation>
+    </message>
+    <message>
+        <source>Show the score as one continuous strip</source>
+        <translation>Muestra la partitura como una tira continua</translation>
+    </message>
+    <message>
+        <source>Paper: %1</source>
+        <translation>Papel: %1</translation>
+    </message>
+    <message>
+        <source>Printed page shape (portrait or landscape)</source>
+        <translation>Forma de la página impresa (vertical o apaisada)</translation>
+    </message>
+    <message>
+        <source>Paper &amp; layout settings…</source>
+        <translation>Papel y ajustes de maquetación…</translation>
+    </message>
+    <message>
+        <source>Paper and layout settings</source>
+        <translation>Papel y ajustes de maquetación</translation>
+    </message>
+    <message>
+        <source>Open paper size, portrait or landscape orientation, and page layout settings</source>
+        <translation>Abre el tamaño de papel, la orientación vertical o apaisada y los ajustes de maquetación</translation>
+    </message>
+</context>
+<context>
     <name>ScoreView</name>
     <message>
         <source>Next</source>

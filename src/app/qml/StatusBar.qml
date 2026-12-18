@@ -27,6 +27,10 @@ Rectangle {
     /// The chevron at the centre of the seam above the status bar opens or
     /// closes the lower panel.
     signal lowerPanelToggled
+    /// Choosing a reading direction in the score orientation menu ("vertical" or "horizontal").
+    signal readingDirectionChosen(string direction)
+    /// Asking to open paper and layout settings from the score orientation menu.
+    signal layoutSettingsRequested
 
     /// The lower panel is open: the chevron points down to close it.
     property bool lowerPanelOpen: false
@@ -36,6 +40,13 @@ Rectangle {
     property bool lowerPanelDetached: false
     /// The shortcut for the tab that opening the lower panel shows, if any.
     property string lowerPanelKeys: ""
+    /// Active reading / scrolling direction ("vertical" or "horizontal").
+    property string readingDirection: "vertical"
+    /// Whether the song's paper is wider than it is tall.
+    property bool paperLandscape: root.document
+                                  ? ((root.document.layoutSettings.paperWidth ?? 0)
+                                     > (root.document.layoutSettings.paperHeight ?? 0))
+                                  : false
 
     component Dot: Rectangle {
         implicitWidth: 3
@@ -74,6 +85,22 @@ Rectangle {
         padding: 3
         leftPadding: 5
         rightPadding: 5
+    }
+
+    Binding {
+        target: scoreOrientationMenu
+        property: "readingDirection"
+        value: root.readingDirection
+    }
+    Binding {
+        target: scoreOrientationMenu
+        property: "continuous"
+        value: root.document ? root.document.continuous : false
+    }
+    Binding {
+        target: scoreOrientationMenu
+        property: "paperLandscape"
+        value: root.paperLandscape
     }
 
     z: 2
@@ -295,6 +322,21 @@ Rectangle {
                     onClicked: root.document.stopAudioExport()
                 }
             }
+        }
+
+        // Score orientation: reading direction, page vs continuous view, paper summary.
+        ScoreOrientationMenu {
+            id: scoreOrientationMenu
+
+            onReadingDirectionChosen: direction => {
+                root.readingDirection = direction;
+                root.readingDirectionChosen(direction);
+            }
+            onContinuousChosen: isContinuous => {
+                if (root.document)
+                    root.document.continuous = isContinuous;
+            }
+            onLayoutSettingsRequested: root.layoutSettingsRequested()
         }
 
         // Pages or one continuous scroll (ADR-0057).

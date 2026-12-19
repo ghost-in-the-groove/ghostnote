@@ -996,8 +996,7 @@ AppDialog {
         }
     }
 
-    ColumnLayout {
-        width: root.availableWidth
+    contentItem: ColumnLayout {
         spacing: 10
 
         Item {
@@ -1114,7 +1113,7 @@ AppDialog {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 0
+            Layout.minimumHeight: 120
             visible: root.searching
 
             ListView {

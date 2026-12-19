@@ -6078,10 +6078,6 @@
         <translation>Configuración</translation>
     </message>
     <message>
-        <source>Reset</source>
-        <translation>Restablecer</translation>
-    </message>
-    <message>
         <source>Reset %1</source>
         <translation>Restablecer %1</translation>
     </message>
@@ -6579,10 +6575,6 @@
     <message>
         <source>Requires restart</source>
         <translation>Requiere reiniciar</translation>
-    </message>
-    <message>
-        <source>Search settings (e.g. theme, metronome, export)…</source>
-        <translation>Buscar ajustes (p. ej. tema, metrónomo, exportar)…</translation>
     </message>
     <message>
         <source>Search settings</source>

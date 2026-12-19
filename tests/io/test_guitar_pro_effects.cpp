@@ -2,6 +2,7 @@
 // What Guitar Pro files hold of the mixing effects (ADR-0347): the channel's
 // reverb as a track's send, the rest as import losses. The files are written
 // by tests/corpus/gp/generate_binary.py.
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -42,7 +44,8 @@ TEST_CASE("Guitar Pro 5: a channel's reverb is the track's send, on the song's r
     const core::Song& song = result.song;
     REQUIRE(song.trackCount() == 4);
     CHECK(song.track(0).sends() == core::TrackSends{.reverb = 0.75});
-    CHECK(song.track(1).sends() == core::TrackSends{.reverb = 1.0});
+    // A mix table on the very first beat sets the track's own: 4 of 16.
+    CHECK(song.track(1).sends() == core::TrackSends{.reverb = 0.25});
     CHECK(song.track(2).sends() == core::TrackSends{.reverb = 0.75});
     CHECK(song.track(3).sends() == core::TrackSends{});
     // A send into an empty bus would only double the track: the bus gets a reverb.
@@ -61,10 +64,11 @@ TEST_CASE("Guitar Pro 5: what the song has no place for is reported", "[io][guit
     const ImportResult result = load("channel-effects-v5.gp5");
     CHECK(has(result, "Guitar: chorus dropped"));
     CHECK(has(result, "Bass: phaser dropped"));
-    CHECK(has(result, "Bass: reverb changes dropped")); // 16 to 4
     CHECK(has(result, "Piano: tremolo dropped"));
     CHECK(has(result, "Piano: tremolo changes dropped")); // 2 to 0
-    // A reverb set to the level it already has is no change.
+    // A reverb that moves is the track's send changing, not a loss (ADR-0456),
+    // and one set to the level it already has is no change.
+    CHECK_FALSE(has(result, "Bass: reverb changes dropped"));
     CHECK_FALSE(has(result, "Guitar: reverb changes dropped"));
     CHECK(has(result, "master equalizer dropped"));
     CHECK(has(result, "master reverb dropped"));
@@ -74,7 +78,7 @@ TEST_CASE("Guitar Pro 4: the channel's reverb reads as in 5, and there is no mas
           "[io][guitarpro][effects]") {
     const ImportResult result = load("channel-effects-v4.gp4");
     CHECK(result.song.track(0).sends().reverb == 0.75);
-    CHECK(result.song.track(1).sends().reverb == 1.0);
+    CHECK(result.song.track(1).sends().reverb == 0.25);
     CHECK(has(result, "Guitar: chorus dropped"));
     CHECK_FALSE(has(result, "master equalizer dropped"));
     CHECK_FALSE(has(result, "master reverb dropped"));
@@ -99,5 +103,31 @@ TEST_CASE("Guitar Pro's reverb sends reach a MIDI file as controller 91",
     REQUIRE(back->song.trackCount() == 4);
     // MIDI counts 127 steps, Guitar Pro 16: 12 of 16 is 95 of 127.
     CHECK_THAT(back->song.track(0).sends().reverb, Catch::Matchers::WithinAbs(0.75, 0.01));
-    CHECK(back->song.track(1).sends().reverb == 1.0);
+    CHECK_THAT(back->song.track(1).sends().reverb, Catch::Matchers::WithinAbs(0.25, 0.01));
+    // And so does the bass's send moving (see the test below).
+    REQUIRE_FALSE(core::changesOf(back->song.track(1), core::MixParameter::ReverbSend).empty());
+}
+
+TEST_CASE("Guitar Pro 5: a mix table's reverb is a change of the track's send",
+          "[io][guitarpro][effects]") {
+    const ImportResult result = load("channel-effects-v5.gp5");
+    const core::Track& bass = result.song.track(1);
+    // From 4 of 16 on the second beat, rising in a line over two beats to 16,
+    // reached on the fourth.
+    const auto sends = std::ranges::to<std::vector<core::MixChange>>(
+        core::changesOf(bass, core::MixParameter::ReverbSend));
+    REQUIRE(sends.size() == 2);
+    CHECK(sends[0] == core::MixChange{.measure = 0,
+                                      .offset = core::Fraction(1, 4),
+                                      .parameter = core::MixParameter::ReverbSend,
+                                      .value = 0.25,
+                                      .gradual = true});
+    CHECK(sends[1] == core::MixChange{.measure = 0,
+                                      .offset = core::Fraction(3, 4),
+                                      .parameter = core::MixParameter::ReverbSend,
+                                      .value = 1.0});
+    // The others have none.
+    CHECK_FALSE(core::hasSendChanges(result.song.track(0)));
+    CHECK_FALSE(core::hasSendChanges(result.song.track(2)));
+    CHECK(core::startValue(bass, core::MixParameter::ReverbSend) == 0.25);
 }

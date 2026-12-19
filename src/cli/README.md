@@ -158,7 +158,10 @@ a chain or sends, its effects numbered in the order the sound goes through
 them with the values not at their defaults, then the reverb bus's, the delay
 bus's and the master's chains. With `--json`: `{"tracks": [{"track", "name",
 "effects": [{"id", "kind", "bypassed", "values": {name: value}}], "sends":
-{"reverb", "delay"}}], "buses": {"reverb", "delay", "master"}}`, every value
+{"reverb", "delay", "changes": [{"measure", "offset", "send", "value",
+"gradual"}]}}], "buses": {"reverb", "delay", "master"}}` (a track's sends
+that move during the song, ADR-0456, under `"changes"` and in text as
+`send change:` lines), every value
 by name, a choice by its name, each effect's `"id"` the one it keeps in its
 chain when it moves or another is removed (ADR-0415; the steps still name an
 effect by its place); an eq's bands that are not at their defaults
@@ -777,9 +780,10 @@ and `cable-move <track> <rig> input|<block>[:<port>] <block>[:<port>] to <block>
 split in front of the first, a mix behind the last taking it and the split's
 second output, the new path an empty wire), `block-place <track> <rig> <block> <x> <y>|none` (the block's cell on the board, -1000 to 1000, which never
 changes the sound) and `rig-layout <track> <rig>` (every block's cell forgotten,
-for the board to lay them out again); `mix-change <track> <m> <volume|pan|program>
+for the board to lay them out again); `mix-change <track> <m> <volume|pan|program|reverb-send|delay-send>
 <value|none> [at <n/d>] [gradual]` (sets or removes a change of the volume or
-pan at that place, `at` whole notes into the measure, ADR-0191, or of the
+pan at that place, `at` whole notes into the measure, ADR-0191, of the
+track's reverb or delay send, 0 to 1, ADR-0456, or of the
 General MIDI program 0 to 127 the track plays from there, never gradual and
 not on drums, ADR-0208), `tempo <bpm> [beat <d>]`, `tempo-from <m> <bpm|none>
 [at <n/d>] [beat <d>] [gradual]` (ADR-0042: on measure 0 without `at`, as `tempo`, the tempo the first measure plays, in the beat named or the one the song counts in: a change at its very start when it has one, as Guitar Pro files do, otherwise the song's own; `edit --json` reports it as `"tempo"`; `at` whole notes into the measure, `beat` the duration it counts, by default the one before it, `gradual` moving on to the next, ADR-0231), `tempo-gradual <m> <on|off>` (ADR-0082), `feel <m> <none|eighth|sixteenth|dotted-eighth|dotted-sixteenth|scottish-eighth|scottish-sixteenth>` (ADR-0104), `title <text>`, `credit <title|subtitle|artist|album|words|music|copyright|transcriber|notes>
@@ -1060,8 +1064,8 @@ the last speed, that one too, or `--passes`. The JSON has `"trainer"` (with
 "peak"}`, `played` being the seconds the pass lasted, which is its loop's
 length at its speed.
 
-A song whose tracks change volume, pan or program as they play (ADR-0191,
-ADR-0208) gets `"mixPoints"` at the end of `sequence`'s JSON: each change
+A song whose tracks change volume, pan, a send or program as they play (ADR-0191,
+ADR-0208, ADR-0456) gets `"mixPoints"` at the end of `sequence`'s JSON: each change
 every time it is played, as `{"track", "parameter", "time", "value"}` and
 `"gradual": true` for one that moves on to the next; `import`, `dump` and `edit` count each track's
 `"mixChanges"`.

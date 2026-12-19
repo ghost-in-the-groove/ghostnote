@@ -3,7 +3,6 @@
  "out": null,
  "warnings": [
   "Guitar: chorus dropped",
-  "Bass: reverb changes dropped",
   "Bass: phaser dropped",
   "Piano: tremolo dropped",
   "Piano: tremolo changes dropped",
@@ -127,8 +126,21 @@
     "mix": {
      "volume": 0.8125
     },
+    "mixChanges": [
+     {
+      "measure": 0,
+      "offset": "1/4",
+      "reverb-send": 0.25,
+      "gradual": true
+     },
+     {
+      "measure": 0,
+      "offset": "3/4",
+      "reverb-send": 1
+     }
+    ],
     "sends": {
-     "reverb": 1
+     "reverb": 0.25
     },
     "staves": [
      {

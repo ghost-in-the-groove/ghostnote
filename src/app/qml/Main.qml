@@ -131,7 +131,7 @@ ApplicationWindow {
                 const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
                 const other = grows > 0 ? rightDock : leftDock;
                 entry.width = Math.max(window.minimumSideWidth(dock.held),
-                                       Math.min(window.sideBudget - other.width,
+                                       Math.min(window.sideBudget() - other.width,
                                                 Math.round(widthAtPress + delta)));
             }
         }
@@ -297,7 +297,9 @@ ApplicationWindow {
 
     // Reserve room for the rails and score even after restoring a wide layout
     // on a smaller display. Shrinking the window leaves saved widths intact.
-    readonly property int sideBudget: Math.max(320, width - 400)
+    function sideBudget(): int {
+        return Math.max(320, width - 400);
+    }
 
     function minimumSideWidth(name: string): int {
         if (!name)
@@ -307,7 +309,7 @@ ApplicationWindow {
 
     function fittedSideWidth(name: string, other: string): int {
         const preferred = sideWidth(name);
-        const spare = sideBudget - minimumSideWidth(name) - minimumSideWidth(other);
+        const spare = sideBudget() - minimumSideWidth(name) - minimumSideWidth(other);
         const extra = preferred - minimumSideWidth(name);
         const total = extra + sideWidth(other) - minimumSideWidth(other);
         if (total <= spare || total <= 0)

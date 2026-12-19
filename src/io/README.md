@@ -105,3 +105,6 @@ part of the model joins by adding its feature there, and each writer decides (AD
 
 Public headers live in `include/ghostnote/io/`, sources in `src/`, tests in
 `tests/io/`.
+## Percussion (ADR-0458)
+
+Guitar Pro 6 element and variation pairs resolve to strokes. Guitar Pro instrument sets retain the first 255 source entries. Optional native fields `instrument.drumKit`, `note.drumSource` and `note.drumArticulation` keep those identities separate from the pitch.

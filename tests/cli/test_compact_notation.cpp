@@ -247,6 +247,10 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
                   Note{.pitch = Pitch::fromMidi(42), .position = std::nullopt, .effects = {}}})};
     song.track(2).staff(0).measure(0) = drums;
     CHECK(measureText(song, {.track = 2, .staff = 0, .measure = 0}) == "8 d36+d42");
+    auto& hat = song.track(2).staff(0).measure(0).voices[0].beats[0].notes[1];
+    hat.pitch = Pitch::fromMidi(46);
+    hat.drumArticulation = 92;
+    CHECK(measureText(song, {.track = 2, .staff = 0, .measure = 0}) == "8 d36+d46/hit=92");
     for (const StaffMeasure at : {StaffMeasure{.track = 1, .staff = 1, .measure = 0},
                                   StaffMeasure{.track = 1, .staff = 1, .measure = 1},
                                   StaffMeasure{.track = 2, .staff = 0, .measure = 0}}) {

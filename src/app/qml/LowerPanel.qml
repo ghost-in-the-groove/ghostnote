@@ -609,7 +609,8 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
-                text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
+                text: instrumentEditor.caretOnDrums ? qsTr("Percussion")
+                      : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
             }
@@ -1103,7 +1104,7 @@ Rectangle {
             }
 
             Row {
-                visible: root.activeTab === "instrument"
+                visible: root.activeTab === "instrument" && !instrumentEditor.caretOnDrums
                 spacing: 4
 
                 AbstractButton {
@@ -1544,6 +1545,20 @@ Rectangle {
         }
     }
 
+    Loader {
+        objectName: "percussionLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
+        visible: active
+        sourceComponent: PercussionPane {
+            document: root.document
+            position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
+            onAudition: midi => root.noteAuditionRequested(midi)
+        }
+    }
+
     // The interactive fretboard / keyboard view, shown under the Fretboard/Keyboard tab.
     Loader {
         id: instrumentPaneLoader
@@ -1553,7 +1568,7 @@ Rectangle {
         width: parent.width
         height: Math.max(0, parent.height - y)
         active: root.activeTab === "instrument"
-        visible: active
+        visible: active && !instrumentEditor.caretOnDrums
         sourceComponent: InstrumentView {
             objectName: "instrumentView"
             document: root.document

@@ -119,7 +119,8 @@ bool notationTheSame(const NoteEffects& a, const NoteEffects& b) noexcept {
 }
 
 bool notationTheSame(const Note& a, const Note& b) noexcept {
-    return a.pitch == b.pitch && a.position == b.position && notationTheSame(a.effects, b.effects);
+    return a.pitch == b.pitch && a.position == b.position &&
+           a.drumArticulation == b.drumArticulation && notationTheSame(a.effects, b.effects);
 }
 
 bool notationTheSame(const std::vector<Note>& a, const std::vector<Note>& b) noexcept {

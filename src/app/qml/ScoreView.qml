@@ -1787,13 +1787,13 @@ Item {
 
                                 acceptedButtons: Qt.LeftButton
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                grabPermissions: noteTools.selecting && point.device.type === PointerDevice.Mouse
+                                grabPermissions: noteTools.selecting && point.device?.type === PointerDevice.Mouse
                                                  ? PointerHandler.TakeOverForbidden
                                                  : PointerHandler.ApprovesTakeOverByAnything
                                 onPressedChanged: {
                                     if (pressed)
                                         noteTools.begin(point.position, point.modifiers,
-                                                        point.device.type === PointerDevice.Mouse);
+                                                        point.device?.type === PointerDevice.Mouse);
                                 }
                                 onPointChanged: {
                                     if (pressed)

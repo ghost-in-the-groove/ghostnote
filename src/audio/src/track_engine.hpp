@@ -106,6 +106,14 @@ struct EngineTrack {
     [[nodiscard]] TrackLevel levelAt(std::int64_t frame, double rate, const core::TrackMix& mix,
                                      bool audible, float headroom) const noexcept;
 
+    /// The gain of its send to bus `bus` (0 the reverb, 1 the delay) at the
+    /// song's `frame`, standing at gain `standing` until its first change
+    /// (ADR-0456).
+    [[nodiscard]] float sendGainAt(std::size_t bus, std::int64_t frame, double rate,
+                                   float standing) const noexcept {
+        return curve.sendGainAt(bus, static_cast<double>(frame) / rate, standing);
+    }
+
     /// Makes its buffers hold at least `frames`. It may allocate: for the
     /// offline render, whose blocks are as long as it is asked.
     void fit(std::size_t frames);

@@ -310,8 +310,8 @@ struct ChannelData {
 constexpr std::size_t kReverbEffect = 1; // the place of the reverb among those four
 constexpr std::array<std::string_view, 4> kEffectNames{"chorus", "reverb", "phaser", "tremolo"};
 
-// A mix table's volume, balance or instrument (ADR-0208): the value it sets at
-// its beat and how many of the voice's beats it takes to get there (0 at
+// A mix table's volume, balance, reverb or instrument (ADR-0208, ADR-0456): the
+// value it sets at its beat and how many of the voice's beats it takes to get there (0 at
 // once, as an instrument always is).
 struct MixTableRead {
     std::size_t measure = 0;
@@ -344,7 +344,8 @@ struct TrackData {
     detail::KeyIndex mixTableIndex;
     // The channel's chorus, reverb, phaser and tremolo as the song starts and
     // as the mix tables left them, and which of them a mix table changed
-    // (ADR-0347): the reverb is the track's send, the rest are dropped.
+    // (ADR-0347): the reverb is the track's send, and its changes are the
+    // track's send changes (ADR-0456); the rest are dropped.
     std::array<int, 4> effects{};
     std::array<int, 4> effectsNow{};
     std::array<bool, 4> effectsChanged{};
@@ -1040,9 +1041,13 @@ private:
                 in_.skip(1); // tempo hidden
             }
         }
-        // A mix table's chorus, reverb, phaser or tremolo that is not what
-        // the track has at that point is a change during the song.
+        // A mix table's chorus, phaser or tremolo that is not what the track
+        // has at that point is a change during the song, dropped; the
+        // reverb's is a change of the track's send.
         for (std::size_t i = 0; i < track.effectsNow.size(); ++i) {
+            if (i == kReverbEffect) {
+                continue;
+            }
             const int value = values[i + 2];
             if (value >= 0) {
                 const int level = std::min(value, 16);
@@ -1096,6 +1101,10 @@ private:
         if (values[1] >= 0) {
             change(core::MixParameter::Pan,
                    static_cast<double>(std::clamp(values[1], 0, 16) - 8) / 8.0, transitions[1]);
+        }
+        if (values[3] >= 0) {
+            change(core::MixParameter::ReverbSend, detail::sendOf(std::min(values[3], 16), 16),
+                   transitions[3]);
         }
         if (instrument >= 0) {
             change(core::MixParameter::Program,
@@ -1500,15 +1509,18 @@ private:
         };
         std::vector<core::MixChange> changes = programChangesOf(track);
         for (const core::MixParameter parameter :
-             {core::MixParameter::Volume, core::MixParameter::Pan}) {
+             {core::MixParameter::Volume, core::MixParameter::Pan,
+              core::MixParameter::ReverbSend}) {
             std::vector<const MixTableRead*> tables;
             for (const MixTableRead& table : track.mixTables) {
                 if (table.parameter == parameter) {
                     tables.push_back(&table);
                 }
             }
-            double current =
-                parameter == core::MixParameter::Volume ? track.mix.volume : track.mix.pan;
+            double current = parameter == core::MixParameter::Volume ? track.mix.volume
+                             : parameter == core::MixParameter::Pan
+                                 ? track.mix.pan
+                                 : detail::sendOf(track.effects[kReverbEffect], 16);
             for (std::size_t i = 0; i < tables.size(); ++i) {
                 const MixTableRead& table = *tables[i];
                 const Place at{.measure = table.measure, .offset = table.offset};
@@ -1525,7 +1537,9 @@ private:
                 const Place end = endOfTransition(track, table, nextFor(table.voice));
                 if (end == at) {
                     warnings_.add(track.name,
-                                  "gradual volume and pan changes written as sudden ones",
+                                  parameter == core::MixParameter::ReverbSend
+                                      ? "gradual send changes written as sudden ones"
+                                      : "gradual volume and pan changes written as sudden ones",
                                   table.measure);
                     changes.push_back(sudden);
                     continue;

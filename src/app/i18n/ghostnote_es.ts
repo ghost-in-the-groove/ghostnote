@@ -498,10 +498,6 @@
         <translation>Desde otros programas</translation>
     </message>
     <message>
-        <source>Ask about a passage or describe an edit.</source>
-        <translation>Pregunta por un pasaje o describe un cambio.</translation>
-    </message>
-    <message>
         <source>Allow this action?</source>
         <translation>¿Permitir esta acción?</translation>
     </message>
@@ -542,14 +538,6 @@
         <translation>Vista previa</translation>
     </message>
     <message>
-        <source>Undo turn</source>
-        <translation>Deshacer turno</translation>
-    </message>
-    <message>
-        <source>Ask about the score</source>
-        <translation>Pregunta sobre la partitura</translation>
-    </message>
-    <message>
         <source>Insert a track, section or measure</source>
         <translation>Insertar una pista, una sección o un compás</translation>
     </message>
@@ -564,6 +552,34 @@
     <message>
         <source>This chat is read-only. Start a new chat to send a message.</source>
         <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+    </message>
+    <message>
+        <source>What would you like to try?</source>
+        <translation>¿Qué quieres probar?</translation>
+    </message>
+    <message>
+        <source>Add movement to the bass</source>
+        <translation>Dale más movimiento al bajo</translation>
+    </message>
+    <message>
+        <source>Simplify the chorus</source>
+        <translation>Simplifica el estribillo</translation>
+    </message>
+    <message>
+        <source>Which chords are playing here?</source>
+        <translation>¿Qué acordes suenan aquí?</translation>
+    </message>
+    <message>
+        <source>Ask or request a change…</source>
+        <translation>Pregunta o pide un cambio…</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Apply changes</source>
+        <translation>Aplicar cambios</translation>
     </message>
 </context>
 <context>
@@ -595,6 +611,33 @@
     <message>
         <source>Use server</source>
         <translation>Usar servidor</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Local or other model</source>
+        <translation>Modelo local u otro</translation>
+    </message>
+</context>
+<context>
+    <name>ChatProposal</name>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Proposal</source>
+        <translation>Propuesta</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Repetir en bucle</translation>
+    </message>
+    <message>
+        <source>Audition the highest notes</source>
+        <translation>Escuchar las notas más agudas</translation>
     </message>
 </context>
 <context>
@@ -780,6 +823,14 @@
     <message>
         <source>Undo turn</source>
         <translation>Deshacer turno</translation>
+    </message>
+    <message>
+        <source>Copy reply</source>
+        <translation>Copiar respuesta</translation>
+    </message>
+    <message>
+        <source>Edit previous prompt</source>
+        <translation>Editar mensaje anterior</translation>
     </message>
 </context>
 <context>
@@ -4752,6 +4803,10 @@
     <message>
         <source>To double coda</source>
         <translation>A la doble coda</translation>
+    </message>
+    <message>
+        <source>Shown at measure %1; applies from measure %2.</source>
+        <translation>Mostrado en el compás %1; se aplica desde el compás %2.</translation>
     </message>
     <message>
         <source>Barline style</source>
@@ -13050,6 +13105,34 @@
 </context>
 <context>
     <name>ghostnote::app::RigFiles</name>
+    <message>
+        <source>One 12-inch speaker in a closed box: tight low end with a bump, lively top.</source>
+        <translation>Un altavoz de 12 pulgadas en caja cerrada: graves firmes con un realce y agudos vivos.</translation>
+    </message>
+    <message>
+        <source>One 12-inch speaker in an open-backed combo: less bass, airy and bright.</source>
+        <translation>Un altavoz de 12 pulgadas en un combo de trasera abierta: menos graves, aireado y brillante.</translation>
+    </message>
+    <message>
+        <source>Two 12-inch speakers in a closed box: fuller and wider than a single one.</source>
+        <translation>Dos altavoces de 12 pulgadas en caja cerrada: más lleno y ancho que uno solo.</translation>
+    </message>
+    <message>
+        <source>Two 12-inch speakers in an open back: open and chimey, with some body.</source>
+        <translation>Dos altavoces de 12 pulgadas con trasera abierta: abierto y cristalino, con algo de cuerpo.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed stack: deep and dark with a firm midrange.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en una pantalla cerrada: profundo y oscuro, con medios firmes.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in an open-backed stack: big and airy, less boom.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en una pantalla de trasera abierta: grande y aireado, con menos retumbo.</translation>
+    </message>
+    <message>
+        <source>A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top.</source>
+        <translation>Una pantalla de bajo con cuatro altavoces de 10 pulgadas: graves hasta los 45 Hz y agudos claros.</translation>
+    </message>
     <message>
         <source>Light</source>
         <translation>Ligera</translation>

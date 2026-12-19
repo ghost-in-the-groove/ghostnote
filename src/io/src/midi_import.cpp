@@ -81,8 +81,8 @@ struct Pedalling {
     std::int64_t up = 0;
 };
 
-// A channel's volume (controller 7), pan (10) or program set after its first
-// note (ADR-0191, ADR-0208).
+// A channel's volume (controller 7), pan (10), reverb send (91) or program set
+// after its first note (ADR-0191, ADR-0208, ADR-0456).
 struct MixControl {
     std::int64_t tick = 0;
     core::MixParameter parameter = core::MixParameter::Volume;
@@ -100,25 +100,28 @@ struct Source {
     std::optional<int> volume{}; // controller 7 before the first note
     std::optional<int> pan{};    // controller 10 before the first note
     std::optional<int> reverb{}; // controller 91 before the first note (ADR-0347)
-    bool reverbChanged = false;  // controller 91 set to another value later
     bool chorus = false;         // controller 93 above 0 at any time
     std::vector<RawNote> notes{};
     std::vector<SungSyllable> lyrics{};   // by start
     std::vector<Pedalling> pedals{};      // by tick
-    std::vector<MixControl> mix{};        // later volume, pan and program, by tick
+    std::vector<MixControl> mix{};        // later volume, pan, reverb send and program, by tick
     std::optional<core::Tuning> tuning{}; // a guitar's channels, one a string
     int capo = 0;
     std::vector<std::pair<std::int64_t, core::Tuning>> retunings{}; // by tick
 };
 
 // A controller's value as TrackMix holds it: volume / 127; pan with 64 the
-// centre, 1 (or 0) hard left and 127 hard right. A program is itself.
+// centre, 1 (or 0) hard left and 127 hard right; a send is its controller / 127
+// (a level, ADR-0347). A program is itself.
 double mixValueOf(core::MixParameter parameter, int value) {
     switch (parameter) {
     case core::MixParameter::Volume:
         return static_cast<double>(value) / 127.0;
     case core::MixParameter::Pan:
         return std::clamp(static_cast<double>(value - 64) / 63.0, -1.0, 1.0);
+    case core::MixParameter::ReverbSend:
+    case core::MixParameter::DelaySend:
+        return std::clamp(static_cast<double>(value) / 127.0, 0.0, 1.0);
     case core::MixParameter::Program:
         break;
     }
@@ -435,7 +438,6 @@ Source joinStrings(std::vector<Source>& sources, std::span<const std::size_t> ru
         if (!joined.reverb) {
             joined.reverb = source.reverb;
         }
-        joined.reverbChanged = joined.reverbChanged || source.reverbChanged;
         joined.chorus = joined.chorus || source.chorus;
         std::ranges::move(source.lyrics, std::back_inserter(joined.lyrics));
         std::ranges::move(source.pedals, std::back_inserter(joined.pedals));
@@ -577,7 +579,6 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         std::array<std::optional<int>, 16> panOf{};
         // The reverb send (controller 91) in force per channel, from the start.
         std::array<std::optional<int>, 16> reverbOf{};
-        std::array<bool, 16> reverbChanged{};
         std::array<bool, 16> chorusOf{};
         std::array<bool, 16> started{};
         // The sustain pedal per channel: where it went down while it is down.
@@ -651,13 +652,16 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 }
             } else if (kind == detail::kController && event.data[0] == 91) {
                 // The reverb send. Before the channel's first note it is the
-                // track's send; set to another value later it is a change
-                // the model has no place for (ADR-0347).
+                // track's send; set later it is a change of the send during
+                // the song, which core settles as it does a volume's
+                // (ADR-0347, ADR-0456).
                 const auto c = static_cast<std::size_t>(channel);
                 if (!started[c]) {
                     reverbOf[c] = event.data[1];
-                } else if (event.data[1] != reverbOf[c].value_or(0)) {
-                    reverbChanged[c] = true;
+                } else {
+                    source(channel).mix.push_back({.tick = event.tick,
+                                                   .parameter = core::MixParameter::ReverbSend,
+                                                   .value = event.data[1]});
                 }
             } else if (kind == detail::kController && event.data[0] == 93) {
                 chorusOf[static_cast<std::size_t>(channel)] =
@@ -696,7 +700,6 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 s.volume = volumeOf[channel];
                 s.pan = panOf[channel];
                 s.reverb = reverbOf[channel];
-                s.reverbChanged = reverbChanged[channel];
                 s.chorus = chorusOf[channel];
                 if (downOf[channel] && effectiveTrackEnd > *downOf[channel]) { // down to the end
                     pedalsOf[channel].push_back(
@@ -1997,7 +2000,7 @@ core::Track trackFor(const Source& source) {
     return track;
 }
 
-// A source's volume, pan and program set after its first note, where they
+// A source's volume, pan, reverb send and program set after its first note, where they
 // happen in the measures (ADR-0191, ADR-0208), in the order sent: core settles
 // them (detail::settleMix()). Before the first measure they change nothing.
 std::vector<core::MixChange> mixChangesOf(const Source& source,
@@ -2346,9 +2349,6 @@ std::expected<ImportResult, FormatError> importParsed(const MidiFile& file, Warn
     for (std::size_t i = 0; i < sources; ++i) {
         // What MIDI's effect controllers hold that the song has no place for.
         const Source& source = gathered.sources[i];
-        if (source.reverbChanged) {
-            warnings.add(song.track(i).name(), "reverb send changes dropped");
-        }
         if (source.chorus) {
             warnings.add(song.track(i).name(), "chorus send dropped");
         }

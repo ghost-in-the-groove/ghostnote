@@ -11,6 +11,7 @@
 #include <ghostnote/audio/cabinet_curve.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -333,6 +334,13 @@ TEST_CASE("rig files: a designed cabinet says it is designed", "[app][rig]") {
     CHECK(file.value("designed").toBool());
     CHECK_FALSE(file.value("description").toString().isEmpty());
     CHECK(file.value("licence").toString() == QStringLiteral("CC0-1.0"));
+}
+
+TEST_CASE("rig files: every built-in cabinet's words are marked for translation", "[app][rig]") {
+    const QStringList marked = RigFiles::cabinetWords();
+    for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
+        CHECK(marked.contains(QString::fromStdString(std::string(cabinet.description))));
+    }
 }
 
 TEST_CASE("rig files: the name, the author and the licence are the player's, one step each",

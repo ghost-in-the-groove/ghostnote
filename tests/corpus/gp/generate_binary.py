@@ -887,8 +887,9 @@ def reported_losses(version: int) -> dict:
 def effects_song(version: int) -> dict:
     """Guitar Pro's channel effects (ADR-0347): a guitar with a reverb at 12 of
     16 and a chorus, a bass with a reverb of 16 whose mix table sets it to 4 and
-    a phaser, a piano with the same reverb as the guitar and a tremolo that a
-    mix table turns off, and a kit with none. Guitar Pro 5.10 adds a master
+    a second one raises it again over two beats, and a phaser, a piano with
+    the same reverb as the guitar and a tremolo that a mix table turns off, and
+    a kit with none. Guitar Pro 5.10 adds a master
     equalizer with the third band up and a master reverb."""
     guitar = {
         "name": "Guitar", "channel": 1, "program": 25, "strings": STANDARD,
@@ -899,7 +900,8 @@ def effects_song(version: int) -> dict:
     bass = {
         "name": "Bass", "channel": 2, "program": 33, "strings": [43, 38, 33, 28],
         "reverb": 16, "phaser": 3,
-        "content": [[[beat(0, [note(3, 2)], mix={"reverb": 4}), beat(0, [note(3, 4)]),
+        "content": [[[beat(0, [note(3, 2)], mix={"reverb": 4}),
+                      beat(0, [note(3, 4)], mix={"reverb": 16, "transitions": {"reverb": 2}}),
                       beat(0, [note(2, 3)]), beat(0, [note(2, 5)])]]],
     }
     piano = {

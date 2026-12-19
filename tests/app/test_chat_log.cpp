@@ -27,6 +27,9 @@ TEST_CASE("Chat history is private to its folder and streaming updates share a r
     CHECK_FALSE(reopened.load(-1));
     REQUIRE(reopened.load(0));
     REQUIRE(reopened.rowCount() == 4);
+    const auto time = log.data(log.index(1), ChatLog::Time).toString();
+    REQUIRE(time.size() == 5);
+    CHECK(reopened.data(reopened.index(1), ChatLog::Time).toString() == time);
     CHECK(reopened.data(reopened.index(2), ChatLog::Details).toString() ==
           QStringLiteral("Reading sections"));
     CHECK(reopened.data(reopened.index(3), ChatLog::Body).toString() == QStringLiteral("Done"));

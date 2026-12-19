@@ -36,6 +36,10 @@ namespace ghostnote::core {
 /// lane of the mix draws (the program is drawn in the score, ADR-0208).
 [[nodiscard]] bool hasLevelChanges(const Track& track) noexcept;
 
+/// Whether `track` changes a send (to the reverb or the delay) during the
+/// song (ADR-0456).
+[[nodiscard]] bool hasSendChanges(const Track& track) noexcept;
+
 /// The changes of `changes` (a track's, in order) in measure `measure`, in
 /// order: a part of the list, nothing copied.
 [[nodiscard]] inline std::span<const MixChange> changesIn(std::span<const MixChange> changes,
@@ -48,7 +52,7 @@ namespace ghostnote::core {
 }
 
 /// What `parameter` of `track` is before its first change: its mix's volume
-/// or pan, or its instrument's program.
+/// or pan, its instrument's program or its sends' level.
 [[nodiscard]] double startValue(const Track& track, MixParameter parameter) noexcept;
 
 /// The value of `parameter` of track `track` `offset` whole notes into
@@ -100,8 +104,9 @@ struct MixSettling {
 /// A track's mix changes as a file gives them, settled for
 /// Song::setMixChanges().
 struct SettledMix {
-    TrackMix mix{};  ///< the track's, its volume and pan set by changes at the very start
-    int program = 0; ///< its instrument's, set by a program change at the very start
+    TrackMix mix{};     ///< the track's, its volume and pan set by changes at the very start
+    TrackSends sends{}; ///< the track's, set by send changes at the very start
+    int program = 0;    ///< its instrument's, set by a program change at the very start
     std::vector<MixChange> changes{}; ///< in order, at most one per place and parameter
     /// The measures of a drum track's program changes that would have played
     /// another program than its kit's after the start: it plays its kit, so

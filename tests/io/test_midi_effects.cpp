@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // MIDI's effect controllers (ADR-0347): controller 91, the reverb send, is a
-// track's send both ways; controller 93, the chorus, and sends that move
-// during the song are reported as import losses.
+// track's send both ways, moving during the song as volume and pan do
+// (ADR-0456); controller 93, the chorus, is reported as an import loss.
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,15 @@ core::Song twoTracks() {
     return song;
 }
 
+// A whole note in each measure of the track `t`: a track MIDI has notes of.
+void addNotes(core::Song& song, std::size_t t) {
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.track(t).staff(0).measure(m).voices[0].beats = {
+            core::Beat{.duration = core::Duration(core::NoteValue::Whole),
+                       .notes = {core::Note{.pitch = core::Pitch::fromMidi(70)}}}};
+    }
+}
+
 std::size_t countOf(const std::string& data, const std::string& bytes) {
     std::size_t n = 0;
     for (auto at = data.find(bytes); at != std::string::npos; at = data.find(bytes, at + 1)) {
@@ -113,23 +124,116 @@ TEST_CASE("MIDI import leaves a file without controller 91 as it was", "[io][mid
     CHECK(imported->warnings.empty());
 }
 
-TEST_CASE("MIDI import reports the chorus and moving sends as losses", "[io][midi][effects]") {
-    const auto imported = importMidi(smf(
-        {control(0, 0, 91, 40), control(0, 0, 93, 60), control(0, 1, 91, 0), control(0, 2, 91, 0),
-         on(0, 0, 60), on(0, 1, 62), on(0, 2, 64), control(240, 0, 91, 80), // moves, and comes back
-         control(240, 0, 91, 40), control(600, 1, 91, 0),            // the send it already has
-         off(960, 0, 60), off(960, 1, 62), control(1000, 2, 91, 70), // a send from nothing
-         off(1440, 2, 64)}));
+TEST_CASE("MIDI import reports the chorus as a loss", "[io][midi][effects]") {
+    const auto imported = importMidi(
+        smf({control(0, 0, 91, 40), control(0, 0, 93, 60), on(0, 0, 60), off(960, 0, 60)}));
+    REQUIRE(imported.has_value());
+    CHECK(has(imported->warnings, imported->song.track(0).name() + ": chorus send dropped"));
+    CHECK(imported->warnings.size() == 1);
+}
+
+TEST_CASE("MIDI import keeps a reverb send that moves during the song", "[io][midi][effects]") {
+    const auto imported = importMidi(
+        smf({control(0, 0, 91, 40), control(0, 1, 91, 0), control(0, 2, 91, 0), on(0, 0, 60),
+             on(0, 1, 62), on(0, 2, 64), control(240, 0, 91, 80), // moves, and stays
+             control(600, 1, 91, 0),                              // the send it already has
+             control(1000, 2, 91, 70),                            // a send from nothing
+             control(1400, 2, 91, 70),                            // and the same again
+             off(1440, 0, 60), off(1440, 1, 62), off(1440, 2, 64)}));
     REQUIRE(imported.has_value());
     const core::Song& song = imported->song;
     REQUIRE(song.trackCount() == 3);
+    CHECK(imported->warnings.empty());
     CHECK(song.track(0).sends().reverb == 40.0 / 127.0); // the one it starts with
     CHECK(song.track(2).sends().reverb == 0.0);
-    // The three tracks share a name, so the warnings count: the chorus once,
-    // the moving sends twice (tracks 0 and 2; track 1 set the one it had).
-    const std::string who = song.track(0).name();
-    CHECK(has(imported->warnings, who + ": chorus send dropped"));
-    CHECK(has(imported->warnings, who + ": reverb send changes dropped (2 times)"));
+    const auto sendsOf = [&](std::size_t t) {
+        return std::ranges::to<std::vector<core::MixChange>>(
+            core::changesOf(song.track(t), core::MixParameter::ReverbSend));
+    };
+    // 240 ticks of 1920 to the whole note: an eighth into the measure.
+    REQUIRE(sendsOf(0).size() == 1);
+    CHECK(sendsOf(0)[0].offset == core::Fraction(1, 8));
+    CHECK(sendsOf(0)[0].value == 80.0 / 127.0);
+    CHECK_FALSE(sendsOf(0)[0].gradual);
+    CHECK(sendsOf(1).empty());
+    REQUIRE(sendsOf(2).size() == 1);
+    CHECK(sendsOf(2)[0].offset == core::Fraction(25, 48));
+    CHECK(sendsOf(2)[0].value == 70.0 / 127.0);
+    CHECK(core::hasSendChanges(song.track(0)));
+    CHECK_FALSE(core::hasSendChanges(song.track(1)));
+    CHECK_FALSE(core::hasLevelChanges(song.track(0))); // a send is no lane of the fader
+}
+
+TEST_CASE("MIDI import gives a song whose send only comes later the reverb bus",
+          "[io][midi][effects]") {
+    const auto imported =
+        importMidi(smf({on(0, 0, 60), control(480, 0, 91, 100), off(960, 0, 60)}));
+    REQUIRE(imported.has_value());
+    CHECK(imported->song.track(0).sends() == core::TrackSends{});
+    CHECK(core::hasSendChanges(imported->song.track(0)));
+    CHECK(imported->song.effects(core::ChainPlace::ofBus(core::Bus::Reverb)).size() == 1);
+}
+
+TEST_CASE("MIDI export writes a send that moves as controller 91 and reads it back",
+          "[io][midi][effects]") {
+    core::Song song = twoTracks();
+    song.appendMeasures(1);
+    addNotes(song, 1);
+    song.track(1).setSends({.reverb = 0.5});
+    song.setMixChanges(1,
+                       {{.measure = 0,
+                         .offset = core::Fraction(1, 2),
+                         .parameter = core::MixParameter::ReverbSend,
+                         .value = 1.0},
+                        {.measure = 1, .parameter = core::MixParameter::ReverbSend, .value = 0.0}});
+    const auto exported = exportMidi(song);
+    // 64 from the start, 127 half-way into the measure, 0 in the next, on the
+    // second track's channel.
+    CHECK(countOf(exported.data, std::string{'\xB1', 91, 64}) == 1);
+    CHECK(countOf(exported.data, std::string{'\xB1', 91, 127}) == 1);
+    CHECK(countOf(exported.data, std::string{'\xB1', 91, 0}) == 1);
+    CHECK(countOf(exported.data, std::string{'\xB0', 91}) == 0);
+    CHECK(exported.warnings.empty());
+    const auto back = importMidi(bytesOf(exported.data));
+    REQUIRE(back.has_value());
+    const core::Song& again = back->song;
+    REQUIRE(again.trackCount() == 2);
+    CHECK(again.track(1).sends().reverb == 64.0 / 127.0);
+    const auto changes = std::ranges::to<std::vector<core::MixChange>>(
+        core::changesOf(again.track(1), core::MixParameter::ReverbSend));
+    REQUIRE(changes.size() == 2);
+    CHECK(changes[0].offset == core::Fraction(1, 2));
+    CHECK(changes[0].value == 1.0);
+    CHECK(changes[1].measure == 1);
+    CHECK(changes[1].value == 0.0);
+}
+
+TEST_CASE("MIDI export steps a gradual send on one value at a time", "[io][midi][effects]") {
+    core::Song song = twoTracks();
+    addNotes(song, 1);
+    song.track(1).setSends({.reverb = 0.5});
+    song.setMixChanges(1, {{.measure = 0,
+                            .offset = core::Fraction(1, 8),
+                            .parameter = core::MixParameter::ReverbSend,
+                            .value = 0.0,
+                            .gradual = true},
+                           {.measure = 0,
+                            .offset = core::Fraction(1, 2),
+                            .parameter = core::MixParameter::ReverbSend,
+                            .value = 1.0}});
+    const auto exported = exportMidi(song);
+    // Running status leaves the status byte out of all but the first, so read it
+    // back: the standing 64, then 0 to 127, every value between as a change.
+    const auto back = importMidi(bytesOf(exported.data));
+    REQUIRE(back.has_value());
+    REQUIRE(back->song.trackCount() == 2);
+    CHECK(back->song.track(1).sends().reverb == 64.0 / 127.0);
+    const auto changes = std::ranges::to<std::vector<core::MixChange>>(
+        core::changesOf(back->song.track(1), core::MixParameter::ReverbSend));
+    REQUIRE(changes.size() == 128);
+    CHECK(changes.front().value == 0.0);
+    CHECK(changes.back().value == 1.0);
+    CHECK_FALSE(changes.front().gradual);
 }
 
 TEST_CASE("MIDI export writes the reverb send as controller 91 and reads it back",
@@ -169,4 +273,12 @@ TEST_CASE("MIDI export lists the effects it cannot hold", "[io][midi][effects]")
     CHECK(has(exported.warnings, who + ": effects dropped"));
     CHECK(has(exported.warnings, "master effects dropped"));
     CHECK_FALSE(has(exported.warnings, "reverb effects dropped"));
+}
+
+TEST_CASE("MIDI export says a delay send that moves is dropped", "[io][midi][effects]") {
+    core::Song song = twoTracks();
+    song.setMixChanges(1,
+                       {{.measure = 0, .parameter = core::MixParameter::DelaySend, .value = 0.5}});
+    const auto exported = exportMidi(song);
+    CHECK(has(exported.warnings, song.track(1).name() + ": delay send dropped"));
 }

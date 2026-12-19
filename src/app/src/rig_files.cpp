@@ -11,6 +11,7 @@
 
 #include "rig_editor.hpp"
 #include "rig_strip.hpp"
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QStringList>
 
@@ -56,7 +57,41 @@ bool playsFiles(core::EffectKind kind) {
     return kind == core::EffectKind::Capture || kind == core::EffectKind::Cabinet;
 }
 
+// The words of core's built-in cabinets (core::builtinCabinets()), marked for
+// the translation files: core has no Qt, so the app translates them as written.
+const char* const kCabinetWords[] = {
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "One 12-inch speaker in a closed box: tight low end with a bump, lively top."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "One 12-inch speaker in an open-backed combo: less bass, airy and bright."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Two 12-inch speakers in a closed box: fuller and wider than a single one."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Two 12-inch speakers in an open back: open and chimey, with some body."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "Four 12-inch speakers in a closed stack: deep and dark with a firm midrange."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Four 12-inch speakers in an open-backed stack: big and airy, less boom."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top."),
+};
+
 } // namespace
+
+QString RigFiles::cabinetDescription(const std::string& words) {
+    return QCoreApplication::translate("ghostnote::app::RigFiles", words.c_str());
+}
+
+QStringList RigFiles::cabinetWords() {
+    QStringList list;
+    for (const char* words : kCabinetWords) {
+        list.push_back(QString::fromUtf8(words));
+    }
+    return list;
+}
 
 RigFiles::RigFiles(QObject* parent) : QObject(parent) {}
 
@@ -253,8 +288,9 @@ QVariantMap RigFiles::fileMap(const Open& open, std::size_t slot) const {
         file.missing() ? std::nullopt : core::builtinCabinetOf(file);
     map.insert(QStringLiteral("designed"), designed.has_value());
     map.insert(QStringLiteral("description"),
-               designed ? qs(std::string(core::builtinCabinets()[*designed].description))
-                        : QString());
+               designed
+                   ? cabinetDescription(std::string(core::builtinCabinets()[*designed].description))
+                   : QString());
     const bool ready = describedKey_ == descriptionKey(open) && slot < described_.files.size();
     const FileFacts* facts = ready ? &described_.files[slot] : nullptr;
     QString state = file.missing()     ? QStringLiteral("missing")

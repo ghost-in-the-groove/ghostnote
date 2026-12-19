@@ -317,8 +317,7 @@ int runPresetSave(bool json, const PresetSaveOptions& options) {
 
 void addPresetCommands(CLI::App& app, Context& context) {
     auto options = std::make_shared<PresetsOptions>();
-    auto* presets = app.add_subcommand(
-        "presets", "List presets");
+    auto* presets = app.add_subcommand("presets", "List presets");
     presets->add_option("--kind", options->kind, "Only the presets of this kind of effect");
     presets->add_flag("--chains", options->chains, "Only the presets of whole chains");
     presets->add_option("--folder", options->folder,
@@ -329,8 +328,7 @@ void addPresetCommands(CLI::App& app, Context& context) {
         [&context, options] { context.exitCode = runPresets(context.json, *options); });
 
     auto save = std::make_shared<PresetSaveOptions>();
-    auto* saveCommand = app.add_subcommand(
-        "preset-save", "Save an effect or chain as a preset");
+    auto* saveCommand = app.add_subcommand("preset-save", "Save an effect or chain as a preset");
     saveCommand->add_option("file", save->file, "A .ghost file or any file import reads")
         ->required();
     saveCommand->add_option("chain", save->chain, "A track's number, reverb, delay or master")

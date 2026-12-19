@@ -9,6 +9,7 @@
 #include "held_bytes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -364,6 +365,40 @@ std::size_t RemoveTrack::heldBytes() const noexcept {
     return track_ ? approximateBytes(*track_) : 0;
 }
 
+namespace {
+
+std::size_t headerBytes(const MeasureHeader& header) noexcept {
+    return sizeof(MeasureHeader) + detail::heapBytes(header.tempoChanges) +
+           detail::heapBytes(header.section);
+}
+
+std::size_t songInfoBytes(const SongInfo& info) noexcept {
+    static constexpr std::array<std::string SongInfo::*, 9> kFields{
+        &SongInfo::title,     &SongInfo::subtitle,    &SongInfo::artist,
+        &SongInfo::album,     &SongInfo::words,       &SongInfo::music,
+        &SongInfo::copyright, &SongInfo::transcriber, &SongInfo::notes,
+    };
+    std::size_t bytes = sizeof(SongInfo);
+    for (const auto field : kFields) {
+        bytes += detail::heapBytes(info.*field);
+    }
+    return bytes;
+}
+
+} // namespace
+
+std::size_t SetMeasureHeader::heldBytes() const noexcept {
+    return headerBytes(header_);
+}
+
+std::size_t SetSongInfo::heldBytes() const noexcept {
+    return songInfoBytes(info_);
+}
+
+std::size_t SetTrackName::heldBytes() const noexcept {
+    return detail::heapBytes(name_);
+}
+
 std::size_t ReplaceMeasure::heldBytes() const noexcept {
     return approximateBytes(content_.get());
 }
@@ -377,7 +412,10 @@ void ReplaceSong::revert(Song& song) {
 }
 
 std::size_t ReplaceSong::heldBytes() const noexcept {
-    std::size_t bytes = held_.measureCount() * sizeof(MeasureHeader);
+    std::size_t bytes = songInfoBytes(held_.info());
+    for (std::size_t m = 0; m < held_.measureCount(); ++m) {
+        bytes += headerBytes(held_.measureHeader(m));
+    }
     for (std::size_t t = 0; t < held_.trackCount(); ++t) {
         bytes += approximateBytes(held_.track(t));
     }

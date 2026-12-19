@@ -157,6 +157,7 @@ public:
     void revert(Song& song) override;
     /// Names what changed, e.g. "Change time signature", once applied.
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when only the section name or the double barline did.
     [[nodiscard]] Changes changes() const noexcept override { return changes_; }
 
@@ -176,6 +177,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kEditSongInfo;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The credits are drawn; none of it sounds.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -393,6 +395,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kRenameTrack;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The name is drawn; it is not part of the sequence.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = !abbreviated_, .sound = false};

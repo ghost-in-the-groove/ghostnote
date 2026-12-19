@@ -147,12 +147,14 @@ private:
     void commitRemovePoint(const Target& target, int track, std::size_t measure,
                            const core::Fraction& offset);
 
+    void previewDragValue(const Target& target, int track, double value);
+    void restoreDragPreview();
     void invalidateGeometry();
     void ensureGeometry() const;
     void syncSelectionWithSong();
     void updateHover();
     void setDragging(bool dragging);
-    void cancelDrag();
+    void cancelDrag(bool restorePreview = true);
     void openContextAt(double x, double y);
 
     void drawZeroGuide(QPainter* painter, const Target& target) const;
@@ -183,6 +185,10 @@ private:
     bool dragging_ = false;
     MixLaneDrag drag_{};
     double dragOriginalValue_ = 0.0;
+    bool dragPreviewed_ = false;
+    int dragTrack_ = -1;
+    int dragEffectId_ = 0;
+    std::optional<Target> dragTarget_;
 
     std::optional<PointRef> contextPoint_;
     std::optional<MixLanePlace> contextPlace_;

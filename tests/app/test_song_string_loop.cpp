@@ -192,6 +192,36 @@ struct Harness {
 
 } // namespace
 
+TEST_CASE("SongString keeps section names inside their time spans", "[app][songstring]") {
+    Harness h;
+    REQUIRE(findItem(h.songString.get(), QStringLiteral("timeMark0")) != nullptr);
+    const QVariantList sections{
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("A very long opening section")},
+                    {QStringLiteral("seconds"), 0.0}},
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("Verse")},
+                    {QStringLiteral("seconds"), 2.0}}};
+    h.songString->setProperty("sections", sections);
+    QCoreApplication::processEvents();
+
+    auto* label = findItem(h.songString.get(), QStringLiteral("sectionName0"));
+    REQUIRE(label != nullptr);
+    CHECK(label->isVisible());
+    CHECK(label->property("text").toString() == QStringLiteral("A very long opening section"));
+    CHECK(label->mapToItem(h.songString.get(), QPointF(label->width(), 0)).x() <= h.xAt(2.0));
+
+    CHECK(findItem(h.songString.get(), QStringLiteral("timeMark0")) == nullptr);
+    const QPointF name = label->mapToScene(QPointF(30, label->height() / 2));
+    sendMouse(h.window, QEvent::MouseButtonPress, name);
+    sendMouse(h.window, QEvent::MouseButtonRelease, name);
+    REQUIRE(h.spy->seeks.size() == 1);
+    CHECK(h.spy->seeks.front() == 0.0);
+
+    h.songString->setWidth(120);
+    QCoreApplication::processEvents();
+    CHECK_FALSE(label->isVisible());
+    CHECK(h.warnings.empty());
+}
+
 TEST_CASE("SongString loop handles: visibility and AccessibleControls walk", "[app][songstring]") {
     Harness h;
     QQuickItem* start = h.startHandle();

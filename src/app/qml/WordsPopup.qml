@@ -33,11 +33,14 @@ Sheet {
     }
 
     width: 320
+    // ScoreView keeps an eight-pixel margin above and below the card.
+    height: parent ? Math.min(implicitHeight, Math.max(0, parent.height - 16)) : implicitHeight
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
     onAboutToShow: {
         root.opening();
+        suggestions.contentY = 0;
         nameField.text = root.current;
     }
     onOpened: {
@@ -96,21 +99,47 @@ Sheet {
             onClicked: root.explore(nameField.text)
         }
 
-        // The words the song has already, one click away.
-        Flow {
+        // A taller command bar or an open lower panel can leave only a
+        // few rows of suggestions. Keep typing and the actions in place.
+        Flickable {
+            id: suggestions
+
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            implicitHeight: choices.implicitHeight
             visible: root.offered.length > 0
-            spacing: 5
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: choices.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
-            Repeater {
-                model: root.offered
+            Flow {
+                id: choices
 
-                delegate: Chip {
-                    required property string modelData
+                width: Math.max(0, suggestions.width - 12)
+                spacing: 5
 
-                    text: modelData
-                    on: modelData === root.current
-                    onClicked: root.apply(modelData)
+                Repeater {
+                    model: root.offered
+
+                    delegate: Chip {
+                        required property string modelData
+
+                        width: Math.min(implicitWidth, choices.width)
+                        text: modelData
+                        on: modelData === root.current
+                        onClicked: root.apply(modelData)
+                        onActiveFocusChanged: {
+                            if (!activeFocus)
+                                return;
+                            if (y < suggestions.contentY)
+                                suggestions.contentY = y;
+                            else if (y + height > suggestions.contentY + suggestions.height)
+                                suggestions.contentY = y + height - suggestions.height;
+                        }
+                    }
                 }
             }
         }

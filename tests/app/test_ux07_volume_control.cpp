@@ -749,3 +749,20 @@ TEST_CASE(
                 static_cast<long long>(rows.size()), askedShort, static_cast<double>(runNs) / 1e6,
                 static_cast<double>(runNs) / (1e3 * kTicks));
 }
+
+TEST_CASE("Track controls hide values before switching to short names", "[app][tracks]") {
+    SurfaceRig rig;
+    REQUIRE(rig.setupSurfaces(1));
+    rig.settings->setProperty("timeline", true);
+    rig.tracksPane->setWidth(900);
+    rig.settings->setProperty("side", 530);
+    REQUIRE(rig.tracksPane->property("showValues").toBool());
+    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
+    rig.settings->setProperty("side", 415);
+    CHECK_FALSE(rig.tracksPane->property("showValues").toBool());
+    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
+    rig.settings->setProperty("side", 318);
+    CHECK(rig.tracksPane->property("shortNames").toBool());
+    CHECK(rig.tracksPane->property("names").toBool());
+    CHECK(rig.filteredWarnings().isEmpty());
+}

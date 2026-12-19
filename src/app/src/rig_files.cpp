@@ -60,8 +60,9 @@ bool playsFiles(core::EffectKind kind) {
 // The words of core's built-in cabinets (core::builtinCabinets()), marked for
 // the translation files: core has no Qt, so the app translates them as written.
 const char* const kCabinetWords[] = {
-    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
-                      "One 12-inch speaker in a closed box: tight low end with a bump, lively top."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "One 12-inch speaker in a closed box: tight low end with a bump, lively top."),
     QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
                       "One 12-inch speaker in an open-backed combo: less bass, airy and bright."),
     QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
@@ -287,8 +288,9 @@ QVariantMap RigFiles::fileMap(const Open& open, std::size_t slot) const {
         file.missing() ? std::nullopt : core::builtinCabinetOf(file);
     map.insert(QStringLiteral("designed"), designed.has_value());
     map.insert(QStringLiteral("description"),
-               designed ? cabinetDescription(std::string(core::builtinCabinets()[*designed].description))
-                        : QString());
+               designed
+                   ? cabinetDescription(std::string(core::builtinCabinets()[*designed].description))
+                   : QString());
     const bool ready = describedKey_ == descriptionKey(open) && slot < described_.files.size();
     const FileFacts* facts = ready ? &described_.files[slot] : nullptr;
     QString state = file.missing()     ? QStringLiteral("missing")

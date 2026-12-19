@@ -597,6 +597,13 @@ Item {
                             elide: Text.ElideRight
                             Accessible.ignored: true
 
+                            ToolTip.visible: nameHover.hovered
+                            ToolTip.delay: Theme.tipDelay
+                            ToolTip.text: qsTr("%1 · Double-click or press F2 to rename").arg(row.modelData.name)
+                            HoverHandler {
+                                id: nameHover
+                                cursorShape: Qt.IBeamCursor
+                            }
                             TapHandler {
                                 onTapped: row.forceActiveFocus(Qt.MouseFocusReason)
                                 onDoubleTapped: row.rename()
@@ -972,6 +979,7 @@ Item {
         activeFocusOnTab: true
         Accessible.role: Accessible.Separator
         Accessible.name: qsTr("Track controls width")
+        onDoubleClicked: root.resizeSide(530)
         Keys.onLeftPressed: root.resizeSide(root.side - 12)
         Keys.onRightPressed: root.resizeSide(root.side + 12)
         Keys.onPressed: event => {

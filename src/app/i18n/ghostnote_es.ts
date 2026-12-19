@@ -9363,6 +9363,10 @@
         <translation>%1 · Clic derecho para cambiar el color</translation>
     </message>
     <message>
+        <source>%1 · Double-click or press F2 to rename</source>
+        <translation>%1 · Doble clic o F2 para cambiar el nombre</translation>
+    </message>
+    <message>
         <source>Track name</source>
         <translation>Nombre de la pista</translation>
     </message>

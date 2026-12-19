@@ -8870,6 +8870,21 @@
     </message>
 </context>
 <context>
+    <name>ThemeGallery</name>
+    <message>
+        <source>Apply these colours to the current theme.</source>
+        <translation>Aplica estos colores al tema actual.</translation>
+    </message>
+    <message>
+        <source>Use this theme and its saved palette.</source>
+        <translation>Usa este tema con su paleta guardada.</translation>
+    </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
+    </message>
+</context>
+<context>
     <name>TrackCard</name>
     <message>
         <source>%1. Open the equaliser</source>
@@ -14680,21 +14695,6 @@
     <message>
         <source>Keep the window&apos;s place, size, panels, zoom, page and view in this file instead of the settings, also with --smoke-test.</source>
         <translation>Guardar la posición, el tamaño, los paneles, el zoom, la página y la vista de la ventana en este archivo en lugar de en los ajustes, también con --smoke-test.</translation>
-    </message>
-</context>
-<context>
-    <name>ThemeGallery</name>
-    <message>
-        <source>Apply these colours to the current theme.</source>
-        <translation>Aplica estos colores al tema actual.</translation>
-    </message>
-    <message>
-        <source>Use this theme and its saved palette.</source>
-        <translation>Usa este tema con su paleta guardada.</translation>
-    </message>
-    <message>
-        <source>Colour palette</source>
-        <translation>Paleta de colores</translation>
     </message>
 </context>
 </TS>

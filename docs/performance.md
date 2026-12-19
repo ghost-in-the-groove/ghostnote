@@ -1323,6 +1323,54 @@ through the shared build slot on the `20`-track × `500`-measure large song
 - **Sizes (`release`)**: `PlayedNote` `64 B`, `NoteEvent` `32 B`, `PlayedMeasure` `24 B`, `NoteTiming` `4 B`, `NoteVelocity` `2 B`, `core::Note` `56 B`, `core::NoteEffects` `48 B`, `core::Beat` `144 B`, `core::Measure` `120 B`. Because `NoteTiming` and `NoteVelocity` live inline inside `NoteEffects` (and fit in `PlayedNote`'s padding), `core::approximateBytes()` (`21,846,720 B`) and `Sequence` storage (`20.49 MB` / `40.98 MB`) cost `+0 B` extra when overrides are unused or used.
 - **Sequencing overhead**: on plain songs without overrides (`!timingOverride.isCustom()`), `Sequence` takes `24.74 ms` (`25.23 ms` median; `33.04 ms` / `33.14 ms` repeated), `+2.4 ms` (`~15 ns/note`) and `+4.1 ms` (`~13 ns/played note`) above the `2026-11-26` row before ADR-0211 (with ADR-0211, ADR-0303, ADR-0306, rig/wah lanes, and bass techniques added since). Only notes with custom played timing pay the cross-measure timing walk (`+11.52 ms` / `~72 ns/note` when every note sets `playedLength` + `velocity`) and `stable_sort` reorder (`+21.48 ms` / `~134 ns/note` when every note also sets `startOffset`).
 
+**2026-12-19, piano roll memory, playback follow, and edit timing (`release` package and `release` preset).** Reference machine (AMD Ryzen 9 5900X, 12 cores / 24 threads, Windows 11 26300, MSVC 19.44, Direct3D 11), `main` at `f766ed5d`, measured through the shared build slot.
+
+1. **Panel memory and processor while following playback (`scripts/usage.py`, `release` package).** `1280 × 860` window (`--size 1280x860`), `--hold 10` (second 5 s sampled), `--lower-panel` opening the `piano-roll` tab (`NotesLaneView` + `DynamicsLaneView` stacked under `TimeAxis`), built-in synthesizer for `--play`, medians of `3` runs on the generated `large` (`20` tracks × `500` measures, `120,624` notes, `0.32 MiB` `.ghost`) and `huge` (`20` tracks × `1500` measures, `360,032` notes, `0.95 MiB` `.ghost`) songs:
+
+| Scenario | WS (MiB) | Private commit (MiB) | Peak WS / commit (MiB) | Held CPU (% of 1 core) | Total CPU (s) | Wake-ups/s | Switches/s | Frames/s | Audio median / p99 / worst (µs, 0 overruns) |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---|
+| Large, idle (panel closed) | `232.0` | `248.0` | `282.6 / 276.9` | `0.00 %` | `1.50` | `0.4` | `165.3` | `0.0` | — |
+| Large, idle (`--lower-panel`) | `242.6` | `248.0` | `289.4 / 292.0` | `0.00 %` | `1.59` | `0.2` | `165.5` | `0.0` | — |
+| Huge, idle (panel closed) | `298.1` | `314.2` | `452.9 / 437.5` | `0.69 %` | `2.36` | `6.2` | `229.5` | `0.0` | — |
+| Huge, idle (`--lower-panel`) | `327.5` | `328.9` | `446.9 / 430.5` | `0.35 %` | `2.42` | `1.2` | `173.9` | `0.0` | — |
+| Large, playing (panel closed) | `236.3` | `247.8` | `285.0 / 279.6` | `6.24 %` | `1.89` | `130.6` | `1520.1` | `62.4` | `208.4 / 264.5 / 340.9` |
+| Large, playing (`--lower-panel`, following) | `264.4` | `263.6` | `292.1 / 293.9` | `10.39 %` | `2.67` | `130.8` | `1516.7` | `62.4` | `205.5 / 264.5 / 306.0` |
+| Huge, playing (panel closed) | `317.8` | `332.7` | `446.2 / 428.9` | `6.23 %` | `3.23` | `131.2` | `1538.5` | `62.6` | `212.6 / 269.1 / 312.6` |
+| Huge, playing (`--lower-panel`, following) | `345.0` | `344.6` | `448.0 / 430.7` | `11.10 %` | `3.38` | `129.6` | `1526.0` | `62.6` | `215.6 / 296.4 / 392.0` |
+
+- **Memory delta (`--lower-panel` vs closed)**: `+10.6 MiB` WS (`+0.0 MiB` private commit) on idle `large`, `+29.5 MiB` WS (`+14.7 MiB` private) on idle `huge`, `+28.0 MiB` WS (`+15.8 MiB` private) on playing `large`, and `+27.2 MiB` WS (`+11.9 MiB` private) on playing `huge` (`+2` threads, `+17` to `+20` handles).
+- **Playback follow cost**: opening the piano roll adds `+4.15 %` of one core on `large` (`10.39 %` vs `6.24 %`) and `+4.87 %` on `huge` (`11.10 %` vs `6.23 %`) with zero extra event-loop wake-ups (`130.8` vs `130.6` / `129.6` vs `131.2`), zero dropped frames (`62.4` / `62.6 frames/s`), and `0` audio block overruns.
+- **Typing in the score (`--type-notes 40`, `large` song)**: with the panel closed (`36` of `40` notes shown), key-to-frame took `13.1 ms` median / `23.6 ms` p95 / `41.4 ms` worst (`5.0 ms` layout). With `--lower-panel` open, `29` of `40` notes hit the `3 s` page-paint timeout on the shared desktop (`11` of `40` shown, `35.1 ms` median / `169.9 ms` p95 & worst, `17.5 ms` layout).
+
+2. **Piano roll view, drag preview, and follow micro-benchmarks (`ghostnote.py bench -- "[piano-roll]"`, `release` preset).** Measured on the `20`-track × `500`-measure `largeSong()` (`80,000` beats, `160,000` notes) with an `18 s` (`1080 × 200` / `1080 × 64`) viewport at `60 px/s` (`88` pitch rows, `2,520` visible bars across `20` tracks, `36` ruler marks), Catch2 `100`-sample mean (`sd`):
+
+| Operation | Mean (`sd`) |
+|---|---|
+| `notesLaneRows` unfolded (`20` tracks) | `525.98 µs` (`87.18 µs`) |
+| `notesLaneRows` folded (`20` tracks) | `103.35 µs` (`20.66 µs`) |
+| `timeMarks` (`18 s` window at `60 px/s`) | `675.6 ns` (`91.8 ns`) |
+| `notesLaneGeometry` (`18 s`, primary + `19` ghost tracks) | `96.45 µs` (`2.55 µs`) |
+| `notesLaneGeometry` live drag preview step (no `Song` copy) | `102.65 µs` (`13.09 µs`) |
+| `dynamicsLaneGeometry` (`18 s` window) | `9.13 µs` (`0.96 µs`) |
+| `TimeAxis::setPosition` following (within page) | `9.59 ns` (`0.14 ns`) |
+| `TimeAxis::setPosition` following (triggers page turn) | `317.85 ns` (`9.03 ns`) |
+| `NotesLaneView::paint` (`1080 × 200`, `2,520` bars) | `8.33 ms` (`0.79 ms`) |
+| `DynamicsLaneView::paint` (`1080 × 64`) | `748.92 µs` (`12.88 µs`) |
+
+3. **Time of edits made in the piano roll (`ghostnote.py bench -- "[piano-roll]"`, `release` preset).** Measured on `largeSong()` (`20` tracks × `500` measures, measure `250`) both as `core::Document` command + undo (`100`-sample Catch2 mean / `sd`) and as full `ScoreDocument` edits with `NotesLaneView` + `DynamicsLaneView` repaint (`n = 15` median / max):
+
+| Edit | `core` command + undo (`100`-sample mean / `sd`) | `ScoreDocument` interface dispatch (`n=15` median / max) | `ScoreDocument` + lane paint round-trip (`n=15` median / max) | Layouts triggered |
+|---|---|---|---|---:|
+| `addRollNote` (`voice 1`) | `4.37 µs` (`0.76 µs`) | `0.678 ms` (`0.926 max`) | `40.67 ms` (`48.38 max`) | `1` |
+| `moveRollNote` (`pitch +2`) | `2.39 µs` (`0.09 µs`) | `0.731 ms` (`0.861 max`) | `42.78 ms` (`45.19 max`) | `1` |
+| `resizeRollNote` (`1/8 -> 1/16`) | `2.57 µs` (`0.73 µs`) | `0.671 ms` (`1.025 max`) | `42.24 ms` (`44.60 max`) | `1` |
+| `setRollNoteVelocity` (`val = 96`) | `2.35 µs` (`0.17 µs`) | `0.639 ms` (`0.856 max`) | `40.35 ms` (`45.60 max`) | `1` |
+| `applyRollTimings` (`start -15, len 220`) | `1.12 µs` (`0.10 µs`) | `0.660 ms` (`1.016 max`) | `47.84 ms` (`60.27 max`) | `1` |
+| `humanizeRollNotes` (`8` notes) | `2.37 µs` (`0.23 µs`) | — | — | — |
+| `quantizePlayedStarts` (`8` notes) | `1.92 µs` (`0.36 µs`) | — | — | — |
+
+- Every `ScoreDocument` piano roll edit holds the interface thread for `0.64–0.73 ms` (median; `<= 1.03 ms` worst) and completes full worker relayout/resequencing plus lane painting in `40.4–47.8 ms`. On `main` at `f766ed5d`, `setRollNoteVelocity` and `applyRollTimings` still trigger `1` layout (`ADR-0111` no-layout velocity/timing separation pending).
+
 ## The guitar rig's convolution
 
 **2026-12-10, the cabinet's convolution against JUCE's (ADR-0410, section

@@ -4578,18 +4578,6 @@
         <translation>Ninguna</translation>
     </message>
     <message>
-        <source>The measure before</source>
-        <translation>El compás anterior</translation>
-    </message>
-    <message>
-        <source>The two measures before</source>
-        <translation>Los dos compases anteriores</translation>
-    </message>
-    <message>
-        <source>Play the measure, or the two measures, before this one: the sign takes the place of the music here</source>
-        <translation>Tocar el compás, o los dos compases, anteriores a este: el signo ocupa el lugar de la música aquí</translation>
-    </message>
-    <message>
         <source>Tempo</source>
         <translation>Tempo</translation>
     </message>
@@ -4622,16 +4610,16 @@
         <translation>Acelerar o frenar hasta el siguiente cambio de tempo</translation>
     </message>
     <message>
-        <source>Repeat barlines</source>
-        <translation>Barras de repetición</translation>
-    </message>
-    <message>
         <source>Swing</source>
         <translation>Swing</translation>
     </message>
     <message>
         <source>Straight</source>
         <translation>Sin swing</translation>
+    </message>
+    <message>
+        <source>Current staff</source>
+        <translation>Pentagrama actual</translation>
     </message>
     <message>
         <source>Triplet eighths</source>
@@ -4658,6 +4646,38 @@
         <translation>Semicorcheas escocesas</translation>
     </message>
     <message>
+        <source>1 measure</source>
+        <translation>1 compás</translation>
+    </message>
+    <message>
+        <source>2 measures</source>
+        <translation>2 compases</translation>
+    </message>
+    <message>
+        <source>Staff: %1 · Measure %2 of %3</source>
+        <translation>Pentagrama: %1 · Compás %2 de %3</translation>
+    </message>
+    <message>
+        <source>Measure settings</source>
+        <translation>Ajustes del compás</translation>
+    </message>
+    <message>
+        <source>Time, key, clef, tuning, tempo, swing and barline style</source>
+        <translation>Compás, armadura, clave, afinación, tempo, swing y barra</translation>
+    </message>
+    <message>
+        <source>Time, key and tempo</source>
+        <translation>Compás, armadura y tempo</translation>
+    </message>
+    <message>
+        <source>Scope: All tracks · From measure %1 until the next change.</source>
+        <translation>Ámbito: Todas las pistas · Desde el compás %1 hasta el siguiente cambio.</translation>
+    </message>
+    <message>
+        <source>Scope: %1 only · From measure %2 until the next change.</source>
+        <translation>Ámbito: Solo %1 · Desde el compás %2 hasta el siguiente cambio.</translation>
+    </message>
+    <message>
         <source>Keep unchanged</source>
         <translation>Mantener sin cambios</translation>
     </message>
@@ -4678,16 +4698,24 @@
         <translation>Conserva la digitación y cambia el sonido.</translation>
     </message>
     <message>
+        <source>Staff tuning of %1 from measure 1 (%2).</source>
+        <translation>Afinación del pentagrama de %1 desde el compás 1 (%2).</translation>
+    </message>
+    <message>
+        <source>Applies to %1 from measure %2 until the next tuning change.</source>
+        <translation>Se aplica a %1 desde el compás %2 hasta el siguiente cambio de afinación.</translation>
+    </message>
+    <message>
         <source>Swing and barline</source>
         <translation>Swing y barra final</translation>
     </message>
     <message>
-        <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
-        <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
+        <source>Scope: All tracks · Swing from measure %1 until next change; barline closes measure %1.</source>
+        <translation>Ámbito: Todas las pistas · Swing desde el compás %1 hasta el siguiente cambio; la barra cierra el compás %1.</translation>
     </message>
     <message>
-        <source>From this measure until the next change.</source>
-        <translation>Desde este compás hasta el siguiente cambio.</translation>
+        <source>Play pairs of eighths or sixteenths long and short, as in a shuffle</source>
+        <translation>Tocar los pares de corcheas o semicorcheas largo y corto, como en un shuffle</translation>
     </message>
     <message>
         <source>Section</source>
@@ -4724,6 +4752,122 @@
     <message>
         <source>To double coda</source>
         <translation>A la doble coda</translation>
+    </message>
+    <message>
+        <source>Barline style</source>
+        <translation>Estilo de barra</translation>
+    </message>
+    <message>
+        <source>Structure &amp; repeats</source>
+        <translation>Estructura y repeticiones</translation>
+    </message>
+    <message>
+        <source>Measure repeats (simile), repeat signs, endings, sections and jumps</source>
+        <translation>Repeticiones de compás (simile), signos de repetición, casillas, secciones y saltos</translation>
+    </message>
+    <message>
+        <source>Measure repeat (simile)</source>
+        <translation>Repetición de compás (simile)</translation>
+    </message>
+    <message>
+        <source>Scope: %1 only · Measure %2.</source>
+        <translation>Ámbito: Solo %1 · Compás %2.</translation>
+    </message>
+    <message>
+        <source>Simile sign</source>
+        <translation>Signo de simile</translation>
+    </message>
+    <message>
+        <source>Measure repeat: None</source>
+        <translation>Repetición de compás: Ninguna</translation>
+    </message>
+    <message>
+        <source>Play this measure&apos;s own music; clears any simile sign</source>
+        <translation>Tocar la música propia de este compás; borra cualquier signo de simile</translation>
+    </message>
+    <message>
+        <source>Measure repeat: 1 measure</source>
+        <translation>Repetición de compás: 1 compás</translation>
+    </message>
+    <message>
+        <source>Repeat the preceding measure on this staff</source>
+        <translation>Repetir el compás anterior en este pentagrama</translation>
+    </message>
+    <message>
+        <source>Measure repeat: 2 measures</source>
+        <translation>Repetición de compás: 2 compases</translation>
+    </message>
+    <message>
+        <source>Repeat the two preceding measures across two measures on this staff</source>
+        <translation>Repetir los dos compases anteriores a lo largo de dos compases en este pentagrama</translation>
+    </message>
+    <message>
+        <source>Plays measure %1 again in measure %2 on %3; clearing writes out its notes.</source>
+        <translation>Vuelve a tocar el compás %1 en el compás %2 en %3; al quitarlo se escriben sus notas.</translation>
+    </message>
+    <message>
+        <source>Repeats two preceding measures on %1; clearing writes out their notes.</source>
+        <translation>Repite dos compases anteriores en %1; al quitarlo se escriben sus notas.</translation>
+    </message>
+    <message>
+        <source>Available from measure 2 on %1.</source>
+        <translation>Disponible desde el compás 2 en %1.</translation>
+    </message>
+    <message>
+        <source>Needs matching measure lengths on %1.</source>
+        <translation>Requiere compases de igual duración en %1.</translation>
+    </message>
+    <message>
+        <source>1-measure repeat copies measure %1 on %2.</source>
+        <translation>La repetición de 1 compás copia el compás %1 en %2.</translation>
+    </message>
+    <message>
+        <source>Repeats measure %1, or measures %2–%3, on %4.</source>
+        <translation>Repite el compás %1, o los compases %2–%3, en %4.</translation>
+    </message>
+    <message>
+        <source>Repeat signs and alternate endings</source>
+        <translation>Signos de repetición y casillas</translation>
+    </message>
+    <message>
+        <source>Scope: All tracks · Measure %1.</source>
+        <translation>Ámbito: Todas las pistas · Compás %1.</translation>
+    </message>
+    <message>
+        <source>Repeat signs</source>
+        <translation>Signos de repetición</translation>
+    </message>
+    <message>
+        <source>Repeat start</source>
+        <translation>Inicio de repetición</translation>
+    </message>
+    <message>
+        <source>Open a repeated passage at this measure</source>
+        <translation>Abrir un pasaje repetido en este compás</translation>
+    </message>
+    <message>
+        <source>Repeat end</source>
+        <translation>Fin de repetición</translation>
+    </message>
+    <message>
+        <source>Close a repeated passage at this measure</source>
+        <translation>Cerrar un pasaje repetido en este compás</translation>
+    </message>
+    <message>
+        <source>Alternate endings</source>
+        <translation>Casillas de repetición</translation>
+    </message>
+    <message>
+        <source>Ending %1</source>
+        <translation>Casilla %1</translation>
+    </message>
+    <message>
+        <source>Scope: All tracks · Starts at measure %1.</source>
+        <translation>Ámbito: Todas las pistas · Comienza en el compás %1.</translation>
+    </message>
+    <message>
+        <source>Section name</source>
+        <translation>Nombre de sección</translation>
     </message>
     <message>
         <source>Jump</source>
@@ -4798,16 +4942,8 @@
         <translation>Los compases %1–%2 están seleccionados; aquí solo cambia este.</translation>
     </message>
     <message>
-        <source>Time, tempo and section</source>
-        <translation>Compás, tempo y sección</translation>
-    </message>
-    <message>
         <source>Tempo change</source>
         <translation>Cambio de tempo</translation>
-    </message>
-    <message>
-        <source>Repeats and endings</source>
-        <translation>Repeticiones y casillas</translation>
     </message>
     <message>
         <source>End</source>
@@ -4842,24 +4978,8 @@
         <translation>Clave y afinación</translation>
     </message>
     <message>
-        <source>Measure repeat</source>
-        <translation>Repetición de compás</translation>
-    </message>
-    <message>
-        <source>Endings</source>
-        <translation>Casillas</translation>
-    </message>
-    <message>
         <source>%1.</source>
         <translation>%1.</translation>
-    </message>
-    <message>
-        <source>Barline</source>
-        <translation>Barra</translation>
-    </message>
-    <message>
-        <source>Double</source>
-        <translation>Doble</translation>
     </message>
     <message>
         <source>Close this measure with a double barline, as at the end of a section</source>

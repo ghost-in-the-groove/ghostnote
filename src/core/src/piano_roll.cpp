@@ -131,13 +131,16 @@ public:
         return it->second;
     }
 
-    [[nodiscard]] std::unique_ptr<Command> buildCommand(std::string_view commandName) {
+    [[nodiscard]] std::unique_ptr<Command> buildCommand(
+        std::string_view commandName,
+        ReplaceMeasure::SoundChange soundChange = ReplaceMeasure::SoundChange::Unknown,
+        ReplaceMeasure::LayoutChange layoutChange = ReplaceMeasure::LayoutChange::Unknown) {
         std::vector<std::unique_ptr<Command>> commands;
         for (auto& [key, content] : edited_) {
             if (content != song_.track(key.track).staff(key.staff).measure(key.measure)) {
-                commands.push_back(std::make_unique<ReplaceMeasure>(key.track, key.staff,
-                                                                    key.measure, std::move(content),
-                                                                    std::string(commandName)));
+                commands.push_back(std::make_unique<ReplaceMeasure>(
+                    key.track, key.staff, key.measure, std::move(content), std::string(commandName),
+                    soundChange, layoutChange));
             }
         }
         return finalizeMeasureCommands(std::move(commands), commandName);
@@ -1759,7 +1762,9 @@ Entry quantizePlayedStarts(const Song& song, std::span<const RollNoteRef> refs,
         }
     }
 
-    return Entry{.command = ws.buildCommand(std::string(edit_names::kQuantizePlayedStarts)),
+    return Entry{.command = ws.buildCommand(std::string(edit_names::kQuantizePlayedStarts),
+                                            ReplaceMeasure::SoundChange::Changed,
+                                            ReplaceMeasure::LayoutChange::Unchanged),
                  .caret = baseCaret};
 }
 
@@ -1841,7 +1846,9 @@ Entry humanizeRollNotes(const Song& song, std::span<const RollNoteRef> refs,
         }
     }
 
-    return Entry{.command = ws.buildCommand(std::string(edit_names::kHumanizeNotes)),
+    return Entry{.command = ws.buildCommand(std::string(edit_names::kHumanizeNotes),
+                                            ReplaceMeasure::SoundChange::Changed,
+                                            ReplaceMeasure::LayoutChange::Unchanged),
                  .caret = baseCaret};
 }
 

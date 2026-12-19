@@ -15,6 +15,17 @@ Item {
     property AudioController chordAudio: null
     property bool rememberChords: false
 
+    ScoreGestures {
+        id: gestures
+        document: root.document
+    }
+
+    function loopMeasures(first: int, last: int) {
+        const span = document.loopSpan(first, last);
+        if (span.length === 2 && chordAudio)
+            chordAudio.setLoop(span[0], span[1]);
+    }
+
     /// 1 shows pages at their paper size (96 logical pixels per inch).
     property real zoom: 1.0
     readonly property real minZoom: 0.25
@@ -850,7 +861,36 @@ Item {
             acceptedModifiers: Qt.ControlModifier
             onWheel: event => {
                 root.fit = "";
-                root.setZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
+                const mouse = event.position;
+                const line = root.pagesAt(list.contentY - list.originY + mouse.y);
+                const across = (list.contentX + mouse.x - list.contentWidth / 2) / root.shownZoom;
+                root.scrolledByHand();
+                root.putZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
+                list.panTo(list.contentWidth / 2 + across * root.shownZoom - mouse.x,
+                           list.originY + root.yAt(line) - mouse.y);
+            }
+        }
+        function panTo(x: real, y: real) {
+            contentX = Math.max(originX, Math.min(originX + contentWidth - width, x));
+            contentY = Math.max(originY - topMargin,
+                                Math.min(originY + contentHeight + bottomMargin - height, y));
+            root.centre = root.pagesAt(contentY - originY + height / 2);
+        }
+
+        DragHandler {
+            acceptedButtons: Qt.MiddleButton
+            target: null
+            cursorShape: Qt.ClosedHandCursor
+            property point start
+            onActiveChanged: {
+                if (active) {
+                    root.scrolledByHand();
+                    start = Qt.point(list.contentX, list.contentY);
+                }
+            }
+            onActiveTranslationChanged: {
+                if (active)
+                    list.panTo(start.x - activeTranslation.x, start.y - activeTranslation.y);
             }
         }
         // A drag, a flick or the wheel: scrolled by hand.
@@ -1627,6 +1667,7 @@ Item {
                                                                     : root.markColor
 
                                 objectName: "caret"
+                                opacity: root.playing ? 0.32 : 1
                                 visible: root.document.caretPage === sheet.index
                                 x: cell.x * scale
                                 width: cell.width * scale
@@ -1716,9 +1757,17 @@ Item {
                                 }
                             }
 
+                            ScoreBarline {
+                                id: barline
+                                view: root
+                                gestures: gestures
+                                pageIndex: sheet.index
+                            }
+
                             // The pointer over the page finds the symbol under it.
                             HoverHandler {
-                                cursorShape: list.dragging ? Qt.ClosedHandCursor
+                                cursorShape: barline.visible ? Qt.SizeHorCursor
+                                             : list.dragging ? Qt.ClosedHandCursor
                                              : sheet.symbol.kind !== undefined ? Qt.PointingHandCursor
                                              : sheet.notePlace.written !== undefined ? Qt.CrossCursor
                                                                                      : Qt.ArrowCursor
@@ -1726,6 +1775,7 @@ Item {
                                     const scale = root.unit * root.shownZoom;
                                     const x = point.position.x / scale;
                                     const y = point.position.y / scale;
+                                    barline.locate(x, y);
                                     sheet.symbol = root.document.symbolAt(sheet.index, x, y);
                                     // A symbol under the pointer takes the click.
                                     sheet.notePlace = root.notesByClick && sheet.symbol.kind === undefined
@@ -1733,6 +1783,7 @@ Item {
                                 }
                                 onHoveredChanged: {
                                     if (!hovered) {
+                                        barline.hideTarget();
                                         sheet.symbol = ({});
                                         sheet.notePlace = ({});
                                     }
@@ -1744,6 +1795,8 @@ Item {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
+                                    if (barline.visible)
+                                        return;
                                     root.forceActiveFocus();
                                     if (root.document.placeCaret(sheet.index, eventPoint.position.x / scale,
                                                                  eventPoint.position.y / scale)) {
@@ -1770,6 +1823,8 @@ Item {
                                     const x = eventPoint.position.x / scale;
                                     const y = eventPoint.position.y / scale;
                                     root.forceActiveFocus();
+                                    if (barline.visible)
+                                        return;
                                     const symbol = root.document.symbolAt(sheet.index, x, y);
                                     if (symbol.kind !== undefined) {
                                         root.editSymbol(sheet.index, symbol);
@@ -1781,6 +1836,22 @@ Item {
                                                 && root.document.placeCaret(sheet.index, x, y)) {
                                             const chord = (leftClick.point.modifiers & Qt.ShiftModifier) !== 0;
                                             root.editor.putWritten(place.written, chord);
+                                            return;
+                                        }
+                                    }
+                                    if (!root.notesByClick) {
+                                        const extend = (leftClick.point.modifiers
+                                                        & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0;
+                                        if (extend || leftClick.tapCount === 2) {
+                                            const measure = gestures.measureUnder(sheet.index, x, y);
+                                            if (measure >= 0) {
+                                                gestures.selectMeasure(measure, extend);
+                                                return;
+                                            }
+                                        }
+                                        const credit = gestures.creditUnder(sheet.index, x, y);
+                                        if (credit) {
+                                            creditField.edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
                                     }
@@ -1967,8 +2038,33 @@ Item {
         }
     }
 
-    // The playback cursor: a thin line across the system, over the pages, with
-    // a head at its top that tells it from a barline and from the caret.
+    TextField {
+        id: creditField
+        property string key
+        function edit(field: string, at: point) {
+            key = field;
+            text = field === "title" ? root.document.songTitle : root.document.artist;
+            x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
+            y = Math.max(0, Math.min(root.height - height, at.y - height / 2));
+            visible = true;
+            forceActiveFocus();
+            selectAll();
+        }
+        visible: false
+        width: Math.min(360, root.width)
+        Accessible.name: key === "title" ? qsTr("Title") : qsTr("Artist")
+        onAccepted: {
+            if (key === "title")
+                root.document.setSongTitle(text);
+            else
+                root.document.setArtist(text);
+            root.forceActiveFocus();
+        }
+        onActiveFocusChanged: if (!activeFocus) visible = false
+        Keys.onEscapePressed: root.forceActiveFocus()
+    }
+
+    // A soft column with a pointer above the system.
     Rectangle {
         id: playhead
 
@@ -1978,22 +2074,43 @@ Item {
         parent: list.contentItem
         z: 2
         visible: root.cursorShown
-        width: Math.max(2, Math.min(3, 0.25 * scale))
-        radius: width / 2
-        color: root.cursorColor
+        width: Math.max(4, 1.45 * scale)
+        radius: 2
+        color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.23 : 0.14)
         x: root.cursorShown ? (list.contentWidth - root.pageWidth) / 2 + root.cursor.x * scale
                               - width / 2 : 0
         y: root.cursorShown ? root.pageY(root.cursor.page) + (root.cursor.y - 2) * scale : 0
         height: root.cursorShown ? (root.cursor.height + 4) * scale : 0
 
+        // Leave the music visible between the two solid ticks.
         Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(2, 0.18 * playhead.scale)
+            height: playhead.scale
+            color: root.cursorColor
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            width: Math.max(2, 0.18 * playhead.scale)
+            height: playhead.scale
+            color: root.cursorColor
+        }
+        Item {
             objectName: "playheadTop"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.max(7, Math.min(10, 0.9 * playhead.scale))
-            height: width
-            rotation: 45
-            radius: 1
-            color: root.cursorColor
+            anchors.bottom: parent.top
+            width: Math.max(8, Math.min(16, 1.3 * playhead.scale))
+            height: width / 2
+            clip: true
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: -height / 2
+                width: parent.width / Math.SQRT2
+                height: width
+                rotation: 45
+                color: root.cursorColor
+            }
         }
     }
 

@@ -48,7 +48,7 @@ QColor dimmedInk(const QColor& paper, const QColor& ink) {
         return ink;
     }
     const bool darkPaper = paper.lightnessF() < 0.5F;
-    const float t = darkPaper ? 0.42F : 0.36F;
+    const float t = darkPaper ? 0.42F : 0.50F;
     return QColor::fromRgbF(paper.redF() + (ink.redF() - paper.redF()) * t,
                             paper.greenF() + (ink.greenF() - paper.greenF()) * t,
                             paper.blueF() + (ink.blueF() - paper.blueF()) * t, ink.alphaF());
@@ -116,7 +116,7 @@ public:
 
     // Fills glyph `index` with its origin at `origin`, `size` times as large.
     void fill(QPainter& painter, quint32 index, const QPointF& origin, const QColor& ink,
-              double size = 1.0) {
+              double size = 1.0, double stroke = 0.0) {
         auto found = outlines_.find(index);
         if (found == outlines_.end()) {
             found = outlines_.insert(index, font_.pathForGlyph(index));
@@ -125,7 +125,11 @@ public:
             return;
         }
         if (size == 1.0) {
-            painter.fillPath(found->translated(origin), ink);
+            const auto path = found->translated(origin);
+            painter.fillPath(path, ink);
+            if (stroke > 0.0) {
+                painter.strokePath(path, QPen(ink, stroke));
+            }
             return;
         }
         QTransform transform;
@@ -320,6 +324,8 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
                 const ScoreColours& colours, const PaintInk& ink, notation::ScoreStyle style,
                 RenderTicket ticket) {
     const QColor& staff = colours.staff.isValid() ? colours.staff : colours.ink;
+    const bool finePaper = colours.staff.isValid() && colours.paper.lightnessF() > 0.5F &&
+                           style == notation::ScoreStyle{};
     QPen pen(ink.full);
     pen.setCapStyle(Qt::FlatCap);
     std::size_t count = 0;
@@ -328,7 +334,8 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
             return;
         }
         pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
-        pen.setWidthF(style.width(line) * scale);
+        const bool fine = finePaper && line.role == notation::Role::StaffLine;
+        pen.setWidthF(style.width(line) * scale * (fine ? 0.11 / 0.13 : 1.0));
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.
             const double dash = line.dash / line.thickness;
@@ -451,6 +458,7 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
         quint32 index;
         QPointF origin;
         QColor color;
+        bool fret;
     };
     std::vector<Letter> letters;
     letters.reserve(list.texts.size() * 2);
@@ -508,7 +516,8 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
         const QColor& color = ink.of(item.voice);
         double x = left;
         for (qsizetype i = 0; i < indexes.size() && i < advances.size(); ++i) {
-            letters.push_back({outlines.get(), indexes[i], QPointF(x, origin.y()), color});
+            letters.push_back({outlines.get(), indexes[i], QPointF(x, origin.y()), color,
+                               item.role == notation::Role::FretNumber && colours.staff.isValid()});
             x += advances[i].x();
         }
     }
@@ -517,7 +526,8 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }
-        letter.outlines->fill(painter, letter.index, letter.origin, letter.color);
+        letter.outlines->fill(painter, letter.index, letter.origin, letter.color, 1.0,
+                              letter.fret ? 0.03 * scale : 0.0);
     }
 }
 

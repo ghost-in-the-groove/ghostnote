@@ -777,7 +777,8 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
     CHECK(dialog->property("compact").toBool());
     REQUIRE(QMetaObject::invokeMethod(density, "activated", Q_ARG(int, 0)));
     CHECK_FALSE(dialog->property("compact").toBool());
-    REQUIRE(visualChild(window->contentItem(), QStringLiteral("preferencesContextHelp")) != nullptr);
+    REQUIRE(visualChild(window->contentItem(), QStringLiteral("preferencesContextHelp")) !=
+            nullptr);
 
     // General: language info, startup check, and panel layout action.
     auto* languageValue = visualChild(window->contentItem(), QStringLiteral("prefValue-language"));

@@ -344,9 +344,158 @@ bool Themes::dark() const {
     return appearance_ == kDark || (appearance_ == kSystem && systemDark_);
 }
 
+namespace {
+struct Palette {
+    const char* theme;
+    const char* id;
+    const char* name;
+    struct Swatches {
+        QRgb desk, bar, surface, line, ink, soft, accent, accentInk, night, lilac;
+    } tones;
+
+    ThemeColours apply(ThemeColours c) const {
+        if (!*id) {
+            return c;
+        }
+        c.desk = rgb(tones.desk);
+        c.bar = rgb(tones.bar);
+        c.surface = rgb(tones.surface);
+        c.line = rgb(tones.line);
+        c.ink = rgb(tones.ink);
+        c.inkSoft = rgb(tones.soft);
+        c.accent = rgb(tones.accent);
+        c.accentInk = rgb(tones.accentInk);
+        c.night = rgb(tones.night);
+        c.lilac = rgb(tones.lilac);
+        return c;
+    }
+};
+
+// A theme without entries keeps its own colours and has no palette picker.
+constexpr Palette kPalettes[] = {
+    {"ghostnote-light", "", QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Violet"), {}},
+    {"ghostnote-light",
+     "ocean",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Ocean"),
+     {0xdae8f3, 0xeaf3fb, 0xf8fcff, 0xbed1e4, 0x122846, 0x4d627b, 0x1767ce, 0x115ebc, 0x102645,
+      0x7cbcff}},
+    {"ghostnote-light",
+     "jade",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Jade"),
+     {0xd8eae5, 0xe9f4f0, 0xf8fffa, 0xbcd6ce, 0x103830, 0x44685d, 0x087761, 0x006750, 0x0c302a,
+      0x67c9a8}},
+    {"ghostnote-light",
+     "coral",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Coral"),
+     {0xf5dfdf, 0xfbf0ee, 0xfffafa, 0xe5c5c6, 0x421f30, 0x79535f, 0xbf3650, 0xb12745, 0x421c32,
+      0xff9f95}},
+    {"sepia", "", QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Ink"), {}},
+    {"sepia",
+     "clay",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Clay"),
+     {0xead1bd, 0xf6e5d6, 0xfff4e9, 0xddc0a8, 0x42251c, 0x765143, 0xac472a, 0x97391c, 0x391e16,
+      0xe89569}},
+    {"sepia",
+     "olive",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Olive"),
+     {0xdfddbc, 0xefecd4, 0xfaf7e6, 0xcbc6a3, 0x302f17, 0x646346, 0x637122, 0x536019, 0x292c18,
+      0xb2bd69}},
+    {"sepia",
+     "burgundy",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Burgundy"),
+     {0xead1cb, 0xf3e2d9, 0xfdf5ec, 0xd9bab4, 0x421f25, 0x755257, 0x902949, 0x7c1c3b, 0x391422,
+      0xd88393}},
+    {"ghostnote-dark", "", QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Ultraviolet"), {}},
+    {"ghostnote-dark",
+     "glacier",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Glacier"),
+     {0x0c141e, 0x112130, 0x1e3246, 0x39536c, 0xe6f6ff, 0xa6c0d2, 0x55bdff, 0x86d4ff, 0x091723,
+      0x91deff}},
+    {"ghostnote-dark",
+     "aurora",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Aurora"),
+     {0x091816, 0x0e2423, 0x173532, 0x345450, 0xe6fcf6, 0xa3c4ba, 0x4cdeb6, 0x73edcc, 0x071918,
+      0x9cf0c8}},
+    {"ghostnote-dark",
+     "neon",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Neon"),
+     {0x180f20, 0x27192e, 0x38233e, 0x573654, 0xffeffa, 0xc9a9c8, 0xff82bc, 0xff9bcf, 0x200f24,
+      0xffaddc}},
+    {"high-contrast", "", QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Yellow"), {}},
+    {"high-contrast",
+     "cyan",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Cyan"),
+     {0x000000, 0x051014, 0x081d24, 0x94aeb5, 0xffffff, 0xe2faff, 0x00eeff, 0x00eeff, 0x000000,
+      0x7afaff}},
+    {"high-contrast",
+     "lime",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Lime"),
+     {0x000000, 0x0c1004, 0x141d09, 0xa4b391, 0xffffff, 0xe4ffd2, 0xb5ff00, 0xb5ff00, 0x000000,
+      0xddff78}},
+    {"high-contrast",
+     "pink",
+     QT_TRANSLATE_NOOP("ghostnote::app::Themes", "Pink"),
+     {0x000000, 0x140510, 0x200819, 0xb59eac, 0xffffff, 0xffebf5, 0xff80d8, 0xff80d8, 0x000000,
+      0xffacdf}}};
+} // namespace
+
+QVariantList Themes::palettes() const {
+    QVariantList result;
+    const auto* theme = find(current());
+    if (!theme) {
+        return result;
+    }
+    for (const auto& entry : kPalettes) {
+        if (theme->id != QLatin1StringView(entry.theme)) {
+            continue;
+        }
+        const auto c = entry.apply(theme->colours);
+        const QVariantList samples = theme->dark
+                                         ? QVariantList{c.desk, c.surface, c.line, c.accent, c.ink}
+                                         : QVariantList{c.night, c.accent, c.lilac, c.desk, c.bar};
+        result.append(
+            QVariantMap{{QStringLiteral("id"), QString::fromLatin1(entry.id)},
+                        {QStringLiteral("name"),
+                         QCoreApplication::translate("ghostnote::app::Themes", entry.name)},
+                        {QStringLiteral("samples"), samples}});
+    }
+    return result;
+}
+
+void Themes::setPaletteChoices(const QVariantMap& choices) {
+    QVariantMap valid;
+    for (const auto& p : kPalettes) {
+        const auto key = QString::fromLatin1(p.theme);
+        if (*p.id && choices.value(key).toString() == QLatin1StringView(p.id)) {
+            valid.insert(key, QString::fromLatin1(p.id));
+        }
+    }
+    if (valid != paletteChoices_) {
+        paletteChoices_ = valid;
+        emit changed();
+    }
+}
+
+void Themes::setPalette(const QString& id) {
+    auto updated = paletteChoices_;
+    updated.insert(current(), id);
+    setPaletteChoices(updated);
+}
+
 ThemeColours Themes::colours() const {
     const Theme* theme = find(current());
-    return theme != nullptr ? theme->colours : firstOf(dark()).colours;
+    if (!theme) {
+        return firstOf(dark()).colours;
+    }
+    const auto selected = palette();
+    if (!selected.isEmpty()) {
+        for (const auto& p : kPalettes) {
+            if (theme->id == QLatin1StringView(p.theme) && selected == QLatin1StringView(p.id)) {
+                return p.apply(theme->colours);
+            }
+        }
+    }
+    return theme->colours;
 }
 
 void Themes::setLightThemePage(const QString& id) {
@@ -393,7 +542,16 @@ bool Themes::pageDark() const {
 }
 
 PageColours Themes::page() const {
-    return shownPage().colours;
+    const auto& paper = shownPage();
+    auto result = paper.colours;
+    const auto* theme = find(current());
+    if (theme && theme->page == paper.id && !palette().isEmpty()) {
+        const auto scheme = colours();
+        result.accent = scheme.accent;
+        result.accentInk = scheme.accentInk;
+        result.accentText = scheme.accentText;
+    }
+    return result;
 }
 
 bool Themes::choose(const QString& id) {

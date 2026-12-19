@@ -581,6 +581,16 @@ AppDialog {
             Qt.callLater(() => ensureVisibleInPage(row));
     }
 
+    property int appearanceTab: 0
+    function selectAppearanceTab(index: int) {
+        appearanceTab = index;
+        helpTitle = "";
+        helpBody = "";
+        if (index === 2)
+            setSectionExpanded("mixerStyle", true);
+        pageFlickable.contentY = 0;
+    }
+
     function openPreference(prefId: string): bool {
         const entry = PreferencesCatalog.entryById(prefId);
         if (!entry)
@@ -592,6 +602,8 @@ AppDialog {
         }
         if (entry.sectionId.length > 0)
             setSectionExpanded(entry.sectionId, true);
+        if (entry.categoryId === "appearance")
+            selectAppearanceTab(entry.sectionId === "mixerStyle" ? 2 : prefId === "interfaceScale" ? 1 : 0);
         pendingFocusPrefId = prefId;
         selectCategoryById(entry.categoryId);
         if (!opened)
@@ -643,7 +655,16 @@ AppDialog {
     title: qsTr("Settings")
     modal: true
     focus: true
-    width: Math.min(760, (parent ? parent.width : 760) - 48)
+    readonly property bool compact: Theme.compactSettings
+    readonly property int rowHeight: Theme.scaled(compact ? 34 : height < 780 ? 36 : 38)
+    property string helpTitle: ""
+    property string helpBody: ""
+    onCurrentCategoryChanged: {
+        helpTitle = "";
+        helpBody = "";
+    }
+    width: Math.min(1090, (parent ? parent.width : 1090) - 32)
+    height: Math.min(854, (parent ? parent.height : 854) - 32)
     standardButtons: Dialog.Close
 
     Component.onCompleted: rebuildSearchIndex()
@@ -689,7 +710,15 @@ AppDialog {
         }
     }
 
-    component PreferenceRow: Rectangle {
+    component PreferencePair: GridLayout {
+        Layout.fillWidth: true
+        columns: root.compact && pageFlickable.width >= Theme.scaled(760) ? 2 : 1
+        uniformCellWidths: true
+        columnSpacing: 24
+        rowSpacing: 0
+    }
+
+    component PreferenceRow: FocusScope {
         id: prefRow
 
         required property string prefId
@@ -704,89 +733,104 @@ AppDialog {
         property string noticeText: ""
         property bool noticeWarning: false
         default property alias controlData: controlSlot.data
-
         signal resetRequested()
+
+        function describe() {
+            root.helpTitle = title + "  ·  " + scope;
+            root.helpBody = helpText;
+        }
 
         objectName: "prefRow-" + prefId
         Layout.fillWidth: true
-        implicitHeight: rowColumn.implicitHeight + 20
-        radius: Theme.radiusCard
-        color: Theme.bar
-        border.color: Theme.line
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 1
+        implicitHeight: Math.max(root.rowHeight, rowColumn.implicitHeight + 4)
+        onActiveFocusChanged: if (activeFocus) {
+            describe();
+            root.ensureVisibleInPage(prefRow);
+        }
 
+        HoverHandler {
+            id: rowHover
+            blocking: false
+            onHoveredChanged: if (hovered) prefRow.describe()
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusSmall
+            color: rowHover.hovered || prefRow.activeFocus ? Theme.accentWash : "transparent"
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+            opacity: 0.55
+        }
         ColumnLayout {
             id: rowColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 6
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
 
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 6
-
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 8
-
-                PlainLabel {
+                columns: prefRow.width < actions.implicitWidth + Theme.scaled(144) ? 1 : 2
+                columnSpacing: 8
+                rowSpacing: 3
+                RowLayout {
                     Layout.fillWidth: true
-                    text: prefRow.title
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Font.DemiBold
-                    color: Theme.ink
-                    wrapMode: Text.Wrap
-                }
-                Rectangle {
-                    visible: prefRow.restartRequired
-                    implicitWidth: restartLabel.implicitWidth + 12
-                    implicitHeight: restartLabel.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.dangerSurface
-                    border.color: Theme.line
-
+                    spacing: 5
                     PlainLabel {
-                        id: restartLabel
-
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: prefRow.title
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.ink
+                        wrapMode: Text.Wrap
+                    }
+                    PlainLabel {
                         objectName: "prefRestart-" + prefRow.prefId
-                        anchors.centerIn: parent
+                        visible: prefRow.restartRequired
                         text: qsTr("Requires restart")
                         font.pixelSize: Theme.fontCaption
                         color: Theme.dangerInk
                     }
-                }
-                Rectangle {
-                    implicitWidth: scopeLabel.implicitWidth + 12
-                    implicitHeight: scopeLabel.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.hover
-                    border.color: Theme.line
-
                     PlainLabel {
-                        id: scopeLabel
-
                         objectName: "prefScope-" + prefRow.prefId
-                        anchors.centerIn: parent
+                        visible: false
                         text: prefRow.scope
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.inkSoft
                     }
                 }
-                PlainLabel {
-                    objectName: "prefValue-" + prefRow.prefId
-                    Layout.maximumWidth: Theme.scaled(190)
-                    text: prefRow.valueText
-                    font.pixelSize: Theme.fontSmall
-                    color: Theme.accentInk
-                    elide: Text.ElideRight
+                RowLayout {
+                    id: actions
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 6
+                    PlainLabel {
+                        objectName: "prefValue-" + prefRow.prefId
+                        visible: !controlSlot.children.length || !prefRow.showReset
+                        Layout.maximumWidth: Theme.scaled(190)
+                        text: prefRow.valueText
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.accentInk
+                        elide: Text.ElideRight
+                    }
+                    RowLayout {
+                        id: controlSlot
+                        spacing: 6
+                    }
+                    TextButton {
+                        objectName: "prefReset-" + prefRow.prefId
+                        visible: prefRow.showReset && !prefRow.isDefault
+                        text: qsTr("Reset")
+                        Accessible.name: qsTr("Reset %1").arg(prefRow.title)
+                        enabled: !prefRow.isDefault
+                        onClicked: prefRow.resetRequested()
+                    }
                 }
             }
-
-            Label {
-                objectName: "prefHelp-" + prefRow.prefId
-                Layout.fillWidth: true
-                text: prefRow.helpText
-                font.pixelSize: Theme.fontSmall
-                color: Theme.inkSoft
-                wrapMode: Text.Wrap
-            }
-
             Label {
                 objectName: "prefNotice-" + prefRow.prefId
                 Layout.fillWidth: true
@@ -795,29 +839,6 @@ AppDialog {
                 font.pixelSize: Theme.fontSmall
                 color: prefRow.noticeWarning ? Theme.dangerInk : Theme.inkSoft
                 wrapMode: Text.Wrap
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                visible: prefRow.showReset || controlSlot.children.length > 0
-                spacing: 8
-
-                RowLayout {
-                    id: controlSlot
-
-                    spacing: 8
-                }
-                Item {
-                    Layout.fillWidth: true
-                }
-                TextButton {
-                    objectName: "prefReset-" + prefRow.prefId
-                    visible: prefRow.showReset
-                    text: qsTr("Reset")
-                    Accessible.name: qsTr("Reset %1").arg(prefRow.title)
-                    enabled: !prefRow.isDefault
-                    onClicked: prefRow.resetRequested()
-                }
             }
         }
     }
@@ -828,12 +849,13 @@ AppDialog {
         required property string title
 
         Layout.fillWidth: true
-        Layout.topMargin: 4
+        Layout.topMargin: 14
+        Layout.bottomMargin: 5
         spacing: 8
 
         PlainLabel {
             text: heading.title
-            font.pixelSize: Theme.fontSmall
+            font.pixelSize: Theme.fontBody
             font.weight: Font.DemiBold
             color: Theme.inkSoft
         }
@@ -948,79 +970,90 @@ AppDialog {
             height: 0
         }
 
-        Rectangle {
+        RowLayout {
             Layout.fillWidth: true
-            implicitHeight: Theme.control + 4
-            radius: Theme.radiusSmall
-            color: Theme.surface
-            border.width: searchField.activeFocus ? 2 : 1
-            border.color: searchField.activeFocus ? Theme.accentInk
-                                                  : searchField.hovered ? Theme.faint : Theme.line
+            spacing: 14
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Theme.control + 4
+                radius: Theme.radiusSmall
+                color: Theme.surface
+                border.width: searchField.activeFocus ? 2 : 1
+                border.color: searchField.activeFocus ? Theme.accentInk
+                                                      : searchField.hovered ? Theme.faint : Theme.line
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 6
-                spacing: 6
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
+                    spacing: 6
 
-                Icon {
-                    width: 15
-                    height: 15
-                    path: Icons.search
-                    color: searchField.length > 0 ? Theme.ink : Theme.inkSoft
-                }
-                Field {
-                    id: searchField
+                    Icon {
+                        width: 15
+                        height: 15
+                        path: Icons.search
+                        color: searchField.length > 0 ? Theme.ink : Theme.inkSoft
+                    }
+                    Field {
+                        id: searchField
 
-                    objectName: "preferencesSearchField"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    leftPadding: 0
-                    rightPadding: 0
-                    background: Item {}
-                    placeholderText: qsTr("Search settings (e.g. theme, metronome, export)…")
-                    Accessible.name: qsTr("Search settings")
-                    onTextChanged: root.handleSearchTextChanged()
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Down && root.searching) {
-                            root.moveSearchSelection(1, false);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Up && root.searching) {
-                            root.moveSearchSelection(-1, false);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_PageDown && root.searching) {
-                            root.moveSearchSelection(5, false);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_PageUp && root.searching) {
-                            root.moveSearchSelection(-5, false);
-                            event.accepted = true;
-                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                                   && root.searching) {
-                            root.activateSelectedSearchResult();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Escape && searchField.text.length > 0) {
+                        objectName: "preferencesSearchField"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        leftPadding: 0
+                        rightPadding: 0
+                        background: Item {}
+                        placeholderText: qsTr("Search settings (e.g. theme, metronome, export)…")
+                        Accessible.name: qsTr("Search settings")
+                        onTextChanged: root.handleSearchTextChanged()
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Down && root.searching) {
+                                root.moveSearchSelection(1, false);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Up && root.searching) {
+                                root.moveSearchSelection(-1, false);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_PageDown && root.searching) {
+                                root.moveSearchSelection(5, false);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_PageUp && root.searching) {
+                                root.moveSearchSelection(-5, false);
+                                event.accepted = true;
+                            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                       && root.searching) {
+                                root.activateSelectedSearchResult();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Escape && searchField.text.length > 0) {
+                                root.clearSearch();
+                                event.accepted = true;
+                            }
+                        }
+                    }
+                    IconButton {
+                        id: searchClearButton
+
+                        objectName: "preferencesSearchClear"
+                        implicitWidth: Theme.toolSmall
+                        implicitHeight: Theme.toolSmall
+                        padding: 5
+                        visible: searchField.length > 0
+                        iconPath: Icons.close
+                        tip: qsTr("Clear search")
+                        focusPolicy: Qt.NoFocus
+                        Accessible.ignored: true
+                        onClicked: {
                             root.clearSearch();
-                            event.accepted = true;
+                            searchField.forceActiveFocus();
                         }
                     }
                 }
-                IconButton {
-                    id: searchClearButton
+            }
 
-                    objectName: "preferencesSearchClear"
-                    implicitWidth: Theme.toolSmall
-                    implicitHeight: Theme.toolSmall
-                    padding: 5
-                    visible: searchField.length > 0
-                    iconPath: Icons.close
-                    tip: qsTr("Clear search")
-                    focusPolicy: Qt.NoFocus
-                    Accessible.ignored: true
-                    onClicked: {
-                        root.clearSearch();
-                        searchField.forceActiveFocus();
-                    }
-                }
+            SegmentedControl {
+                objectName: "preferencesDensity"
+                labels: [qsTr("Comfortable"), qsTr("Compact")]
+                currentIndex: root.compact ? 1 : 0
+                onActivated: index => Theme.compactSettings = index === 1
             }
         }
 
@@ -1028,8 +1061,8 @@ AppDialog {
             id: searchPane
 
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(180, Math.min(430,
-                                                           (root.parent ? root.parent.height : 680) - 280))
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             visible: root.searching
 
             ListView {
@@ -1213,8 +1246,8 @@ AppDialog {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(180, Math.min(430,
-                                                           (root.parent ? root.parent.height : 680) - 280))
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             visible: !root.searching
             spacing: 12
 
@@ -1222,7 +1255,7 @@ AppDialog {
                 id: categoryList
 
                 objectName: "preferencesCategoryList"
-                Layout.preferredWidth: Theme.scaled(156)
+                Layout.preferredWidth: Math.min(root.width * 0.26, Theme.scaled(202))
                 Layout.fillHeight: true
                 clip: true
                 model: root.categories
@@ -1261,7 +1294,7 @@ AppDialog {
 
                     objectName: "preferencesCategory-" + modelData.id
                     width: ListView.view.width - 6
-                    height: Theme.control + 4
+                    height: Theme.scaled(41)
                     radius: Theme.radiusSmall
                     color: selected ? Theme.accentWash : hover.hovered ? Theme.hover : "transparent"
                     border.width: activeFocus ? 2 : 0
@@ -1312,10 +1345,20 @@ AppDialog {
                         color: Theme.accentInk
                     }
 
-                    PlainLabel {
+                    Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 12
+                        width: Theme.icon
+                        height: Theme.icon
+                        path: [Icons.knob, Icons.eye, Icons.notesByClick, Icons.notation,
+                               Icons.play, Icons.sound, Icons.open, Icons.board][categoryDelegate.index]
+                        color: categoryDelegate.selected ? Theme.accentInk : Theme.inkSoft
+                    }
+                    PlainLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: Theme.icon + 22
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         text: categoryDelegate.modelData.label
@@ -1407,7 +1450,7 @@ AppDialog {
         // Direct song and track questions to their inspectors.
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: inspectorRow.implicitHeight + 16
+            implicitHeight: Math.max(Theme.scaled(80), inspectorRow.implicitHeight + 16)
             radius: Theme.radiusSmall
             color: Theme.bar
             border.color: Theme.line
@@ -1419,13 +1462,35 @@ AppDialog {
                 anchors.margins: 8
                 spacing: 10
 
-                Label {
-                    objectName: "preferencesInspectorNote"
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: qsTr("Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).")
-                    font.pixelSize: Theme.fontSmall
-                    color: Theme.inkSoft
-                    wrapMode: Text.Wrap
+                    spacing: 2
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: root.helpTitle || qsTr("Changes apply immediately")
+                        font.weight: Font.DemiBold
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.accentInk
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        objectName: "preferencesContextHelp"
+                        Layout.fillWidth: true
+                        visible: root.helpBody.length > 0
+                        text: root.helpBody
+                        color: Theme.inkSoft
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        visible: !root.helpBody
+                        objectName: "preferencesInspectorNote"
+                        Layout.fillWidth: true
+                        text: qsTr("Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
                 }
                 TextButton {
                     objectName: "preferencesOpenInspector"
@@ -1445,7 +1510,7 @@ AppDialog {
         id: generalPage
 
         ColumnLayout {
-            spacing: 10
+            spacing: 1
 
             SectionHeading {
                 title: qsTr("Language")
@@ -1509,175 +1574,294 @@ AppDialog {
         id: appearancePage
 
         ColumnLayout {
-            spacing: 10
-
-            CategoryNote {
-                objectName: "appearanceScopeNote"
-                text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.")
+            spacing: 6
+            SegmentedControl {
+                objectName: "appearanceTabs"
+                labels: [qsTr("Theme and colour"), qsTr("Interface"), qsTr("Mixer")]
+                currentIndex: root.appearanceTab
+                onActivated: index => root.selectAppearanceTab(index)
             }
-
-            SectionHeading {
-                title: qsTr("Theme")
-            }
-
-            PreferenceRow {
-                prefId: "appearance"
-                scope: root.scopeWindow
-                isDefault: Themes.appearance === "system"
-                onResetRequested: Themes.appearance = "system"
-
-                Picker {
-                    objectName: "prefControl-appearance"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: root.appearances.map(entry => entry.label)
-                    currentIndex: Math.max(0, root.appearances.findIndex(entry => entry.id === Themes.appearance))
-                    Accessible.name: qsTr("Window appearance")
-                    onActivated: index => Themes.appearance = root.appearances[index].id
-                }
-            }
-
-            PreferenceRow {
-                prefId: "lightTheme"
-                scope: root.scopeWindow
-                isDefault: Themes.lightTheme === root.defaultLightTheme
-                onResetRequested: Themes.lightTheme = root.defaultLightTheme
-
-                Picker {
-                    objectName: "prefControl-lightTheme"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: Themes.lightThemes.map(entry => entry.name)
-                    currentIndex: Math.max(0, Themes.lightThemes.findIndex(entry => entry.id === Themes.lightTheme))
-                    Accessible.name: qsTr("Light theme")
-                    onActivated: index => Themes.lightTheme = Themes.lightThemes[index].id
-                }
-            }
-
-            PreferenceRow {
-                prefId: "darkTheme"
-                scope: root.scopeWindow
-                isDefault: Themes.darkTheme === root.defaultDarkTheme
-                onResetRequested: Themes.darkTheme = root.defaultDarkTheme
-
-                Picker {
-                    objectName: "prefControl-darkTheme"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: Themes.darkThemes.map(entry => entry.name)
-                    currentIndex: Math.max(0, Themes.darkThemes.findIndex(entry => entry.id === Themes.darkTheme))
-                    Accessible.name: qsTr("Dark theme")
-                    onActivated: index => Themes.darkTheme = Themes.darkThemes[index].id
-                }
-            }
-
-            SectionHeading {
-                title: qsTr("Paper")
-            }
-
-            PreferenceRow {
-                prefId: "lightThemePage"
-                scope: root.scopeWindow
-                isDefault: Themes.lightThemePage.length === 0
-                onResetRequested: Themes.lightThemePage = ""
-
-                Picker {
-                    objectName: "prefControl-lightThemePage"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: root.pageChoices.map(entry => entry.name)
-                    currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.lightThemePage))
-                    Accessible.name: qsTr("Page in light themes")
-                    onActivated: index => Themes.lightThemePage = root.pageChoices[index].id
-                }
-            }
-
-            PreferenceRow {
-                prefId: "darkThemePage"
-                scope: root.scopeWindow
-                isDefault: Themes.darkThemePage.length === 0
-                onResetRequested: Themes.darkThemePage = ""
-
-                Picker {
-                    objectName: "prefControl-darkThemePage"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: root.pageChoices.map(entry => entry.name)
-                    currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.darkThemePage))
-                    Accessible.name: qsTr("Page in dark themes")
-                    onActivated: index => Themes.darkThemePage = root.pageChoices[index].id
-                }
-            }
-
-            SectionHeading {
-                title: qsTr("Scale and motion")
-            }
-
-            PreferenceRow {
-                prefId: "interfaceScale"
-                scope: root.scopeWindow
-                isDefault: root.windowSettings.interfaceScale === 100
-                onResetRequested: root.windowSettings.interfaceScale = 100
-
-                SegmentedControl {
-                    objectName: "prefControl-interfaceScale"
-                    labels: root.scalePercents.map(value => value + " %")
-                    currentIndex: Math.max(0, root.scalePercents.indexOf(root.windowSettings.interfaceScale))
-                    onActivated: index => root.windowSettings.interfaceScale = root.scalePercents[index]
-                }
-            }
-
-            CategoryNote {
-                text: qsTr("Interface transitions follow Ghostnote's standard timings.")
-            }
-
-            FoldableSection {
-                sectionId: "mixerStyle"
-                title: PreferencesCatalog.sectionTitle("mixerStyle")
-                summary: qsTr("Pan dial, level meter, and channel display")
-
-                PreferenceRow {
-                    prefId: "mixerDial"
-                    scope: root.scopeApp
-                    isDefault: MixerStyle.dial === 0
-                    onResetRequested: MixerStyle.dial = 0
-
-                    SegmentedControl {
-                        objectName: "prefControl-mixerDial"
-                        labels: MixerStyle.dials
-                        currentIndex: MixerStyle.dial
-                        onActivated: index => MixerStyle.dial = index
-                    }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.appearanceTab === 0
+                spacing: 1
+                SectionHeading {
+                    title: qsTr("Theme")
                 }
 
                 PreferenceRow {
-                    prefId: "mixerMeter"
-                    scope: root.scopeApp
-                    isDefault: MixerStyle.meter === 0
-                    onResetRequested: MixerStyle.meter = 0
+                    prefId: "appearance"
+                    scope: root.scopeWindow
+                    isDefault: Themes.appearance === "system"
+                    onResetRequested: Themes.appearance = "system"
 
-                    SegmentedControl {
-                        objectName: "prefControl-mixerMeter"
-                        labels: MixerStyle.meters
-                        currentIndex: MixerStyle.meter
-                        onActivated: index => MixerStyle.meter = index
+                    Picker {
+                        objectName: "prefControl-appearance"
+                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                        takesFocus: false
+                        model: root.appearances.map(entry => entry.label)
+                        currentIndex: Math.max(0, root.appearances.findIndex(entry => entry.id === Themes.appearance))
+                        Accessible.name: qsTr("Window appearance")
+                        onActivated: index => Themes.appearance = root.appearances[index].id
                     }
+                }
+
+                ThemeGallery {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Layout.bottomMargin: 6
+                    onExplain: (title, description) => {
+                        root.helpTitle = title;
+                        root.helpBody = description;
+                    }
+                }
+
+                PreferencePair {
+                    PreferenceRow {
+                        prefId: "lightTheme"
+                        scope: root.scopeWindow
+                        isDefault: Themes.lightTheme === root.defaultLightTheme
+                        onResetRequested: Themes.lightTheme = root.defaultLightTheme
+
+                        Picker {
+                            objectName: "prefControl-lightTheme"
+                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            takesFocus: false
+                            model: Themes.lightThemes.map(entry => entry.name)
+                            currentIndex: Math.max(0, Themes.lightThemes.findIndex(entry => entry.id === Themes.lightTheme))
+                            Accessible.name: qsTr("Light theme")
+                            onActivated: index => Themes.lightTheme = Themes.lightThemes[index].id
+                        }
+                    }
+
+                    PreferenceRow {
+                        prefId: "darkTheme"
+                        scope: root.scopeWindow
+                        isDefault: Themes.darkTheme === root.defaultDarkTheme
+                        onResetRequested: Themes.darkTheme = root.defaultDarkTheme
+
+                        Picker {
+                            objectName: "prefControl-darkTheme"
+                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            takesFocus: false
+                            model: Themes.darkThemes.map(entry => entry.name)
+                            currentIndex: Math.max(0, Themes.darkThemes.findIndex(entry => entry.id === Themes.darkTheme))
+                            Accessible.name: qsTr("Dark theme")
+                            onActivated: index => Themes.darkTheme = Themes.darkThemes[index].id
+                        }
+                    }
+                }
+
+                SectionHeading {
+                    title: qsTr("Paper")
+                }
+
+                PreferencePair {
+                    PreferenceRow {
+                        prefId: "lightThemePage"
+                        scope: root.scopeWindow
+                        isDefault: Themes.lightThemePage.length === 0
+                        onResetRequested: Themes.lightThemePage = ""
+
+                        Picker {
+                            objectName: "prefControl-lightThemePage"
+                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            takesFocus: false
+                            model: root.pageChoices.map(entry => entry.name)
+                            currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.lightThemePage))
+                            Accessible.name: qsTr("Page in light themes")
+                            onActivated: index => Themes.lightThemePage = root.pageChoices[index].id
+                        }
+                    }
+
+                    PreferenceRow {
+                        prefId: "darkThemePage"
+                        scope: root.scopeWindow
+                        isDefault: Themes.darkThemePage.length === 0
+                        onResetRequested: Themes.darkThemePage = ""
+
+                        Picker {
+                            objectName: "prefControl-darkThemePage"
+                            Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                            takesFocus: false
+                            model: root.pageChoices.map(entry => entry.name)
+                            currentIndex: Math.max(0, root.pageChoices.findIndex(entry => entry.id === Themes.darkThemePage))
+                            Accessible.name: qsTr("Page in dark themes")
+                            onActivated: index => Themes.darkThemePage = root.pageChoices[index].id
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: preview
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    implicitHeight: Theme.scaled(105)
+                    color: Theme.page
+                    border.color: Theme.line
+                    radius: Theme.radiusSmall
+                    clip: true
+                    readonly property real gap: height / 13
+
+                    Repeater {
+                        model: 5
+                        Rectangle {
+                            required property int index
+                            x: 14
+                            width: preview.width - 28
+                            height: 1
+                            y: Math.round(preview.height / 2 + (index - 2) * preview.gap)
+                            color: Theme.pageStaff
+                        }
+                    }
+                    Repeater {
+                        model: 4
+                        Item {
+                            id: measure
+                            required property int index
+                            width: (preview.width - 28) / 4
+                            x: 14 + index * width
+                            height: preview.height
+                            Rectangle {
+                                y: 4.5 * preview.gap
+                                height: 4 * preview.gap
+                                width: 1
+                                color: Theme.pageInk
+                            }
+                            PlainLabel {
+                                x: 5
+                                y: 4
+                                text: ["Am", "F", "C", "G"][measure.index]
+                                color: Theme.pageInk
+                                font.pixelSize: Theme.fontBody
+                            }
+                            Repeater {
+                                model: 4
+                                Item {
+                                    id: note
+                                    required property int index
+                                    readonly property int pitch: [5, 3, 1, 3, 7, 5, 3, 2, 4, 2, 0, 2, 6, 4, 2, 4][measure.index * 4 + index]
+                                    x: (index + 0.5) * measure.width / 4
+                                    y: (4.5 + pitch / 2) * preview.gap
+                                    rotation: pitch < 4 ? 180 : 0
+                                    Rectangle {
+                                        width: 1.3 * preview.gap
+                                        height: preview.gap
+                                        anchors.centerIn: parent
+                                        rotation: -22
+                                        radius: height / 2
+                                        color: Theme.pageInk
+                                    }
+                                    Rectangle {
+                                        x: 0.6 * preview.gap - width
+                                        y: -height
+                                        width: 1.3
+                                        height: 3.2 * preview.gap
+                                        color: Theme.pageInk
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 2
+                        height: parent.height - 16
+                        y: 8
+                        color: Theme.pageAccentInk
+                        x: 14 + (preview.width - 28) * 4.5 / 16
+                        Rectangle {
+                            width: Theme.scaled(22)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            height: parent.height
+                            color: Theme.pageAccentInk
+                            opacity: 0.18
+                        }
+                    }
+                }
+                CategoryNote {
+                    objectName: "appearanceScopeNote"
+                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.")
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.appearanceTab === 1
+                spacing: 1
+                SectionHeading {
+                    title: qsTr("Scale and motion")
                 }
 
                 PreferenceRow {
-                    prefId: "mixerStereo"
-                    scope: root.scopeApp
-                    isDefault: !MixerStyle.stereo
-                    onResetRequested: MixerStyle.stereo = false
+                    prefId: "interfaceScale"
+                    scope: root.scopeWindow
+                    isDefault: root.windowSettings.interfaceScale === 100
+                    onResetRequested: root.windowSettings.interfaceScale = 100
 
                     SegmentedControl {
-                        objectName: "prefControl-mixerStereo"
-                        labels: MixerStyle.channels
-                        currentIndex: MixerStyle.stereo ? 1 : 0
-                        onActivated: index => MixerStyle.stereo = (index === 1)
+                        objectName: "prefControl-interfaceScale"
+                        labels: root.scalePercents.map(value => value + " %")
+                        currentIndex: Math.max(0, root.scalePercents.indexOf(root.windowSettings.interfaceScale))
+                        onActivated: index => root.windowSettings.interfaceScale = root.scalePercents[index]
+                    }
+                }
+
+                CategoryNote {
+                    text: qsTr("Interface transitions follow Ghostnote's standard timings.")
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.appearanceTab === 2
+                spacing: 1
+                FoldableSection {
+                    sectionId: "mixerStyle"
+                    title: PreferencesCatalog.sectionTitle("mixerStyle")
+                    summary: qsTr("Pan dial, level meter, and channel display")
+
+                    PreferenceRow {
+                        prefId: "mixerDial"
+                        scope: root.scopeApp
+                        isDefault: MixerStyle.dial === 0
+                        onResetRequested: MixerStyle.dial = 0
+
+                        SegmentedControl {
+                            objectName: "prefControl-mixerDial"
+                            labels: MixerStyle.dials
+                            currentIndex: MixerStyle.dial
+                            onActivated: index => MixerStyle.dial = index
+                        }
+                    }
+
+                    PreferenceRow {
+                        prefId: "mixerMeter"
+                        scope: root.scopeApp
+                        isDefault: MixerStyle.meter === 0
+                        onResetRequested: MixerStyle.meter = 0
+
+                        SegmentedControl {
+                            objectName: "prefControl-mixerMeter"
+                            labels: MixerStyle.meters
+                            currentIndex: MixerStyle.meter
+                            onActivated: index => MixerStyle.meter = index
+                        }
+                    }
+
+                    PreferenceRow {
+                        prefId: "mixerStereo"
+                        scope: root.scopeApp
+                        isDefault: !MixerStyle.stereo
+                        onResetRequested: MixerStyle.stereo = false
+
+                        SegmentedControl {
+                            objectName: "prefControl-mixerStereo"
+                            labels: MixerStyle.channels
+                            currentIndex: MixerStyle.stereo ? 1 : 0
+                            onActivated: index => MixerStyle.stereo = (index === 1)
+                        }
                     }
                 }
             }
+
         }
     }
 
@@ -1698,7 +1882,7 @@ AppDialog {
                     || item.conflict.toLowerCase().includes(query));
             }
 
-            spacing: 10
+            spacing: 1
 
             SectionHeading {
                 title: qsTr("Note entry")
@@ -1722,39 +1906,41 @@ AppDialog {
                 }
             }
 
-            PreferenceRow {
-                prefId: "insertMode"
-                scope: root.scopeSong
-                isDefault: !root.hasOpenScore || !root.document.insertMode
-                onResetRequested: {
-                    if (root.hasOpenScore)
-                        root.document.insertMode = false;
-                }
-
-                SegmentedControl {
-                    objectName: "prefControl-insertMode"
-                    enabled: root.hasOpenScore
-                    labels: [qsTr("Replace"), qsTr("Insert")]
-                    currentIndex: (root.hasOpenScore && root.document.insertMode) ? 1 : 0
-                    onActivated: index => {
+            PreferencePair {
+                PreferenceRow {
+                    prefId: "insertMode"
+                    scope: root.scopeSong
+                    isDefault: !root.hasOpenScore || !root.document.insertMode
+                    onResetRequested: {
                         if (root.hasOpenScore)
-                            root.document.insertMode = (index === 1);
+                            root.document.insertMode = false;
+                    }
+
+                    SegmentedControl {
+                        objectName: "prefControl-insertMode"
+                        enabled: root.hasOpenScore
+                        labels: [qsTr("Replace"), qsTr("Insert")]
+                        currentIndex: (root.hasOpenScore && root.document.insertMode) ? 1 : 0
+                        onActivated: index => {
+                            if (root.hasOpenScore)
+                                root.document.insertMode = (index === 1);
+                        }
                     }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "notesByClick"
-                scope: root.scopeSession
-                isDefault: !root.notesByClickValue
-                onResetRequested: root.setNotesByClick(false)
+                PreferenceRow {
+                    prefId: "notesByClick"
+                    scope: root.scopeSession
+                    isDefault: !root.notesByClickValue
+                    onResetRequested: root.setNotesByClick(false)
 
-                SegmentedControl {
-                    objectName: "prefControl-notesByClick"
-                    enabled: root.hasNotesByClickControl
-                    labels: [qsTr("Off"), qsTr("On")]
-                    currentIndex: root.notesByClickValue ? 1 : 0
-                    onActivated: index => root.setNotesByClick(index === 1)
+                    SegmentedControl {
+                        objectName: "prefControl-notesByClick"
+                        enabled: root.hasNotesByClickControl
+                        labels: [qsTr("Off"), qsTr("On")]
+                        currentIndex: root.notesByClickValue ? 1 : 0
+                        onActivated: index => root.setNotesByClick(index === 1)
+                    }
                 }
             }
 
@@ -1918,7 +2104,7 @@ AppDialog {
         id: scorePage
 
         ColumnLayout {
-            spacing: 10
+            spacing: 1
 
             CategoryNote {
                 objectName: "scoreScopeNote"
@@ -1929,37 +2115,39 @@ AppDialog {
                 title: qsTr("View defaults")
             }
 
-            PreferenceRow {
-                prefId: "scoreStyle"
-                scope: root.scopeWindow
-                isDefault: root.windowSettings.scoreStyle === "Bravura"
-                onResetRequested: root.windowSettings.scoreStyle = "Bravura"
+            PreferencePair {
+                PreferenceRow {
+                    prefId: "scoreStyle"
+                    scope: root.scopeWindow
+                    isDefault: root.windowSettings.scoreStyle === "Bravura"
+                    onResetRequested: root.windowSettings.scoreStyle = "Bravura"
 
-                Picker {
-                    objectName: "prefControl-scoreStyle"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: root.scoreStyles.map(entry => entry.name)
-                    currentIndex: root.scoreStyles.findIndex(entry => entry.id === root.windowSettings.scoreStyle)
-                    Accessible.name: qsTr("Engraving style")
-                    onActivated: index => root.windowSettings.scoreStyle = root.scoreStyles[index].id
+                    Picker {
+                        objectName: "prefControl-scoreStyle"
+                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                        takesFocus: false
+                        model: root.scoreStyles.map(entry => entry.name)
+                        currentIndex: root.scoreStyles.findIndex(entry => entry.id === root.windowSettings.scoreStyle)
+                        Accessible.name: qsTr("Engraving style")
+                        onActivated: index => root.windowSettings.scoreStyle = root.scoreStyles[index].id
+                    }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "staffStroke"
-                scope: root.scopeWindow
-                isDefault: root.windowSettings.staffStroke === "auto"
-                onResetRequested: root.windowSettings.staffStroke = "auto"
+                PreferenceRow {
+                    prefId: "staffStroke"
+                    scope: root.scopeWindow
+                    isDefault: root.windowSettings.staffStroke === "auto"
+                    onResetRequested: root.windowSettings.staffStroke = "auto"
 
-                Picker {
-                    objectName: "prefControl-staffStroke"
-                    Layout.preferredWidth: Theme.scaled(200)
-                    takesFocus: false
-                    model: root.staffStrokes.map(entry => entry.name)
-                    currentIndex: root.staffStrokes.findIndex(entry => entry.id === root.windowSettings.staffStroke)
-                    Accessible.name: qsTr("Staff lines")
-                    onActivated: index => root.windowSettings.staffStroke = root.staffStrokes[index].id
+                    Picker {
+                        objectName: "prefControl-staffStroke"
+                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
+                        takesFocus: false
+                        model: root.staffStrokes.map(entry => entry.name)
+                        currentIndex: root.staffStrokes.findIndex(entry => entry.id === root.windowSettings.staffStroke)
+                        Accessible.name: qsTr("Staff lines")
+                        onActivated: index => root.windowSettings.staffStroke = root.staffStrokes[index].id
+                    }
                 }
             }
 
@@ -2014,39 +2202,41 @@ AppDialog {
                 }
             }
 
-            PreferenceRow {
-                prefId: "dimInactiveVoices"
-                title: qsTr("Inactive voice dimming")
-                scope: root.scopeWindow
-                valueText: root.windowSettings.dimInactiveVoices ? qsTr("Dim inactive voices")
-                                                                : qsTr("Show all voices")
-                helpText: qsTr("Softens notes in voices other than the caret's voice on the score and piano roll.")
-                isDefault: root.windowSettings.dimInactiveVoices === true
-                onResetRequested: root.windowSettings.dimInactiveVoices = true
+            PreferencePair {
+                PreferenceRow {
+                    prefId: "dimInactiveVoices"
+                    title: qsTr("Inactive voice dimming")
+                    scope: root.scopeWindow
+                    valueText: root.windowSettings.dimInactiveVoices ? qsTr("Dim inactive voices")
+                                                                    : qsTr("Show all voices")
+                    helpText: qsTr("Softens notes in voices other than the caret's voice on the score and piano roll.")
+                    isDefault: root.windowSettings.dimInactiveVoices === true
+                    onResetRequested: root.windowSettings.dimInactiveVoices = true
 
-                SegmentedControl {
-                    objectName: "prefControl-dimInactiveVoices"
-                    labels: [qsTr("Dimmed"), qsTr("Show all")]
-                    currentIndex: root.windowSettings.dimInactiveVoices ? 0 : 1
-                    onActivated: index => root.windowSettings.dimInactiveVoices = (index === 0)
+                    SegmentedControl {
+                        objectName: "prefControl-dimInactiveVoices"
+                        labels: [qsTr("Dimmed"), qsTr("Show all")]
+                        currentIndex: root.windowSettings.dimInactiveVoices ? 0 : 1
+                        onActivated: index => root.windowSettings.dimInactiveVoices = (index === 0)
+                    }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "lowerPanelFullWidth"
-                title: qsTr("Lower panel width")
-                scope: root.scopeWindow
-                valueText: root.windowSettings.lowerPanelFullWidth ? qsTr("Full window")
-                                                                  : qsTr("Score width")
-                helpText: qsTr("Extends the lower panel across the entire window width beneath the side panels.")
-                isDefault: !root.windowSettings.lowerPanelFullWidth
-                onResetRequested: root.windowSettings.lowerPanelFullWidth = false
+                PreferenceRow {
+                    prefId: "lowerPanelFullWidth"
+                    title: qsTr("Lower panel width")
+                    scope: root.scopeWindow
+                    valueText: root.windowSettings.lowerPanelFullWidth ? qsTr("Full window")
+                                                                      : qsTr("Score width")
+                    helpText: qsTr("Extends the lower panel across the entire window width beneath the side panels.")
+                    isDefault: !root.windowSettings.lowerPanelFullWidth
+                    onResetRequested: root.windowSettings.lowerPanelFullWidth = false
 
-                SegmentedControl {
-                    objectName: "prefControl-lowerPanelFullWidth"
-                    labels: [qsTr("Score width"), qsTr("Full window")]
-                    currentIndex: root.windowSettings.lowerPanelFullWidth ? 1 : 0
-                    onActivated: index => root.windowSettings.lowerPanelFullWidth = (index === 1)
+                    SegmentedControl {
+                        objectName: "prefControl-lowerPanelFullWidth"
+                        labels: [qsTr("Score width"), qsTr("Full window")]
+                        currentIndex: root.windowSettings.lowerPanelFullWidth ? 1 : 0
+                        onActivated: index => root.windowSettings.lowerPanelFullWidth = (index === 1)
+                    }
                 }
             }
 
@@ -2143,7 +2333,7 @@ AppDialog {
         id: playbackPage
 
         ColumnLayout {
-            spacing: 10
+            spacing: 1
 
             CategoryNote {
                 objectName: "playbackScopeNote"
@@ -2154,46 +2344,48 @@ AppDialog {
                 title: qsTr("Click and count-in")
             }
 
-            PreferenceRow {
-                prefId: "metronome"
-                title: qsTr("Metronome")
-                scope: root.scopeSong
-                valueText: (root.document && root.document.metronome) ? qsTr("On") : qsTr("Off")
-                helpText: qsTr("Plays a steady metronome click along with the open song during playback.")
-                noticeText: root.document === null
-                            ? qsTr("Open or start a song to enable the metronome.") : ""
-                isDefault: !root.document || !root.document.metronome
-                onResetRequested: {
-                    if (root.document)
-                        root.document.metronome = false;
-                }
-
-                SegmentedControl {
-                    objectName: "prefControl-metronome"
-                    enabled: root.document !== null
-                    labels: [qsTr("Off"), qsTr("On")]
-                    currentIndex: (root.document && root.document.metronome) ? 1 : 0
-                    onActivated: index => {
+            PreferencePair {
+                PreferenceRow {
+                    prefId: "metronome"
+                    title: qsTr("Metronome")
+                    scope: root.scopeSong
+                    valueText: (root.document && root.document.metronome) ? qsTr("On") : qsTr("Off")
+                    helpText: qsTr("Plays a steady metronome click along with the open song during playback.")
+                    noticeText: root.document === null
+                                ? qsTr("Open or start a song to enable the metronome.") : ""
+                    isDefault: !root.document || !root.document.metronome
+                    onResetRequested: {
                         if (root.document)
-                            root.document.metronome = (index === 1);
+                            root.document.metronome = false;
+                    }
+
+                    SegmentedControl {
+                        objectName: "prefControl-metronome"
+                        enabled: root.document !== null
+                        labels: [qsTr("Off"), qsTr("On")]
+                        currentIndex: (root.document && root.document.metronome) ? 1 : 0
+                        onActivated: index => {
+                            if (root.document)
+                                root.document.metronome = (index === 1);
+                        }
                     }
                 }
-            }
 
-            PreferenceRow {
-                prefId: "countIn"
-                title: qsTr("Count-in")
-                scope: root.scopeSession
-                valueText: root.playback.countIn ? qsTr("On") : qsTr("Off")
-                helpText: qsTr("Plays one measure of metronome clicks before playback begins.")
-                isDefault: !root.playback.countIn
-                onResetRequested: root.playback.countIn = false
+                PreferenceRow {
+                    prefId: "countIn"
+                    title: qsTr("Count-in")
+                    scope: root.scopeSession
+                    valueText: root.playback.countIn ? qsTr("On") : qsTr("Off")
+                    helpText: qsTr("Plays one measure of metronome clicks before playback begins.")
+                    isDefault: !root.playback.countIn
+                    onResetRequested: root.playback.countIn = false
 
-                SegmentedControl {
-                    objectName: "prefControl-countIn"
-                    labels: [qsTr("Off"), qsTr("On")]
-                    currentIndex: root.playback.countIn ? 1 : 0
-                    onActivated: index => root.playback.countIn = (index === 1)
+                    SegmentedControl {
+                        objectName: "prefControl-countIn"
+                        labels: [qsTr("Off"), qsTr("On")]
+                        currentIndex: root.playback.countIn ? 1 : 0
+                        onActivated: index => root.playback.countIn = (index === 1)
+                    }
                 }
             }
 
@@ -2345,7 +2537,7 @@ AppDialog {
                 }
             }
 
-            spacing: 10
+            spacing: 1
 
             SectionHeading {
                 title: qsTr("Output device and format")
@@ -2528,7 +2720,7 @@ AppDialog {
         id: filesPage
 
         ColumnLayout {
-            spacing: 10
+            spacing: 1
 
             SectionHeading {
                 title: qsTr("Audio export")
@@ -2542,7 +2734,7 @@ AppDialog {
 
                 Picker {
                     objectName: "prefControl-audioFormat"
-                    Layout.preferredWidth: Theme.scaled(200)
+                    Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
                     takesFocus: false
                     model: root.formats.map(entry => entry.label)
                     currentIndex: Math.max(0, root.formats.findIndex(entry => entry.name === root.playback.audioFormat))
@@ -2581,7 +2773,7 @@ AppDialog {
         id: advancedPage
 
         ColumnLayout {
-            spacing: 10
+            spacing: 1
 
             SectionHeading {
                 title: qsTr("Performance")

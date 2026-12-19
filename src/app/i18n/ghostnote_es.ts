@@ -7074,6 +7074,30 @@
         <source>Default audio export format</source>
         <translation>Formato predeterminado de exportación de audio</translation>
     </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compacta</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Cómoda</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately</source>
+        <translation>Los cambios se aplican al instante</translation>
+    </message>
+    <message>
+        <source>Theme and colour</source>
+        <translation>Tema y color</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Interfaz</translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation>Mezclador</translation>
+    </message>
 </context>
 <context>
     <name>ProgramMenu</name>
@@ -14320,6 +14344,66 @@
         <source>Colour-blind safe</source>
         <translation>Para daltonismo</translation>
     </message>
+    <message>
+        <source>Violet</source>
+        <translation>Violeta</translation>
+    </message>
+    <message>
+        <source>Ocean</source>
+        <translation>Océano</translation>
+    </message>
+    <message>
+        <source>Jade</source>
+        <translation>Jade</translation>
+    </message>
+    <message>
+        <source>Coral</source>
+        <translation>Coral</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Tinta</translation>
+    </message>
+    <message>
+        <source>Clay</source>
+        <translation>Arcilla</translation>
+    </message>
+    <message>
+        <source>Olive</source>
+        <translation>Oliva</translation>
+    </message>
+    <message>
+        <source>Burgundy</source>
+        <translation>Burdeos</translation>
+    </message>
+    <message>
+        <source>Ultraviolet</source>
+        <translation>Ultravioleta</translation>
+    </message>
+    <message>
+        <source>Glacier</source>
+        <translation>Glaciar</translation>
+    </message>
+    <message>
+        <source>Aurora</source>
+        <translation>Aurora</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cian</translation>
+    </message>
+    <message>
+        <source>Lime</source>
+        <translation>Lima</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::TrackCard</name>
@@ -14552,6 +14636,21 @@
     <message>
         <source>Keep the window&apos;s place, size, panels, zoom, page and view in this file instead of the settings, also with --smoke-test.</source>
         <translation>Guardar la posición, el tamaño, los paneles, el zoom, la página y la vista de la ventana en este archivo en lugar de en los ajustes, también con --smoke-test.</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeGallery</name>
+    <message>
+        <source>Apply these colours to the current theme.</source>
+        <translation>Aplica estos colores al tema actual.</translation>
+    </message>
+    <message>
+        <source>Use this theme and its saved palette.</source>
+        <translation>Usa este tema con su paleta guardada.</translation>
+    </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
     </message>
 </context>
 </TS>

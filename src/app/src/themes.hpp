@@ -149,6 +149,10 @@ class Themes : public QObject {
     Q_PROPERTY(QVariantList lightThemes READ lightThemes CONSTANT)
     Q_PROPERTY(QVariantList darkThemes READ darkThemes CONSTANT)
     /// The theme shown, whether it is dark, and its colours.
+    Q_PROPERTY(
+        QVariantMap paletteChoices READ paletteChoices WRITE setPaletteChoices NOTIFY changed)
+    Q_PROPERTY(QVariantList palettes READ palettes NOTIFY changed)
+    Q_PROPERTY(QString palette READ palette WRITE setPalette NOTIFY changed)
     Q_PROPERTY(QString current READ current NOTIFY changed)
     Q_PROPERTY(bool dark READ dark NOTIFY changed)
     Q_PROPERTY(ghostnote::app::ThemeColours colours READ colours NOTIFY changed)
@@ -199,6 +203,11 @@ public:
 
     [[nodiscard]] bool dark() const;
     [[nodiscard]] QString current() const { return dark() ? darkTheme_ : lightTheme_; }
+    [[nodiscard]] QVariantMap paletteChoices() const { return paletteChoices_; }
+    void setPaletteChoices(const QVariantMap& choices);
+    [[nodiscard]] QVariantList palettes() const;
+    [[nodiscard]] QString palette() const { return paletteChoices_.value(current()).toString(); }
+    void setPalette(const QString& id);
     [[nodiscard]] ThemeColours colours() const;
 
     [[nodiscard]] QString lightThemePage() const { return lightThemePage_; }
@@ -240,6 +249,7 @@ private:
     /// Works out trackColours_ again from the song's colours and the theme.
     void adaptTrackColours();
 
+    QVariantMap paletteChoices_;
     QString appearance_;
     QString lightTheme_;
     QString darkTheme_;

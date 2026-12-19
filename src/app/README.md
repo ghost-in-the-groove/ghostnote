@@ -455,6 +455,18 @@ other menu commands in Keys. When a sentence matches no command, the
 palette offers **Ask in the chat**. Enter copies the words into the
 composer for review. Only Send starts the turn.
 
+The service picker lives next to Send. **Local or other model** opens
+discovered servers, OpenCode and the custom connection form. The plus
+button selects the context and the eye previews what the message includes.
+The starter questions fill the draft for review.
+
+When a note edit asks for permission, **Original** and **Proposal** compare
+the first changed staff, up to four adjacent measures and 256 notes per
+version. Play auditions the highest note at each attack with the editor's
+short preview tone. The full request below the comparison is what approval
+applies. Other operations retain the normal permission prompt. A completed
+edit can be undone from its entry while it remains the latest edit.
+
 ## Hosted chat
 
 An open chat starts its selected ACP command on the first message. The

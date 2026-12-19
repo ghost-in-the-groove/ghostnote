@@ -406,12 +406,19 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     CHECK(statusBar->property("readingDirection").toString() == QStringLiteral("horizontal"));
     REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
 
+    auto* modeGlyph = findItem(orientationButton, QStringLiteral("scoreViewModeGlyph"));
+    REQUIRE(modeGlyph != nullptr);
+    const auto pagePath = modeGlyph->property("path").toString();
+    REQUIRE_FALSE(pagePath.isEmpty());
+
     // Both choices live in the same menu and follow external view changes.
     clickButton(continuousOption);
     CHECK(song.score.continuous());
+    CHECK(modeGlyph->property("path").toString() != pagePath);
     CHECK(continuousOption->property("checked").toBool());
     CHECK_FALSE(pageOption->property("checked").toBool());
     song.score.setContinuous(false);
+    CHECK(modeGlyph->property("path").toString() == pagePath);
     CHECK_FALSE(song.score.continuous());
     CHECK(pageOption->property("checked").toBool());
     CHECK_FALSE(continuousOption->property("checked").toBool());

@@ -1296,6 +1296,7 @@ Item {
                                         id: line
 
                                         objectName: "gapLine"
+                                        visible: gap.modelData.polyphonic
                                         x: badge.width / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
@@ -1310,6 +1311,7 @@ Item {
                                     Rectangle {
                                         id: badge
 
+                                        visible: line.visible
                                         width: gap.badgeSize
                                         height: width
                                         radius: width / 2

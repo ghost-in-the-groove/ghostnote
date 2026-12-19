@@ -27,9 +27,7 @@ Rectangle {
     property string activeGroup: "expression"
     /// Its width while it shows: six tiles and their margins.
     readonly property real fullWidth: 236
-    /// A tile is as wide as a tool and a little lower, so that the groups a
-    /// player uses most show without scrolling.
-    readonly property real tileHeight: 30
+    readonly property real tileHeight: Theme.tool
 
     /// Whether its groups have been made: once it has shown.
     property bool made: false
@@ -317,7 +315,7 @@ Rectangle {
         property bool bold: true
 
         implicitWidth: Math.min(parent ? parent.width : 1000,
-                                Math.max(Theme.tool, Math.ceil(letters.implicitWidth) + 14))
+                                Theme.tool * Math.max(1, Math.ceil((letters.implicitWidth + 6) / Theme.tool)))
 
         contentItem: Label {
             id: letters
@@ -518,7 +516,7 @@ Rectangle {
 
             objectName: group.headerObjectName
             width: parent.width
-            height: Math.max(group.primary ? 28 : 24, headText.implicitHeight + (group.primary ? 8 : 4))
+            height: Math.max(Theme.toolSmall, headText.implicitHeight + 8)
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
             Accessible.role: Accessible.Button
@@ -553,7 +551,7 @@ Rectangle {
                         width: parent.width
                         text: group.title
                         textFormat: Text.PlainText
-                        font.pixelSize: group.primary ? Theme.fontBody : Theme.fontSmall
+                        font.pixelSize: Theme.fontBody
                         font.weight: group.primary ? Font.Bold : Font.DemiBold
                         color: group.primary ? Theme.ink
                                              : (heading.hovered ? Theme.ink : Theme.inkSoft)
@@ -949,7 +947,6 @@ Rectangle {
                                     id: tupletMenuBtn
 
                                     objectName: "entryTupletMenuBtn"
-                                    implicitWidth: 20
                                     path: Icons.chevronDown
                                     tip: qsTr("Other tuplets (%1 to %2)")
                                          .arg(KeyNames.native("Ctrl+2")).arg(KeyNames.native("Ctrl+9"))
@@ -1020,7 +1017,6 @@ Rectangle {
                                         readonly property color hue: Theme.voiceHue(voiceNum, false)
 
                                         objectName: "paletteVoiceBtn" + voiceNum
-                                        implicitWidth: 26
                                         active: root.document.caretVoice === voiceNum
                                         tip: qsTranslate("EntryBar", "Voice %1").arg(voiceNum)
                                         keys: KeyNames.native("Alt+" + voiceNum)
@@ -1065,7 +1061,6 @@ Rectangle {
                                     id: allVoicesTile
 
                                     objectName: "paletteAllVoicesBtn"
-                                    implicitWidth: 26
                                     active: !root.dimInactiveVoices
                                     tip: active ? qsTranslate("EntryBar", "Showing all voices: click to dim the others")
                                                 : qsTranslate("EntryBar", "Show all voices")
@@ -1098,7 +1093,6 @@ Rectangle {
                                     id: voiceActionsTile
 
                                     objectName: "paletteVoiceActionsBtn"
-                                    implicitWidth: 22
                                     path: Icons.chevronDown
                                     tip: qsTranslate("EntryBar", "Voice actions")
                                     Accessible.role: Accessible.Button

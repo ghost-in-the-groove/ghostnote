@@ -198,7 +198,7 @@ TEST_CASE("Chord library deletion leaves inserted score music untouched",
     beat.notes.push_back(Note{.pitch = Pitch(Step::C, 0, 3), .position = FretPosition{5, 3}});
     song.track(0).staff(0).measure(0).voices[0].beats.push_back(beat);
 
-    REQUIRE(lib.removeItem(saved.id).ok);
+    REQUIRE(lib.removeItem(saved.entry->id).ok);
     CHECK(lib.personalItems().empty());
     const Beat& keptBeat = song.track(0).staff(0).measure(0).voices[0].beats.front();
     REQUIRE(keptBeat.chord.hasValue());

@@ -10238,6 +10238,21 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChordLibraryModel</name>
+    <message>
+        <source>Some of your chords could not be read and were left out (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>Algunos de tus acordes no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>Your chord library could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudo leer tu biblioteca de acordes (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable chord library was kept as %1.</source>
+        <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::DocumentSet</name>
     <message>
         <source>Pasted tablature</source>
@@ -12456,6 +12471,21 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::PersonalTuningsModel</name>
+    <message>
+        <source>Your personal tunings could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudieron leer tus afinaciones personales (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>Some of your personal tunings could not be read and were left out (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>Algunas de tus afinaciones personales no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable tunings file was kept as %1.</source>
+        <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RecordingController</name>
     <message>
         <source>No Guitar Pro file was specified.</source>
@@ -14137,6 +14167,13 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::SongTemplateChooser</name>
+    <message>
+        <source>The unreadable template file was kept as %1.</source>
+        <translation>El archivo de plantilla ilegible se guardó como %1.</translation>
     </message>
 </context>
 <context>

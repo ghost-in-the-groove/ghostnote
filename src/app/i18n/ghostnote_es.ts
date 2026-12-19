@@ -8386,30 +8386,6 @@
         <translation>Ritmo en tablatura</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Automático</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
-    </message>
-    <message>
-        <source>Hide</source>
-        <translation>Ocultar</translation>
-    </message>
-    <message>
-        <source>Show rhythm on tablature only when standard notation is hidden</source>
-        <translation>Mostrar ritmo en la tablatura solo cuando la notación estándar está oculta</translation>
-    </message>
-    <message>
-        <source>Always show rhythm on tablature, even under standard notation</source>
-        <translation>Mostrar siempre el ritmo en la tablatura, incluso bajo la notación estándar</translation>
-    </message>
-    <message>
-        <source>Hide rhythm on tablature even when shown alone</source>
-        <translation>Ocultar el ritmo en la tablatura incluso cuando se muestra sola</translation>
-    </message>
-    <message>
         <source>Sound</source>
         <translation>Sonido</translation>
     </message>
@@ -8477,10 +8453,6 @@
     <message>
         <source>Tablature rhythm: first voice with notes.</source>
         <translation>Ritmo en tablatura: primera voz con notas.</translation>
-    </message>
-    <message>
-        <source>Show tablature for rhythm; uses first voice with notes.</source>
-        <translation>Muestra la tablatura para el ritmo; usa la primera voz con notas.</translation>
     </message>
     <message>
         <source>Mute</source>

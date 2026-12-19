@@ -1,0 +1,597 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// End-to-end SE-19 tests for ScoreView symbol clicks -> MeasurePopup,
+// right-click context menu, chord/text popups, scope clarity, and playback.
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/display_list.hpp>
+
+#include "caret_editor.hpp"
+#include "score_document.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMouseEvent>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQmlError>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QRectF>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace {
+
+using ghostnote::app::CaretEditor;
+using ghostnote::app::ScoreDocument;
+using ghostnote::notation::DisplayList;
+using ghostnote::notation::Point;
+using ghostnote::notation::Role;
+
+template <typename Done>
+bool settle(Done done, int timeoutMs = 5000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
+    if (root == nullptr) {
+        return nullptr;
+    }
+    if (root->objectName() == objectName) {
+        return root;
+    }
+    for (QQuickItem* child : root->childItems()) {
+        if (QQuickItem* found = findItem(child, objectName)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+QQuickItem* symbolHighlight(QQuickItem* item, int pageIndex) {
+    if (item == nullptr) {
+        return nullptr;
+    }
+    if (item->objectName() == QLatin1StringView("symbolHighlight")) {
+        for (const QQuickItem* above = item->parentItem(); above != nullptr;
+             above = above->parentItem()) {
+            if (const QVariant page = above->property("index"); page.isValid()) {
+                return page.toInt() == pageIndex ? item : nullptr;
+            }
+        }
+        return nullptr;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = symbolHighlight(child, pageIndex)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<Point> drawnOrigins(const DisplayList& page, Role role, std::size_t measure) {
+    std::vector<Point> origins;
+    for (const auto& glyph : page.glyphs) {
+        if (glyph.role == role && glyph.measure == measure) {
+            origins.push_back(glyph.origin);
+        }
+    }
+    for (const auto& text : page.texts) {
+        if (text.role == role && text.measure == measure) {
+            origins.push_back(text.origin);
+        }
+    }
+    return origins;
+}
+
+QVariantMap findSymbolAround(const ScoreDocument& score, int pageIndex, Point origin,
+                             const char* kind) {
+    for (int row = -6; row <= 6; ++row) {
+        for (int col = -2; col <= 8; ++col) {
+            const QVariantMap sym =
+                score.symbolAt(pageIndex, origin.x + col * 0.25, origin.y + row * 0.25);
+            if (sym.value(QStringLiteral("kind")).toString() == QLatin1StringView(kind)) {
+                return sym;
+            }
+        }
+    }
+    return {};
+}
+
+QVariantMap findMeasureSymbol(const ScoreDocument& score, int pageIndex, Role role,
+                              std::size_t measure, const char* kind) {
+    const auto page = score.page(pageIndex);
+    if (!page) {
+        return {};
+    }
+    for (const Point origin : drawnOrigins(*page, role, measure)) {
+        if (QVariantMap sym = findSymbolAround(score, pageIndex, origin, kind); !sym.isEmpty()) {
+            return sym;
+        }
+    }
+    return {};
+}
+
+void sendMouse(QQuickWindow* window, QEvent::Type type, QPointF scenePos, Qt::MouseButton button) {
+    const Qt::MouseButtons buttons =
+        type == QEvent::MouseButtonPress ? Qt::MouseButtons(button) : Qt::NoButton;
+    QMouseEvent event(type, scenePos, scenePos, window->mapToGlobal(scenePos), button, buttons,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &event);
+}
+
+void clickButton(QObject* button) {
+    REQUIRE(button != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    QCoreApplication::processEvents();
+}
+
+struct ScoreViewFixture {
+    ScoreDocument document;
+    CaretEditor editor;
+    QQmlEngine engine;
+    QStringList warnings;
+    QQuickWindow window;
+    std::unique_ptr<QObject> hostObj;
+    QQuickItem* scoreView = nullptr;
+
+    ScoreViewFixture() {
+        QObject::connect(
+            &engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError>& list) {
+                for (const QQmlError& error : list) {
+                    const QString msg = error.toString();
+                    if (!msg.contains(QStringLiteral("does not support customization"))) {
+                        warnings.append(msg);
+                    }
+                }
+            });
+
+        editor.setDocument(&document);
+        document.newSong(QStringLiteral("electric-guitar"));
+        REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+        document.addTrack(QStringLiteral("electric-bass"));
+        REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+        document.setMeasureCount(16);
+        document.setTrack(ScoreDocument::kAllTracks);
+        document.setView(ScoreDocument::View::Both);
+        REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+
+        window.resize(1100, 900);
+        window.show();
+        QCoreApplication::processEvents();
+
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Ghostnote.App
+
+            Item {
+                id: host
+                required property ScoreDocument document
+                required property CaretEditor editor
+
+                width: 1100
+                height: 900
+
+                ScoreView {
+                    id: scoreView
+                    objectName: "scoreView"
+                    anchors.fill: parent
+                    document: host.document
+                    editor: host.editor
+                }
+            }
+        )",
+                          QUrl());
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+
+        hostObj.reset(component.createWithInitialProperties(
+            {{QStringLiteral("document"), QVariant::fromValue(&document)},
+             {QStringLiteral("editor"), QVariant::fromValue(&editor)}}));
+        auto* host = qobject_cast<QQuickItem*>(hostObj.get());
+        REQUIRE(host != nullptr);
+        host->setParentItem(window.contentItem());
+        scoreView = findItem(host, QStringLiteral("scoreView"));
+        REQUIRE(scoreView != nullptr);
+
+        REQUIRE(settle([&] {
+            return !scoreView->property("settling").toBool() &&
+                   symbolHighlight(scoreView, 0) != nullptr;
+        }));
+    }
+
+    ~ScoreViewFixture() {
+        if (QObject* popup = measurePopup(); popup != nullptr) {
+            QMetaObject::invokeMethod(popup, "close");
+            QCoreApplication::processEvents();
+        }
+        hostObj.reset();
+    }
+
+    [[nodiscard]] QObject* measurePopup() const {
+        return scoreView->findChild<QObject*>(QStringLiteral("measurePopup"));
+    }
+
+    [[nodiscard]] QQuickItem* popupItem(const QString& name) const {
+        QObject* popup = measurePopup();
+        if (popup == nullptr) {
+            return nullptr;
+        }
+        return findItem(qvariant_cast<QQuickItem*>(popup->property("contentItem")), name);
+    }
+
+    void clickPagePoint(int pageIndex, QPointF pageSpaces,
+                        Qt::MouseButton button = Qt::LeftButton) {
+        QQuickItem* light = symbolHighlight(scoreView, pageIndex);
+        REQUIRE(light != nullptr);
+        QQuickItem* paper = light->parentItem();
+        REQUIRE(paper != nullptr);
+        const double scale =
+            scoreView->property("unit").toDouble() * scoreView->property("shownZoom").toDouble();
+        const QPointF onPaper(pageSpaces.x() * scale, pageSpaces.y() * scale);
+
+        // Scroll page point into view if needed.
+        const QPointF inView = scoreView->mapFromItem(paper, onPaper);
+        if (inView.y() < 40.0 || inView.y() > scoreView->height() - 40.0) {
+            QQuickItem* pages = findItem(scoreView, QStringLiteral("pages"));
+            if (pages != nullptr) {
+                const double curY = pages->property("contentY").toDouble();
+                const double targetY = std::max(0.0, curY + inView.y() - scoreView->height() / 3.0);
+                pages->setProperty("contentY", targetY);
+                QCoreApplication::processEvents();
+            }
+        }
+
+        const QPointF scenePos = paper->mapToScene(onPaper);
+        if (button == Qt::LeftButton) {
+            sendMouse(&window, QEvent::MouseMove, scenePos, Qt::NoButton);
+            QCoreApplication::processEvents();
+        }
+        sendMouse(&window, QEvent::MouseButtonPress, scenePos, button);
+        sendMouse(&window, QEvent::MouseButtonRelease, scenePos, button);
+        QCoreApplication::processEvents();
+    }
+
+    void clickSymbol(int pageIndex, const QVariantMap& symbol) {
+        const QRectF box = symbol.value(QStringLiteral("rect")).toRectF();
+        REQUIRE(box.width() > 0.0);
+        clickPagePoint(pageIndex, box.center(), Qt::LeftButton);
+    }
+
+    void closeMeasurePopup() {
+        QObject* popup = measurePopup();
+        if (popup != nullptr && popup->property("visible").toBool()) {
+            REQUIRE(QMetaObject::invokeMethod(popup, "close"));
+            REQUIRE(settle([&] { return !popup->property("visible").toBool(); }));
+        }
+    }
+};
+
+} // namespace
+
+TEST_CASE(
+    "SE-19 ScoreView: clicking printed signatures, clef, tempo and section opens MeasurePopup",
+    "[app][se19][score_view][measure_popup]") {
+    ScoreViewFixture fx;
+    ScoreDocument& doc = fx.document;
+    CaretEditor& editor = fx.editor;
+
+    // Set distinct mid-song changes at measure 2 (0-based 1) so every symbol kind is printed.
+    doc.setTimeSignatureFrom(1, 3, 4);
+    doc.setKeySignatureFrom(1, 2, false); // D major (2 sharps)
+    doc.setTempoFrom(1, 96);
+    doc.setSection(1, QStringLiteral("Verse"));
+    editor.setClefFrom(0, 0, 1, 2); // Alto clef on Electric Guitar from measure 2
+    REQUIRE(settle([&] { return !doc.busy() && doc.pageCount() > 0; }));
+    REQUIRE(symbolHighlight(fx.scoreView, 0) != nullptr);
+
+    // 1. Click printed Time Signature at measure 2 (0-based 1).
+    const QVariantMap timeSym = findMeasureSymbol(doc, 0, Role::TimeSignature, 1, "time");
+    REQUIRE_FALSE(timeSym.isEmpty());
+    fx.clickSymbol(0, timeSym);
+
+    QObject* popup = fx.measurePopup();
+    REQUIRE(popup != nullptr);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(fx.scoreView->findChild<QObject*>(QStringLiteral("symbolCard")) == nullptr);
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("time"));
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(fx.popupItem(QStringLiteral("measurePopupTitle"))->property("text").toString() ==
+          QStringLiteral("Measure 2"));
+    CHECK(fx.popupItem(QStringLiteral("timeKeyTempoPart"))->property("open").toBool());
+    CHECK(fx.popupItem(QStringLiteral("timeKeyTempoPart"))->property("highlighted").toBool());
+    CHECK(fx.popupItem(QStringLiteral("timeKeyTempoPartScope"))
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("All tracks")));
+    CHECK(fx.popupItem(QStringLiteral("timeKeyTempoPartScope"))
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("measure 2")));
+    CHECK(popup->property("x").toDouble() >= 0.0);
+    CHECK(popup->property("y").toDouble() >= 0.0);
+    CHECK(popup->property("x").toDouble() + popup->property("width").toDouble() <=
+          fx.scoreView->width() + 0.5);
+    CHECK(popup->property("y").toDouble() + popup->property("height").toDouble() <=
+          fx.scoreView->height() + 0.5);
+    fx.closeMeasurePopup();
+
+    // 2. Click printed Key Signature at measure 2 (reuses the same MeasurePopup instance).
+    const QVariantMap keySym = findMeasureSymbol(doc, 0, Role::KeySignature, 1, "key");
+    REQUIRE_FALSE(keySym.isEmpty());
+    fx.clickSymbol(0, keySym);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(fx.measurePopup() == popup);
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("key"));
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(doc.caretKeyFifths() == 2);
+    fx.closeMeasurePopup();
+
+    // If a later system on page 0 repeats the key signature, clicking it targets measure 1 (2)
+    // and shows the origin note.
+    const auto page0 = doc.page(0);
+    REQUIRE(page0);
+    std::optional<std::size_t> courtesyMeasure;
+    for (const auto& glyph : page0->glyphs) {
+        if (glyph.role == Role::KeySignature && glyph.measure > 1) {
+            courtesyMeasure = glyph.measure;
+            break;
+        }
+    }
+    if (courtesyMeasure) {
+        const QVariantMap courtesyKey =
+            findMeasureSymbol(doc, 0, Role::KeySignature, *courtesyMeasure, "key");
+        if (!courtesyKey.isEmpty() && courtesyKey.value(QStringLiteral("shown")).toInt() > 1) {
+            fx.clickSymbol(0, courtesyKey);
+            REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+            CHECK(doc.caretMeasure() == 1);
+            QQuickItem* note = fx.popupItem(QStringLiteral("measurePopupSymbolNote"));
+            REQUIRE(note != nullptr);
+            CHECK(note->isVisible());
+            CHECK(
+                note->property("text").toString().contains(QString::number(*courtesyMeasure + 1)));
+            CHECK(note->property("text").toString().contains(QStringLiteral("measure 2")));
+            fx.closeMeasurePopup();
+        }
+    }
+
+    // 3. Click printed Tempo mark at measure 2.
+    const QVariantMap tempoSym = findMeasureSymbol(doc, 0, Role::Tempo, 1, "tempo");
+    REQUIRE_FALSE(tempoSym.isEmpty());
+    fx.clickSymbol(0, tempoSym);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("tempo"));
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(doc.caretTempo().value(QStringLiteral("bpm")).toInt() == 96);
+    CHECK(fx.popupItem(QStringLiteral("timeKeyTempoPart"))->property("highlighted").toBool());
+    fx.closeMeasurePopup();
+
+    // 4. Click printed Section mark at measure 2, then rename it via sectionField.
+    const QVariantMap sectionSym = findMeasureSymbol(doc, 0, Role::Section, 1, "section");
+    REQUIRE_FALSE(sectionSym.isEmpty());
+    fx.clickSymbol(0, sectionSym);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("section"));
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(fx.popupItem(QStringLiteral("sectionPart"))->property("highlighted").toBool());
+    QQuickItem* sectionField = fx.popupItem(QStringLiteral("sectionField"));
+    REQUIRE(sectionField != nullptr);
+    CHECK(sectionField->property("text").toString() == QStringLiteral("Verse"));
+    CHECK(sectionField->hasActiveFocus());
+    sectionField->setProperty("text", QStringLiteral("Chorus"));
+    REQUIRE(QMetaObject::invokeMethod(sectionField, "editingFinished"));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    CHECK(doc.sectionAt(1) == QStringLiteral("Chorus"));
+    fx.closeMeasurePopup();
+
+    // 5. Click printed Clef on Electric Bass (track 1, measure 0): moves caret to Bass track &
+    // expands Clef and tuning automatically.
+    const auto bassClefOrigins = drawnOrigins(*doc.page(0), Role::Clef, 0);
+    QVariantMap bassClefSym;
+    for (const Point origin : bassClefOrigins) {
+        const QVariantMap sym = findSymbolAround(doc, 0, origin, "clef");
+        if (!sym.isEmpty() && sym.value(QStringLiteral("track")).toInt() == 1) {
+            bassClefSym = sym;
+            break;
+        }
+    }
+    REQUIRE_FALSE(bassClefSym.isEmpty());
+    fx.clickSymbol(0, bassClefSym);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("clef"));
+    CHECK(doc.caretTrack() == 1);
+    CHECK(doc.caretMeasure() == 0);
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPart"))->property("open").toBool());
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPart"))->property("highlighted").toBool());
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPartScope"))
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("Electric bass")));
+    CHECK(fx.popupItem(QStringLiteral("clefPicker"))->property("currentIndex").toInt() == 1);
+    fx.closeMeasurePopup();
+
+    // 6. Click mid-song Alto Clef on Electric Guitar (set at measure 1 -> 2, printed at system
+    // starts from measure 2 onward) and change it to Tenor.
+    QVariantMap guitarClefSym;
+    for (const auto& glyph : doc.page(0)->glyphs) {
+        if (glyph.role != Role::Clef || glyph.measure == 0) {
+            continue;
+        }
+        const QVariantMap sym = findSymbolAround(doc, 0, glyph.origin, "clef");
+        if (!sym.isEmpty() && sym.value(QStringLiteral("track")).toInt() == 0 &&
+            sym.value(QStringLiteral("measure")).toInt() == 1) {
+            guitarClefSym = sym;
+            break;
+        }
+    }
+    REQUIRE_FALSE(guitarClefSym.isEmpty());
+    fx.clickSymbol(0, guitarClefSym);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(doc.caretTrack() == 0);
+    CHECK(doc.caretMeasure() == 1);
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPart"))->property("open").toBool());
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPartScope"))
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("Electric guitar")));
+    CHECK(fx.popupItem(QStringLiteral("clefTuningPartScope"))
+              ->property("text")
+              .toString()
+              .contains(QStringLiteral("measure 2")));
+
+    QQuickItem* clefPicker = fx.popupItem(QStringLiteral("clefPicker"));
+    REQUIRE(clefPicker != nullptr);
+    CHECK(clefPicker->property("currentIndex").toInt() == 2);                   // Alto
+    REQUIRE(QMetaObject::invokeMethod(clefPicker, "activated", Q_ARG(int, 3))); // Tenor
+    REQUIRE(settle([&] { return !doc.busy(); }));
+    CHECK(editor.clefAt(0, 0, 0) == 0);
+    CHECK(editor.clefAt(0, 0, 1) == 3);
+    CHECK(editor.clefAt(1, 0, 1) == 1); // Bass clef unchanged.
+
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
+}
+
+TEST_CASE("SE-19 ScoreView: context menu, simile repeats, 1st/2nd endings and mid-song tuning",
+          "[app][se19][score_view][measure_popup]") {
+    ScoreViewFixture fx;
+    ScoreDocument& doc = fx.document;
+    CaretEditor& editor = fx.editor;
+
+    // Put notes in measure 1 (0-based 0) so simile repeat has source music.
+    doc.caretToMeasure(0);
+    doc.typeDigit(3);
+    doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
+    doc.typeDigit(5);
+    REQUIRE(settle([&] { return !doc.busy() && doc.pageCount() > 0; }));
+
+    // Open via a printed symbol first to verify right-click later resets symbol-only focus.
+    const QVariantMap timeSym = findMeasureSymbol(doc, 0, Role::TimeSignature, 0, "time");
+    REQUIRE_FALSE(timeSym.isEmpty());
+    fx.clickSymbol(0, timeSym);
+    QObject* popup = fx.measurePopup();
+    REQUIRE(popup != nullptr);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(popup->property("focusedKind").toString() == QStringLiteral("time"));
+    fx.closeMeasurePopup();
+
+    // Right-click on measure 2 (0-based 1) opens MeasurePopup via the context menu handler.
+    const QRectF m1Box = doc.measureBox(0, 1);
+    REQUIRE(m1Box.width() > 0.0);
+    fx.clickPagePoint(0, m1Box.center(), Qt::RightButton);
+    REQUIRE(settle([&] { return popup->property("opened").toBool(); }));
+    CHECK(popup->property("focusedKind").toString().isEmpty());
+    CHECK(doc.caretMeasure() == 1);
+    QQuickItem* symbolNote = fx.popupItem(QStringLiteral("measurePopupSymbolNote"));
+    REQUIRE(symbolNote != nullptr);
+    CHECK_FALSE(symbolNote->isVisible());
+
+    // Apply 1-measure simile repeat at measure 2 (per-track scope).
+    clickButton(fx.popupItem(QStringLiteral("measureRepeat1Chip")));
+    REQUIRE(settle([&] { return !doc.busy() && doc.sequence() != nullptr; }));
+    CHECK(editor.caretRepeat() == 1);
+    REQUIRE(doc.song() != nullptr);
+    CHECK(doc.song()->track(0).staff(0).measure(1).repeat == ghostnote::core::MeasureRepeat::One);
+    CHECK(doc.song()->track(1).staff(0).measure(1).repeat == ghostnote::core::MeasureRepeat::None);
+
+    // Clear simile at measure 2, then create a repeat passage with 1st and 2nd endings across
+    // measures 1..3 (0-based 0..2).
+    clickButton(fx.popupItem(QStringLiteral("measureRepeatNoneChip")));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+
+    doc.caretToMeasure(0);
+    clickButton(fx.popupItem(QStringLiteral("repeatStartChip")));
+    doc.caretToMeasure(1);
+    clickButton(fx.popupItem(QStringLiteral("endingChip1")));
+    clickButton(fx.popupItem(QStringLiteral("repeatEndChip")));
+    doc.caretToMeasure(2);
+    clickButton(fx.popupItem(QStringLiteral("endingChip2")));
+    REQUIRE(settle([&] { return !doc.busy() && doc.sequence() != nullptr; }));
+
+    CHECK(doc.repeatsAt(0).value(QStringLiteral("start")).toBool());
+    CHECK(doc.repeatsAt(1).value(QStringLiteral("times")).toInt() == 2);
+    CHECK(doc.repeatsAt(1).value(QStringLiteral("endings")).toList() == QVariantList{1});
+    CHECK(doc.repeatsAt(2).value(QStringLiteral("endings")).toList() == QVariantList{2});
+
+    // Playback coherence: first pass jumps back from 1st ending to measure 0, then plays 2nd
+    // ending after measure 0's second pass.
+    const double m0 = doc.measureStart(0);
+    const double m1 = doc.measureStart(1);
+    const double m2 = doc.measureStart(2);
+    CHECK(m1 > m0);
+    CHECK(m2 > m1);
+    CHECK(doc.jumpAt(m1 + 0.05) == 0);
+    CHECK(m2 > 2.0 * (m1 - m0) - 0.01);
+
+    // Mid-song tuning change at measure 4 (0-based 3) on Electric Guitar only.
+    doc.caretToMeasure(3);
+    clickButton(fx.popupItem(QStringLiteral("clefTuningPartHeader")));
+    REQUIRE(settle(
+        [&] { return fx.popupItem(QStringLiteral("clefTuningPart"))->property("open").toBool(); }));
+    QQuickItem* tuningPicker = fx.popupItem(QStringLiteral("tuningPicker"));
+    REQUIRE(tuningPicker != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(tuningPicker, "selected",
+                                      Q_ARG(QString, QStringLiteral("guitar-drop-d"))));
+    REQUIRE(settle([&] { return !doc.busy(); }));
+
+    CHECK(doc.tuningAt(0, 0, 2).value(QStringLiteral("preset")).toString() ==
+          QStringLiteral("guitar"));
+    CHECK(doc.tuningAt(0, 0, 3).value(QStringLiteral("preset")).toString() ==
+          QStringLiteral("guitar-drop-d"));
+    CHECK(doc.tuningAt(1, 0, 3).value(QStringLiteral("preset")).toString() ==
+          QStringLiteral("bass"));
+
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
+}
+
+TEST_CASE("SE-19 ScoreView: chord and beat text symbols still open ChordPopup and TextPopup",
+          "[app][se19][score_view]") {
+    ScoreViewFixture fx;
+    ScoreDocument& doc = fx.document;
+    CaretEditor& editor = fx.editor;
+
+    doc.caretToMeasure(0);
+    doc.typeDigit(0);
+    editor.setChordSymbol(QStringLiteral("Am"));
+    editor.setBeatText(QStringLiteral("let ring"));
+    REQUIRE(settle([&] { return !doc.busy() && doc.pageCount() > 0; }));
+
+    const QVariantMap chordSym = findMeasureSymbol(doc, 0, Role::Chord, 0, "chord");
+    REQUIRE_FALSE(chordSym.isEmpty());
+    fx.clickSymbol(0, chordSym);
+    QObject* chordPopup = fx.scoreView->findChild<QObject*>(QStringLiteral("chordPopup"));
+    REQUIRE(chordPopup != nullptr);
+    REQUIRE(settle([&] { return chordPopup->property("opened").toBool(); }));
+    CHECK(fx.measurePopup() == nullptr);
+    REQUIRE(QMetaObject::invokeMethod(chordPopup, "close"));
+    REQUIRE(settle([&] { return !chordPopup->property("visible").toBool(); }));
+
+    const QVariantMap textSym = findMeasureSymbol(doc, 0, Role::BeatText, 0, "text");
+    REQUIRE_FALSE(textSym.isEmpty());
+    fx.clickSymbol(0, textSym);
+    QObject* textPopup = fx.scoreView->findChild<QObject*>(QStringLiteral("textPopup"));
+    REQUIRE(textPopup != nullptr);
+    REQUIRE(settle([&] { return textPopup->property("opened").toBool(); }));
+    CHECK(fx.measurePopup() == nullptr);
+    REQUIRE(QMetaObject::invokeMethod(textPopup, "close"));
+    REQUIRE(settle([&] { return !textPopup->property("visible").toBool(); }));
+
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
+}

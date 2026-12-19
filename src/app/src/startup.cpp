@@ -2539,31 +2539,18 @@ void Startup::queueTuningFields() {
 void Startup::queueMadeOnFirstUse() {
     steps_.emplace_back([this] {
         static constexpr std::array kMadeOnFirstUse{
-            "songPane",
-            "pedalDialog",
-            "recoveryDialog",
-            "layoutSettingsDialog",
-            "keysDialog",
-            "keyboardGuide",
-            "preferencesDialog",
-            "updatesDialog",
-            "measurePopup",
-            "symbolCard",
-            "chordPopup",
-            "textPopup",
-            "gripCard",
-            "mixPopup",
-            "lyricsPopup",
-            "detailsDialog",
-            "measureIssuesDialog",
-            "saveLoopDialog",
-            "layoutIssuesDialog",
-            "unsavedDialog",
-            "aboutDialog",
-            "clearLayoutDialog",
-            "readingOptionsDialog",
-            "audioExportDialog",
-            "lowerPanel",
+            "songPane",          "pedalDialog",
+            "recoveryDialog",    "layoutSettingsDialog",
+            "keysDialog",        "keyboardGuide",
+            "preferencesDialog", "updatesDialog",
+            "measurePopup",      "chordPopup",
+            "textPopup",         "gripCard",
+            "mixPopup",          "lyricsPopup",
+            "detailsDialog",     "measureIssuesDialog",
+            "saveLoopDialog",    "layoutIssuesDialog",
+            "unsavedDialog",     "aboutDialog",
+            "clearLayoutDialog", "readingOptionsDialog",
+            "audioExportDialog", "lowerPanel",
         };
         for (const char* name : kMadeOnFirstUse) {
             if (window_->findChild<QObject*>(QLatin1StringView(name)) != nullptr &&
@@ -3423,6 +3410,36 @@ void Startup::queueLowerPanel() {
             chain->setOpenId(chain->currentId());
         }
         return true;
+    });
+    // In a window 800 px wide the Effects tab's chain picker stays clear of the
+    // window's own buttons in the tool row; the window goes back to its size.
+    auto narrow = std::make_shared<QSize>();
+    steps_.emplace_back([this, narrow] {
+        *narrow = window_->size();
+        window_->resize(800, window_->height());
+        return false;
+    });
+    steps_.emplace_back([this, check, narrow] {
+        // The new size comes as an event.
+        if (qRound(window_->contentItem()->width()) != 800) {
+            again_ = true;
+            return false;
+        }
+        auto* row = findItem(window_->contentItem(), QStringLiteral("lowerToolRow"));
+        if (row != nullptr) {
+            polishShown(row);
+        }
+        auto* picker = findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
+        auto* detach = findItem(window_->contentItem(), QStringLiteral("lowerDetach"));
+        if (picker != nullptr && detach != nullptr && detach->isVisible()) {
+            check(picker->mapToScene(QPointF(picker->width(), 0)).x() <=
+                      detach->mapToScene(QPointF(0, 0)).x(),
+                  "in a window 800 px wide the chain picker reaches the window's buttons");
+        } else {
+            check(false, "its Effects tab has no chain picker or no window buttons");
+        }
+        window_->resize(*narrow);
+        return false;
     });
     steps_.emplace_back([this, check] {
         auto* view = findItem(window_->contentItem(), QStringLiteral("effectView"));
@@ -4612,9 +4629,9 @@ void Startup::queueTrackRow() {
 }
 
 // A symbol edited where it is drawn (ADR-0130): what a click on the time
-// signature of the first page calls opens its card for the measure the
-// signature starts at. Nothing is changed. What the document finds where is
-// checked in tests/app/test_symbols.cpp (ADR-0181).
+// signature of the first page calls opens the measure popup for the measure
+// the signature starts at. Nothing is changed. What the document finds where
+// is checked in tests/app/test_symbols.cpp (ADR-0181).
 void Startup::queueSymbols() {
     const auto check = [this](bool ok, const char* what) {
         if (!ok && editProblem_.isEmpty()) {
@@ -4636,36 +4653,38 @@ void Startup::queueSymbols() {
         check(QMetaObject::invokeMethod(view, "editSymbol", Q_ARG(int, 0),
                                         Q_ARG(QVariant, QVariant(symbol))),
               "the score view does not edit a symbol");
-        const auto* card = window_->findChild<QObject*>(QStringLiteral("symbolCard"));
-        check(card != nullptr && card->property("visible").toBool(),
-              "the time signature's card did not open");
-        if (card != nullptr) {
-            check(card->property("kind").toString() == QStringLiteral("time") &&
-                      card->property("measure").toInt() ==
-                          symbol.value(QStringLiteral("measure")).toInt(),
-                  "the card is not for the time signature of that measure");
-            const QVariantMap shown = card->property("signature").toMap();
-            const QVariantMap written =
-                score_->signatureAt(symbol.value(QStringLiteral("measure")).toInt());
-            check(!written.isEmpty() && shown == written,
-                  "the card does not show the measure's time signature");
+        const auto* popup = window_->findChild<QObject*>(QStringLiteral("measurePopup"));
+        check(popup != nullptr && popup->property("visible").toBool(),
+              "the time signature's measure popup did not open");
+        if (popup != nullptr) {
+            const int measure = symbol.value(QStringLiteral("measure")).toInt();
+            check(popup->property("focusedKind").toString() == QStringLiteral("time") &&
+                      score_->caretMeasure() == measure,
+                  "the measure popup is not for the time signature of that measure");
+            const QVariantMap written = score_->signatureAt(measure);
+            check(!written.isEmpty() &&
+                      score_->caretTimeNumerator() ==
+                          written.value(QStringLiteral("numerator")).toInt() &&
+                      score_->caretTimeDenominator() ==
+                          written.value(QStringLiteral("denominator")).toInt(),
+                  "the measure popup does not show the measure's time signature");
         }
         return false;
     });
     steps_.emplace_back([this, check] {
         // It closes as it opened, and the song is as it was.
-        if (auto* card = window_->findChild<QObject*>(QStringLiteral("symbolCard"));
-            card != nullptr && card->property("visible").toBool()) {
-            QMetaObject::invokeMethod(card, "close");
+        if (auto* popup = window_->findChild<QObject*>(QStringLiteral("measurePopup"));
+            popup != nullptr && popup->property("visible").toBool()) {
+            QMetaObject::invokeMethod(popup, "close");
         }
-        check(!score_->modified(), "opening a symbol's card changed the song");
+        check(!score_->modified(), "opening a symbol's measure popup changed the song");
         return false;
     });
 }
 
 // A symbol edited with the pointer, as a hand does it (ADR-0130, ADR-0178):
 // over the first page's time signature the page lights it, and one click
-// there opens its card.
+// there opens the measure popup.
 void Startup::queueSymbolClick() {
     const auto check = [this](bool ok, const char* what) {
         if (!ok && editProblem_.isEmpty()) {
@@ -4743,15 +4762,19 @@ void Startup::queueSymbolClick() {
         if (!found->at) {
             return false;
         }
-        auto* card = window_->findChild<QObject*>(QStringLiteral("symbolCard"));
-        check(card != nullptr && card->property("visible").toBool() &&
-                  card->property("kind").toString() == QStringLiteral("time"),
-              "a click on the time signature did not open its card");
-        if (card != nullptr) {
-            const QVariantMap written = score_->signatureAt(card->property("measure").toInt());
-            check(!written.isEmpty() && card->property("signature").toMap() == written,
-                  "the card does not show the time signature that was clicked");
-            QMetaObject::invokeMethod(card, "close");
+        auto* popup = window_->findChild<QObject*>(QStringLiteral("measurePopup"));
+        check(popup != nullptr && popup->property("visible").toBool() &&
+                  popup->property("focusedKind").toString() == QStringLiteral("time"),
+              "a click on the time signature did not open the measure popup");
+        if (popup != nullptr) {
+            const QVariantMap written = score_->signatureAt(score_->caretMeasure());
+            check(!written.isEmpty() &&
+                      score_->caretTimeNumerator() ==
+                          written.value(QStringLiteral("numerator")).toInt() &&
+                      score_->caretTimeDenominator() ==
+                          written.value(QStringLiteral("denominator")).toInt(),
+                  "the measure popup does not show the time signature that was clicked");
+            QMetaObject::invokeMethod(popup, "close");
         }
         // The pointer leaves the page.
         send(QEvent::MouseMove, QPointF(1, 1));
@@ -5368,8 +5391,7 @@ void Startup::tick() {
     // short the window is: the measure popup scrolls rather than leave it.
     if (window_ != nullptr && popupProblem_.isEmpty()) {
         for (const QString& name : {QStringLiteral("measurePopup"), QStringLiteral("chordPopup"),
-                                    QStringLiteral("textPopup"), QStringLiteral("lyricsPopup"),
-                                    QStringLiteral("symbolCard")}) {
+                                    QStringLiteral("textPopup"), QStringLiteral("lyricsPopup")}) {
             const auto* popup = window_->findChild<QObject*>(name);
             if (popup == nullptr || !popup->property("opened").toBool()) {
                 continue;
@@ -5798,8 +5820,7 @@ bool Startup::measureFirst() {
 // the step runs again once it is gone.
 bool Startup::uncoverScore() {
     QStringList covering{QStringLiteral("measurePopup"), QStringLiteral("chordPopup"),
-                         QStringLiteral("textPopup"), QStringLiteral("lyricsPopup"),
-                         QStringLiteral("symbolCard")};
+                         QStringLiteral("textPopup"), QStringLiteral("lyricsPopup")};
     for (const QString& menu : menuNames()) {
         covering.append(menu + QStringLiteral("Menu"));
     }

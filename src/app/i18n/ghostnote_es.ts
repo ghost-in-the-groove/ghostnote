@@ -4877,6 +4877,10 @@
         <translation>A la doble coda</translation>
     </message>
     <message>
+        <source>Shown at measure %1; applies from measure %2.</source>
+        <translation>Mostrado en el compás %1; se aplica desde el compás %2.</translation>
+    </message>
+    <message>
         <source>Barline style</source>
         <translation>Estilo de barra</translation>
     </message>
@@ -13258,6 +13262,34 @@
 </context>
 <context>
     <name>ghostnote::app::RigFiles</name>
+    <message>
+        <source>One 12-inch speaker in a closed box: tight low end with a bump, lively top.</source>
+        <translation>Un altavoz de 12 pulgadas en caja cerrada: graves firmes con un realce y agudos vivos.</translation>
+    </message>
+    <message>
+        <source>One 12-inch speaker in an open-backed combo: less bass, airy and bright.</source>
+        <translation>Un altavoz de 12 pulgadas en un combo de trasera abierta: menos graves, aireado y brillante.</translation>
+    </message>
+    <message>
+        <source>Two 12-inch speakers in a closed box: fuller and wider than a single one.</source>
+        <translation>Dos altavoces de 12 pulgadas en caja cerrada: más lleno y ancho que uno solo.</translation>
+    </message>
+    <message>
+        <source>Two 12-inch speakers in an open back: open and chimey, with some body.</source>
+        <translation>Dos altavoces de 12 pulgadas con trasera abierta: abierto y cristalino, con algo de cuerpo.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed stack: deep and dark with a firm midrange.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en una pantalla cerrada: profundo y oscuro, con medios firmes.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in an open-backed stack: big and airy, less boom.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en una pantalla de trasera abierta: grande y aireado, con menos retumbo.</translation>
+    </message>
+    <message>
+        <source>A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top.</source>
+        <translation>Una pantalla de bajo con cuatro altavoces de 10 pulgadas: graves hasta los 45 Hz y agudos claros.</translation>
+    </message>
     <message>
         <source>Light</source>
         <translation>Ligera</translation>

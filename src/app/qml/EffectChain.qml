@@ -54,6 +54,13 @@ Item {
     readonly property bool faces: !viewing && cardRoom >= faceHeight
                                   && (editor.count + 1) * (faceWidth + gap) - gap <= cards.width
     readonly property int cardWidth: viewing ? 136 : faces ? faceWidth : 168
+    /// With no effects, the sentence goes under the card that adds one when the
+    /// strip is too narrow to read it beside, and tall enough for it.
+    readonly property bool emptyBelow: editor.count === 0 && cards.width - cardWidth - 16 < 260
+                                       && cards.height - cardHeight >= 56
+    /// The chain presets' button beside the card that adds an effect, rather
+    /// than under the sentence of an empty chain.
+    readonly property bool chainBesideCard: editor.count > 0 || emptyBelow
     readonly property int cardHeight: viewing ? 40 : Math.min(cardRoom, faces ? faceHeight : 104)
     /// The room between two cards, where the line from one to the next runs.
     readonly property int gap: 20
@@ -220,8 +227,8 @@ Item {
         // sentence that says what the strip is for.
         footer: Item {
             width: (root.editor.count > 0 ? root.gap : 0) + root.cardWidth
-                   + (root.editor.count === 0 ? emptyLine.width + 16 : 0)
-                   + (chainPresets.visible && root.editor.count > 0 ? chainPresets.width + root.gap : 0)
+                   + (root.editor.count === 0 && !root.emptyBelow ? emptyLine.width + 16 : 0)
+                   + (chainPresets.visible && root.chainBesideCard ? chainPresets.width + root.gap : 0)
                    + (rigDoor.visible ? rigDoor.width + (root.editor.count > 0 ? root.gap : 16) : 0)
             height: cards.height
 
@@ -272,15 +279,15 @@ Item {
             }
 
             // The presets of whole chains (ADR-0457): after the card that adds
-            // an effect, or under the sentence of an empty chain.
+            // an effect, or under the sentence of an empty chain beside it.
             TextButton {
                 id: chainPresets
 
                 objectName: "effectChainPresets"
                 visible: root.editor.ready && !root.viewing
-                x: root.editor.count === 0 ? emptyLine.x : addCard.x + addCard.width + root.gap
-                y: root.editor.count === 0 ? emptyLine.y + emptyLine.height + 8
-                                           : (addCard.height - height) / 2
+                x: root.chainBesideCard ? addCard.x + addCard.width + root.gap : emptyLine.x
+                y: root.chainBesideCard ? (addCard.height - height) / 2
+                                        : emptyLine.y + emptyLine.height + 8
                 implicitHeight: Theme.toolSmall
                 iconPath: Icons.chevronDown
                 text: qsTr("Chain presets")
@@ -307,10 +314,11 @@ Item {
 
                 objectName: "effectsRigDoor"
                 visible: root.rigName.length > 0 && !root.viewing
-                x: root.editor.count === 0 ? emptyLine.x + emptyLine.width + 16
-                                           : (chainPresets.visible ? chainPresets.x + chainPresets.width
+                x: root.editor.count === 0 && !root.emptyBelow
+                   ? emptyLine.x + emptyLine.width + 16
+                   : (chainPresets.visible && root.chainBesideCard ? chainPresets.x + chainPresets.width
                                                                    : addCard.x + addCard.width)
-                                             + root.gap
+                     + root.gap
                 width: Math.max(120, doorLabel.implicitWidth + 40)
                 height: Math.min(root.cardHeight, 56)
                 focusPolicy: Qt.TabFocus
@@ -356,9 +364,10 @@ Item {
 
                 objectName: "effectsEmpty"
                 visible: root.editor.count === 0
-                x: addCard.x + addCard.width + 16
-                y: (addCard.height - height) / 2
-                width: Math.min(440, Math.max(200, cards.width - root.cardWidth - 16))
+                x: root.emptyBelow ? 0 : addCard.x + addCard.width + 16
+                y: root.emptyBelow ? addCard.height + 10 : (addCard.height - height) / 2
+                width: root.emptyBelow ? Math.min(440, cards.width - 8)
+                                       : Math.min(440, Math.max(200, cards.width - root.cardWidth - 16))
                 wrapMode: Text.Wrap
                 text: {
                     if (!root.editor.ready)

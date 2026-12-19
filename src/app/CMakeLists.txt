@@ -263,6 +263,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
+    qml/ThemeGallery.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml

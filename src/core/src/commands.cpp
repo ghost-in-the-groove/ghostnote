@@ -105,6 +105,77 @@ bool soundTheSame(const Measure& a, const Measure& b) {
     return true;
 }
 
+// Whether note effects `a` and `b` draw the same notation: everything except
+// per-note velocity and played timing overrides (ADR-0303, ADR-0306).
+bool notationTheSame(const NoteEffects& a, const NoteEffects& b) noexcept {
+    return a.bend == b.bend && a.harmonic == b.harmonic && a.trill == b.trill &&
+           a.tiedFromPrevious == b.tiedFromPrevious &&
+           a.legatoFromPrevious == b.legatoFromPrevious && a.slideIn == b.slideIn &&
+           a.slideOut == b.slideOut && a.vibrato == b.vibrato && a.palmMute == b.palmMute &&
+           a.deadNote == b.deadNote && a.ghost == b.ghost && a.letRing == b.letRing &&
+           a.staccato == b.staccato && a.staccatissimo == b.staccatissimo && a.tenuto == b.tenuto &&
+           a.accent == b.accent && a.dynamic == b.dynamic && a.ornament == b.ornament &&
+           a.fingering == b.fingering && a.pluck == b.pluck;
+}
+
+bool notationTheSame(const Note& a, const Note& b) noexcept {
+    return a.pitch == b.pitch && a.position == b.position && notationTheSame(a.effects, b.effects);
+}
+
+bool notationTheSame(const std::vector<Note>& a, const std::vector<Note>& b) noexcept {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (!notationTheSame(a[i], b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool notationTheSame(const Grace& a, const Grace& b) noexcept {
+    return a.duration == b.duration && a.onBeat == b.onBeat && notationTheSame(a.notes, b.notes);
+}
+
+bool notationTheSame(const Beat& a, const Beat& b) {
+    if (a == b) {
+        return true;
+    }
+    if (a.duration != b.duration || a.room != b.room || a.effects != b.effects ||
+        a.chord != b.chord || a.text != b.text || a.lyrics != b.lyrics ||
+        !notationTheSame(a.notes, b.notes) || a.graces.size() != b.graces.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.graces.size(); ++i) {
+        if (!notationTheSame(a.graces[i], b.graces[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether measures `a` and `b` draw the same notation: they differ at most in
+// per-note velocity and played timing overrides.
+bool notationTheSame(const Measure& a, const Measure& b) {
+    if (a.tuning != b.tuning || a.clef != b.clef || a.repeat != b.repeat) {
+        return false;
+    }
+    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+        const std::vector<Beat>& x = a.voices[v].beats;
+        const std::vector<Beat>& y = b.voices[v].beats;
+        if (x.size() != y.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (!notationTheSame(x[i], y[i])) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 // `header` with the signs and the jump of `marks`.
 MeasureHeader withNavigation(MeasureHeader header, const NavigationMarks& marks) {
     for (const NavigationSign sign : enumValues<NavigationSign>()) {
@@ -118,11 +189,17 @@ MeasureHeader withNavigation(MeasureHeader header, const NavigationMarks& marks)
 } // namespace
 
 void ReplaceMeasure::apply(Song& song) {
-    if (soundChange_ == SoundChange::Unknown) {
+    if (soundChange_ == SoundChange::Unknown || layoutChange_ == LayoutChange::Unknown) {
         const Measure& target =
             std::as_const(song).track(track_).staff(staff_).measure(measure_); // throws first
-        soundChange_ =
-            soundTheSame(target, content_.get()) ? SoundChange::Unchanged : SoundChange::Changed;
+        if (soundChange_ == SoundChange::Unknown) {
+            soundChange_ = soundTheSame(target, content_.get()) ? SoundChange::Unchanged
+                                                                : SoundChange::Changed;
+        }
+        if (layoutChange_ == LayoutChange::Unknown) {
+            layoutChange_ = notationTheSame(target, content_.get()) ? LayoutChange::Unchanged
+                                                                    : LayoutChange::Changed;
+        }
     }
     swapWith(song);
 }

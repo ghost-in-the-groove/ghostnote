@@ -742,7 +742,7 @@ a look at what players love and hate in the piano rolls of DAWs and score
 programs (`docs/piano-roll-study.md`). Every task keeps to the first two's
 limits.
 
-- [ ] As light as the score: measured with heavy use (`ghostnote.py usage`,
+- [x] As light as the score: measured with heavy use (`ghostnote.py usage`,
       `docs/performance.md`) on the large and huge songs, the lower panel open,
       playing and edited, before and after each task
   - [x] Nothing held twice: the panel draws the sequence and the mix points
@@ -751,7 +751,7 @@ limits.
   - [x] Only what shows is drawn: the notes in view found by their time, the
         other tracks' included, drawn as one item rather than an item per note,
         and drawn again only when what shows changes
-  - [ ] A drag costs one edit: while a bar, a stalk or a point moves, only the
+  - [x] A drag costs one edit: while a bar, a stalk or a point moves, only the
         panel and playback follow it, as the faders do (ADR-0039); letting go is
         one undo step, one layout and one sequence, and a mix or velocity edit
         lays nothing out (ADR-0111)

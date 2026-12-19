@@ -704,7 +704,8 @@ Rectangle {
                             id: trackTile
 
                             objectName: "trackColourTile"
-                            size: 28
+                            Layout.alignment: Qt.AlignTop
+                            size: 44
                             hue: trackPanel.hue
                             iconPath: Icons.instrument(trackPanel.info.icon ?? "")
                             trackName: trackPanel.info.name ?? ""

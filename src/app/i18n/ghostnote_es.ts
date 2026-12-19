@@ -2924,6 +2924,30 @@
         <translation>Cargando…</translation>
     </message>
     <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Snap to the zoom level and tuplets</source>
+        <translation>Ajustar según el zoom y los grupos irregulares</translation>
+    </message>
+    <message>
+        <source>Snap and insert notes at %1</source>
+        <translation>Ajustar e insertar notas de %1</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
+    </message>
+    <message>
         <source>Show only pitches in use</source>
         <translation>Mostrar solo las alturas en uso</translation>
     </message>
@@ -8298,30 +8322,6 @@
         <translation>Ritmo en tablatura</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Automático</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
-    </message>
-    <message>
-        <source>Hide</source>
-        <translation>Ocultar</translation>
-    </message>
-    <message>
-        <source>Show rhythm on tablature only when standard notation is hidden</source>
-        <translation>Mostrar ritmo en la tablatura solo cuando la notación estándar está oculta</translation>
-    </message>
-    <message>
-        <source>Always show rhythm on tablature, even under standard notation</source>
-        <translation>Mostrar siempre el ritmo en la tablatura, incluso bajo la notación estándar</translation>
-    </message>
-    <message>
-        <source>Hide rhythm on tablature even when shown alone</source>
-        <translation>Ocultar el ritmo en la tablatura incluso cuando se muestra sola</translation>
-    </message>
-    <message>
         <source>Sound</source>
         <translation>Sonido</translation>
     </message>
@@ -8389,10 +8389,6 @@
     <message>
         <source>Tablature rhythm: first voice with notes.</source>
         <translation>Ritmo en tablatura: primera voz con notas.</translation>
-    </message>
-    <message>
-        <source>Show tablature for rhythm; uses first voice with notes.</source>
-        <translation>Muestra la tablatura para el ritmo; usa la primera voz con notas.</translation>
     </message>
     <message>
         <source>Mute</source>

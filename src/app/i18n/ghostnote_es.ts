@@ -498,10 +498,6 @@
         <translation>Desde otros programas</translation>
     </message>
     <message>
-        <source>Ask about a passage or describe an edit.</source>
-        <translation>Pregunta por un pasaje o describe un cambio.</translation>
-    </message>
-    <message>
         <source>Allow this action?</source>
         <translation>¿Permitir esta acción?</translation>
     </message>
@@ -542,14 +538,6 @@
         <translation>Vista previa</translation>
     </message>
     <message>
-        <source>Undo turn</source>
-        <translation>Deshacer turno</translation>
-    </message>
-    <message>
-        <source>Ask about the score</source>
-        <translation>Pregunta sobre la partitura</translation>
-    </message>
-    <message>
         <source>Insert a track, section or measure</source>
         <translation>Insertar una pista, una sección o un compás</translation>
     </message>
@@ -564,6 +552,34 @@
     <message>
         <source>This chat is read-only. Start a new chat to send a message.</source>
         <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+    </message>
+    <message>
+        <source>What would you like to try?</source>
+        <translation>¿Qué quieres probar?</translation>
+    </message>
+    <message>
+        <source>Add movement to the bass</source>
+        <translation>Dale más movimiento al bajo</translation>
+    </message>
+    <message>
+        <source>Simplify the chorus</source>
+        <translation>Simplifica el estribillo</translation>
+    </message>
+    <message>
+        <source>Which chords are playing here?</source>
+        <translation>¿Qué acordes suenan aquí?</translation>
+    </message>
+    <message>
+        <source>Ask or request a change…</source>
+        <translation>Pregunta o pide un cambio…</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Apply changes</source>
+        <translation>Aplicar cambios</translation>
     </message>
 </context>
 <context>
@@ -595,6 +611,33 @@
     <message>
         <source>Use server</source>
         <translation>Usar servidor</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Local or other model</source>
+        <translation>Modelo local u otro</translation>
+    </message>
+</context>
+<context>
+    <name>ChatProposal</name>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Proposal</source>
+        <translation>Propuesta</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Repetir en bucle</translation>
+    </message>
+    <message>
+        <source>Audition the highest notes</source>
+        <translation>Escuchar las notas más agudas</translation>
     </message>
 </context>
 <context>
@@ -780,6 +823,14 @@
     <message>
         <source>Undo turn</source>
         <translation>Deshacer turno</translation>
+    </message>
+    <message>
+        <source>Copy reply</source>
+        <translation>Copiar respuesta</translation>
+    </message>
+    <message>
+        <source>Edit previous prompt</source>
+        <translation>Editar mensaje anterior</translation>
     </message>
 </context>
 <context>

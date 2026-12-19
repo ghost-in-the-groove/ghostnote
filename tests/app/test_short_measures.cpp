@@ -44,6 +44,7 @@ TEST_CASE("short measures: counted, listed and the caret taken to one") {
     const QVariantList gaps = song.score.gapMarks(song.score.caretPage());
     REQUIRE(gaps.size() == 1);
     const QVariantMap gap = gaps.front().toMap();
+    CHECK(gap.value(QStringLiteral("polyphonic")) == QVariant(false));
     CHECK(gap.value(QStringLiteral("remaining")).toString() == QStringLiteral("3/4"));
     CHECK(gap.value(QStringLiteral("measure")).toInt() == 0);
     CHECK(gap.value(QStringLiteral("track")).toInt() == 0);
@@ -138,4 +139,18 @@ TEST_CASE("short measures: a gap no rests write is said") {
     CHECK(song.score.song() == before);
     REQUIRE(said.size() == 1);
     CHECK(said.front().startsWith(QLatin1Char('1')));
+}
+
+TEST_CASE("short measures: only voices used in the marked measure count") {
+    SongToEdit song("new");
+    song.score.setInputValue(4);
+    song.score.typeDigit(5);
+    song.score.setCaretVoice(2);
+    song.score.typeDigit(3);
+    REQUIRE(song.laidOut());
+    const auto gaps = song.score.gapMarks(song.score.caretPage());
+    REQUIRE(gaps.size() == 2);
+    for (const auto& gap : gaps) {
+        CHECK(gap.toMap().value(QStringLiteral("polyphonic")).toBool());
+    }
 }

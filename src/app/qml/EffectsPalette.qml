@@ -27,9 +27,7 @@ Rectangle {
     property string activeGroup: "expression"
     /// Its width while it shows: six tiles and their margins.
     readonly property real fullWidth: 236
-    /// A tile is as wide as a tool and a little lower, so that the groups a
-    /// player uses most show without scrolling.
-    readonly property real tileHeight: 30
+    readonly property real tileHeight: Theme.tool
 
     /// Whether its groups have been made: once it has shown.
     property bool made: false
@@ -270,6 +268,7 @@ Rectangle {
 
         implicitWidth: Theme.tool
         implicitHeight: root.tileHeight
+        width: Math.max(Theme.tool, implicitWidth)
         // Tab reaches it (ADR-0235); a click leaves the keyboard with the score.
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
@@ -317,7 +316,7 @@ Rectangle {
         property bool bold: true
 
         implicitWidth: Math.min(parent ? parent.width : 1000,
-                                Math.max(Theme.tool, Math.ceil(letters.implicitWidth) + 14))
+                                Theme.tool * Math.max(1, Math.ceil((letters.implicitWidth + 6) / Theme.tool)))
 
         contentItem: Label {
             id: letters
@@ -518,7 +517,7 @@ Rectangle {
 
             objectName: group.headerObjectName
             width: parent.width
-            height: Math.max(group.primary ? 28 : 24, headText.implicitHeight + (group.primary ? 8 : 4))
+            height: Math.max(Theme.toolSmall, headText.implicitHeight + 8)
             focusPolicy: Qt.TabFocus
             hoverEnabled: true
             Accessible.role: Accessible.Button
@@ -553,7 +552,7 @@ Rectangle {
                         width: parent.width
                         text: group.title
                         textFormat: Text.PlainText
-                        font.pixelSize: group.primary ? Theme.fontBody : Theme.fontSmall
+                        font.pixelSize: Theme.fontBody
                         font.weight: group.primary ? Font.Bold : Font.DemiBold
                         color: group.primary ? Theme.ink
                                              : (heading.hovered ? Theme.ink : Theme.inkSoft)

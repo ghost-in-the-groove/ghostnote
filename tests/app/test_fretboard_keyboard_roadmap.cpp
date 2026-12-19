@@ -756,12 +756,16 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
 
         REQUIRE(QMetaObject::invokeMethod(chordTonesItem, "triggered"));
         REQUIRE(settle([&] { return view->snapshot().chordName == QStringLiteral("Em7"); }));
+        auto* chordLabel = findItem(lowerPanel, QStringLiteral("lowerChordName"));
+        REQUIRE(chordLabel != nullptr);
+        CHECK(chordLabel->property("text").toString() == QStringLiteral("Em7"));
         CHECK(renderView(*view) != scaleImg);
 
-        // Moving to beat 1 updates chord overlay from Em7 to A7.
+        // Moving to beat 1 updates the overlay and header together.
         doc.moveCaret(ScoreDocument::CaretMove::NextBeat);
         REQUIRE(settle([&] { return view->snapshot().chordName == QStringLiteral("A7"); }));
 
+        CHECK(chordLabel->property("text").toString() == QStringLiteral("A7"));
         CHECK(lanes.instrumentOptions() ==
               QStringLiteral("next=1;others=1;labels=degrees;overlay=chord;left=1"));
 

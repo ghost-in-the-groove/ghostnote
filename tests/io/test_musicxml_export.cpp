@@ -2015,3 +2015,37 @@ TEST_CASE("MusicXML export: a tie starts where playback joins it, by core's tie 
     REQUIRE(soundingNotes(song).size() == 2);
     CHECK(exportMusicXml(song).data.find(start) != std::string::npos);
 }
+
+TEST_CASE("MusicXML export: a triplet of mixed values is one bracket", "[musicxml][export]") {
+    using namespace ghostnote::core;
+    using V = NoteValue;
+    const auto bracketsOf = [](std::vector<Duration> durations) {
+        Song song;
+        song.appendMeasures(1);
+        const std::size_t t = song.addTrack(Track("Lead", Instrument{.name = "Piano"},
+                                                  {Staff(Clef::Treble)}));
+        std::vector<Beat> beats;
+        for (const Duration& duration : durations) {
+            beats.push_back(beatOf(duration, {pitched(Pitch(Step::C, 0, 4))}));
+        }
+        song.track(t).staff(0).measure(0).voices[0].beats = std::move(beats);
+        const std::string xml = exportMusicXml(song).data;
+        const auto count = [&xml](std::string_view needle) {
+            int n = 0;
+            for (std::size_t at = xml.find(needle); at != std::string::npos;
+                 at = xml.find(needle, at + 1)) {
+                ++n;
+            }
+            return n;
+        };
+        return std::pair{count(R"(<tuplet type="start")"), count(R"(<tuplet type="stop")")};
+    };
+    const Tuplet triplet(3, 2);
+    // Eighth, eighth, sixteenth, sixteenth: no bracket over a lone sixteenth.
+    CHECK(bracketsOf({Duration(V::Eighth, 0, triplet), Duration(V::Eighth, 0, triplet),
+                      Duration(V::Sixteenth, 0, triplet),
+                      Duration(V::Sixteenth, 0, triplet)}) == std::pair{1, 1});
+    CHECK(bracketsOf({Duration(V::Sixteenth, 0, triplet), Duration(V::Sixteenth, 0, triplet),
+                      Duration(V::Eighth, 0, triplet),
+                      Duration(V::Eighth, 0, triplet)}) == std::pair{1, 1});
+}

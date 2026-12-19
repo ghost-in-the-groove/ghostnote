@@ -24,6 +24,9 @@ writes songs.
 
 ### Files
 
+- MusicXML export puts a triplet of mixed values (eighth, eighth, sixteenth,
+  sixteenth) under one bracket, as the score does, instead of a second bracket
+  over a lone sixteenth.
 - Personal tunings or a chord library whose file cannot be read are no longer
   saved over with an empty list: you are told, and the next change you save
   keeps the damaged file beside the new one as `<name>.unreadable`.

@@ -33,6 +33,9 @@ writes songs.
   cannot be read is kept aside too rather than written over. Their files are
   read with a size limit and written to the disk before they replace the old
   ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
+- `ghostnote-cli chord --library FILE` lists a chord library file as the app
+  keeps it: its personal chords, favourite built-ins and the entries it could
+  not take, with `--json`.
 - A save waits up to two seconds, on Windows, for a file that something else
   holds open for a moment (a virus scanner, an indexer, a sync client) instead
   of failing with "Access is denied"; a read-only file or a folder that may

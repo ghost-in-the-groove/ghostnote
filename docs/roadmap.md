@@ -840,9 +840,10 @@ limits.
       the score, not kept in the lane
 - [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [x] No tools to switch: a click on an empty cell adds a note of the last
-        length used, a drag moves a bar in time and pitch, a drag of its end
-        changes its length, a key or the context menu removes it
+  - [x] A click on an empty cell adds a note of the last length used in Auto
+        or one cell on a fixed grid (1/4 to 1/64). Drag the body to move it
+        or the end to resize it. A vertical drag keeps the written onset.
+        A key or the context menu removes the note.
   - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back

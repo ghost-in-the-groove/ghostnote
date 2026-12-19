@@ -14,6 +14,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QQuickPaintedItem>
+#include <QRectF>
 #include <QVariantList>
 #include <QtQmlIntegration>
 
@@ -47,6 +48,7 @@ class NotesLaneView : public QQuickPaintedItem {
                    documentChanged)
     Q_PROPERTY(bool folded READ folded WRITE setFolded NOTIFY foldedChanged)
     Q_PROPERTY(bool playedMode READ playedMode WRITE setPlayedMode NOTIFY playedModeChanged)
+    Q_PROPERTY(int gridDenominator READ gridDenominator WRITE setGridDenominator NOTIFY gridChanged)
     Q_PROPERTY(double rowHeight READ rowHeight WRITE setRowHeight NOTIFY rowHeightChanged)
     Q_PROPERTY(double scrollY READ scrollY WRITE setScrollY NOTIFY scrollYChanged)
     Q_PROPERTY(double maxScrollY READ maxScrollY NOTIFY scrollRangeChanged)
@@ -74,6 +76,8 @@ public:
     void setFolded(bool folded);
     [[nodiscard]] bool playedMode() const noexcept { return playedMode_; }
     void setPlayedMode(bool played);
+    [[nodiscard]] int gridDenominator() const noexcept { return gridDenominator_; }
+    void setGridDenominator(int denominator);
     [[nodiscard]] double rowHeight() const noexcept { return rowHeight_; }
     void setRowHeight(double rowHeight);
     [[nodiscard]] double scrollY() const noexcept { return scrollY_; }
@@ -118,6 +122,7 @@ signals:
     void documentChanged();
     void foldedChanged();
     void playedModeChanged();
+    void gridChanged();
     void rowHeightChanged();
     void scrollYChanged();
     void scrollRangeChanged();
@@ -179,10 +184,14 @@ private:
     void cancelDrag();
     void updateDragPreview(const QPointF& pos);
     void openContextAt(const QPointF& pos);
+    void insertNote(const NotesLanePlace& place);
+    [[nodiscard]] core::Fraction fixedStep() const noexcept;
     void ensureFocusedRowVisible();
     [[nodiscard]] core::Fraction currentGridStep() const noexcept;
     void clampScrollY();
     void drawRowBackgrounds(QPainter* painter) const;
+    void drawSubdivisions(QPainter* painter) const;
+    void drawDragLabel(QPainter* painter) const;
     void drawSelectionBand(QPainter* painter) const;
     void drawBars(QPainter* painter) const;
     void drawLegatoJoins(QPainter* painter) const;
@@ -192,6 +201,7 @@ private:
     QPointer<ScoreDocument> document_;
     bool folded_ = false;
     bool playedMode_ = false;
+    int gridDenominator_ = 0;
     double rowHeight_ = 14.0;
     double scrollY_ = 0.0;
     bool pendingCentre_ = true;
@@ -217,6 +227,7 @@ private:
     bool hovering_ = false;
     bool dimInactiveVoices_ = true;
     QPointF hoverPos_{};
+    QRectF insertionPreview_{};
     std::optional<std::size_t> hoveredIndex_;
     std::optional<NotesLanePlace> contextPlace_{};
     DragState drag_{};

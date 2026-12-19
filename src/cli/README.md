@@ -50,7 +50,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, instrument resolution, identification, or reverse shape lookup
+ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--song FILE [--track N] [--staff N] [--measure N] [--beat N] [--voice N]] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, instrument resolution, identification, or reverse shape lookup
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]
@@ -128,7 +128,10 @@ spelling, MIDI number and equal-tempered frequency. `chord` analyses a chord
 symbol (root, quality, seventh, extensions, added tones, alterations, omissions,
 slash bass, inversion, and spelled tones), searches bounded deduplicated shapes
 with `--search` (`--preset`, `--min-fret`, `--max-fret`, `--max-span`,
-`--max-fingers`, `--from`, `--page-size`, `--max-nodes`, `--max-candidates`),
+`--max-fingers`, `--from`, `--page-size`, `--max-nodes`, `--max-candidates`;
+with `--song` it reads the place the app's chord search reads, `--track`, `--staff`,
+`--measure`, `--beat` and `--voice`: it leaves out the strings other voices hold
+there and spells from the key signature, and `--json` lists `reservedStrings`),
 lists the built-in chord vocabulary with `--vocabulary`, identifies chords from `--notes` or a
 `--song` beat or passage with `--identify`, or searches backwards from a
 fretboard shape with `--shape` (with optional `--tuning` and `--capo`) or

@@ -1,0 +1,26 @@
+# End-to-end cases of ghostnote-cli: chord search at a place in a song, the way
+# the app's chord search reads it (reserved strings, key spelling).
+
+[[case]]
+name = 'chord_search_place_other_voice_holds_string'
+run = '--json edit --out {out}/cli-chord-place.ghost "add-track electric-guitar" "append-measures 1" "caret 0 0 0" "voice 2" "note 0 0 6 0 1"'
+makes = 'cli-chord-place.ghost'
+
+[[case]]
+name = 'chord_search_place_voice_one_leaves_the_string_out'
+run = '--json chord C --search --song {out}/cli-chord-place.ghost --track 1 --measure 1 --beat 1 --voice 1 --preset advanced --max-fret 12 --page-size 200'
+json = '{"mode":"search","chord":"C","reservedStrings":[6],"status":"complete"}'
+stdout = '"shape":"x'
+absent = '"shape":"[0-9a-f]'
+
+[[case]]
+name = 'chord_search_place_voice_two_may_use_it'
+run = '--json chord C --search --song {out}/cli-chord-place.ghost --track 1 --measure 1 --beat 1 --voice 2 --preset advanced --max-fret 12 --page-size 200'
+json = '{"mode":"search","chord":"C","reservedStrings":[]}'
+stdout = '"shape":"[0-9]'
+
+[[case]]
+name = 'chord_search_place_rejects_beat_without_song'
+run = 'chord C --search --beat 2'
+exit = 2
+stderr = '--beat needs --song'

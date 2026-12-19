@@ -773,6 +773,8 @@ int runChord(bool json, const ChordOptions& options) {
             .track = options.track,
             .staff = options.staff,
             .measure = options.measure,
+            .beat = options.beat,
+            .voice = options.voice,
             .maxFret = options.maxFret,
             .preset = options.preset,
             .minFret = options.minFret,
@@ -872,8 +874,10 @@ void registerChordCommands(CLI::App& app, Context& context) {
         chordCommand->add_option("--to-measure", options->toMeasure,
                                  "1-based inclusive end measure for --identify passage");
         chordCommand->add_option("--beat", options->beat,
-                                 "1-based beat index for --identify with --song");
-        chordCommand->add_option("--voice", options->voice, "1-based voice index (default 1)");
+                                 "1-based beat index for --identify or --search with --song");
+        chordCommand->add_option(
+            "--voice", options->voice,
+            "1-based voice index; --search leaves out the strings other voices hold (default 1)");
         chordCommand->add_flag("--combine-voices", options->combineVoices,
                                "Combine all voices sounding at the beat or moment");
         chordCommand->add_option("--max-fret", options->maxFret,
@@ -896,7 +900,9 @@ void registerChordCommands(CLI::App& app, Context& context) {
                                  "Maximum search nodes to visit for --search");
         chordCommand->add_option("--max-candidates", options->maxCandidates,
                                  "Maximum candidates to retain for --search");
-        chordCommand->add_flag("--flats", options->flats, "Spell sounded pitches using flats");
+        chordCommand->add_flag(
+            "--flats", options->flats,
+            "Spell sounded pitches using flats (--search with --song follows the key signature)");
         chordCommand->add_option("--rank", options->rankPreference,
                                  "Rank search results (easy, minimal-movement, balanced)");
         chordCommand->add_option("--prev-shape", options->prevShape,

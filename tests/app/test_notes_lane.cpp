@@ -1280,6 +1280,9 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
     }
     REQUIRE(lane.bars().size() == 1);
     const NoteBar bar = lane.bars().front();
+    const double left = static_cast<double>(bar.x);
+    const double right = left + static_cast<double>(bar.width);
+    const double writtenWidth = static_cast<double>(bar.writtenWidth);
     const double y = (bar.row + 0.5) * lane.rowHeight() - lane.scrollY();
     const auto gesture = [&](QPointF from, QPointF to) {
         QMouseEvent press(QEvent::MouseButtonPress, from, from, Qt::LeftButton, Qt::LeftButton,
@@ -1295,9 +1298,9 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
             REQUIRE(lane.bars().size() == 1);
             const auto& preview = lane.bars().front();
             if (from.y() == to.y()) {
-                CHECK(preview.width == Approx(to.x() - bar.x).margin(0.1));
+                CHECK(static_cast<double>(preview.width) == Approx(to.x() - left).margin(0.1));
             } else {
-                CHECK(preview.x == Approx(bar.x));
+                CHECK(static_cast<double>(preview.x) == Approx(left));
                 CHECK(preview.row == bar.row + 1);
             }
         }
@@ -1319,22 +1322,22 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
         CHECK(*doc.song() == before);
     };
     SECTION("vertical drag with a little hand movement keeps the written onset") {
-        const QPointF body(bar.x + 4.0, y);
+        const QPointF body(left + 4.0, y);
         gesture(body, body + QPointF(1.0, lane.rowHeight()));
         checkNote(Fraction(1, 16), NoteValue::Sixteenth, 66);
     }
     SECTION("fixed grid resizes by dragging the right edge at a modest zoom") {
         REQUIRE(lane.setProperty("gridDenominator", 32));
-        gesture({bar.x + bar.width - 1.0, y}, {bar.x + bar.writtenWidth * 0.5, y});
+        gesture({right - 1.0, y}, {left + writtenWidth * 0.5, y});
         checkNote(Fraction(1, 16), NoteValue::ThirtySecond, 67);
     }
     SECTION("automatic snap lets a short note shrink inside a coarse cell") {
-        gesture({bar.x + bar.width - 1.0, y}, {bar.x + bar.writtenWidth * 0.25, y});
+        gesture({right - 1.0, y}, {left + writtenWidth * 0.25, y});
         checkNote(Fraction(1, 16), NoteValue::SixtyFourth, 67);
     }
     SECTION("fixed grid inserts one cell even after a longer note") {
         REQUIRE(lane.setProperty("gridDenominator", 64));
-        const QPointF cell(bar.x + bar.writtenWidth * 2.375, y);
+        const QPointF cell(left + writtenWidth * 2.375, y);
         QHoverEvent hover(QEvent::HoverMove, cell, cell, cell);
         QCoreApplication::sendEvent(&lane, &hover);
         image.fill(Qt::transparent);
@@ -1344,7 +1347,7 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
         }
         const auto pixel = cell.toPoint();
         CHECK(image.pixelColor(pixel).alpha() >
-              image.pixelColor(pixel + QPoint(qRound(bar.writtenWidth * 0.25), 0)).alpha());
+              image.pixelColor(pixel + QPoint(qRound(writtenWidth * 0.25), 0)).alpha());
         gesture(cell, cell);
         checkNote(Fraction(13, 64), NoteValue::SixtyFourth, 67);
     }

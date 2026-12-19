@@ -517,6 +517,60 @@ int kitTechnique(std::string_view piece, std::string_view technique, int output)
             return 96;
         }
     }
+    if (has("cowbell")) {
+        const bool tip = has("tip");
+        if (has("low")) {
+            return tip ? 100 : 99;
+        }
+        if (has("high")) {
+            return tip ? 103 : 102;
+        }
+        if (has("medium") || tip) {
+            return tip ? 101 : 56;
+        }
+    }
+    if (has("bongo")) {
+        const bool low = has("low") || output == 61 || output == 106 || output == 107;
+        if (has("slap")) {
+            return low ? 107 : 105;
+        }
+        if (has("mute")) {
+            return low ? 106 : 104;
+        }
+        if (has("hit") || has("open")) {
+            return low ? 61 : 60;
+        }
+    }
+    if (has("tambourine")) {
+        if (has("return")) {
+            return 111;
+        }
+        if (has("roll")) {
+            return 112;
+        }
+        if (has("hand")) {
+            return 113;
+        }
+    }
+    if (has("maraca")) {
+        if (has("right")) {
+            return has("return") ? 120 : 119;
+        }
+        if (has("return")) {
+            return 118;
+        }
+    }
+    if (has("return")) {
+        if (has("shaker")) {
+            return 122;
+        }
+        if (has("cabasa")) {
+            return 117;
+        }
+        if (has("bell")) {
+            return 123;
+        }
+    }
     if (has("conga")) {
         const bool low = has("low") || output == 64 || output == 108 || output == 109;
         if (has("slap")) {
@@ -1534,14 +1588,10 @@ private:
                         }
                         break;
                     case 12:
-                        if (v == 1) {
-                            id = 98;
-                        }
+                        id = v == 1 ? 98 : 57;
                         break;
                     case 13:
-                        if (v == 1) {
-                            id = 97;
-                        }
+                        id = v == 1 ? 97 : 49;
                         break;
                     case 14:
                         if (v == 1) {

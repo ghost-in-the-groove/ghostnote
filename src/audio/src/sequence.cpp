@@ -77,7 +77,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     std::vector<Release> releases;
     releases.reserve(mine.size());
     for (const std::size_t i : mine) {
-        if (notes[i].struck && notes[i].key >= 0 && notes[i].key < kKeys) {
+        if (notes[i].struck && notes[i].strikeKey() >= 0 && notes[i].strikeKey() < kKeys) {
             releases.push_back(
                 {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].strikeKey()});
         }
@@ -101,7 +101,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     std::size_t next = 0;
     for (const std::size_t i : mine) {
         const PlayedNote& note = notes[i];
-        if (!note.struck || note.key < 0 || note.key >= kKeys) {
+        if (!note.struck || note.strikeKey() < 0 || note.strikeKey() >= kKeys) {
             continue;
         }
         while (next < releases.size() && releases[next].time <= note.start) {

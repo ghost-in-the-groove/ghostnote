@@ -15,6 +15,9 @@ private:
     std::size_t staves_ = 0;
 };
 
+/// Change the interpretation of one source map slot, retaining the file's MIDI data.
+[[nodiscard]] std::unique_ptr<Command> assignDrumSource(const Song& song, std::size_t track,
+                                                        std::size_t source, int id);
 [[nodiscard]] Entry enterDrum(const Song& song, const Caret& caret, Duration duration, int id,
                               bool toggle);
 [[nodiscard]] std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track,

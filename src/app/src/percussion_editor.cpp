@@ -4,6 +4,7 @@
 #include <ghostnote/audio/sequence.hpp>
 
 #include <QCoreApplication>
+#include <QStringList>
 
 #include <algorithm>
 #include <exception>
@@ -173,6 +174,7 @@ void PercussionEditor::refreshCaret() {
 }
 void PercussionEditor::refresh() {
     groups_.clear();
+    sources_.clear();
     strokes_.clear();
     track_ = document_ ? document_->caretTrack() : -1;
     const auto* current = track();
@@ -186,10 +188,17 @@ void PercussionEditor::refresh() {
             if (!usage.hits[i] && level == core::DrumLevel{}) {
                 continue;
             }
+            QStringList voices;
+            for (std::size_t v = 0; v < usage.voices[i].size(); ++v) {
+                if (usage.voices[i][v]) {
+                    voices.append(QString::number(static_cast<int>(v + 1)));
+                }
+            }
             groups_.append(
                 QVariantMap{{QStringLiteral("group"), static_cast<int>(i)},
                             {QStringLiteral("name"), groupName(static_cast<core::DrumGroup>(i))},
                             {QStringLiteral("hits"), static_cast<int>(usage.hits[i])},
+                            {QStringLiteral("voices"), voices.join(QStringLiteral(", "))},
                             {QStringLiteral("measures"), static_cast<int>(usage.measures[i])},
                             {QStringLiteral("volume"), level.volume},
                             {QStringLiteral("pan"), level.pan},
@@ -202,11 +211,22 @@ void PercussionEditor::refresh() {
                 if (!core::isMidi(item.id)) {
                     continue;
                 }
+                const QString description =
+                    QString::fromStdString(item.piece + " " + item.technique).simplified();
+                sources_.append(
+                    QVariantMap{{QStringLiteral("number"), static_cast<int>(sources_.size() + 1)},
+                                {QStringLiteral("title"), QStringLiteral("%1 · %2 · MIDI %3")
+                                                              .arg(sources_.size() + 1)
+                                                              .arg(description)
+                                                              .arg(item.midi)},
+                                {QStringLiteral("code"), item.id},
+                                {QStringLiteral("line"), item.line}});
                 auto& source = origins[static_cast<std::size_t>(item.id)];
                 if (!source.isEmpty()) {
                     source += QStringLiteral(" / ");
                 }
-                source += QString::fromStdString(item.piece + " " + item.technique).trimmed();
+                source +=
+                    description.isEmpty() ? QStringLiteral("MIDI %1").arg(item.midi) : description;
             }
         }
         for (int id = 0; id <= 127; ++id) {
@@ -300,6 +320,15 @@ void PercussionEditor::mix(int group, int volume, int pan, bool muted, bool solo
     if (auto edit = core::mixDrums(*document_->editedSong(), document_->caret().track,
                                    static_cast<core::DrumGroup>(group),
                                    {.volume = volume, .pan = pan, .mute = muted, .solo = solo})) {
+        document_->executeEdit(std::move(edit));
+    }
+}
+void PercussionEditor::assignSource(int source, int id) {
+    if (!track() || source < 1 || source > sources_.size() || id < 1 || !core::isMidi(id)) {
+        return;
+    }
+    if (auto edit = core::assignDrumSource(*document_->editedSong(), document_->caret().track,
+                                           static_cast<std::size_t>(source), id)) {
         document_->executeEdit(std::move(edit));
     }
 }

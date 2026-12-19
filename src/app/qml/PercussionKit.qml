@@ -7,7 +7,7 @@ Flickable {
     id: root
 
     required property PercussionEditor editor
-    signal strike(int id, int piece)
+    signal strike(int code, int piece)
     readonly property var layout: [
         [49, 80, 52, 94, true], [50, 210, 54, 86, false],
         [47, 326, 52, 92, false], [57, 451, 48, 86, true],

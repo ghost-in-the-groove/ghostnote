@@ -7,7 +7,7 @@ GridView {
     id: pads
 
     required property PercussionEditor editor
-    signal strike(int id, int piece)
+    signal strike(int code, int piece)
     readonly property var defaults: [36, 38, 42, 46, 44, 49, 51, 53, 50, 47, 43, 57, 63, 64, 60, 61]
     cellWidth: width / Math.max(1, Math.min(8, Math.floor(width / 116)))
     cellHeight: Math.max(58, Math.min(96, height / 2))

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 
@@ -24,4 +25,15 @@ TEST_CASE("Percussion: drum group pan and mute affect the rendered channels",
     sound->renderStereo(left, right);
     CHECK(std::ranges::all_of(left, [](float x) { return x == 0.0f; }));
     CHECK(std::ranges::any_of(right, [](float x) { return x != 0.0f; }));
+}
+TEST_CASE("Percussion: preview a stroke on a stopped player without advancing transport",
+          "[audio][percussion]") {
+    audio::Player player(44100);
+    player.previewDrum(92, false);
+    std::array<float, 256> left{}, right{};
+    player.render(left, right);
+    CHECK(player.wasActive());
+    CHECK_FALSE(player.isPlaying());
+    CHECK(std::ranges::any_of(left, [](float x) { return x != 0.0f; }));
+    CHECK(left == right);
 }

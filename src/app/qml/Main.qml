@@ -4291,6 +4291,7 @@ ApplicationWindow {
                 dimInactiveVoices: windowState.dimInactiveVoices
                 tracksRowHeight: windowState.tracksRowHeight
                 onTracksRowHeightChosen: height => windowState.tracksRowHeight = height
+                onNoteAuditionRequested: midi => audio.auditionDrum(midi)
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed
                 playing: audio.playingSong

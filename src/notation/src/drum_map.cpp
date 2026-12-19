@@ -16,7 +16,6 @@ DrumNote drumNote(int key) noexcept {
         return {.step = 0, .head = DrumHead::X};
     case 127:
         return {.step = 0, .head = DrumHead::Diamond};
-    case 29:
     case 94:
         return {.step = 0, .head = DrumHead::Diamond};
     case 52:

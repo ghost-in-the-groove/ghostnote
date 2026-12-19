@@ -14,6 +14,7 @@ class PercussionEditor : public QObject {
     QML_ELEMENT
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY kitChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY kitChanged)
     Q_PROPERTY(QVariantList strokes READ strokes NOTIFY kitChanged)
     Q_PROPERTY(QVariantList active READ active NOTIFY hitsChanged)
@@ -27,6 +28,7 @@ public:
     void setDocument(ScoreDocument* document);
     void setPosition(double seconds);
     double position() const { return position_; }
+    QVariantList sources() const { return sources_; }
     QVariantList groups() const { return groups_; }
     QVariantList strokes() const { return strokes_; }
     QVariantList active() const { return active_; }
@@ -35,6 +37,7 @@ public:
     bool padsFirst() const { return padsFirst_; }
     Q_INVOKABLE void hit(int id);
     Q_INVOKABLE void mix(int group, int volume, int pan, bool muted, bool solo);
+    Q_INVOKABLE void assignSource(int source, int id);
     Q_INVOKABLE void extract(int group);
     Q_INVOKABLE void useBrushes(bool on);
     Q_INVOKABLE QString label(int id) const;
@@ -57,6 +60,6 @@ private:
     bool brushes_ = false;
     bool padsFirst_ = false;
     double position_ = -1.0;
-    QVariantList groups_, strokes_, active_;
+    QVariantList groups_, strokes_, active_, sources_;
 };
 } // namespace ghostnote::app

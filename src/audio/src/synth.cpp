@@ -171,6 +171,25 @@ DrumSound drumSound(int key) {
                 .noiseT60 = 0.02f,
                 .noiseLevel = 0.1f,
                 .highpass = 3000.0f};
+    case 60: // bongos
+    case 61:
+    case 62: // congas
+    case 63:
+    case 64:
+    case 65: // timbales
+    case 66: {
+        constexpr std::array<float, 7> pitch{430.0f, 335.0f, 268.0f, 268.0f,
+                                             192.0f, 366.0f, 294.0f};
+        const float base = pitch[static_cast<std::size_t>(key - 60)];
+        return {.toneStart = base * 1.38f,
+                .toneEnd = base,
+                .sweep = 0.016f,
+                .toneT60 = key == 62 ? 0.065f : 0.31f,
+                .toneLevel = 0.78f,
+                .noiseT60 = key >= 65 ? 0.15f : 0.048f,
+                .noiseLevel = 0.4f,
+                .highpass = 2400.0f};
+    }
     case 76: // high wood block: the metronome's first beat
     case 77: // low wood block, a fifth below: its other beats
     {
@@ -580,6 +599,13 @@ void Synth::strikeDrum(int id, int velocity, float gain, float pan, bool brushes
             voice.gain *= gain;
             if (id == 92) {
                 voice.noiseDecay = fall60(0.27, sampleRate_);
+            }
+            if (id == 104 || id == 106 || id == 109) {
+                voice.toneDecay = fall60(0.055, sampleRate_);
+            } else if (id == 105 || id == 107 || id == 108 || id == 110 || id == 91 || id == 93) {
+                voice.noiseLevel *= 1.6f;
+                voice.toneLevel *= 0.5f;
+                voice.toneDecay = fall60(0.12, sampleRate_);
             }
             if (brushes && hit.group == core::DrumGroup::Snare) {
                 voice.toneLevel *= 0.25f;

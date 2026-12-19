@@ -2686,8 +2686,17 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
         return;
     }
     std::unique_ptr<Command> edit;
-    if (op == "brushes") {
-        edit = setBrushes(doc.song(), track, step.number<int>(2) != 0);
+    const auto flagAt = [&](std::size_t i) {
+        const auto v = step.number<int>(i);
+        if (v < 0 || v > 1) {
+            throw StepSyntaxError("percussion: expected 0 or 1");
+        }
+        return v != 0;
+    };
+    if (op == "assign") {
+        edit = assignDrumSource(doc.song(), track, step.index(2), step.number<int>(3));
+    } else if (op == "brushes") {
+        edit = setBrushes(doc.song(), track, flagAt(2));
     } else {
         const auto index = step.index(2);
         if (index >= kDrumGroups) {
@@ -2700,10 +2709,10 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
             edit = mixDrums(doc.song(), track, group,
                             {.volume = step.number<int>(3),
                              .pan = step.number<int>(4),
-                             .mute = step.number<int>(5) != 0,
-                             .solo = step.number<int>(6) != 0});
+                             .mute = flagAt(5),
+                             .solo = flagAt(6)});
         } else {
-            throw StepSyntaxError("percussion: expected hit, brushes, mix or extract");
+            throw StepSyntaxError("percussion: expected hit, assign, brushes, mix or extract");
         }
     }
     if (edit) {
@@ -3332,7 +3341,7 @@ struct StepDeclaration {
     Section section = Section::None;
     std::size_t pathWord = 0;
     StepEffect effect = StepEffect::Edit;
-    std::array<std::string_view, 4> forms{};
+    std::array<std::string_view, 5> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
 
@@ -3834,7 +3843,8 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "percussion",
      .section = Section::Caret,
      .forms = {"percussion hit <id>", "percussion extract <group>",
-               "percussion mix <group> <volume> <pan> <mute> <solo>", "percussion brushes <0|1>"},
+               "percussion mix <group> <volume> <pan> <mute> <solo>", "percussion brushes <0|1>",
+               "percussion assign <source> <id>"},
      .run = &percussionStep},
     {.verb = "drum", .section = Section::Caret, .forms = {"drum [key]"}, .run = &drumStep},
     {.verb = "effect",

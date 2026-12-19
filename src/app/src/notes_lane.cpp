@@ -83,6 +83,10 @@ QString drumPieceLabel(const core::DrumPiece& piece) {
 }
 
 QString fallbackDrumLabel(int key) {
+    const auto sound = core::drumSound(key);
+    if (sound.name != "Unmapped") {
+        return QCoreApplication::translate("ghostnote::app::PercussionEditor", sound.name.data());
+    }
     return QCoreApplication::translate("ghostnote::app::NotesLaneView", "Drum %1").arg(key);
 }
 

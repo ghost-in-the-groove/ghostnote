@@ -83,6 +83,8 @@ TEST_CASE("Percussion: the lane follows the hand while Enter leaves the pedal al
     auto half = enterDrum(doc.song(), open.caret, quarter, 92, false);
     REQUIRE(half.caret.string == 2);
     doc.execute(std::move(half.command));
+    CHECK(doc.lastChanges().notation);
+    CHECK(doc.lastChanges().sound);
     REQUIRE(first(doc).notes.size() == 2);
     doc.execute(toggleDrum(doc.song(), half.caret, quarter).command);
     REQUIRE(first(doc).notes.size() == 1);

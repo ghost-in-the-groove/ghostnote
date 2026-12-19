@@ -397,6 +397,15 @@ TEST_CASE("Guitar Pro: the source map survives a mixed track without adding unus
     REQUIRE(notes.size() == 2);
     CHECK(notes[0].drumSource == 1);
     CHECK(notes[1].drumSource == 3);
+    core::Document doc(result->song);
+    doc.execute(core::assignDrumSource(doc.song(), 0, 1, 42));
+    const auto& changed = doc.song().track(0);
+    CHECK(changed.instrument().kit->sources[0].midi == 46);
+    CHECK(changed.instrument().kit->sources[1].id == 46);
+    CHECK(core::inspectDrums(changed).used[42] == 1);
+    CHECK(core::inspectDrums(changed).used[110] == 1);
+    doc.undo();
+    CHECK(doc.song() == result->song);
     const auto decoded = ghostnote::io::decodeNative(ghostnote::io::encodeNative(result->song));
     REQUIRE(decoded.has_value());
     CHECK(*decoded == result->song);

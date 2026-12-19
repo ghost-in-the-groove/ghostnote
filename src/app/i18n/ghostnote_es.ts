@@ -15039,6 +15039,18 @@
 <context>
     <name>PercussionMap</name>
     <message>
+        <source>All groups</source>
+        <translation>Todos los grupos</translation>
+    </message>
+    <message>
+        <source>Assign source…</source>
+        <translation>Asignar origen…</translation>
+    </message>
+    <message>
+        <source>Applies to this source throughout the track. The original MIDI number is kept.</source>
+        <translation>Se aplica a este origen en toda la pista. Se conserva el número MIDI original.</translation>
+    </message>
+    <message>
         <source>Stroke or number</source>
         <translation>Golpe o número</translation>
     </message>
@@ -15118,8 +15130,8 @@
         <translation>Extraer percusión</translation>
     </message>
     <message>
-        <source>Move %1 hits from %2 measures to a new %3 track? Shared effects will run on each track separately. You can undo this in one step.</source>
-        <translation>¿Mover %1 golpes de %2 compases a una nueva pista de %3? Los efectos compartidos se aplicarán a cada pista por separado. Puedes deshacerlo en un paso.</translation>
+        <source>Move %1 hits from %2 measures to a new %3 track? Voices %4. Shared effects will run on each track separately. You can undo this in one step.</source>
+        <translation>¿Mover %1 golpes de %2 compases a una nueva pista de %3? Voces %4. Los efectos compartidos se aplicarán a cada pista por separado. Puedes deshacerlo en un paso.</translation>
     </message>
 </context>
 </TS>

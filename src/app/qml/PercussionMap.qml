@@ -8,7 +8,9 @@ ColumnLayout {
     id: root
 
     required property PercussionEditor editor
+    required property bool playing
     signal strike(int code)
+    readonly property var families: [qsTr("All groups")].concat(editor.groups.map(row => row.name))
     spacing: 5
 
     Flow {
@@ -36,12 +38,73 @@ ColumnLayout {
             model: [qsTr("All sounds"), qsTr("In use"), qsTr("Source kit"), qsTr("General MIDI")]
             Accessible.name: qsTr("Filter percussion")
         }
+        ComboBox {
+            id: family
+            visible: root.families.length > 2
+            model: root.families
+            width: Math.min(root.width, 138)
+            height: Theme.toolSmall
+            Accessible.name: qsTr("All groups")
+        }
+        Chip {
+            visible: root.editor.sources.length > 0
+            enabled: !root.playing
+            text: qsTr("Assign source…")
+            onClicked: assignment.open()
+        }
         PlainLabel {
             height: Theme.toolSmall
             verticalAlignment: Text.AlignVCenter
             text: qsTr("Stroke → playback key")
             color: Theme.inkSoft
             font.pixelSize: Theme.fontCaption
+        }
+    }
+
+    Dialog {
+        id: assignment
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(420, parent ? parent.width - 24 : 420)
+        title: qsTr("Assign source…")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        readonly property var targets: root.editor.strokes.filter(row => row.code > 0)
+        function selectTarget() {
+            const row = root.editor.sources[slot.currentIndex];
+            if (row)
+                destination.currentIndex = targets.findIndex(item => item.code === row.code);
+        }
+        onOpened: selectTarget()
+        onAccepted: {
+            if (destination.currentIndex >= 0)
+                root.editor.assignSource(slot.currentIndex + 1, targets[destination.currentIndex].code);
+        }
+        Connections {
+            target: root.editor
+            function onKitChanged() { assignment.close(); }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            ComboBox {
+                id: slot
+                Layout.fillWidth: true
+                model: root.editor.sources
+                textRole: "title"
+                Accessible.name: qsTr("Source kit")
+                onActivated: assignment.selectTarget()
+            }
+            ComboBox {
+                id: destination
+                Layout.fillWidth: true
+                model: assignment.targets.map(row => row.code + " · " + row.name)
+                Accessible.name: qsTr("Stroke or number")
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                text: qsTr("Applies to this source throughout the track. The original MIDI number is kept.")
+                wrapMode: Text.WordWrap
+            }
         }
     }
 
@@ -57,6 +120,8 @@ ColumnLayout {
         model: {
             const query = search.text.trim().toLowerCase();
             return root.editor.strokes.filter(row => {
+                if (family.visible && family.currentIndex > 0 && row.family !== family.currentText)
+                    return false;
                 if (filter.currentIndex === 1 && !row.used)
                     return false;
                 if (filter.currentIndex === 2 && !row.source)

@@ -129,8 +129,8 @@ ListView {
         standardButtons: Dialog.Ok | Dialog.Cancel
         contentItem: PlainLabel {
             wrapMode: Text.WordWrap
-            text: preview.group ? qsTr("Move %1 hits from %2 measures to a new %3 track? Shared effects will run on each track separately. You can undo this in one step.")
-                     .arg(preview.group.hits).arg(preview.group.measures).arg(preview.group.name) : ""
+            text: preview.group ? qsTr("Move %1 hits from %2 measures to a new %3 track? Voices %4. Shared effects will run on each track separately. You can undo this in one step.")
+                     .arg(preview.group.hits).arg(preview.group.measures).arg(preview.group.name).arg(preview.group.voices) : ""
         }
         onAccepted: root.editor.extract(group.group)
         Connections {

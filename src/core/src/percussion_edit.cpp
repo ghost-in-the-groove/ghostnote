@@ -69,6 +69,55 @@ std::unique_ptr<Command> setBrushes(const Song& song, std::size_t track, bool br
     return std::make_unique<ChangeKit>(track, std::move(kit));
 }
 
+std::unique_ptr<Command> assignDrumSource(const Song& song, std::size_t track, std::size_t source,
+                                          int id) {
+    auto kit = kitOf(song, track);
+    if (source == 0 || source > kit.sources.size() || id < 1 || !isMidi(id)) {
+        throw std::invalid_argument("Invalid percussion assignment");
+    }
+    auto& slot = kit.sources[source - 1];
+    if (slot.id == id) {
+        return nullptr;
+    }
+    slot.id = id;
+    std::vector<std::unique_ptr<Command>> commands;
+    commands.push_back(std::make_unique<ChangeKit>(track, std::move(kit)));
+    const auto& original = song.track(track);
+    for (std::size_t s = 0; s < original.staffCount(); ++s) {
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            const auto& before = original.staff(s).measure(m);
+            const auto visit = [](auto& measure, auto inspect) {
+                for (auto& voice : measure.voices) {
+                    for (auto& beat : voice.beats) {
+                        for (auto& n : beat.notes) {
+                            inspect(n);
+                        }
+                        for (auto& grace : beat.graces) {
+                            for (auto& n : grace.notes) {
+                                inspect(n);
+                            }
+                        }
+                    }
+                }
+            };
+            bool used = false;
+            visit(before, [&](const Note& n) { used |= n.drumSource == source; });
+            if (!used) {
+                continue;
+            }
+            Measure after = before;
+            visit(after, [&](Note& n) {
+                if (n.drumSource == source) {
+                    n.drumArticulation =
+                        static_cast<std::uint8_t>(id == n.pitch.midiNumber() ? 0 : id);
+                }
+            });
+            commands.push_back(std::make_unique<ReplaceMeasure>(track, s, m, std::move(after)));
+        }
+    }
+    return std::make_unique<CommandGroup>("Assign percussion source", std::move(commands));
+}
+
 std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track, DrumGroup group,
                                       std::string name) {
     const auto& original = song.track(track);

@@ -72,6 +72,7 @@ struct DrumUsage {
     std::array<std::size_t, 128> used{};
     std::array<std::size_t, kDrumGroups> hits{};
     std::array<std::size_t, kDrumGroups> measures{};
+    std::array<std::array<std::size_t, 4>, kDrumGroups> voices{};
     bool kit = false;
     bool pads = false;
     [[nodiscard]] bool mixed() const noexcept { return kit && pads; }

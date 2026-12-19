@@ -689,3 +689,6 @@ range and each stem, with the built-in synthesizer; tests in
 SoundFont of their own (`tests/audio/test_soundfont.hpp`): one sine wave
 that each preset plays from a different root key, so the pitch shows which
 preset sounded.
+## Percussion (ADR-0458)
+
+A played drum note keeps its output key and strike identity. The built-in synthesizer and FluidSynth resolve the strike and mix its group. The pedal cuts off a ringing hi-hat within its kit. The built-in sound also models the half-open hat and brushes.

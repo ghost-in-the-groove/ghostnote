@@ -10,8 +10,6 @@ DrumSound drumSound(int id) noexcept {
         return {"High Q", DrumGroup::Other, 27, 27};
     case 28:
         return {"Slap", DrumGroup::Other, 28, 28};
-    case 29:
-        return {"Ride choke", DrumGroup::Ride, 51, 51};
     case 30:
         return {"Reverse cymbal", DrumGroup::Auxiliary, 49, 30};
     case 31:
@@ -203,7 +201,7 @@ DrumSound drumSound(int id) noexcept {
     }
 }
 bool drumChoke(int id) noexcept {
-    return id == 29 || (id >= 94 && id <= 98);
+    return id >= 94 && id <= 98;
 }
 std::string_view drumGroupName(DrumGroup group) noexcept {
     constexpr std::array<std::string_view, kDrumGroups> names{
@@ -269,6 +267,8 @@ void countMeasure(DrumUsage& usage, std::size_t staves, GetMeasure get, bool add
             --value;
         }
     };
+    static_assert(Measure::kMaxVoices == 4);
+    std::size_t voiceIndex = 0;
     const auto record = [&](const Note& note) {
         const int id = drumId(note);
         if (!isMidi(id)) {
@@ -277,13 +277,15 @@ void countMeasure(DrumUsage& usage, std::size_t staves, GetMeasure get, bool add
         adjust(usage.used[static_cast<std::size_t>(id)]);
         const auto i = static_cast<std::size_t>(drumSound(id).group);
         adjust(usage.hits[i]);
+        adjust(usage.voices[i][voiceIndex]);
         if (!counted[i]) {
             adjust(usage.measures[i]);
             counted[i] = true;
         }
     };
     for (std::size_t s = 0; s < staves; ++s) {
-        for (const auto& voice : get(s).voices) {
+        for (voiceIndex = 0; voiceIndex < Measure::kMaxVoices; ++voiceIndex) {
+            const auto& voice = get(s).voices[voiceIndex];
             for (const auto& beat : voice.beats) {
                 for (const auto& note : beat.notes) {
                     record(note);

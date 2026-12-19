@@ -1206,3 +1206,6 @@ The trace includes the outgoing requests, calls and answer. A turn allows
 16 calls. Before a request, older tool results are shortened first, then
 whole turns are removed. The window estimate counts three UTF-8 bytes per
 token including JSON, with one eighth reserved for the answer (ADR-0452).
+## Percussion (ADR-0458)
+
+`--json instruments` lists stroke IDs, playback keys and group numbers. Edit steps include `percussion hit 92`, `percussion assign 1 42` (one-based source slot), `percussion brushes 1`, `percussion mix 9 75 -25 0 0` (group, volume, pan, mute, solo), and `percussion extract 9` (congas).

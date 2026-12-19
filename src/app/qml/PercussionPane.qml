@@ -22,10 +22,10 @@ Item {
         chosen = -1;
         selected = -1;
     }
-    function play(id: int) {
-        root.audition(id);
+    function play(code: int) {
+        root.audition(code);
         if (!root.playing)
-            kit.hit(id);
+            kit.hit(code);
     }
     PercussionEditor {
         id: kit
@@ -107,9 +107,9 @@ Item {
         id: graphic
         PercussionKit {
             editor: kit
-            onStrike: (id, piece) => {
+            onStrike: (code, piece) => {
                 root.selected = piece;
-                root.play(id);
+                root.play(code);
             }
         }
     }
@@ -117,9 +117,9 @@ Item {
         id: pads
         PercussionPads {
             editor: kit
-            onStrike: (id, piece) => {
+            onStrike: (code, piece) => {
                 root.selected = piece;
-                root.play(id);
+                root.play(code);
             }
         }
     }
@@ -127,7 +127,8 @@ Item {
         id: map
         PercussionMap {
             editor: kit
-            onStrike: id => root.play(id)
+            playing: root.playing
+            onStrike: code => root.play(code)
         }
     }
     Component {

@@ -329,6 +329,7 @@ struct Context {
     int capo = 0;
     core::KeySignature key{};
     bool percussion = false;
+    std::size_t drumSources = 0;
 };
 
 Context contextOf(const Song& song, const StaffMeasure& at, const Tuning* tuning) {
@@ -336,7 +337,9 @@ Context contextOf(const Song& song, const StaffMeasure& at, const Tuning* tuning
     return Context{.tuning = tuning,
                    .capo = track.staff(at.staff).capo(),
                    .key = song.measureHeader(at.measure).keySignature,
-                   .percussion = track.instrument().kind == core::InstrumentKind::Percussion};
+                   .percussion = track.instrument().kind == core::InstrumentKind::Percussion,
+                   .drumSources =
+                       track.instrument().kit ? track.instrument().kit->sources.size() : 0};
 }
 
 // The pitch a string and fret sound, spelled in the key; none off the neck.
@@ -493,6 +496,12 @@ void writeNotes(std::string& out, const Context& context, const std::vector<Note
             }
         } else {
             out += pitchText(context, note.pitch);
+        }
+        if (note.drumArticulation) {
+            out += std::format("/hit={}", note.drumArticulation);
+        }
+        if (note.drumSource) {
+            out += std::format("/src={}", note.drumSource);
         }
         writeNoteMarks(out, note.effects, dynamic);
     }
@@ -783,7 +792,17 @@ private:
                 const std::string_view rest = until("/+[,}");
                 mark = std::string_view(mark.data(), mark.size() + 1 + rest.size());
             }
-            noteMark(note.effects, mark);
+            if (context_.percussion && (mark.starts_with("hit=") || mark.starts_with("src="))) {
+                const auto n = numberOf<int>(mark.substr(4));
+                const bool source = mark.starts_with("src=");
+                if (!n || *n < 1 ||
+                    static_cast<std::size_t>(*n) > (source ? context_.drumSources : 127U)) {
+                    wrong(std::format("invalid percussion reference: {}", mark));
+                }
+                (source ? note.drumSource : note.drumArticulation) = static_cast<std::uint8_t>(*n);
+            } else {
+                noteMark(note.effects, mark);
+            }
         }
         return note;
     }

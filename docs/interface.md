@@ -32,8 +32,8 @@ a long stretch. So:
 
 ```
 +--------------------------------------------------------------------------+
-| File  Edit  View  Layout  Sound  Help                                    |  menus
-| mark name  open save undo redo  |< (play) [m|t|tempo]  loop 100% [Find]  |  command bar
+| File  Edit  View  Layout  Sound  Help          Replace / Insert    [Find] |  menus
+| song title open save undo redo  |< (play) [m|t|tempo]  loop metro 100%   |  command bar
 |=====[12]=======o==========================o==============================|  song string
 | note values . 3 V1 | rest delete effects chord text lyrics measure       |
 |                                                     [all tracks] [track] |  tool row
@@ -51,8 +51,8 @@ a long stretch. So:
 
 | Part | File | What it holds |
 |---|---|---|
-| Command bar | `CommandBar.qml` | Two rows, dark in every theme. The upper one holds the menus and the Insert or Replace switch. The lower one holds the file tools (open, save, undo, redo) at the left; the transport (back to the start, play) in the middle of the window, with the readings of the measure, the time and the tempo in one pill beside it; and the practice controls (loop, metronome, count-in, speed) and the button of the command palette at the right. Tab reads the menus, then the lower row from the left. |
-| Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays. Click or drag to move playback. |
+| Command bar | `CommandBar.qml` | Menus, Insert or Replace and command search above the transport. With little room the search field becomes an icon and can move beside the practice controls. The song title and save status appear beside the file tools when space permits. Back to start, play and the labelled measure, time and tempo readings sit together in the centre. The loop, metronome, count-in and speed controls sit at the right. |
+| Song string | `SongString.qml` | The lower edge of the command bar: the song as one line with a tick where measures start, lit as far as it has played, the measure at the position riding it (outlined at the start, filled once playback has moved), a taller tick at the caret's measure, the A-B loop as a band, the sections as inlays with names above the line where they fit. Click or drag to move playback. |
 | Tool row | in `Main.qml`, `EntryBar.qml` | What typing uses at the left; the track at the right. Each track's notation and tablature are chosen in its panel, and the View menu sets every track at once (ADR-0418). |
 | Song tabs | `SongTabs.qml` | A tab for each song open, while there are two or more (ADR-0160): its title, a dot while it has unsaved changes, a cross that closes it (Ctrl+W, or a middle click). Ctrl+Tab and Ctrl+Shift+Tab show the next and the previous. |
 | Note effects | `EffectsPalette.qml` | Every technique, articulation, dynamic and line the caret's note or beat can take, in named groups that fold (F2, ADR-0109). A tile is lit while the caret has what it sets. |

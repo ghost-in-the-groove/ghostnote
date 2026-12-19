@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The command bar across the top of the window, dark in every theme, in two
-// rows. The upper row is the menus alone. The lower row has the file tools at the left; the transport (back to the start,
-// play) centred on the window, with the readings of the measure, the time and
-// the tempo in one pill beside it; the practice controls and the command
-// palette's button at the right. Its lower edge is the song string, while the
-// workspace panels live on the left and right rails. Centre the transport
-// and its readings together, reserving room on both sides for the tools.
+// Menus, entry mode and command search above a centred transport. The song
+// string uses the space below the controls for section names and measure ticks.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -21,7 +16,7 @@ Rectangle {
     /// The menus: an AppMenuBar, in the upper row.
     property alias menus: menuSlot.data
     // Keep the entry mode after the menus in the upper row for Tab.
-    property alias topRow: menuRow
+    property alias topRow: entryHost
 
     signal openRequested
     signal saveRequested
@@ -88,8 +83,8 @@ Rectangle {
     }
 
     /// The two rows: the menus, then everything else.
-    readonly property real menuRowHeight: 26
-    readonly property real mainRowHeight: 44
+    readonly property real menuRowHeight: Math.max(32, Theme.control + 4)
+    readonly property real mainRowHeight: Math.max(56, well.height + 10)
     /// The room at the left and the right edge of the lower row.
     readonly property real edgeLeft: 10
     readonly property real edgeRight: 8
@@ -98,7 +93,7 @@ Rectangle {
     /// Between the file tools and the transport, and between the readings and
     /// the practice controls; the transport and its readings.
     readonly property real zoneGap: 12
-    readonly property real readingsGap: 8
+    readonly property real readingsGap: 12
     /// Between the practice controls and the command palette's button.
     readonly property real rightGap: 8
     // The palette's button: an icon in a narrow window, then a field with its
@@ -115,15 +110,21 @@ Rectangle {
 
     // At narrow widths keep the current position, leaving totals in the tips.
     // The two wings can expand independently without moving the centre.
-    readonly property bool compact: hasScore && width < 840
+    readonly property bool compact: hasScore && width < 900
     readonly property real centreWidth: hasScore ? transport.implicitWidth + readingsGap + well.width : 0
     readonly property real wingWidth: hasScore ? (width - centreWidth) / 2 - zoneGap : width / 2
-    readonly property real searchSpace: wingWidth - edgeRight - fontSlack
-                                        - (hasScore ? practiceCapsule.implicitWidth + rightGap : 0)
+    readonly property real entryWidth: entryHost.children.length && hasScore
+                                       ? entryHost.children[0].implicitWidth + 10 : 0
+    readonly property real searchSpace: width - menuSlot.x - menuSlot.width - entryWidth
+                                        - edgeRight - fontSlack
+    readonly property bool searchAbove: searchSpace >= compactSearchWidth
     readonly property bool showSearchLabel: searchSpace >= wideSearchWidth
     readonly property bool roomySearch: searchSpace >= roomySearchWidth
+    readonly property real searchReserve: searchAbove ? 0 : compactSearchWidth + rightGap
+    readonly property real sectionHeight: hasScore && document.sectionMarks.length
+                                          ? Theme.fontCaption + 9 : 0
 
-    implicitHeight: menuRowHeight + mainRowHeight
+    implicitHeight: menuRowHeight + mainRowHeight + sectionHeight + (hasScore ? 8 : 0)
     color: Theme.night
 
     TextMetrics {
@@ -140,7 +141,7 @@ Rectangle {
         text: root.commandKeys
     }
 
-    // The upper row: the menus.
+    // The upper row.
     Item {
         id: menuRow
 
@@ -160,6 +161,106 @@ Rectangle {
         }
     }
 
+    Item {
+        id: entryHost
+
+        width: root.width - (root.searchAbove ? panels.width + root.edgeRight : 0)
+        height: root.menuRowHeight
+    }
+
+    Row {
+        id: panels
+
+        objectName: "panelTools"
+        x: root.width - width - root.edgeRight
+        y: root.searchAbove ? (root.menuRowHeight - height) / 2
+                            : mainRow.y + (mainRow.height - height) / 2
+
+        AbstractButton {
+            id: commandsButton
+            HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+
+            // Whether the palette showed as the button was pressed: the
+            // press outside it closed it, and the click must not open it
+            // again.
+            property bool wasShown: false
+
+            objectName: "commandsButton"
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: root.roomySearch ? root.roomySearchWidth
+                                            : root.showSearchLabel ? root.wideSearchWidth
+                                                                   : root.compactSearchWidth
+            implicitHeight: root.showSearchLabel ? Theme.control : Theme.toolSmall
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            Accessible.name: qsTr("Find a command")
+            ToolTip.visible: hovered
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: KeyMap.tip(qsTr("Find a command"), root.commandKeys)
+            onPressed: wasShown = root.commandsShown
+            onClicked: {
+                if (!wasShown)
+                    root.commandsRequested();
+                wasShown = false;
+            }
+
+            contentItem: Item {
+                Icon {
+                    id: searchIcon
+
+                    x: root.showSearchLabel ? 10 : (parent.width - width) / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16
+                    height: 16
+                    path: Icons.search
+                    // Lit while the palette shows, as the panels' buttons are.
+                    color: root.commandsShown ? Theme.lilac
+                                              : commandsButton.hovered ? Theme.pearl
+                                                                       : Theme.pearlSoft
+                }
+                Label {
+                    x: searchIcon.x + searchIcon.width + 8
+                    width: Math.max(0, (keyCap.visible ? keyCap.x - 12 : parent.width - 6) - x)
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.showSearchLabel
+                    text: qsTr("Find a command")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontSmall
+                    color: commandsButton.hovered || root.commandsShown ? Theme.pearl
+                                                                        : Theme.pearlSoft
+                }
+                KeyCap {
+                    id: keyCap
+
+                    x: parent.width - width - 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.showSearchLabel && root.commandKeys.length > 0
+                    night: true
+                    keys: root.commandKeys
+                }
+            }
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: commandsButton.down || root.commandsShown
+                       ? Theme.nightPressed
+                       : commandsButton.hovered ? Theme.nightHover
+                                                : root.showSearchLabel ? Theme.nightWell
+                                                                       : "transparent"
+                border.width: commandsButton.visualFocus ? 2 : root.showSearchLabel ? 1 : 0
+                border.color: commandsButton.visualFocus ? Theme.lilac : Theme.nightLine
+            }
+        }
+    }
+
+    Rectangle {
+        width: parent.width
+        height: 1
+        y: root.menuRowHeight
+        color: Theme.nightLine
+    }
+
     // The lower row. Its parts are in the order Tab goes through them.
     Item {
         id: mainRow
@@ -173,15 +274,46 @@ Rectangle {
 
             x: root.edgeLeft
             height: parent.height
-            spacing: 0
+            spacing: 10
+
+            Column {
+                id: song
+
+                readonly property real room: root.wingWidth - root.edgeLeft - files.implicitWidth - 24
+                visible: root.hasScore && room >= 88
+                Layout.preferredWidth: Math.min(180, Math.max(0, room))
+                spacing: 1
+
+                PlainLabel {
+                    width: parent.width
+                    text: root.document.title
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.pearl
+                }
+                PlainLabel {
+                    width: parent.width
+                    text: root.document.modified ? qsTr("Unsaved changes")
+                                                 : root.document.savesInPlace ? qsTr("Saved")
+                                                                              : qsTr("Not saved")
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontCaption
+                    color: root.document.modified ? Theme.lilac : Theme.pearlSoft
+                }
+            }
 
             Rectangle {
+                visible: song.visible
+                implicitWidth: 1
+                implicitHeight: Theme.toolSmall
+                color: Theme.nightLine
+            }
+
+            Item {
                 objectName: "fileTools"
                 implicitWidth: files.implicitWidth + 2
                 implicitHeight: Theme.control
-                radius: Theme.radiusSmall
-                color: Theme.nightWell
-                border.color: Theme.nightLine
 
                 Row {
                     id: files
@@ -236,7 +368,7 @@ Rectangle {
             visible: root.hasScore
             x: {
                 const low = root.edgeLeft + leftGroup.implicitWidth + root.zoneGap;
-                const high = mainRow.width - root.edgeRight - rightGroup.implicitWidth - root.zoneGap
+                const high = mainRow.width - root.edgeRight - root.searchReserve - rightGroup.implicitWidth - root.zoneGap
                              - (well.visible ? root.readingsGap + well.width : 0) - width;
                 return Math.max(low, Math.min((mainRow.width - root.centreWidth) / 2, high));
             }
@@ -258,8 +390,8 @@ Rectangle {
 
                 objectName: "playButton"
                 anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: 32
-                implicitHeight: 32
+                implicitWidth: 40
+                implicitHeight: 40
                 hoverEnabled: true
                 focusPolicy: Qt.TabFocus
                 Accessible.name: root.playback.playingSong ? qsTr("Pause") : qsTr("Play")
@@ -301,7 +433,7 @@ Rectangle {
             x: transport.x + transport.width + root.readingsGap
             visible: root.hasScore
             width: cells.implicitWidth + root.wellEdge
-            height: Theme.control
+            height: cells.implicitHeight + 4
             radius: Theme.radiusSmall
             color: Theme.nightWell
             border.color: Theme.nightLine
@@ -315,7 +447,8 @@ Rectangle {
                     id: measureCell
 
                     objectName: "measureReadout"
-                    iconPath: Icons.measure
+                    caption: qsTr("Measure")
+                    highlighted: true
                     value: root.playingMeasure
                     rest: root.compact ? "" : " / " + root.document.measureCount
                     widest: root.compact ? "8888" : "8888 / 8888"
@@ -324,7 +457,7 @@ Rectangle {
                 Rectangle {
                     visible: timeCell.visible
                     width: 1
-                    height: 16
+                    height: Theme.toolSmall
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.nightLine
                 }
@@ -332,6 +465,7 @@ Rectangle {
                     id: timeCell
 
                     objectName: "timeReadout"
+                    caption: qsTr("Time")
                     value: root.clock(root.playback.position)
                     rest: root.compact ? "" : " / " + root.clock(root.document.duration)
                     widest: root.compact ? "888:88" : "888:88 / 888:88"
@@ -340,7 +474,7 @@ Rectangle {
                 Rectangle {
                     visible: tempoCell.visible
                     width: 1
-                    height: 16
+                    height: Theme.toolSmall
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.nightLine
                 }
@@ -348,6 +482,7 @@ Rectangle {
                     id: tempoCell
 
                     objectName: "tempoReadout"
+                    caption: qsTr("Tempo")
                     interactive: root.hasScore
                     active: tempoMapLoader.item !== null && tempoMapLoader.item.opened
                     value: root.playingTempo
@@ -381,119 +516,32 @@ Rectangle {
             }
         }
 
-        // The right edge: the practice controls, then the command palette's button.
+        // Leave the search icon beside practice if the menus need the full row.
         RowLayout {
             id: rightGroup
 
             anchors.right: parent.right
-            anchors.rightMargin: root.edgeRight
+            anchors.rightMargin: root.edgeRight + root.searchReserve
             height: parent.height
             spacing: root.rightGap
 
-            Rectangle {
+            Item {
                 id: practiceCapsule
 
                 objectName: "practiceTools"
                 visible: root.hasScore
                 implicitWidth: practice.implicitWidth + 2
                 implicitHeight: Theme.control
-                radius: Theme.radiusSmall
-                color: Theme.nightWell
-                border.color: Theme.nightLine
 
                 PracticeControls {
                     id: practice
 
                     anchors.centerIn: parent
-                    insideCapsule: true
+                    insideCapsule: false
                     document: root.document
                     playback: root.playback
-                    compact: root.compact || coreWidth + toggles + 2 + root.rightGap
-                             + root.compactSearchWidth + root.edgeRight + root.fontSlack > root.wingWidth
-                }
-            }
-
-            Row {
-                id: panels
-
-                objectName: "panelTools"
-                spacing: 8
-
-                AbstractButton {
-                    id: commandsButton
-                    HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-
-                    // Whether the palette showed as the button was pressed: the
-                    // press outside it closed it, and the click must not open it
-                    // again.
-                    property bool wasShown: false
-
-                    objectName: "commandsButton"
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: root.roomySearch ? root.roomySearchWidth
-                                                    : root.showSearchLabel ? root.wideSearchWidth
-                                                                           : root.compactSearchWidth
-                    implicitHeight: root.showSearchLabel ? Theme.control : Theme.toolSmall
-                    focusPolicy: Qt.TabFocus
-                    hoverEnabled: true
-                    Accessible.name: qsTr("Find a command")
-                    ToolTip.visible: hovered
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: KeyMap.tip(qsTr("Find a command"), root.commandKeys)
-                    onPressed: wasShown = root.commandsShown
-                    onClicked: {
-                        if (!wasShown)
-                            root.commandsRequested();
-                        wasShown = false;
-                    }
-
-                    contentItem: Item {
-                        Icon {
-                            id: searchIcon
-
-                            x: root.showSearchLabel ? 10 : (parent.width - width) / 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 16
-                            height: 16
-                            path: Icons.search
-                            // Lit while the palette shows, as the panels' buttons are.
-                            color: root.commandsShown ? Theme.lilac
-                                                      : commandsButton.hovered ? Theme.pearl
-                                                                               : Theme.pearlSoft
-                        }
-                        Label {
-                            x: searchIcon.x + searchIcon.width + 8
-                            width: Math.max(0, (keyCap.visible ? keyCap.x - 12 : parent.width - 6) - x)
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: root.showSearchLabel
-                            text: qsTr("Find a command")
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.pixelSize: Theme.fontSmall
-                            color: commandsButton.hovered || root.commandsShown ? Theme.pearl
-                                                                                : Theme.pearlSoft
-                        }
-                        KeyCap {
-                            id: keyCap
-
-                            x: parent.width - width - 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: root.showSearchLabel && root.commandKeys.length > 0
-                            night: true
-                            keys: root.commandKeys
-                        }
-                    }
-
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: commandsButton.down || root.commandsShown
-                               ? Theme.nightPressed
-                               : commandsButton.hovered ? Theme.nightHover
-                                                        : root.showSearchLabel ? Theme.nightWell
-                                                                               : "transparent"
-                        border.width: commandsButton.visualFocus ? 2 : root.showSearchLabel ? 1 : 0
-                        border.color: commandsButton.visualFocus ? Theme.lilac : Theme.nightLine
-                    }
+                    compact: root.compact || coreWidth + toggles + 2 + root.searchReserve
+                             + root.edgeRight + root.fontSlack > root.wingWidth
                 }
             }
         }

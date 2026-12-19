@@ -1400,7 +1400,7 @@ Item {
                                 document: root.document
                                 pageIndex: sheet.index
                                 unit: root.unit * root.shownZoom
-                                selecting: !root.notesByClick && !root.gripDragging && !root.playing
+                                selecting: !root.notesByClick && !root.gripDragging && !root.layoutMarks && !root.playing
                                 onGestureStarted: root.forceActiveFocus()
                             }
 
@@ -1786,7 +1786,7 @@ Item {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
-                                gesturePolicy: TapHandler.DragThreshold
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;

@@ -62,10 +62,11 @@ bool ScoreNotePicker::tap(ScoreDocument* document, int page, QPointF point, int 
     if (document->hasSelection()) {
         document->clearSelection();
     }
-    document->selectRollNote(
-        static_cast<int>(ref.track), static_cast<int>(ref.staff), static_cast<int>(ref.measure),
-        static_cast<int>(ref.voice), static_cast<int>(ref.beat), static_cast<int>(ref.note),
-        (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::ControlModifier) != 0);
+    document->selectRollNote(static_cast<int>(ref.track), static_cast<int>(ref.staff),
+                             static_cast<int>(ref.measure), static_cast<int>(ref.voice),
+                             static_cast<int>(ref.beat), static_cast<int>(ref.note),
+                             (modifiers & static_cast<int>(Qt::ShiftModifier)) != 0,
+                             (modifiers & static_cast<int>(Qt::ControlModifier)) != 0);
     return true;
 }
 

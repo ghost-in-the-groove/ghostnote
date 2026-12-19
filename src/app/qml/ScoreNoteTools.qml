@@ -39,6 +39,10 @@ Item {
     DragHandler {
         id: drag
 
+        // Share the paper with both tap handlers so a press can still
+        // open a symbol or position playback until it becomes a drag.
+        parent: root.parent
+
         property bool moving: false
         property point start
         property point end

@@ -837,6 +837,53 @@ Rectangle {
                         Item {
                             Layout.fillWidth: true
                         }
+                        // Whether rhythm (stems, beams, dots, rests and tuplets
+                        // of the first voice with notes) is drawn under
+                        // tablature (SE-21). Disabled without tablature.
+                        SegmentedControl {
+                            id: tabRhythmControl
+
+                            objectName: "trackTabRhythmControl"
+                            visible: trackPanel.info.fretted === true
+                            enabled: trackPanel.info.fretted === true && viewRow.tablature
+                            sidePadding: 7
+                            labels: [qsTr("Auto"), qsTr("Show"), qsTr("Hide")]
+                            hints: [
+                                qsTr("Show rhythm on tablature only when standard notation is hidden"),
+                                qsTr("Always show rhythm on tablature, even under standard notation"),
+                                qsTr("Hide rhythm on tablature even when shown alone")
+                            ]
+                            currentIndex: {
+                                void root.document.tabRhythm;
+                                void root.document.mixedTabRhythms;
+                                return root.document.trackTabRhythm(trackPanel.index);
+                            }
+                            Accessible.role: Accessible.Grouping
+                            Accessible.name: qsTr("Tablature rhythm")
+                            Accessible.description: tabRhythmNote.text
+                            onActivated: index => {
+                                if (trackPanel.info.fretted !== true || !viewRow.tablature)
+                                    return;
+                                const choice = index === 0
+                                             ? ScoreDocument.TabRhythmAuto
+                                             : (index === 1 ? ScoreDocument.TabRhythmShow
+                                                            : ScoreDocument.TabRhythmHide);
+                                root.document.setTrackTabRhythm(trackPanel.index, choice);
+                            }
+                        }
+                    }
+                    PlainLabel {
+                        id: tabRhythmNote
+
+                        objectName: "trackTabRhythmNote"
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.fretted === true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                        text: viewRow.tablature
+                              ? qsTr("Tablature rhythm: first voice with notes.")
+                              : qsTr("Show tablature for rhythm; uses first voice with notes.")
                     }
 
                     // How it sounds: the General MIDI program it plays

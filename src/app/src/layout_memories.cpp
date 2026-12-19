@@ -100,7 +100,8 @@ LayoutMemories::layOut(std::shared_ptr<const core::Song> song, const View& view,
     try {
         const auto tracks = shownTracks(*song, view.track, view.hiddenTracks);
         result->hasTablature = notation::hasTablature(*song, tracks);
-        const auto staves = notation::selectTracks(*song, tracks, viewsOf(tracks, view.views));
+        const auto staves = notation::selectTracks(*song, tracks, viewsOf(tracks, view.views),
+                                                   tabRhythmsOf(tracks, view.tabRhythms));
         notation::ViewPages laidOut = memory.layout.layout(
             song, staves, font, song->layoutSettings(),
             {.flow = view.continuous ? notation::Flow::Strips : notation::Flow::Pages});
@@ -184,6 +185,16 @@ std::vector<notation::TrackView> viewsOf(std::span<const std::size_t> tracks,
     shown.reserve(tracks.size());
     for (const std::size_t t : tracks) {
         shown.push_back(t < views.size() ? views[t] : notation::TrackView::Both);
+    }
+    return shown;
+}
+
+std::vector<notation::TabRhythm> tabRhythmsOf(std::span<const std::size_t> tracks,
+                                              std::span<const notation::TabRhythm> tabRhythms) {
+    std::vector<notation::TabRhythm> shown;
+    shown.reserve(tracks.size());
+    for (const std::size_t t : tracks) {
+        shown.push_back(t < tabRhythms.size() ? tabRhythms[t] : notation::TabRhythm::Auto);
     }
     return shown;
 }

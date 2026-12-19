@@ -498,10 +498,6 @@
         <translation>Desde otros programas</translation>
     </message>
     <message>
-        <source>Ask about a passage or describe an edit.</source>
-        <translation>Pregunta por un pasaje o describe un cambio.</translation>
-    </message>
-    <message>
         <source>Allow this action?</source>
         <translation>¿Permitir esta acción?</translation>
     </message>
@@ -542,14 +538,6 @@
         <translation>Vista previa</translation>
     </message>
     <message>
-        <source>Undo turn</source>
-        <translation>Deshacer turno</translation>
-    </message>
-    <message>
-        <source>Ask about the score</source>
-        <translation>Pregunta sobre la partitura</translation>
-    </message>
-    <message>
         <source>Insert a track, section or measure</source>
         <translation>Insertar una pista, una sección o un compás</translation>
     </message>
@@ -564,6 +552,34 @@
     <message>
         <source>This chat is read-only. Start a new chat to send a message.</source>
         <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+    </message>
+    <message>
+        <source>What would you like to try?</source>
+        <translation>¿Qué quieres probar?</translation>
+    </message>
+    <message>
+        <source>Add movement to the bass</source>
+        <translation>Dale más movimiento al bajo</translation>
+    </message>
+    <message>
+        <source>Simplify the chorus</source>
+        <translation>Simplifica el estribillo</translation>
+    </message>
+    <message>
+        <source>Which chords are playing here?</source>
+        <translation>¿Qué acordes suenan aquí?</translation>
+    </message>
+    <message>
+        <source>Ask or request a change…</source>
+        <translation>Pregunta o pide un cambio…</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Apply changes</source>
+        <translation>Aplicar cambios</translation>
     </message>
 </context>
 <context>
@@ -595,6 +611,33 @@
     <message>
         <source>Use server</source>
         <translation>Usar servidor</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
+        <source>Local or other model</source>
+        <translation>Modelo local u otro</translation>
+    </message>
+</context>
+<context>
+    <name>ChatProposal</name>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>Proposal</source>
+        <translation>Propuesta</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Repetir en bucle</translation>
+    </message>
+    <message>
+        <source>Audition the highest notes</source>
+        <translation>Escuchar las notas más agudas</translation>
     </message>
 </context>
 <context>
@@ -780,6 +823,14 @@
     <message>
         <source>Undo turn</source>
         <translation>Deshacer turno</translation>
+    </message>
+    <message>
+        <source>Copy reply</source>
+        <translation>Copiar respuesta</translation>
+    </message>
+    <message>
+        <source>Edit previous prompt</source>
+        <translation>Editar mensaje anterior</translation>
     </message>
 </context>
 <context>
@@ -3040,10 +3091,6 @@
         <translation>Cargando…</translation>
     </message>
     <message>
-        <source>Fold</source>
-        <translation>Plegar</translation>
-    </message>
-    <message>
         <source>Show only pitches in use</source>
         <translation>Mostrar solo las alturas en uso</translation>
     </message>
@@ -3190,10 +3237,6 @@
     <message>
         <source>Attach…</source>
         <translation>Adjuntar…</translation>
-    </message>
-    <message>
-        <source>Clear</source>
-        <translation>Quitar</translation>
     </message>
     <message>
         <source>Replace recording…</source>
@@ -6181,6 +6224,14 @@
         <source>Sets the audio file format used by one-click export and preselected in the export dialog.</source>
         <translation>Establece el formato de archivo de audio usado en la exportación rápida y preseleccionado en el diálogo de exportación.</translation>
     </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
+    </message>
+    <message>
+        <source>Choose the colours used by the active theme.</source>
+        <translation>Elige los colores del tema activo.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -6195,10 +6246,6 @@
     <message>
         <source>Settings</source>
         <translation>Configuración</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Restablecer</translation>
     </message>
     <message>
         <source>Reset %1</source>
@@ -6700,10 +6747,6 @@
         <translation>Requiere reiniciar</translation>
     </message>
     <message>
-        <source>Search settings (e.g. theme, metronome, export)…</source>
-        <translation>Buscar ajustes (p. ej. tema, metrónomo, exportar)…</translation>
-    </message>
-    <message>
         <source>Search settings</source>
         <translation>Buscar ajustes</translation>
     </message>
@@ -7200,6 +7243,42 @@
     <message>
         <source>Default audio export format</source>
         <translation>Formato predeterminado de exportación de audio</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compacta</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Cómoda</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately</source>
+        <translation>Los cambios se aplican al instante</translation>
+    </message>
+    <message>
+        <source>Theme and colour</source>
+        <translation>Tema y color</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Interfaz</translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation>Mezclador</translation>
+    </message>
+    <message>
+        <source>Score preview</source>
+        <translation>Vista previa de la partitura</translation>
+    </message>
+    <message>
+        <source>Animate the cursor without sound</source>
+        <translation>Animar el cursor sin sonido</translation>
+    </message>
+    <message>
+        <source>Pause the preview</source>
+        <translation>Pausar la vista previa</translation>
     </message>
 </context>
 <context>
@@ -8679,14 +8758,6 @@
         <translation>Detener la exportación</translation>
     </message>
     <message>
-        <source>Page view</source>
-        <translation>Vista de página</translation>
-    </message>
-    <message>
-        <source>Continuous view</source>
-        <translation>Vista continua</translation>
-    </message>
-    <message>
         <source>Zoom out</source>
         <translation>Alejar</translation>
     </message>
@@ -8954,6 +9025,21 @@
     <message>
         <source>Written measures shown once; playback follows repeats.</source>
         <translation>Los compases escritos se muestran una vez; la reproducción sigue las repeticiones.</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeGallery</name>
+    <message>
+        <source>Apply these colours to the current theme.</source>
+        <translation>Aplica estos colores al tema actual.</translation>
+    </message>
+    <message>
+        <source>Use this theme and its saved palette.</source>
+        <translation>Usa este tema con su paleta guardada.</translation>
+    </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
     </message>
 </context>
 <context>
@@ -10362,6 +10448,17 @@
     <message>
         <source>The chat server did not accept the request.</source>
         <translation>El servidor del chat no ha aceptado la solicitud.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ChordLibraryModel</name>
+    <message>
+        <source>Your chord library could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudo leer tu biblioteca de acordes (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable chord library was kept as %1.</source>
+        <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
     </message>
 </context>
 <context>
@@ -12698,6 +12795,17 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::PersonalTuningsModel</name>
+    <message>
+        <source>Your personal tunings could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudieron leer tus afinaciones personales (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable tunings file was kept as %1.</source>
+        <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RecordingController</name>
     <message>
         <source>No Guitar Pro file was specified.</source>
@@ -14593,6 +14701,66 @@
     <message>
         <source>Colour-blind safe</source>
         <translation>Para daltonismo</translation>
+    </message>
+    <message>
+        <source>Violet</source>
+        <translation>Violeta</translation>
+    </message>
+    <message>
+        <source>Ocean</source>
+        <translation>Océano</translation>
+    </message>
+    <message>
+        <source>Jade</source>
+        <translation>Jade</translation>
+    </message>
+    <message>
+        <source>Coral</source>
+        <translation>Coral</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Tinta</translation>
+    </message>
+    <message>
+        <source>Clay</source>
+        <translation>Arcilla</translation>
+    </message>
+    <message>
+        <source>Olive</source>
+        <translation>Oliva</translation>
+    </message>
+    <message>
+        <source>Burgundy</source>
+        <translation>Burdeos</translation>
+    </message>
+    <message>
+        <source>Ultraviolet</source>
+        <translation>Ultravioleta</translation>
+    </message>
+    <message>
+        <source>Glacier</source>
+        <translation>Glaciar</translation>
+    </message>
+    <message>
+        <source>Aurora</source>
+        <translation>Aurora</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cian</translation>
+    </message>
+    <message>
+        <source>Lime</source>
+        <translation>Lima</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
     </message>
 </context>
 <context>

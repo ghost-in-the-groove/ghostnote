@@ -12,7 +12,7 @@ namespace ghostnote::core {
 
 namespace {
 
-constexpr std::size_t kParameters = 3; // volume, pan, program
+constexpr std::size_t kParameters = 5; // volume, pan, program, reverb send, delay send
 
 /// Whole notes from the start of the song to places met in order: each
 /// measure's length is added once, so a track's changes, in order, take one
@@ -43,6 +43,11 @@ bool isProgram(const MixChange& change) noexcept {
     return change.parameter == MixParameter::Program;
 }
 
+bool isSend(const MixChange& change) noexcept {
+    return change.parameter == MixParameter::ReverbSend ||
+           change.parameter == MixParameter::DelaySend;
+}
+
 bool samePlace(const MixChange& a, const MixChange& b) noexcept {
     return a.measure == b.measure && a.offset == b.offset;
 }
@@ -54,7 +59,13 @@ bool hasChanges(const Track& track, MixParameter parameter) noexcept {
 }
 
 bool hasLevelChanges(const Track& track) noexcept {
-    return !std::ranges::all_of(track.mixChanges(), isProgram);
+    return std::ranges::any_of(track.mixChanges(), [](const MixChange& change) {
+        return change.parameter == MixParameter::Volume || change.parameter == MixParameter::Pan;
+    });
+}
+
+bool hasSendChanges(const Track& track) noexcept {
+    return std::ranges::any_of(track.mixChanges(), isSend);
 }
 
 double startValue(const Track& track, MixParameter parameter) noexcept {
@@ -65,6 +76,10 @@ double startValue(const Track& track, MixParameter parameter) noexcept {
         return track.mix().pan;
     case MixParameter::Program:
         return static_cast<double>(track.instrument().midiProgram);
+    case MixParameter::ReverbSend:
+        return track.sends().reverb;
+    case MixParameter::DelaySend:
+        return track.sends().delay;
     }
     return 0.0;
 }
@@ -158,7 +173,8 @@ SettledMix settleMixChanges(const Song& song, std::size_t track, std::span<const
                             MixSettling settling) {
     const Track& of = song.track(track);
     const bool drums = of.instrument().kind == InstrumentKind::Percussion;
-    SettledMix settled{.mix = of.mix(), .program = of.instrument().midiProgram};
+    SettledMix settled{
+        .mix = of.mix(), .sends = of.sends(), .program = of.instrument().midiProgram};
 
     // In the song's measures, in order of place, the reading order kept at a place.
     std::vector<MixChange> placed;
@@ -174,7 +190,8 @@ SettledMix settleMixChanges(const Song& song, std::size_t track, std::span<const
     });
 
     std::array<double, kParameters> inForce{settled.mix.volume, settled.mix.pan,
-                                            static_cast<double>(settled.program)};
+                                            static_cast<double>(settled.program),
+                                            settled.sends.reverb, settled.sends.delay};
     std::array<bool, kParameters> moving{}; // the last change kept is gradual
     for (auto it = placed.begin(); it != placed.end();) {
         // Of several of one parameter at one place, the last read counts; the
@@ -213,12 +230,27 @@ SettledMix settleMixChanges(const Song& song, std::size_t track, std::span<const
                 continue;
             }
             if (atStart) {
-                (change->parameter == MixParameter::Volume ? settled.mix.volume : settled.mix.pan) =
-                    change->value;
+                switch (change->parameter) {
+                case MixParameter::Volume:
+                    settled.mix.volume = change->value;
+                    break;
+                case MixParameter::Pan:
+                    settled.mix.pan = change->value;
+                    break;
+                case MixParameter::ReverbSend:
+                    settled.sends.reverb = change->value;
+                    break;
+                case MixParameter::DelaySend:
+                    settled.sends.delay = change->value;
+                    break;
+                case MixParameter::Program:
+                    break;
+                }
                 if (change->gradual) {
                     settled.changes.push_back(*change);
                 }
-            } else if (change->gradual || moving[p] || settling.keepRepeatedLevels ||
+            } else if (change->gradual || moving[p] ||
+                       (settling.keepRepeatedLevels && !isSend(*change)) ||
                        change->value != inForce[p]) {
                 settled.changes.push_back(*change);
             } else {

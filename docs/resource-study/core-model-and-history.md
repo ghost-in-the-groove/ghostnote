@@ -24,7 +24,7 @@ Not read in the time box: the per-measure path of `retune.cpp`, the merge in `pe
 | CORE-3 | A whole-song transposition is one command per measure and holds 49 to 58 MB per undo step | memory | low | M | done | `src/core/src/transpose.cpp:232` |
 | CORE-1 | `ReplaceMeasure::apply` copies beats to decide whether the sound changed | cpu | low | S | done | `src/core/src/commands.cpp:121` |
 | CORE-4 | `threadsFor` is all-or-nothing and the pool shares the cores with Qt's pool without a budget | cpu | low | S | done | `src/core/include/ghostnote/core/parallel.hpp:21` |
-| CORE-5 | Command objects, headers and song information are not counted by the history cap | memory | low | S | partial | `src/core/src/commands.cpp:390`, `src/core/include/ghostnote/core/document.hpp:58` |
+| CORE-5 | Command objects, headers and song information are not counted by the history cap | memory | low | S | done | `src/core/src/commands.cpp:364`, `src/core/include/ghostnote/core/document.hpp:176` |
 
 ### CORE-2 · Tuning and clef in force are found by a backward scan per call
 
@@ -210,7 +210,7 @@ Status note (2026-12-18): the pool-contention half is covered by `DESIGN-3` and 
 
 Where: `src/core/src/commands.cpp:390`; `src/core/include/ghostnote/core/document.hpp:58`; `src/core/src/document.cpp:42`.
 
-Axis, impact, effort, verdict: memory, low, S, partial.
+Axis, impact, effort, verdict: memory, low, S, done.
 
 Evidence:
 
@@ -235,6 +235,27 @@ Proposal: add the size of each command object in `CommandGroup::heldBytes()` and
 How to measure it: in the core tests, compare `Document::historyBytes()` with the real growth of the process (an allocation counter) after the recorded 20 transpositions. A gap above about 5 % justifies the change.
 
 Second reading: the code is as quoted. The over-count half of the finding is dropped: ADR-0121 states that a measure still shared is counted whole, and the proposed use-count check would make the history depend on when background jobs finish, which breaks the rule that results are deterministic. Only the under-count remains, and it is small.
+
+Done (2026-12-19):
+
+- Measured `Document::historyBytes()` against live CRT heap allocations (`HeapWalk` busy payload `heapData` and payload + allocator overhead `heapTotal`) and process memory (`GetProcessMemoryInfo`) in `release` (`tests/bench/bench_core.cpp`, `[core5]`):
+  - On `20x` whole-song transpositions (`20x1500` unshared, `240k` notes), the uncounted live payload gap before changes was `+4.95 %` (`62.03 MiB` reported vs `65.10 MiB` `heapData` per step, `248.11 MiB` vs `260.39 MiB` across `4` kept steps; `+13.09 %` including allocator overhead at `280.58 MiB` `heapTotal`). On `20x500` (`160k` notes), the gap was `+4.90 %` (`20.68 MiB` vs `21.69 MiB` `heapData`, `248.11 MiB` vs `260.25 MiB` across `12` kept steps).
+  - Kept `CommandGroup::heldBytes()` summing child `heldBytes()` (without adding per-command `sizeof` or vector overhead): the live payload gap on transpositions is below the ~5 % threshold, `CORE-3` already decided against a run-level command wrapper, `ADR-0121` excludes allocator/bookkeeping overhead, and `Document::joinNewest()` relies on `CommandGroup::heldBytes()` equalling the sum of its children's `heldBytes()`.
+  - By contrast, `SetMeasureHeader`, `SetSongInfo`, and `SetTrackName` previously reported `0 B` even when holding large headers (`tempoChanges`, `section`), credit/note strings, or non-SSO track names, and `ReplaceSong::heldBytes()` omitted `MeasureHeader` heap allocations and `SongInfo` heap strings.
+- Added `heldBytes()` overrides for `SetMeasureHeader` (`sizeof(MeasureHeader)` + `heapBytes(tempoChanges)` + `heapBytes(section)`), `SetSongInfo` (`sizeof(SongInfo)` + `heapBytes` of its nine string fields), and `SetTrackName` (`heapBytes(name_)`), and updated `ReplaceSong::heldBytes()` to include `SongInfo` and `MeasureHeader` heap allocations (`src/core/include/ghostnote/core/commands.hpp`, `src/core/src/commands.cpp`). `SetStaffTuning` remains `0` because `Tuning` is fixed-capacity with zero heap allocations.
+- Covered across `SetMeasureHeader`, `changeTimeSignature`, `SetSongInfo`, `SetTrackName`, `ReplaceSong`, and shared `ReplaceMeasure` determinism in `tests/core/test_core5_held_bytes.cpp`.
+
+Measured (`release` preset, Windows MSVC x64, `tests/bench/bench_core.cpp [core5]`):
+
+| Case | Before (`history` / `heapData`) | After (`history` / `heapData`) | Notes |
+|---|---:|---:|---|
+| `20x1500` unshared transpose (step 1) | `62.03` / `65.10 MiB` (`+4.95 %`) | `62.14` / `65.10 MiB` (`+4.76 %`) | `+120,000 B` from `1,500` `SetMeasureHeader`s; `heldBytes()` `6.790 ms` mean |
+| `20x1500` unshared transpose (4 kept steps) | `248.11` / `260.39 MiB` (`+4.95 %`) | `248.57` / `260.39 MiB` (`+4.76 %`) | `heapTotal` `280.58 MiB`; `priv` `+366.47 MiB` at step 20 |
+| `20x500` unshared transpose (12 kept steps) | `248.11` / `260.25 MiB` (`+4.90 %`) | `248.57` / `260.25 MiB` (`+4.70 %`) | `heapTotal` `280.44 MiB` |
+| `20x1500` shared (`1000` unique, 4 kept steps) | `248.11` / `19.67 MiB` | `248.57` / `19.67 MiB` | shared measures counted whole (ADR-0121) |
+| `20x changeTimeSignature` (`1500` measures w/ sections & tempo) | `0 B` / `7.27 MiB` | `4.50 MiB` / `7.27 MiB` | `4,720,000 B` counted |
+| `200x SetSongInfo` (`4 KiB` notes each) | `0 B` / `0.88 MiB` | `0.86 MiB` / `0.88 MiB` | `898,016 B` vs `918,488 B` |
+| `200x SetTrackName` (`512 B` names) | `0 B` / `119.19 KiB` | `102.61 KiB` / `119.19 KiB` | `105,072 B` vs `122,048 B` |
 
 ## Looked at and dropped
 

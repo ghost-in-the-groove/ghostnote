@@ -6,6 +6,17 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    // Lower panel tabs and tools.
+    readonly property string trackList: "M3 6H5M3 12H5M3 18H5M9 6H21M9 12H17M9 18H19"
+    readonly property string keyboardKeys: "M3 5H21V19H3ZM9 13V19M15 13V19M8 5V13H10V5M14 5V13H16V5"
+    readonly property string effectSliders: "M6 4V12M6 16V20M4 12H8V16H4ZM12 4V7M10 7H14V11H10ZM12 11V20M18 4V13M16 13H20V17H16ZM18 17V20"
+    readonly property string showAllTracks: "M3 5H17M3 10H8M3 15H7M3 20H17M9 12.5Q15 4 21.5 12.5Q15 21 9 12.5Z M13.7 12.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"
+    readonly property string foldNotes: "M12 2V9M8.5 5.5L12 9L15.5 5.5M4 12H20M12 22V15M8.5 18.5L12 15L15.5 18.5"
+    readonly property string muteRecording: "M3 9H7L12 5V19L7 15H3ZM16 10L21 15M21 10L16 15"
+    readonly property string attachRecording: "M12 15V3.5 M7 8.5L12 3.5L17 8.5 M4 14V18Q4 20 6 20H18Q20 20 20 18V14"
+    readonly property string humanize: "M11.5 7.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0 M2 20V19A6 6 0 0 1 12 14.47 M19 16V4L22 6.5 M19 16A2.5 2 0 1 1 14 16A2.5 2 0 1 1 19 16"
+    readonly property string quantize: "M4 3V21M10 3V21M16 3V21M4 5H8V8H4M10 11H14V14H10M16 17H20V20H16"
+
     readonly property string tupletBracket: "M1 15 V9 H6 M18 9 H23 V15"
 
     // Files and history.

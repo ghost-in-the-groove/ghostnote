@@ -439,9 +439,15 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) { song.track(0).setMix(TrackMix{.solo = true}); },
             [](const Track& track) { return track.mix().solo; }));
         for (const MixParameter parameter : enumValues<MixParameter>()) {
+            const bool send =
+                parameter == MixParameter::ReverbSend || parameter == MixParameter::DelaySend;
+            std::string spaced(nameOf(parameter));
+            std::ranges::replace(spaced, '-', ' ');
+            // A send that moves is named as a send that stands still is.
             push(trackFeature(
                 std::format("{} change", nameOf(parameter)),
-                {std::string(nameOf(parameter)), "mix"},
+                send ? std::vector<std::string>{spaced}
+                     : std::vector<std::string>{std::string(nameOf(parameter)), "mix"},
                 [parameter](Song& song) {
                     const double value = parameter == MixParameter::Program ? 30.0 : 0.25;
                     song.setMixChanges(
@@ -1000,6 +1006,7 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "volume change",
           "pan change",
           "program change",
+          "reverb-send change",
           "gradual volume change",
           "staff clef",
           "clef change",

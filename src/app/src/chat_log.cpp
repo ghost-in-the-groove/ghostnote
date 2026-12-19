@@ -37,12 +37,14 @@ QVariant ChatLog::data(const QModelIndex& index, int role) const {
         return line.body;
     case Details:
         return line.details;
+    case Time:
+        return line.time.toString(QStringLiteral("HH:mm"));
     default:
         return {};
     }
 }
 QHash<int, QByteArray> ChatLog::roleNames() const {
-    return {{Speaker, "speaker"}, {Body, "bodyText"}, {Details, "details"}};
+    return {{Speaker, "speaker"}, {Body, "bodyText"}, {Details, "details"}, {Time, "replyTime"}};
 }
 QStringList ChatLog::files() const {
     if (directory_.isEmpty()) {
@@ -78,11 +80,14 @@ void ChatLog::saveLine(const Line& line) {
     QFile file(path_);
     if (file.open(QIODevice::WriteOnly | QIODevice::Append,
                   QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
-        const QJsonObject entry{{QStringLiteral("role"), line.role},
-                                {QStringLiteral("text"), line.body},
-                                {QStringLiteral("details"), line.details},
-                                {QStringLiteral("session"), session},
-                                {QStringLiteral("provider"), provider}};
+        QJsonObject entry{{QStringLiteral("role"), line.role},
+                          {QStringLiteral("text"), line.body},
+                          {QStringLiteral("details"), line.details},
+                          {QStringLiteral("session"), session},
+                          {QStringLiteral("provider"), provider}};
+        if (line.time.isValid()) {
+            entry.insert(QStringLiteral("time"), line.time.toString(Qt::ISODate));
+        }
         file.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + '\n');
     }
 }
@@ -112,8 +117,10 @@ void ChatLog::publish() {
     }
     if (!streaming_) {
         beginInsertRows({}, rowCount(), rowCount());
-        lines_.append(thought_ ? Line{QStringLiteral("thought"), {}, std::move(pending_)}
-                               : Line{QStringLiteral("answer"), std::move(pending_), {}});
+        lines_.append(
+            thought_
+                ? Line{QStringLiteral("thought"), {}, std::move(pending_)}
+                : Line{QStringLiteral("answer"), std::move(pending_), {}, QTime::currentTime()});
         streaming_ = true;
         endInsertRows();
     } else {
@@ -173,9 +180,11 @@ bool ChatLog::load(int row) {
         }
         session = entry.value(QStringLiteral("session")).toString();
         provider = entry.value(QStringLiteral("provider")).toString();
-        lines_.append(Line{entry.value(QStringLiteral("role")).toString(),
-                           entry.value(QStringLiteral("text")).toString(),
-                           entry.value(QStringLiteral("details")).toString()});
+        lines_.append(
+            Line{entry.value(QStringLiteral("role")).toString(),
+                 entry.value(QStringLiteral("text")).toString(),
+                 entry.value(QStringLiteral("details")).toString(),
+                 QTime::fromString(entry.value(QStringLiteral("time")).toString(), Qt::ISODate)});
     }
     endResetModel();
     return true;

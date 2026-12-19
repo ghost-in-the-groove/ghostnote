@@ -11,23 +11,23 @@ run = 'import {corpus}/gp/channel-effects-v5.gp5 --out {out}/cli-channel-effects
 stdout = [
   'Guitar: chorus dropped',
   'Bass: phaser dropped',
-  'Bass: reverb changes dropped',
   'Piano: tremolo dropped',
   'master equalizer dropped',
   'master reverb dropped',
 ]
 makes = 'cli-channel-effects.ghost'
 
-# The reverb is each track's send, and the reverb bus holds a reverb for it.
+# The reverb is each track's send, and the reverb bus holds a reverb for it; a
+# mix table that moves it is the track's send changing (ADR-0456).
 [[case]]
 name = 'effects_gp_sends'
 run = '--json effects {out}/cli-channel-effects.ghost'
 json_has = [
   '{"track":0,"name":"Guitar","sends":{"reverb":0.75,"delay":0}}',
-  '{"track":1,"name":"Bass","sends":{"reverb":1,"delay":0}}',
+  '{"track":1,"name":"Bass","sends":{"reverb":0.25,"delay":0,"changes":[{"measure":0,"offset":"1/4","send":"reverb","value":0.25,"gradual":true},{"measure":0,"offset":"3/4","send":"reverb","value":1,"gradual":false}]}}',
   '{"kind":"reverb","bypassed":false}',
 ]
-absent = '"name":"Drums"' # a track with no sends and no effects is not listed
+absent = ['"name":"Drums"', 'reverb changes dropped'] # a track with no sends and no effects is not listed
 
 # The send goes out as MIDI's controller 91 and comes back.
 [[case]]
@@ -45,7 +45,7 @@ makes = 'cli-midi-sends.ghost'
 name = 'effects_midi_sends_listed'
 run = '--json effects {out}/cli-midi-sends.ghost'
 json_has = [
-  '{"track":1,"name":"Bass","sends":{"reverb":1,"delay":0}}',
+  '{"send":"reverb","value":1,"gradual":false}',
   '{"kind":"reverb","bypassed":false}',
 ]
 

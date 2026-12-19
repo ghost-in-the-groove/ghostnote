@@ -4,6 +4,7 @@
 
 #include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/core/measure_layout.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
@@ -238,10 +239,11 @@ inline void reportLoopsDropped(const core::Song& song, Warnings& warnings) {
 inline void reportEffectsDropped(const core::Song& song, Warnings& warnings) {
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const core::Track& track = song.track(t);
-        if (track.sends().reverb > 0.0) {
+        // A send that stands still or moves (ADR-0456).
+        if (track.sends().reverb > 0.0 || core::hasChanges(track, core::MixParameter::ReverbSend)) {
             warnings.add(track.name(), "reverb send dropped");
         }
-        if (track.sends().delay > 0.0) {
+        if (track.sends().delay > 0.0 || core::hasChanges(track, core::MixParameter::DelaySend)) {
             warnings.add(track.name(), "delay send dropped");
         }
         if (std::ranges::any_of(track.effects(), core::changesSound)) {

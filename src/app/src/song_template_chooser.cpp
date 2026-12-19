@@ -2,6 +2,7 @@
 #include "song_template_chooser.hpp"
 
 #include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/personal_library_store.hpp>
 
 #include <QDir>
 #include <QStandardPaths>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -275,15 +277,16 @@ bool SongTemplateChooser::reload() {
     std::vector<io::TemplateFileProblem> nextIssues = loaded.problems;
 
     for (const io::PersonalTemplateFileEntry& entry : loaded.templates) {
-        if (nextLib.addLoadedEntry(entry.tmpl, entry.warnings)) {
-            nextPaths.emplace(entry.tmpl.id, entry.path);
-        } else {
+        if (std::optional<std::string> refused =
+                nextLib.addLoadedEntry(entry.tmpl, entry.warnings)) {
             nextIssues.push_back(io::TemplateFileProblem{
                 .path = entry.path,
                 .fileName = files::utf8(entry.path.filename()),
                 .kind = io::TemplateFileProblemKind::DamagedData,
-                .message = "Duplicate or reserved template name/identifier.",
+                .message = std::move(*refused),
             });
+        } else {
+            nextPaths.emplace(nextLib.personalTemplates().back().tmpl.id, entry.path);
         }
     }
 
@@ -476,29 +479,46 @@ std::filesystem::path SongTemplateChooser::targetPathForId(std::string_view id) 
 
 bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
                                      const core::PersonalTemplateOperationResult& result) {
-    if (!result.ok || !result.tmpl) {
+    if (!result.ok || !result.entry) {
         const QString replaceId =
             result.conflictingId ? QString::fromStdString(*result.conflictingId) : QString{};
         setFeedback(QString::fromStdString(result.message), {}, {}, replaceId);
         return false;
     }
 
+    const core::SongTemplate& tmpl = result.entry->tmpl;
+    QString message = QString::fromStdString(result.message);
     std::filesystem::path savedPath;
     if (persistenceEnabled()) {
-        savedPath = targetPathForId(result.tmpl->id);
+        savedPath = targetPathForId(tmpl.id);
+        // A file that could not be read is kept aside, never written over.
+        const auto issue = std::ranges::find(issues_, savedPath, &io::TemplateFileProblem::path);
+        if (issue != issues_.end()) {
+            const auto aside = io::keepUnreadableAside(savedPath);
+            if (!aside) {
+                setFeedback(QString::fromStdString(aside.error()), {});
+                return false;
+            }
+            issues_.erase(issue);
+            if (!aside->empty()) {
+                message += QLatin1Char(' ') +
+                           tr("The unreadable template file was kept as %1.")
+                               .arg(QString::fromStdU16String(aside->filename().u16string()));
+            }
+        }
         const io::PersonalTemplateSaveResult saved =
-            atomicWriter_ ? io::savePersonalTemplateFile(savedPath, *result.tmpl, atomicWriter_)
-                          : io::savePersonalTemplateFile(savedPath, *result.tmpl);
+            atomicWriter_ ? io::savePersonalTemplateFile(savedPath, tmpl, atomicWriter_)
+                          : io::savePersonalTemplateFile(savedPath, tmpl);
         if (!saved.ok) {
             // Preserve both the previous file on disk and the previous in-memory library.
             setFeedback(QString::fromStdString(saved.error), {});
             return false;
         }
-        filePaths_[result.tmpl->id] = savedPath;
+        filePaths_[tmpl.id] = savedPath;
     }
 
     library_ = std::move(candidate);
-    setFeedback({}, QString::fromStdString(result.message), toQStringList(result.warnings));
+    setFeedback({}, message, toQStringList(result.entry->warnings));
     emit templatesChanged();
     emit selectionChanged();
     return true;

@@ -3,6 +3,7 @@
 //   python scripts/ghostnote.py bench
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/duration.hpp>
@@ -37,6 +38,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -48,6 +50,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+// windows.h first
+#include <malloc.h>
+#include <psapi.h>
 #else
 #include <sys/resource.h>
 #endif
@@ -602,6 +607,199 @@ TEST_CASE("CORE-4 threshold scaling", "[.][core4]") {
         }
         return static_cast<std::size_t>(block[0] != 0.0f);
     });
+
+    SUCCEED();
+}
+
+namespace {
+
+struct HeapSnapshot {
+    std::size_t heapData = 0;
+    std::size_t heapOverhead = 0;
+    std::size_t heapBlocks = 0;
+    std::size_t privateBytes = 0;
+    std::size_t workingSet = 0;
+};
+
+HeapSnapshot takeHeapSnapshot() {
+    HeapSnapshot snap;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc),
+                             sizeof(pmc))) {
+        snap.privateBytes = pmc.PrivateUsage;
+        snap.workingSet = pmc.WorkingSetSize;
+    }
+    HANDLE heap = reinterpret_cast<HANDLE>(_get_heap_handle());
+    if (heap != nullptr && HeapLock(heap)) {
+        PROCESS_HEAP_ENTRY entry{};
+        while (HeapWalk(heap, &entry)) {
+            if ((entry.wFlags & PROCESS_HEAP_ENTRY_BUSY) != 0) {
+                snap.heapData += entry.cbData;
+                snap.heapOverhead += entry.cbOverhead;
+                ++snap.heapBlocks;
+            }
+        }
+        HeapUnlock(heap);
+    }
+#endif
+    return snap;
+}
+
+double mib(std::size_t bytes) {
+    return static_cast<double>(bytes) / (1024.0 * 1024.0);
+}
+
+double pctGap(std::size_t actual, std::size_t reported) {
+    if (reported == 0) {
+        return actual == 0 ? 0.0 : 100.0;
+    }
+    return (static_cast<double>(actual) - static_cast<double>(reported)) * 100.0 /
+           static_cast<double>(reported);
+}
+
+void measureTranspositions(const char* label, ghostnote::core::Song song) {
+    using namespace ghostnote::core;
+    Document doc(std::move(song));
+    const HeapSnapshot base = takeHeapSnapshot();
+    std::printf("\n=== %s ===\n", label);
+    std::printf("base: heapData %.2f MiB (%zu blocks), private %.2f MiB, ws %.2f MiB\n",
+                mib(base.heapData), base.heapBlocks, mib(base.privateBytes), mib(base.workingSet));
+    for (int i = 0; i < 20; ++i) {
+        doc.execute(makeTranspose(doc.song(), {.semitones = (i % 2 == 0) ? 1 : -1}));
+        if (i == 0 || i == 3 || i == 4 || i == 5 || i == 19) {
+            const HeapSnapshot now = takeHeapSnapshot();
+            const std::size_t dataDelta =
+                now.heapData > base.heapData ? now.heapData - base.heapData : 0;
+            const std::size_t totalHeapDelta =
+                (now.heapData + now.heapOverhead) > (base.heapData + base.heapOverhead)
+                    ? (now.heapData + now.heapOverhead) - (base.heapData + base.heapOverhead)
+                    : 0;
+            const std::size_t privDelta =
+                now.privateBytes > base.privateBytes ? now.privateBytes - base.privateBytes : 0;
+            const std::size_t wsDelta =
+                now.workingSet > base.workingSet ? now.workingSet - base.workingSet : 0;
+            const std::size_t hb = doc.historyBytes();
+            std::printf(
+                "step %2d: undo=%2zu | history=%.2f MiB | heapData+=%.2f MiB (gap %+.2f%%) | "
+                "heapTotal+=%.2f MiB (gap %+.2f%%) | priv+=%.2f MiB | ws+=%.2f MiB\n",
+                i + 1, doc.undoCount(), mib(hb), mib(dataDelta), pctGap(dataDelta, hb),
+                mib(totalHeapDelta), pctGap(totalHeapDelta, hb), mib(privDelta), mib(wsDelta));
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("CORE-5 heldBytes vs real heap growth", "[.][core5]") {
+    using namespace ghostnote::core;
+    std::printf("Command sizeofs: InsertMeasures=%zu, RemoveMeasures=%zu, InsertTrack=%zu, "
+                "RemoveTrack=%zu, ReplaceMeasure=%zu, SetMeasureHeader=%zu, SetSongInfo=%zu, "
+                "SetStartTempo=%zu, SetTrackMix=%zu, SetMixChanges=%zu, SetEffects=%zu, "
+                "SetRigs=%zu, SetRigChanges=%zu, SetTrackSends=%zu, SetLoops=%zu, "
+                "SetRecording=%zu, SetTrackName=%zu, SetTrackColour=%zu, SetTrackProgram=%zu, "
+                "SetStaffTuning=%zu, SetMeasureLayouts=%zu, SetLayoutSettings=%zu, "
+                "ReplaceSong=%zu, CommandGroup=%zu\n",
+                sizeof(InsertMeasures), sizeof(RemoveMeasures), sizeof(InsertTrack),
+                sizeof(RemoveTrack), sizeof(ReplaceMeasure), sizeof(SetMeasureHeader),
+                sizeof(SetSongInfo), sizeof(SetStartTempo), sizeof(SetTrackMix),
+                sizeof(SetMixChanges), sizeof(SetEffects), sizeof(SetRigs), sizeof(SetRigChanges),
+                sizeof(SetTrackSends), sizeof(SetLoops), sizeof(SetRecording), sizeof(SetTrackName),
+                sizeof(SetTrackColour), sizeof(SetTrackProgram), sizeof(SetStaffTuning),
+                sizeof(SetMeasureLayouts), sizeof(SetLayoutSettings), sizeof(ReplaceSong),
+                sizeof(CommandGroup));
+
+    measureTranspositions("20x1500 unshared (240k notes)", ghostnote::bench::largeSong(20, 1500));
+    measureTranspositions("20x500 unshared (160k notes)", ghostnote::bench::largeSong(20, 500));
+
+    {
+        Song pasted = ghostnote::bench::largeSong(20, 50);
+        pasted.appendMeasures(1450);
+        for (std::size_t m = 50; m < 1500; m += 50) {
+            for (std::size_t t = 0; t < pasted.trackCount(); ++t) {
+                for (std::size_t i = 0; i < 50; ++i) {
+                    auto shared = pasted.track(t).staff(0).sharedMeasure(i);
+                    pasted.track(t).staff(0).swapMeasure(m + i, shared);
+                }
+            }
+        }
+        measureTranspositions("20x1500 shared (1000 unique measures)", std::move(pasted));
+    }
+
+    // Measure header, song info, tuning, and track-name edits.
+    {
+        Song s = ghostnote::bench::largeSong(20, 1500);
+        for (std::size_t m = 0; m < s.measureCount(); ++m) {
+            s.measureHeader(m).section = "Section " + std::to_string(m) + " with a longer label";
+            s.measureHeader(m).tempoChanges.push_back(
+                {.offset = Fraction(1, 4), .tempo = Tempo(125.0)});
+        }
+        Document doc(std::move(s));
+        const HeapSnapshot base = takeHeapSnapshot();
+        for (int i = 0; i < 20; ++i) {
+            doc.execute(changeTimeSignature(
+                doc.song(), 0, (i % 2 == 0) ? TimeSignature(6, 8) : TimeSignature(4, 4)));
+        }
+        const HeapSnapshot now = takeHeapSnapshot();
+        const std::size_t dataDelta =
+            now.heapData > base.heapData ? now.heapData - base.heapData : 0;
+        const std::size_t totalHeapDelta =
+            (now.heapData + now.heapOverhead) > (base.heapData + base.heapOverhead)
+                ? (now.heapData + now.heapOverhead) - (base.heapData + base.heapOverhead)
+                : 0;
+        std::printf("\n=== 20x changeTimeSignature on 1500 measures (with sections & tempo) ===\n");
+        std::printf(
+            "undo=%zu | history=%zu B | heapData+=%zu B (%.2f MiB) | heapTotal+=%zu B (%.2f MiB)\n",
+            doc.undoCount(), doc.historyBytes(), dataDelta, mib(dataDelta), totalHeapDelta,
+            mib(totalHeapDelta));
+    }
+
+    {
+        Document doc(ghostnote::bench::largeSong(1, 16));
+        const HeapSnapshot base = takeHeapSnapshot();
+        for (int i = 0; i < 200; ++i) {
+            SongInfo info;
+            info.title = "Title " + std::string(40, 'A') + std::to_string(i);
+            info.artist = "Artist " + std::string(40, 'B');
+            info.notes = std::string(4096, 'N');
+            doc.execute(std::make_unique<SetSongInfo>(std::move(info)));
+        }
+        const HeapSnapshot now = takeHeapSnapshot();
+        const std::size_t dataDelta =
+            now.heapData > base.heapData ? now.heapData - base.heapData : 0;
+        std::printf("\n=== 200x SetSongInfo (4 KiB notes each) ===\n");
+        std::printf("undo=%zu | history=%zu B | heapData+=%zu B (%.2f MiB)\n", doc.undoCount(),
+                    doc.historyBytes(), dataDelta, mib(dataDelta));
+    }
+
+    {
+        Document doc(ghostnote::bench::largeSong(1, 16));
+        const HeapSnapshot base = takeHeapSnapshot();
+        for (int i = 0; i < 200; ++i) {
+            doc.execute(std::make_unique<SetTrackName>(
+                0, std::string(512, static_cast<char>('a' + (i % 26)))));
+        }
+        const HeapSnapshot now = takeHeapSnapshot();
+        const std::size_t dataDelta =
+            now.heapData > base.heapData ? now.heapData - base.heapData : 0;
+        std::printf("\n=== 200x SetTrackName (512 B names) ===\n");
+        std::printf("undo=%zu | history=%zu B | heapData+=%zu B (%.2f KiB)\n", doc.undoCount(),
+                    doc.historyBytes(), dataDelta, static_cast<double>(dataDelta) / 1024.0);
+    }
+
+    {
+        const Song s1500 = ghostnote::bench::largeSong(20, 1500);
+        const auto cmd = makeTranspose(s1500, {.semitones = 1});
+        const auto t0 = std::chrono::steady_clock::now();
+        std::size_t bytes = 0;
+        for (int i = 0; i < 10; ++i) {
+            bytes += cmd->heldBytes();
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        std::printf("\n=== heldBytes() timing (20x1500 transpose, 30k commands) ===\n");
+        std::printf("mean %.3f ms (bytes=%zu)\n",
+                    std::chrono::duration<double, std::milli>(t1 - t0).count() / 10.0, bytes / 10);
+    }
 
     SUCCEED();
 }

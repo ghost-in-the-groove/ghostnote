@@ -742,7 +742,7 @@ a look at what players love and hate in the piano rolls of DAWs and score
 programs (`docs/piano-roll-study.md`). Every task keeps to the first two's
 limits.
 
-- [ ] As light as the score: measured with heavy use (`ghostnote.py usage`,
+- [x] As light as the score: measured with heavy use (`ghostnote.py usage`,
       `docs/performance.md`) on the large and huge songs, the lower panel open,
       playing and edited, before and after each task
   - [x] Nothing held twice: the panel draws the sequence and the mix points
@@ -751,7 +751,7 @@ limits.
   - [x] Only what shows is drawn: the notes in view found by their time, the
         other tracks' included, drawn as one item rather than an item per note,
         and drawn again only when what shows changes
-  - [ ] A drag costs one edit: while a bar, a stalk or a point moves, only the
+  - [x] A drag costs one edit: while a bar, a stalk or a point moves, only the
         panel and playback follow it, as the faders do (ADR-0039); letting go is
         one undo step, one layout and one sequence, and a mix or velocity edit
         lays nothing out (ADR-0111)
@@ -768,8 +768,15 @@ limits.
         `+21.48 ms` / `~134 ns/note` with `startOffset` reorder,
         `docs/performance.md`)
   - [x] The audio thread as it is: nothing it does allocates or locks
-  - [ ] The panel's memory, the processor while it follows playback and the
-        time of an edit made in it recorded in `docs/performance.md`
+  - [x] The panel's memory, the processor while it follows playback and the
+        time of an edit made in it recorded in `docs/performance.md` (2026-12-19
+        `release` package + `bench`: `+10.6`/`+29.5 MiB` WS and `+0.0`/`+14.7 MiB`
+        private idle, `+28.0`/`+27.2 MiB` WS and `+15.8`/`+11.9 MiB` private
+        playing on `large`/`huge`; playback follow `+4.15 %`/`+4.87 %` of 1 core
+        at `62.4`/`62.6 frames/s` with `0` extra wake-ups and `0` audio overruns;
+        live drag preview `102.65 µs`, `NotesLaneView::paint` `8.33 ms`,
+        `ScoreDocument` edit dispatch `0.64–0.73 ms` and full round-trip
+        `40.4–47.8 ms`)
 - [ ] Simple, done for the player, nothing lost: held by tests and by the app's
       smoke test
   - [ ] Few controls and no settings to make it work: what it needs it takes
@@ -1474,10 +1481,12 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Guitar Pro's master effects told where Ghostnote has the same effect:
         the 3-5 master equalizer and reverb, the 6-8 master compressor, reverb
         and equaliser when on (ADR-0347)
-  - [ ] A reverb send that changes during the song (MIDI controller 91 and
-        Guitar Pro mix tables lose the movement), Guitar Pro's master
-        equalizer, compressor and reverb mapped once their scales can be
-        checked, and a Guitar Pro writer for them (ADR-0347)
+  - [x] A reverb send that changes during the song: a track's reverb and delay
+        sends are mix changes like the volume and pan; MIDI controller 91 and
+        Guitar Pro 3-5 mix tables keep the movement, MIDI writes it back as
+        controller 91 (ADR-0456)
+  - [ ] Guitar Pro's master equalizer, compressor and reverb mapped once their
+        scales can be checked, and a Guitar Pro writer for them (ADR-0347)
 - [ ] The equaliser, working as Pro-Q does
   - [x] Bands added on the curve: a faint preview of the band a click adds, its
         kind chosen by where the click falls (a cut at either end, a shelf
@@ -2104,7 +2113,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [x] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
-- [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
+- [x] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [x] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM

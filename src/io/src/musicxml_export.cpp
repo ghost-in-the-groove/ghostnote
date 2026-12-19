@@ -1836,20 +1836,9 @@ private:
         }
     }
 
+    // Hairpins are not written in MusicXML: the dynamic's own velocity.
     static int effectiveVelocity(const NoteEffects& fx) noexcept {
-        if (fx.velocity.mode == VelocityMode::Value) {
-            return clampVelocity(fx.velocity.value);
-        }
-        int velocity = dynamicVelocity(fx.dynamic);
-        if (fx.accent == Accent::Accent) {
-            velocity += 16;
-        } else if (fx.accent == Accent::Marcato) {
-            velocity += 32;
-        }
-        if (fx.ghost) {
-            velocity -= 32;
-        }
-        return clampVelocity(clampVelocity(velocity) + fx.velocity.value);
+        return writtenNoteVelocity(dynamicVelocity(fx.dynamic), fx);
     }
 
     static std::int64_t timingTicksOf(const Fraction& wholes) noexcept {

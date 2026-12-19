@@ -64,6 +64,12 @@ using NoteEdit = std::variant<NoteVelocity, NoteTiming>;
 [[nodiscard]] Entry moveChainToString(const Song& song, const Caret& caret, int strings,
                                       std::string_view name);
 
+/// Moves `harmonic` from `fromFret` to `toFret`. For a natural harmonic, shifts
+/// `fretTenths` by `(toFret - fromFret) * 10` and returns `std::nullopt` when
+/// the resulting fret has no natural harmonic node (`Refusal::NoNaturalHarmonic`).
+/// Other harmonic kinds are returned unchanged.
+[[nodiscard]] std::optional<Harmonic> movedHarmonic(Harmonic harmonic, int fromFret, int toFret);
+
 /// The note of `beat` on string `string`, null when there is none.
 [[nodiscard]] const Note* noteOnString(const Beat& beat, int string) noexcept;
 

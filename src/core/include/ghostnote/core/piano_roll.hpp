@@ -66,7 +66,9 @@ struct RollPlace {
 /// when finger-locked (`Refusal::OffTheNeck` / `Refusal::NoString` if
 /// unreachable or occupied), otherwise keeps the string when reachable, else
 /// chooses the free reachable string nearest the local hand fret position
-/// (ADR-0196). Returns no-op (`command == nullptr`) when unchanged.
+/// (ADR-0196), and refuses `Refusal::NoNaturalHarmonic` when a natural harmonic
+/// would land on a fret with no natural harmonic node (updating `fretTenths`
+/// when valid). Returns no-op (`command == nullptr`) when unchanged.
 [[nodiscard]] Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasure,
                                  const Fraction& toOffset, int toMidiKey);
 

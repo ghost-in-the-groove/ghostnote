@@ -11,6 +11,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <filesystem>
+
 namespace ghostnote::app {
 
 /// Exposes built-in starter chords, editable personal chord entries, favourites,
@@ -102,12 +104,16 @@ signals:
 
 private:
     [[nodiscard]] QString resolvedStoragePath() const;
+    [[nodiscard]] std::filesystem::path storageFsPath() const;
     void reloadFromDisk();
     void persistIfRemembering();
     void setLastError(const QString& message);
 
     core::ChordLibrary library_{true};
     bool remember_ = false;
+    // The file could not be read: it is kept aside before the next save rather
+    // than written over.
+    bool unreadable_ = false;
     QString filePath_;
     QString query_;
     QString tagFilter_;

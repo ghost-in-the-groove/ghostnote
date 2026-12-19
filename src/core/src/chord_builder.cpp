@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_builder.hpp>
 
 #include <algorithm>
@@ -39,51 +40,8 @@ constexpr Step stepFromUpper(char ch) noexcept {
     }
 }
 
-constexpr char upperAscii(char ch) noexcept {
-    return (ch >= 'a' && ch <= 'z') ? static_cast<char>(ch - ('a' - 'A')) : ch;
-}
-
-constexpr char lowerAscii(char ch) noexcept {
-    return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch + ('a' - 'A')) : ch;
-}
-
-constexpr bool isAsciiSpace(char ch) noexcept {
-    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
-}
-
 constexpr bool isAsciiAlphaNum(char ch) noexcept {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
-}
-
-std::string_view trimView(std::string_view text) noexcept {
-    while (!text.empty() && isAsciiSpace(text.front())) {
-        text.remove_prefix(1);
-    }
-    while (!text.empty() && isAsciiSpace(text.back())) {
-        text.remove_suffix(1);
-    }
-    return text;
-}
-
-std::string lowerAsciiString(std::string_view text) {
-    std::string out;
-    out.reserve(text.size());
-    for (char ch : text) {
-        out.push_back(lowerAscii(ch));
-    }
-    return out;
-}
-
-bool equalsIgnoreCase(std::string_view a, std::string_view b) noexcept {
-    if (a.size() != b.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        if (lowerAscii(a[i]) != lowerAscii(b[i])) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // Replaces UTF-8 music symbols (#, b, dim, half-diminished, delta) with ASCII equivalents.
@@ -145,7 +103,7 @@ std::optional<ParsedLeadPitch> parseLeadPitch(std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
     }
-    const char letter = upperAscii(text[0]);
+    const char letter = asciiUpper(text[0]);
     if (kStepLetters.find(letter) == std::string_view::npos) {
         return std::nullopt;
     }
@@ -164,7 +122,7 @@ std::optional<ParsedLeadPitch> parseLeadPitch(std::string_view text) {
         if (offset + word.size() > text.size()) {
             return std::nullopt;
         }
-        if (!equalsIgnoreCase(text.substr(offset, word.size()), word)) {
+        if (!equalsIgnoringAsciiCase(text.substr(offset, word.size()), word)) {
             return std::nullopt;
         }
         const std::size_t after = offset + word.size();
@@ -223,7 +181,7 @@ std::optional<ParsedLeadPitch> parseLeadPitch(std::string_view text) {
 // Rewrites spoken quality tokens and removes internal whitespace from a suffix
 // (" minor 7 " -> "m7", " major " -> "", " half-diminished " -> "m7b5").
 std::string normalizeSuffixTokens(std::string_view suffix) {
-    suffix = trimView(suffix);
+    suffix = trimAscii(suffix);
     if (suffix.empty()) {
         return {};
     }
@@ -261,7 +219,7 @@ std::string normalizeSuffixTokens(std::string_view suffix) {
         }
         std::size_t searchFrom = 0;
         while (searchFrom + rule.from.size() <= out.size()) {
-            const std::string lowerOut = lowerAsciiString(out);
+            const std::string lowerOut = asciiLower(out);
             const std::size_t found = lowerOut.find(rule.from, searchFrom);
             if (found == std::string::npos) {
                 break;
@@ -282,7 +240,7 @@ std::string normalizeSuffixTokens(std::string_view suffix) {
     }
 
     // "Cmaj" (from "C major") without trailing extension/number refers to major triad "C".
-    if (equalsIgnoreCase(out, "maj")) {
+    if (equalsIgnoringAsciiCase(out, "maj")) {
         out.clear();
     }
     return out;
@@ -318,8 +276,8 @@ std::vector<std::string_view> splitAliases(std::string_view aliases) {
     while (pos < aliases.size()) {
         const std::size_t comma = aliases.find(',', pos);
         const std::string_view piece =
-            trimView(comma == std::string_view::npos ? aliases.substr(pos)
-                                                     : aliases.substr(pos, comma - pos));
+            trimAscii(comma == std::string_view::npos ? aliases.substr(pos)
+                                                      : aliases.substr(pos, comma - pos));
         if (!piece.empty()) {
             result.push_back(piece);
         }
@@ -358,19 +316,19 @@ bool isLikelyPartialSuffix(std::string_view suffix, bool hasTrailingSlash) {
         return true;
     }
 
-    const std::string lowerSuffix = lowerAsciiString(suffix);
+    const std::string lowerSuffix = asciiLower(suffix);
     for (const auto& entry : chordVocabulary()) {
         if (entry.suffix == "/bass") {
             continue;
         }
-        if (lowerAsciiString(entry.suffix).starts_with(lowerSuffix) &&
-            lowerAsciiString(entry.suffix) != lowerSuffix) {
+        if (asciiLower(entry.suffix).starts_with(lowerSuffix) &&
+            asciiLower(entry.suffix) != lowerSuffix) {
             return true;
         }
         for (const std::string_view alias : splitAliases(entry.aliases)) {
             const std::string normAlias = normalizeSuffixTokens(normalizeMusicSymbols(alias));
-            if (!normAlias.empty() && lowerAsciiString(normAlias).starts_with(lowerSuffix) &&
-                lowerAsciiString(normAlias) != lowerSuffix) {
+            if (!normAlias.empty() && asciiLower(normAlias).starts_with(lowerSuffix) &&
+                asciiLower(normAlias) != lowerSuffix) {
                 return true;
             }
         }
@@ -428,7 +386,7 @@ std::vector<ChordQuerySuggestion> buildSuggestionsForRoot(const ChordPitch& root
                                                           std::size_t maxSuggestions) {
     std::vector<ChordQuerySuggestion> out;
     const std::string rootText = root.toString();
-    const std::string lowerFilter = lowerAsciiString(suffixFilter);
+    const std::string lowerFilter = asciiLower(suffixFilter);
 
     const auto tryVocabMatches = [&](bool prefixMatchOnly) {
         for (const auto& entry : chordVocabulary()) {
@@ -439,10 +397,10 @@ std::vector<ChordQuerySuggestion> buildSuggestionsForRoot(const ChordPitch& root
                 continue;
             }
             if (prefixMatchOnly && !lowerFilter.empty()) {
-                bool matches = lowerAsciiString(entry.suffix).starts_with(lowerFilter);
+                bool matches = asciiLower(entry.suffix).starts_with(lowerFilter);
                 if (!matches) {
                     for (const std::string_view alias : splitAliases(entry.aliases)) {
-                        if (lowerAsciiString(alias).starts_with(lowerFilter)) {
+                        if (asciiLower(alias).starts_with(lowerFilter)) {
                             matches = true;
                             break;
                         }
@@ -487,7 +445,7 @@ std::vector<ChordQuerySuggestion> buildSuggestionsForRoot(const ChordPitch& root
 } // namespace
 
 std::string normalizeChordQuery(std::string_view query) {
-    const std::string_view trimmed = trimView(query);
+    const std::string_view trimmed = trimAscii(query);
     if (trimmed.empty()) {
         return {};
     }
@@ -504,7 +462,7 @@ std::string normalizeChordQuery(std::string_view query) {
     bool trailingSlash = false;
     const std::size_t slashPos = rest.rfind('/');
     if (slashPos != std::string::npos) {
-        const std::string_view afterSlash = trimView(std::string_view(rest).substr(slashPos + 1));
+        const std::string_view afterSlash = trimAscii(std::string_view(rest).substr(slashPos + 1));
         if (afterSlash.empty()) {
             // Keep trailing '/' distinct from "C6/9" by preserving it only when nothing numeric
             // follows.
@@ -575,7 +533,7 @@ ChordQueryResult queryChordByName(std::string_view query, std::size_t maxSuggest
     ChordQueryResult result;
     result.rawQuery = std::string(query);
 
-    const std::string_view trimmed = trimView(query);
+    const std::string_view trimmed = trimAscii(query);
     if (trimmed.empty()) {
         result.status = ChordQueryStatus::Empty;
         result.message = "Enter a chord name (for example C, Am7, F#m7b5 or C/E).";
@@ -675,7 +633,7 @@ ChordExplorerSession::ChordExplorerSession() {
 }
 
 void ChordExplorerSession::openForSymbol(std::string_view existingSymbol) {
-    const std::string_view trimmed = trimView(existingSymbol);
+    const std::string_view trimmed = trimAscii(existingSymbol);
     originalSymbol_ = std::string(trimmed);
     freeTextMode_ = false;
 
@@ -725,7 +683,7 @@ void ChordExplorerSession::setBuilderState(const ChordBuilderState& state) {
 }
 
 bool ChordExplorerSession::applyFreeTextSymbol(std::string_view symbol) {
-    const std::string_view trimmed = trimView(symbol);
+    const std::string_view trimmed = trimAscii(symbol);
     if (trimmed.empty()) {
         return false;
     }

@@ -9,6 +9,7 @@
 #include <ghostnote/core/chord_instrument.hpp>
 #include <ghostnote/core/chord_search.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/personal_library.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include <array>
@@ -18,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core {
@@ -77,16 +79,6 @@ struct ChordLibraryFilter {
     std::string tuning{};
 };
 
-/// Result of a library add/update/duplicate/remove/favourite operation.
-struct ChordLibraryMutation {
-    bool ok = false;
-    std::string code{};
-    std::string id{};
-    std::string message{};
-
-    friend bool operator==(const ChordLibraryMutation&, const ChordLibraryMutation&) = default;
-};
-
 /// Result of recalling a library chord onto a target tuning or resolved instrument.
 struct ChordLibraryRecall {
     ChordRecallMode mode = ChordRecallMode::PhysicalShape;
@@ -100,11 +92,32 @@ struct ChordLibraryRecall {
     std::vector<ChordSearchCandidate> alternatives{};
 };
 
-/// Curated read-only built-in starter library entries.
-[[nodiscard]] std::vector<ChordLibraryItem> builtinChordLibraryItems();
+/// Curated read-only built-in starter library entries, made once.
+[[nodiscard]] std::span<const ChordLibraryItem> builtinChordLibraryItems();
 
-/// In-memory collection of read-only built-in starter chords plus editable
-/// personal chord items and favourite markings.
+/// How chords live in a personal library (personal_library.hpp). A personal
+/// chord may share a built-in's name: "C" is a voicing of one's own as often
+/// as the program's.
+struct ChordLibraryTraits {
+    using Entry = ChordLibraryItem;
+    static constexpr std::string_view kNoun = "chord";
+    static constexpr bool kBuiltInNamesReserved = false;
+
+    static std::string& id(Entry& entry) noexcept { return entry.id; }
+    static const std::string& id(const Entry& entry) noexcept { return entry.id; }
+    static std::string& name(Entry& entry) noexcept { return entry.name; }
+    static const std::string& name(const Entry& entry) noexcept { return entry.name; }
+    static std::span<const Entry> builtIns() { return builtinChordLibraryItems(); }
+    /// Checks the symbol, capo, tuning and shape, and tidies them (trimmed
+    /// text, normalised tuning, tags in small letters without repeats).
+    static std::optional<std::string> validate(Entry& entry);
+};
+
+/// Result of a library add/update/duplicate/remove/favourite operation.
+using ChordLibraryMutation = PersonalLibraryResult<ChordLibraryItem>;
+
+/// Read-only built-in starter chords, which may be marked favourite, beside
+/// the player's own chords kept under the rules of a personal library.
 class ChordLibrary {
 public:
     explicit ChordLibrary(bool includeBuiltins = true);
@@ -112,7 +125,7 @@ public:
     [[nodiscard]] bool includesBuiltins() const noexcept { return includeBuiltins_; }
     [[nodiscard]] std::vector<ChordLibraryItem> items() const;
     [[nodiscard]] std::span<const ChordLibraryItem> personalItems() const noexcept {
-        return personal_;
+        return library_.entries();
     }
     [[nodiscard]] std::vector<ChordLibraryItem> favourites() const;
     [[nodiscard]] std::optional<ChordLibraryItem> findById(std::string_view id) const;
@@ -123,26 +136,34 @@ public:
         return builtinFavourites_;
     }
 
-    ChordLibraryMutation addItem(ChordLibraryItem item, bool replaceExisting = false);
-    ChordLibraryMutation updateItem(std::string_view id, const ChordLibraryItem& updated);
-    ChordLibraryMutation duplicateItem(std::string_view sourceId, std::string_view newName = {});
+    /// Saves a personal chord; one with the same name is replaced only when
+    /// `replaceExisting`, else the result asks for confirmation.
+    ChordLibraryMutation addItem(ChordLibraryItem item, bool replaceExisting = false) {
+        return library_.save(std::move(item), replaceExisting);
+    }
+    ChordLibraryMutation updateItem(std::string_view id, const ChordLibraryItem& updated) {
+        return library_.replace(id, updated);
+    }
+    ChordLibraryMutation duplicateItem(std::string_view sourceId, std::string_view newName = {}) {
+        return library_.duplicate(sourceId, newName);
+    }
     ChordLibraryMutation setFavourite(std::string_view id, bool favourite);
     ChordLibraryMutation toggleFavourite(std::string_view id);
-    ChordLibraryMutation removeItem(std::string_view id);
+    ChordLibraryMutation removeItem(std::string_view id) { return library_.remove(id); }
 
     void setBuiltinFavouriteIds(std::span<const std::string> ids);
-    void replacePersonalItems(std::vector<ChordLibraryItem> items);
+    /// Adds a chord read from a file; says why it was not added.
+    [[nodiscard]] std::optional<std::string> addLoadedItem(ChordLibraryItem item) {
+        return library_.addLoaded(std::move(item));
+    }
 
 private:
     [[nodiscard]] const ChordLibraryItem* findRaw(std::string_view id) const noexcept;
-    [[nodiscard]] std::size_t findPersonalIndex(std::string_view id) const noexcept;
-    [[nodiscard]] std::string allocateUserId();
 
     bool includeBuiltins_ = true;
     std::vector<ChordLibraryItem> builtins_{};
-    std::vector<ChordLibraryItem> personal_{};
+    PersonalLibrary<ChordLibraryTraits> library_{};
     std::vector<std::string> builtinFavourites_{};
-    std::size_t nextUserIndex_ = 1;
 };
 
 /// Recalls `item` onto `target`, distinguishing physical-shape preservation from

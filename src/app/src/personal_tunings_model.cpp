@@ -4,11 +4,15 @@
 #include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/personal_tuning_io.hpp>
 
+#include <QStringList>
 #include <QVariantMap>
 
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -29,6 +33,15 @@ QVariantMap entryToMap(const core::TuningPresetEntry& entry) {
     map.insert(QStringLiteral("canonicalStrings"), QString::fromStdString(entry.tuning.toString()));
     map.insert(QStringLiteral("builtIn"), entry.builtIn);
     return map;
+}
+
+QString joinProblems(const std::vector<std::string>& problems) {
+    QStringList lines;
+    lines.reserve(static_cast<qsizetype>(problems.size()));
+    for (const std::string& problem : problems) {
+        lines.append(QString::fromStdString(problem));
+    }
+    return lines.join(QStringLiteral("; "));
 }
 
 QVariantList entriesToList(std::span<const core::TuningPresetEntry> entries) {
@@ -83,23 +96,31 @@ bool PersonalTuningsModel::reload() {
         return true;
     }
 
-    const io::PersonalTuningLoadResult loaded =
-        io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
-    if (!loaded.ok) {
+    auto loaded = io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
+    if (!loaded) {
         // The damaged file is left as it is; the next save keeps it aside first.
         library_ = core::PersonalTuningLibrary{};
         unreadable_ = true;
         setFeedback(tr("Your personal tunings could not be read (%1). The file is left as "
                        "it is; the next change you save keeps it aside and starts a new one.")
-                        .arg(QString::fromStdString(loaded.error)),
+                        .arg(QString::fromStdString(loaded.error())),
                     {});
         emit presetsChanged();
         return false;
     }
 
-    library_ = loaded.library;
-    unreadable_ = false;
-    setFeedback({}, {});
+    library_ = std::move(loaded->library);
+    // Entries left out are kept too: the file is set aside before the next save.
+    unreadable_ = !loaded->problems.empty();
+    if (unreadable_) {
+        setFeedback(tr("Some of your personal tunings could not be read and were left out "
+                       "(%1). The file is left as it is; the next change you save keeps it "
+                       "aside and starts a new one.")
+                        .arg(joinProblems(loaded->problems)),
+                    {});
+    } else {
+        setFeedback({}, {});
+    }
     emit presetsChanged();
     return true;
 }
@@ -197,9 +218,8 @@ bool PersonalTuningsModel::persistIfEnabled(QString& note) {
                        .arg(QString::fromStdU16String(aside->filename().u16string()));
         }
     }
-    const io::PersonalTuningSaveResult saved = io::savePersonalTuningsFile(path, library_);
-    if (!saved.ok) {
-        setFeedback(QString::fromStdString(saved.error), {});
+    if (const auto saved = io::savePersonalTuningsFile(path, library_); !saved) {
+        setFeedback(QString::fromStdString(saved.error()), {});
         return false;
     }
     return true;

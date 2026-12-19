@@ -24,6 +24,9 @@ writes songs.
 
 ### Files
 
+- Personal tunings or a chord library whose file cannot be read are no longer
+  saved over with an empty list: you are told, and the next change you save
+  keeps the damaged file beside the new one as `<name>.unreadable`.
 - A save waits up to two seconds, on Windows, for a file that something else
   holds open for a moment (a virus scanner, an indexer, a sync client) instead
   of failing with "Access is denied"; a read-only file or a folder that may

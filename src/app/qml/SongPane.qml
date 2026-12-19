@@ -35,8 +35,6 @@ Rectangle {
     /// shows; none, it reads none.
     property MeterHub meters: null
 
-    /// Its width while it shows.
-    readonly property real fullWidth: 320
     /// The width of the names before the fields.
     readonly property real labelWidth: 92
 
@@ -170,6 +168,7 @@ Rectangle {
             text: credit.name
         }
         Field {
+            Layout.preferredHeight: Theme.tool
             Layout.fillWidth: true
             text: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
@@ -313,8 +312,8 @@ Rectangle {
         property string tip
         property color tint
 
-        implicitWidth: 24
-        implicitHeight: 24
+        implicitWidth: Theme.toolSmall
+        implicitHeight: Theme.toolSmall
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.role: Accessible.CheckBox
@@ -436,7 +435,7 @@ Rectangle {
 
                 x: 14
                 y: 2
-                width: root.fullWidth - 29
+                width: Math.max(0, root.width - 29)
                 spacing: 6
 
                 GroupHeading {
@@ -454,6 +453,7 @@ Rectangle {
                         text: qsTr("Title")
                     }
                     Field {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         text: root.document.songTitle
                         Accessible.name: qsTr("Title")
@@ -469,6 +469,7 @@ Rectangle {
                         text: qsTr("Artist")
                     }
                     Field {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         text: root.document.artist
                         Accessible.name: qsTr("Artist")
@@ -485,6 +486,7 @@ Rectangle {
                     }
 
                     Stepper {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         Accessible.name: qsTr("Tempo")
                         from: 10
@@ -609,6 +611,7 @@ Rectangle {
                     }
 
                     Stepper {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         Accessible.name: qsTr("Length")
                         from: 1
@@ -685,7 +688,7 @@ Rectangle {
 
                     x: 14
                     y: 2
-                    width: root.fullWidth - 29
+                    width: Math.max(0, root.width - 29)
                     spacing: 6
                     visible: index >= 0
                     onNameChanged: nameField.text = name
@@ -713,6 +716,7 @@ Rectangle {
                             spacing: 2
 
                             Field {
+                                Layout.preferredHeight: Theme.tool
                                 id: nameField
 
                                 objectName: "trackNameField"
@@ -894,6 +898,7 @@ Rectangle {
                         visible: trackPanel.info.program >= 0
                     }
                     TextButton {
+                        Layout.preferredHeight: Theme.tool
                         id: soundButton
 
                         objectName: "trackSoundButton"
@@ -914,6 +919,7 @@ Rectangle {
                         visible: trackPanel.info.fretted === true
                     }
                     TextButton {
+                        Layout.preferredHeight: Theme.tool
                         objectName: "trackTuningButton"
                         Layout.fillWidth: true
                         visible: trackPanel.info.fretted === true
@@ -1053,6 +1059,7 @@ Rectangle {
                         onSendRequested: bus => root.sendRequested(trackPanel.index, bus)
                     }
                     TextButton {
+                        Layout.preferredHeight: Theme.tool
                         objectName: "trackEffectsButton"
                         Layout.fillWidth: true
                         text: qsTr("Open its effects")
@@ -1066,6 +1073,7 @@ Rectangle {
                         text: qsTr("Tracks")
                     }
                     TextButton {
+                        Layout.preferredHeight: Theme.tool
                         objectName: "trackRemoveButton"
                         Layout.fillWidth: true
                         visible: root.trackCount > 1

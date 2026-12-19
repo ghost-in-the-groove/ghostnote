@@ -207,6 +207,9 @@ template <typename Enum>
     if (param == MixParameter::Pan) {
         failMsg(ctx, std::format("mix pan {} outside -1..1", value));
     }
+    if (param != MixParameter::Program) {
+        failMsg(ctx, std::format("mix send {} outside 0..1", value));
+    }
     failMsg(ctx, "invalid program mix change");
 }
 
@@ -473,7 +476,7 @@ void checkMixChanges(const Context& ctx, const Track& track, const Song& song) {
     Fraction cachedLength;
     for (std::size_t i = 0; i < changes.size(); ++i) {
         const MixChange& change = changes[i];
-        if (!validEnum(change.parameter, MixParameter::Program)) {
+        if (!validEnum(change.parameter, MixParameter::DelaySend)) {
             failMsg(ctx, "has an unknown enum value");
         }
         if (change.measure >= song.measureCount()) {
@@ -489,6 +492,8 @@ void checkMixChanges(const Context& ctx, const Track& track, const Song& song) {
         }
         switch (change.parameter) {
         case MixParameter::Volume:
+        case MixParameter::ReverbSend:
+        case MixParameter::DelaySend:
             if (!std::isfinite(change.value) || change.value < 0.0 || change.value > 1.0) {
                 failMixValue(ctx, change.parameter, change.value);
             }

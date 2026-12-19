@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "personal_tunings_model.hpp"
 
+#include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/personal_tuning_io.hpp>
 
+#include <QStringList>
 #include <QVariantMap>
 
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -28,6 +33,15 @@ QVariantMap entryToMap(const core::TuningPresetEntry& entry) {
     map.insert(QStringLiteral("canonicalStrings"), QString::fromStdString(entry.tuning.toString()));
     map.insert(QStringLiteral("builtIn"), entry.builtIn);
     return map;
+}
+
+QString joinProblems(const std::vector<std::string>& problems) {
+    QStringList lines;
+    lines.reserve(static_cast<qsizetype>(problems.size()));
+    for (const std::string& problem : problems) {
+        lines.append(QString::fromStdString(problem));
+    }
+    return lines.join(QStringLiteral("; "));
 }
 
 QVariantList entriesToList(std::span<const core::TuningPresetEntry> entries) {
@@ -82,15 +96,31 @@ bool PersonalTuningsModel::reload() {
         return true;
     }
 
-    const io::PersonalTuningLoadResult loaded =
-        io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
-    if (!loaded.ok) {
-        setFeedback(QString::fromStdString(loaded.error), {});
+    auto loaded = io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
+    if (!loaded) {
+        // The damaged file is left as it is; the next save keeps it aside first.
+        library_ = core::PersonalTuningLibrary{};
+        unreadable_ = true;
+        setFeedback(tr("Your personal tunings could not be read (%1). The file is left as "
+                       "it is; the next change you save keeps it aside and starts a new one.")
+                        .arg(QString::fromStdString(loaded.error())),
+                    {});
+        emit presetsChanged();
         return false;
     }
 
-    library_ = loaded.library;
-    setFeedback({}, {});
+    library_ = std::move(loaded->library);
+    // Entries left out are kept too: the file is set aside before the next save.
+    unreadable_ = !loaded->problems.empty();
+    if (unreadable_) {
+        setFeedback(tr("Some of your personal tunings could not be read and were left out "
+                       "(%1). The file is left as it is; the next change you save keeps it "
+                       "aside and starts a new one.")
+                        .arg(joinProblems(loaded->problems)),
+                    {});
+    } else {
+        setFeedback({}, {});
+    }
     emit presetsChanged();
     return true;
 }
@@ -171,14 +201,25 @@ bool PersonalTuningsModel::removePreset(const QString& id) {
     return op.ok;
 }
 
-bool PersonalTuningsModel::persistIfEnabled() {
+bool PersonalTuningsModel::persistIfEnabled(QString& note) {
     if (!remember_ || storagePath_.isEmpty()) {
         return true;
     }
-    const io::PersonalTuningSaveResult saved =
-        io::savePersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()), library_);
-    if (!saved.ok) {
-        setFeedback(QString::fromStdString(saved.error), {});
+    const std::filesystem::path path(storagePath_.toStdU16String());
+    if (unreadable_) {
+        const auto aside = io::keepUnreadableAside(path);
+        if (!aside) {
+            setFeedback(QString::fromStdString(aside.error()), {});
+            return false;
+        }
+        unreadable_ = false;
+        if (!aside->empty()) {
+            note = tr("The unreadable tunings file was kept as %1.")
+                       .arg(QString::fromStdU16String(aside->filename().u16string()));
+        }
+    }
+    if (const auto saved = io::savePersonalTuningsFile(path, library_); !saved) {
+        setFeedback(QString::fromStdString(saved.error()), {});
         return false;
     }
     return true;
@@ -192,11 +233,16 @@ void PersonalTuningsModel::applyMutationResult(const core::TuningPresetOperation
         return;
     }
 
-    if (!persistIfEnabled()) {
+    QString note;
+    if (!persistIfEnabled(note)) {
         emit presetsChanged();
         return;
     }
-    setFeedback({}, QString::fromStdString(result.message));
+    QString message = QString::fromStdString(result.message);
+    if (!note.isEmpty()) {
+        message = message.isEmpty() ? note : message + QLatin1Char(' ') + note;
+    }
+    setFeedback({}, message);
     emit presetsChanged();
 }
 

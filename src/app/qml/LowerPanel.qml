@@ -290,7 +290,10 @@ Rectangle {
             onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
         }
 
-        implicitWidth: tabLabel.implicitWidth + 14
+        property string glyph: PanelNames.icon(panel)
+        // Leave room for the choosers after the tabs in a narrow panel.
+        implicitWidth: tabContent.implicitWidth + (root.width < 560 ? 8 : 14)
+        padding: 0
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -314,21 +317,33 @@ Rectangle {
             }
         }
 
-        contentItem: Label {
-            id: tabLabel
-
-            text: tabButton.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: Theme.fontBody
-            font.weight: tabButton.active ? Font.DemiBold : Font.Normal
-            color: tabButton.active ? Theme.ink : Theme.inkSoft
+        contentItem: Item {
+            implicitWidth: tabContent.implicitWidth
+            Row {
+                id: tabContent
+                anchors.centerIn: parent
+                spacing: 4
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.width >= 560
+                    path: tabButton.glyph
+                    color: tabButton.active ? Theme.accentInk : Theme.inkSoft
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: tabButton.text
+                    font.pixelSize: Theme.fontBody
+                    font.weight: tabButton.active ? Font.DemiBold : Font.Normal
+                    color: tabButton.active ? Theme.ink : Theme.inkSoft
+                }
+            }
         }
     }
 
     component SplitToolButton: Rectangle {
         id: splitGroup
 
+        required property string actionIcon
         required property string actionText
         required property string actionTip
         required property string optionsTip
@@ -360,7 +375,8 @@ Rectangle {
                 objectName: splitGroup.actionObjectName
                 text: splitGroup.actionText
                 enabled: splitGroup.actionEnabled
-                implicitWidth: actionLabel.implicitWidth + 12
+                implicitWidth: Theme.toolSmall
+                padding: 2
                 implicitHeight: Theme.toolSmall - 4
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
@@ -379,14 +395,8 @@ Rectangle {
                     border.color: Theme.accentInk
                 }
 
-                contentItem: PlainLabel {
-                    id: actionLabel
-
-                    text: actionBtn.text
-                    font.pixelSize: Theme.fontSmall
-                    color: Theme.ink
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Icon {
+                    path: splitGroup.actionIcon
                 }
 
                 ToolTip.visible: hovered && !splitGroup.popupOpened
@@ -572,15 +582,31 @@ Rectangle {
     }
 
     // The tool row: what the panel shows, then its zoom, its lanes and Close.
-    Item {
+    Flickable {
         id: toolRow
+        clip: true
+        contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + 24)
+        contentHeight: height
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalFlick
+        ScrollBar.horizontal: Scroll {
+            implicitHeight: 4
+            padding: 0
+        }
 
         objectName: "lowerToolRow"
         y: 1
         width: parent.width
         height: Theme.panelRow - 1
 
+        /// What is left between the last tab and the window's own buttons for
+        /// a chooser that follows the tabs (the rig's name, the chain's
+        /// picker), past its divider.
+        readonly property real chooserRoom: root.width - windowTools.width - 6
+                                            - (effectsTab.x + effectsTab.width + 10) - 8 - 15
+
         Row {
+            id: tabRow
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -603,6 +629,7 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
+                glyph: instrumentEditor.caretFretted ? Icons.fretboard : Icons.keyboardKeys
                 text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
@@ -615,6 +642,8 @@ Rectangle {
                 onClicked: root.tabRequested("rig")
             }
             TabPill {
+                id: effectsTab
+
                 objectName: "lowerTabEffects"
                 panel: "effects"
                 text: qsTr("Effects")
@@ -642,6 +671,8 @@ Rectangle {
                     Chip {
                         objectName: "lowerRigName"
                         anchors.verticalCenter: parent.verticalCenter
+                        // It gives way to the window's buttons in a narrow panel.
+                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
                         tip: qsTr("Choose a rig")
@@ -702,7 +733,9 @@ Rectangle {
 
                         objectName: "lowerEffectsChain"
                         anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 180
+                        // 180 px when there is room, less beside the window's
+                        // own buttons in a narrow panel.
+                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
@@ -744,7 +777,11 @@ Rectangle {
                 id: trackName
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "piano-roll" && text.length > 0 && root.width >= 920
+                visible: (root.activeTab === "piano-roll" || root.activeTab === "instrument")
+                         && text.length > 0 && root.width >= Theme.scaled(1100)
+                width: Math.min(implicitWidth, Theme.scaled(140))
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: {
                     const names = root.document ? root.document.trackNames : [];
                     return root.document && root.document.caretTrack >= 0
@@ -775,6 +812,8 @@ Rectangle {
         }
 
         Row {
+            id: windowTools
+
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
@@ -905,6 +944,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     actionObjectName: "lowerQuantizeButton"
                     optionsObjectName: "lowerQuantizeOptionsButton"
+                    actionIcon: Icons.quantize
                     actionText: qsTr("Quantize")
                     actionTip: KeyMap.tip(qsTr("Quantize played starts"),
                                           KeyMap.labels["roll.quantize"] ?? "")
@@ -930,6 +970,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     actionObjectName: "lowerHumanizeButton"
                     optionsObjectName: "lowerHumanizeOptionsButton"
+                    actionIcon: Icons.humanize
                     actionText: qsTr("Humanize")
                     actionTip: KeyMap.tip(qsTr("Humanize notes"),
                                           KeyMap.labels["roll.humanize"] ?? "")
@@ -1017,36 +1058,13 @@ Rectangle {
                     onClicked: trackSettings.timeline = !trackSettings.timeline
                 }
 
-                AbstractButton {
-                    id: lowerShowAll
-
+                IconButton {
+                    objectName: "lowerShowAll"
                     visible: root.document !== null && root.document.multiTrack
                              && root.document.visibleTrackCount < root.document.trackNames.length
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: showAllLabel.implicitWidth + 16
-                    implicitHeight: Theme.toolSmall
-                    focusPolicy: Qt.TabFocus
-                    hoverEnabled: true
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Show all")
+                    iconPath: Icons.showAllTracks
+                    tip: qsTr("Show all")
                     onClicked: root.document.showAllTracks()
-
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: lowerShowAll.hovered ? Theme.hover : "transparent"
-                        border.width: lowerShowAll.visualFocus ? 2 : 1
-                        border.color: lowerShowAll.visualFocus ? Theme.accentInk : Theme.line
-                    }
-
-                    contentItem: PlainLabel {
-                        id: showAllLabel
-
-                        text: qsTr("Show all")
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.ink
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
                 }
 
                 IconButton {
@@ -1092,8 +1110,24 @@ Rectangle {
                 visible: root.activeTab === "instrument"
                 spacing: 4
 
+                PlainLabel {
+                    objectName: "lowerChordName"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: instrumentPaneLoader.item?.chordName ?? ""
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    width: Math.min(implicitWidth, Theme.scaled(112))
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.accentInk
+                }
+
                 AbstractButton {
                     id: instrumentShowButton
+                    ToolTip.visible: hovered && !checked
+                    ToolTip.delay: Theme.tipDelay
+                    ToolTip.text: text
 
                     objectName: "lowerInstrumentShowButton"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1131,10 +1165,9 @@ Rectangle {
                             anchors.centerIn: parent
                             spacing: 4
 
-                            PlainLabel {
+                            Icon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: instrumentShowButton.text
-                                font.pixelSize: Theme.fontSmall
+                                path: Icons.eye
                                 color: instrumentShowButton.checked ? Theme.accentInk : Theme.ink
                             }
                             Icon {
@@ -2095,13 +2128,16 @@ Rectangle {
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.inkSoft
                                     }
-                                    Chip {
+                                    IconButton {
                                         objectName: "lowerFoldNotes"
                                         implicitHeight: 21
-                                        fontSize: Theme.fontCaption
-                                        text: qsTr("Fold")
+                                        implicitWidth: 24
+                                        padding: 2
+                                        iconPath: Icons.foldNotes
+                                        Accessible.role: Accessible.CheckBox
+                                        Accessible.checked: checked
                                         tip: qsTr("Show only pitches in use")
-                                        on: root.notesFolded
+                                        checked: root.notesFolded
                                         visible: !(notesLoader.item?.percussion ?? false)
                                         onClicked: root.notesFolded = !root.notesFolded
                                     }
@@ -2843,10 +2879,12 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 8
 
-                Chip {
+                IconButton {
                     objectName: "recordingMutedChip"
-                    text: qsTr("Muted")
-                    on: root.recordingController ? root.recordingController.muted : false
+                    iconPath: Icons.muteRecording
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checked: checked
+                    checked: root.recordingController ? root.recordingController.muted : false
                     enabled: root.recordingController !== null
                     tip: qsTr("Mute recording")
                     onClicked: {
@@ -2909,12 +2947,11 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 8
 
-                TextButton {
+                IconButton {
                     objectName: "recordingAttachButton"
-                    Layout.fillWidth: true
-                    text: root.recordingController && root.recordingController.hasRecording
+                    tip: root.recordingController && root.recordingController.hasRecording
                           ? qsTr("Replace…") : qsTr("Attach…")
-                    iconPath: Icons.open
+                    iconPath: Icons.attachRecording
                     enabled: root.recordingController !== null
                     onClicked: {
                         recordingPopover.close();
@@ -2922,10 +2959,10 @@ Rectangle {
                     }
                 }
 
-                TextButton {
+                IconButton {
                     objectName: "recordingClearButton"
-                    kind: "danger"
-                    text: qsTr("Clear")
+                    danger: true
+                    tip: qsTr("Clear recording")
                     iconPath: Icons.trash
                     enabled: root.recordingController !== null
                              && (root.recordingController.hasRecording

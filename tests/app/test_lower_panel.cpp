@@ -666,12 +666,10 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
 
     lanes.syncWithSong(&song, 0);
     REQUIRE(lanes.rowCount() == 6);
-    CHECK(lanes.hasHiddenWithPoints());
-    const QVariantList folded = lanes.foldedLanesWithPoints();
-    REQUIRE(folded.size() == 2);
-    CHECK(folded[0].toMap().value(QStringLiteral("lane")).toString() == QStringLiteral("volume"));
-    CHECK(folded[1].toMap().value(QStringLiteral("lane")).toString() ==
-          QStringLiteral("effect:2:band0-frequency"));
+    CHECK(lanes.isShown(QStringLiteral("volume")));
+    CHECK(lanes.isShown(QStringLiteral("effect:2:band0-frequency")));
+    CHECK_FALSE(lanes.hasHiddenWithPoints());
+    CHECK(lanes.foldedLanesWithPoints().isEmpty());
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIndexRole).toInt() == 1);
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectIdRole).toInt() == 2);
     CHECK(lanes.data(lanes.index(5), LowerLanes::EffectParamRole).toString() ==
@@ -679,7 +677,17 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     CHECK(lanes.data(lanes.index(5), LowerLanes::RemovableRole).toBool());
     CHECK(lanes.data(lanes.index(5), LowerLanes::HasPointsRole).toBool());
 
-    // Opening volume clears its folded point entry; EQ band remains.
+    // Folding automated lanes by hand surfaces them in foldedLanesWithPoints().
+    lanes.show(QStringLiteral("volume"), false);
+    lanes.show(QStringLiteral("effect:2:band0-frequency"), false);
+    CHECK(lanes.hasHiddenWithPoints());
+    const QVariantList folded = lanes.foldedLanesWithPoints();
+    REQUIRE(folded.size() == 2);
+    CHECK(folded[0].toMap().value(QStringLiteral("lane")).toString() == QStringLiteral("volume"));
+    CHECK(folded[1].toMap().value(QStringLiteral("lane")).toString() ==
+          QStringLiteral("effect:2:band0-frequency"));
+
+    // Reopening volume clears its folded point entry; EQ band remains.
     lanes.show(QStringLiteral("volume"), true);
     CHECK(lanes.foldedLanesWithPoints().size() == 1);
     lanes.show(QStringLiteral("effect:2:band0-frequency"), true);
@@ -738,6 +746,9 @@ TEST_CASE("Lower panel: dynamic effect lanes sync, persist, and mark folded lane
     LowerLanes docLanes;
     docLanes.syncWithDocument(&doc);
     CHECK(docLanes.rowCount() == 6);
+    CHECK(docLanes.isShown(QStringLiteral("volume")));
+    CHECK(docLanes.isShown(QStringLiteral("effect:2:band0-frequency")));
+    docLanes.show(QStringLiteral("volume"), false);
     CHECK(docLanes.hasHiddenWithPoints());
 }
 
@@ -876,4 +887,142 @@ TEST_CASE("Lower panel: lanes saved by an effect's place read as its identifier"
     CHECK(state.contains(QStringLiteral("effect:1:gain 1 96")));
     CHECK(state.contains(QStringLiteral("effect:3:threshold 0 64")));
     CHECK_FALSE(state.contains(QStringLiteral("fx:")));
+}
+
+TEST_CASE("Lower panel: lanes auto-reveal when a track has content and keep manual overrides",
+          "[app][lower]") {
+    using ghostnote::core::ChainPlace;
+    using ghostnote::core::Effect;
+    using ghostnote::core::EffectKind;
+    using ghostnote::core::EqParameter;
+    using ghostnote::core::Fraction;
+    using ghostnote::core::MixParameter;
+    using ghostnote::core::RecordingAttachment;
+
+    ghostnote::app::testing::SongToEdit base("new");
+    Song song = *base.score.song();
+    song.addTrack(
+        Track("Bass", Instrument{.name = "Bass", .kind = InstrumentKind::Fretted}, {Staff{}}));
+
+    // Track 0 has volume + pan automation and an automated EQ band; track 1 is empty.
+    song.setMixChanges(0, {{.measure = 0,
+                            .offset = Fraction{0, 1},
+                            .parameter = MixParameter::Volume,
+                            .value = 0.75,
+                            .gradual = false},
+                           {.measure = 0,
+                            .offset = Fraction{1, 2},
+                            .parameter = MixParameter::Pan,
+                            .value = -0.25,
+                            .gradual = true}});
+    Effect eq = Effect::of(EffectKind::Equalizer);
+    eq.changes = {{.measure = 0,
+                   .offset = Fraction{0, 1},
+                   .parameter = EqParameter::of(0, EqParameter::kGain),
+                   .value = 3.0,
+                   .gradual = false}};
+    song.setEffects(ChainPlace::ofTrack(0), {eq});
+    song.setRecording(RecordingAttachment{.path = "take.wav"});
+
+    // 1. Untouched lanes auto-reveal on track 0 and auto-hide when switching to track 1.
+    LowerLanes autoLanes;
+    const QString cleanDefault = autoLanes.state();
+    autoLanes.syncWithSong(&song, 0);
+    CHECK(autoLanes.isShown(QStringLiteral("notes")));
+    CHECK(autoLanes.isShown(QStringLiteral("dynamics")));
+    CHECK(autoLanes.isShown(QStringLiteral("volume")));
+    CHECK(autoLanes.isShown(QStringLiteral("pan")));
+    CHECK(autoLanes.isShown(QStringLiteral("recording")));
+    CHECK(autoLanes.isShown(QStringLiteral("effect:1:band0-gain")));
+    // Transient auto-reveal does not pollute persisted state.
+    CHECK(autoLanes.state() == cleanDefault);
+
+    // Resizing an auto-revealed lane preserves its height without pinning visibility.
+    autoLanes.resize(QStringLiteral("volume"), 92);
+    autoLanes.resize(QStringLiteral("effect:1:band0-gain"), 88);
+    autoLanes.syncWithSong(&song, 1);
+    CHECK_FALSE(autoLanes.isShown(QStringLiteral("volume")));
+    CHECK_FALSE(autoLanes.isShown(QStringLiteral("pan")));
+    CHECK(autoLanes.isShown(QStringLiteral("recording"))); // song-wide attachment
+    CHECK(autoLanes.rowCount() == 5);
+
+    LowerLanes restoredHeight;
+    restoredHeight.setState(autoLanes.state());
+    CHECK_FALSE(restoredHeight.isShown(QStringLiteral("volume")));
+    restoredHeight.syncWithSong(&song, 0);
+    CHECK(restoredHeight.isShown(QStringLiteral("volume")));
+    CHECK(restoredHeight.height(QStringLiteral("volume")) == 92);
+    CHECK(restoredHeight.isShown(QStringLiteral("effect:1:band0-gain")));
+    CHECK(restoredHeight.height(QStringLiteral("effect:1:band0-gain")) == 88);
+    restoredHeight.syncWithSong(&song, 1);
+    CHECK_FALSE(restoredHeight.isShown(QStringLiteral("volume")));
+    CHECK(restoredHeight.rowCount() == 5);
+
+    // Clearing the recording hides an untouched recording lane; attaching reveals it again.
+    song.setRecording(std::nullopt);
+    autoLanes.syncWithSong(&song, 1);
+    CHECK_FALSE(autoLanes.isShown(QStringLiteral("recording")));
+    song.setRecording(RecordingAttachment{.path = "take.wav"});
+    autoLanes.syncWithSong(&song, 1);
+    CHECK(autoLanes.isShown(QStringLiteral("recording")));
+
+    // 2. Manually hidden lanes stay hidden across syncs, track switches, and state round-trips.
+    LowerLanes hiddenByUser;
+    hiddenByUser.show(QStringLiteral("volume"), false);
+    hiddenByUser.show(QStringLiteral("dynamics"), false);
+    hiddenByUser.show(QStringLiteral("recording"), false);
+    hiddenByUser.syncWithSong(&song, 0);
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("volume")));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("dynamics")));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("recording")));
+    CHECK(hiddenByUser.isShown(QStringLiteral("pan")));
+    CHECK(hiddenByUser.isShown(QStringLiteral("effect:1:band0-gain")));
+
+    // Hide the effect lane by hand via toggleEffectLane and verify repeated syncs keep it hidden.
+    hiddenByUser.toggleEffectLane(1, QStringLiteral("band0-gain"));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("effect:1:band0-gain")));
+    hiddenByUser.syncWithSong(&song, 0);
+    hiddenByUser.syncWithSong(&song, 1);
+    hiddenByUser.syncWithSong(&song, 0);
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("volume")));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("dynamics")));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("recording")));
+    CHECK_FALSE(hiddenByUser.isShown(QStringLiteral("effect:1:band0-gain")));
+    CHECK(hiddenByUser.hasHiddenWithPoints());
+
+    LowerLanes restoredHidden;
+    restoredHidden.setState(hiddenByUser.state());
+    restoredHidden.syncWithSong(&song, 0);
+    CHECK_FALSE(restoredHidden.isShown(QStringLiteral("volume")));
+    CHECK_FALSE(restoredHidden.isShown(QStringLiteral("dynamics")));
+    CHECK_FALSE(restoredHidden.isShown(QStringLiteral("recording")));
+    CHECK_FALSE(restoredHidden.isShown(QStringLiteral("effect:1:band0-gain")));
+    CHECK(restoredHidden.isShown(QStringLiteral("pan")));
+
+    // 3. Manually shown empty lanes stay shown across syncWithSong and state round-trips.
+    LowerLanes shownByUser;
+    shownByUser.show(QStringLiteral("pan"), true);
+    shownByUser.show(QStringLiteral("recording"), true);
+    song.setRecording(std::nullopt);
+    shownByUser.syncWithSong(&song, 1);
+    CHECK(shownByUser.isShown(QStringLiteral("pan")));
+    CHECK(shownByUser.isShown(QStringLiteral("recording")));
+    CHECK_FALSE(shownByUser.isShown(QStringLiteral("volume")));
+
+    LowerLanes restoredShown;
+    restoredShown.setState(shownByUser.state());
+    restoredShown.syncWithSong(&song, 1);
+    CHECK(restoredShown.isShown(QStringLiteral("pan")));
+    CHECK(restoredShown.isShown(QStringLiteral("recording")));
+    CHECK_FALSE(restoredShown.isShown(QStringLiteral("volume")));
+
+    // 4. Legacy saved states without ;manual= keep explicit deviations and allow auto-reveal on
+    //    untouched defaults, regardless of whether syncWithSong runs before or after setState.
+    LowerLanes legacyAfterSync;
+    legacyAfterSync.syncWithSong(&song, 0);
+    legacyAfterSync.setState(
+        QStringLiteral("notes 1 200,dynamics 0 64,volume 0 64,pan 0 64,recording 0 64"));
+    CHECK_FALSE(legacyAfterSync.isShown(QStringLiteral("dynamics")));
+    CHECK(legacyAfterSync.isShown(QStringLiteral("volume")));
+    CHECK(legacyAfterSync.isShown(QStringLiteral("pan")));
 }

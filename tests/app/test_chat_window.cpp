@@ -2,6 +2,7 @@
 #include <ghostnote/chat/tools.hpp>
 
 #include "chat_host.hpp"
+#include "chat_preview.hpp"
 #include "document_set.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
@@ -24,6 +25,28 @@ bool settled(Done done) {
         QCoreApplication::processEvents();
     }
     return done();
+}
+
+TEST_CASE("chat: comparing a proposed passage never edits the live document") {
+    app::DocumentSet documents;
+    documents.newSong(QStringLiteral("electric-guitar"));
+    auto& score = *documents.current();
+    REQUIRE(settled([&] { return !score.busy(); }));
+    app::ChatHost host(documents);
+    host.beginTurn("Add a note");
+    const auto revision = score.editRevision();
+    const auto preview = app::chatPreview(host, R"({"steps":["roll-add 0 0 0 E3 4 string 5"]})");
+    REQUIRE_FALSE(preview.isEmpty());
+    CHECK(preview["original"].toList().isEmpty());
+    const auto notes = preview["proposal"].toList();
+    REQUIRE(notes.size() == 1);
+    CHECK(notes.front().toMap()["key"].toInt() == 52);
+    const auto written = app::chatPreview(host, R"({"steps":["write 0 0 4 6:0 6:2 6:3 6:5"]})");
+    CHECK(written["proposal"].toList().size() == 4);
+    CHECK(app::chatPreview(host, R"({"steps":["section 0 Intro"]})").isEmpty());
+    CHECK(app::chatPreview(host, R"({"steps":["save out.ghost"]})").isEmpty());
+    CHECK(score.editRevision() == revision);
+    CHECK_FALSE(host.canUndoTurn());
 }
 
 TEST_CASE("chat: render draws a bounded passage without changing the displayed score") {

@@ -334,3 +334,30 @@ TEST_CASE("Themes: the page is the theme's own, or the one chosen for its kind",
     CHECK(pages[1].toMap()[QStringLiteral("name")] == QStringLiteral("Cream"));
     CHECK(pages[3].toMap()[QStringLiteral("id")] == QStringLiteral("black"));
 }
+
+TEST_CASE("Themes: palettes are independent per theme and restore by id", "[app][themes]") {
+    Themes themes;
+    for (const auto& theme : Themes::all()) {
+        REQUIRE(themes.choose(theme.id));
+        const auto choices = themes.palettes();
+        REQUIRE(choices.size() == 4);
+        CHECK(themes.colours() == theme.colours);
+        for (const auto& choice : choices) {
+            themes.setPalette(choice.toMap().value(QStringLiteral("id")).toString());
+            const auto c = themes.colours();
+            checkEveryColour(c);
+            CHECK(contrast(c.ink, c.surface) >= 7.0);
+            CHECK(contrast(c.accentText, c.accent) >= 4.5);
+            CHECK(contrast(c.accentInk, c.bar) >= 4.5);
+        }
+        CHECK_FALSE(themes.colours() == theme.colours);
+    }
+    Themes reopened;
+    reopened.setPaletteChoices(themes.paletteChoices());
+    for (const auto& theme : Themes::all()) {
+        REQUIRE(reopened.choose(theme.id));
+        CHECK_FALSE(reopened.colours() == theme.colours);
+        reopened.setPalette(QString());
+        CHECK(reopened.colours() == theme.colours);
+    }
+}

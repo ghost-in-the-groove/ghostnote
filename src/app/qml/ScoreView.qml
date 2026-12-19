@@ -236,7 +236,7 @@ Item {
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
     readonly property bool sheetOpen: [explorerLoader, measurePopupLoader, chordPopupLoader, textPopupLoader,
-                                       lyricsPopupLoader, symbolCardLoader]
+                                       lyricsPopupLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
     /// width up to the reading zoom ("page", as a song opens), the page's
@@ -420,6 +420,7 @@ Item {
         const popup = made(measurePopupLoader);
         if (!popup)
             return;
+        popup.focusFor("", null);
         popup.x = Math.max(8, Math.min(width - popup.width - 8, x));
         popup.y = Math.max(8, Math.min(height - popup.implicitHeight - 8, y));
         popup.open();
@@ -483,7 +484,8 @@ Item {
     }
     /// Edits `symbol` (ScoreDocument::symbolAt()) of page `page` where it is
     /// drawn (ADR-0130): the chord symbol or the text of its beat in their
-    /// popups, any other in the card of that symbol, under it.
+    /// popups, any other (signatures, clef, tempo, section) in the measure
+    /// popup for the affected measure and staff.
     function editSymbol(page: int, symbol: var) {
         if (symbol.kind === undefined)
             return;
@@ -501,17 +503,23 @@ Item {
                 openTextPopupAtCaret();
             return;
         }
+        const track = symbol.track ?? document.caretTrack;
+        const staff = symbol.staff ?? 0;
+        const measure = symbol.measure ?? document.caretMeasure;
+        if (track >= 0 && measure >= 0)
+            document.caretToNote(track, staff, measure, 0, 0, 0);
         const left = list.originX + (list.contentWidth - pageWidth) / 2 + box.x * scale
                      - list.contentX;
         const top = list.y + list.originY + pageY(page) + box.y * scale - list.contentY;
         const below = top + box.height * scale + 10;
-        const card = made(symbolCardLoader);
-        if (!card)
+        const popup = made(measurePopupLoader);
+        if (!popup)
             return;
-        card.show(symbol);
-        card.x = Math.max(8, Math.min(width - card.width - 8, left - 14));
-        card.y = below + card.implicitHeight <= height - 8
-                ? below : Math.max(8, top - card.implicitHeight - 10);
+        popup.focusFor(symbol.kind, symbol);
+        popup.x = Math.max(8, Math.min(width - popup.width - 8, left - 14));
+        popup.y = below + popup.implicitHeight <= height - 8
+                ? below : Math.max(8, top - popup.implicitHeight - 10);
+        popup.open();
     }
     function openWordsPopupAtCaret(popup) {
         if (!popup || document.caretPage < 0)
@@ -1296,6 +1304,7 @@ Item {
                                         id: line
 
                                         objectName: "gapLine"
+                                        visible: gap.modelData.polyphonic
                                         x: badge.width / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
@@ -1310,6 +1319,7 @@ Item {
                                     Rectangle {
                                         id: badge
 
+                                        visible: line.visible
                                         width: gap.badgeSize
                                         height: width
                                         radius: width / 2
@@ -1824,27 +1834,6 @@ Item {
             onHeightChanged: {
                 if (visible)
                     root.keepInside(measurePopup);
-            }
-        }
-    }
-
-    Loader {
-        id: symbolCardLoader
-
-        objectName: "symbolCardLoader"
-        active: false
-        sourceComponent: SymbolCard {
-            id: symbolCard
-            objectName: "symbolCard"
-            parent: root
-
-            document: root.document
-            editor: root.editor
-            onClosed: root.forceActiveFocus()
-            onOpened: root.keepInside(symbolCard)
-            onHeightChanged: {
-                if (visible)
-                    root.keepInside(symbolCard);
             }
         }
     }

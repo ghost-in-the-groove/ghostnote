@@ -496,15 +496,16 @@ std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
     return changeTrackMix(song, step.index(1), mix);
 }
 
-// mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]
-// (ADR-0191, ADR-0208): sets or removes the change of a parameter at a place.
+// mix-change <track> <m> <volume|pan|program|reverb-send|delay-send> <value|none> [at <n/d>]
+// [gradual] (ADR-0191, ADR-0208, ADR-0456): sets or removes the change of a parameter at a place.
 std::unique_ptr<Command> mixChangeStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     const std::size_t measure = step.index(2);
     const std::optional<MixParameter> parameter = parseName<MixParameter>(step.word(3));
     if (!parameter) {
         throw StepSyntaxError(
-            std::format("mix-change: not volume, pan or program: {}", step.word(3)),
+            std::format("mix-change: not volume, pan, program, reverb-send or delay-send: {}",
+                        step.word(3)),
             namesOf<MixParameter>());
     }
     const bool none = step.word(4) == "none";
@@ -3340,7 +3341,8 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &mixStep},
     {.verb = "mix-change",
      .section = Section::Song,
-     .forms = {"mix-change <track> <m> <volume|pan|program> <value|none> [at <n/d>] [gradual]"},
+     .forms = {"mix-change <track> <m> <volume|pan|program|reverb-send|delay-send> <value|none> "
+               "[at <n/d>] [gradual]"},
      .run = &mixChangeStep},
     {.verb = "effect-add",
      .section = Section::Effects,

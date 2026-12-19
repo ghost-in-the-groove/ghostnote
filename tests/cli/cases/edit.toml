@@ -270,7 +270,7 @@ stderr = 'no measure 6 for a mix change'
 name = 'edit_rejects_a_mix_change_of_another_kind'
 run = 'edit "add-track electric-bass" "append-measures 2" "mix-change 0 1 reverb 0.5"'
 exit = 2
-stderr = 'not volume, pan or program: reverb'
+stderr = 'not volume, pan, program, reverb-send or delay-send: reverb'
 
 # A track's sound changing during the song (ADR-0208): a program change is a
 # mix change, played as a point of its own.

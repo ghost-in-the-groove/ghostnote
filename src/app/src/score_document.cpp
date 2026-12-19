@@ -5464,10 +5464,13 @@ QVariantList ScoreDocument::gapMarks(int index) const {
     for (const notation::GapMark& gap : notation::gapMarks(
              *(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), *measureIssues_, *font)) {
         const auto& song = *pagesSong();
-        const auto& voice =
-            song.track(gap.track).staff(gap.staff).measure(gap.measure).voices[gap.voice];
+        const auto& voices = song.track(gap.track).staff(gap.staff).measure(gap.measure).voices;
+        const auto& voice = voices[gap.voice];
+        const bool polyphonic =
+            std::ranges::count_if(voices, [](const auto& v) { return !v.isEmpty(); }) > 1;
         const auto remaining = core::voiceGap(voice, song.measureHeader(gap.measure).timeSignature);
-        marks.append(QVariantMap{{QStringLiteral("remaining"), qstring(remaining.toString())},
+        marks.append(QVariantMap{{QStringLiteral("polyphonic"), polyphonic},
+                                 {QStringLiteral("remaining"), qstring(remaining.toString())},
                                  {QStringLiteral("track"), static_cast<int>(gap.track)},
                                  {QStringLiteral("staff"), static_cast<int>(gap.staff)},
                                  {QStringLiteral("measure"), static_cast<int>(gap.measure)},

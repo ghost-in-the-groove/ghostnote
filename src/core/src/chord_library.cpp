@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_library.hpp>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -17,35 +17,8 @@ namespace ghostnote::core {
 
 namespace {
 
-std::string trimAscii(std::string_view text) {
-    std::size_t begin = 0;
-    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
-        ++begin;
-    }
-    std::size_t end = text.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
-        --end;
-    }
-    return std::string(text.substr(begin, end - begin));
-}
-
-std::string toLowerAscii(std::string_view text) {
-    std::string out(text);
-    for (char& ch : out) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-    return out;
-}
-
-bool containsCaseInsensitive(std::string_view haystack, std::string_view needleLower) {
-    if (needleLower.empty()) {
-        return true;
-    }
-    return toLowerAscii(haystack).find(needleLower) != std::string::npos;
-}
-
 std::optional<Tuning> resolveTuningSpec(std::string_view text) {
-    const std::string trimmed = trimAscii(text);
+    const std::string trimmed(trimAscii(text));
     if (trimmed.empty()) {
         return std::nullopt;
     }
@@ -59,7 +32,7 @@ std::vector<std::string> normalizeTags(std::span<const std::string> raw) {
     std::vector<std::string> out;
     out.reserve(raw.size());
     for (const std::string& tag : raw) {
-        std::string cleaned = toLowerAscii(trimAscii(tag));
+        std::string cleaned = asciiLower(trimAscii(tag));
         if (cleaned.empty()) {
             continue;
         }
@@ -68,101 +41,6 @@ std::vector<std::string> normalizeTags(std::span<const std::string> raw) {
         }
     }
     return out;
-}
-
-ChordLibraryMutation validateAndNormalizeItem(ChordLibraryItem& item) {
-    item.name = trimAscii(item.name);
-    if (item.name.empty()) {
-        return {.ok = false, .code = "empty-name", .message = "Chord name cannot be empty."};
-    }
-
-    item.chordSymbol = trimAscii(item.chordSymbol);
-    if (item.chordSymbol.empty() || !describeChordName(item.chordSymbol).has_value()) {
-        return {
-            .ok = false,
-            .code = "invalid-chord",
-            .message = std::format("Unrecognised chord symbol: '{}'.", item.chordSymbol),
-        };
-    }
-
-    if (item.capo < 0 || item.capo > 24) {
-        return {.ok = false, .code = "invalid-capo", .message = "Capo must be in 0..24."};
-    }
-
-    std::string tuningTrimmed = trimAscii(item.tuning);
-    if (!tuningTrimmed.empty()) {
-        const std::optional<Tuning> parsed = resolveTuningSpec(tuningTrimmed);
-        if (!parsed) {
-            return {
-                .ok = false,
-                .code = "invalid-tuning",
-                .message = std::format("Unrecognised tuning: '{}'.", tuningTrimmed),
-            };
-        }
-        item.tuning = parsed->toString();
-        if (item.stringCount <= 0) {
-            item.stringCount = parsed->stringCount();
-        } else if (item.stringCount != parsed->stringCount()) {
-            return {
-                .ok = false,
-                .code = "tuning-string-mismatch",
-                .message = "String count does not match tuning.",
-            };
-        }
-    } else {
-        item.tuning.clear();
-    }
-
-    if (item.relativeFrets) {
-        if (item.relativeFrets->empty() ||
-            item.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
-            return {
-                .ok = false,
-                .code = "invalid-shape",
-                .message = "Chord shape must have 1 to 12 strings.",
-            };
-        }
-        const int shapeStrings = static_cast<int>(item.relativeFrets->size());
-        if (item.stringCount <= 0) {
-            item.stringCount = shapeStrings;
-        } else if (item.stringCount != shapeStrings) {
-            return {
-                .ok = false,
-                .code = "shape-string-mismatch",
-                .message = "Saved fret shape string count does not match library item strings.",
-            };
-        }
-        bool anySounding = false;
-        for (const int fret : *item.relativeFrets) {
-            if (fret < -1 || fret > Tuning::kMaxFret) {
-                return {
-                    .ok = false,
-                    .code = "invalid-fret",
-                    .message = "Chord fret values must lie in -1..30.",
-                };
-            }
-            if (fret >= 0) {
-                anySounding = true;
-            }
-        }
-        if (!anySounding) {
-            return {
-                .ok = false,
-                .code = "silent-shape",
-                .message = "Chord shape must sound at least one string.",
-            };
-        }
-    } else if (item.stringCount < 0 || item.stringCount > Tuning::kMaxStrings) {
-        return {
-            .ok = false,
-            .code = "invalid-string-count",
-            .message = "String count must be in 0..12.",
-        };
-    }
-
-    item.tags = normalizeTags(item.tags);
-    item.builtin = false;
-    return {.ok = true};
 }
 
 bool shapeMatchesSoundingHarmony(const Tuning& tuning, std::span<const int> relativeFrets, int capo,
@@ -251,7 +129,68 @@ ChordLibraryItem makeBuiltinItem(std::string id, std::string name, std::string s
 
 } // namespace
 
-std::vector<ChordLibraryItem> builtinChordLibraryItems() {
+std::optional<std::string> ChordLibraryTraits::validate(Entry& item) {
+    item.name = std::string(trimAscii(item.name));
+    if (item.name.empty()) {
+        return "Chord name cannot be empty.";
+    }
+    item.chordSymbol = std::string(trimAscii(item.chordSymbol));
+    if (item.chordSymbol.empty() || !describeChordName(item.chordSymbol).has_value()) {
+        return std::format("Unrecognised chord symbol: '{}'.", item.chordSymbol);
+    }
+    if (item.capo < 0 || item.capo > 24) {
+        return "Capo must be in 0..24.";
+    }
+
+    const std::string_view tuningTrimmed = trimAscii(item.tuning);
+    if (!tuningTrimmed.empty()) {
+        const std::optional<Tuning> parsed = resolveTuningSpec(tuningTrimmed);
+        if (!parsed) {
+            return std::format("Unrecognised tuning: '{}'.", tuningTrimmed);
+        }
+        item.tuning = parsed->toString();
+        if (item.stringCount <= 0) {
+            item.stringCount = parsed->stringCount();
+        } else if (item.stringCount != parsed->stringCount()) {
+            return "String count does not match tuning.";
+        }
+    } else {
+        item.tuning.clear();
+    }
+
+    if (item.relativeFrets) {
+        if (item.relativeFrets->empty() ||
+            item.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
+            return "Chord shape must have 1 to 12 strings.";
+        }
+        const int shapeStrings = static_cast<int>(item.relativeFrets->size());
+        if (item.stringCount <= 0) {
+            item.stringCount = shapeStrings;
+        } else if (item.stringCount != shapeStrings) {
+            return "Saved fret shape string count does not match library item strings.";
+        }
+        bool anySounding = false;
+        for (const int fret : *item.relativeFrets) {
+            if (fret < -1 || fret > Tuning::kMaxFret) {
+                return "Chord fret values must lie in -1..30.";
+            }
+            anySounding = anySounding || fret >= 0;
+        }
+        if (!anySounding) {
+            return "Chord shape must sound at least one string.";
+        }
+    } else if (item.stringCount < 0 || item.stringCount > Tuning::kMaxStrings) {
+        return "String count must be in 0..12.";
+    }
+
+    item.tags = normalizeTags(item.tags);
+    item.builtin = false;
+    return std::nullopt;
+}
+
+namespace {
+
+std::vector<ChordLibraryItem> makeBuiltinChordLibraryItems() {
     const Tuning guitar = Tuning::standardGuitar();
     const Tuning ukulele = *Tuning::preset("ukulele");
     return {
@@ -271,53 +210,34 @@ std::vector<ChordLibraryItem> builtinChordLibraryItems() {
     };
 }
 
+} // namespace
+
+std::span<const ChordLibraryItem> builtinChordLibraryItems() {
+    static const std::vector<ChordLibraryItem> kItems = makeBuiltinChordLibraryItems();
+    return kItems;
+}
+
 ChordLibrary::ChordLibrary(bool includeBuiltins) : includeBuiltins_(includeBuiltins) {
     if (includeBuiltins_) {
-        builtins_ = builtinChordLibraryItems();
+        const std::span<const ChordLibraryItem> items = builtinChordLibraryItems();
+        builtins_.assign(items.begin(), items.end());
     }
 }
 
 const ChordLibraryItem* ChordLibrary::findRaw(std::string_view id) const noexcept {
-    for (const ChordLibraryItem& item : personal_) {
-        if (item.id == id) {
-            return &item;
-        }
+    if (const ChordLibraryItem* item = library_.find(id)) {
+        return item;
     }
-    for (const ChordLibraryItem& item : builtins_) {
-        if (item.id == id) {
-            return &item;
-        }
-    }
-    return nullptr;
-}
-
-std::size_t ChordLibrary::findPersonalIndex(std::string_view id) const noexcept {
-    for (std::size_t i = 0; i < personal_.size(); ++i) {
-        if (personal_[i].id == id) {
-            return i;
-        }
-    }
-    return personal_.size();
-}
-
-std::string ChordLibrary::allocateUserId() {
-    while (true) {
-        std::string candidate = std::format("user:{}", nextUserIndex_++);
-        if (findRaw(candidate) == nullptr) {
-            return candidate;
-        }
-    }
+    const auto it = std::ranges::find(builtins_, id, &ChordLibraryItem::id);
+    return it == builtins_.end() ? nullptr : &*it;
 }
 
 std::vector<ChordLibraryItem> ChordLibrary::items() const {
+    const std::span<const ChordLibraryItem> personal = library_.entries();
     std::vector<ChordLibraryItem> all;
-    all.reserve(personal_.size() + builtins_.size());
-    for (const ChordLibraryItem& item : personal_) {
-        all.push_back(item);
-    }
-    for (const ChordLibraryItem& item : builtins_) {
-        all.push_back(item);
-    }
+    all.reserve(personal.size() + builtins_.size());
+    all.insert(all.end(), personal.begin(), personal.end());
+    all.insert(all.end(), builtins_.begin(), builtins_.end());
     return all;
 }
 
@@ -333,14 +253,14 @@ std::optional<ChordLibraryItem> ChordLibrary::findById(std::string_view id) cons
 }
 
 std::vector<ChordLibraryItem> ChordLibrary::filter(const ChordLibraryFilter& criteria) const {
-    const std::string queryLower = toLowerAscii(trimAscii(criteria.query));
-    const std::string tagLower = toLowerAscii(trimAscii(criteria.tag));
+    const std::string_view query = trimAscii(criteria.query);
+    const std::string tagLower = asciiLower(trimAscii(criteria.tag));
     std::string normalizedTuningFilter;
     if (!trimAscii(criteria.tuning).empty()) {
         if (const std::optional<Tuning> parsed = resolveTuningSpec(criteria.tuning)) {
             normalizedTuningFilter = parsed->toString();
         } else {
-            normalizedTuningFilter = toLowerAscii(trimAscii(criteria.tuning));
+            normalizedTuningFilter = trimAscii(criteria.tuning);
         }
     }
 
@@ -356,19 +276,19 @@ std::vector<ChordLibraryItem> ChordLibrary::filter(const ChordLibraryFilter& cri
             return;
         }
         if (!normalizedTuningFilter.empty() &&
-            toLowerAscii(item.tuning) != toLowerAscii(normalizedTuningFilter)) {
+            !equalsIgnoringAsciiCase(item.tuning, normalizedTuningFilter)) {
             return;
         }
         if (!tagLower.empty() && std::ranges::find(item.tags, tagLower) == item.tags.end()) {
             return;
         }
-        if (!queryLower.empty()) {
-            bool matched = containsCaseInsensitive(item.name, queryLower) ||
-                           containsCaseInsensitive(item.chordSymbol, queryLower) ||
-                           containsCaseInsensitive(item.tuning, queryLower);
+        if (!query.empty()) {
+            bool matched = containsIgnoringAsciiCase(item.name, query) ||
+                           containsIgnoringAsciiCase(item.chordSymbol, query) ||
+                           containsIgnoringAsciiCase(item.tuning, query);
             if (!matched) {
                 for (const std::string& tag : item.tags) {
-                    if (containsCaseInsensitive(tag, queryLower)) {
+                    if (containsIgnoringAsciiCase(tag, query)) {
                         matched = true;
                         break;
                     }
@@ -381,7 +301,7 @@ std::vector<ChordLibraryItem> ChordLibrary::filter(const ChordLibraryFilter& cri
         out.push_back(item);
     };
 
-    for (const ChordLibraryItem& item : personal_) {
+    for (const ChordLibraryItem& item : library_.entries()) {
         consider(item);
     }
     for (const ChordLibraryItem& item : builtins_) {
@@ -399,7 +319,7 @@ std::vector<std::string> ChordLibrary::allTags() const {
             }
         }
     };
-    for (const ChordLibraryItem& item : personal_) {
+    for (const ChordLibraryItem& item : library_.entries()) {
         collect(item);
     }
     for (const ChordLibraryItem& item : builtins_) {
@@ -409,175 +329,46 @@ std::vector<std::string> ChordLibrary::allTags() const {
     return tags;
 }
 
-ChordLibraryMutation ChordLibrary::addItem(ChordLibraryItem item, bool replaceExisting) {
-    const ChordLibraryMutation valid = validateAndNormalizeItem(item);
-    if (!valid.ok) {
-        return valid;
-    }
-
-    const std::string nameLower = toLowerAscii(item.name);
-    for (const ChordLibraryItem& existingBuiltin : builtins_) {
-        if (existingBuiltin.id == item.id) {
-            return {
-                .ok = false,
-                .code = "builtin-readonly",
-                .id = existingBuiltin.id,
-                .message = "Built-in chord presets are read-only; duplicate into a personal copy.",
-            };
-        }
-    }
-
-    for (std::size_t i = 0; i < personal_.size(); ++i) {
-        const bool sameId = !item.id.empty() && personal_[i].id == item.id;
-        const bool sameName = toLowerAscii(personal_[i].name) == nameLower;
-        if (sameId || sameName) {
-            if (!replaceExisting) {
-                return {
-                    .ok = false,
-                    .code = "duplicate-name",
-                    .id = personal_[i].id,
-                    .message = std::format("A personal chord named '{}' already exists.",
-                                           personal_[i].name),
-                };
-            }
-            item.id = personal_[i].id;
-            personal_[i] = std::move(item);
-            return {.ok = true, .id = personal_[i].id};
-        }
-    }
-
-    item.id = trimAscii(item.id);
-    if (item.id.empty()) {
-        item.id = allocateUserId();
-    }
-    personal_.push_back(item);
-    return {.ok = true, .id = personal_.back().id};
-}
-
-ChordLibraryMutation ChordLibrary::updateItem(std::string_view id,
-                                              const ChordLibraryItem& updated) {
-    for (const ChordLibraryItem& existingBuiltin : builtins_) {
-        if (existingBuiltin.id == id) {
-            return {
-                .ok = false,
-                .code = "builtin-readonly",
-                .id = existingBuiltin.id,
-                .message = "Built-in chord presets cannot be modified directly.",
-            };
-        }
-    }
-
-    const std::size_t idx = findPersonalIndex(id);
-    if (idx >= personal_.size()) {
-        return {.ok = false, .code = "not-found", .message = "Chord library item not found."};
-    }
-
-    ChordLibraryItem normalized = updated;
-    normalized.id = personal_[idx].id;
-    const ChordLibraryMutation valid = validateAndNormalizeItem(normalized);
-    if (!valid.ok) {
-        return valid;
-    }
-
-    const std::string nameLower = toLowerAscii(normalized.name);
-    for (std::size_t i = 0; i < personal_.size(); ++i) {
-        if (i != idx && toLowerAscii(personal_[i].name) == nameLower) {
-            return {
-                .ok = false,
-                .code = "duplicate-name",
-                .id = personal_[i].id,
-                .message =
-                    std::format("A personal chord named '{}' already exists.", personal_[i].name),
-            };
-        }
-    }
-
-    normalized.id = personal_[idx].id;
-    personal_[idx] = std::move(normalized);
-    return {.ok = true, .id = personal_[idx].id};
-}
-
-ChordLibraryMutation ChordLibrary::duplicateItem(std::string_view sourceId,
-                                                 std::string_view newName) {
-    const ChordLibraryItem* source = findRaw(sourceId);
-    if (source == nullptr) {
-        return {.ok = false, .code = "not-found", .message = "Chord library item not found."};
-    }
-
-    ChordLibraryItem copy = *source;
-    copy.id.clear();
-    copy.builtin = false;
-    std::string chosenName = trimAscii(newName);
-    if (chosenName.empty()) {
-        chosenName = std::format("{} (copy)", source->name);
-        int suffix = 2;
-        while (true) {
-            const std::string lower = toLowerAscii(chosenName);
-            const bool clash = std::ranges::any_of(personal_, [&](const ChordLibraryItem& p) {
-                return toLowerAscii(p.name) == lower;
-            });
-            if (!clash) {
-                break;
-            }
-            chosenName = std::format("{} (copy {})", source->name, suffix++);
-        }
-    }
-    copy.name = std::move(chosenName);
-    return addItem(std::move(copy), false);
-}
-
 ChordLibraryMutation ChordLibrary::setFavourite(std::string_view id, bool favourite) {
-    if (const std::size_t idx = findPersonalIndex(id); idx < personal_.size()) {
-        personal_[idx].favourite = favourite;
-        return {.ok = true, .id = personal_[idx].id};
+    if (ChordLibraryItem* item = library_.find(id)) {
+        item->favourite = favourite;
+        return {.ok = true,
+                .error = PersonalLibraryError::None,
+                .message = {},
+                .entry = *item,
+                .conflictingId = std::nullopt};
     }
-    for (ChordLibraryItem& b : builtins_) {
-        if (b.id == id) {
-            b.favourite = favourite;
-            const auto favIt = std::ranges::find(builtinFavourites_, b.id);
-            if (favourite && favIt == builtinFavourites_.end()) {
-                builtinFavourites_.push_back(b.id);
-            } else if (!favourite && favIt != builtinFavourites_.end()) {
-                builtinFavourites_.erase(favIt);
-            }
-            return {.ok = true, .id = b.id};
-        }
+    const auto it = std::ranges::find(builtins_, id, &ChordLibraryItem::id);
+    if (it == builtins_.end()) {
+        return {.ok = false,
+                .error = PersonalLibraryError::NotFound,
+                .message = std::format("There is no chord with the id '{}'.", id),
+                .entry = std::nullopt,
+                .conflictingId = std::nullopt};
     }
-    return {.ok = false, .code = "not-found", .message = "Chord library item not found."};
+    it->favourite = favourite;
+    const auto favIt = std::ranges::find(builtinFavourites_, it->id);
+    if (favourite && favIt == builtinFavourites_.end()) {
+        builtinFavourites_.push_back(it->id);
+    } else if (!favourite && favIt != builtinFavourites_.end()) {
+        builtinFavourites_.erase(favIt);
+    }
+    return {.ok = true,
+            .error = PersonalLibraryError::None,
+            .message = {},
+            .entry = *it,
+            .conflictingId = std::nullopt};
 }
 
 ChordLibraryMutation ChordLibrary::toggleFavourite(std::string_view id) {
     const ChordLibraryItem* item = findRaw(id);
-    if (item == nullptr) {
-        return {.ok = false, .code = "not-found", .message = "Chord library item not found."};
-    }
-    return setFavourite(id, !item->favourite);
-}
-
-ChordLibraryMutation ChordLibrary::removeItem(std::string_view id) {
-    for (const ChordLibraryItem& b : builtins_) {
-        if (b.id == id) {
-            return {
-                .ok = false,
-                .code = "builtin-readonly",
-                .id = b.id,
-                .message = "Built-in chord presets cannot be removed.",
-            };
-        }
-    }
-    const std::size_t idx = findPersonalIndex(id);
-    if (idx >= personal_.size()) {
-        return {.ok = false, .code = "not-found", .message = "Chord library item not found."};
-    }
-    std::string removedId = personal_[idx].id;
-    personal_.erase(personal_.begin() + static_cast<std::ptrdiff_t>(idx));
-    return {.ok = true, .id = std::move(removedId)};
+    return setFavourite(id, item == nullptr || !item->favourite);
 }
 
 void ChordLibrary::setBuiltinFavouriteIds(std::span<const std::string> ids) {
     builtinFavourites_.clear();
     for (const std::string& raw : ids) {
-        std::string cleaned = trimAscii(raw);
+        std::string cleaned(trimAscii(raw));
         if (!cleaned.empty() &&
             std::ranges::find(builtinFavourites_, cleaned) == builtinFavourites_.end()) {
             builtinFavourites_.push_back(std::move(cleaned));
@@ -585,22 +376,6 @@ void ChordLibrary::setBuiltinFavouriteIds(std::span<const std::string> ids) {
     }
     for (ChordLibraryItem& b : builtins_) {
         b.favourite = std::ranges::find(builtinFavourites_, b.id) != builtinFavourites_.end();
-    }
-}
-
-void ChordLibrary::replacePersonalItems(std::vector<ChordLibraryItem> items) {
-    personal_.clear();
-    nextUserIndex_ = 1;
-    for (ChordLibraryItem& item : items) {
-        const ChordLibraryMutation valid = validateAndNormalizeItem(item);
-        if (!valid.ok) {
-            continue;
-        }
-        item.id = trimAscii(item.id);
-        if (item.id.empty() || findRaw(item.id) != nullptr) {
-            item.id = allocateUserId();
-        }
-        personal_.push_back(std::move(item));
     }
 }
 

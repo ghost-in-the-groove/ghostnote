@@ -24,6 +24,15 @@ writes songs.
 
 ### Files
 
+- Personal tunings or a chord library whose file cannot be read are no longer
+  saved over with an empty list: you are told, and the next change you save
+  keeps the damaged file beside the new one as `<name>.unreadable`.
+- Personal tunings, chords and song templates follow the same rules: an entry
+  that cannot be read is left out and named while the others load, and the
+  file is kept aside before the next save; a template file or rig index that
+  cannot be read is kept aside too rather than written over. Their files are
+  read with a size limit and written to the disk before they replace the old
+  ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
 - A save waits up to two seconds, on Windows, for a file that something else
   holds open for a moment (a virus scanner, an indexer, a sync client) instead
   of failing with "Access is denied"; a read-only file or a folder that may
@@ -305,10 +314,13 @@ writes songs.
   off.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
-  Pro 3 to 5's channel reverb is read the same way. What the song cannot hold
-  is told: the chorus, phaser and tremolo, a send that moves during the song,
-  Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
-  cannot write.
+  Pro 3 to 5's channel reverb is read the same way. A send moves during the
+  song as the volume and pan do: a track's reverb or delay send can change at
+  any place, suddenly or gradually, and MIDI's controller 91 moves and Guitar
+  Pro's mix tables that move the reverb are kept, played, and written back to
+  MIDI as controller 91. What the song cannot hold is told: the chorus,
+  phaser and tremolo, Guitar Pro's master equalizer, compressor and reverb,
+  and the effects MIDI cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone. The tuner shows at once: the microphone
   opens on a worker, which takes most of a second on some audio interfaces,

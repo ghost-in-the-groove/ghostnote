@@ -889,6 +889,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         if (song.track(t).mixChanges().empty()) {
             continue;
         }
+        static_assert(std::to_underlying(core::MixParameter::DelaySend) + 1 ==
+                      std::tuple_size_v<decltype(mixPoints_)::value_type>);
         mixPoints_.resize(song.trackCount());
         core::forEachPlayed(
             song.track(t), order, [&](std::size_t k, const core::MixChange& change) {

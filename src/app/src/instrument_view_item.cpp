@@ -349,12 +349,16 @@ void InstrumentView::refreshSnapshot(bool forceGeometry) {
         return;
     }
 
+    const bool chordChanged = next.chordName != snapshot_.chordName;
     const InstrumentViewKind prevKind = snapshot_.kind;
     if (snapChanged) {
         snapshot_ = std::move(next);
     }
     rebuildGeometry();
 
+    if (chordChanged) {
+        emit chordNameChanged();
+    }
     if (snapshot_.kind != prevKind) {
         emit kindChanged();
     }
@@ -626,21 +630,6 @@ void InstrumentView::drawFretboard(QPainter* painter) const {
                                   QString::number(inlay.fret));
             }
         }
-    }
-
-    // Chord name pill (top-left/right inside margin when Chord overlay active).
-    if (!snapshot_.chordName.isEmpty() && height() >= 70.0) {
-        const QFont chordFont = pixelScaledFont(font_, 11, true);
-        painter->setFont(chordFont);
-        const QFontMetricsF fm(chordFont);
-        const double textW = fm.horizontalAdvance(snapshot_.chordName) + 10.0;
-        const double x = geom.leftHanded ? 6.0 : std::max(6.0, width() - textW - 6.0);
-        const QRectF badge(x, 2.0, textW, fm.height() + 2.0);
-        painter->setPen(QPen(withAlpha(accentInk_, 0.45f), 1.0));
-        painter->setBrush(withAlpha(surface_, 0.92f));
-        painter->drawRoundedRect(badge, 4.0, 4.0);
-        painter->setPen(accentInk_);
-        painter->drawText(badge, Qt::AlignCenter, snapshot_.chordName);
     }
 
     // Scale / chord overlay halos on playable frets.
@@ -935,20 +924,6 @@ void InstrumentView::drawKeyboard(QPainter* painter) const {
                                   Qt::AlignCenter, badgeText);
             }
         }
-    }
-
-    // Optional chord name pill in top-right corner when Chord overlay is active.
-    if (!snapshot_.chordName.isEmpty() && height() >= 70.0) {
-        const QFont chordFont = pixelScaledFont(font_, 11, true);
-        painter->setFont(chordFont);
-        const QFontMetricsF fm(chordFont);
-        const double textW = fm.horizontalAdvance(snapshot_.chordName) + 10.0;
-        const QRectF badge(std::max(6.0, width() - textW - 6.0), 4.0, textW, fm.height() + 2.0);
-        painter->setPen(QPen(withAlpha(accentInk_, 0.45f), 1.0));
-        painter->setBrush(withAlpha(surface_, 0.92f));
-        painter->drawRoundedRect(badge, 4.0, 4.0);
-        painter->setPen(accentInk_);
-        painter->drawText(badge, Qt::AlignCenter, snapshot_.chordName);
     }
 }
 

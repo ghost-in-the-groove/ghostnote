@@ -332,7 +332,8 @@ private:
 
     // The measures of a scope whose layout is not the default (ADR-0152), as
     // "layout"; nothing for a scope that holds none.
-    // How the track's volume and pan change during the song (ADR-0191): each
+    // How the track's volume, pan and sends change during the song (ADR-0191,
+    // ADR-0456): each
     // change names its parameter by the key that holds its value. Its program
     // changes (ADR-0208) go under "programChanges", so that a reader that does
     // not know them opens the song without them.
@@ -2857,17 +2858,33 @@ private:
                     fail("expected an object");
                 }
                 const auto m = static_cast<std::size_t>(integer(entry, "measure", 0, last));
-                const std::optional<double> volume = optionalNumberIn(entry, "volume", 0.0, 1.0);
-                const std::optional<double> pan = optionalNumberIn(entry, "pan", -1.0, 1.0);
-                if (volume.has_value() == pan.has_value()) {
-                    fail("a mix change sets either \"volume\" or \"pan\"");
+                // Exactly one of the parameters' keys, by the parameter's name.
+                std::optional<MixParameter> parameter;
+                double value = 0.0;
+                for (const MixParameter candidate :
+                     {MixParameter::Volume, MixParameter::Pan, MixParameter::ReverbSend,
+                      MixParameter::DelaySend}) {
+                    const double low = candidate == MixParameter::Pan ? -1.0 : 0.0;
+                    const std::string key(nameOf(candidate));
+                    if (const std::optional<double> found =
+                            optionalNumberIn(entry, key.c_str(), low, 1.0)) {
+                        if (parameter) {
+                            parameter.reset();
+                            break;
+                        }
+                        parameter = candidate;
+                        value = *found;
+                    }
                 }
-                changes.push_back(
-                    MixChange{.measure = m,
-                              .offset = offset(entry),
-                              .parameter = volume ? MixParameter::Volume : MixParameter::Pan,
-                              .value = volume ? *volume : *pan,
-                              .gradual = flag(entry, "gradual")});
+                if (!parameter) {
+                    fail("a mix change sets one of \"volume\", \"pan\", \"reverb-send\" or "
+                         "\"delay-send\"");
+                }
+                changes.push_back(MixChange{.measure = m,
+                                            .offset = offset(entry),
+                                            .parameter = *parameter,
+                                            .value = value,
+                                            .gradual = flag(entry, "gradual")});
             });
         }
         if (programs != nullptr) {

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "chat_controller.hpp"
 
+#include "chat_preview.hpp"
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -181,6 +184,31 @@ void ChatController::attach(DocumentSet* documents, AudioController* audio) {
         newChat();
     });
 }
+void ChatController::copyReply(int row) const {
+    const auto index = log_.index(row);
+    if (log_.data(index, ChatLog::Speaker).toString() == QStringLiteral("answer")) {
+        QGuiApplication::clipboard()->setText(log_.data(index, ChatLog::Body).toString());
+    }
+}
+
+QString ChatController::promptBefore(int row) const {
+    for (int i = row - 1; i >= 0; --i) {
+        const auto index = log_.index(i);
+        if (log_.data(index, ChatLog::Speaker).toString() == QStringLiteral("player")) {
+            return log_.data(index, ChatLog::Body).toString();
+        }
+    }
+    return {};
+}
+
+QVariantMap ChatController::previewEdit(quint32 number) const {
+    if (!host_ || !number || number != requestNumber() || !repeatable() ||
+        !ask().startsWith(QStringLiteral("edit\n"))) {
+        return {};
+    }
+    return chatPreview(*host_, ask().mid(5));
+}
+
 QString ChatController::usage() const {
     const auto sent = tr("%1 bytes sent").arg(bytes_);
     return usage_.isEmpty() ? sent : sent + QStringLiteral("  ") + usage_;

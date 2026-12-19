@@ -92,9 +92,10 @@ struct Player::Loaded {
         // program in force and its mix changes, as the offline render has
         // them (ADR-0287); its index is its fader's.
         detail::EngineTrack engine;
-        detail::TrackLevel applied{}; // audio thread: the level last mixed at
-        Heard heard{};                // audio thread: its fader in the block before
-        Heard now{};                  // audio thread: its fader in the block under way
+        detail::TrackLevel applied{};  // audio thread: the level last mixed at
+        std::array<float, 2> sentAt{}; // audio thread: the sends' gains last mixed at
+        Heard heard{};                 // audio thread: its fader in the block before
+        Heard now{};                   // audio thread: its fader in the block under way
         // Audio thread (ADR-0222): the notes it holds, whether its fader lets
         // it be heard in this block, whether mute or solo keeps it quiet and
         // it was mixed at silence (its events followed, not played), and
@@ -710,6 +711,9 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 .pan = mix.pan,
                 .audible = song.audible(t),
                 .sends = {detail::sendGain(sends.reverb), detail::sendGain(sends.delay)}};
+            for (std::size_t b = 0; b < added.sentAt.size(); ++b) {
+                added.sentAt[b] = engine.sendGainAt(b, 0, sampleRate, added.heard.sends[b]);
+            }
             added.held.setProgram(instrument.midiProgram);
             // A drum hit struck late would sound off the beat (ADR-0222).
             added.chases = instrument.kind != core::InstrumentKind::Percussion;
@@ -1680,7 +1684,8 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         track.now = current_->heard(track);
         if (!track.silent) {
             for (std::size_t b = 0; b < sending.size(); ++b) {
-                sending[b] = sending[b] || track.now.sends[b] > 0.0f || track.heard.sends[b] > 0.0f;
+                sending[b] = sending[b] || track.now.sends[b] > 0.0f ||
+                             track.heard.sends[b] > 0.0f || track.engine.curve.movesSend(b);
             }
         }
     }
@@ -1701,11 +1706,20 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
         }
         const Loaded::Heard heard = track.now;
         const detail::TrackLevel target = current_->level(track, heard, frame_);
+        // Each send's gain at the block's start, moved by its changes
+        // (ADR-0456).
+        std::array<float, 2> targetSends{};
+        for (std::size_t b = 0; b < targetSends.size(); ++b) {
+            targetSends[b] =
+                track.engine.sendGainAt(b, frame_, current_->sampleRate, heard.sends[b]);
+        }
         const bool moved = heard != track.heard || !pieced || track.engine.curve.empty();
-        // Into the mix (`from` and `to` 1) or a bus, at the track's level
-        // times a send's gain before the block and now.
-        const auto into = [&](float from, float to, std::span<float> toLeft,
+        // Into the mix (no bus) or a bus, at the track's level times its
+        // send's gain before the block and now.
+        const auto into = [&](std::optional<std::size_t> bus, std::span<float> toLeft,
                               std::span<float> toRight) {
+            const float from = bus ? track.sentAt[*bus] : 1.0f;
+            const float to = bus ? targetSends[*bus] : 1.0f;
             if (moved) {
                 // A fader or a send moved: over the block, so that nothing
                 // clicks. A level that holds still mixes the same either way.
@@ -1717,18 +1731,25 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             // Along its mix changes as the offline render mixes them.
             detail::mixTrackAlong(
                 [&](std::int64_t frame) {
-                    return detail::scaled(current_->level(track, heard, frame), to);
+                    const float gain =
+                        bus ? track.engine.sendGainAt(*bus, frame, current_->sampleRate,
+                                                      heard.sends[*bus])
+                            : 1.0f;
+                    return detail::scaled(current_->level(track, heard, frame), gain);
                 },
                 track.engine, std::span<const Piece>(pieces).first(pieceCount), {toLeft, toRight});
         };
-        into(1.0f, 1.0f, toMixLeft, toMixRight);
+        into(std::nullopt, toMixLeft, toMixRight);
         for (std::size_t b = 0; b < sent.size(); ++b) {
-            if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f) && !sent[b].left.empty()) {
-                into(track.heard.sends[b], heard.sends[b], sent[b].left, sent[b].right);
+            if ((heard.sends[b] > 0.0f || track.heard.sends[b] > 0.0f ||
+                 track.engine.curve.movesSend(b)) &&
+                !sent[b].left.empty()) {
+                into(b, sent[b].left, sent[b].right);
             }
         }
         track.heard = heard;
         track.applied = target;
+        track.sentAt = targetSends;
     };
     // The song's tracks; then the end of the mix: what comes back from the
     // buses, the master's chain, the clicks, which no effect changes

@@ -118,7 +118,7 @@ TEST_CASE("PersonalTemplateLibrary manages personal templates beside read-only b
     using ghostnote::core::findBuiltinRig;
     using ghostnote::core::findInstrumentPreset;
     using ghostnote::core::MeasureRepeat;
-    using ghostnote::core::PersonalTemplateError;
+    using ghostnote::core::PersonalLibraryError;
     using ghostnote::core::PersonalTemplateLibrary;
     using ghostnote::core::Rig;
     using ghostnote::core::RigBlock;
@@ -175,13 +175,13 @@ TEST_CASE("PersonalTemplateLibrary manages personal templates beside read-only b
     const auto saved =
         library.saveFromSong(source, "Drop D Rig Setup", opts, hints, "Guitars + bass");
     REQUIRE(saved.ok);
-    REQUIRE(saved.tmpl.has_value());
-    REQUIRE(!saved.warnings.empty());
-    REQUIRE(!saved.tmpl->missingSounds.empty());
+    REQUIRE(saved.entry.has_value());
+    REQUIRE(!saved.entry->warnings.empty());
+    REQUIRE(!saved.entry->tmpl.missingSounds.empty());
     REQUIRE(source.info().title == "Walkthrough Song");
     REQUIRE(!source.track(0).staff(0).measure(0).isEmpty());
 
-    const std::string savedId = saved.tmpl->id;
+    const std::string savedId = saved.entry->tmpl.id;
     REQUIRE(library.allSummaries().size() == 12);
     REQUIRE(library.personalSummaries().size() == 1);
     REQUIRE(!library.personalSummaries().front().builtIn);
@@ -189,36 +189,36 @@ TEST_CASE("PersonalTemplateLibrary manages personal templates beside read-only b
     // Duplicate a built-in template into an editable personal template.
     const auto dup = library.duplicate("rock-band");
     REQUIRE(dup.ok);
-    REQUIRE(dup.tmpl.has_value());
-    REQUIRE(dup.tmpl->name == "Rock Band (Copy)");
+    REQUIRE(dup.entry.has_value());
+    REQUIRE(dup.entry->tmpl.name == "Rock Band (Copy)");
     REQUIRE(library.personalTemplates().size() == 2);
 
     // Built-in templates remain read-only.
     REQUIRE(library.rename("rock-band", "Custom Rock").error ==
-            PersonalTemplateError::BuiltInReadOnly);
-    REQUIRE(library.remove("rock-band").error == PersonalTemplateError::BuiltInReadOnly);
+            PersonalLibraryError::BuiltInReadOnly);
+    REQUIRE(library.remove("rock-band").error == PersonalLibraryError::BuiltInReadOnly);
     REQUIRE(library.replaceFromSong("rock-band", source, opts, hints, "", true).error ==
-            PersonalTemplateError::BuiltInReadOnly);
+            PersonalLibraryError::BuiltInReadOnly);
     REQUIRE(library.saveFromSong(source, "Rock Band").error ==
-            PersonalTemplateError::BuiltInReadOnly);
+            PersonalLibraryError::BuiltInReadOnly);
 
     // Overwriting by name requires confirmation.
     const auto needsConfirm =
         library.saveFromSong(source, "Drop D Rig Setup", opts, hints, "Updated", false);
     REQUIRE(!needsConfirm.ok);
-    REQUIRE(needsConfirm.error == PersonalTemplateError::ConfirmationRequired);
+    REQUIRE(needsConfirm.error == PersonalLibraryError::ConfirmationRequired);
     REQUIRE(needsConfirm.conflictingId == savedId);
 
     const auto confirmed =
         library.saveFromSong(source, "Drop D Rig Setup", opts, hints, "Updated", true);
     REQUIRE(confirmed.ok);
-    REQUIRE(confirmed.tmpl->id == savedId);
-    REQUIRE(confirmed.tmpl->description == "Updated");
+    REQUIRE(confirmed.entry->tmpl.id == savedId);
+    REQUIRE(confirmed.entry->tmpl.description == "Updated");
 
     // Rename, instantiate two independent songs, mutate one, verify the other + template intact.
     const auto renamed = library.rename(savedId, "Drop D Studio");
     REQUIRE(renamed.ok);
-    REQUIRE(renamed.tmpl->name == "Drop D Studio");
+    REQUIRE(renamed.entry->tmpl.name == "Drop D Studio");
 
     auto songA = library.instantiate(savedId);
     auto songB = library.instantiate(savedId);
@@ -236,7 +236,7 @@ TEST_CASE("PersonalTemplateLibrary manages personal templates beside read-only b
     REQUIRE(stored->tmpl.song.track(0).name() == "Lead Drop D");
 
     // Remove the duplicated copy and original personal template.
-    REQUIRE(library.remove(dup.tmpl->id).ok);
+    REQUIRE(library.remove(dup.entry->tmpl.id).ok);
     REQUIRE(library.remove(savedId).ok);
     REQUIRE(library.personalTemplates().empty());
 }

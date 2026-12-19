@@ -76,6 +76,44 @@ Sheet {
     /// Several measures are selected: what is edited here is the caret's only.
     readonly property bool selecting: document.hasSelection
                                       && document.selectionLast > document.selectionFirst
+    /// The kind of printed symbol that opened the popup ("time", "key", "clef",
+    /// "tempo", "section"), or "" when opened for the caret's measure.
+    property string focusedKind: ""
+    /// The 0-based measure where a clicked symbol was drawn when different from
+    /// the starting measure it edits (`caretMeasure`), or -1 otherwise.
+    property int shownMeasure: -1
+    property var pendingScrollPart: null
+
+    function scrollToPart(part) {
+        if (!part || scroller.contentHeight <= scroller.height)
+            return;
+        const top = part.mapToItem(fields, 0, 0).y;
+        const maxY = Math.max(0, scroller.contentHeight - scroller.height);
+        scroller.contentY = Math.max(0, Math.min(maxY, top));
+    }
+
+    /// Focuses and expands the section matching a clicked printed symbol.
+    function focusFor(kind: string, symbol: var): void {
+        focusedKind = kind ?? "";
+        shownMeasure = (symbol && symbol.shown !== undefined) ? symbol.shown : -1;
+        if (focusedKind === "time" || focusedKind === "key" || focusedKind === "tempo") {
+            timeKeyTempoPart.open = true;
+            pendingScrollPart = timeKeyTempoPart;
+            scroller.contentY = 0;
+        } else if (focusedKind === "clef") {
+            clefPart.open = true;
+            pendingScrollPart = clefPart;
+        } else if (focusedKind === "section") {
+            sectionPart.open = true;
+            pendingScrollPart = sectionPart;
+            sectionField.forceActiveFocus();
+        } else {
+            pendingScrollPart = null;
+            scroller.contentY = 0;
+        }
+        if (opened && pendingScrollPart)
+            Qt.callLater(() => root.scrollToPart(root.pendingScrollPart));
+    }
 
     function sameMeasureLength(a: int, b: int): bool {
         if (a < 0 || b < 0 || a >= document.measureCount || b >= document.measureCount)
@@ -367,6 +405,7 @@ Sheet {
         property string scopeText: ""
         property bool open: true
         property bool first: false
+        property bool highlighted: false
         default property alias fields: grid.data
 
         Layout.fillWidth: true
@@ -395,9 +434,10 @@ Sheet {
 
             background: Rectangle {
                 radius: Theme.radiusSmall
-                color: head.hovered ? Theme.hover : "transparent"
-                border.width: head.visualFocus ? 2 : 0
-                border.color: Theme.accentInk
+                color: head.hovered ? Theme.hover
+                       : part.highlighted ? Qt.alpha(Theme.accent, 0.14) : "transparent"
+                border.width: head.visualFocus ? 2 : (part.highlighted ? 1 : 0)
+                border.color: head.visualFocus ? Theme.accentInk : Theme.accent
             }
 
             contentItem: RowLayout {
@@ -418,7 +458,7 @@ Sheet {
                         color: Theme.ink
                         elide: Text.ElideRight
                     }
-                    Label {
+                    PlainLabel {
                         Layout.fillWidth: true
                         visible: !part.open && part.summary.length > 0
                         text: part.summary
@@ -448,7 +488,7 @@ Sheet {
             columnSpacing: 6
             rowSpacing: 8
 
-            Label {
+            PlainLabel {
                 objectName: part.objectName.length > 0 ? part.objectName + "Scope" : ""
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
@@ -473,6 +513,11 @@ Sheet {
     width: 440
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    onOpened: {
+        if (pendingScrollPart)
+            Qt.callLater(() => root.scrollToPart(root.pendingScrollPart));
+    }
+    onClosed: pendingScrollPart = null
 
     contentItem: ColumnLayout {
         id: frame
@@ -497,7 +542,7 @@ Sheet {
                     color: Theme.ink
                     elide: Text.ElideRight
                 }
-                Label {
+                PlainLabel {
                     objectName: "measurePopupScopeSummary"
                     Layout.fillWidth: true
                     text: qsTr("Staff: %1 · Measure %2 of %3").arg(root.currentTrackName)
@@ -505,6 +550,16 @@ Sheet {
                     font.pixelSize: Theme.fontCaption
                     color: Theme.inkSoft
                     elide: Text.ElideRight
+                }
+                Label {
+                    objectName: "measurePopupSymbolNote"
+                    Layout.fillWidth: true
+                    visible: root.shownMeasure >= 0 && root.shownMeasure !== root.document.caretMeasure
+                    text: qsTr("Shown at measure %1; applies from measure %2.")
+                              .arg(root.shownMeasure + 1).arg(root.document.caretMeasure + 1)
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.accentInk
+                    wrapMode: Text.Wrap
                 }
                 Label {
                     Layout.fillWidth: true
@@ -559,6 +614,8 @@ Sheet {
 
                         objectName: "timeKeyTempoPart"
                         first: true
+                        highlighted: root.focusedKind === "time" || root.focusedKind === "key"
+                                     || root.focusedKind === "tempo"
                         title: qsTr("Time, key and tempo")
                         summary: root.timeSummary
                         scopeText: qsTr("Scope: All tracks · From measure %1 until the next change.")
@@ -648,6 +705,7 @@ Sheet {
                         objectName: "clefTuningPart"
                         visible: root.editor.caretClef >= 0 || root.tuning.fretted === true
                         open: false
+                        highlighted: root.focusedKind === "clef"
                         title: qsTr("Clef and tuning")
                         summary: root.clefSummary
                         scopeText: qsTr("Scope: %1 only · From measure %2 until the next change.")
@@ -739,7 +797,7 @@ Sheet {
                             currentIndex: root.keepFrets ? 1 : 0
                             onActivated: index => root.keepFrets = index === 1
                         }
-                        Label {
+                        PlainLabel {
                             objectName: "tuningRangeLabel"
                             Layout.columnSpan: 2
                             Layout.fillWidth: true
@@ -881,7 +939,7 @@ Sheet {
                                 onClicked: root.editor.setMeasureRepeat(2)
                             }
                         }
-                        Label {
+                        PlainLabel {
                             objectName: "measureRepeatRangeLabel"
                             Layout.columnSpan: 2
                             Layout.fillWidth: true
@@ -1014,6 +1072,7 @@ Sheet {
                         id: sectionPart
 
                         objectName: "sectionPart"
+                        highlighted: root.focusedKind === "section"
                         title: qsTr("Section")
                         summary: root.sectionSummary
                         scopeText: qsTr("Scope: All tracks · Starts at measure %1.")
@@ -1023,6 +1082,8 @@ Sheet {
                             text: qsTr("Section name")
                         }
                         Field {
+                            id: sectionField
+
                             objectName: "sectionField"
                             Accessible.name: qsTr("Section")
                             Layout.fillWidth: true

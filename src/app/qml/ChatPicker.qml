@@ -14,6 +14,12 @@ Popup {
     modal: true
     focus: true
     onOpened: controller.discover()
+    padding: Theme.scaled(14)
+    background: Rectangle {
+        color: Theme.surface
+        radius: Theme.scaled(14)
+        border.color: Theme.line
+    }
 
     contentItem: ColumnLayout {
         Label {
@@ -24,6 +30,8 @@ Popup {
             wrapMode: Text.Wrap
         }
         ListView {
+            id: services
+            ScrollBar.vertical: ScrollBar {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -32,18 +40,41 @@ Popup {
                 id: choice
                 required property var modelData
                 required property int index
+                readonly property bool other: !!modelData.url || modelData.name === "OpenCode"
+                visible: other === custom.checked
+                height: visible ? implicitHeight : 0
                 width: ListView.view.width
                 text: modelData.name
                 Accessible.name: text
-                contentItem: Label {
-                    textFormat: Text.PlainText
-                    text: choice.text + (choice.modelData.installed ? "" : "\n" + choice.modelData.install)
-                    wrapMode: Text.WrapAnywhere
+                highlighted: choice.text === picker.controller.destination
+                contentItem: RowLayout {
+                    ChatMark { service: choice.modelData.url || choice.text }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: choice.text
+                            color: Theme.ink
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !choice.modelData.installed
+                            textFormat: Text.PlainText
+                            color: Theme.inkSoft
+                            font.pixelSize: Theme.fontSmall
+                            text: choice.modelData.install || ""
+                            wrapMode: Text.WrapAnywhere
+                        }
+                    }
+                    Icon { visible: choice.highlighted; path: Icons.check; color: Theme.accentInk }
                 }
                 onClicked: {
                     if (!modelData.installed)
                         return;
                     if (modelData.url && !modelData.tokens) {
+                        custom.checked = true;
                         address.text = modelData.url;
                         modelField.text = modelData.model;
                         tokens.forceActiveFocus();
@@ -54,13 +85,22 @@ Popup {
                 }
             }
         }
+        Button {
+            id: custom
+            Layout.fillWidth: true
+            checkable: true
+            onCheckedChanged: services.positionViewAtBeginning()
+            text: checked ? qsTr("Back") : qsTr("Local or other model")
+        }
         TextField {
+            visible: custom.checked
             id: address
             Layout.fillWidth: true
             placeholderText: qsTr("Chat completions URL")
             Accessible.name: placeholderText
         }
         RowLayout {
+            visible: custom.checked
             Layout.fillWidth: true
             TextField {
                 id: modelField
@@ -77,6 +117,7 @@ Popup {
             }
         }
         TextField {
+            visible: custom.checked
             id: key
             Layout.fillWidth: true
             echoMode: TextInput.Password
@@ -84,6 +125,7 @@ Popup {
             Accessible.name: placeholderText
         }
         Button {
+            visible: custom.checked
             text: qsTr("Use server")
             enabled: address.text.length > 0 && modelField.text.length > 0 && tokens.acceptableInput
             onClicked: {

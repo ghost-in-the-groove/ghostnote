@@ -342,19 +342,16 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     auto* continuousViewButton = findItem(statusBar, QStringLiteral("continuousViewButton"));
     REQUIRE(orientationButton != nullptr);
     REQUIRE(chevron != nullptr);
-    REQUIRE(pageViewButton != nullptr);
-    REQUIRE(continuousViewButton != nullptr);
+    CHECK(pageViewButton == nullptr);
+    CHECK(continuousViewButton == nullptr);
 
-    // Positioned to the right of the lower-panel chevron and beside view controls.
+    // Positioned to the right of the lower-panel chevron.
     statusBar->ensurePolished();
     const QRectF chevronRect =
         chevron->mapRectToScene(QRectF(0.0, 0.0, chevron->width(), chevron->height()));
     const QRectF orientationRect = orientationButton->mapRectToScene(
         QRectF(0.0, 0.0, orientationButton->width(), orientationButton->height()));
-    const QRectF pageBtnRect = pageViewButton->mapRectToScene(
-        QRectF(0.0, 0.0, pageViewButton->width(), pageViewButton->height()));
     CHECK(chevronRect.right() <= orientationRect.left() + 0.5);
-    CHECK(orientationRect.right() <= pageBtnRect.left() + 0.5);
 
     // AccessibleControls walk at default and narrow (760px) widths.
     {
@@ -409,14 +406,19 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     CHECK(statusBar->property("readingDirection").toString() == QStringLiteral("horizontal"));
     REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
 
-    // Selecting Continuous in menu updates document.continuous and StatusBar's view buttons.
+    auto* modeGlyph = findItem(orientationButton, QStringLiteral("scoreViewModeGlyph"));
+    REQUIRE(modeGlyph != nullptr);
+    const auto pagePath = modeGlyph->property("path").toString();
+    REQUIRE_FALSE(pagePath.isEmpty());
+
+    // Both choices live in the same menu and follow external view changes.
     clickButton(continuousOption);
     CHECK(song.score.continuous());
-    CHECK(continuousViewButton->property("checked").toBool());
-    CHECK_FALSE(pageViewButton->property("checked").toBool());
-
-    // Clicking StatusBar's Page view button syncs back into ScoreOrientationMenu.
-    clickButton(pageViewButton);
+    CHECK(modeGlyph->property("path").toString() != pagePath);
+    CHECK(continuousOption->property("checked").toBool());
+    CHECK_FALSE(pageOption->property("checked").toBool());
+    song.score.setContinuous(false);
+    CHECK(modeGlyph->property("path").toString() == pagePath);
     CHECK_FALSE(song.score.continuous());
     CHECK(pageOption->property("checked").toBool());
     CHECK_FALSE(continuousOption->property("checked").toBool());

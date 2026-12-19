@@ -128,20 +128,25 @@ enum class MixParameter : std::uint8_t {
     Volume,
     Pan,
     Program,
+    ReverbSend,
+    DelaySend,
 };
 template <>
 struct EnumNames<MixParameter> {
-    static constexpr auto kNames = std::to_array<std::string_view>({"volume", "pan", "program"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"volume", "pan", "program", "reverb-send", "delay-send"});
 };
-static_assert(namesEnd(MixParameter::Program));
+static_assert(namesEnd(MixParameter::DelaySend));
 
-/// A track's volume or pan changing during the song (ADR-0191): from
-/// `offset` whole notes into `measure` on, the parameter is `value`, in
-/// TrackMix's range (volume 0 to 1, pan -1 to 1). A gradual change moves from
+/// A track's volume, pan or send changing during the song (ADR-0191,
+/// ADR-0456): from `offset` whole notes into `measure` on, the parameter is
+/// `value`, in TrackMix's range (volume 0 to 1, pan -1 to 1) or TrackSends'
+/// (0 to 1). A gradual change moves from
 /// there to the next change of the same parameter, reached at that change; with
 /// none after it, it holds. Before a parameter's first change, TrackMix holds.
 /// A program change (ADR-0208) is a whole number from 0 to 127 and never
-/// gradual; before the first one, the instrument's program holds.
+/// gradual; before the first one, the instrument's program holds. Before a
+/// send's first change, the track's TrackSends holds.
 struct MixChange {
     std::size_t measure = 0;
     Fraction offset{};

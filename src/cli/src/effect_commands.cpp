@@ -17,6 +17,7 @@
 #include <ghostnote/core/delay_repeats.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/eq_response.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -538,6 +539,18 @@ void writeChain(JsonWriter& out, std::span<const Effect> chain) {
     out.endArray();
 }
 
+// A track's send changes during the song (ADR-0456): the mix changes of its
+// reverb and delay sends, in order.
+void forEachSendChange(const core::Track& track, const auto& visit) {
+    for (const core::MixChange& change : track.mixChanges()) {
+        if (change.parameter == core::MixParameter::ReverbSend) {
+            visit("reverb", change);
+        } else if (change.parameter == core::MixParameter::DelaySend) {
+            visit("delay", change);
+        }
+    }
+}
+
 // effects FILE: each track with effects or sends, then each bus's chain.
 int runSong(bool json, const std::string& file) {
     const auto opened = openSong(file);
@@ -553,7 +566,8 @@ int runSong(bool json, const std::string& file) {
     bool any = false;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const core::Track& track = song.track(t);
-        if (track.effects().empty() && !sent(track.sends())) {
+        const bool moving = core::hasSendChanges(track);
+        if (track.effects().empty() && !sent(track.sends()) && !moving) {
             continue;
         }
         any = true;
@@ -564,6 +578,13 @@ int runSong(bool json, const std::string& file) {
                 std::cout << std::format("  sends reverb {}, delay {}\n", track.sends().reverb,
                                          track.sends().delay);
             }
+            forEachSendChange(track, [](std::string_view bus, const core::MixChange& change) {
+                std::cout << std::format("  send change: {} {} at measure {}{}{}\n", bus,
+                                         change.value, change.measure + 1,
+                                         change.offset.isZero() ? ""
+                                                                : " + " + change.offset.toString(),
+                                         change.gradual ? ", gradual" : "");
+            });
             continue;
         }
         out.beginObject().field("track", t).field("name", track.name()).key("effects");
@@ -571,9 +592,22 @@ int runSong(bool json, const std::string& file) {
         out.key("sends")
             .beginObject()
             .field("reverb", track.sends().reverb)
-            .field("delay", track.sends().delay)
-            .endObject()
-            .endObject();
+            .field("delay", track.sends().delay);
+        if (moving) {
+            out.key("changes").beginArray();
+            forEachSendChange(track, [&](std::string_view bus, const core::MixChange& change) {
+                out.beginObject().field("measure", change.measure);
+                if (!change.offset.isZero()) {
+                    out.field("offset", change.offset.toString());
+                }
+                out.field("send", bus)
+                    .field("value", change.value)
+                    .field("gradual", change.gradual);
+                out.endObject();
+            });
+            out.endArray();
+        }
+        out.endObject().endObject();
     }
     out.endArray().key("buses").beginObject();
     for (const core::Bus bus : core::enumValues<core::Bus>()) {

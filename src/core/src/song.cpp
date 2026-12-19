@@ -567,6 +567,12 @@ void Song::swapMixChanges(std::size_t index, std::vector<MixChange>& changes) {
                 throw std::invalid_argument("Song: pan must be from -1 to 1");
             }
             break;
+        case MixParameter::ReverbSend:
+        case MixParameter::DelaySend:
+            if (!(change.value >= 0.0 && change.value <= 1.0)) {
+                throw std::invalid_argument("Song: a send must be from 0 to 1");
+            }
+            break;
         case MixParameter::Program:
             if (!(change.value >= 0.0 && change.value <= 127.0) ||
                 change.value != std::floor(change.value) || change.gradual) {

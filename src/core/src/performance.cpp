@@ -22,9 +22,6 @@ namespace {
 // Voices times measures from which the voices are read on several threads.
 constexpr std::size_t kParallelVoiceMeasures = 4096;
 
-// Velocity between two neighbouring dynamics (mf 80, f 96).
-constexpr int kDynamicStep = 16;
-
 // Beats of one voice under one hairpin, in whole notes from the start of the
 // song.
 struct HairpinSpan {

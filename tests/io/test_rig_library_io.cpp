@@ -213,6 +213,10 @@ TEST_CASE("rig library: listing opens only what changed", "[io][rig][library]") 
         CHECK_FALSE(listing->indexProblem.empty());
         CHECK(listing->index.entries.size() == 3);
         CHECK(counting.calls == 3);
+        // The marks it may have held are kept aside, not written over.
+        const fs::path aside = folder / (std::string(io::kRigIndexFile) + ".unreadable");
+        CHECK(fs::exists(aside));
+        CHECK(listing->indexProblem.find(".unreadable") != std::string::npos);
         const auto next = io::listRigLibrary(folder, counting.reader());
         CHECK(next->indexProblem.empty());
     }

@@ -36,65 +36,64 @@ Item {
         }
     }
 
-    DragHandler {
-        id: drag
+    property bool armed: false
+    property bool dragging: false
+    property bool moving: false
+    property point start
+    property point end
+    property int modifiers: 0
 
-        // Share the paper with both tap handlers so a press can still
-        // open a symbol or position playback until it becomes a drag.
-        parent: root.parent
+    function begin(at: point, keys: int, mouse: bool) {
+        armed = selecting && mouse;
+        dragging = false;
+        start = at;
+        end = at;
+        modifiers = keys;
+    }
 
-        property bool moving: false
-        property point start
-        property point end
-        property int modifiers: 0
-
-        enabled: root.selecting
-        target: null
-        // Grips and barline MouseAreas own their press through release.
-        grabPermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType
-                         | PointerHandler.ApprovesTakeOverByAnything
-        acceptedDevices: PointerDevice.Mouse
-        acceptedButtons: Qt.LeftButton
-        onCentroidChanged: {
-            if (active)
-                end = centroid.position;
-        }
-        onActiveChanged: {
-            if (active) {
-                start = centroid.pressPosition;
-                end = centroid.position;
-                modifiers = centroid.modifiers;
-                moving = ScoreNotePicker.hit(root.document, root.pageIndex,
-                                            Qt.point(start.x / root.unit, start.y / root.unit));
-                root.gestureStarted();
-            }
-        }
-        onGrabChanged: (transition, point) => {
-            if (transition !== PointerDevice.UngrabExclusive || !enabled)
-                return;
-            const a = Qt.point(start.x / root.unit, start.y / root.unit);
-            const b = Qt.point(end.x / root.unit, end.y / root.unit);
-            if (moving) {
-                ScoreNotePicker.drop(root.document, root.pageIndex, a, b,
-                                     (modifiers & Qt.AltModifier) !== 0);
-            } else if (modifiers & Qt.AltModifier) {
-                ScoreNotePicker.copyMeasure(root.document, root.pageIndex, a, b);
-            } else {
-                ScoreNotePicker.marquee(root.document, root.pageIndex,
-                                        Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),
-                                        (modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-            }
+    function updatePointer(at: point) {
+        if (!armed || !selecting)
+            return;
+        end = at;
+        if (!dragging && Math.hypot(end.x - start.x, end.y - start.y) >= Qt.styleHints.startDragDistance) {
+            moving = ScoreNotePicker.hit(document, pageIndex, Qt.point(start.x / unit, start.y / unit));
+            dragging = true;
+            gestureStarted();
         }
     }
 
+    function cancel() {
+        armed = false;
+        dragging = false;
+    }
+
+    function finish(at: point): bool {
+        updatePointer(at);
+        const apply = armed && dragging && selecting;
+        cancel();
+        if (!apply)
+            return false;
+        const a = Qt.point(start.x / unit, start.y / unit);
+        const b = Qt.point(end.x / unit, end.y / unit);
+        if (moving) {
+            ScoreNotePicker.drop(document, pageIndex, a, b, (modifiers & Qt.AltModifier) !== 0);
+        } else if (modifiers & Qt.AltModifier) {
+            ScoreNotePicker.copyMeasure(document, pageIndex, a, b);
+        } else {
+            ScoreNotePicker.marquee(document, pageIndex, Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),
+                                    (modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
+        }
+        return true;
+    }
+
     Rectangle {
-        visible: drag.active
-        x: drag.moving ? drag.end.x - width / 2 : Math.min(drag.start.x, drag.end.x)
-        y: drag.moving ? drag.end.y - height / 2 : Math.min(drag.start.y, drag.end.y)
-        width: drag.moving ? root.unit * 1.8 : Math.abs(drag.end.x - drag.start.x)
-        height: drag.moving ? root.unit * 1.35 : Math.abs(drag.end.y - drag.start.y)
-        radius: drag.moving ? height / 2 : 2
-        color: Qt.alpha(Theme.pageAccent, drag.moving ? 0.6 : 0.12)
+        visible: root.dragging
+        x: root.moving ? root.end.x - width / 2 : Math.min(root.start.x, root.end.x)
+        y: root.moving ? root.end.y - height / 2 : Math.min(root.start.y, root.end.y)
+        width: root.moving ? root.unit * 1.8 : Math.abs(root.end.x - root.start.x)
+        height: root.moving ? root.unit * 1.35 : Math.abs(root.end.y - root.start.y)
+        radius: root.moving ? height / 2 : 2
+        color: Qt.alpha(Theme.pageAccent, root.moving ? 0.6 : 0.12)
         border.color: Theme.pageAccentInk
     }
 }

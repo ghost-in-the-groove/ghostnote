@@ -1787,7 +1787,22 @@ Item {
 
                                 acceptedButtons: Qt.LeftButton
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
+                                grabPermissions: noteTools.selecting && point.device.type === PointerDevice.Mouse
+                                                 ? PointerHandler.TakeOverForbidden
+                                                 : PointerHandler.ApprovesTakeOverByAnything
+                                onPressedChanged: {
+                                    if (pressed)
+                                        noteTools.begin(point.position, point.modifiers,
+                                                        point.device.type === PointerDevice.Mouse);
+                                }
+                                onPointChanged: {
+                                    if (pressed)
+                                        noteTools.updatePointer(point.position);
+                                }
+                                onCanceled: noteTools.cancel()
                                 onTapped: eventPoint => {
+                                    if (noteTools.finish(eventPoint.position))
+                                        return;
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;
                                     const y = eventPoint.position.y / scale;

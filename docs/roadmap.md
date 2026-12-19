@@ -768,8 +768,15 @@ limits.
         `+21.48 ms` / `~134 ns/note` with `startOffset` reorder,
         `docs/performance.md`)
   - [x] The audio thread as it is: nothing it does allocates or locks
-  - [ ] The panel's memory, the processor while it follows playback and the
-        time of an edit made in it recorded in `docs/performance.md`
+  - [x] The panel's memory, the processor while it follows playback and the
+        time of an edit made in it recorded in `docs/performance.md` (2026-12-19
+        `release` package + `bench`: `+10.6`/`+29.5 MiB` WS and `+0.0`/`+14.7 MiB`
+        private idle, `+28.0`/`+27.2 MiB` WS and `+15.8`/`+11.9 MiB` private
+        playing on `large`/`huge`; playback follow `+4.15 %`/`+4.87 %` of 1 core
+        at `62.4`/`62.6 frames/s` with `0` extra wake-ups and `0` audio overruns;
+        live drag preview `102.65 µs`, `NotesLaneView::paint` `8.33 ms`,
+        `ScoreDocument` edit dispatch `0.64–0.73 ms` and full round-trip
+        `40.4–47.8 ms`)
 - [ ] Simple, done for the player, nothing lost: held by tests and by the app's
       smoke test
   - [ ] Few controls and no settings to make it work: what it needs it takes

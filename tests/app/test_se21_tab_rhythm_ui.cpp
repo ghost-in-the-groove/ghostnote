@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Per-track tablature rhythm control in the app layer (SE-21): ScoreDocument
 // state, LayoutMemories caching, PDF export, track add/remove/undo tracking,
-// and SongPane QML UI (Auto/Show/Hide, voice explanation, disabled state, and
-// keyboard/accessible controls).
+// and the tablature-only rhythm switch in SongPane.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
@@ -447,8 +446,7 @@ TEST_CASE("SE-21: exportPdf uses each track's selected TabRhythm", "[app][se21]"
     CHECK(pdfShown.size() > pdfSuppressed.size());
 }
 
-TEST_CASE("SE-21: SongPane Track display exposes Auto/Show/Hide, voice note, disabled state, and "
-          "accessible controls",
+TEST_CASE("SE-21: SongPane offers a per-track rhythm switch only for tablature alone",
           "[app][se21][qml]") {
     ScoreDocument score;
     score.newSong(QStringLiteral("electric-guitar"));
@@ -484,69 +482,52 @@ TEST_CASE("SE-21: SongPane Track display exposes Auto/Show/Hide, voice note, dis
     QCoreApplication::processEvents();
 
     auto* control = findItem(songPane, QStringLiteral("trackTabRhythmControl"));
-    auto* note = findItem(songPane, QStringLiteral("trackTabRhythmNote"));
-    auto* tabButton = findItem(songPane, QStringLiteral("trackTablatureButton"));
     REQUIRE(control != nullptr);
-    REQUIRE(note != nullptr);
-    REQUIRE(tabButton != nullptr);
+    CHECK_FALSE(control->isVisible());
+    CHECK_FALSE(control->isEnabled());
 
-    // Track 0 is fretted and defaults to Both (tablature shown) + Auto.
-    CHECK(control->isVisible());
-    CHECK(control->isEnabled());
-    CHECK(control->property("currentIndex").toInt() == 0);
-    CHECK(note->property("text").toString().contains(QStringLiteral("first voice with notes")));
-
-    // Activating Show and Hide through the QML control updates ScoreDocument.
-    QMetaObject::invokeMethod(control, "activated", Q_ARG(int, 1));
-    QCoreApplication::processEvents();
-    CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmShow);
-    CHECK(control->property("currentIndex").toInt() == 1);
-
-    QMetaObject::invokeMethod(control, "activated", Q_ARG(int, 2));
-    QCoreApplication::processEvents();
-    CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmHide);
-    CHECK(control->property("currentIndex").toInt() == 2);
-
-    // Accessible controls check passes while enabled, and Tab stops select choices.
+    score.setTrackView(0, View::Tablature);
+    REQUIRE(settle([&] { return !score.busy() && control->isVisible(); }));
+    REQUIRE(control->isEnabled());
+    CHECK(control->property("checked").toBool());
+    CHECK_FALSE(control->property("iconPath").toString().isEmpty());
+    CHECK(control->activeFocusOnTab());
     AccessibleControls accessible;
     accessible.walk(songPane);
     CHECK(accessible.problems().isEmpty());
-    const QList<QQuickItem*> stops = ghostnote::app::tabStops(control);
-    REQUIRE(stops.size() == 3);
-    QMetaObject::invokeMethod(stops.at(0), "choose");
-    QCoreApplication::processEvents();
-    CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmAuto);
-    QMetaObject::invokeMethod(stops.at(2), "choose");
-    QCoreApplication::processEvents();
-    CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmHide);
 
-    // Turning off tablature (Standard view) disables the choice and explains why.
-    score.setTrackView(0, View::Standard);
+    REQUIRE(QMetaObject::invokeMethod(control, "click"));
     REQUIRE(settle([&score] { return !score.busy(); }));
-    QCoreApplication::processEvents();
-    CHECK(control->isVisible());
-    CHECK_FALSE(control->isEnabled());
-    CHECK(note->property("text").toString().contains(QStringLiteral("Show tablature")));
-    CHECK(note->property("text").toString().contains(QStringLiteral("first voice with notes")));
-
-    // Activating while disabled does not change ScoreDocument.
-    QMetaObject::invokeMethod(control, "activated", Q_ARG(int, 0));
-    QCoreApplication::processEvents();
     CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmHide);
+    CHECK_FALSE(control->property("checked").toBool());
 
-    // Re-enabling tablature restores the control and remembers the track's Hide choice.
+    for (const View view : {View::Standard, View::Both}) {
+        score.setTrackView(0, view);
+        REQUIRE(settle([&score] { return !score.busy(); }));
+        CHECK_FALSE(control->isVisible());
+        CHECK_FALSE(control->isEnabled());
+    }
     score.setTrackView(0, View::Tablature);
     REQUIRE(settle([&score] { return !score.busy(); }));
-    QCoreApplication::processEvents();
-    CHECK(control->isEnabled());
-    CHECK(control->property("currentIndex").toInt() == 2);
+    CHECK(control->isVisible());
+    CHECK_FALSE(control->property("checked").toBool());
 
-    // Track 1 (piano, no tuning/tablature) hides Track display and disables the control.
-    score.focusTrack(1);
+    score.focusTrack(1); // Piano has no tablature.
     REQUIRE(settle([&score] { return !score.busy(); }));
-    QCoreApplication::processEvents();
     CHECK_FALSE(control->isVisible());
     CHECK_FALSE(control->isEnabled());
+    score.focusTrack(0);
+    REQUIRE(settle([&] { return !score.busy() && control->isVisible(); }));
+    CHECK_FALSE(control->property("checked").toBool());
+
+    // Auto restores the rhythm here without duplicating it in the combined view.
+    REQUIRE(QMetaObject::invokeMethod(control, "click"));
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    CHECK(score.trackTabRhythm(0) == TabRhythm::TabRhythmAuto);
+    CHECK(control->property("checked").toBool());
+    score.setTrackView(0, View::Both);
+    REQUIRE(settle([&score] { return !score.busy(); }));
+    CHECK_FALSE(control->isVisible());
 
     QStringList warningTexts;
     for (const QQmlError& warning : warnings) {

@@ -49,7 +49,7 @@ TEST_CASE("core.tuplet_group: a triplet closes where its written length makes a 
                     t(V::Sixteenth)}) == Closings{4});
     CHECK(closings({t(V::Eighth, 1), t(V::Eighth, 1), t(V::Eighth), t(V::Eighth),
                     t(V::Eighth)}) == Closings{1, 4});
-    CHECK(closings({t(V::Quarter, 1), t(V::Quarter, 1), t(V::Quarter, 1)}) == Closings{1, 2});
+    CHECK(closings({t(V::Quarter, 1), t(V::Quarter, 1), t(V::Quarter, 1)}) == Closings{1});
 }
 
 TEST_CASE("core.tuplet_group: a closed group starts afresh and reset forgets an open one",

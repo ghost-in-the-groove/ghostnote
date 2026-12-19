@@ -2988,6 +2988,30 @@
         <translation>Cargando…</translation>
     </message>
     <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Snap to the zoom level and tuplets</source>
+        <translation>Ajustar según el zoom y los grupos irregulares</translation>
+    </message>
+    <message>
+        <source>Snap and insert notes at %1</source>
+        <translation>Ajustar e insertar notas de %1</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
+    </message>
+    <message>
         <source>Show only pitches in use</source>
         <translation>Mostrar solo las alturas en uso</translation>
     </message>

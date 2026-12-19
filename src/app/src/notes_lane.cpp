@@ -40,7 +40,7 @@ constexpr int kFoldedEmptyHigh = 72;  // C5
 constexpr int kMiddleC = 60;
 constexpr double kWindowMarginSeconds = 1e-6;
 constexpr double kSnapStepMinPixels = 24.0;
-constexpr int kMinSnapDenominator = 16;
+constexpr core::Fraction kShortestStraightStep(1, 64);
 
 bool isBlackKey(int midiKey) noexcept {
     switch (midiKey % core::kSemitonesPerOctave) {
@@ -670,13 +670,12 @@ void collectMeasureTupletSpans(const core::Song& song, std::size_t measureIndex,
 }
 
 core::Fraction straightSnapStep(double measureSeconds, double pixelsPerSecond,
-                                const core::TimeSignature& sig) noexcept {
+                                const core::TimeSignature& sig, core::Fraction minStep) noexcept {
     const core::Fraction measureLength = sig.measureLength();
     if (!(measureLength > core::Fraction{})) {
         return {};
     }
     core::Fraction step = sig.pulseLength();
-    const core::Fraction minStep(1, kMinSnapDenominator);
     if (!(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
         return step;
     }
@@ -716,7 +715,7 @@ core::Fraction tupletSpanStep(double measureSeconds, double pixelsPerSecond,
         return measurePixels * (f / measureLength).toDouble();
     };
     const core::Fraction minStep =
-        std::min(span.baseStep, core::Fraction(1, kMinSnapDenominator) * span.tuplet.ratio());
+        std::min(span.baseStep, core::Fraction(1, 16) * span.tuplet.ratio());
     core::Fraction step = sig.pulseLength();
 
     if (span.groupStep > step) {
@@ -788,7 +787,8 @@ core::Fraction tupletSpanStep(double measureSeconds, double pixelsPerSecond,
 core::Fraction snapStepForMeasureSpans(double measureSeconds, double pixelsPerSecond,
                                        const core::TimeSignature& sig, const TupletSpanList& spans,
                                        bool hasStraight) noexcept {
-    const core::Fraction straight = straightSnapStep(measureSeconds, pixelsPerSecond, sig);
+    const core::Fraction straight =
+        straightSnapStep(measureSeconds, pixelsPerSecond, sig, kShortestStraightStep);
     if (spans.empty()) {
         return straight;
     }
@@ -1271,7 +1271,7 @@ core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMea
 MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex,
                                 double measureSeconds, double pixelsPerSecond, double share,
                                 bool roundNearest, std::optional<std::size_t> track,
-                                std::size_t staff) noexcept {
+                                std::size_t staff, core::Fraction straightMinimum) noexcept {
     if (measureIndex >= song.measureCount()) {
         return {};
     }
@@ -1292,7 +1292,7 @@ MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex
 
     core::Fraction regionStart{};
     core::Fraction regionEnd = measureLength;
-    core::Fraction step = straightSnapStep(measureSeconds, pixelsPerSecond, sig);
+    core::Fraction step = straightSnapStep(measureSeconds, pixelsPerSecond, sig, straightMinimum);
 
     if (!spans.empty()) {
         core::Fraction cursor{};
@@ -1361,7 +1361,7 @@ MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex
 std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
                                               std::span<const PitchRow> rows, double rowHeight,
                                               double scrollY, double x, double y, std::size_t track,
-                                              std::size_t staff) {
+                                              std::size_t staff, core::Fraction fixedStep) {
     const audio::Sequence& sequence = time.sequence();
     const core::Song& song = time.song();
     const std::span<const audio::PlayedMeasure> played = sequence.measures();
@@ -1411,12 +1411,23 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
     const double length = playedMeasure.end - playedMeasure.start;
     const double share =
         length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;
-    const MeasureSnap snapped = snapOffsetInMeasure(
-        song, sourceMeasure, length, time.pixelsPerSecond(), share, false, trackOpt, staff);
+    MeasureSnap snapped;
+    if (fixedStep > core::Fraction{}) {
+        const double count = (measureLength / fixedStep).toDouble();
+        const auto index = static_cast<std::int64_t>(
+            std::min(std::floor(share * count + 1e-9), std::ceil(count) - 1.0));
+        snapped = {.offset = core::Fraction(index) * fixedStep, .step = fixedStep};
+    } else {
+        snapped = snapOffsetInMeasure(song, sourceMeasure, length, time.pixelsPerSecond(), share,
+                                      false, trackOpt, staff, kShortestStraightStep);
+    }
+    const double scale = length * time.pixelsPerSecond() / measureLength.toDouble();
     return NotesLanePlace{.measure = sourceMeasure,
                           .offset = snapped.offset,
                           .step = snapped.step,
-                          .key = rows[static_cast<std::size_t>(row)].key};
+                          .key = rows[static_cast<std::size_t>(row)].key,
+                          .x = time.x(playedMeasure.start) + snapped.offset.toDouble() * scale,
+                          .width = snapped.step.toDouble() * scale};
 }
 
 std::vector<core::RollNoteRef> notesLaneOrderedNotes(const core::Song& song, std::size_t track,

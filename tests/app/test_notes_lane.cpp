@@ -1119,6 +1119,8 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
                                           (row60 + 0.5) * rowH, 0, 0);
         REQUIRE(cRep.has_value());
         CHECK(cRep->measure == 0);
+        CHECK(cRep->x == Approx(120.0));
+        CHECK(cRep->width == Approx(30.0));
 
         // Wide zoom: 1 measure (2s) = 480px -> 1/4 = 120px, 1/8 = 60px, 1/16 = 30px >= 24px!
         const TimeWindow wide{.start = 0.0, .pixelsPerSecond = 240.0, .width = 1600.0};
@@ -1127,6 +1129,16 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         REQUIRE(c16.has_value());
         CHECK(c16->step == Fraction(1, 16));
         CHECK(c16->offset == Fraction(1, 16));
+
+        // At 24 pixels per cell the straight grid can reach the shortest input value.
+        const TimeWindow fine{.start = 0.0, .pixelsPerSecond = 384.0, .width = 800.0};
+        const TimeWindow finer{.start = 0.0, .pixelsPerSecond = 768.0, .width = 800.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, fine), 0) == Fraction(1, 32));
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, finer), 0) == Fraction(1, 64));
+        const auto c64 = notesLaneCellAt(PlayedTime(seq, song, finer), rows, rowH, 0.0, 25.0,
+                                         (row60 + 0.5) * rowH);
+        REQUIRE(c64);
+        CHECK(c64->offset == Fraction(1, 64));
 
         // Invalid / out of bounds -> nullopt.
         CHECK_FALSE(
@@ -1240,6 +1252,114 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         CHECK(notesLaneNavigate(song, ordered[2], 0, -1) == ordered[1]); // G3 -> E3 in chord
         CHECK(notesLaneNavigate(song, ordered[1], 0, -1) == ordered[0]); // E3 -> C3 in chord
         CHECK_FALSE(notesLaneNavigate(song, ordered[0], 0, -1).has_value());
+    }
+}
+
+TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "[app][lower]") {
+    using ghostnote::core::Fraction;
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setInputValue(16);
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 16, 67);
+    REQUIRE(loaded.laidOut());
+    const Song before = *doc.song();
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(800.0);
+    axis.zoomAround(3.0, 0.0);
+    NotesLaneView lane(window.contentItem());
+    lane.setSize(QSizeF(800.0, 220.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    lane.centreOnCaret();
+    QImage image(800, 220, QImage::Format_ARGB32_Premultiplied);
+    {
+        QPainter painter(&image);
+        lane.paint(&painter);
+    }
+    REQUIRE(lane.bars().size() == 1);
+    const NoteBar bar = lane.bars().front();
+    const double left = static_cast<double>(bar.x);
+    const double right = left + static_cast<double>(bar.width);
+    const double writtenWidth = static_cast<double>(bar.writtenWidth);
+    const double y = (bar.row + 0.5) * lane.rowHeight() - lane.scrollY();
+    const auto gesture = [&](QPointF from, QPointF to) {
+        QMouseEvent press(QEvent::MouseButtonPress, from, from, Qt::LeftButton, Qt::LeftButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&lane, &press);
+        if (from != to) {
+            QMouseEvent move(QEvent::MouseMove, to, to, Qt::NoButton, Qt::LeftButton,
+                             Qt::NoModifier);
+            QCoreApplication::sendEvent(&lane, &move);
+            CHECK(*doc.song() == before);
+            QPainter painter(&image);
+            lane.paint(&painter);
+            REQUIRE(lane.bars().size() == 1);
+            const auto& preview = lane.bars().front();
+            if (from.y() == to.y()) {
+                CHECK(static_cast<double>(preview.width) == Approx(to.x() - left).margin(0.1));
+            } else {
+                CHECK(static_cast<double>(preview.x) == Approx(left));
+                CHECK(preview.row == bar.row + 1);
+            }
+        }
+        QMouseEvent release(QEvent::MouseButtonRelease, to, to, Qt::LeftButton, Qt::NoButton,
+                            Qt::NoModifier);
+        QCoreApplication::sendEvent(&lane, &release);
+    };
+    const auto checkNote = [&](Fraction offset, NoteValue value, int key) {
+        REQUIRE(loaded.laidOut());
+        REQUIRE(doc.rollSelection().size() == 1);
+        const auto ref = doc.rollSelection().front();
+        const auto& voice = doc.song()->track(0).staff(0).measure(0).voices[0];
+        REQUIRE(ref.beat < voice.beats.size());
+        CHECK(voice.startOf(ref.beat) == offset);
+        CHECK(voice.beats[ref.beat].duration == Duration(value));
+        CHECK(voice.beats[ref.beat].notes.at(ref.note).pitch.midiNumber() == key);
+        doc.undo();
+        REQUIRE(loaded.laidOut());
+        CHECK(*doc.song() == before);
+    };
+    SECTION("vertical drag with a little hand movement keeps the written onset") {
+        const QPointF body(left + 4.0, y);
+        gesture(body, body + QPointF(1.0, lane.rowHeight()));
+        checkNote(Fraction(1, 16), NoteValue::Sixteenth, 66);
+    }
+    SECTION("fixed grid resizes by dragging the right edge at a modest zoom") {
+        REQUIRE(lane.setProperty("gridDenominator", 32));
+        gesture({right - 1.0, y}, {left + writtenWidth * 0.5, y});
+        checkNote(Fraction(1, 16), NoteValue::ThirtySecond, 67);
+    }
+    SECTION("automatic snap lets a short note shrink inside a coarse cell") {
+        gesture({right - 1.0, y}, {left + writtenWidth * 0.25, y});
+        checkNote(Fraction(1, 16), NoteValue::SixtyFourth, 67);
+    }
+    SECTION("fixed grid inserts one cell even after a longer note") {
+        REQUIRE(lane.setProperty("gridDenominator", 64));
+        const QPointF cell(left + writtenWidth * 2.375, y);
+        QHoverEvent hover(QEvent::HoverMove, cell, cell, cell);
+        QCoreApplication::sendEvent(&lane, &hover);
+        image.fill(Qt::transparent);
+        {
+            QPainter painter(&image);
+            lane.paint(&painter);
+        }
+        const auto pixel = cell.toPoint();
+        CHECK(image.pixelColor(pixel).alpha() >
+              image.pixelColor(pixel + QPoint(qRound(writtenWidth * 0.25), 0)).alpha());
+        gesture(cell, cell);
+        checkNote(Fraction(13, 64), NoteValue::SixtyFourth, 67);
+    }
+    SECTION("keyboard nudges use the chosen step") {
+        REQUIRE(lane.setProperty("gridDenominator", 64));
+        lane.moveSelectionByGrid(1);
+        checkNote(Fraction(5, 64), NoteValue::Sixteenth, 67);
+    }
+    SECTION("fixed grid resizes by keyboard") {
+        REQUIRE(lane.setProperty("gridDenominator", 32));
+        lane.resizeSelectionByGrid(-1);
+        checkNote(Fraction(1, 16), NoteValue::ThirtySecond, 67);
     }
 }
 

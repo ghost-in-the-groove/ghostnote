@@ -317,8 +317,8 @@ Rig::Rig() noexcept = default;
 Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
          std::span<const TempoPoint> tempi, WidthOf widthOf, bool exporting,
          const CaptureSource* captures, const RigLanes& lanes)
-    : blocks_(given.blocks.size()), stereoIn_(stereoIn),
-      offered_(given.blocks.size()), captured_(given.blocks.size()), sampleRate_(sampleRate) {
+    : blocks_(given.blocks.size()), stereoIn_(stereoIn), offered_(given.blocks.size()),
+      captured_(given.blocks.size()), sampleRate_(sampleRate) {
     std::optional<core::Rig> own;
     const core::Rig& rig = standingOf(given, own);
     setInputLevel(1.0, rig.trim, true);

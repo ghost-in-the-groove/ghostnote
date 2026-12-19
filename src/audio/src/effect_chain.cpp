@@ -36,7 +36,8 @@ constexpr double kNotHeld = std::numeric_limits<double>::quiet_NaN();
 } // namespace
 
 EffectProcessor::EffectProcessor(const core::Effect& effect)
-    : kind_(effect.kind), id_(effect.id), values_(std::make_unique<std::atomic<double>[]>(effect.values.size())),
+    : kind_(effect.kind), id_(effect.id),
+      values_(std::make_unique<std::atomic<double>[]>(effect.values.size())),
       bypassed_(effect.bypassed),
       held_(std::make_unique<std::atomic<double>[]>(effect.values.size())), taken_(effect.values),
       off_(effect.bypassed) {

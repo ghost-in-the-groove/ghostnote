@@ -371,8 +371,7 @@ TEST_CASE("EffectChain: a chain made anew runs the effects of the one before it 
 
 TEST_CASE("EffectChain: an effect another chain cannot run as it is is made anew",
           "[audio][effects]") {
-    const std::vector<Effect> before{numbered(room(2.0), 1), numbered(utility(-3.0), 2),
-                                     room(2.0)};
+    const std::vector<Effect> before{numbered(room(2.0), 1), numbered(utility(-3.0), 2), room(2.0)};
     EffectChain old(before, kRate);
     sound(old, 4800);
     // Another identifier, none (as the old chain's last), or another kind

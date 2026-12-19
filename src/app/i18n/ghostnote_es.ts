@@ -13154,7 +13154,7 @@
     <message>
         <source>Cannot separate grace notes from their main beat.</source>
         <translation>No se pueden separar las notas de adorno de su golpe principal.</translation>
-      </message>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::PersonalTuningsModel</name>

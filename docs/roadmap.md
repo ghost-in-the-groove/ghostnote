@@ -2104,7 +2104,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [x] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
-- [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
+- [x] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [ ] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM

@@ -4754,6 +4754,10 @@
         <translation>A la doble coda</translation>
     </message>
     <message>
+        <source>Shown at measure %1; applies from measure %2.</source>
+        <translation>Mostrado en el compás %1; se aplica desde el compás %2.</translation>
+    </message>
+    <message>
         <source>Barline style</source>
         <translation>Estilo de barra</translation>
     </message>

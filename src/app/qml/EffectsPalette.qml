@@ -268,6 +268,7 @@ Rectangle {
 
         implicitWidth: Theme.tool
         implicitHeight: root.tileHeight
+        width: Math.max(Theme.tool, implicitWidth)
         // Tab reaches it (ADR-0235); a click leaves the keyboard with the score.
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
@@ -947,6 +948,7 @@ Rectangle {
                                     id: tupletMenuBtn
 
                                     objectName: "entryTupletMenuBtn"
+                                    implicitWidth: 20
                                     path: Icons.chevronDown
                                     tip: qsTr("Other tuplets (%1 to %2)")
                                          .arg(KeyNames.native("Ctrl+2")).arg(KeyNames.native("Ctrl+9"))
@@ -1017,6 +1019,7 @@ Rectangle {
                                         readonly property color hue: Theme.voiceHue(voiceNum, false)
 
                                         objectName: "paletteVoiceBtn" + voiceNum
+                                        implicitWidth: 26
                                         active: root.document.caretVoice === voiceNum
                                         tip: qsTranslate("EntryBar", "Voice %1").arg(voiceNum)
                                         keys: KeyNames.native("Alt+" + voiceNum)
@@ -1061,6 +1064,7 @@ Rectangle {
                                     id: allVoicesTile
 
                                     objectName: "paletteAllVoicesBtn"
+                                    implicitWidth: 26
                                     active: !root.dimInactiveVoices
                                     tip: active ? qsTranslate("EntryBar", "Showing all voices: click to dim the others")
                                                 : qsTranslate("EntryBar", "Show all voices")
@@ -1093,6 +1097,7 @@ Rectangle {
                                     id: voiceActionsTile
 
                                     objectName: "paletteVoiceActionsBtn"
+                                    implicitWidth: 22
                                     path: Icons.chevronDown
                                     tip: qsTranslate("EntryBar", "Voice actions")
                                     Accessible.role: Accessible.Button

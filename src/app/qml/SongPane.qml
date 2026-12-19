@@ -35,7 +35,6 @@ Rectangle {
     /// shows; none, it reads none.
     property MeterHub meters: null
 
-    readonly property real fullWidth: width
     /// The width of the names before the fields.
     readonly property real labelWidth: 92
 
@@ -436,7 +435,7 @@ Rectangle {
 
                 x: 14
                 y: 2
-                width: root.fullWidth - 29
+                width: Math.max(0, root.width - 29)
                 spacing: 6
 
                 GroupHeading {
@@ -487,6 +486,7 @@ Rectangle {
                     }
 
                     Stepper {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         Accessible.name: qsTr("Tempo")
                         from: 10
@@ -611,6 +611,7 @@ Rectangle {
                     }
 
                     Stepper {
+                        Layout.preferredHeight: Theme.tool
                         Layout.fillWidth: true
                         Accessible.name: qsTr("Length")
                         from: 1
@@ -687,7 +688,7 @@ Rectangle {
 
                     x: 14
                     y: 2
-                    width: root.fullWidth - 29
+                    width: Math.max(0, root.width - 29)
                     spacing: 6
                     visible: index >= 0
                     onNameChanged: nameField.text = name

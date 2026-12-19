@@ -289,7 +289,7 @@ Rectangle {
             onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
         }
 
-        required property string glyph
+        property string glyph: PanelNames.icon(panel)
         implicitWidth: tabContent.implicitWidth + 14
         padding: 0
         implicitHeight: Theme.panelRow - 2
@@ -586,9 +586,9 @@ Rectangle {
         contentHeight: height
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.HorizontalFlick
-        ScrollBar.horizontal: ScrollBar {
-            height: 4
-            policy: ScrollBar.AsNeeded
+        ScrollBar.horizontal: Scroll {
+            implicitHeight: 4
+            padding: 0
         }
 
         objectName: "lowerToolRow"
@@ -606,7 +606,6 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabTracks"
                 panel: "tracks"
-                glyph: Icons.trackList
                 text: qsTr("Tracks")
                 active: root.activeTab === "tracks"
                 onClicked: root.tabRequested("tracks")
@@ -614,7 +613,6 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabPianoRoll"
                 panel: "piano-roll"
-                glyph: Icons.pianoRoll
                 text: qsTr("Piano roll")
                 active: root.activeTab === "piano-roll"
                 onClicked: root.tabRequested("piano-roll")
@@ -630,7 +628,6 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabRig"
                 panel: "rig"
-                glyph: Icons.rig
                 text: qsTr("Rig")
                 active: root.activeTab === "rig"
                 onClicked: root.tabRequested("rig")
@@ -638,7 +635,6 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabEffects"
                 panel: "effects"
-                glyph: Icons.effectSliders
                 text: qsTr("Effects")
                 active: root.activeTab === "effects"
                 onClicked: root.tabRequested("effects")
@@ -2023,9 +2019,12 @@ Rectangle {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                implicitHeight: Theme.toolSmall
-                                implicitWidth: Theme.toolSmall
+                                implicitHeight: 24
+                                implicitWidth: 24
+                                padding: 2
                                 iconPath: Icons.foldNotes
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.checked: checked
                                 tip: qsTr("Show only pitches in use")
                                 checked: root.notesFolded
                                 visible: !(notesLoader.item?.percussion ?? false)
@@ -2769,6 +2768,8 @@ Rectangle {
                 IconButton {
                     objectName: "recordingMutedChip"
                     iconPath: Icons.muteRecording
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checked: checked
                     checked: root.recordingController ? root.recordingController.muted : false
                     enabled: root.recordingController !== null
                     tip: qsTr("Mute recording")

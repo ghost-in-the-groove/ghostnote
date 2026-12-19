@@ -5,6 +5,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 
@@ -63,7 +64,9 @@ int laneKey(int lane) {
 /// Where a hit sits among the lanes; keys without a lane go after them.
 std::size_t laneOf(const Note& note) {
     const auto pieces = drumPieces();
-    const auto found = std::ranges::find(pieces, note.pitch.midiNumber(), &DrumPiece::key);
+    const auto found = std::ranges::find(
+        pieces, note.drumArticulation ? drumSound(drumId(note)).piece : note.pitch.midiNumber(),
+        &DrumPiece::key);
     return static_cast<std::size_t>(found - pieces.begin());
 }
 
@@ -279,7 +282,9 @@ bool isEffectTarget(const Note& note, const Staff& staff, int string) {
     if (staff.isFretted()) {
         return isOnString(note, string);
     }
-    return !isDrumStaff(staff) || note.pitch.midiNumber() == laneKey(string);
+    return !isDrumStaff(staff) ||
+           (note.drumArticulation ? drumSound(drumId(note)).piece : note.pitch.midiNumber()) ==
+               laneKey(string);
 }
 
 } // namespace
@@ -622,7 +627,8 @@ Entry deleteAtCaret(const Song& song, const Caret& at) {
     const bool fretted = staff.isFretted();
     const auto removed = std::ranges::remove_if(beat->notes, [&](const Note& note) {
         if (drums) {
-            return note.pitch.midiNumber() == laneKey(caret.string);
+            return (note.drumArticulation ? drumSound(drumId(note)).piece
+                                          : note.pitch.midiNumber()) == laneKey(caret.string);
         }
         return !fretted || isOnString(note, caret.string);
     });
@@ -651,6 +657,48 @@ Entry insertRest(const Song& song, const Caret& at, Duration duration) {
     beats.insert(beats.begin() + static_cast<std::ptrdiff_t>(caret.beat),
                  Beat{.duration = duration});
     return replace(caret, std::move(content), std::string(edit_names::kInsertRest));
+}
+
+Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bool toggle) {
+    const Caret caret = clampCaret(song, at);
+    if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
+        return refuse(caret, Refusal::NeedsDrums);
+    }
+    if (!isMidi(id)) {
+        throw std::invalid_argument("Invalid percussion sound");
+    }
+    const auto sound = drumSound(id);
+    Measure content = measureAt(song, caret);
+    auto& beats = content.voices.at(caret.voice).beats;
+    if (caret.beat == beats.size()) {
+        beats.push_back(Beat{.duration = duration});
+    }
+    auto& notes = beats[caret.beat].notes;
+    auto found = std::ranges::find_if(notes, [&](const Note& n) { return drumId(n) == id; });
+    if (found != notes.end()) {
+        if (!toggle) {
+            return unchanged(caret);
+        }
+        notes.erase(found);
+        return replace(caret, std::move(content), std::string(edit_names::kDelete));
+    }
+    found = std::ranges::find_if(
+        notes, [&](const Note& n) { return drumSound(drumId(n)).piece == sound.piece; });
+    Note hit{.pitch = Pitch::fromMidi(sound.output)};
+    if (id != sound.output) {
+        hit.drumArticulation = static_cast<std::uint8_t>(id);
+    }
+    if (found != notes.end()) {
+        hit.effects = found->effects;
+        *found = std::move(hit);
+    } else {
+        hit.effects.dynamic = dynamicAt(song, caret);
+        const auto lane = laneOf(hit);
+        const auto below =
+            std::ranges::find_if(notes, [lane](const Note& n) { return laneOf(n) > lane; });
+        notes.insert(below, std::move(hit));
+    }
+    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
 }
 
 Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {

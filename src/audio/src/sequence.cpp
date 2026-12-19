@@ -79,7 +79,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     for (const std::size_t i : mine) {
         if (notes[i].struck && notes[i].key >= 0 && notes[i].key < kKeys) {
             releases.push_back(
-                {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].key});
+                {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].strikeKey()});
         }
     }
     std::ranges::sort(releases, {}, &Release::time);
@@ -107,7 +107,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
         while (next < releases.size() && releases[next].time <= note.start) {
             release(releases[next++]);
         }
-        const auto key = static_cast<std::size_t>(note.key);
+        const auto key = static_cast<std::size_t>(note.strikeKey());
         int& count = sounding[key];
         if (count > 0 && struck[key] == note.start) {
             ++count;
@@ -117,14 +117,14 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
             events.push_back({.time = note.start,
                               .kind = EventKind::NoteOff,
                               .track = track,
-                              .key = note.key,
+                              .key = note.strikeKey(),
                               .velocity = 0});
         }
         events.push_back({.time = note.start,
                           .kind = EventKind::NoteOn,
                           .touch = note.touch,
                           .track = track,
-                          .key = note.key,
+                          .key = note.strikeKey(),
                           .velocity = note.velocity});
         struck[key] = note.start;
         ++count;
@@ -269,6 +269,7 @@ struct Timing {
 
 // How a written note is played (ADR-0022).
 struct Articulation {
+    std::uint8_t drumArticulation = 0;
     int key = 60;
     int velocity = 80;
     Touch touch = Touch::Normal;
@@ -514,6 +515,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     }
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         result.bass = core::BassTechnique::None;
+        result.drumArticulation = note.drumArticulation;
         return result; // keys are drums: no partials, no touches, no strings to strum
     }
     if (beatEffects.strum != core::Strum::None) {
@@ -1110,7 +1112,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .touch = articulation.touch,
                               .string = static_cast<std::int8_t>(articulation.string),
                               .velocityOverride = articulation.velocityOverride,
-                              .bass = articulation.bass};
+                              .bass = articulation.bass,
+                              .drumArticulation = articulation.drumArticulation};
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start = base + timing.start;
                 attack.end = timing.crosses ? endAfter(k, timing.endOffset) : base + timing.end;

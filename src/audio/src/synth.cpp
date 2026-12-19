@@ -198,8 +198,9 @@ struct Synth::Voice {
     int key = -1;
     std::uint64_t order = 0; // when it was struck, to find the oldest voice
     std::uint32_t age = 0;   // frames since it was struck
-    float gain = 0.0f;       // from the velocity
-    float level = 0.0f;      // envelope
+    float pan = 0.0f;
+    float gain = 0.0f;  // from the velocity
+    float level = 0.0f; // envelope
     float attackStep = 1.0f;
     float release = 0.0f;  // per-frame multiplier once released
     float follower = 0.0f; // peak follower of the voice's output
@@ -557,6 +558,60 @@ Synth::Synth(Timbre timbre, double sampleRate, std::size_t voices)
 Synth::~Synth() = default;
 Synth::Synth(Synth&&) noexcept = default;
 Synth& Synth::operator=(Synth&&) noexcept = default;
+
+void Synth::strikeDrum(int id, int velocity, float gain, float pan, bool brushes) noexcept {
+    const auto hit = core::drumSound(id);
+    if (core::drumChoke(id) || id == 92 || id == 46 || id == 80) {
+        const int prior = id == 92 || id == 46 ? 46 : id == 80 ? 81 : hit.output;
+        for (auto& voice : voices_) {
+            if (voice.stage != Stage::Off && voice.key == prior) {
+                voice.stage = Stage::Released;
+                voice.release = fall60(0.035, sampleRate_);
+            }
+        }
+        if (core::drumChoke(id)) {
+            return;
+        }
+    }
+    noteOn(hit.output, velocity);
+    for (auto& voice : voices_) {
+        if (voice.order == struck_) {
+            voice.pan = pan;
+            voice.gain *= gain;
+            if (id == 92) {
+                voice.noiseDecay = fall60(0.27, sampleRate_);
+            }
+            if (brushes && hit.group == core::DrumGroup::Snare) {
+                voice.toneLevel *= 0.25f;
+                voice.noiseDecay = fall60(0.42, sampleRate_);
+            }
+            break;
+        }
+    }
+}
+void Synth::renderDrums(std::span<float> left, std::span<float> right) noexcept {
+    const Context context{.followerFall = followerFall_,
+                          .minimumLife = minimumLife_,
+                          .strings = strings_.data(),
+                          .lineLength = static_cast<std::uint32_t>(stringLength_)};
+    while (!left.empty()) {
+        const auto n = std::min(left.size(), kBlock);
+        const std::span<float> part(scratch_.data(), n);
+        for (auto& voice : voices_) {
+            if (voice.stage == Stage::Off) {
+                continue;
+            }
+            std::ranges::fill(part, 0.0f);
+            renderDrum(voice, part, context);
+            for (std::size_t i = 0; i < n; ++i) {
+                left[i] += part[i] * (0.5f - voice.pan * 0.5f);
+                right[i] += part[i] * (0.5f + voice.pan * 0.5f);
+            }
+        }
+        left = left.subspan(n);
+        right = right.subspan(n);
+    }
+}
 
 void Synth::noteOn(int key, int velocity, Touch touch) noexcept {
     key = core::clampMidi(key);

@@ -68,8 +68,8 @@ struct Player::KeptSound {
     [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
                                  const std::vector<const void*>& from,
                                  bool undrivenToo) const noexcept {
-        return sound && other.kind == instrument.kind && played == programs && from == sources &&
-               undrivenToo == undriven;
+        return sound && other.kind == instrument.kind && other.kit == instrument.kit &&
+               played == programs && from == sources && undrivenToo == undriven;
     }
 };
 

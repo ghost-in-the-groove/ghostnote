@@ -464,6 +464,73 @@ core::TrackMix mixOf(pugi::xml_node track) {
 
 // `tablatureShown` is false when the full score shows the track without
 // tablature.
+// A named technique can share its output key with another strike.
+int kitTechnique(std::string_view piece, std::string_view technique, int output) {
+    std::string label = std::format("{} {}", piece, technique);
+    std::ranges::transform(label, label.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto has = [&](std::string_view word) {
+        return label.contains(word);
+    };
+    if (has("hat")) {
+        if (has("pedal")) {
+            return 44;
+        }
+        if (has("half") || has("semi")) {
+            return 92;
+        }
+        if (has("closed")) {
+            return 42;
+        }
+        if (has("open")) {
+            return 46;
+        }
+    }
+    if (has("snare") && has("rim")) {
+        return 91;
+    }
+    if (has("snare") && has("side")) {
+        return 37;
+    }
+    if (has("ride")) {
+        if (has("choke")) {
+            return 94;
+        }
+        if (has("edge")) {
+            return 93;
+        }
+        if (has("bell")) {
+            return 53;
+        }
+        if (has("middle")) {
+            return 51;
+        }
+    }
+    if (has("choke")) {
+        if (has("crash")) {
+            return has("medium") || output == 57 ? 98 : 97;
+        }
+        if (has("splash")) {
+            return 95;
+        }
+        if (has("china")) {
+            return 96;
+        }
+    }
+    if (has("conga")) {
+        const bool low = has("low") || output == 64 || output == 108 || output == 109;
+        if (has("slap")) {
+            return low ? 108 : 110;
+        }
+        if (has("mute")) {
+            return low ? 109 : 62;
+        }
+        if (has("open") || has("hit")) {
+            return low ? 64 : 63;
+        }
+    }
+    return output;
+}
 TrackLayout readTrack(pugi::xml_node track, std::size_t index,
                       const std::vector<std::string>& clefs, bool tablatureShown,
                       Warnings& warnings) {
@@ -479,12 +546,31 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
         textOf(set.child("Type")) == std::string_view("drumKit") ||
         track.child("GeneralMidi").attribute("table").value() == std::string_view("Percussion");
 
+    core::DrumKit kit;
     // Drum notes name an articulation of the kit, counted across its elements.
     for (const pugi::xml_node element : set.child("Elements").children("Element")) {
         for (const pugi::xml_node articulation :
              element.child("Articulations").children("Articulation")) {
-            layout.drumKeys.push_back(
-                core::clampMidi(intOf(articulation.child("OutputMidiNumber"), 38)));
+            if (!layout.percussion) {
+                continue;
+            }
+            const int midi = core::clampMidi(intOf(articulation.child("OutputMidiNumber"), 38));
+            layout.drumKeys.push_back(midi);
+            if (kit.sources.size() < 255) {
+                const auto piece = trimmed(
+                    textOf(element.child("Name") ? element.child("Name") : element.child("Type"))
+                        .substr(0, 256));
+                const auto technique = trimmed(textOf(articulation.child("Name")).substr(0, 256));
+                kit.sources.push_back(
+                    {.piece = piece,
+                     .technique = technique,
+                     .midi = midi,
+                     .line = std::clamp(intOf(articulation.child("StaffLine"), 0), -128, 127),
+                     .id = kitTechnique(piece, technique, midi)});
+            } else if (layout.drumKeys.size() == 256) {
+                warnings.add(layout.name,
+                             "only the first 255 percussion articulations retain their names");
+            }
         }
     }
 
@@ -588,6 +674,9 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
         .midiProgram = layout.percussion ? 0 : program,
         .writtenOffset = writtenOffset,
     };
+    if (!kit.sources.empty()) {
+        layout.instrument.kit = core::SharedOptional<core::DrumKit>(std::move(kit));
+    }
     layout.mix = mixOf(track);
     return layout;
 }
@@ -1397,6 +1486,16 @@ private:
         Note note;
         if (layout.percussion) {
             std::optional<int> drum = midiProperty();
+            const auto source = intOf(textOf(fields.articulation));
+            if (layout.instrument.kit && source && *source >= 0 &&
+                static_cast<std::size_t>(*source) < layout.instrument.kit->sources.size()) {
+                const auto& item =
+                    layout.instrument.kit->sources[static_cast<std::size_t>(*source)];
+                note.drumSource = static_cast<std::uint8_t>(*source + 1);
+                if (item.id != drum.value_or(item.midi)) {
+                    note.drumArticulation = static_cast<std::uint8_t>(item.id);
+                }
+            }
             if (!drum) {
                 const auto articulation = intOf(textOf(fields.articulation));
                 if (articulation && *articulation >= 0 &&
@@ -1406,8 +1505,66 @@ private:
             }
             if (!drum && fields.element) {
                 // Guitar Pro 6 names an element of its own kit instead.
-                drum = kitElementKey(intOf(textOf(fields.element.child("Element"))),
-                                     intOf(textOf(fields.variation.child("Variation"))));
+                const auto element = intOf(textOf(fields.element.child("Element")));
+                const auto variation = intOf(textOf(fields.variation.child("Variation")));
+                drum = kitElementKey(element, variation);
+                if (drum && element) {
+                    const int v = variation.value_or(0);
+                    int id = *drum;
+                    switch (*element) {
+                    case 1:
+                        if (v == 1) {
+                            id = 91;
+                        }
+                        break;
+                    case 2:
+                        id = v == 1 ? 100 : 99;
+                        break;
+                    case 3:
+                        if (v == 1) {
+                            id = 101;
+                        }
+                        break;
+                    case 4:
+                        id = v == 1 ? 103 : 102;
+                        break;
+                    case 10:
+                        if (v == 1) {
+                            id = 92;
+                        }
+                        break;
+                    case 12:
+                        if (v == 1) {
+                            id = 98;
+                        }
+                        break;
+                    case 13:
+                        if (v == 1) {
+                            id = 97;
+                        }
+                        break;
+                    case 14:
+                        if (v == 1) {
+                            id = 95;
+                        }
+                        break;
+                    case 15:
+                        if (v == 1) {
+                            id = 93;
+                        }
+                        break;
+                    case 16:
+                        if (v == 1) {
+                            id = 96;
+                        }
+                        break;
+                    default:
+                        break;
+                    }
+                    if (id != *drum) {
+                        note.drumArticulation = static_cast<std::uint8_t>(id);
+                    }
+                }
                 if (!drum) {
                     warnings_.add(who, "drum notes of unknown kit elements dropped", m);
                     return std::nullopt;

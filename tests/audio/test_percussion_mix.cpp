@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/core/instrument.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+namespace core = ghostnote::core;
+namespace audio = ghostnote::audio;
+TEST_CASE("Percussion: drum group pan and mute affect the rendered channels",
+          "[audio][percussion]") {
+    core::DrumKit kit;
+    kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)].mute = true;
+    kit.levels[static_cast<std::size_t>(core::DrumGroup::Kick)].pan = 100;
+    const core::Instrument instrument{.kind = core::InstrumentKind::Percussion,
+                                      .kit = core::SharedOptional<core::DrumKit>(kit)};
+    auto sound = audio::builtinBank()->sound(instrument, 44100);
+    REQUIRE(sound->stereo());
+    sound->noteOn(38, 100, audio::Touch::Normal);
+    CHECK(sound->activeVoices() == 0);
+    sound->noteOn(36, 100, audio::Touch::Normal);
+    std::array<float, 256> left{}, right{};
+    sound->renderStereo(left, right);
+    CHECK(std::ranges::all_of(left, [](float x) { return x == 0.0f; }));
+    CHECK(std::ranges::any_of(right, [](float x) { return x != 0.0f; }));
+}

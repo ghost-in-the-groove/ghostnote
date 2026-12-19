@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -181,6 +182,12 @@ public:
     void setColour(Colour colour) noexcept { colour_ = colour; }
 
     [[nodiscard]] const Instrument& instrument() const noexcept { return instrument_; }
+    void swapDrumKit(SharedOptional<DrumKit>& kit) {
+        if (instrument_.kind != InstrumentKind::Percussion) {
+            throw std::invalid_argument("Only a percussion track can have a drum kit");
+        }
+        std::swap(instrument_.kit, kit);
+    }
     /// Gives the track another General MIDI program (ADR-0206): the sound it
     /// plays with, its kind, staves and notes as they are. Throws
     /// std::invalid_argument outside 0 to 127, and on a drum track, which

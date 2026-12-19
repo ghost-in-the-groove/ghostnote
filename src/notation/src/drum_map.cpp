@@ -7,6 +7,49 @@ DrumNote drumNote(int key) noexcept {
     // Steps count down from the top line (F5 in treble-clef terms): A5 is -2,
     // G5 -1, E5 1, D5 2, C5 3, A4 5, F4 7, D4 9.
     switch (key) {
+    case 91:
+        return {.step = 3, .head = DrumHead::Diamond};
+    case 92:
+        return {.step = -1, .head = DrumHead::Diamond};
+    case 93:
+    case 126:
+        return {.step = 0, .head = DrumHead::X};
+    case 127:
+        return {.step = 0, .head = DrumHead::Diamond};
+    case 29:
+    case 94:
+        return {.step = 0, .head = DrumHead::Diamond};
+    case 52:
+    case 55:
+        return {.step = -3, .head = DrumHead::X};
+    case 95:
+    case 96:
+        return {.step = -3, .head = DrumHead::Diamond};
+    case 97:
+    case 98:
+        return {.step = -2, .head = DrumHead::Diamond};
+    case 56:
+    case 99:
+    case 102:
+        return {.step = 1, .head = DrumHead::Diamond};
+    case 60:
+    case 63:
+        return {.step = 2};
+    case 61:
+    case 64:
+        return {.step = 4};
+    case 62:
+    case 104:
+        return {.step = 2, .head = DrumHead::X};
+    case 109:
+    case 106:
+        return {.step = 4, .head = DrumHead::X};
+    case 110:
+    case 105:
+        return {.step = 2, .head = DrumHead::Diamond};
+    case 108:
+    case 107:
+        return {.step = 4, .head = DrumHead::Diamond};
     case 35: // acoustic bass drum
     case 36: // bass drum
         return {.step = 7, .foot = true};

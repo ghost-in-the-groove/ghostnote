@@ -1123,7 +1123,7 @@ public:
                                     bool toggleSelection = false);
     [[nodiscard]] core::Duration rollLastDuration() const noexcept { return rollLastDuration_; }
     Q_INVOKABLE void addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
-                                   int offsetDen, int midiKey);
+                                   int offsetDen, int midiKey, int gridDenominator = 0);
     Q_INVOKABLE void moveRollNote(int track, int staff, int measure, int voice, int beat,
                                   int noteIndex, int toMeasure, int toOffsetNum, int toOffsetDen,
                                   int toMidiKey);

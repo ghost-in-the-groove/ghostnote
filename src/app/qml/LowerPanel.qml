@@ -290,7 +290,8 @@ Rectangle {
         }
 
         property string glyph: PanelNames.icon(panel)
-        implicitWidth: tabContent.implicitWidth + 14
+        // Leave room for the choosers after the tabs in a narrow panel.
+        implicitWidth: tabContent.implicitWidth + (root.width < 560 ? 8 : 14)
         padding: 0
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
@@ -323,6 +324,7 @@ Rectangle {
                 spacing: 4
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: root.width >= 560
                     path: tabButton.glyph
                     color: tabButton.active ? Theme.accentInk : Theme.inkSoft
                 }
@@ -582,7 +584,7 @@ Rectangle {
     Flickable {
         id: toolRow
         clip: true
-        contentWidth: Math.max(width, tabRow.implicitWidth + actionRow.implicitWidth + 24)
+        contentWidth: Math.max(width, tabRow.implicitWidth + windowTools.implicitWidth + 24)
         contentHeight: height
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.HorizontalFlick
@@ -595,6 +597,12 @@ Rectangle {
         y: 1
         width: parent.width
         height: Theme.panelRow - 1
+
+        /// What is left between the last tab and the window's own buttons for
+        /// a chooser that follows the tabs (the rig's name, the chain's
+        /// picker), past its divider.
+        readonly property real chooserRoom: root.width - windowTools.width - 6
+                                            - (effectsTab.x + effectsTab.width + 10) - 8 - 15
 
         Row {
             id: tabRow
@@ -633,6 +641,8 @@ Rectangle {
                 onClicked: root.tabRequested("rig")
             }
             TabPill {
+                id: effectsTab
+
                 objectName: "lowerTabEffects"
                 panel: "effects"
                 text: qsTr("Effects")
@@ -660,6 +670,8 @@ Rectangle {
                     Chip {
                         objectName: "lowerRigName"
                         anchors.verticalCenter: parent.verticalCenter
+                        // It gives way to the window's buttons in a narrow panel.
+                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
                         tip: qsTr("Choose a rig")
@@ -720,7 +732,9 @@ Rectangle {
 
                         objectName: "lowerEffectsChain"
                         anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 180
+                        // 180 px when there is room, less beside the window's
+                        // own buttons in a narrow panel.
+                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
@@ -797,7 +811,8 @@ Rectangle {
         }
 
         Row {
-            id: actionRow
+            id: windowTools
+
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter

@@ -467,6 +467,14 @@ AbstractButton {
                 color: menuPopup.visible ? Theme.accentInk : Theme.ink
             }
             Icon {
+                objectName: "scoreViewModeGlyph"
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.scaled(18)
+                height: width
+                path: root.continuous ? Icons.continuousView : Icons.pageView
+                color: menuPopup.visible ? Theme.accentInk : Theme.ink
+            }
+            Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 12
                 height: 12

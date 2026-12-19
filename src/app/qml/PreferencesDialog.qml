@@ -291,6 +291,8 @@ AppDialog {
             return windowSettings.remember ? qsTr("Saved automatically") : qsTr("Session only");
         case "appearance":
             return labelForId(appearances, Themes.appearance, qsTr("Like the system"));
+        case "themePalette":
+            return labelForId(Themes.palettes, Themes.palette, "");
         case "lightTheme":
             return labelForId(Themes.lightThemes, Themes.lightTheme, Themes.lightTheme);
         case "darkTheme":
@@ -411,6 +413,7 @@ AppDialog {
         return "";
     }
 
+    readonly property real navigationWidth: Math.min(width * 0.26, Theme.scaled(202))
     property int currentCategory: 0
     readonly property string activeCategoryId: categories[currentCategory]?.id ?? "general"
 
@@ -687,6 +690,8 @@ AppDialog {
     }
 
     onClosed: {
+        helpTitle = "";
+        helpBody = "";
         pendingFocusPrefId = "";
         categoryBeforeSearch = -1;
         if (searchField.text.length > 0) {
@@ -707,6 +712,39 @@ AppDialog {
         onActivated: {
             searchField.forceActiveFocus();
             searchField.selectAll();
+        }
+    }
+
+    component PreferenceSwitch: AbstractButton {
+        id: toggle
+        required property int currentIndex
+        signal activated(int index)
+        implicitWidth: Theme.scaled(38)
+        implicitHeight: Theme.control
+        focusPolicy: Qt.StrongFocus
+        required property string settingId
+        objectName: "prefControl-" + settingId
+        Accessible.name: PreferencesCatalog.entryById(settingId)?.title ?? ""
+        Accessible.role: Accessible.CheckBox
+        Accessible.checked: currentIndex === 1
+        opacity: enabled ? 1 : 0.45
+        onClicked: activated(1 - currentIndex)
+        background: Rectangle {
+            anchors.centerIn: parent
+            width: Theme.scaled(36)
+            height: Theme.scaled(20)
+            radius: height / 2
+            color: toggle.currentIndex ? Theme.accent : Theme.inkSoft
+            border.width: toggle.visualFocus ? 2 : 0
+            border.color: Theme.ink
+            Rectangle {
+                height: parent.height - 6
+                width: height
+                radius: height / 2
+                y: 3
+                x: toggle.currentIndex ? parent.width - width - 3 : 3
+                color: toggle.currentIndex ? Theme.accentText : Theme.surface
+            }
         }
     }
 
@@ -821,11 +859,11 @@ AppDialog {
                         id: controlSlot
                         spacing: 6
                     }
-                    TextButton {
+                    IconButton {
                         objectName: "prefReset-" + prefRow.prefId
                         visible: prefRow.showReset && !prefRow.isDefault
-                        text: qsTr("Reset")
-                        Accessible.name: qsTr("Reset %1").arg(prefRow.title)
+                        iconPath: Icons.undo
+                        tip: qsTr("Reset %1").arg(prefRow.title)
                         enabled: !prefRow.isDefault
                         onClicked: prefRow.resetRequested()
                     }
@@ -974,7 +1012,8 @@ AppDialog {
             Layout.fillWidth: true
             spacing: 14
             Rectangle {
-                Layout.fillWidth: true
+                Layout.fillWidth: root.searching
+                Layout.preferredWidth: root.navigationWidth
                 implicitHeight: Theme.control + 4
                 radius: Theme.radiusSmall
                 color: Theme.surface
@@ -1003,7 +1042,7 @@ AppDialog {
                         leftPadding: 0
                         rightPadding: 0
                         background: Item {}
-                        placeholderText: qsTr("Search settings (e.g. theme, metronome, export)…")
+                        placeholderText: qsTr("Search settings")
                         Accessible.name: qsTr("Search settings")
                         onTextChanged: root.handleSearchTextChanged()
                         Keys.onPressed: event => {
@@ -1049,7 +1088,20 @@ AppDialog {
                 }
             }
 
+            PlainLabel {
+                objectName: "preferencesCategoryTitle"
+                Layout.fillWidth: true
+                Layout.leftMargin: 11
+                Layout.minimumWidth: 0
+                visible: !root.searching
+                text: root.categories[root.currentCategory]?.label ?? ""
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
+                color: Theme.ink
+                elide: Text.ElideRight
+            }
             SegmentedControl {
+                visible: !root.searching
                 objectName: "preferencesDensity"
                 labels: [qsTr("Comfortable"), qsTr("Compact")]
                 currentIndex: root.compact ? 1 : 0
@@ -1255,7 +1307,7 @@ AppDialog {
                 id: categoryList
 
                 objectName: "preferencesCategoryList"
-                Layout.preferredWidth: Math.min(root.width * 0.26, Theme.scaled(202))
+                Layout.preferredWidth: root.navigationWidth
                 Layout.fillHeight: true
                 clip: true
                 model: root.categories
@@ -1394,28 +1446,6 @@ AppDialog {
                     width: Math.max(0, pageFlickable.width - 14)
                     spacing: 10
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        PlainLabel {
-                            objectName: "preferencesCategoryTitle"
-                            Layout.fillWidth: true
-                            text: root.categories[root.currentCategory]?.label ?? ""
-                            font.pixelSize: Theme.fontTitle
-                            font.weight: Font.DemiBold
-                            color: Theme.ink
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: root.categories[root.currentCategory]?.summary ?? ""
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.inkSoft
-                            wrapMode: Text.Wrap
-                        }
-                    }
-
                     Loader {
                         id: categoryPageLoader
 
@@ -1537,9 +1567,8 @@ AppDialog {
                 isDefault: root.updateCheck.checkAtStart === true
                 onResetRequested: root.updateCheck.checkAtStart = true
 
-                SegmentedControl {
-                    objectName: "prefControl-checkUpdatesAtStart"
-                    labels: [qsTr("Off"), qsTr("On")]
+                PreferenceSwitch {
+                    settingId: "checkUpdatesAtStart"
                     currentIndex: root.updateCheck.checkAtStart ? 1 : 0
                     onActivated: index => root.updateCheck.checkAtStart = (index === 1)
                 }
@@ -1595,11 +1624,9 @@ AppDialog {
                     isDefault: Themes.appearance === "system"
                     onResetRequested: Themes.appearance = "system"
 
-                    Picker {
+                    SegmentedControl {
                         objectName: "prefControl-appearance"
-                        Layout.preferredWidth: Theme.scaled(root.compact ? 155 : 200)
-                        takesFocus: false
-                        model: root.appearances.map(entry => entry.label)
+                        labels: root.appearances.map(entry => entry.label)
                         currentIndex: Math.max(0, root.appearances.findIndex(entry => entry.id === Themes.appearance))
                         Accessible.name: qsTr("Window appearance")
                         onActivated: index => Themes.appearance = root.appearances[index].id
@@ -1692,6 +1719,24 @@ AppDialog {
                     }
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Score preview")
+                        color: Theme.ink
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.DemiBold
+                    }
+                    IconButton {
+                        id: playPreview
+                        tip: checked ? qsTr("Pause the preview") : qsTr("Animate the cursor without sound")
+                        iconPath: checked ? Icons.pause : Icons.play
+                        checkable: true
+                        onVisibleChanged: if (!visible) checked = false
+                    }
+                }
                 Rectangle {
                     id: preview
                     Layout.fillWidth: true
@@ -1768,7 +1813,15 @@ AppDialog {
                         height: parent.height - 16
                         y: 8
                         color: Theme.pageAccentInk
-                        x: 14 + (preview.width - 28) * 4.5 / 16
+                        property real position: 4.5 / 16
+                        x: 14 + (preview.width - 28) * position
+                        NumberAnimation on position {
+                            from: 0
+                            to: 1
+                            duration: 10000
+                            loops: Animation.Infinite
+                            running: root.opened && playPreview.visible && playPreview.checked
+                        }
                         Rectangle {
                             width: Theme.scaled(22)
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -1934,10 +1987,9 @@ AppDialog {
                     isDefault: !root.notesByClickValue
                     onResetRequested: root.setNotesByClick(false)
 
-                    SegmentedControl {
-                        objectName: "prefControl-notesByClick"
+                    PreferenceSwitch {
+                        settingId: "notesByClick"
                         enabled: root.hasNotesByClickControl
-                        labels: [qsTr("Off"), qsTr("On")]
                         currentIndex: root.notesByClickValue ? 1 : 0
                         onActivated: index => root.setNotesByClick(index === 1)
                     }
@@ -2253,9 +2305,8 @@ AppDialog {
                 isDefault: !root.windowSettings.layoutMarks
                 onResetRequested: root.windowSettings.layoutMarks = false
 
-                SegmentedControl {
-                    objectName: "prefControl-layoutMarks"
-                    labels: [qsTr("Off"), qsTr("On")]
+                PreferenceSwitch {
+                    settingId: "layoutMarks"
                     currentIndex: root.windowSettings.layoutMarks ? 1 : 0
                     onActivated: index => root.windowSettings.layoutMarks = (index === 1)
                 }
@@ -2359,10 +2410,9 @@ AppDialog {
                             root.document.metronome = false;
                     }
 
-                    SegmentedControl {
-                        objectName: "prefControl-metronome"
+                    PreferenceSwitch {
+                        settingId: "metronome"
                         enabled: root.document !== null
-                        labels: [qsTr("Off"), qsTr("On")]
                         currentIndex: (root.document && root.document.metronome) ? 1 : 0
                         onActivated: index => {
                             if (root.document)
@@ -2380,9 +2430,8 @@ AppDialog {
                     isDefault: !root.playback.countIn
                     onResetRequested: root.playback.countIn = false
 
-                    SegmentedControl {
-                        objectName: "prefControl-countIn"
-                        labels: [qsTr("Off"), qsTr("On")]
+                    PreferenceSwitch {
+                        settingId: "countIn"
                         currentIndex: root.playback.countIn ? 1 : 0
                         onActivated: index => root.playback.countIn = (index === 1)
                     }
@@ -2458,10 +2507,9 @@ AppDialog {
                         root.view.followCursor = true;
                 }
 
-                SegmentedControl {
-                    objectName: "prefControl-followPlayback"
+                PreferenceSwitch {
+                    settingId: "followPlayback"
                     enabled: root.view !== null
-                    labels: [qsTr("Off"), qsTr("On")]
                     currentIndex: (root.view && root.view.followCursor) ? 1 : 0
                     onActivated: index => {
                         if (root.view)

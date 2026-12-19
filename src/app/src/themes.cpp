@@ -439,9 +439,9 @@ constexpr Palette kPalettes[] = {
       0xffacdf}}};
 } // namespace
 
-QVariantList Themes::palettes() const {
+QVariantList Themes::palettesFor(const QString& themeId) const {
     QVariantList result;
-    const auto* theme = find(current());
+    const auto* theme = find(themeId);
     if (!theme) {
         return result;
     }

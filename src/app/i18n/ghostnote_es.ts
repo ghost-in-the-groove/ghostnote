@@ -6054,6 +6054,14 @@
         <source>Sets the audio file format used by one-click export and preselected in the export dialog.</source>
         <translation>Establece el formato de archivo de audio usado en la exportación rápida y preseleccionado en el diálogo de exportación.</translation>
     </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
+    </message>
+    <message>
+        <source>Choose the colours used by the active theme.</source>
+        <translation>Elige los colores del tema activo.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -7097,6 +7105,18 @@
     <message>
         <source>Mixer</source>
         <translation>Mezclador</translation>
+    </message>
+    <message>
+        <source>Score preview</source>
+        <translation>Vista previa de la partitura</translation>
+    </message>
+    <message>
+        <source>Animate the cursor without sound</source>
+        <translation>Animar el cursor sin sonido</translation>
+    </message>
+    <message>
+        <source>Pause the preview</source>
+        <translation>Pausar la vista previa</translation>
     </message>
 </context>
 <context>

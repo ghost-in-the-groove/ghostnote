@@ -8,7 +8,8 @@ ColumnLayout {
     id: gallery
 
     signal explain(string title, string description)
-    readonly property var choices: Themes.palettes
+    readonly property string activeTheme: Themes.current
+    readonly property var choices: Themes.palettesFor(activeTheme)
     readonly property int countAcross: width < Theme.scaled(530) ? 2 : 4
     spacing: 10
 
@@ -55,11 +56,13 @@ ColumnLayout {
                 sourceComponent: option.isPalette ? strips : landscape
                 Component {
                     id: strips
-                    Row {
+                    Item {
                         Repeater {
                             model: option.modelData.samples
                             Rectangle {
                                 required property var modelData
+                                required property int index
+                                x: index * width
                                 width: parent.width / 5
                                 height: parent.height
                                 color: modelData
@@ -150,6 +153,7 @@ ColumnLayout {
         font.weight: Font.DemiBold
     }
     GridLayout {
+        objectName: "prefRow-themePalette"
         visible: gallery.choices.length > 0
         Layout.fillWidth: true
         columns: gallery.countAcross
@@ -158,7 +162,7 @@ ColumnLayout {
             model: gallery.choices
             Choice {
                 isPalette: true
-                objectName: "paletteChoice-" + modelData.id
+                objectName: chosen ? "prefControl-themePalette" : "paletteChoice-" + modelData.id
             }
         }
     }

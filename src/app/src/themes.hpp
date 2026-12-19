@@ -205,7 +205,8 @@ public:
     [[nodiscard]] QString current() const { return dark() ? darkTheme_ : lightTheme_; }
     [[nodiscard]] QVariantMap paletteChoices() const { return paletteChoices_; }
     void setPaletteChoices(const QVariantMap& choices);
-    [[nodiscard]] QVariantList palettes() const;
+    [[nodiscard]] QVariantList palettes() const { return palettesFor(current()); }
+    Q_INVOKABLE QVariantList palettesFor(const QString& themeId) const;
     [[nodiscard]] QString palette() const { return paletteChoices_.value(current()).toString(); }
     void setPalette(const QString& id);
     [[nodiscard]] ThemeColours colours() const;

@@ -341,6 +341,17 @@ TEST_CASE("Preferences dialog: opens from menu and palette, keyboard navigation,
     REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategoryById", Q_RETURN_ARG(bool, ok),
                                       Q_ARG(QString, QStringLiteral("appearance"))));
     REQUIRE(ok);
+    auto* daylightButton =
+        visualChild(window->contentItem(), QStringLiteral("themeChoice-ghostnote-light"));
+    REQUIRE(daylightButton != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(daylightButton, "clicked"));
+    auto* ocean = visualChild(window->contentItem(), QStringLiteral("paletteChoice-ocean"));
+    REQUIRE(ocean != nullptr);
+    ocean->forceActiveFocus(Qt::TabFocusReason);
+    CHECK(dialog->property("helpTitle").toString() == QStringLiteral("Ocean"));
+    REQUIRE(QMetaObject::invokeMethod(ocean, "clicked"));
+    CHECK(themes->palette() == QStringLiteral("ocean"));
+    themes->setPalette(QString());
     QObject* darkMenu = findCommandItem(window, QStringLiteral("view.themeDark"));
     REQUIRE(darkMenu != nullptr);
     REQUIRE(QMetaObject::invokeMethod(darkMenu, "triggered"));

@@ -1,0 +1,20 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Master finish",
+  "tags": [
+    "master"
+  ],
+  "chain": [
+    {
+      "kind": "multiband",
+      "depth": 30
+    },
+    {
+      "kind": "limiter",
+      "gain": 3,
+      "ceiling": -1,
+      "release": 120
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Tame the lows",
+  "tags": [
+    "bass",
+    "lows"
+  ],
+  "effect": {
+    "kind": "multiband",
+    "low-threshold": -30,
+    "low-ratio": 4,
+    "depth": 60
+  }
+}

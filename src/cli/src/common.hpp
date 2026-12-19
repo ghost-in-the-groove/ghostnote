@@ -94,6 +94,8 @@ int usageError(std::string_view message);
 void addAudioCommands(CLI::App& app, Context& context);
 void addEditCommands(CLI::App& app, Context& context);
 void addEffectCommands(CLI::App& app, Context& context);
+/// presets and preset-save (ADR-0457).
+void addPresetCommands(CLI::App& app, Context& context);
 
 void addMeterCommands(CLI::App& app, Context& context);
 void addFileCommands(CLI::App& app, Context& context);

@@ -1,0 +1,12 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Six decibels down",
+  "tags": [
+    "level"
+  ],
+  "effect": {
+    "kind": "utility",
+    "gain": -6
+  }
+}

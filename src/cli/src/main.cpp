@@ -186,6 +186,7 @@ int main(int argc, char** argv) {
     addEditCommands(app, context);
     addMcpCommands(app, context);
     addEffectCommands(app, context);
+    addPresetCommands(app, context);
     addMeterCommands(app, context);
     addFileCommands(app, context);
     addReadCommands(app, context);

@@ -1,0 +1,135 @@
+# End-to-end cases of ghostnote-cli: preset files (ADR-0457). Ghostnote's own
+# listed by kind and as chains, the player's saved into a folder and read back,
+# a file opened into every value of an effect with effect-preset, a chain
+# replaced whole with chain-preset, each one undo step.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'preset_files_listed'
+run = '--json presets --kind compressor'
+json_has = [
+  '{"shown":5}',
+  '{"source":"ghostnote","id":"pedal","name":"pedal","kind":"compressor"}',
+  '{"source":"ghostnote","id":"gentle-glue","name":"Gentle glue","kind":"compressor","tags":["bus","gentle"]}',
+]
+
+[[case]]
+name = 'preset_files_chains'
+run = 'presets --chains'
+stdout = ['ghostnote chain master-finish "Master finish": multiband > limiter', 'ghostnote chain clean-guitar ']
+absent = ['compressor gentle-glue']
+
+[[case]]
+name = 'preset_files_search'
+run = 'presets --search bass'
+stdout = ['ghostnote compressor steady-bass "Steady bass"', 'ghostnote chain tight-bass ']
+absent = ['gentle-glue']
+
+[[case]]
+name = 'preset_files_unknown_kind'
+run = 'presets --kind hologram'
+exit = 2
+stderr = ['no kind of effect hologram']
+
+# The player's: a compressor and a whole chain saved into a folder, listed
+# with Ghostnote's, written over, then one deleted.
+[[case]]
+name = 'preset_files_song'
+run = '--json edit --out {out}/cli-presets-song.ghost "add-track electric-guitar" "append-measures 1" "effect-add 0 compressor" "effect-set 0 0 threshold -33" "effect-add 0 limiter"'
+json_has = '{"undo":{"count":5}}'
+makes = 'cli-presets-song.ghost'
+
+[[case]]
+name = 'preset_files_save_effect'
+run = '--json preset-save {out}/cli-presets-song.ghost 0 0 --name Squash --tags "Drums, loud" --folder {out}/cli-presets-folder --replace Squash.ghostpreset'
+json_has = '{"saved":"Squash.ghostpreset","name":"Squash","kind":"compressor"}'
+makes = 'cli-presets-folder'
+
+[[case]]
+name = 'preset_files_save_chain'
+run = '--json preset-save {out}/cli-presets-song.ghost 0 --name "My chain" --out {out}/cli-my-chain.ghostpreset'
+json_has = '{"saved":"{out}/cli-my-chain.ghostpreset","name":"My chain","effects":2}'
+makes = 'cli-my-chain.ghostpreset'
+
+[[case]]
+name = 'preset_files_save_chain_file'
+read = '{out}/cli-my-chain.ghostpreset'
+stdout = ['"format":"ghostnote-preset"', '"name":"My chain"', '"chain":\[\{"kind":"compressor","threshold":-33\},\{"kind":"limiter"\}\]']
+
+[[case]]
+name = 'preset_files_listed_mine'
+run = 'presets --folder {out}/cli-presets-folder --search squash'
+stdout = ['^player compressor Squash.ghostpreset "Squash" \[drums, loud\]\n$']
+
+[[case]]
+name = 'preset_files_save_nameless'
+run = 'preset-save {out}/cli-presets-song.ghost 0 0 --name " " --folder {out}/cli-presets-nameless'
+exit = 2
+stderr = ['name']
+
+# A built-in file opened into every value of a compressor: the threshold set
+# before goes back to the file's.
+[[case]]
+name = 'preset_files_apply_builtin_file'
+run = '--json edit --in {out}/cli-presets-song.ghost --out {out}/cli-presets-glue.ghost "effect-preset 0 0 gentle-glue"'
+json_has = '{"undo":{"count":1,"next":"Apply preset"}}'
+makes = 'cli-presets-glue.ghost'
+
+[[case]]
+name = 'preset_files_apply_builtin_file_listed'
+run = 'effects {out}/cli-presets-glue.ghost'
+stdout = ['\n  0 compressor threshold -20 dB']
+absent = ['-33']
+
+[[case]]
+name = 'preset_files_apply_player_file'
+run = 'effects {out}/cli-presets-player.ghost'
+stdout = ['\n  0 compressor threshold -33 dB']
+
+[[case]]
+name = 'preset_files_apply_player_file_edit'
+run = '--json edit --in {out}/cli-presets-glue.ghost --out {out}/cli-presets-player.ghost "effect-preset 0 0 {out}/cli-presets-folder/Squash.ghostpreset"'
+json_has = '{"undo":{"count":1,"next":"Apply preset"}}'
+makes = 'cli-presets-player.ghost'
+
+[[case]]
+name = 'preset_files_unknown_name'
+run = 'edit --in {out}/cli-presets-song.ghost "effect-preset 0 0 vintage"'
+exit = 2
+stderr = ['valid: pedal, drum-punch, even-picking, gentle-glue, steady-bass']
+
+# A chain replaced whole: one step, undone as one.
+[[case]]
+name = 'preset_files_chain_apply'
+run = '--json edit --in {out}/cli-presets-song.ghost --out {out}/cli-presets-finish.ghost "chain-preset master master-finish" "chain-preset reverb {out}/cli-my-chain.ghostpreset"'
+json_has = '{"undo":{"count":2,"next":"Apply chain preset"}}'
+makes = 'cli-presets-finish.ghost'
+
+[[case]]
+name = 'preset_files_chain_applied'
+run = 'effects {out}/cli-presets-finish.ghost'
+stdout = ['\nreverb\n  0 compressor threshold -33 dB\n  1 limiter', '\nmaster\n  0 multiband']
+
+[[case]]
+name = 'preset_files_chain_undo'
+run = '--json edit --in {out}/cli-presets-song.ghost "chain-preset master lead-space" undo'
+json_has = '{"undo":{"count":0,"next":null},"redo":{"count":1,"next":"Apply chain preset"}}'
+
+[[case]]
+name = 'preset_files_chain_unknown'
+run = 'edit --in {out}/cli-presets-song.ghost "chain-preset master everything"'
+exit = 2
+stderr = ['not a chain preset: everything', 'clean-guitar']
+
+# Deleted from the folder: a folder of its own, so no other case misses the
+# file; --replace keeps the name when the cases run again.
+[[case]]
+name = 'preset_files_save_gone'
+run = 'preset-save {out}/cli-presets-song.ghost 0 0 --name Gone --folder {out}/cli-presets-gone --replace Gone.ghostpreset'
+stdout = ['saved preset "Gone" to Gone.ghostpreset']
+makes = 'cli-presets-gone'
+
+[[case]]
+name = 'preset_files_remove'
+run = '--json presets --folder {out}/cli-presets-gone --remove Gone.ghostpreset --search gone'
+json_has = '{"shown":0}'

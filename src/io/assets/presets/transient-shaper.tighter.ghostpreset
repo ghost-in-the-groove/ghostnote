@@ -1,0 +1,13 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Tighter tails",
+  "tags": [
+    "tight",
+    "sustain"
+  ],
+  "effect": {
+    "kind": "transient-shaper",
+    "sustain": -8
+  }
+}

@@ -105,6 +105,7 @@ inline constexpr std::string_view kChangeBand = "Change band";
 inline constexpr std::string_view kRemoveBand = "Remove band";
 inline constexpr std::string_view kResetEffect = "Reset effect";
 inline constexpr std::string_view kApplyPreset = "Apply preset";
+inline constexpr std::string_view kApplyChainPreset = "Apply chain preset";
 
 inline constexpr std::string_view kAddRig = "Add rig";
 inline constexpr std::string_view kCopyRig = "Copy rig";
@@ -245,6 +246,7 @@ inline constexpr std::array kCoreEditNames{
     kRemoveBand,
     kResetEffect,
     kApplyPreset,
+    kApplyChainPreset,
     kAddRig,
     kCopyRig,
     kRenameRig,

@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Tube edge",
+  "tags": [
+    "tube",
+    "bite"
+  ],
+  "effect": {
+    "kind": "saturation",
+    "drive": 16,
+    "style": "tube",
+    "tone": 10
+  }
+}

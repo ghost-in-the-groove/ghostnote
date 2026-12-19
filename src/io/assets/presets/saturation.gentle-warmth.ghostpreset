@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Gentle warmth",
+  "tags": [
+    "warm",
+    "gentle"
+  ],
+  "effect": {
+    "kind": "saturation",
+    "drive": 4,
+    "style": "warm",
+    "mix": 60
+  }
+}

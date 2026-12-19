@@ -301,7 +301,8 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
         const bool listed = error->hint().contains("ghostnote-cli instruments") ||
                             error->hint().contains("ghostnote-cli keys") ||
                             error->hint().contains("ghostnote-cli tunings") ||
-                            error->hint().contains("ghostnote-cli effects");
+                            error->hint().contains("ghostnote-cli effects") ||
+                            error->hint().contains("ghostnote-cli presets");
         for (const std::string& name : error->valid()) {
             CAPTURE(step, name, error->hint());
             CHECK((words.contains(name) || listed));

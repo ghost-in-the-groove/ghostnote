@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Loud master",
+  "tags": [
+    "master",
+    "loud"
+  ],
+  "effect": {
+    "kind": "limiter",
+    "gain": 6,
+    "ceiling": -0.3,
+    "release": 60
+  }
+}

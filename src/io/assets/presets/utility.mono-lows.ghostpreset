@@ -1,0 +1,13 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Mono lows",
+  "tags": [
+    "bass",
+    "mono"
+  ],
+  "effect": {
+    "kind": "utility",
+    "mono-below": 120
+  }
+}

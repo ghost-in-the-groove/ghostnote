@@ -233,6 +233,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackTimeline.qml
     qml/EffectCard.qml
     qml/EffectChain.qml
+    qml/EffectPresetPopup.qml
     qml/RigPane.qml
     qml/RigBrowserView.qml
     qml/RigStrip.qml
@@ -317,6 +318,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_editor.hpp
     src/effect_editor.cpp
+    src/effect_preset_store.hpp
+    src/effect_preset_store.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp

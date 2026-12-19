@@ -1,0 +1,18 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Gentle glue",
+  "tags": [
+    "bus",
+    "gentle"
+  ],
+  "effect": {
+    "kind": "compressor",
+    "threshold": -20,
+    "ratio": 2,
+    "attack": 30,
+    "release": 200,
+    "knee": 12,
+    "character": "glue"
+  }
+}

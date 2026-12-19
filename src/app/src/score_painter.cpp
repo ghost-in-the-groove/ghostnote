@@ -334,7 +334,8 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
             return;
         }
         pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
-        const bool fine = finePaper && line.role == notation::Role::StaffLine;
+        const bool fine = finePaper && line.role == notation::Role::StaffLine &&
+                          line.thickness == style.spec().staff;
         pen.setWidthF(style.width(line) * scale * (fine ? 0.11 / 0.13 : 1.0));
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.

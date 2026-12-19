@@ -333,7 +333,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
-        creditField.visible = false;
+        creditEditor.active = false;
         pendingHold = null;
         returnBand = null;
         if (shownSong)
@@ -879,7 +879,7 @@ Item {
             acceptedModifiers: Qt.ControlModifier
             onWheel: event => {
                 root.fit = "";
-                const mouse = event.position;
+                const mouse = point.position;
                 const line = root.pagesAt(list.contentY - list.originY + mouse.y);
                 const across = (list.contentX + mouse.x - list.contentWidth / 2) / root.shownZoom;
                 root.scrolledByHand();
@@ -1865,7 +1865,7 @@ Item {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
-                                    if (barline.visible)
+                                    if (barline.visible && barline.containsMouse)
                                         return;
                                     root.forceActiveFocus();
                                     if (root.document.placeCaret(sheet.index, eventPoint.position.x / scale,
@@ -1887,13 +1887,13 @@ Item {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
-                                gesturePolicy: TapHandler.DragThreshold
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;
                                     const y = eventPoint.position.y / scale;
                                     root.forceActiveFocus();
-                                    if (barline.visible)
+                                    if (barline.visible && barline.containsMouse)
                                         return;
                                     const symbol = root.document.symbolAt(sheet.index, x, y);
                                     if (symbol.kind !== undefined) {
@@ -1921,7 +1921,7 @@ Item {
                                         }
                                         const credit = scoreGestures.creditUnder(sheet.index, x, y);
                                         if (credit >= 0 && leftClick.tapCount === 2) {
-                                            creditField.edit(credit, paper.mapToItem(root, x * scale, y * scale));
+                                            root.made(creditEditor).edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
                                     }
@@ -2108,27 +2108,28 @@ Item {
         }
     }
 
-    TextField {
-        id: creditField
-        property int key
-        function edit(field: int, at: point) {
-            key = field;
-            text = root.document.credits[field];
-            x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
-            y = Math.max(0, Math.min(root.height - height, at.y - height / 2));
-            visible = true;
-            forceActiveFocus();
-            selectAll();
+    Loader {
+        id: creditEditor
+        active: false
+        sourceComponent: TextField {
+            property int key
+            function edit(field: int, at: point) {
+                key = field;
+                text = root.document.credits[field];
+                creditEditor.x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
+                creditEditor.y = Math.max(0, Math.min(root.height - height, at.y - height / 2));
+                forceActiveFocus();
+                selectAll();
+            }
+            width: Math.min(360, root.width)
+            Accessible.name: key === 0 ? qsTr("Title") : key === 2 ? qsTr("Artist") : text
+            onAccepted: {
+                root.document.setCredit(key, text);
+                root.forceActiveFocus();
+            }
+            onActiveFocusChanged: if (!activeFocus) creditEditor.active = false
+            Keys.onEscapePressed: root.forceActiveFocus()
         }
-        visible: false
-        width: Math.min(360, root.width)
-        Accessible.name: key === 0 ? qsTr("Title") : key === 2 ? qsTr("Artist") : text
-        onAccepted: {
-            root.document.setCredit(key, text);
-            root.forceActiveFocus();
-        }
-        onActiveFocusChanged: if (!activeFocus) visible = false
-        Keys.onEscapePressed: root.forceActiveFocus()
     }
 
     // A soft column with a pointer above the system.

@@ -118,7 +118,8 @@ void WindowState::setName(QString& member, std::string_view key, const QString& 
     const QByteArray name = value.toLatin1();
     // Latin-1 turns a character it lacks into '?': a name of the table never has one.
     if (name.size() == value.size() &&
-        preferences::get(key).acceptName(std::string_view(name.constData(), name.size()))) {
+        preferences::get(key).acceptName(
+            std::string_view(name.constData(), static_cast<std::size_t>(name.size())))) {
         set(member, value, changed);
     }
 }
@@ -133,7 +134,8 @@ void WindowState::setLowerPanelHeight(int height) {
 
 QVariantMap WindowState::preference(const QString& key) {
     const QByteArray name = key.toLatin1();
-    const auto* found = preferences::find(std::string_view(name.constData(), name.size()));
+    const auto* found = preferences::find(
+        std::string_view(name.constData(), static_cast<std::size_t>(name.size())));
     return found != nullptr ? preferences::describe(*found) : QVariantMap{};
 }
 

@@ -58,8 +58,8 @@ QVariant readBack(const Preference& preference, const QVariant& stored) {
         return preference.acceptNumber(stored.toInt()).value_or(preference.defaultNumber);
     case Kind::Names: {
         const QByteArray name = stored.toString().toLatin1();
-        const auto accepted =
-            preference.acceptName(std::string_view(name.constData(), name.size()));
+        const auto accepted = preference.acceptName(
+            std::string_view(name.constData(), static_cast<std::size_t>(name.size())));
         return accepted ? QVariant(latin1(*accepted)) : defaultValue(preference);
     }
     case Kind::Text:

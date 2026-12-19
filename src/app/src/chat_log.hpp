@@ -2,13 +2,14 @@
 #pragma once
 #include <QAbstractListModel>
 #include <QStringList>
+#include <QTime>
 #include <QTimer>
 #include <QVector>
 
 namespace ghostnote::app {
 class ChatLog final : public QAbstractListModel {
 public:
-    enum Role { Speaker = Qt::UserRole + 1, Body, Details };
+    enum Role { Speaker = Qt::UserRole + 1, Body, Details, Time };
     explicit ChatLog(QString directory);
     ~ChatLog() override;
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -33,6 +34,7 @@ public:
 private:
     struct Line {
         QString role, body, details;
+        QTime time{};
     };
     void publish();
     QStringList files() const;

@@ -25,6 +25,7 @@ class ChatController : public QObject {
     Q_PROPERTY(QAbstractItemModel* messages READ messages CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString destination READ destination NOTIFY changed)
+    Q_PROPERTY(QString speakerName READ speakerName NOTIFY changed)
     Q_PROPERTY(QString usage READ usage NOTIFY changed)
     Q_PROPERTY(QVariantList choices READ choices NOTIFY choicesChanged)
     Q_PROPERTY(QString ask READ ask NOTIFY changed)
@@ -60,6 +61,10 @@ public:
     Q_INVOKABLE bool listen(DocumentSet* documents, AudioController* audio);
     bool busy() const { return active_; }
     QString destination() const { return destination_; }
+    QString speakerName() const { return readOnly_ ? log_.provider : destination_; }
+    Q_INVOKABLE void copyReply(int row) const;
+    Q_INVOKABLE QString promptBefore(int row) const;
+    Q_INVOKABLE QVariantMap previewEdit(quint32 number) const;
     QString usage() const;
     QVariantList choices() const { return choices_; }
     QString ask() const { return asks_.empty() ? QString() : asks_.front().title; }

@@ -3,10 +3,9 @@
 // panels, its zoom, its page and its view (ADR-0137).
 #pragma once
 
-#include "preferences.hpp"
-
 #include <ghostnote/notation/score_style.hpp>
 
+#include "preferences.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QRect>

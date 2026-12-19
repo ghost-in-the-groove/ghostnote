@@ -28,7 +28,8 @@ const QString kZoom = QStringLiteral("zoom");
 
 // A key of the table as a settings key.
 QString keyOf(const preferences::Preference& preference) {
-    return QString::fromLatin1(preference.key.data(), static_cast<qsizetype>(preference.key.size()));
+    return QString::fromLatin1(preference.key.data(),
+                               static_cast<qsizetype>(preference.key.size()));
 }
 
 std::unique_ptr<QSettings> settingsAt(const QString& file) {
@@ -127,8 +128,7 @@ void WindowState::setInterfaceScale(int percent) {
 }
 
 void WindowState::setLowerPanelHeight(int height) {
-    setNumber(lowerPanelHeight_, "lowerPanelHeight", height,
-              &WindowState::lowerPanelHeightChanged);
+    setNumber(lowerPanelHeight_, "lowerPanelHeight", height, &WindowState::lowerPanelHeightChanged);
 }
 
 QVariantMap WindowState::preference(const QString& key) {

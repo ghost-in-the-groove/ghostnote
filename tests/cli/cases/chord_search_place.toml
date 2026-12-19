@@ -3,21 +3,21 @@
 
 [[case]]
 name = 'chord_search_place_other_voice_holds_string'
-run = '--json edit --out {out}/cli-chord-place.ghost "add-track electric-guitar" "append-measures 1" "caret 0 0 0" "voice 2" "note 0 0 6 0 1"'
+run = '--json edit --out {out}/cli-chord-place.ghost "add-track electric-guitar" "append-measures 1" "caret 0 0 0" "voice 2" "fret 0"'
 makes = 'cli-chord-place.ghost'
 
 [[case]]
 name = 'chord_search_place_voice_one_leaves_the_string_out'
 run = '--json chord C --search --song {out}/cli-chord-place.ghost --track 1 --measure 1 --beat 1 --voice 1 --preset advanced --max-fret 12 --page-size 200'
-json = '{"mode":"search","chord":"C","reservedStrings":[6],"status":"complete"}'
-stdout = '"shape":"x'
-absent = '"shape":"[0-9a-f]'
+json = '{"mode":"search","chord":"C","reservedStrings":[1],"status":"complete"}'
+stdout = '"shape":"[0-9a-fx]{5}x"'
+absent = '"shape":"[0-9a-fx]{5}[0-9a-f]"'
 
 [[case]]
 name = 'chord_search_place_voice_two_may_use_it'
 run = '--json chord C --search --song {out}/cli-chord-place.ghost --track 1 --measure 1 --beat 1 --voice 2 --preset advanced --max-fret 12 --page-size 200'
 json = '{"mode":"search","chord":"C","reservedStrings":[]}'
-stdout = '"shape":"[0-9]'
+stdout = '"shape":"[0-9a-fx]{5}[0-9a-f]"'
 
 [[case]]
 name = 'chord_search_place_rejects_beat_without_song'

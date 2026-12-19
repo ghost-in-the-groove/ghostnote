@@ -5,6 +5,9 @@ import Ghostnote.App
 Item {
     id: root
 
+    // Pointer layer inside the keyboard-accessible score pane (ADR-0235).
+    Accessible.ignored: true
+
     required property ScoreDocument document
     required property int pageIndex
     required property real unit

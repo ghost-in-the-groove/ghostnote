@@ -3,6 +3,18 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/percussion.hpp>
 namespace ghostnote::core {
+/// Index one open kit. Keep only the shared handles needed to recognise
+/// unchanged measures. An ordinary edit revisits notes in one measure.
+class DrumIndex {
+public:
+    const DrumUsage& update(const Track& track);
+
+private:
+    DrumUsage usage_{};
+    std::vector<SharedValue<Measure>> previous_{};
+    std::size_t staves_ = 0;
+};
+
 [[nodiscard]] Entry enterDrum(const Song& song, const Caret& caret, Duration duration, int id,
                               bool toggle);
 [[nodiscard]] std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track,

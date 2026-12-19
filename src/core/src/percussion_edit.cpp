@@ -131,6 +131,24 @@ std::unique_ptr<Command> extractDrums(const Song& song, std::size_t track, DrumG
     if (commands.empty()) {
         return nullptr;
     }
+    // A group solo only applies inside the kit containing the group.
+    // Leaving an invisible solo behind would mute every remaining stroke.
+    if (original.instrument().kit) {
+        auto remaining = kitOf(song, track);
+        const auto i = static_cast<std::size_t>(group);
+        auto separated = remaining;
+        separated.levels = {};
+        separated.levels[i] = remaining.levels[i];
+        SharedOptional<DrumKit> own;
+        if (separated != DrumKit{}) {
+            own = SharedOptional<DrumKit>(std::move(separated));
+        }
+        target.swapDrumKit(own);
+        if (remaining.levels[i] != DrumLevel{}) {
+            remaining.levels[i] = {};
+            commands.push_back(std::make_unique<ChangeKit>(track, std::move(remaining)));
+        }
+    }
     commands.push_back(std::make_unique<InsertTrack>(track + 1, std::move(target)));
     return std::make_unique<CommandGroup>("Extract percussion", std::move(commands));
 }

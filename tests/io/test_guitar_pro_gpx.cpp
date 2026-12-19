@@ -367,3 +367,37 @@ TEST_CASE("Guitar Pro 6: distinct drum techniques survive identical output keys 
     REQUIRE(decoded);
     CHECK(*decoded == result->song);
 }
+TEST_CASE("Guitar Pro: the source map survives a mixed track without adding unused groups",
+          "[io][percussion]") {
+    auto xml = drumScore({{10, 0}, {1, 0}});
+    xml.insert(xml.find("</Track>"), R"(<InstrumentSet><Type>drumKit</Type><Elements>
+ <Element><Name>Hi-Hat</Name><Articulations>
+ <Articulation><Name>Half</Name><StaffLine>-1</StaffLine><OutputMidiNumber>46</OutputMidiNumber></Articulation>
+ <Articulation><Name>Open</Name><OutputMidiNumber>46</OutputMidiNumber></Articulation>
+ </Articulations></Element>
+ <Element><Name>High Conga</Name><Articulations>
+ <Articulation><Name>Slap</Name><OutputMidiNumber>63</OutputMidiNumber></Articulation>
+ </Articulations></Element>
+ </Elements></InstrumentSet>)");
+    xml.insert(xml.find("</Note>"), "<InstrumentArticulation>0</InstrumentArticulation>");
+    xml.insert(xml.rfind("</Note>"), "<InstrumentArticulation>2</InstrumentArticulation>");
+    const auto result = importGuitarPro(fileSystem({{"score.gpif", xml}}));
+    REQUIRE(result.has_value());
+    REQUIRE(result->song.trackCount() == 1);
+    const auto& track = result->song.track(0);
+    REQUIRE(track.instrument().kit);
+    REQUIRE(track.instrument().kit->sources.size() == 3);
+    CHECK(track.instrument().kit->sources[0].line == -1);
+    const auto usage = core::inspectDrums(track);
+    CHECK(usage.mixed());
+    CHECK(usage.used[92] == 1);
+    CHECK(usage.used[110] == 1);
+    CHECK(usage.used[46] == 0);
+    const auto& notes = track.staff(0).measure(0).voices[0].beats[0].notes;
+    REQUIRE(notes.size() == 2);
+    CHECK(notes[0].drumSource == 1);
+    CHECK(notes[1].drumSource == 3);
+    const auto decoded = ghostnote::io::decodeNative(ghostnote::io::encodeNative(result->song));
+    REQUIRE(decoded.has_value());
+    CHECK(*decoded == result->song);
+}

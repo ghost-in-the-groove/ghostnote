@@ -1032,6 +1032,14 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: window.score
+        function onPercussionRequested() {
+            if (!panelLayout.instrument.open)
+                window.togglePanel("instrument");
+        }
+    }
+
     CaretEditor {
         id: caretEditor
 

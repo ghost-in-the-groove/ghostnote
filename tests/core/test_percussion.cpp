@@ -71,3 +71,45 @@ TEST_CASE("Percussion: solo is scoped to the kit and gain and pan can be undone"
     doc.undo();
     CHECK_FALSE(drumMix(doc.song().track(0).instrument(), 38).mute);
 }
+TEST_CASE("Percussion: the lane follows the hand while Enter leaves the pedal alone",
+          "[core][percussion]") {
+    auto doc = kitDocument();
+    put(doc, 44);
+    put(doc, 42);
+    const Duration quarter(NoteValue::Quarter);
+    auto open = enterDrum(doc.song(), Caret{}, quarter, 46, false);
+    REQUIRE(open.caret.string == 3);
+    doc.execute(std::move(open.command));
+    auto half = enterDrum(doc.song(), open.caret, quarter, 92, false);
+    REQUIRE(half.caret.string == 2);
+    doc.execute(std::move(half.command));
+    REQUIRE(first(doc).notes.size() == 2);
+    doc.execute(toggleDrum(doc.song(), half.caret, quarter).command);
+    REQUIRE(first(doc).notes.size() == 1);
+    CHECK(drumId(first(doc).notes[0]) == 44);
+}
+TEST_CASE("Percussion: the open kit index follows replacements and undo", "[core][percussion]") {
+    auto doc = kitDocument();
+    DrumIndex index;
+    CHECK_FALSE(index.update(doc.song().track(0)).kit);
+    put(doc, 42);
+    put(doc, 63);
+    CHECK(index.update(doc.song().track(0)).mixed());
+    put(doc, 92);
+    CHECK(index.update(doc.song().track(0)).used[42] == 0);
+    doc.undo();
+    CHECK(index.update(doc.song().track(0)).used[42] == 1);
+    CHECK(index.update(doc.song().track(0)).used[92] == 0);
+}
+TEST_CASE("Percussion: a separated solo cannot silence the rest of the kit", "[core][percussion]") {
+    auto doc = kitDocument();
+    put(doc, 38);
+    put(doc, 63);
+    doc.execute(mixDrums(doc.song(), 0, DrumGroup::Congas, {.volume = 80, .solo = true}));
+    const auto before = doc.song();
+    doc.execute(extractDrums(doc.song(), 0, DrumGroup::Congas, "Congas"));
+    CHECK_FALSE(drumMix(doc.song().track(0).instrument(), 38).mute);
+    CHECK(drumMix(doc.song().track(1).instrument(), 63).volume == 80);
+    doc.undo();
+    CHECK(before == doc.song());
+}

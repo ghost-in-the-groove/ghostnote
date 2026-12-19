@@ -64,11 +64,12 @@ struct DrumSound {
 [[nodiscard]] DrumSound drumSound(int id) noexcept;
 [[nodiscard]] std::string_view drumGroupName(DrumGroup group) noexcept;
 [[nodiscard]] int drumId(const Note& note) noexcept;
+[[nodiscard]] int drumLaneKey(const Note& note) noexcept;
 [[nodiscard]] int drumChoice(int laneKey, int digit) noexcept;
 [[nodiscard]] DrumLevel drumMix(const Instrument& instrument, int id) noexcept;
 [[nodiscard]] bool drumChoke(int id) noexcept;
 struct DrumUsage {
-    std::array<bool, 128> used{};
+    std::array<std::size_t, 128> used{};
     std::array<std::size_t, kDrumGroups> hits{};
     std::array<std::size_t, kDrumGroups> measures{};
     bool kit = false;

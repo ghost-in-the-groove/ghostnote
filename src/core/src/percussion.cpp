@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/percussion.hpp>
-#include <ghostnote/core/song.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 
 #include <algorithm>
 namespace ghostnote::core {
@@ -214,6 +214,10 @@ std::string_view drumGroupName(DrumGroup group) noexcept {
 int drumId(const Note& note) noexcept {
     return note.drumArticulation ? note.drumArticulation : note.pitch.midiNumber();
 }
+int drumLaneKey(const Note& note) noexcept {
+    const int id = drumId(note);
+    return id == 46 || id == 53 || id == 37 ? id : drumSound(id).piece;
+}
 int drumChoice(int laneKey, int digit) noexcept {
     if (digit < 1 || digit > 4) {
         return -1;
@@ -253,47 +257,113 @@ DrumLevel drumMix(const Instrument& instrument, int id) noexcept {
     }
     return level;
 }
-DrumUsage inspectDrums(const Track& track) {
-    DrumUsage usage;
-    if (track.instrument().kind != InstrumentKind::Percussion) {
-        return usage;
-    }
-    for (std::size_t m = 0; m < track.staff(0).measureCount(); ++m) {
-        std::array<bool, kDrumGroups> counted{};
-        const auto record = [&](const Note& note) {
-            const int id = drumId(note);
-            if (!isMidi(id)) {
-                return;
-            }
-            usage.used[static_cast<std::size_t>(id)] = true;
-            const auto group = drumSound(id).group;
-            const auto i = static_cast<std::size_t>(group);
-            ++usage.hits[i];
-            if (!counted[i]) {
-                ++usage.measures[i];
-                counted[i] = true;
-            }
-            if (group <= DrumGroup::China) {
-                usage.kit = true;
-            } else {
-                usage.pads = true;
-            }
-        };
-        for (std::size_t s = 0; s < track.staffCount(); ++s) {
-            for (const auto& voice : track.staff(s).measure(m).voices) {
-                for (const auto& beat : voice.beats) {
-                    for (const auto& note : beat.notes) {
+
+namespace {
+template <class GetMeasure>
+void countMeasure(DrumUsage& usage, std::size_t staves, GetMeasure get, bool add) {
+    std::array<bool, kDrumGroups> counted{};
+    const auto adjust = [add](std::size_t& value) {
+        if (add) {
+            ++value;
+        } else {
+            --value;
+        }
+    };
+    const auto record = [&](const Note& note) {
+        const int id = drumId(note);
+        if (!isMidi(id)) {
+            return;
+        }
+        adjust(usage.used[static_cast<std::size_t>(id)]);
+        const auto i = static_cast<std::size_t>(drumSound(id).group);
+        adjust(usage.hits[i]);
+        if (!counted[i]) {
+            adjust(usage.measures[i]);
+            counted[i] = true;
+        }
+    };
+    for (std::size_t s = 0; s < staves; ++s) {
+        for (const auto& voice : get(s).voices) {
+            for (const auto& beat : voice.beats) {
+                for (const auto& note : beat.notes) {
+                    record(note);
+                }
+                for (const auto& grace : beat.graces) {
+                    for (const auto& note : grace.notes) {
                         record(note);
-                    }
-                    for (const auto& grace : beat.graces) {
-                        for (const auto& note : grace.notes) {
-                            record(note);
-                        }
                     }
                 }
             }
         }
     }
+}
+void classify(DrumUsage& usage) {
+    usage.kit = false;
+    usage.pads = false;
+    for (std::size_t i = 0; i < kDrumGroups; ++i) {
+        if (usage.hits[i] == 0) {
+            continue;
+        }
+        if (i <= static_cast<std::size_t>(DrumGroup::China)) {
+            usage.kit = true;
+        } else {
+            usage.pads = true;
+        }
+    }
+}
+} // namespace
+DrumUsage inspectDrums(const Track& track) {
+    DrumUsage usage;
+    if (track.instrument().kind != InstrumentKind::Percussion || !track.staffCount()) {
+        return usage;
+    }
+    for (std::size_t m = 0; m < track.staff(0).measureCount(); ++m) {
+        countMeasure(
+            usage, track.staffCount(),
+            [&](std::size_t s) -> const Measure& { return track.staff(s).measure(m); }, true);
+    }
+    classify(usage);
     return usage;
+}
+
+const DrumUsage& DrumIndex::update(const Track& track) {
+    const auto staves =
+        track.instrument().kind == InstrumentKind::Percussion ? track.staffCount() : 0;
+    const auto measures = staves ? track.staff(0).measureCount() : 0;
+    if (staves_ != staves || previous_.size() != staves * measures) {
+        previous_.clear();
+        previous_.reserve(staves * measures);
+        staves_ = staves;
+        usage_ = inspectDrums(track);
+        for (std::size_t m = 0; m < measures; ++m) {
+            for (std::size_t s = 0; s < staves; ++s) {
+                previous_.push_back(track.staff(s).sharedMeasure(m));
+            }
+        }
+        return usage_;
+    }
+    for (std::size_t m = 0; m < measures; ++m) {
+        const auto offset = m * staves;
+        bool same = true;
+        for (std::size_t s = 0; s < staves; ++s) {
+            if (&previous_[offset + s].get() != &track.staff(s).measure(m)) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            continue;
+        }
+        const auto get = [&](std::size_t s) -> const Measure& {
+            return previous_[offset + s].get();
+        };
+        countMeasure(usage_, staves, get, false);
+        for (std::size_t s = 0; s < staves; ++s) {
+            previous_[offset + s] = track.staff(s).sharedMeasure(m);
+        }
+        countMeasure(usage_, staves, get, true);
+    }
+    classify(usage_);
+    return usage_;
 }
 } // namespace ghostnote::core

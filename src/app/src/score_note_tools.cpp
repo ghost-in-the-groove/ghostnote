@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "score_note_tools.hpp"
+
+#include <ghostnote/notation/caret.hpp>
+#include <ghostnote/notation/score_notes.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <tuple>
+
+namespace ghostnote::app {
+namespace {
+using notation::ScoreNote;
+
+std::vector<ScoreNote> targets(ScoreDocument* document, int index) {
+    if (!document || !document->editedSong() || document->busy()) {
+        return {};
+    }
+    const auto page = document->page(index);
+    return page ? notation::scoreNotes(*page, *document->editedSong()) : std::vector<ScoreNote>{};
+}
+
+QPointF centre(const ScoreNote& note) {
+    return {note.centre.x, note.centre.y};
+}
+
+std::optional<ScoreNote> pick(ScoreDocument* document, int index, QPointF point) {
+    std::optional<ScoreNote> closest;
+    double best = 1.0;
+    for (const auto& note : targets(document, index)) {
+        const auto delta = (centre(note) - point) / note.space;
+        const double distance = delta.x() * delta.x() + 2 * delta.y() * delta.y();
+        if (distance < best) {
+            closest = note;
+            best = distance;
+        }
+    }
+    return closest;
+}
+
+void move(ScoreDocument& document, const core::RollNoteRef& ref, std::size_t measure,
+          core::Fraction offset, int key) {
+    document.moveRollNote(static_cast<int>(ref.track), static_cast<int>(ref.staff),
+                          static_cast<int>(ref.measure), static_cast<int>(ref.voice),
+                          static_cast<int>(ref.beat), static_cast<int>(ref.note),
+                          static_cast<int>(measure), static_cast<int>(offset.numerator()),
+                          static_cast<int>(offset.denominator()), key);
+}
+} // namespace
+
+bool ScoreNotePicker::hit(ScoreDocument* document, int page, QPointF point) const {
+    return pick(document, page, point).has_value();
+}
+
+bool ScoreNotePicker::tap(ScoreDocument* document, int page, QPointF point, int modifiers) const {
+    const auto note = pick(document, page, point);
+    if (!note) {
+        return false;
+    }
+    const auto& ref = note->ref;
+    if (document->hasSelection()) {
+        document->clearSelection();
+    }
+    document->selectRollNote(
+        static_cast<int>(ref.track), static_cast<int>(ref.staff), static_cast<int>(ref.measure),
+        static_cast<int>(ref.voice), static_cast<int>(ref.beat), static_cast<int>(ref.note),
+        (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::ControlModifier) != 0);
+    return true;
+}
+
+void ScoreNotePicker::marquee(ScoreDocument* document, int page, QRectF area, bool extend) const {
+    if (!document || document->busy()) {
+        return;
+    }
+    if (document->hasSelection()) {
+        document->clearSelection();
+    }
+    std::vector<core::RollNoteRef> selected;
+    if (extend) {
+        selected = document->rollSelection();
+    }
+    area = area.normalized();
+    for (const auto& note : targets(document, page)) {
+        if (area.contains(centre(note))) {
+            selected.push_back(note.ref);
+        }
+    }
+    document->setRollSelection(std::move(selected));
+}
+
+QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
+    QVariantList result;
+    if (!document || !document->hasRollSelection()) {
+        return result;
+    }
+    // The document sorts its selection by written address.
+    const auto address = [](const core::RollNoteRef& r) {
+        return std::tie(r.track, r.staff, r.measure, r.voice, r.beat, r.note);
+    };
+    for (const auto& note : targets(document, page)) {
+        if (std::ranges::binary_search(document->rollSelection(), address(note.ref), {}, address)) {
+            const double w = note.space * 2;
+            const double h = note.space * 1.45;
+            result.append(QRectF(note.centre.x - w / 2, note.centre.y - h / 2, w, h));
+        }
+    }
+    return result;
+}
+
+void ScoreNotePicker::transpose(ScoreDocument* document, int steps) const {
+    if (!document || !document->editedSong() || !document->hasRollSelection()) {
+        return;
+    }
+    const auto ref = document->rollSelection().front();
+    const auto& voice = document->editedSong()
+                            ->track(ref.track)
+                            .staff(ref.staff)
+                            .measure(ref.measure)
+                            .voices[ref.voice];
+    const int key = voice.beats[ref.beat].notes[ref.note].pitch.midiNumber();
+    move(*document, ref, ref.measure, voice.startOf(ref.beat), key + steps);
+}
+
+void ScoreNotePicker::drop(ScoreDocument* document, int page, QPointF from, QPointF to,
+                           bool copy) const {
+    const auto note = pick(document, page, from);
+    const auto* font = ScoreDocument::musicFont();
+    if (!note || !font) {
+        return;
+    }
+    const auto& ref = note->ref;
+    const auto& song = *document->editedSong();
+    auto current = document->caret();
+    current.voice = ref.voice;
+    const auto caret =
+        notation::caretAt(*document->page(page), song, {to.x(), to.y()}, current, *font);
+    if (!caret || caret->track != ref.track || caret->staff != ref.staff) {
+        return;
+    }
+    const auto& staff = song.track(ref.track).staff(ref.staff);
+    const auto& voice = staff.measure(caret->measure).voices[ref.voice];
+    const auto offset =
+        caret->beat < voice.beats.size() ? voice.startOf(caret->beat) : voice.length();
+    const int key = note->key + static_cast<int>(std::lround((from.y() - to.y()) / note->space));
+    if (copy) {
+        // A single selection sets the piano roll's insertion duration.
+        tap(document, page, from, 0);
+        document->addRollNoteAt(static_cast<int>(ref.track), static_cast<int>(ref.staff),
+                                static_cast<int>(caret->measure), static_cast<int>(ref.voice),
+                                static_cast<int>(offset.numerator()),
+                                static_cast<int>(offset.denominator()), key);
+    } else {
+        move(*document, ref, caret->measure, offset, key);
+    }
+}
+} // namespace ghostnote::app

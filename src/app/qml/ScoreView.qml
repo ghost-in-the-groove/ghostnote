@@ -575,6 +575,17 @@ Item {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
+        } else if (root.document.hasRollSelection && event.key === Qt.Key_Escape) {
+            root.document.clearRollSelection();
+            event.accepted = true;
+        } else if (root.document.hasRollSelection && event.key === Qt.Key_Delete) {
+            root.document.removeRollSelection();
+            event.accepted = true;
+        } else if (root.document.hasRollSelection && (event.modifiers & Qt.AltModifier)
+                   && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            const step = (event.modifiers & Qt.ControlModifier) ? 12 : 1;
+            ScoreNotePicker.transpose(root.document, event.key === Qt.Key_Up ? step : -step);
+            event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
             event.accepted = true;
@@ -1760,11 +1771,22 @@ Item {
                             // go in by click puts the note on a staff of notation
                             // (ADR-0200). A drag still scrolls. One handler for all, so
                             // none takes the click from another.
+                            ScoreNoteTools {
+                                id: noteTools
+
+                                anchors.fill: parent
+                                document: root.document
+                                pageIndex: sheet.index
+                                unit: root.unit * root.shownZoom
+                                selecting: !root.notesByClick && !root.gripDragging && !root.playing
+                                onGestureStarted: root.forceActiveFocus()
+                            }
+
                             TapHandler {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                gesturePolicy: TapHandler.DragThreshold
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;
@@ -1773,6 +1795,12 @@ Item {
                                     const symbol = root.document.symbolAt(sheet.index, x, y);
                                     if (symbol.kind !== undefined) {
                                         root.editSymbol(sheet.index, symbol);
+                                        return;
+                                    }
+                                    if (noteTools.tap(x, y, leftClick.point.modifiers)) {
+                                        const time = root.document.secondsAt(sheet.index, x, y);
+                                        if (time >= 0)
+                                            root.parkAt(time);
                                         return;
                                     }
                                     if (root.notesByClick) {

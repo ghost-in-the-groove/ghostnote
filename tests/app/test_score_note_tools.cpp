@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "score_note_tools.hpp"
 #include <ghostnote/notation/score_notes.hpp>
+
+#include "score_note_tools.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
@@ -20,7 +21,7 @@ void waitForPage(ghostnote::app::ScoreDocument& document) {
 TEST_CASE("app.score notes share a selection across notation, tablature and piano roll") {
     using namespace ghostnote;
     app::ScoreDocument document;
-    app::ScoreNoteTools tools;
+    app::ScoreNotePicker tools;
     document.newSong(QStringLiteral("electric-guitar"));
     document.setView(app::ScoreDocument::View::Both);
     document.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);

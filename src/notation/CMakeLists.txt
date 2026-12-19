@@ -5,6 +5,7 @@ find_package(yyjson CONFIG REQUIRED)
 find_package(Threads REQUIRED) # systems are laid out on several threads
 
 add_library(ghostnote_notation STATIC
+  src/score_notes.cpp
   src/caret.cpp
   src/cursor.cpp
   src/display_list.cpp

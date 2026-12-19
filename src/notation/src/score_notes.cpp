@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/score_notes.hpp>
+
+#include "drum_map.hpp"
+#include "layout_common.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ghostnote::notation {
+namespace {
+double depth(const core::Note& note, const core::Beat& beat, core::Clef clef, int offset) {
+    if (clef == core::Clef::Percussion) {
+        return detail::drumNote(note.pitch.midiNumber()).step / 2.0;
+    }
+    // The diatonic interval used for a transposing instrument, with the
+    // octave line applied before converting pitch to staff steps.
+    const int steps = static_cast<int>(std::lround(offset * 7.0 / 12.0));
+    const int octave = note.pitch.octave() - core::ottavaOctaves(beat.effects.ottava);
+    return (detail::topLineIndex(clef) - 7 * octave - static_cast<int>(note.pitch.step()) - steps) /
+           2.0;
+}
+} // namespace
+
+std::vector<ScoreNote> scoreNotes(const DisplayList& page, const core::Song& song) {
+    std::vector<ScoreNote> result;
+    for (const auto& box : page.measures) {
+        if (box.index >= song.measureCount()) {
+            continue;
+        }
+        const auto first =
+            std::ranges::lower_bound(page.columns, box.index, {}, &ColumnBox::measure);
+        for (const auto& row : page.staves) {
+            if (row.y < box.y - 1e-9 || row.y > box.y + box.height + 1e-9 ||
+                row.track >= song.trackCount()) {
+                continue;
+            }
+            const auto& track = song.track(row.track);
+            if (row.staff >= track.staffCount()) {
+                continue;
+            }
+            const auto& staff = track.staff(row.staff);
+            const auto& measure = staff.measure(box.index);
+            const double space =
+                row.lines > 1 ? row.height / static_cast<double>(row.lines - 1) : 1.0;
+            const bool tab = row.view == StaffView::Tablature;
+            for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+                auto column = first;
+                core::Fraction start;
+                const auto& beats = measure.voices[v].beats;
+                for (std::size_t b = 0; b < beats.size(); ++b) {
+                    const auto& beat = beats[b];
+                    while (column != page.columns.end() && column->measure == box.index &&
+                           column->start < start) {
+                        ++column;
+                    }
+                    if (column == page.columns.end() || column->measure != box.index) {
+                        break;
+                    }
+                    if (column->start == start) {
+                        for (std::size_t n = 0; n < beat.notes.size(); ++n) {
+                            const auto& note = beat.notes[n];
+                            if (tab && !note.position) {
+                                continue;
+                            }
+                            const double y = tab ? static_cast<double>(note.position->string) - 1.0
+                                                 : depth(note, beat, staff.clefAt(box.index),
+                                                         track.instrument().writtenOffset);
+                            result.push_back({.ref = {row.track, row.staff, box.index, v, b, n},
+                                              .centre = {column->x + 0.6, row.y + y * space},
+                                              .space = space,
+                                              .key = note.pitch.midiNumber(),
+                                              .offset = start});
+                        }
+                    }
+                    start += beat.duration.length();
+                }
+            }
+        }
+    }
+    return result;
+}
+} // namespace ghostnote::notation

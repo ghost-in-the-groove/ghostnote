@@ -105,6 +105,7 @@ Rectangle {
     readonly property int smallest: Theme.panelRow + Theme.ruler + foldedStrip.height + 56
 
     property bool notesFolded: false
+    property int notesGridDen: 0
     property var notesLaneItem: null
     property var recordingLaneItem: null
     property int syncTick: 0
@@ -1973,46 +1974,144 @@ Rectangle {
                                 color: Theme.line
                             }
                         }
-                        // Top strip for the notes lane: key signature and Fold toggle.
-                        Rectangle {
+                        // Keep snap and note length next to the grid they edit.
+                        Loader {
                             x: Theme.laneHeader
-                            width: parent.width - x
+                            width: root.timeWidth
                             height: 26
-                            visible: laneRow.kind === "notes"
-                            color: Theme.bar
+                            active: laneRow.shown && laneRow.kind === "notes"
 
-                            PlainLabel {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 10
-                                anchors.right: foldNotesButton.visible ? foldNotesButton.left
-                                                                       : parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: root.document ? root.document.caretKeyName : ""
-                                elide: Text.ElideRight
-                                font.pixelSize: Theme.fontCaption
-                                color: Theme.inkSoft
-                                visible: text.length > 0
-                            }
-                            Chip {
-                                id: foldNotesButton
+                            sourceComponent: Rectangle {
+                                id: strip
 
-                                objectName: "lowerFoldNotes"
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                implicitHeight: 20
-                                text: qsTr("Fold")
-                                tip: qsTr("Show only pitches in use")
-                                on: root.notesFolded
-                                visible: !(notesLoader.item?.percussion ?? false)
-                                onClicked: root.notesFolded = !root.notesFolded
-                            }
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                height: 1
-                                color: Theme.line
+                                readonly property bool written: !(root.lanes?.playedMode ?? false)
+                                readonly property var divisions: [0, 4, 8, 16, 32, 64]
+                                readonly property bool compact: width < 440
+                                color: Theme.bar
+                                clip: true
+
+                                function label(den) {
+                                    return den === 0 ? qsTr("Auto") : "1/" + den;
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 6
+
+                                    PlainLabel {
+                                        text: qsTr("Grid")
+                                        visible: strip.written && !strip.compact
+                                        color: Theme.inkSoft
+                                        font.pixelSize: Theme.fontCaption
+                                    }
+                                    Row {
+                                        visible: strip.written && !strip.compact
+                                        spacing: 2
+
+                                        Repeater {
+                                            model: strip.divisions
+
+                                            delegate: Chip {
+                                                required property int modelData
+
+                                                objectName: "notesGrid_" + modelData
+                                                implicitHeight: 21
+                                                sidePadding: 7
+                                                fontSize: Theme.fontCaption
+                                                text: strip.label(modelData)
+                                                on: root.notesGridDen === modelData
+                                                tip: modelData === 0
+                                                     ? qsTr("Snap to the zoom level and tuplets")
+                                                     : qsTr("Snap and insert notes at %1").arg(text)
+                                                Accessible.role: Accessible.RadioButton
+                                                Accessible.name: tip
+                                                onClicked: root.notesGridDen = modelData
+                                            }
+                                        }
+                                    }
+                                    Chip {
+                                        id: compactGrid
+
+                                        visible: strip.written && strip.compact
+                                        implicitHeight: 21
+                                        fontSize: Theme.fontCaption
+                                        text: qsTr("Grid") + "  " + strip.label(root.notesGridDen) + " ▾"
+                                        Accessible.role: Accessible.Button
+                                        onClicked: gridMenu.popup(compactGrid, 0, height)
+
+                                        AppMenu {
+                                            id: gridMenu
+
+                                            Repeater {
+                                                model: strip.compact ? strip.divisions : []
+
+                                                delegate: AppMenuItem {
+                                                    required property int modelData
+                                                    text: strip.label(modelData)
+                                                    chosen: root.notesGridDen === modelData
+                                                    onTriggered: root.notesGridDen = modelData
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row {
+                                        visible: strip.width >= 560 || (!strip.written && strip.width >= 260)
+                                        enabled: root.document?.hasRollSelection ?? false
+                                        spacing: 2
+
+                                        IconButton {
+                                            implicitWidth: 22
+                                            implicitHeight: 22
+                                            padding: 3
+                                            iconPath: Icons.minus
+                                            tip: qsTr("Shorten note")
+                                            keys: KeyMap.labels["roll.shorten"] ?? ""
+                                            onClicked: root.notesLaneItem?.resizeSelectionByGrid(-1)
+                                        }
+                                        PlainLabel {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: qsTr("Length")
+                                            color: Theme.inkSoft
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                        IconButton {
+                                            implicitWidth: 22
+                                            implicitHeight: 22
+                                            padding: 3
+                                            iconPath: Icons.plus
+                                            tip: qsTr("Lengthen note")
+                                            keys: KeyMap.labels["roll.lengthen"] ?? ""
+                                            onClicked: root.notesLaneItem?.resizeSelectionByGrid(1)
+                                        }
+                                    }
+                                    PlainLabel {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        horizontalAlignment: Text.AlignRight
+                                        text: root.document ? root.document.caretKeyName : ""
+                                        elide: Text.ElideRight
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.inkSoft
+                                    }
+                                    Chip {
+                                        objectName: "lowerFoldNotes"
+                                        implicitHeight: 21
+                                        fontSize: Theme.fontCaption
+                                        text: qsTr("Fold")
+                                        tip: qsTr("Show only pitches in use")
+                                        on: root.notesFolded
+                                        visible: !(notesLoader.item?.percussion ?? false)
+                                        onClicked: root.notesFolded = !root.notesFolded
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 1
+                                    color: Theme.line
+                                }
                             }
                         }
                         Loader {
@@ -2065,6 +2164,7 @@ Rectangle {
                                     axis: timeAxis
                                     document: root.document
                                     folded: root.notesFolded
+                                    gridDenominator: root.notesGridDen
                                     dimInactiveVoices: root.dimInactiveVoices
                                     playedMode: root.lanes ? root.lanes.playedMode : false
                                     trackHues: Theme.trackHues

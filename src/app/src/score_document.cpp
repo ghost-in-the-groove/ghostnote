@@ -5711,7 +5711,7 @@ bool ScoreDocument::executeSongBatch(const core::Song& after, const std::string&
 }
 
 void ScoreDocument::addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
-                                  int offsetDen, int midiKey) {
+                                  int offsetDen, int midiKey, int gridDenominator) {
     if (!document_ || !hasCaret(document_->song()) || track < 0 || staff < 0 || measure < 0 ||
         voice < 0 || offsetNum < 0 || offsetDen <= 0) {
         return;
@@ -5734,12 +5734,22 @@ void ScoreDocument::addRollNoteAt(int track, int staff, int measure, int voice, 
         return;
     }
 
+    // A fixed grid draws one cell without changing the score's input duration.
+    core::Duration duration = rollLastDuration_;
+    if (gridDenominator != 0) {
+        const auto& values = core::EditSession::kInputValues;
+        const auto value = std::ranges::find(values, gridDenominator, denominatorOf);
+        if (value == values.end()) {
+            return;
+        }
+        duration = core::Duration(*value);
+    }
     session_.endTyping();
     core::Entry entry;
     try {
         entry = core::addRollNote(
             song, {.track = t, .staff = s, .measure = srcM, .voice = v, .offset = offset}, midiKey,
-            rollLastDuration_);
+            duration);
     } catch (const std::exception& error) {
         emit editFailed(qstring(error.what()));
         return;

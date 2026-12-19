@@ -807,6 +807,23 @@ Item {
         zooming = false;
     }
 
+    DragHandler {
+        acceptedButtons: Qt.MiddleButton
+        target: null
+        cursorShape: Qt.ClosedHandCursor
+        property point start
+        onActiveChanged: {
+            if (active) {
+                root.scrolledByHand();
+                start = Qt.point(list.contentX, list.contentY);
+            }
+        }
+        onActiveTranslationChanged: {
+            if (active)
+                list.panTo(start.x - activeTranslation.x, start.y - activeTranslation.y);
+        }
+    }
+
     // The pages, each where pageY() puts it. A page, and each band of it, is
     // loaded only near the view, so that only those near it hold a texture.
     Flickable {
@@ -878,22 +895,6 @@ Item {
             root.centre = root.pagesAt(contentY - originY + height / 2);
         }
 
-        DragHandler {
-            acceptedButtons: Qt.MiddleButton
-            target: null
-            cursorShape: Qt.ClosedHandCursor
-            property point start
-            onActiveChanged: {
-                if (active) {
-                    root.scrolledByHand();
-                    start = Qt.point(list.contentX, list.contentY);
-                }
-            }
-            onActiveTranslationChanged: {
-                if (active)
-                    list.panTo(start.x - activeTranslation.x, start.y - activeTranslation.y);
-            }
-        }
         // A drag, a flick or the wheel: scrolled by hand.
         onMovementStarted: root.scrolledByHand()
 
@@ -1237,6 +1238,22 @@ Item {
                                     readonly property rect area: root.document.selectionRevision >= 0
                                         ? root.document.measureBox(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
                                     visible: area.width > 0
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Slider
+                                    Accessible.name: (first ? "A " : "B ") + (measure + 1)
+                                    border.width: activeFocus ? 2 : 0
+                                    border.color: Theme.pageAccentInk
+                                    function adjust(target: int) {
+                                        if (target < 0 || target >= root.document.measureCount)
+                                            return;
+                                        if (first)
+                                            root.loopMeasures(Math.min(target, root.loopLast), root.loopLast);
+                                        else
+                                            root.loopMeasures(root.loopFirst, Math.max(target, root.loopFirst));
+                                    }
+                                    Keys.onLeftPressed: adjust(measure - 1)
+                                    Keys.onRightPressed: adjust(measure + 1)
+                                    Keys.onEscapePressed: root.forceActiveFocus()
                                     z: 6
                                     x: (area.x + (first ? 0 : area.width)) * factor - width / 2
                                        + (handle.pressed ? handle.delta.x : 0)
@@ -1272,13 +1289,7 @@ Item {
                                             const x = (start.x + delta.x) / endpoint.factor;
                                             const y = (start.y + delta.y) / endpoint.factor;
                                             const target = scoreGestures.measureUnder(sheet.index, x, y);
-                                            if (target < 0)
-                                                return;
-                                            const opposite = endpoint.first ? root.loopLast : root.loopFirst;
-                                            if (endpoint.first)
-                                                root.loopMeasures(Math.min(target, opposite), opposite);
-                                            else
-                                                root.loopMeasures(opposite, Math.max(target, opposite));
+                                            endpoint.adjust(target);
                                         }
                                     }
                                 }

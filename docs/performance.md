@@ -3080,6 +3080,38 @@ First open of a view (Debug, ms and MiB, median of five; the "synchronous" part 
 - **Not measured**: the `release` preset, a hub tick with a real signal reducing, and the
   card with the song panel detached into a window of its own.
 
+**2026-12-19, the six effect views opened for the first time, and the track card's point, in the
+`release` preset.** The Debug figures above made every view look slow (96 to 175 ms); this is
+the same open in the `release` preset (MSVC, the `ghostnote` executable with the Qt offscreen
+platform, so Qt's software renderer, in a window 1200 by 900 with the smoke song, a chain
+holding the one effect), timed from the change that opens the view to a frame of the whole
+window grabbed. Each run is a fresh process, so each is a first open (11 runs each, the median
+and the range; the longer runs are another process taking the processor, not the view).
+
+| View | Debug before (ms) | Release, median (ms) | Release, lowest to highest (ms) |
+|---|---|---|---|
+| reverb | 142 | 11 | 6 to 28 |
+| delay | 111 | 9 | 7 to 26 |
+| limiter | 100 | 9 | 7 to 26 |
+| transient shaper | 111 | 9 | 7 to 26 |
+| utility | 96 | 9 | 6 to 21 |
+| multiband | 175 | 10 | 6 to 28 |
+
+- **No view is over 16 ms in `release`**, the budget of one frame at 60 Hz: all of them open
+  in 9 to 11 ms with the window's frame included, so none of their parts is made on demand or
+  ahead of time; the Debug figures were Debug's cost of running QML and C++ unoptimised, as the
+  note under them said. The runs over 16 ms (one in five) are the same view with another
+  process on the machine; a quiet machine's runs are 6 to 12 ms.
+- **One more point on a hub tick is 0.024 ms in `release`** (the card's point beside the master:
+  22 to 25 us for the master alone, 46 to 51 us with the card's point, the median of 240
+  ticks, run three times through the hidden case `"Track card benchmarks: the hub with the card
+  in sight and a knob held"` of `tests/app/bench_meter_hub.cpp`), against 1.6 ms in Debug. At the
+  hub's 30 Hz that is 0.07 % of one core, and only while the card is in sight and the song
+  plays. A knob held on one of two equalisers moves the card's curve in 1.7 us a value.
+- **Not measured**: the private bytes of each open in `release`, and a real window on a real
+  graphics device (the offscreen run draws with Qt's software renderer, so the time to a frame
+  is a ceiling for the scene graph's work, not the device's).
+
 ### Recording time-stretching
 
 **2026-12-09, recording time-stretching (ADR-0382).** Reference machine

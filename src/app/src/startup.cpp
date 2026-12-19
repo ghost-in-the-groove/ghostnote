@@ -3424,6 +3424,36 @@ void Startup::queueLowerPanel() {
         }
         return true;
     });
+    // In a window 800 px wide the Effects tab's chain picker stays clear of the
+    // window's own buttons in the tool row; the window goes back to its size.
+    auto narrow = std::make_shared<QSize>();
+    steps_.emplace_back([this, narrow] {
+        *narrow = window_->size();
+        window_->resize(800, window_->height());
+        return false;
+    });
+    steps_.emplace_back([this, check, narrow] {
+        // The new size comes as an event.
+        if (qRound(window_->contentItem()->width()) != 800) {
+            again_ = true;
+            return false;
+        }
+        auto* row = findItem(window_->contentItem(), QStringLiteral("lowerToolRow"));
+        if (row != nullptr) {
+            polishShown(row);
+        }
+        auto* picker = findItem(window_->contentItem(), QStringLiteral("lowerEffectsChain"));
+        auto* detach = findItem(window_->contentItem(), QStringLiteral("lowerDetach"));
+        if (picker != nullptr && detach != nullptr && detach->isVisible()) {
+            check(picker->mapToScene(QPointF(picker->width(), 0)).x() <=
+                      detach->mapToScene(QPointF(0, 0)).x(),
+                  "in a window 800 px wide the chain picker reaches the window's buttons");
+        } else {
+            check(false, "its Effects tab has no chain picker or no window buttons");
+        }
+        window_->resize(*narrow);
+        return false;
+    });
     steps_.emplace_back([this, check] {
         auto* view = findItem(window_->contentItem(), QStringLiteral("effectView"));
         auto* knob = findItem(window_->contentItem(), QStringLiteral("effectKnob"));

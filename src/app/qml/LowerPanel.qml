@@ -579,6 +579,12 @@ Rectangle {
         width: parent.width
         height: Theme.panelRow - 1
 
+        /// What is left between the last tab and the window's own buttons for
+        /// a chooser that follows the tabs (the rig's name, the chain's
+        /// picker), past its divider.
+        readonly property real chooserRoom: root.width - windowTools.width - 6
+                                            - (effectsTab.x + effectsTab.width + 10) - 8 - 15
+
         Row {
             anchors.left: parent.left
             anchors.leftMargin: 8
@@ -614,6 +620,8 @@ Rectangle {
                 onClicked: root.tabRequested("rig")
             }
             TabPill {
+                id: effectsTab
+
                 objectName: "lowerTabEffects"
                 panel: "effects"
                 text: qsTr("Effects")
@@ -641,6 +649,8 @@ Rectangle {
                     Chip {
                         objectName: "lowerRigName"
                         anchors.verticalCenter: parent.verticalCenter
+                        // It gives way to the window's buttons in a narrow panel.
+                        width: Math.min(implicitWidth, Math.max(64, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
                         tip: qsTr("Choose a rig")
@@ -701,7 +711,9 @@ Rectangle {
 
                         objectName: "lowerEffectsChain"
                         anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 180
+                        // 180 px when there is room, less beside the window's
+                        // own buttons in a narrow panel.
+                        implicitWidth: Math.max(64, Math.min(180, toolRow.chooserRoom))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
@@ -774,6 +786,8 @@ Rectangle {
         }
 
         Row {
+            id: windowTools
+
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter

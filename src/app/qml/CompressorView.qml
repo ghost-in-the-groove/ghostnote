@@ -121,6 +121,8 @@ Item {
 
     // The legend under the history.
     Row {
+        id: legend
+
         x: history.x
         y: history.y + history.height + 4
         spacing: 12
@@ -350,7 +352,9 @@ Item {
     // The values and what they take off a full-scale level, in words.
     Text {
         objectName: "compressorCaption"
-        x: transfer.x
+        // Beside the legend's last word at most, which longer words (a
+        // translation's) push past the curve's left edge in a narrow view.
+        x: Math.max(transfer.x, legend.x + legend.width + 12)
         y: transfer.y + transfer.height + 14
         width: Math.max(0, root.width - x - 8)
         elide: Text.ElideRight

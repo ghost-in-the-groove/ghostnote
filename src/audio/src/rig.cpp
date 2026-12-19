@@ -317,7 +317,7 @@ Rig::Rig() noexcept = default;
 Rig::Rig(const core::Rig& given, double sampleRate, bool stereoIn,
          std::span<const TempoPoint> tempi, WidthOf widthOf, bool exporting,
          const CaptureSource* captures, const RigLanes& lanes)
-    : blocks_(given.blocks.size()), whole_(detail::longestWhole(tempi)), stereoIn_(stereoIn),
+    : blocks_(given.blocks.size()), stereoIn_(stereoIn),
       offered_(given.blocks.size()), captured_(given.blocks.size()), sampleRate_(sampleRate) {
     std::optional<core::Rig> own;
     const core::Rig& rig = standingOf(given, own);
@@ -804,16 +804,17 @@ std::size_t Rig::keep(const Rig& donor, const core::Rig& given) {
             }
             continue;
         }
-        // What a block was made of and is not a value: a delay's room for
-        // the tempo, a capture's file and size, a cabinet's responses.
-        if ((kind == core::EffectKind::Delay && donor.whole_ != whole_) ||
-            (kind == core::EffectKind::Capture && !(donor.captured_[from] == captured_[b])) ||
+        // What a block was made of from its files and is not a value: a
+        // capture's file and size, a cabinet's responses. The rest (a
+        // delay's room for the tempo, a block keyed by the notes) the chain
+        // weighs as it keeps any effect.
+        if ((kind == core::EffectKind::Capture && !(donor.captured_[from] == captured_[b])) ||
             (kind == core::EffectKind::Cabinet && !(donor.offered_[from] == offered_[b]))) {
             continue;
         }
         const auto [chain, place] = placeOf(b);
         const auto [theirs, at] = donor.placeOf(from);
-        if (chain == nullptr || theirs == nullptr || !chain->adopt(place, theirs->share(at))) {
+        if (chain == nullptr || theirs == nullptr || !chain->keep(place, *theirs, at)) {
             continue;
         }
         chain->set(place, effect);

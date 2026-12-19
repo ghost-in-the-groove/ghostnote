@@ -36,7 +36,7 @@ constexpr double kNotHeld = std::numeric_limits<double>::quiet_NaN();
 } // namespace
 
 EffectProcessor::EffectProcessor(const core::Effect& effect)
-    : kind_(effect.kind), values_(std::make_unique<std::atomic<double>[]>(effect.values.size())),
+    : kind_(effect.kind), id_(effect.id), values_(std::make_unique<std::atomic<double>[]>(effect.values.size())),
       bypassed_(effect.bypassed),
       held_(std::make_unique<std::atomic<double>[]>(effect.values.size())), taken_(effect.values),
       off_(effect.bypassed) {
@@ -901,23 +901,43 @@ void EffectChain::takeAdopted() noexcept {
     quiet_ = 0;
 }
 
-std::shared_ptr<detail::EffectProcessor> EffectChain::share(std::size_t effect) const noexcept {
-    return effect < effects_.size() ? effects_[effect] : nullptr;
-}
-
-bool EffectChain::adopt(std::size_t effect, std::shared_ptr<detail::EffectProcessor> kept) {
-    if (effect >= effects_.size() || !kept || kept == effects_[effect]) {
+bool EffectChain::keep(std::size_t effect, const EffectChain& donor, std::size_t from) {
+    if (&donor == this || donor.rate_ != rate_ || effect >= effects_.size() ||
+        from >= donor.effects_.size()) {
         return false;
     }
+    const std::shared_ptr<detail::EffectProcessor>& kept = donor.effects_[from];
     const detail::EffectProcessor& made = *effects_[effect];
     // One keyed by notes was handed where they are as this chain was made
     // (keyTo()): it is made anew.
-    if (kept->keyed() || made.keyed() || !kept->movesAs(made)) {
+    if (kept == effects_[effect] || kept->keyed() || made.keyed() || !kept->movesAs(made) ||
+        !kept->madeAs(made)) {
         return false;
     }
-    effects_[effect] = std::move(kept);
+    effects_[effect] = kept;
     adopted_ = true;
     return true;
+}
+
+std::size_t EffectChain::keep(const EffectChain& donor, std::span<const core::Effect> effects) {
+    if (effects.size() != effects_.size()) {
+        return 0; // not the effects it was made of
+    }
+    std::size_t kept = 0;
+    for (std::size_t e = 0; e < effects.size(); ++e) {
+        const core::EffectId id = effects[e].id;
+        if (id == 0) {
+            continue;
+        }
+        const auto found = std::ranges::find(donor.effects_, id, &detail::EffectProcessor::id);
+        if (found == donor.effects_.end() ||
+            !keep(e, donor, static_cast<std::size_t>(found - donor.effects_.begin()))) {
+            continue;
+        }
+        set(e, effects[e]);
+        ++kept;
+    }
+    return kept;
 }
 
 void EffectChain::forExport() noexcept {

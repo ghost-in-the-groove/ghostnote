@@ -88,8 +88,7 @@ ApplicationWindow {
     }
     property bool closing: false
 
-    // The inner edge of a side dock that shows one of the lower panel's
-    // tabs, dragged to give that tab its width there (ADR-0421).
+    // Size the current panel and remember its preference when it moves.
     component SideEdge: MouseArea {
         /// The dock it sizes, with its `held` panel.
         required property Item dock
@@ -103,7 +102,20 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 5
-        visible: PanelNames.isLower(dock.held)
+        visible: dock.panel.length > 0
+        hoverEnabled: true
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 2
+            height: parent.height
+            color: Theme.accent
+            visible: parent.containsMouse || parent.pressed
+        }
+        onDoubleClicked: {
+            const entry = panelLayout.panel(dock.held);
+            if (entry)
+                entry.width = 0;
+        }
         cursorShape: Qt.SizeHorCursor
         // A pointer's handle, like the lower panel's top edge.
         Accessible.ignored: true
@@ -115,9 +127,13 @@ ApplicationWindow {
             if (!pressed)
                 return;
             const entry = panelLayout.panel(dock.held);
-            if (entry)
-                entry.width = Math.round(widthAtPress + grows * (mapToItem(null, mouse.x, mouse.y).x
-                                                                - pressedAt));
+            if (entry) {
+                const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
+                const other = grows > 0 ? rightDock : leftDock;
+                entry.width = Math.max(window.minimumSideWidth(dock.held),
+                                       Math.min(window.sideBudget() - other.width,
+                                                Math.round(widthAtPress + delta)));
+            }
         }
     }
 
@@ -279,8 +295,32 @@ ApplicationWindow {
         return name.length > 0 && (hasScore || name === "tuner") ? name : "";
     }
 
-    /// How wide panel `name` is at the left or the right of the score.
+    // Reserve room for the rails and score even after restoring a wide layout
+    // on a smaller display. Shrinking the window leaves saved widths intact.
+    function sideBudget(): int {
+        return Math.max(320, width - 400);
+    }
+
+    function minimumSideWidth(name: string): int {
+        if (!name)
+            return 0;
+        return name === "song" || name === "tuner" ? 280 : 200;
+    }
+
+    function fittedSideWidth(name: string, other: string): int {
+        const preferred = sideWidth(name);
+        const spare = sideBudget() - minimumSideWidth(name) - minimumSideWidth(other);
+        const extra = preferred - minimumSideWidth(name);
+        const total = extra + sideWidth(other) - minimumSideWidth(other);
+        if (total <= spare || total <= 0)
+            return preferred;
+        return minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
+    }
+
     function sideWidth(name: string): real {
+        const entry = name ? panelLayout.panel(name) : null;
+        if (entry && entry.width > 0)
+            return Math.max(minimumSideWidth(name), entry.width);
         switch (name) {
         case "":
             return 0;
@@ -295,8 +335,7 @@ ApplicationWindow {
             return Math.round(Math.max(320, Math.min(440, 320 + (window.width - 1280)
                                                      * (440 - 320) / (1600 - 1280))));
         }
-        const entry = panelLayout.panel(name);
-        return entry && entry.width > 0 ? entry.width : 440;
+        return 440;
     }
 
     /// The size of panel `name`'s window the first time it has one.
@@ -3871,7 +3910,7 @@ ApplicationWindow {
             readonly property string panel: window.dockable(panelLayout.left.shown)
             /// The one it showed last, which stays in it while it closes.
             property string held
-            readonly property real fullWidth: window.sideWidth(held)
+            readonly property real fullWidth: window.fittedSideWidth(held, rightDock.panel)
             /// How far it has slid in, from 0 to 1.
             property real slid: panel.length > 0 ? 1 : 0
 
@@ -4076,9 +4115,9 @@ ApplicationWindow {
             readonly property string panel: window.dockable(panelLayout.right.shown)
             /// The one it showed last, which stays in it while it closes.
             property string held
-            /// The song panel is this wide once in.
+            /// Default width before the first drag.
             readonly property real songWidth: 320
-            readonly property real fullWidth: window.sideWidth(held)
+            readonly property real fullWidth: window.fittedSideWidth(held, leftDock.panel)
             /// How far it has slid in, from 0 to 1. Only opening and closing
             /// slide: a change of the window's width changes the tuner's at
             /// once, so that it follows the window's edge.

@@ -58,12 +58,15 @@ signals:
     void feedbackChanged();
 
 private:
-    bool persistIfEnabled();
+    bool persistIfEnabled(QString& note);
     void applyMutationResult(const core::TuningPresetOperationResult& result);
     void setFeedback(const QString& error, const QString& message, const QString& replaceId = {});
 
     core::PersonalTuningLibrary library_{};
     bool remember_ = false;
+    // The file at storagePath_ could not be read: it is kept aside before the
+    // next save rather than written over.
+    bool unreadable_ = false;
     QString storagePath_{};
     QString lastError_{};
     QString lastMessage_{};

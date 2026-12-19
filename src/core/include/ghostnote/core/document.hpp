@@ -172,7 +172,7 @@ public:
 
     /// Roughly how many bytes of song data the command holds now, which the
     /// song does not: what keeping it in the history costs (ADR-0121). 0 for
-    /// a command that holds no measures or tracks.
+    /// a command that holds no measures, tracks, headers, song info or heap buffers.
     [[nodiscard]] virtual std::size_t heldBytes() const noexcept { return 0; }
 };
 

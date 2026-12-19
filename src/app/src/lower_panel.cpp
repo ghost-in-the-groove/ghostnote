@@ -665,18 +665,33 @@ QHash<int, QByteArray> LowerLanes::roleNames() const {
 
 QString LowerLanes::state() const {
     QStringList parts;
+    QStringList manualIds;
     const QStringList ids = lanes();
     for (std::size_t index = 0; index < lanes_.size(); ++index) {
+        const bool persistedShown =
+            manualBuiltins_.at(index) ? lanes_.at(index).shown : first(index).shown;
         parts.append(QStringLiteral("%1 %2 %3")
                          .arg(ids.at(static_cast<qsizetype>(index)))
-                         .arg(lanes_.at(index).shown ? 1 : 0)
+                         .arg(persistedShown ? 1 : 0)
                          .arg(lanes_.at(index).height));
+        if (manualBuiltins_.at(index)) {
+            manualIds.append(ids.at(static_cast<qsizetype>(index)));
+        }
     }
     for (const SavedEffect& saved : persistedEffects_) {
+        const bool persistedShown = saved.manualShown ? saved.shown : false;
         parts.append(
-            QStringLiteral("%1 %2 %3").arg(saved.id).arg(saved.shown ? 1 : 0).arg(saved.height));
+            QStringLiteral("%1 %2 %3").arg(saved.id).arg(persistedShown ? 1 : 0).arg(saved.height));
+        if (saved.manualShown) {
+            manualIds.append(saved.id);
+        }
     }
     QString encoded = parts.join(QLatin1Char(','));
+    if (!manualIds.isEmpty()) {
+        encoded += QStringLiteral(";manual=%1").arg(manualIds.join(QLatin1Char(',')));
+    } else if (!persistedEffects_.empty()) {
+        encoded += QStringLiteral(";manual=");
+    }
     if (playedMode_) {
         encoded += QStringLiteral(";mode=played");
     }
@@ -711,6 +726,8 @@ void LowerLanes::setState(const QString& state) {
     double nextHumanizeAmount = kDefaultHumanizeAmount;
     QStringList instTokens;
     bool inInst = false;
+    bool hasManualSegment = false;
+    QStringList manualTokens;
     const auto segments = QStringView(state).split(QLatin1Char(';'));
     const QStringView lanesPart = segments.isEmpty() ? QStringView{} : segments.first();
     for (const QStringView part : lanesPart.split(QLatin1Char(','))) {
@@ -772,6 +789,20 @@ void LowerLanes::setState(const QString& state) {
         } else if (option.startsWith(u"hamount=")) {
             inInst = false;
             parsePercentOption(option, u"hamount=", nextHumanizeAmount);
+        } else if (option.startsWith(u"manual=")) {
+            inInst = false;
+            hasManualSegment = true;
+            manualTokens.clear();
+            for (const QStringView raw :
+                 option.sliced(7).split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                QString token = raw.trimmed().toString();
+                if (token.startsWith(QStringLiteral("fx:"))) {
+                    token = migratedEffectLaneId(token);
+                }
+                if (!token.isEmpty()) {
+                    manualTokens.append(std::move(token));
+                }
+            }
         } else if (option.startsWith(u"inst=")) {
             inInst = true;
             QString token = option.sliced(5).trimmed().toString();
@@ -787,18 +818,49 @@ void LowerLanes::setState(const QString& state) {
     }
     const QString nextInstrumentOptions =
         InstrumentViewOptions::decode(instTokens.join(QLatin1Char(';'))).encode();
+    std::array<bool, kLaneCount> nextManualBuiltins{};
+    if (hasManualSegment) {
+        for (const QString& token : manualTokens) {
+            if (const int idx = builtinIndexOf(token); idx >= 0) {
+                nextManualBuiltins[static_cast<std::size_t>(idx)] = true;
+            }
+        }
+        for (SavedEffect& fx : readEffects) {
+            fx.manualShown = manualTokens.contains(fx.id);
+            if (!fx.manualShown) {
+                fx.shown = false;
+            }
+        }
+    } else {
+        for (std::size_t index = 0; index < read.size(); ++index) {
+            nextManualBuiltins[index] = (read.at(index).shown != first(index).shown);
+        }
+        for (SavedEffect& fx : readEffects) {
+            fx.manualShown = true;
+        }
+    }
+
     bool anyChanged = false;
+    if (nextManualBuiltins != manualBuiltins_) {
+        manualBuiltins_ = nextManualBuiltins;
+        anyChanged = true;
+    }
     for (std::size_t index = 0; index < read.size(); ++index) {
-        if (applyLane(index, read.at(index))) {
+        Lane target = read.at(index);
+        if (hasSynced_ && !manualBuiltins_.at(index)) {
+            target.shown = first(index).shown || builtinHasContent_.at(index);
+        }
+        if (applyLane(index, target)) {
             anyChanged = true;
         }
     }
-    const bool persistedDiff =
-        persistedEffects_.size() != readEffects.size() ||
-        !std::ranges::equal(persistedEffects_, readEffects,
-                            [](const SavedEffect& a, const SavedEffect& b) {
-                                return a.id == b.id && a.shown == b.shown && a.height == b.height;
-                            });
+    const bool persistedDiff = persistedEffects_.size() != readEffects.size() ||
+                               !std::ranges::equal(persistedEffects_, readEffects,
+                                                   [](const SavedEffect& a, const SavedEffect& b) {
+                                                       return a.id == b.id && a.shown == b.shown &&
+                                                              a.height == b.height &&
+                                                              a.manualShown == b.manualShown;
+                                                   });
     if (persistedDiff) {
         persistedEffects_ = std::move(readEffects);
         anyChanged = true;
@@ -978,6 +1040,9 @@ QVariantList LowerLanes::foldedLanesWithPoints() const {
 
 void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
     std::array<bool, kLaneCount> nextBuiltinPoints{};
+    std::array<bool, kLaneCount> nextBuiltinContent{first(0).shown, first(1).shown, false, false,
+                                                    song != nullptr &&
+                                                        song->recording().has_value()};
     std::vector<TrackEffectCache> nextTrackEffects;
     hasSynced_ = (song != nullptr);
 
@@ -990,7 +1055,12 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
             } else if (change.parameter == core::MixParameter::Pan) {
                 nextBuiltinPoints[3] = true;
             }
+            if (nextBuiltinPoints[2] && nextBuiltinPoints[3]) {
+                break;
+            }
         }
+        nextBuiltinContent[2] = nextBuiltinPoints[2];
+        nextBuiltinContent[3] = nextBuiltinPoints[3];
         const std::span<const core::Effect> effects = track.effects();
         nextTrackEffects.reserve(effects.size());
         for (std::size_t e = 0; e < effects.size(); ++e) {
@@ -1032,6 +1102,8 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
         }
     }
 
+    builtinHasContent_ = nextBuiltinContent;
+
     bool anyChanged = false;
     for (std::size_t index = 0; index < kLaneCount; ++index) {
         if (builtinHasPoints_.at(index) != nextBuiltinPoints.at(index)) {
@@ -1039,6 +1111,12 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
             const QModelIndex row = this->index(static_cast<int>(index));
             emit dataChanged(row, row, {HasPointsRole});
             anyChanged = true;
+        }
+        if (!manualBuiltins_.at(index)) {
+            const bool targetShown = first(index).shown || builtinHasContent_.at(index);
+            if (applyLane(index, {.shown = targetShown, .height = lanes_.at(index).height})) {
+                anyChanged = true;
+            }
         }
     }
 
@@ -1072,16 +1150,15 @@ void LowerLanes::toggleEffectLane(int effectId, const QString& paramName) {
     }
 
     const auto savedIt = std::ranges::find(persistedEffects_, id, &SavedEffect::id);
-    if (savedIt != persistedEffects_.end()) {
-        savedIt->shown = !savedIt->shown;
-    } else {
-        const int row = effectRowIndexOf(id);
-        const bool nextShown =
-            row >= 0 ? !effectLanes_.at(static_cast<std::size_t>(row)).shown : true;
-        const int height =
-            row >= 0 ? effectLanes_.at(static_cast<std::size_t>(row)).height : kLaneHeight;
-        persistedEffects_.push_back({.id = id, .shown = nextShown, .height = height});
-    }
+    const int row = effectRowIndexOf(id);
+    const bool currentShown =
+        row >= 0
+            ? effectLanes_.at(static_cast<std::size_t>(row)).shown
+            : (savedIt != persistedEffects_.end() && savedIt->manualShown ? savedIt->shown : false);
+    const int height = row >= 0
+                           ? effectLanes_.at(static_cast<std::size_t>(row)).height
+                           : (savedIt != persistedEffects_.end() ? savedIt->height : kLaneHeight);
+    upsertSavedEffect(id, !currentShown, height, /*manualShown=*/true);
     if (reconcileEffectLanes()) {
         emit changed();
     }
@@ -1120,7 +1197,12 @@ int LowerLanes::height(const QString& lane) const {
 void LowerLanes::show(const QString& lane, bool shown) {
     if (const int index = builtinIndexOf(lane); index >= 0) {
         const auto at = static_cast<std::size_t>(index);
-        set(at, {.shown = shown, .height = lanes_.at(at).height});
+        const bool wasManual = manualBuiltins_.at(at);
+        manualBuiltins_[at] = true;
+        const bool laneChanged = applyLane(at, {.shown = shown, .height = lanes_.at(at).height});
+        if (laneChanged || !wasManual) {
+            emit changed();
+        }
         return;
     }
     const int fxIndex = effectRowIndexOf(lane);
@@ -1128,11 +1210,13 @@ void LowerLanes::show(const QString& lane, bool shown) {
         return;
     }
     const EffectLane& existing = effectLanes_.at(static_cast<std::size_t>(fxIndex));
-    if (existing.shown == shown) {
+    const auto savedIt = std::ranges::find(persistedEffects_, lane, &SavedEffect::id);
+    const bool wasManual = savedIt != persistedEffects_.end() && savedIt->manualShown;
+    if (existing.shown == shown && wasManual) {
         return;
     }
-    upsertSavedEffect(lane, shown, existing.height);
-    if (reconcileEffectLanes()) {
+    upsertSavedEffect(lane, shown, existing.height, /*manualShown=*/true);
+    if (reconcileEffectLanes() || !wasManual) {
         emit changed();
     }
 }
@@ -1153,19 +1237,23 @@ void LowerLanes::resize(const QString& lane, int height) {
     if (existing.height == clamped) {
         return;
     }
-    upsertSavedEffect(lane, existing.shown, clamped);
+    const auto savedIt = std::ranges::find(persistedEffects_, lane, &SavedEffect::id);
+    const bool keepManual = savedIt != persistedEffects_.end() && savedIt->manualShown;
+    upsertSavedEffect(lane, keepManual ? existing.shown : false, clamped, keepManual);
     if (reconcileEffectLanes()) {
         emit changed();
     }
 }
 
-void LowerLanes::upsertSavedEffect(const QString& id, bool shown, int height) {
+void LowerLanes::upsertSavedEffect(const QString& id, bool shown, int height, bool manualShown) {
     const auto found = std::ranges::find(persistedEffects_, id, &SavedEffect::id);
     if (found != persistedEffects_.end()) {
         found->shown = shown;
         found->height = height;
+        found->manualShown = manualShown;
     } else {
-        persistedEffects_.push_back({.id = id, .shown = shown, .height = height});
+        persistedEffects_.push_back(
+            {.id = id, .shown = shown, .height = height, .manualShown = manualShown});
     }
 }
 
@@ -1201,13 +1289,16 @@ bool LowerLanes::reconcileEffectLanes() {
             if (param == nullptr) {
                 continue;
             }
+            if (!saved.manualShown && !param->hasPoints) {
+                continue;
+            }
             const QString& effectTitle = cachedTrackEffects_[static_cast<std::size_t>(place)].title;
             target.push_back({.id = saved.id,
                               .name = QStringLiteral("%1 \u00B7 %2").arg(effectTitle, param->label),
                               .effectId = parsed->effectId,
                               .effectIndex = place,
                               .paramName = parsed->paramName,
-                              .shown = saved.shown,
+                              .shown = saved.manualShown ? saved.shown : param->hasPoints,
                               .height = std::clamp(saved.height, kSmallest, kTallest),
                               .hasPoints = param->hasPoints});
         } else {
@@ -1219,7 +1310,7 @@ bool LowerLanes::reconcileEffectLanes() {
                               .effectId = parsed->effectId,
                               .effectIndex = -1,
                               .paramName = parsed->paramName,
-                              .shown = saved.shown,
+                              .shown = saved.manualShown ? saved.shown : false,
                               .height = std::clamp(saved.height, kSmallest, kTallest),
                               .hasPoints = false});
         }
@@ -1241,7 +1332,7 @@ bool LowerLanes::reconcileEffectLanes() {
                                   .effectId = fx.id,
                                   .effectIndex = static_cast<int>(e),
                                   .paramName = param.name,
-                                  .shown = false,
+                                  .shown = true,
                                   .height = kLaneHeight,
                                   .hasPoints = true});
             }

@@ -217,6 +217,8 @@ TEST_CASE("Panel layout: the whole layout comes back from its state", "[app][pan
     PanelLayout layout;
     layout.moveTo(QStringLiteral("piano-roll"), QStringLiteral("left"), 0);
     layout.show(QStringLiteral("piano-roll"));
+    layout.noteEffects()->setWidth(285);
+    layout.song()->setWidth(395);
     layout.pianoRoll()->setWidth(480);
     layout.detach(QStringLiteral("tuner"));
     layout.tuner()->setWindowGeometry(QRect(30, 40, 500, 600));
@@ -230,6 +232,8 @@ TEST_CASE("Panel layout: the whole layout comes back from its state", "[app][pan
     CHECK(next.state() == state);
     CHECK(next.left()->panels() == list({"piano-roll", "note-effects"}));
     CHECK(next.left()->shown() == QStringLiteral("piano-roll"));
+    CHECK(next.noteEffects()->width() == 285);
+    CHECK(next.song()->width() == 395);
     CHECK(next.pianoRoll()->width() == 480);
     CHECK(next.detachedPanels() == list({"tuner"}));
     CHECK(next.tuner()->windowGeometry() == QRect(30, 40, 500, 600));

@@ -7,6 +7,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/chord_library_io.hpp>
+#include <ghostnote/io/personal_library_store.hpp>
 
 #include <QDir>
 #include <QStandardPaths>
@@ -35,8 +36,12 @@ std::optional<core::Tuning> resolveTuningText(const QString& text) {
 QVariantMap mutationToMap(const core::ChordLibraryMutation& mutation) {
     QVariantMap out;
     out.insert(QStringLiteral("ok"), mutation.ok);
-    out.insert(QStringLiteral("code"), QString::fromStdString(mutation.code));
-    out.insert(QStringLiteral("id"), QString::fromStdString(mutation.id));
+    const std::string_view code = core::nameOf(mutation.error);
+    out.insert(QStringLiteral("code"),
+               QString::fromUtf8(code.data(), static_cast<qsizetype>(code.size())));
+    const std::string& id =
+        mutation.entry ? mutation.entry->id : mutation.conflictingId.value_or(std::string());
+    out.insert(QStringLiteral("id"), QString::fromStdString(id));
     out.insert(QStringLiteral("message"), QString::fromStdString(mutation.message));
     return out;
 }
@@ -194,27 +199,58 @@ void ChordLibraryModel::setFilePath(const QString& path) {
     }
 }
 
+std::filesystem::path ChordLibraryModel::storageFsPath() const {
+    return std::filesystem::path(resolvedStoragePath().toStdU16String());
+}
+
 void ChordLibraryModel::reloadFromDisk() {
-    const std::filesystem::path target = resolvedStoragePath().toStdString();
-    auto loaded = io::loadChordLibrary(target, true);
+    auto loaded = io::loadChordLibrary(storageFsPath(), true);
     if (loaded) {
-        library_ = std::move(*loaded);
-        setLastError(QString());
-        emit itemsChanged();
+        library_ = std::move(loaded->library);
+        // Items left out are kept too: the file is set aside before the next save.
+        unreadable_ = !loaded->problems.empty();
+        QStringList problems;
+        for (const std::string& problem : loaded->problems) {
+            problems.append(QString::fromStdString(problem));
+        }
+        setLastError(unreadable_ ? tr("Some of your chords could not be read and were left out "
+                                      "(%1). The file is left as it is; the next change you "
+                                      "save keeps it aside and starts a new one.")
+                                       .arg(problems.join(QStringLiteral("; ")))
+                                 : QString());
     } else {
-        setLastError(QString::fromStdString(loaded.error()));
+        // The damaged file is left as it is; the next save keeps it aside first.
+        library_ = core::ChordLibrary{true};
+        unreadable_ = true;
+        setLastError(tr("Your chord library could not be read (%1). The file is left as it is; "
+                        "the next change you save keeps it aside and starts a new one.")
+                         .arg(QString::fromStdString(loaded.error())));
     }
+    emit itemsChanged();
 }
 
 void ChordLibraryModel::persistIfRemembering() {
     if (!remember_) {
         return;
     }
-    const std::filesystem::path target = resolvedStoragePath().toStdString();
+    const std::filesystem::path target = storageFsPath();
+    QString note;
+    if (unreadable_) {
+        const auto aside = io::keepUnreadableAside(target);
+        if (!aside) {
+            setLastError(QString::fromStdString(aside.error()));
+            return;
+        }
+        unreadable_ = false;
+        if (!aside->empty()) {
+            note = tr("The unreadable chord library was kept as %1.")
+                       .arg(QString::fromStdU16String(aside->filename().u16string()));
+        }
+    }
     if (const auto saved = io::saveChordLibrary(library_, target); !saved) {
         setLastError(QString::fromStdString(saved.error()));
     } else {
-        setLastError(QString());
+        setLastError(note);
     }
 }
 

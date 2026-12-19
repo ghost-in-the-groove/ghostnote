@@ -102,28 +102,36 @@ public:
     /// Whether this replacement is already known to change what playback plays,
     /// so apply() need not compare beats to find out.
     enum class SoundChange : std::uint8_t { Unknown, Changed, Unchanged };
+    /// Whether this replacement is already known to change what notation draws,
+    /// so apply() need not compare beats to find out.
+    enum class LayoutChange : std::uint8_t { Unknown, Changed, Unchanged };
 
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure, Measure content,
                    std::string name = std::string(edit_names::kEditMeasure),
-                   SoundChange soundChange = SoundChange::Unknown)
+                   SoundChange soundChange = SoundChange::Unknown,
+                   LayoutChange layoutChange = LayoutChange::Unknown)
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
-          name_(std::move(name)), soundChange_(soundChange) {}
+          name_(std::move(name)), soundChange_(soundChange), layoutChange_(layoutChange) {}
     /// Puts in `content` as it is shared (ADR-0051), copying none of it: a
     /// pasted measure (ADR-0160).
     ReplaceMeasure(std::size_t track, std::size_t staff, std::size_t measure,
                    SharedValue<Measure> content,
                    std::string name = std::string(edit_names::kEditMeasure),
-                   SoundChange soundChange = SoundChange::Unknown)
+                   SoundChange soundChange = SoundChange::Unknown,
+                   LayoutChange layoutChange = LayoutChange::Unknown)
         : track_(track), staff_(staff), measure_(measure), content_(std::move(content)),
-          name_(std::move(name)), soundChange_(soundChange) {}
+          name_(std::move(name)), soundChange_(soundChange), layoutChange_(layoutChange) {}
     void apply(Song& song) override;
     void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
     [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when the measures differ only in what does not sound:
-    /// chord symbols, beat texts, lyrics and room.
+    /// chord symbols, beat texts, lyrics and room. Notation unchanged when
+    /// they differ only in playback-only overrides: per-note velocity and
+    /// played timing.
     [[nodiscard]] Changes changes() const noexcept override {
-        return {.notation = true, .sound = soundChange_ != SoundChange::Unchanged};
+        return {.notation = layoutChange_ != LayoutChange::Unchanged,
+                .sound = soundChange_ != SoundChange::Unchanged};
     }
 
 private:
@@ -137,6 +145,7 @@ private:
     SharedValue<Measure> content_;
     std::string name_;
     SoundChange soundChange_ = SoundChange::Unknown;
+    LayoutChange layoutChange_ = LayoutChange::Unknown;
 };
 
 /// Replaces a measure header: time signature, key signature, tempo changes.
@@ -148,6 +157,7 @@ public:
     void revert(Song& song) override;
     /// Names what changed, e.g. "Change time signature", once applied.
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when only the section name or the double barline did.
     [[nodiscard]] Changes changes() const noexcept override { return changes_; }
 
@@ -167,6 +177,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kEditSongInfo;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The credits are drawn; none of it sounds.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -383,6 +394,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kRenameTrack;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The name is drawn; it is not part of the sequence.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};

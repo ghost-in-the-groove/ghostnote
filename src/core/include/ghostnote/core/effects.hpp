@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 
 #include <array>
@@ -244,6 +245,11 @@ static_assert(namesEnd(Dynamic::FFF));
     return kVelocities[static_cast<std::size_t>(dynamic)];
 }
 
+/// Velocity between two neighbouring dynamics (mf 80, f 96): what an accent
+/// adds, twice what a marcato adds or a ghost note takes away, and how far a
+/// hairpin moves the music.
+inline constexpr int kDynamicStep = 16;
+
 /// How a note's per-note velocity overrides or adjusts score dynamics (ADR-0303).
 enum class VelocityMode : std::uint8_t { Dynamic, Offset, Value };
 template <>
@@ -276,6 +282,37 @@ struct NoteVelocity {
 
     friend constexpr bool operator==(const NoteVelocity&, const NoteVelocity&) noexcept = default;
 };
+
+/// `velocity` of a note that sounds (1 to 127) as the note's own velocity
+/// changes it (ADR-0303): kept in `Dynamic` mode, shifted and brought back into
+/// range in `Offset`, replaced in `Value`. MIDI export "as written" applies
+/// only this, on the dynamic's velocity, without accents or ghosting.
+[[nodiscard]] constexpr int applyNoteVelocity(int velocity, NoteVelocity change) noexcept {
+    switch (change.mode) {
+    case VelocityMode::Value:
+        return clampVelocity(change.value);
+    case VelocityMode::Offset:
+        return clampVelocity(velocity + change.value);
+    case VelocityMode::Dynamic:
+        break;
+    }
+    return clampVelocity(velocity);
+}
+
+/// `velocity` as an accent and ghosting move it, brought into range: an accent
+/// adds kDynamicStep, a marcato twice that, a ghost note takes twice off
+/// (they add up).
+[[nodiscard]] constexpr int accentedVelocity(int velocity, Accent accent, bool ghost) noexcept {
+    if (accent == Accent::Accent) {
+        velocity += kDynamicStep;
+    } else if (accent == Accent::Marcato) {
+        velocity += 2 * kDynamicStep;
+    }
+    if (ghost) {
+        velocity -= 2 * kDynamicStep;
+    }
+    return clampVelocity(velocity);
+}
 
 /// Played timing apart from written notation (ADR-0306): shift of attack and
 /// hand-set length in 480-ppqn ticks (1920 per whole note). `playedLength == 0`
@@ -342,6 +379,19 @@ struct NoteEffects {
 
     friend bool operator==(const NoteEffects&, const NoteEffects&) = default;
 };
+
+/// How loud a written note sounds, from the velocity of its dynamic at the note:
+/// `dynamicVelocity(effects.dynamic)` for the note as written, the velocity
+/// ramped by the hairpins over it (SoundingNote::velocity) for the note as it
+/// plays. Its accent and ghosting move it first, brought into range; then its
+/// own velocity (ADR-0303) shifts or replaces that. The one rule of playback,
+/// the score's reading of a note and the export; a path that leaves a step out
+/// (MusicXML ignores hairpins, MIDI as written ignores accents) leaves it out
+/// of `base` or calls applyNoteVelocity() alone, it does not copy the rule.
+[[nodiscard]] constexpr int writtenNoteVelocity(int base, const NoteEffects& effects) noexcept {
+    return applyNoteVelocity(accentedVelocity(base, effects.accent, effects.ghost),
+                             effects.velocity);
+}
 
 enum class PickStroke : std::uint8_t { None, Down, Up };
 template <>

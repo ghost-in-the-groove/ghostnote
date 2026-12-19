@@ -128,7 +128,8 @@ Entry editChains(const Song& song, NoteVoice where, std::span<const TiePlace> no
                       item->head, edit);
             }
             commands.push_back(std::make_unique<ReplaceMeasure>(
-                where.track, where.staff, m, std::move(content), std::string(name)));
+                where.track, where.staff, m, std::move(content), std::string(name),
+                ReplaceMeasure::SoundChange::Changed, ReplaceMeasure::LayoutChange::Unchanged));
         }
         first = last;
     }

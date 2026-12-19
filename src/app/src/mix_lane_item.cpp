@@ -68,6 +68,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
     if (document == document_) {
         return;
     }
+    cancelDrag();
     if (document_ != nullptr) {
         disconnect(document_, nullptr, this, nullptr);
     }
@@ -76,7 +77,7 @@ void MixLaneView::setDocument(ScoreDocument* document) {
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
             if (dragging_) {
-                cancelDrag();
+                cancelDrag(false);
             }
             syncSelectionWithSong();
             invalidateGeometry();
@@ -98,7 +99,6 @@ void MixLaneView::setDocument(ScoreDocument* document) {
         });
     }
     selected_.reset();
-    cancelDrag();
     invalidateGeometry();
     emit documentChanged();
     emit parameterChanged();
@@ -108,9 +108,9 @@ void MixLaneView::setParameter(const QString& parameter) {
     if (parameter == parameter_) {
         return;
     }
+    cancelDrag();
     parameter_ = parameter;
     selected_.reset();
-    cancelDrag();
     invalidateGeometry();
     emit parameterChanged();
 }
@@ -120,9 +120,9 @@ void MixLaneView::setEffectId(int effectId) {
     if (known == effectId_) {
         return;
     }
+    cancelDrag();
     effectId_ = known;
     selected_.reset();
-    cancelDrag();
     invalidateGeometry();
     emit effectIdChanged();
     emit parameterChanged();
@@ -461,10 +461,68 @@ void MixLaneView::setDragging(bool dragging) {
     }
 }
 
-void MixLaneView::cancelDrag() {
+void MixLaneView::previewDragValue(const Target& target, int track, double value) {
+    if (document_ == nullptr || !document_->song() || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song()->trackCount() ||
+        !std::isfinite(value)) {
+        return;
+    }
+    const auto t = static_cast<std::size_t>(track);
+    if (target.mix) {
+        const core::TrackMix& mix = document_->song()->track(t).mix();
+        const double vol = *target.mix == core::MixParameter::Volume ? value : mix.volume;
+        const double pan = *target.mix == core::MixParameter::Pan ? value : mix.pan;
+        document_->previewTrackMix(track, vol, pan);
+        dragPreviewed_ = true;
+        return;
+    }
+    if (target.effectParam && effectId_ > 0) {
+        const double clamped = effectLaneClampValue(target.spec, value);
+        document_->previewEffect({.place = core::ChainPlace::ofTrack(t),
+                                  .id = static_cast<core::EffectId>(effectId_),
+                                  .parameter = *target.effectParam,
+                                  .value = clamped});
+        dragPreviewed_ = true;
+    }
+}
+
+void MixLaneView::restoreDragPreview() {
+    if (!dragPreviewed_ || !dragTarget_ || document_ == nullptr || !document_->song() ||
+        dragTrack_ < 0 || static_cast<std::size_t>(dragTrack_) >= document_->song()->trackCount()) {
+        return;
+    }
+    const auto t = static_cast<std::size_t>(dragTrack_);
+    if (dragTarget_->mix) {
+        const core::TrackMix& mix = document_->song()->track(t).mix();
+        document_->previewTrackMix(dragTrack_, mix.volume, mix.pan);
+        return;
+    }
+    if (dragTarget_->effectParam && dragEffectId_ > 0) {
+        const std::span<const core::Effect> effects = document_->song()->track(t).effects();
+        if (const std::optional<std::size_t> place =
+                core::effectIndexOf(effects, static_cast<core::EffectId>(dragEffectId_));
+            place && *dragTarget_->effectParam < effects[*place].values.size()) {
+            const double rest = effectLaneClampValue(
+                dragTarget_->spec, effects[*place].values[*dragTarget_->effectParam]);
+            document_->previewEffect({.place = core::ChainPlace::ofTrack(t),
+                                      .id = static_cast<core::EffectId>(dragEffectId_),
+                                      .parameter = *dragTarget_->effectParam,
+                                      .value = rest});
+        }
+    }
+}
+
+void MixLaneView::cancelDrag(bool restorePreview) {
     if (!dragging_) {
         return;
     }
+    if (restorePreview) {
+        restoreDragPreview();
+    }
+    dragPreviewed_ = false;
+    dragTrack_ = -1;
+    dragEffectId_ = 0;
+    dragTarget_.reset();
     setDragging(false);
     setKeepMouseGrab(false);
     unsetCursor();
@@ -608,6 +666,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
                  .value = point.value,
                  .gradual = point.gradual};
         dragOriginalValue_ = point.value;
+        dragTrack_ = track;
+        dragEffectId_ = effectId_;
+        dragTarget_ = *target;
+        dragPreviewed_ = false;
         hoverPos_ = point.pos;
         setKeepMouseGrab(true);
         setCursor(Qt::SizeAllCursor);
@@ -633,6 +695,10 @@ void MixLaneView::mousePressEvent(QMouseEvent* event) {
              .toOffset = place->offset,
              .value = value,
              .gradual = false};
+    dragTrack_ = track;
+    dragEffectId_ = effectId_;
+    dragTarget_ = *target;
+    dragPreviewed_ = false;
     selected_ = PointRef{.measure = place->measure, .offset = place->offset, .pass = std::nullopt};
     hoverPos_ = event->position();
     setKeepMouseGrab(true);
@@ -647,7 +713,8 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     const std::optional<Target> target = resolvedTarget();
-    if (!hasSongAndSequence() || !target) {
+    const int track = currentTrack();
+    if (!hasSongAndSequence() || !target || track < 0) {
         event->accept();
         return;
     }
@@ -673,12 +740,16 @@ void MixLaneView::mouseMoveEvent(QMouseEvent* event) {
             drag_.toMeasure = place->measure;
             drag_.toOffset = place->offset;
         }
+        const bool valueChanged = value != drag_.value;
         drag_.value = value;
         hoverPos_ = {clampedX, std::clamp(event->position().y(), kMixLanePad,
                                           std::max(kMixLanePad, height() - kMixLanePad))};
         selected_ =
             PointRef{.measure = drag_.toMeasure, .offset = drag_.toOffset, .pass = std::nullopt};
         invalidateGeometry();
+        if (valueChanged || !dragPreviewed_) {
+            previewDragValue(*target, track, drag_.value);
+        }
     }
     event->accept();
 }
@@ -695,7 +766,9 @@ void MixLaneView::mouseReleaseEvent(QMouseEvent* event) {
     unsetCursor();
     const std::optional<Target> target = resolvedTarget();
     const int track = currentTrack();
+    bool committed = false;
     if (document_ != nullptr && target && track >= 0) {
+        const std::uint64_t revBefore = document_->editRevision();
         if (commit.moving) {
             if (commit.toMeasure != commit.fromMeasure || commit.toOffset != commit.fromOffset ||
                 commit.value != original) {
@@ -705,9 +778,17 @@ void MixLaneView::mouseReleaseEvent(QMouseEvent* event) {
             commitSetPoint(*target, track, commit.toMeasure, commit.toOffset, commit.value,
                            commit.gradual);
         }
+        committed = document_->editRevision() != revBefore;
         selected_ =
             PointRef{.measure = commit.toMeasure, .offset = commit.toOffset, .pass = std::nullopt};
     }
+    if (!committed) {
+        restoreDragPreview();
+    }
+    dragPreviewed_ = false;
+    dragTrack_ = -1;
+    dragEffectId_ = 0;
+    dragTarget_.reset();
     hoverPos_ = event->position();
     invalidateGeometry();
     updateHover();

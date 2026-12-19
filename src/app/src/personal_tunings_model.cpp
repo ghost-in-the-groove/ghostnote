@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "personal_tunings_model.hpp"
 
+#include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/personal_tuning_io.hpp>
 
 #include <QVariantMap>
@@ -85,11 +86,19 @@ bool PersonalTuningsModel::reload() {
     const io::PersonalTuningLoadResult loaded =
         io::loadPersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()));
     if (!loaded.ok) {
-        setFeedback(QString::fromStdString(loaded.error), {});
+        // The damaged file is left as it is; the next save keeps it aside first.
+        library_ = core::PersonalTuningLibrary{};
+        unreadable_ = true;
+        setFeedback(tr("Your personal tunings could not be read (%1). The file is left as "
+                       "it is; the next change you save keeps it aside and starts a new one.")
+                        .arg(QString::fromStdString(loaded.error)),
+                    {});
+        emit presetsChanged();
         return false;
     }
 
     library_ = loaded.library;
+    unreadable_ = false;
     setFeedback({}, {});
     emit presetsChanged();
     return true;
@@ -171,12 +180,24 @@ bool PersonalTuningsModel::removePreset(const QString& id) {
     return op.ok;
 }
 
-bool PersonalTuningsModel::persistIfEnabled() {
+bool PersonalTuningsModel::persistIfEnabled(QString& note) {
     if (!remember_ || storagePath_.isEmpty()) {
         return true;
     }
-    const io::PersonalTuningSaveResult saved =
-        io::savePersonalTuningsFile(std::filesystem::path(storagePath_.toStdU16String()), library_);
+    const std::filesystem::path path(storagePath_.toStdU16String());
+    if (unreadable_) {
+        const auto aside = io::keepUnreadableAside(path);
+        if (!aside) {
+            setFeedback(QString::fromStdString(aside.error()), {});
+            return false;
+        }
+        unreadable_ = false;
+        if (!aside->empty()) {
+            note = tr("The unreadable tunings file was kept as %1.")
+                       .arg(QString::fromStdU16String(aside->filename().u16string()));
+        }
+    }
+    const io::PersonalTuningSaveResult saved = io::savePersonalTuningsFile(path, library_);
     if (!saved.ok) {
         setFeedback(QString::fromStdString(saved.error), {});
         return false;
@@ -192,11 +213,16 @@ void PersonalTuningsModel::applyMutationResult(const core::TuningPresetOperation
         return;
     }
 
-    if (!persistIfEnabled()) {
+    QString note;
+    if (!persistIfEnabled(note)) {
         emit presetsChanged();
         return;
     }
-    setFeedback({}, QString::fromStdString(result.message));
+    QString message = QString::fromStdString(result.message);
+    if (!note.isEmpty()) {
+        message = message.isEmpty() ? note : message + QLatin1Char(' ') + note;
+    }
+    setFeedback({}, message);
     emit presetsChanged();
 }
 

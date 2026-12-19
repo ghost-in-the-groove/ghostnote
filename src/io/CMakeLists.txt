@@ -26,6 +26,7 @@ add_library(ghostnote_io STATIC
   src/smf.cpp
   src/native_format.cpp
   src/open.cpp
+  src/personal_library_store.cpp
   src/personal_tuning_io.cpp
   src/song_template_io.cpp
   src/text_tab.cpp)

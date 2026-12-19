@@ -96,6 +96,14 @@ QtObject {
             keywords: "theme colour color scheme dark light system mode appearance tema apariencia esquema colores modo oscuro claro sistema"
         },
         {
+            prefId: "themePalette",
+            categoryId: "appearance",
+            sectionId: "",
+            title: qsTr("Colour palette"),
+            description: qsTr("Choose the colours used by the active theme."),
+            keywords: "palette color colour theme paleta colores tema"
+        },
+        {
             prefId: "lightTheme",
             categoryId: "appearance",
             sectionId: "",

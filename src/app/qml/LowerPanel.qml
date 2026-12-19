@@ -1048,6 +1048,41 @@ Rectangle {
                 visible: root.activeTab === "tracks"
                 spacing: 4
 
+                Row {
+                    id: widthActions
+
+                    readonly property TracksPane pane: tracksPaneLoader.item
+                    visible: pane !== null && pane.timeline && !pane.folded
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    IconButton {
+                        objectName: "tracksNarrow"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.trackNarrow
+                        enabled: widthActions.pane !== null && widthActions.pane.side > widthActions.pane.minimum
+                        tip: qsTr("Narrow track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.showValues ? 415 : pane.shortNames ? pane.minimum : 318);
+                        }
+                    }
+                    IconButton {
+                        objectName: "tracksWiden"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.chevronRight
+                        enabled: widthActions.pane !== null && widthActions.pane.side < widthActions.pane.maximum
+                        tip: qsTr("Widen track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.shortNames ? 415 : pane.showValues ? pane.maximum : 530);
+                        }
+                    }
+                }
+
                 IconButton {
                     objectName: "tracksDensity"
                     iconPath: Icons.trackDensity

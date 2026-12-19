@@ -421,7 +421,7 @@ Item {
             objectName: "tracksMasterMeter"
             x: root.folded ? 5 : masterVolumeBox.x + masterVolumeBox.width + 8
             y: root.folded ? foldedY : Math.round((parent.height - unfoldedHeight) / 2)
-            width: Math.max(0, parent.width - x - (root.folded ? 4 : root.timeline ? 54 : 8))
+            width: Math.max(0, parent.width - x - (root.folded ? 4 : 8))
             height: root.folded ? Math.max(10, parent.height - foldedY - 2) : unfoldedHeight
             hub: root.meters
             point: "master"
@@ -1004,34 +1004,6 @@ Item {
             height: 28
             radius: 2
             color: Theme.gauge
-        }
-    }
-
-    Row {
-        visible: root.timeline && !root.folded
-        x: root.side - width - 6
-        y: Math.round((master.y + master.height / 2) - height / 2)
-        spacing: 0
-        z: 4
-        IconButton {
-            objectName: "tracksNarrow"
-            implicitWidth: 22
-            implicitHeight: 24
-            padding: 3
-            iconPath: Icons.trackNarrow
-            enabled: root.side > root.minimum
-            tip: qsTr("Narrow track controls")
-            onClicked: root.resizeSide(root.showValues ? 415 : root.shortNames ? root.minimum : 318)
-        }
-        IconButton {
-            objectName: "tracksWiden"
-            implicitWidth: 22
-            implicitHeight: 24
-            padding: 3
-            iconPath: Icons.chevronRight
-            enabled: root.side < root.maximum
-            tip: qsTr("Widen track controls")
-            onClicked: root.resizeSide(root.shortNames ? 415 : root.showValues ? root.maximum : 530)
         }
     }
 

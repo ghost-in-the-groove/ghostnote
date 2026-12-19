@@ -2808,6 +2808,14 @@
         <translation>Carriles</translation>
     </message>
     <message>
+        <source>Narrow track controls</source>
+        <translation>Estrechar controles de pista</translation>
+    </message>
+    <message>
+        <source>Widen track controls</source>
+        <translation>Ampliar controles de pista</translation>
+    </message>
+    <message>
         <source>Compact track rows</source>
         <translation>Compactar filas de pistas</translation>
     </message>
@@ -9455,14 +9463,6 @@
     <message>
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
-    </message>
-    <message>
-        <source>Narrow track controls</source>
-        <translation>Estrechar controles de pista</translation>
-    </message>
-    <message>
-        <source>Widen track controls</source>
-        <translation>Ampliar controles de pista</translation>
     </message>
 </context>
 <context>

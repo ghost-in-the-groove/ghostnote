@@ -198,6 +198,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PublisherLogo.qml
     qml/MusicSymbol.qml
     qml/ChatPane.qml
+    qml/ChatMark.qml
+    qml/ChatProposal.qml
     qml/ChatPicker.qml
     qml/ChatSettings.qml
     qml/ChatServices.qml
@@ -277,6 +279,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/audio_controller.cpp
     src/chat_host.hpp
     src/chat_host.cpp
+    src/chat_preview.cpp
+    src/chat_preview.hpp
     src/chat_window.hpp
     src/chat_window.cpp
     src/chat_socket.hpp

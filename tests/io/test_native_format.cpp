@@ -605,13 +605,52 @@ TEST_CASE("Mix changes are written by measure, offset and the key of what they s
         return result.error().message;
     };
     CHECK(error(R"([{"measure":1,"volume":0.5}])").starts_with("tracks[0].mixChanges[0].measure:"));
-    CHECK(error(R"([{"measure":0}])").find("either") != std::string::npos);
-    CHECK(error(R"([{"measure":0,"volume":0.5,"pan":0}])").find("either") != std::string::npos);
+    CHECK(error(R"([{"measure":0}])").find("one of") != std::string::npos);
+    CHECK(error(R"([{"measure":0,"volume":0.5,"pan":0}])").find("one of") != std::string::npos);
     CHECK(error(R"([{"measure":0,"pan":-2}])").starts_with("tracks[0].mixChanges[0].pan:"));
     CHECK(
         error(R"([{"measure":0,"offset":"1","volume":0.5}])").starts_with("tracks[0].mixChanges:"));
     CHECK(error(R"([{"measure":0,"volume":0.5},{"measure":0,"volume":1}])")
               .find("two volume changes") != std::string::npos);
+}
+
+TEST_CASE("Send changes are written by the name of the send they set (ADR-0456)", "[io][native]") {
+    core::Song song;
+    song.addTrack(preset("piano"));
+    song.appendMeasures(3);
+    song.track(0).setSends({.reverb = 0.25});
+    song.setMixChanges(0,
+                       {{.measure = 0,
+                         .offset = core::Fraction(1, 2),
+                         .parameter = core::MixParameter::ReverbSend,
+                         .value = 0.75,
+                         .gradual = true},
+                        {.measure = 1, .parameter = core::MixParameter::DelaySend, .value = 0.5},
+                        {.measure = 2, .parameter = core::MixParameter::ReverbSend, .value = 0}});
+    const std::string json = songToJson(song);
+    CHECK(json.find(R"("mixChanges":[{"measure":0,"offset":"1/2","reverb-send":0.75,)"
+                    R"("gradual":true},{"measure":1,"delay-send":0.5},)"
+                    R"({"measure":2,"reverb-send":0}])") != std::string::npos);
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->track(0).mixChanges() == song.track(0).mixChanges());
+    CHECK(loaded->track(0).sends() == song.track(0).sends());
+
+    const auto error = [](std::string_view changes) {
+        const std::string text =
+            std::string(R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"tracks":[)") +
+            R"({"name":"P","instrument":{"kind":"pitched"},"mixChanges":)" + std::string(changes) +
+            R"(,"staves":[{"clef":"treble"}]}]})";
+        const auto result = songFromJson(text);
+        REQUIRE_FALSE(result.has_value());
+        return result.error().message;
+    };
+    CHECK(error(R"([{"measure":0,"reverb-send":1.5}])")
+              .starts_with("tracks[0].mixChanges[0].reverb-send:"));
+    CHECK(error(R"([{"measure":0,"reverb-send":0.5,"delay-send":0.5}])").find("one of") !=
+          std::string::npos);
+    CHECK(error(R"([{"measure":0,"reverb-send":0.5},{"measure":0,"reverb-send":1}])")
+              .find("two reverb-send changes") != std::string::npos);
 }
 
 TEST_CASE("Program changes are written apart from the volume and pan changes", "[io][native]") {

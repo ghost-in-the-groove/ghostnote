@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string_view>
@@ -252,4 +253,79 @@ TEST_CASE("Mix changes settled: a drum track plays its kit, and says so only whe
     CHECK(settled.program == kit);
     CHECK(settled.changes == std::vector{volume(3, {}, 0.5)});
     CHECK(settled.droppedSounds == std::vector<std::size_t>{1, 3, 3});
+}
+
+namespace {
+
+MixChange send(MixParameter which, std::size_t measure, Fraction offset, double value,
+               bool gradual = false) {
+    return {.measure = measure,
+            .offset = offset,
+            .parameter = which,
+            .value = value,
+            .gradual = gradual};
+}
+
+} // namespace
+
+TEST_CASE("Send changes: a track's sends move during the song as volume and pan do (ADR-0456)",
+          "[core][mix changes][sends]") {
+    Song song = guitarAndDrums();
+    song.track(0).setSends({.reverb = 0.5, .delay = 0.25});
+    song.setMixChanges(0, {send(MixParameter::ReverbSend, 1, Fraction(1, 4), 1.0, true),
+                           send(MixParameter::ReverbSend, 3, {}, 0.0),
+                           send(MixParameter::DelaySend, 2, {}, 0.75)});
+    const Track& guitar = song.track(0);
+    CHECK(ghostnote::core::hasSendChanges(guitar));
+    CHECK_FALSE(ghostnote::core::hasLevelChanges(guitar)); // no lane of the fader's
+    CHECK(ghostnote::core::hasChanges(guitar, MixParameter::DelaySend));
+    CHECK_FALSE(ghostnote::core::hasSendChanges(song.track(1)));
+    CHECK(ghostnote::core::startValue(guitar, MixParameter::ReverbSend) == 0.5);
+    CHECK(ghostnote::core::startValue(guitar, MixParameter::DelaySend) == 0.25);
+
+    using ghostnote::core::mixValueAt;
+    CHECK(mixValueAt(song, 0, MixParameter::ReverbSend, 1, {}) == 0.5);
+    CHECK(mixValueAt(song, 0, MixParameter::ReverbSend, 1, Fraction(1, 4)) == 1.0);
+    // From 1/4 into measure 1 to the start of measure 3: 3/4 + 3/4 (measure 2
+    // is in 3/4); measure 2's start is half-way.
+    CHECK_THAT(mixValueAt(song, 0, MixParameter::ReverbSend, 2, {}), WithinAbs(0.5, 1e-12));
+    CHECK(mixValueAt(song, 0, MixParameter::ReverbSend, 3, {}) == 0.0);
+    CHECK(mixValueAt(song, 0, MixParameter::DelaySend, 1, {}) == 0.25);
+    CHECK(mixValueAt(song, 0, MixParameter::DelaySend, 2, {}) == 0.75);
+}
+
+TEST_CASE("Send changes: a send is from 0 to 1, a program is none of them",
+          "[core][mix changes][sends]") {
+    Song song = guitarAndDrums();
+    CHECK_THROWS_AS(song.setMixChanges(0, {send(MixParameter::ReverbSend, 0, {}, 1.5)}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(song.setMixChanges(0, {send(MixParameter::DelaySend, 0, {}, -0.1)}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(song.setMixChanges(0, {send(MixParameter::DelaySend, 0, {}, std::nan(""))}),
+                    std::invalid_argument);
+    // Two changes of one send at one place are one too many; two sends are not.
+    CHECK_THROWS_AS(song.setMixChanges(0, {send(MixParameter::ReverbSend, 0, {}, 0.5),
+                                           send(MixParameter::ReverbSend, 0, {}, 0.6)}),
+                    std::invalid_argument);
+    CHECK_NOTHROW(song.setMixChanges(0, {send(MixParameter::ReverbSend, 0, {}, 0.5),
+                                         send(MixParameter::DelaySend, 0, {}, 0.6)}));
+}
+
+TEST_CASE("Send changes settled: the very start is the track's send, a repeat is none",
+          "[core][mix changes][sends]") {
+    Song song = guitarAndDrums();
+    song.track(0).setSends({.reverb = 0.25});
+    const SettledMix settled = ghostnote::core::settleMixChanges(
+        song, 0,
+        std::vector{send(MixParameter::ReverbSend, 0, {}, 0.5),  // the start: its send
+                    send(MixParameter::ReverbSend, 1, {}, 0.5),  // what is in force
+                    send(MixParameter::ReverbSend, 2, {}, 0.75), // a change
+                    send(MixParameter::DelaySend, 0, {}, 0.4),
+                    send(MixParameter::DelaySend, 3, {}, 0.4, true)}, // gradual stays
+        MixSettling{.keepRepeatedLevels = true}); // Guitar Pro keeps repeated levels, not sends
+    CHECK(settled.sends == ghostnote::core::TrackSends{.reverb = 0.5, .delay = 0.4});
+    CHECK(settled.changes == std::vector{send(MixParameter::ReverbSend, 2, {}, 0.75),
+                                         send(MixParameter::DelaySend, 3, {}, 0.4, true)});
+    // The start mix is the volume and pan alone.
+    CHECK(settled.mix == song.track(0).mix());
 }

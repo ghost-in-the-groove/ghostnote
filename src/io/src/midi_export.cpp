@@ -562,7 +562,7 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                    const std::array<bool, core::kTechniqueCount>& carried) {
     const std::string& who = track.name();
     // The reverb send is controller 91; MIDI holds no other effect (ADR-0347).
-    if (track.sends().delay > 0.0) {
+    if (track.sends().delay > 0.0 || core::hasChanges(track, core::MixParameter::DelaySend)) {
         warnings.add(who, "delay send dropped");
     }
     if (std::ranges::any_of(track.effects(), core::changesSound)) {
@@ -1118,11 +1118,11 @@ void addPedal(MidiTrack& track, int channelNumber, const Song& song, std::size_t
     }
 }
 
-// A volume or pan as the value of its controller: volume from 0 to 127, pan
-// with 64 the centre, 1 hard left and 127 hard right (ADR-0020).
+// A volume, pan or reverb send as the value of its controller: volume and send
+// from 0 to 127, pan with 64 the centre, 1 hard left and 127 hard right
+// (ADR-0020).
 int controllerOf(core::MixParameter parameter, double value) {
-    const double raw =
-        parameter == core::MixParameter::Volume ? value * 127.0 : 64.0 + (value * 63.0);
+    const double raw = parameter == core::MixParameter::Pan ? 64.0 + (value * 63.0) : value * 127.0;
     return core::clampMidi(static_cast<int>(std::lround(raw)));
 }
 
@@ -1132,10 +1132,10 @@ int reverbSendOf(const Track& track) {
     return core::clampMidi(static_cast<int>(std::lround(track.sends().reverb * 127.0)));
 }
 
-// The mix changes of track t as channel volume (7) and pan (10), every time
-// their measure is played (ADR-0191). A gradual change steps the controller
-// on by one value at a time, evenly, until the next change of the same
-// parameter sets the value it moves to.
+// The mix changes of track t as channel volume (7), pan (10) and reverb send
+// (91), every time their measure is played (ADR-0191, ADR-0456). A gradual
+// change steps the controller on by one value at a time, evenly, until the
+// next change of the same parameter sets the value it moves to.
 void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::size_t t,
                    const PlayedMeasures& played, const Timing& timing) {
     struct Point {
@@ -1144,8 +1144,13 @@ void addMixChanges(MidiTrack& track, int channelNumber, const Song& song, std::s
         bool gradual = false;
     };
     for (const core::MixParameter parameter :
-         {core::MixParameter::Volume, core::MixParameter::Pan}) {
-        const int number = parameter == core::MixParameter::Volume ? 7 : 10;
+         {core::MixParameter::Volume, core::MixParameter::Pan, core::MixParameter::ReverbSend}) {
+        if (!core::hasChanges(song.track(t), parameter)) {
+            continue;
+        }
+        const int number = parameter == core::MixParameter::Volume
+                               ? 7
+                               : (parameter == core::MixParameter::Pan ? 10 : 91);
         std::vector<Point> points;
         core::forEachPlayed(song.track(t), played.order,
                             [&](std::size_t k, const core::MixChange& change) {

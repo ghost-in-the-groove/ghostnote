@@ -1305,6 +1305,10 @@ private:
     void collectMixMarks(std::size_t m) {
         mixMarks_.clear();
         for (const MixChange& change : core::changesIn(track_, m)) {
+            if (change.parameter == MixParameter::ReverbSend ||
+                change.parameter == MixParameter::DelaySend) {
+                continue; // MusicXML has no sends (ADR-0456)
+            }
             const bool program = change.parameter == MixParameter::Program; // ADR-0208
             if (m == 0 && change.offset.isZero() && program) {
                 warnings_.add(track_.name(),
@@ -1836,20 +1840,9 @@ private:
         }
     }
 
+    // Hairpins are not written in MusicXML: the dynamic's own velocity.
     static int effectiveVelocity(const NoteEffects& fx) noexcept {
-        if (fx.velocity.mode == VelocityMode::Value) {
-            return clampVelocity(fx.velocity.value);
-        }
-        int velocity = dynamicVelocity(fx.dynamic);
-        if (fx.accent == Accent::Accent) {
-            velocity += 16;
-        } else if (fx.accent == Accent::Marcato) {
-            velocity += 32;
-        }
-        if (fx.ghost) {
-            velocity -= 32;
-        }
-        return clampVelocity(clampVelocity(velocity) + fx.velocity.value);
+        return writtenNoteVelocity(dynamicVelocity(fx.dynamic), fx);
     }
 
     static std::int64_t timingTicksOf(const Fraction& wholes) noexcept {

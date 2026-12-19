@@ -317,10 +317,13 @@ writes songs.
   off.
 - MIDI's reverb send (controller 91) is each track's reverb send, read and
   written, and a song read with sends gets a reverb on the reverb bus. Guitar
-  Pro 3 to 5's channel reverb is read the same way. What the song cannot hold
-  is told: the chorus, phaser and tremolo, a send that moves during the song,
-  Guitar Pro's master equalizer, compressor and reverb, and the effects MIDI
-  cannot write.
+  Pro 3 to 5's channel reverb is read the same way. A send moves during the
+  song as the volume and pan do: a track's reverb or delay send can change at
+  any place, suddenly or gradually, and MIDI's controller 91 moves and Guitar
+  Pro's mix tables that move the reverb are kept, played, and written back to
+  MIDI as controller 91. What the song cannot hold is told: the chorus,
+  phaser and tremolo, Guitar Pro's master equalizer, compressor and reverb,
+  and the effects MIDI cannot write.
 - A metronome with count-in, an A-B loop, speeds from 25 to 200 %, and a tuner
   that listens to the microphone. The tuner shows at once: the microphone
   opens on a worker, which takes most of a second on some audio interfaces,

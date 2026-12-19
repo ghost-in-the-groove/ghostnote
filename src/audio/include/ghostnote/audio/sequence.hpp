@@ -101,9 +101,9 @@ struct NoteEvent {
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
 };
 
-/// A track's volume or pan as it is played (ADR-0191): from `time` seconds
-/// on, `value` (TrackMix's range). A gradual point moves in a straight line
-/// to the next point's value, reached at that point's time.
+/// A track's volume, pan or send as it is played (ADR-0191, ADR-0456): from
+/// `time` seconds on, `value` (TrackMix's or TrackSends' range). A gradual point moves in a
+/// straight line to the next point's value, reached at that point's time.
 struct MixPoint {
     double time = 0.0;
     double value = 0.0;
@@ -245,7 +245,7 @@ public:
     /// How `parameter` of `track` changes as the song is played (ADR-0191):
     /// each of the track's mix changes every time its measure is played,
     /// ordered by time; none for a track without any. Its program changes
-    /// too (ADR-0208).
+    /// too (ADR-0208) and its sends' (ADR-0456).
     [[nodiscard]] std::span<const MixPoint> mixPoints(std::size_t track,
                                                       core::MixParameter parameter) const noexcept;
 
@@ -335,9 +335,9 @@ private:
     std::vector<PlayedMeasure> measures_;
     std::vector<PlayedNote> notes_;
     std::vector<std::vector<NoteEvent>> trackEvents_; // by track, the metronome's last
-    // By track, then volume, pan and program; empty when no track has mix
-    // changes.
-    std::vector<std::array<std::vector<MixPoint>, 3>> mixPoints_;
+    // By track, then by core::MixParameter (volume, pan, program, the reverb's
+    // send, the delay's); empty when no track has mix changes.
+    std::vector<std::array<std::vector<MixPoint>, 5>> mixPoints_;
     // By track, then by bus (reverb, delay, master); empty when no effect has
     // changes.
     std::vector<std::vector<EffectLane>> trackLanes_;

@@ -2,6 +2,7 @@
 #include "track_engine.hpp"
 
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_changes.hpp>
 
 #include "effect_processor.hpp"
 #include "program_set.hpp"
@@ -252,11 +253,16 @@ constexpr std::array kSendBuses{core::Bus::Reverb, core::Bus::Delay};
 // over.
 constexpr double kMostClickDelay = 0.1;
 
-// Whether a track of `song` sends to `bus`.
+// Whether a track of `song` sends to `bus`, at the start or in a change
+// (ADR-0456).
 [[nodiscard]] bool sentTo(const core::Song& song, core::Bus bus) noexcept {
+    const core::MixParameter parameter =
+        bus == core::Bus::Reverb ? core::MixParameter::ReverbSend : core::MixParameter::DelaySend;
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const core::TrackSends& sends = song.track(t).sends();
-        if ((bus == core::Bus::Reverb ? sends.reverb : sends.delay) > 0.0) {
+        const core::Track& track = song.track(t);
+        if (core::startValue(track, parameter) > 0.0 ||
+            std::ranges::any_of(core::changesOf(track, parameter),
+                                [](const core::MixChange& change) { return change.value > 0.0; })) {
             return true;
         }
     }

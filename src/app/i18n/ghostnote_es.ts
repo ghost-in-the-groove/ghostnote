@@ -1062,6 +1062,26 @@
 <context>
     <name>CommandBar</name>
     <message>
+        <source>Go to a measure or section</source>
+        <translation>Ir a un compás o sección</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Guardado</translation>
+    </message>
+    <message>
+        <source>Not saved</source>
+        <translation>Sin guardar</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Cambios sin guardar</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
         <source>Pause</source>
         <translation>Pausa</translation>
     </message>
@@ -1103,7 +1123,7 @@
     </message>
     <message>
         <source>Time</source>
-        <translation>Tiempo transcurrido</translation>
+        <translation>Tiempo</translation>
     </message>
     <message>
         <source>Tempo — Open written tempo map</source>

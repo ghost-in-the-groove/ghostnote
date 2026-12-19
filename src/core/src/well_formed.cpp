@@ -660,6 +660,9 @@ void checkTracks(Context& ctx, const Song& song) {
         if (!track.name().empty()) {
             checkUtf8(ctx, track.name());
         }
+        if (!track.shortName().empty()) {
+            checkUtf8(ctx, track.shortName());
+        }
         const Instrument& inst = track.instrument();
         if (!inst.name.empty()) {
             checkUtf8(ctx, inst.name);

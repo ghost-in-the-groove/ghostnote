@@ -386,7 +386,8 @@ private:
 /// the lists of tracks. An empty name leaves the track without one.
 class SetTrackName final : public Command {
 public:
-    SetTrackName(std::size_t track, std::string name) : track_(track), name_(std::move(name)) {}
+    SetTrackName(std::size_t track, std::string name, bool abbreviated = false)
+        : track_(track), name_(std::move(name)), abbreviated_(abbreviated) {}
     void apply(Song& song) override { swapWith(song); }
     void revert(Song& song) override { swapWith(song); }
     [[nodiscard]] std::string_view name() const noexcept override {
@@ -394,7 +395,7 @@ public:
     }
     /// The name is drawn; it is not part of the sequence.
     [[nodiscard]] Changes changes() const noexcept override {
-        return {.notation = true, .sound = false};
+        return {.notation = !abbreviated_, .sound = false};
     }
 
 private:
@@ -402,6 +403,7 @@ private:
 
     std::size_t track_;
     std::string name_;
+    bool abbreviated_;
 };
 
 /// Gives a track another colour (ADR-0419).
@@ -729,7 +731,7 @@ struct RestFill {
 /// as one undo step, "Rename track"; null when it already has that name.
 /// Throws std::out_of_range for a missing track.
 [[nodiscard]] std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track,
-                                                       std::string name);
+                                                       std::string name, bool abbreviated = false);
 
 /// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
 /// "Change track colour"; null when it has that colour already. Throws

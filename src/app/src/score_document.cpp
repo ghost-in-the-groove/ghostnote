@@ -2126,6 +2126,7 @@ QVariantList ScoreDocument::tracks() const {
         const int program = kit ? -1 : track.instrument().midiProgram;
         const bool visible = trackVisible(static_cast<int>(t));
         QVariantMap row{{QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
+                        {QStringLiteral("shortName"), qstring(track.shortName())},
                         {QStringLiteral("program"), program},
                         {QStringLiteral("sound"), soundName(program)},
                         {QStringLiteral("detail"), trackDetail(track)},
@@ -4119,13 +4120,13 @@ void ScoreDocument::edited() {
     }
 }
 
-void ScoreDocument::setTrackName(int track, const QString& name) {
+void ScoreDocument::setTrackName(int track, const QString& name, bool abbreviated) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
         return;
     }
     if (auto change = core::changeTrackName(document_->song(), static_cast<std::size_t>(track),
-                                            name.trimmed().toStdString())) {
+                                            name.trimmed().toStdString(), abbreviated)) {
         execute(std::move(change));
     }
 }

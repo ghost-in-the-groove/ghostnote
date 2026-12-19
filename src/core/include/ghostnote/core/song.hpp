@@ -177,6 +177,10 @@ public:
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     void setName(std::string name) { name_ = std::move(name); }
 
+    /// Optional label for narrow track lists (ADR-0460).
+    [[nodiscard]] const std::string& shortName() const noexcept { return shortName_; }
+    void setShortName(std::string name) { shortName_ = std::move(name); }
+
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()
     /// gives one without nextTrackColour(). Until then a track may have none
@@ -237,6 +241,7 @@ private:
     friend class Song;
 
     std::string name_;
+    std::string shortName_;
     std::optional<Colour> colour_;
     Instrument instrument_;
     std::vector<Staff> staves_;

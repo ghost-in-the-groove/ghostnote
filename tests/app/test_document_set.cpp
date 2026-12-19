@@ -25,6 +25,8 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 
+#include <optional>
+
 namespace {
 
 using ghostnote::app::DocumentSet;
@@ -756,4 +758,69 @@ TEST_CASE("songs: Save As reserves its destination while the write is pending") 
         std::filesystem::path(destination.toLocalFile().toStdU16String()));
     REQUIRE(written.has_value());
     CHECK(written->info().title == "First tab");
+}
+
+TEST_CASE("songs: a new song asked for while a save is written opens beside the song saved") {
+    const QTemporaryDir folder;
+    DocumentSet songs;
+    songs.newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument* saved = songs.current();
+    REQUIRE(settle([&] { return allReady(songs); }));
+    int prompted = 0;
+    QObject::connect(&songs, &DocumentSet::promptUnsaved, [&](ScoreDocument*) { ++prompted; });
+    std::optional<bool> written;
+    QObject::connect(saved, &ScoreDocument::saveFinished,
+                     [&written](const QUrl& /*file*/, bool ok) { written = ok; });
+
+    saved->setSongTitle(QStringLiteral("Waiting"));
+    saved->save(QUrl::fromLocalFile(folder.filePath(QStringLiteral("waiting"))));
+    songs.newSong(QStringLiteral("electric-guitar"));
+
+    // The new song is beside the one saved, shown and unchanged, and the one
+    // saved is not asked to be saved: the write goes on.
+    REQUIRE(songs.count() == 2);
+    ScoreDocument* fresh = songs.current();
+    CHECK(fresh != saved);
+    REQUIRE(settle([&] { return written.has_value() && allReady(songs); }));
+    CHECK(*written);
+    CHECK(saved->songTitle() == QStringLiteral("Waiting"));
+    CHECK_FALSE(saved->modified());
+    CHECK(fresh->song() != nullptr);
+    CHECK_FALSE(fresh->modified());
+    CHECK(prompted == 0);
+
+    // Unchanged, it closes without asking, and the song saved shows again.
+    songs.requestClose(songs.indexOf(fresh));
+    CHECK(prompted == 0);
+    CHECK(songs.count() == 1);
+    CHECK(songs.current() == saved);
+}
+
+TEST_CASE(
+    "songs: a copy recovered is the song it was, unsaved and without a file, offered no more") {
+    const QTemporaryDir folder;
+    {
+        RecoveryStore crashed(folder.path());
+        REQUIRE(crashed.write(songTitled("Crashed"), {}, QStringLiteral("Crashed"),
+                              crashed.removals()));
+    }
+    DocumentSet songs;
+    songs.setRecoveryFolder(folder.path());
+    const QVariantList left = songs.recoverable();
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().toMap().value(QStringLiteral("title")).toString() ==
+          QStringLiteral("Crashed"));
+
+    // The song goes into the empty one shown, which writes a copy of its own.
+    ScoreDocument* recovered = songs.current();
+    bool written = false;
+    QObject::connect(recovered, &ScoreDocument::recoveryWritten, [&written] { written = true; });
+    REQUIRE(songs.recover(left.front().toMap().value(QStringLiteral("file")).toString()));
+    REQUIRE(songs.current() == recovered);
+    REQUIRE(settle([&] { return allReady(songs) && written; }));
+    CHECK(recovered->songTitle() == QStringLiteral("Crashed"));
+    CHECK(recovered->modified());
+    CHECK(recovered->source().isEmpty());
+    // The run's own copy holds the song now: the one left is offered no more.
+    CHECK(recovered->recoverable().isEmpty());
 }

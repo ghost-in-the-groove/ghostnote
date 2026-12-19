@@ -152,7 +152,8 @@ if(TARGET ghostnote)
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
   # Catch2 registers these cases at test time. Apply their scheduling rules afterwards.
   set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake")
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/sound_files_tests.cmake")
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
   target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)
@@ -165,6 +166,8 @@ if(TARGET ghostnote)
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"
     GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus"
+    GHOSTNOTE_TEST_SOUNDFONT="${CMAKE_CURRENT_BINARY_DIR}/cli/test-soundfont.sf2"
+    GHOSTNOTE_TEST_SFZ="${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz"
     GHOSTNOTE_APP_README="${PROJECT_SOURCE_DIR}/src/app/README.md"
     GHOSTNOTE_APP_SPANISH_TS="${PROJECT_SOURCE_DIR}/src/app/i18n/ghostnote_es.ts")
 

@@ -30,6 +30,7 @@ Item {
     property bool showValue: false
     property int handleStyle: MixerStyle.handleStyle
     readonly property bool separate: handleStyle === 3
+    readonly property bool customBars: design === 1 || design === 2
     readonly property bool numbers: showValue && !example && width >= 84
     readonly property real value: slider.value
     readonly property bool clipped: bars.peak >= 0
@@ -210,9 +211,9 @@ Item {
                 y: Math.round(parent.height * (root.separate ? 0.75 : 0.5) - height / 2)
                 width: parent.width
                 height: root.separate ? (root.stereo ? 10 : 6)
-                                      : root.design === 1 || root.design === 2 ? 18 : (root.stereo ? 14 : 8)
+                                      : root.customBars ? 18 : (root.stereo ? 14 : 8)
                 radius: 3
-                color: root.design === 1 || root.design === 2 ? Theme.night : "transparent"
+                color: root.customBars ? Theme.night : "transparent"
                 border.width: slider.visualFocus ? 1 : 0
                 border.color: root.tint
 
@@ -225,7 +226,7 @@ Item {
                     width: Math.max(0, parent.width - 4)
                     height: parent.height - 2 * y
                     stereo: root.stereo
-                    dots: root.design === 1 || root.design === 2
+                    dots: root.customBars
                     opacity: dots ? 0 : 1
                     Component.onCompleted: {
                         if (root.example)
@@ -238,7 +239,7 @@ Item {
                     colour: root.design === 0 ? root.tint : Theme.success
                     warning: root.design === 0 ? root.tint : Theme.solo
                     hot: root.design === 0 ? root.tint : Theme.danger
-                    marker: root.clipped ? Theme.dangerInk : dots ? Theme.pearl : Theme.ink
+                    marker: root.clipped ? Theme.dangerInk : root.customBars ? Theme.pearl : Theme.ink
                 }
 
                 Loader {

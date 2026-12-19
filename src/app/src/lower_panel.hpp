@@ -417,6 +417,7 @@ private:
         QString id;
         bool shown = false;
         int height = kLaneHeight;
+        bool manualShown = false;
     };
     struct TrackParamCache {
         QString name;
@@ -437,10 +438,12 @@ private:
     bool applyLane(std::size_t index, Lane lane);
     void set(std::size_t index, Lane lane);
     bool reconcileEffectLanes();
-    void upsertSavedEffect(const QString& id, bool shown, int height);
+    void upsertSavedEffect(const QString& id, bool shown, int height, bool manualShown);
 
     std::array<Lane, kLaneCount> lanes_;
     std::array<bool, kLaneCount> builtinHasPoints_{};
+    std::array<bool, kLaneCount> builtinHasContent_{};
+    std::array<bool, kLaneCount> manualBuiltins_{};
     std::vector<EffectLane> effectLanes_;
     std::vector<SavedEffect> persistedEffects_;
     std::vector<TrackEffectCache> cachedTrackEffects_;

@@ -2968,10 +2968,6 @@
         <translation>Cargando…</translation>
     </message>
     <message>
-        <source>Fold</source>
-        <translation>Plegar</translation>
-    </message>
-    <message>
         <source>Show only pitches in use</source>
         <translation>Mostrar solo las alturas en uso</translation>
     </message>
@@ -3118,10 +3114,6 @@
     <message>
         <source>Attach…</source>
         <translation>Adjuntar…</translation>
-    </message>
-    <message>
-        <source>Clear</source>
-        <translation>Quitar</translation>
     </message>
     <message>
         <source>Replace recording…</source>
@@ -8605,14 +8597,6 @@
     <message>
         <source>Stop exporting</source>
         <translation>Detener la exportación</translation>
-    </message>
-    <message>
-        <source>Page view</source>
-        <translation>Vista de página</translation>
-    </message>
-    <message>
-        <source>Continuous view</source>
-        <translation>Vista continua</translation>
     </message>
     <message>
         <source>Zoom out</source>

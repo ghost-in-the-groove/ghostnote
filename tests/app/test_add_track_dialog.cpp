@@ -612,3 +612,35 @@ TEST_CASE("Add track dialog: bilingual search, empty state, keyboard, favourites
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
 }
+
+TEST_CASE("Side docks: restored widths leave room for the score", "[app][panels]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    window->resize(1280, 800);
+    auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(documents, "newSong",
+                                      Q_ARG(QString, QStringLiteral("electric-guitar"))));
+    auto* panels = window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+    REQUIRE(panels != nullptr);
+    panels->show(QStringLiteral("note-effects"));
+    panels->show(QStringLiteral("song"));
+    auto* left = visualChild(window->contentItem(), QStringLiteral("leftDock"));
+    auto* right = visualChild(window->contentItem(), QStringLiteral("rightDock"));
+    REQUIRE(left != nullptr);
+    REQUIRE(right != nullptr);
+    panels->noteEffects()->setWidth(300);
+    panels->song()->setWidth(390);
+    REQUIRE(settle([&] { return left->width() == 300 && right->width() == 390; }));
+    panels->song()->setWidth(1000);
+    CHECK(left->width() + right->width() <= window->width() - 400);
+    CHECK(panels->song()->width() == 1000);
+    panels->song()->setWidth(0);
+    CHECK(left->width() == 300);
+    CHECK(settle([&] { return right->width() == 320; }));
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}

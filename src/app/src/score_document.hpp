@@ -116,6 +116,12 @@ class ScoreDocument : public QObject {
     /// reads as the caret's track.
     Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged)
     Q_PROPERTY(bool mixedViews READ mixedViews NOTIFY viewChanged)
+    /// How rhythm is shown under tablature (SE-21): setting it sets every
+    /// track's choice. While the tracks with tablature differ,
+    /// `mixedTabRhythms` is true and it reads as the first track with
+    /// tablature.
+    Q_PROPERTY(TabRhythm tabRhythm READ tabRhythm WRITE setTabRhythm NOTIFY tabRhythmChanged)
+    Q_PROPERTY(bool mixedTabRhythms READ mixedTabRhythms NOTIFY tabRhythmChanged)
     Q_PROPERTY(bool hasTablature READ hasTablature NOTIFY layoutChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(QSizeF pageSize READ pageSize NOTIFY layoutChanged)
@@ -252,6 +258,10 @@ public:
     /// (ADR-0418).
     enum class View : quint8 { Standard, Tablature, Both };
     Q_ENUM(View)
+    /// Whether rhythm is shown under tablature (notation::TabRhythm, SE-21):
+    /// each track has its own, kept while the song is open (ADR-0418).
+    enum class TabRhythm : quint8 { TabRhythmAuto, TabRhythmShow, TabRhythmHide };
+    Q_ENUM(TabRhythm)
     /// The caret's moves (core::CaretMove): the arrow keys.
     enum class CaretMove : quint8 {
         NextBeat,
@@ -345,6 +355,15 @@ public:
     Q_INVOKABLE [[nodiscard]] View trackView(int track) const;
     /// Ignored for a track the song does not have.
     Q_INVOKABLE void setTrackView(int track, View view);
+    [[nodiscard]] TabRhythm tabRhythm() const;
+    /// Sets the tablature rhythm choice of every track of the song.
+    void setTabRhythm(TabRhythm rhythm);
+    [[nodiscard]] bool mixedTabRhythms() const;
+    /// Whether `track` draws rhythm under tablature (SE-21). View state, kept
+    /// while the song is open, as `trackView()` is (ADR-0418).
+    Q_INVOKABLE [[nodiscard]] TabRhythm trackTabRhythm(int track) const;
+    /// Ignored for a track the song does not have.
+    Q_INVOKABLE void setTrackTabRhythm(int track, TabRhythm rhythm);
     [[nodiscard]] std::vector<std::size_t> visibleTrackIndices(const core::Song& song) const;
     [[nodiscard]] bool hasTablature() const { return hasTablature_; }
     [[nodiscard]] int pageCount() const;
@@ -1283,6 +1302,7 @@ signals:
     void trackChanged();
     void trackVisibilityChanged();
     void viewChanged();
+    void tabRhythmChanged();
     void continuousChanged();
     void insertModeChanged();
     void secondDigitTimeChanged();
@@ -1536,6 +1556,9 @@ private:
     /// How each track of the song shows, by index (ADR-0418); they follow
     /// the tracks as they move (followMoves()).
     std::vector<notation::TrackView> trackViews_;
+    /// How each track draws rhythm on tablature, by index (SE-21); follows the
+    /// tracks as they move (followMoves()).
+    std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;

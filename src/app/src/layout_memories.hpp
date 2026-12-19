@@ -79,6 +79,9 @@ public:
         /// How each track of the song shows, by index (ADR-0418); a track
         /// past its end shows both notation and tablature.
         std::vector<notation::TrackView> views{};
+        /// How each track draws rhythm on tablature (SE-21); a track past its
+        /// end uses TabRhythm::Auto.
+        std::vector<notation::TabRhythm> tabRhythms{};
         bool continuous = false;
         /// Hidden track indices (sorted) when `track == kAllTracks`.
         std::vector<std::size_t> hiddenTracks{};
@@ -149,5 +152,10 @@ private:
 /// tablature.
 [[nodiscard]] std::vector<notation::TrackView> viewsOf(std::span<const std::size_t> tracks,
                                                        std::span<const notation::TrackView> views);
+
+/// How each of `tracks` draws rhythm on tablature, given each track's choice by
+/// index (`tabRhythms`, SE-21): a track past its end uses `TabRhythm::Auto`.
+[[nodiscard]] std::vector<notation::TabRhythm>
+tabRhythmsOf(std::span<const std::size_t> tracks, std::span<const notation::TabRhythm> tabRhythms);
 
 } // namespace ghostnote::app

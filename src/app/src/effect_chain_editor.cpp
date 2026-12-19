@@ -5,6 +5,7 @@
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/parameter_text.hpp>
+#include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "effect_view.hpp"
@@ -19,6 +20,7 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -70,11 +72,12 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
+    forgetPresets();
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another track.
         connect(document_, &ScoreDocument::songChanged, this, &EffectChainEditor::sync);
-        connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::sync);
+        connect(document_, &ScoreDocument::songReplaced, this, &EffectChainEditor::songOpened);
         connect(document_, &ScoreDocument::caretChanged, this, &EffectChainEditor::sync);
     }
     emit documentChanged();
@@ -209,6 +212,135 @@ void EffectChainEditor::move(int from, int to) {
     });
 }
 
+void EffectChainEditor::songOpened() {
+    endChainPresetPreview();
+    chainList_.clear();
+    forgetPresets();
+    sync();
+}
+
+// ---- Chain presets (ADR-0413, section 7; ADR-0457) ---------------------------------
+
+QVariantList EffectChainEditor::chainPresetList(const QString& search) {
+    endChainPresetPreview();
+    chainList_.clear();
+    QVariantList rows;
+    const std::vector<core::Effect>* chain = effects();
+    if (chain == nullptr) {
+        return rows;
+    }
+    chainList_ = presetStore().chainPresets(search);
+    rows.reserve(static_cast<qsizetype>(chainList_.size()));
+    for (std::size_t r = 0; r < chainList_.size(); ++r) {
+        const EffectPresetStore::Entry& entry = chainList_[r];
+        rows.push_back(QVariantMap{
+            {QStringLiteral("row"), static_cast<int>(r)},
+            {QStringLiteral("title"), entry.title},
+            {QStringLiteral("tags"), entry.tags.join(QStringLiteral(", "))},
+            {QStringLiteral("mine"), entry.source == EffectPresetStore::Source::Player},
+            {QStringLiteral("usable"), entry.usable()},
+            {QStringLiteral("problem"), entry.problem},
+            {QStringLiteral("fits"), entry.preset && core::chainPresetFits(*chain, *entry.preset)},
+        });
+    }
+    return rows;
+}
+
+bool EffectChainEditor::previewChainPreset(int row) {
+    const std::vector<core::Effect>* chain = effects();
+    if (chain == nullptr || row < 0 || static_cast<std::size_t>(row) >= chainList_.size()) {
+        return false;
+    }
+    const std::shared_ptr<const core::PresetFile>& preset =
+        chainList_[static_cast<std::size_t>(row)].preset;
+    if (!preset || !core::chainPresetFits(*chain, *preset)) {
+        endChainPresetPreview();
+        return false;
+    }
+    for (std::size_t e = 0; e < chain->size(); ++e) {
+        const core::EffectId id = (*chain)[e].id;
+        auto heard =
+            std::ranges::find_if(chainHeard_, [id](const auto& each) { return each.first == id; });
+        if (heard == chainHeard_.end()) {
+            chainHeard_.emplace_back(id, std::vector<bool>{});
+            heard = chainHeard_.end() - 1;
+        }
+        hearValues(id, preset->effects[e].values, heard->second);
+    }
+    return true;
+}
+
+void EffectChainEditor::endChainPresetPreview() {
+    for (auto& heard : chainHeard_) {
+        endHearing(heard.first, heard.second, false);
+    }
+    chainHeard_.clear();
+}
+
+bool EffectChainEditor::chooseChainPreset(int row) {
+    if (row < 0 || static_cast<std::size_t>(row) >= chainList_.size()) {
+        return false;
+    }
+    const std::shared_ptr<const core::PresetFile> preset =
+        chainList_[static_cast<std::size_t>(row)].preset;
+    if (!preset) {
+        return false;
+    }
+    const bool changed = edit([&](const core::Song& song, core::ChainPlace place) {
+        return core::applyChainPreset(song, place, *preset);
+    });
+    // The effects heard are gone (their identifiers with them), or stand at
+    // the preset's values already.
+    for (auto& heard : chainHeard_) {
+        endHearing(heard.first, heard.second, changed);
+    }
+    chainHeard_.clear();
+    return changed;
+}
+
+bool EffectChainEditor::saveChainPresetAs(const QString& name, const QString& tags) {
+    const std::vector<core::Effect>* chain = effects();
+    const QString title = name.trimmed();
+    if (chain == nullptr) {
+        return false;
+    }
+    if (chain->empty()) {
+        emit presetFailed(tr("A chain with no effect makes no preset."));
+        return false;
+    }
+    if (title.isEmpty() || title.toUtf8().size() > static_cast<qsizetype>(core::kMaxPresetName)) {
+        emit presetFailed(tr("A preset needs a name of 1 to %1 characters.")
+                              .arg(static_cast<int>(core::kMaxPresetName)));
+        return false;
+    }
+    try {
+        const core::PresetFile preset =
+            core::chainPresetOf(*chain, title.toStdString(), core::presetTags(tags.toStdString()));
+        if (auto saved = presetStore().save(preset); !saved) {
+            emit presetFailed(saved.error());
+            return false;
+        }
+    } catch (const std::invalid_argument& refused) {
+        emit presetFailed(QString::fromUtf8(refused.what()));
+        return false;
+    }
+    return true;
+}
+
+bool EffectChainEditor::removeChainPreset(int row) {
+    if (row < 0 || static_cast<std::size_t>(row) >= chainList_.size() ||
+        chainList_[static_cast<std::size_t>(row)].source != EffectPresetStore::Source::Player) {
+        return false;
+    }
+    if (auto removed = presetStore().remove(chainList_[static_cast<std::size_t>(row)].file);
+        !removed) {
+        emit presetFailed(removed.error());
+        return false;
+    }
+    chainList_.clear();
+    return true;
+}
+
 // ---- What the frame reads and writes of an effect (EffectEditor) -------------
 
 const core::Effect* EffectChainEditor::effectWithId(core::EffectId id) const {
@@ -226,6 +358,23 @@ bool EffectChainEditor::writeValue(core::EffectId id, std::size_t parameter, dou
                return core::setEffectParameter(song, place, static_cast<std::size_t>(at), parameter,
                                                value);
            });
+}
+
+bool EffectChainEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                                    std::string_view name) {
+    const int at = rowOfId(id);
+    return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::setEffectParameters(song, place, static_cast<std::size_t>(at), values,
+                                                name);
+           });
+}
+
+QString EffectChainEditor::presetPlace() const {
+    if (!place_) {
+        return {};
+    }
+    return place_->track ? QStringLiteral("track:%1").arg(*place_->track)
+                         : QString::fromUtf8(core::nameOf(place_->bus));
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {

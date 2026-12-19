@@ -1,0 +1,18 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Steady bass",
+  "tags": [
+    "bass",
+    "level"
+  ],
+  "effect": {
+    "kind": "compressor",
+    "threshold": -22,
+    "ratio": 5,
+    "attack": 15,
+    "release": 180,
+    "knee": 6,
+    "character": "clean"
+  }
+}

@@ -33,6 +33,9 @@ writes songs.
   cannot be read is kept aside too rather than written over. Their files are
   read with a size limit and written to the disk before they replace the old
   ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
+- `ghostnote-cli chord --library FILE` lists a chord library file as the app
+  keeps it: its personal chords, favourite built-ins and the entries it could
+  not take, with `--json`.
 - A save waits up to two seconds, on Windows, for a file that something else
   holds open for a moment (a virus scanner, an indexer, a sync client) instead
   of failing with "Access is denied"; a read-only file or a folder that may
@@ -650,6 +653,16 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- Presets in an effect's header: Ghostnote's own for each effect of the mix
+  and a few whole chains, and the player's own, saved with tags ("Save",
+  "Save as") as files in the settings folder. Moving through the list is
+  heard at once without an undo step; choosing one sets every value as one
+  step, and a chain preset replaces the chain as one step too. A/B beside them
+  keeps a second setting of the effect while the song is open, one undo step
+  a switch, with "Copy A to B". `ghostnote-cli presets` lists them,
+  `preset-save` saves an effect or a chain, and `edit` applies one with
+  `effect-preset` (a preset's name or a `.ghostpreset` file) and
+  `chain-preset`.
 - Meters at the end of the Effects tab's strip, for the chain shown and the
   master: the level with the true peak held, the momentary loudness and the
   stereo correlation on the same decibel scale as the effects' views, with

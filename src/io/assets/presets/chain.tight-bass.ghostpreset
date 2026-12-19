@@ -1,0 +1,28 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Tight bass",
+  "tags": [
+    "bass"
+  ],
+  "chain": [
+    {
+      "kind": "compressor",
+      "threshold": -22,
+      "ratio": 5,
+      "attack": 15,
+      "release": 180,
+      "knee": 6
+    },
+    {
+      "kind": "saturation",
+      "drive": 10,
+      "style": "tube",
+      "mix": 35
+    },
+    {
+      "kind": "utility",
+      "mono-below": 120
+    }
+  ]
+}

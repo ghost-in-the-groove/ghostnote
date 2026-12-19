@@ -40,7 +40,7 @@ bool isContinuation(char c) noexcept {
 
 // The stem of a file name for `name`: what no file system takes replaced,
 // nothing it dislikes at the ends, cut at a character.
-std::string stemFor(std::string_view name, std::size_t maxBytes) {
+std::string stemFor(std::string_view name, std::size_t maxBytes, std::string_view fallback) {
     std::string stem;
     stem.reserve(name.size());
     for (const char c : name) {
@@ -62,7 +62,7 @@ std::string stemFor(std::string_view name, std::size_t maxBytes) {
     const std::size_t first = stem.find_first_not_of(' ');
     stem.erase(0, first == std::string::npos ? stem.size() : first);
     if (stem.empty()) {
-        stem = "rig";
+        stem = fallback;
     }
     if (isReservedOnWindows(stem)) {
         // Windows reads "CON.x" as the console: break the part before the dot.
@@ -130,15 +130,21 @@ RigLibraryPlan reconcileRigLibrary(const RigLibraryIndex& previous,
     return plan;
 }
 
-std::string rigFileNameFor(std::string_view name,
-                           const std::function<bool(std::string_view)>& taken) {
-    const std::size_t room = kMaxRigFileName - kRigFileExtension.size() - 8; // " 99999"
-    const std::string stem = stemFor(name, room);
-    std::string file = stem + std::string(kRigFileExtension);
+std::string libraryFileNameFor(std::string_view name, std::string_view extension,
+                               std::string_view fallback,
+                               const std::function<bool(std::string_view)>& taken) {
+    const std::size_t room = kMaxRigFileName - extension.size() - 8; // " 99999"
+    const std::string stem = stemFor(name, room, fallback);
+    std::string file = stem + std::string(extension);
     for (int n = 2; taken && taken(file); ++n) {
-        file = std::format("{} {}{}", stem, n, kRigFileExtension);
+        file = std::format("{} {}{}", stem, n, extension);
     }
     return file;
+}
+
+std::string rigFileNameFor(std::string_view name,
+                           const std::function<bool(std::string_view)>& taken) {
+    return libraryFileNameFor(name, kRigFileExtension, "rig", taken);
 }
 
 std::vector<std::string> rigLibraryLabels(const RigLibraryIndex& index) {

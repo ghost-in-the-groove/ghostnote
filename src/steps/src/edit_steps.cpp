@@ -21,12 +21,14 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/parameter_text.hpp>
 #include <ghostnote/core/piano_roll.hpp>
+#include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/io/preset_library.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
@@ -707,27 +709,87 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     return setEffectParameter(song, place, index, parameter, value);
 }
 
-// effect-preset <chain> <n> <preset>: the values of a preset of the effect's
-// kind set at once, one step (ADR-0430).
+// Whether the words from `first` on name a preset file (ADR-0457).
+bool namesPresetFile(const Step& step, std::size_t first) {
+    std::string rest(step.rawRest(first));
+    std::ranges::transform(rest, rest.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    return rest.ends_with(core::kPresetFileExtension);
+}
+
+// The preset of the file the words from `first` on name, its warnings told.
+core::PresetFile presetFileOf(const Step& step, std::size_t first) {
+    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(first));
+    auto read = ghostnote::io::openPresetFile(path);
+    if (!read) {
+        throw std::runtime_error(
+            std::format("{}: {}", ghostnote::files::utf8(path), read.error().message));
+    }
+    for (const std::string& warning : read->warnings) {
+        step.warn(warning);
+    }
+    return std::move(read->preset);
+}
+
+// effect-preset <chain> <n> <preset>|<path.ghostpreset>: a preset of the
+// effect's kind, one step. Ghostnote's set the values they name (ADR-0430);
+// its preset files, and a file named, open into every value (ADR-0457).
 std::unique_ptr<Command> effectPresetStep(const Song& song, const Step& step) {
     const ChainPlace place = chainOf(step, 1);
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
-    const std::string_view name = step.word(3);
-    const std::optional<std::size_t> preset = findPreset(kind, name);
-    if (!preset) {
-        std::vector<std::string> names;
-        for (const core::EffectPreset& known : effectPresets(kind)) {
-            names.emplace_back(known.name);
-        }
-        throw StepSyntaxError(
-            std::format("{}: not a preset of a {}: {}", step.verb(), nameOf(kind), name),
-            std::move(names), std::string(kEffectsListed));
+    if (namesPresetFile(step, 3)) {
+        return applyEffectPreset(song, place, index, presetFileOf(step, 3));
     }
+    const std::string_view name = step.word(3);
     if (step.has(4)) {
         throw StepSyntaxError(std::format("effect-preset: one preset, not {}", step.rest(3)));
     }
-    return setEffectPreset(song, place, index, *preset);
+    if (const std::optional<std::size_t> preset = findPreset(kind, name)) {
+        return setEffectPreset(song, place, index, *preset);
+    }
+    if (const ghostnote::io::BuiltinPreset* builtin =
+            ghostnote::io::findBuiltinPreset(kind, name)) {
+        return applyEffectPreset(song, place, index, builtin->preset);
+    }
+    std::vector<std::string> names;
+    for (const core::EffectPreset& known : effectPresets(kind)) {
+        names.emplace_back(known.name);
+    }
+    for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
+        if (builtin.preset.kind() == kind) {
+            names.push_back(builtin.id);
+        }
+    }
+    throw StepSyntaxError(
+        std::format("{}: not a preset of a {}: {}", step.verb(), nameOf(kind), name),
+        std::move(names), "ghostnote-cli presets lists them");
+}
+
+// chain-preset <chain> <preset>|<path.ghostpreset> (ADR-0457): the chain
+// replaced by a chain preset's effects, one step.
+std::unique_ptr<Command> chainPresetStep(const Song& song, const Step& step) {
+    const ChainPlace place = chainOf(step, 1);
+    if (namesPresetFile(step, 2)) {
+        return applyChainPreset(song, place, presetFileOf(step, 2));
+    }
+    const std::string_view name = step.word(2);
+    if (step.has(3)) {
+        throw StepSyntaxError(std::format("chain-preset: one preset, not {}", step.rest(2)));
+    }
+    if (const ghostnote::io::BuiltinPreset* builtin =
+            ghostnote::io::findBuiltinPreset(std::nullopt, name)) {
+        return applyChainPreset(song, place, builtin->preset);
+    }
+    std::vector<std::string> names;
+    for (const ghostnote::io::BuiltinPreset& builtin : ghostnote::io::builtinPresets()) {
+        if (builtin.preset.chain) {
+            names.push_back(builtin.id);
+        }
+    }
+    throw StepSyntaxError(std::format("{}: not a chain preset: {}", step.verb(), name),
+                          std::move(names), "ghostnote-cli presets lists them");
 }
 
 // effect-reset <chain> <n> [parameter...]: every value of an effect back to
@@ -3218,7 +3280,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "parameters as ghostnote-cli effects lists them; a switch takes on or off, a "
               "choice its name. An eq's bands count from 0 to 23; eq-band-add takes the first "
               "free one. A send is how much of the track, after its fader and pan, goes to the "
-              "reverb or delay bus: 0 to 1."},
+              "reverb or delay bus: 0 to 1. A preset is one ghostnote-cli presets lists, or a "
+              ".ghostpreset file."},
     {.name = "rigs",
      .about = "a track's rigs: their blocks and the cables between them",
      .notes = "A track holds up to 8 rigs, the first its sound from the start; rig-change "
@@ -3376,6 +3439,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Effects,
      .forms = {"effect-preset <track|reverb|delay|master> <n> <preset>"},
      .run = &effectPresetStep},
+    {.verb = "chain-preset",
+     .section = Section::Effects,
+     .forms = {"chain-preset <track|reverb|delay|master> <preset>"},
+     .run = &chainPresetStep},
     {.verb = "effect-reset",
      .section = Section::Effects,
      .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},

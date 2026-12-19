@@ -1470,8 +1470,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Expert sections (the compressor's side chain, knee and lookahead, mid
         and side, the EQ's dynamic bands) folded, each marked with a reset when
         it is not at its defaults
-  - [ ] Presets opened into every setting, saved back or saved as the player's
-        own with tags; a chain of effects saved and opened whole too
+  - [x] Presets opened into every setting, saved back or saved as the player's
+        own with tags; a chain of effects saved and opened whole too (ADR-0457)
 - [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
       sends to; a master chain before the output (ADR-0340)

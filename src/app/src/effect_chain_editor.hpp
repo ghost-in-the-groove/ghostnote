@@ -17,6 +17,8 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::app {
@@ -91,10 +93,35 @@ public:
     /// changed.
     bool editOpen(const OpenEdit& make) override;
 
+    // ---- Chain presets (ADR-0413, section 7; ADR-0457) -----------------------------
+    /// The presets of whole chains that `search` finds, as presetList() gives
+    /// an effect's, each with `fits` too: it holds effects of the chain's
+    /// kinds in its order, so that it is heard before it is chosen.
+    Q_INVOKABLE QVariantList chainPresetList(const QString& search = {});
+    /// Moving through the list: when chain preset `row` fits the chain,
+    /// playback hears each effect at its values at once, without an undo
+    /// step. Returns false, handing nothing over, when it does not fit: it is
+    /// heard once chosen.
+    Q_INVOKABLE bool previewChainPreset(int row);
+    /// The list left without choosing: playback hears the song's values again.
+    Q_INVOKABLE void endChainPresetPreview();
+    /// The chain replaced by chain preset `row`'s effects: one "Apply chain
+    /// preset". Returns whether the song changed.
+    Q_INVOKABLE bool chooseChainPreset(int row);
+    /// Writes the chain shown as a new preset of the player's called `name`,
+    /// with `tags` separated by commas.
+    Q_INVOKABLE bool saveChainPresetAs(const QString& name, const QString& tags);
+    /// Deletes the player's chain preset `row` of the last list.
+    Q_INVOKABLE bool removeChainPreset(int row);
+
 signals:
     void documentChanged();
     void chainChanged();
     void placeChanged();
+
+public:
+    /// Presets are offered for a chain's effects (ADR-0457).
+    [[nodiscard]] bool presetsOffered() const override { return true; }
 
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
@@ -105,6 +132,9 @@ protected:
     bool hearValue(core::EffectId id, std::size_t parameter, double value) override;
     void hearPart(core::EffectId id, std::optional<std::size_t> part) override;
     [[nodiscard]] core::ValueReading valueReading() const override;
+    bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                     std::string_view name) override;
+    [[nodiscard]] QString presetPlace() const override;
 
 private:
     /// Reads the chain again and tells the views what changed, row by row,
@@ -120,7 +150,13 @@ private:
     template <typename Make>
     bool edit(Make make);
 
+    /// Another song is open: A/B and the presets chosen are forgotten.
+    void songOpened();
+
     QPointer<ScoreDocument> document_;
+    std::vector<EffectPresetStore::Entry> chainList_;
+    // The effects a chain preset handed over, by identifier, and which values.
+    std::vector<std::pair<core::EffectId, std::vector<bool>>> chainHeard_;
     QString chain_ = QStringLiteral("track");
     std::optional<core::ChainPlace> place_;
 };

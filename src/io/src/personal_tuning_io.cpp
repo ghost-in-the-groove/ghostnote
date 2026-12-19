@@ -1,243 +1,125 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include <ghostnote/files/publication.hpp>
 #include <ghostnote/io/personal_tuning_io.hpp>
 
-#include <yyjson.h>
+#include "personal_library_json.hpp"
 
-#include <cstdlib>
-#include <fstream>
-#include <memory>
-#include <sstream>
+#include <cstddef>
+#include <format>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
+#include <utility>
 
 namespace ghostnote::io {
 
 namespace {
 
-constexpr int kFormatVersion = 1;
+constexpr std::string_view kWhat = "personal tunings";
 
-struct MutDocDeleter {
-    void operator()(yyjson_mut_doc* doc) const noexcept { yyjson_mut_doc_free(doc); }
-};
-
-struct DocDeleter {
-    void operator()(yyjson_doc* doc) const noexcept { yyjson_doc_free(doc); }
-};
-
-struct CStrDeleter {
-    void operator()(char* ptr) const noexcept { std::free(ptr); }
-};
-
-std::optional<std::string_view> readStringField(yyjson_val* obj, const char* key) {
-    yyjson_val* val = yyjson_obj_get(obj, key);
-    if (!yyjson_is_str(val)) {
-        return std::nullopt;
+// The preset an entry holds, or why it cannot be taken.
+std::expected<core::TuningPresetEntry, std::string> readEntry(yyjson_val* item) {
+    if (!yyjson_is_obj(item)) {
+        return std::unexpected("it is not an object");
     }
-    return std::string_view(yyjson_get_str(val), yyjson_get_len(val));
+    const auto id = detail::jsonString(item, "id");
+    const auto name = detail::jsonString(item, "name");
+    const auto familyText = detail::jsonString(item, "family");
+    const auto orderText = detail::jsonString(item, "stringOrder");
+    const auto openText = detail::jsonString(item, "openStrings");
+    if (!name || !familyText || !orderText || !openText) {
+        return std::unexpected("it lacks a name, family, stringOrder or openStrings");
+    }
+    const auto family = core::parseName<core::InstrumentFamily>(*familyText);
+    if (!family) {
+        return std::unexpected(std::format("the family '{}' is unknown", *familyText));
+    }
+    const auto order = core::parseName<core::TuningStringOrder>(*orderText);
+    if (!order) {
+        return std::unexpected(std::format("the stringOrder '{}' is unknown", *orderText));
+    }
+    const std::optional<core::Tuning> tuning = core::Tuning::parse(*openText);
+    if (!tuning) {
+        return std::unexpected(std::format("the openStrings '{}' are not pitches", *openText));
+    }
+    yyjson_val* count = yyjson_obj_get(item, "stringCount");
+    if (count != nullptr &&
+        (!yyjson_is_int(count) || yyjson_get_int(count) != tuning->stringCount())) {
+        return std::unexpected("its stringCount does not match its pitches");
+    }
+    return core::TuningPresetEntry{.id = std::string(id.value_or(std::string_view{})),
+                                   .name = std::string(*name),
+                                   .family = *family,
+                                   .tuning = *tuning,
+                                   .stringOrder = *order,
+                                   .builtIn = false};
 }
 
 } // namespace
 
 std::string serializePersonalTuningsJson(const core::PersonalTuningLibrary& library) {
-    std::unique_ptr<yyjson_mut_doc, MutDocDeleter> doc(yyjson_mut_doc_new(nullptr));
-    yyjson_mut_val* root = yyjson_mut_obj(doc.get());
-    yyjson_mut_doc_set_root(doc.get(), root);
-
-    yyjson_mut_obj_add_int(doc.get(), root, "version", kFormatVersion);
-    yyjson_mut_val* arr = yyjson_mut_arr(doc.get());
-    yyjson_mut_obj_add_val(doc.get(), root, "tunings", arr);
-
-    for (const auto& entry : library.personalPresets()) {
-        yyjson_mut_val* obj = yyjson_mut_obj(doc.get());
-        yyjson_mut_obj_add_strcpy(doc.get(), obj, "id", entry.id.c_str());
-        yyjson_mut_obj_add_strcpy(doc.get(), obj, "name", entry.name.c_str());
-        const std::string_view familyName = core::nameOf(entry.family);
-        yyjson_mut_obj_add_strncpy(doc.get(), obj, "family", familyName.data(), familyName.size());
-        yyjson_mut_obj_add_int(doc.get(), obj, "stringCount", entry.stringCount());
-        const std::string_view orderName = core::nameOf(entry.stringOrder);
-        yyjson_mut_obj_add_strncpy(doc.get(), obj, "stringOrder", orderName.data(),
-                                   orderName.size());
+    const detail::PersonalLibraryJsonWriter writer =
+        detail::startPersonalLibraryJson(kPersonalTuningsFormatVersion, "tunings");
+    yyjson_mut_doc* doc = writer.doc.get();
+    for (const core::TuningPresetEntry& entry : library.personalPresets()) {
+        yyjson_mut_val* obj = yyjson_mut_obj(doc);
+        yyjson_mut_obj_add_strncpy(doc, obj, "id", entry.id.data(), entry.id.size());
+        yyjson_mut_obj_add_strncpy(doc, obj, "name", entry.name.data(), entry.name.size());
+        const std::string_view family = core::nameOf(entry.family);
+        yyjson_mut_obj_add_strncpy(doc, obj, "family", family.data(), family.size());
+        yyjson_mut_obj_add_int(doc, obj, "stringCount", entry.stringCount());
+        const std::string_view order = core::nameOf(entry.stringOrder);
+        yyjson_mut_obj_add_strncpy(doc, obj, "stringOrder", order.data(), order.size());
         const std::string openStrings = entry.tuning.toString();
-        yyjson_mut_obj_add_strcpy(doc.get(), obj, "openStrings", openStrings.c_str());
-        yyjson_mut_arr_append(arr, obj);
+        yyjson_mut_obj_add_strncpy(doc, obj, "openStrings", openStrings.data(), openStrings.size());
+        yyjson_mut_arr_append(writer.entries, obj);
     }
-
-    std::size_t len = 0;
-    std::unique_ptr<char, CStrDeleter> raw(yyjson_mut_write(doc.get(), YYJSON_WRITE_PRETTY, &len));
-    if (!raw) {
-        return {};
-    }
-    return std::string(raw.get(), len);
+    return detail::finishPersonalLibraryJson(writer);
 }
 
-PersonalTuningLoadResult parsePersonalTuningsJson(std::string_view json) {
-    PersonalTuningLoadResult result;
-    std::string mutableCopy(json);
-    yyjson_read_err err{};
-    std::unique_ptr<yyjson_doc, DocDeleter> doc(
-        yyjson_read_opts(mutableCopy.data(), mutableCopy.size(), 0, nullptr, &err));
-    if (!doc) {
-        result.error =
-            std::string("Invalid personal tunings JSON: ") + (err.msg ? err.msg : "parse error");
-        return result;
+std::expected<PersonalTuningsLoad, std::string> parsePersonalTuningsJson(std::string_view json) {
+    auto parsed =
+        detail::parsePersonalLibraryJson(json, kWhat, kPersonalTuningsFormatVersion, "tunings");
+    if (!parsed) {
+        return std::unexpected(std::move(parsed.error()));
     }
-
-    yyjson_val* root = yyjson_doc_get_root(doc.get());
-    if (!yyjson_is_obj(root)) {
-        result.error = "Personal tunings JSON root must be an object.";
-        return result;
+    PersonalTuningsLoad load;
+    if (parsed->entries == nullptr) {
+        return load;
     }
-
-    yyjson_val* versionVal = yyjson_obj_get(root, "version");
-    if (!yyjson_is_int(versionVal) || yyjson_get_int(versionVal) != kFormatVersion) {
-        result.error = "Unsupported or missing personal tunings format version.";
-        return result;
-    }
-
-    yyjson_val* arr = yyjson_obj_get(root, "tunings");
-    if (!yyjson_is_arr(arr)) {
-        result.error = "Missing 'tunings' array in personal tunings JSON.";
-        return result;
-    }
-
-    yyjson_arr_iter iter = yyjson_arr_iter_with(arr);
     std::size_t index = 0;
+    yyjson_arr_iter iter = yyjson_arr_iter_with(parsed->entries);
     while (yyjson_val* item = yyjson_arr_iter_next(&iter)) {
-        if (!yyjson_is_obj(item)) {
-            result.error = "Tuning entry #" + std::to_string(index) + " must be an object.";
-            return result;
+        std::expected<core::TuningPresetEntry, std::string> entry = readEntry(item);
+        std::optional<std::string> refused;
+        if (entry) {
+            refused = load.library.addLoadedEntry(std::move(*entry));
+        } else {
+            refused = std::move(entry.error());
         }
-        const auto id = readStringField(item, "id");
-        const auto name = readStringField(item, "name");
-        const auto familyStr = readStringField(item, "family");
-        const auto orderStr = readStringField(item, "stringOrder");
-        const auto openStr = readStringField(item, "openStrings");
-        if (!id || !name || !familyStr || !orderStr || !openStr) {
-            result.error =
-                "Tuning entry #" + std::to_string(index) + " is missing required fields.";
-            return result;
-        }
-
-        const auto family = core::parseName<core::InstrumentFamily>(*familyStr);
-        if (!family) {
-            result.error = "Tuning entry #" + std::to_string(index) + " has unknown family '" +
-                           std::string(*familyStr) + "'.";
-            return result;
-        }
-
-        const auto order = core::parseName<core::TuningStringOrder>(*orderStr);
-        if (!order) {
-            result.error = "Tuning entry #" + std::to_string(index) + " has unknown stringOrder '" +
-                           std::string(*orderStr) + "'.";
-            return result;
-        }
-
-        const std::optional<core::Tuning> tuning = core::Tuning::parse(*openStr);
-        if (!tuning) {
-            result.error = "Tuning entry #" + std::to_string(index) + " has invalid openStrings '" +
-                           std::string(*openStr) + "'.";
-            return result;
-        }
-
-        yyjson_val* countVal = yyjson_obj_get(item, "stringCount");
-        if (countVal != nullptr &&
-            (!yyjson_is_int(countVal) || yyjson_get_int(countVal) != tuning->stringCount())) {
-            result.error =
-                "Tuning entry #" + std::to_string(index) + " stringCount does not match pitches.";
-            return result;
-        }
-
-        core::TuningPresetEntry entry;
-        entry.id = std::string(*id);
-        entry.name = std::string(*name);
-        entry.family = *family;
-        entry.stringOrder = *order;
-        entry.tuning = *tuning;
-        entry.builtIn = false;
-        if (!result.library.addLoadedEntry(std::move(entry))) {
-            result.error =
-                "Tuning entry #" + std::to_string(index) + " has a duplicate or reserved id/name.";
-            return result;
+        if (refused) {
+            load.problems.push_back(detail::entryProblem(index, item, *refused));
         }
         ++index;
     }
-
-    result.ok = true;
-    return result;
+    return load;
 }
 
-PersonalTuningSaveResult savePersonalTuningsFile(const std::filesystem::path& path,
-                                                 const core::PersonalTuningLibrary& library) {
-    PersonalTuningSaveResult result;
-    std::error_code ec;
-    const std::filesystem::path parent = path.parent_path();
-    if (!parent.empty()) {
-        std::filesystem::create_directories(parent, ec);
-        if (ec) {
-            result.error = "Could not create personal tunings directory: " + ec.message();
-            return result;
-        }
-    }
-
-    const std::string payload = serializePersonalTuningsJson(library);
-    const std::filesystem::path tempPath = files::temporaryBeside(path, ".part");
-    {
-        std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            result.error = "Could not open temporary file for personal tunings.";
-            return result;
-        }
-        out.write(payload.data(), static_cast<std::streamsize>(payload.size()));
-        out.flush();
-        if (!out) {
-            std::filesystem::remove(tempPath, ec);
-            result.error = "Failed writing personal tunings payload.";
-            return result;
-        }
-    }
-
-    ec = files::renameOver(tempPath, path);
-    if (ec) {
-        std::error_code rmEc;
-        std::filesystem::remove(tempPath, rmEc);
-        result.error = "Failed publishing personal tunings file: " + ec.message();
-        return result;
-    }
-
-    result.ok = true;
-    return result;
+std::expected<void, std::string>
+savePersonalTuningsFile(const std::filesystem::path& path,
+                        const core::PersonalTuningLibrary& library) {
+    return writePersonalLibraryFile(path, serializePersonalTuningsJson(library));
 }
 
-PersonalTuningLoadResult loadPersonalTuningsFile(const std::filesystem::path& path) {
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
-        if (ec) {
-            PersonalTuningLoadResult failed;
-            failed.error = "Could not inspect personal tunings path: " + ec.message();
-            return failed;
-        }
-        PersonalTuningLoadResult empty;
-        empty.ok = true;
-        return empty;
+std::expected<PersonalTuningsLoad, std::string>
+loadPersonalTuningsFile(const std::filesystem::path& path) {
+    auto text = readPersonalLibraryFile(path);
+    if (!text) {
+        return std::unexpected(std::move(text.error()));
     }
-
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        PersonalTuningLoadResult failed;
-        failed.error = "Could not open personal tunings file.";
-        return failed;
+    if (!*text) {
+        return PersonalTuningsLoad{};
     }
-
-    std::ostringstream buffer;
-    buffer << in.rdbuf();
-    if (!in && !in.eof()) {
-        PersonalTuningLoadResult failed;
-        failed.error = "Failed reading personal tunings file.";
-        return failed;
-    }
-    return parsePersonalTuningsJson(buffer.str());
+    return parsePersonalTuningsJson(**text);
 }
 
 } // namespace ghostnote::io

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/signature.hpp>
 
@@ -52,21 +53,6 @@ std::string_view trim(std::string_view text) {
         text.remove_suffix(1);
     }
     return text;
-}
-
-bool equalsIgnoreCase(std::string_view a, std::string_view b) {
-    if (a.size() != b.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        const auto lower = [](char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        };
-        if (lower(a[i]) != lower(b[i])) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // The tonic of the key, as a circle-of-fifths value (major: fifths; minor: +3).
@@ -205,9 +191,9 @@ std::optional<KeySignature> KeySignature::parse(std::string_view text) {
         space == std::string_view::npos ? std::string_view{} : trim(text.substr(space));
 
     KeyMode mode = KeyMode::Major;
-    if (equalsIgnoreCase(modeText, "minor")) {
+    if (equalsIgnoringAsciiCase(modeText, "minor")) {
         mode = KeyMode::Minor;
-    } else if (!modeText.empty() && !equalsIgnoreCase(modeText, "major")) {
+    } else if (!modeText.empty() && !equalsIgnoringAsciiCase(modeText, "major")) {
         return std::nullopt;
     }
 

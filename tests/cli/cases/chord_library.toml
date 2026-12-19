@@ -1,0 +1,43 @@
+# End-to-end cases of ghostnote-cli: a chord library file as the app keeps it,
+# read the way the app reads it (ADR-0459): `chord --library FILE` lists its
+# personal chords and favourite built-ins and names the entries it left out.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'chord_library_lists_a_file'
+script = 'personal_library_case.py {build} {out}/cli-chord-library-a.json chords --json chord --library {out}/cli-chord-library-a.json'
+json_has = [
+  '{"id":"personal-open-g","name":"Open G","chordSymbol":"G","relativeFrets":[3,0,0,0,2,3],"stringCount":6,"favourite":true,"tags":["campfire"]}',
+  '{"id":"personal-c","name":"C","chordSymbol":"C","relativeFrets":null}',
+  '{"builtinFavourites":["builtin:am-open"]}',
+]
+stdout = '"problems":\["Entry 3 \(.Broken.\): [^"]+"\]'
+absent = 'personal-broken'
+
+[[case]]
+name = 'chord_library_text'
+script = 'personal_library_case.py {build} {out}/cli-chord-library-b.json chords chord --library {out}/cli-chord-library-b.json'
+stdout = [
+  '^Open G +G +3,0,0,0,2,3 +personal-open-g  favourite\n',
+  '\nC +C +- +personal-c\n',
+  '\nfavourite built-in: builtin:am-open\n',
+  "\nleft out: Entry 3 \\('Broken'\\): ",
+]
+
+[[case]]
+name = 'chord_library_unreadable_file'
+script = 'personal_library_case.py {build} {out}/cli-chord-library-c.json damaged --json chord --library {out}/cli-chord-library-c.json'
+exit = 1
+stdout = 'cannot read the chord library: '
+
+[[case]]
+name = 'chord_library_missing_file'
+run = '--json chord --library {out}/cli-chord-library-none.json'
+exit = 1
+stdout = 'no chord library file at '
+
+[[case]]
+name = 'chord_library_alone'
+run = '--json chord C --library {out}/cli-chord-library-none.json'
+exit = 2
+stdout = 'cannot combine --library with a chord symbol'

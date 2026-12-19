@@ -13,11 +13,11 @@ using ghostnote::core::Clef;
 using ghostnote::core::InstrumentFamily;
 using ghostnote::core::nameOf;
 using ghostnote::core::parseTuningInOrder;
+using ghostnote::core::PersonalLibraryError;
 using ghostnote::core::PersonalTuningLibrary;
 using ghostnote::core::Staff;
 using ghostnote::core::Tuning;
 using ghostnote::core::TuningPresetEntry;
-using ghostnote::core::TuningPresetError;
 using ghostnote::core::TuningPresetOperationResult;
 using ghostnote::core::TuningStringOrder;
 
@@ -25,7 +25,7 @@ using ghostnote::core::TuningStringOrder;
 
 TEST_CASE("Personal tuning built-ins are read-only and duplicate to editable copies",
           "[personal_tuning][core]") {
-    REQUIRE(nameOf(TuningPresetError::BuiltInReadOnly) == "built-in-read-only");
+    REQUIRE(nameOf(PersonalLibraryError::BuiltInReadOnly) == "built-in-read-only");
     REQUIRE(nameOf(TuningStringOrder::HighestToLowest) == "highest-to-lowest");
 
     const auto builtIns = builtInTuningPresets();
@@ -39,9 +39,9 @@ TEST_CASE("Personal tuning built-ins are read-only and duplicate to editable cop
 
     // Colliding with a built-in name or modifying a built-in id fails cleanly.
     REQUIRE(library.save("Guitar Standard", InstrumentFamily::Guitars, openC).error ==
-            TuningPresetError::BuiltInReadOnly);
-    REQUIRE(library.rename("guitar", "My Guitar").error == TuningPresetError::BuiltInReadOnly);
-    REQUIRE(library.remove("guitar").error == TuningPresetError::BuiltInReadOnly);
+            PersonalLibraryError::BuiltInReadOnly);
+    REQUIRE(library.rename("guitar", "My Guitar").error == PersonalLibraryError::BuiltInReadOnly);
+    REQUIRE(library.remove("guitar").error == PersonalLibraryError::BuiltInReadOnly);
 
     // Duplicating a built-in produces an editable user copy.
     const TuningPresetOperationResult dup = library.duplicate("guitar-dadgad", "My DADGAD");
@@ -84,7 +84,7 @@ TEST_CASE("Personal tuning save, confirmation replace, string order, capo separa
     const TuningPresetOperationResult needConfirm =
         library.save("my open d", InstrumentFamily::Guitars, altered);
     REQUIRE(!needConfirm.ok);
-    REQUIRE(needConfirm.error == TuningPresetError::ConfirmationRequired);
+    REQUIRE(needConfirm.error == PersonalLibraryError::ConfirmationRequired);
     REQUIRE(needConfirm.conflictingId == savedFromTrack.entry->id);
 
     // Confirming replacement updates in place and keeps the id.
@@ -97,9 +97,9 @@ TEST_CASE("Personal tuning save, confirmation replace, string order, capo separa
     // Duplicate-name rejection on rename and duplicate.
     REQUIRE(library.save("Baritone 6", InstrumentFamily::Guitars, altered).ok);
     REQUIRE(library.rename(savedFromTrack.entry->id, "Baritone 6").error ==
-            TuningPresetError::DuplicateName);
+            PersonalLibraryError::DuplicateName);
     REQUIRE(library.duplicate(savedFromTrack.entry->id, "Baritone 6").error ==
-            TuningPresetError::DuplicateName);
+            PersonalLibraryError::DuplicateName);
 
     // Applying a personal tuning to a staff copies by value: renaming or deleting
     // the preset later leaves existing staves untouched.

@@ -21,7 +21,7 @@ Interface thread. It pays `publish()`, the deletion of the song before, and the 
 | AUDIO-1 | Muted and soloed-out tracks are synthesised in full and then discarded | cpu | medium | S | done | `src/audio/src/player.cpp:574` |
 | AUDIO-4 | Each SoundFont track is its own FluidSynth with 128 voices, and the per-voice cost has no recorded breakdown | cpu | medium | M | closed | `src/audio/backend_fluid/src/sound_font.cpp:99` |
 | AUDIO-2 | A track with no voice sounding still runs its whole sound chain while the song plays | cpu | low | M | closed | `src/audio/src/playback.hpp:246` |
-| AUDIO-3 | The song let go of is freed on the interface thread, and only when the transport ticks | memory | low | S | partial | `src/app/src/audio_controller.cpp:405` |
+| AUDIO-3 | The song let go of is freed on the interface thread, and only when the transport ticks | memory | low | S | done | `src/app/src/audio_controller.cpp:178` |
 | AUDIO-5 | The tuner opens its input device on a worker thread (`QtConcurrent::run`) | latency | low | S | done (`PS-04`, `0b205aba`, PR #701) | `src/app/src/tuner_controller.cpp:227` |
 
 ### AUDIO-1 · Muted and soloed-out tracks are synthesised in full and then discarded
@@ -138,7 +138,7 @@ Closed on 2026-12-01 (ADR-0222, PR #390; `docs/performance.md`): 1 s of a sound 
 
 Where: `src/app/src/audio_controller.cpp:405`, `src/audio/src/player.cpp:269` and `:430` to `:439`.
 
-Axis, impact, effort, verdict: memory, low, S, partial.
+Axis, impact, effort, verdict: memory, low, S, done.
 
 Evidence:
 
@@ -155,6 +155,8 @@ Proposal: let the player hand the retired song out instead of deleting it, and l
 How to measure it: app `--hold`: open the large song with MuseScore General, play once, pause, switch to the built-in sound, read the working set after 5 s, before and after. For the hitch, a timer around `tidy()` and `publish()` in the release app while the SoundFont is changed during playback.
 
 Second reading: the code is as described and `docs/performance-study.md` lists it as audio/A8 (low, confirmed), not done. The memory is held, not leaked: it goes at the next play, seek or edit. For an ordinary edit the sounds are kept and shared, so the stale song is only events and buffers, a few megabytes (estimate). The 140 MiB case (old SoundFont sounds held after a switch while paused) was not verified: it holds only if nothing else keeps the font alive, and the app may keep it so the person can switch back. The 10 to 50 ms hitch is a guess with no number behind it. Impact lowered from medium to low. The single-shot tick alone fixes the memory part with a few lines; moving the deletion to a worker is worth it only if the timer shows a hitch.
+
+Done on 2026-12-18: `AudioController` now starts a single-shot 100 ms `tidyTimer_` whenever a song or sound bank is published while paused (and cancels it when playback starts, keeping zero wake-ups while idle under `DESIGN-6`). Measured in the `release` preset on the 20-track 500-measure song (`docs/performance.md`): switching from `FluidR3Mono_GM.sf3` (`14.5 MB` SF3 across 20 FluidSynth instances) to the built-in synthesizer took `0.046 ms` in `Player::publish()` and `6.654 ms` median (`7.098 ms` max) in `Player::tidy()`, while built-in song replacement took `0.035 ms` / `0.605 ms` median (`0.671 ms` max). Because `tidy()` stays below `7.1 ms`, deletion stays on the interface thread. In `AudioController` while paused, the 100 ms `tidyTimer_` released `45.09 MiB` working set (`52.94 MiB` private commit) after switching off `FluidR3Mono_GM.sf3`, and `139.34 MiB` working set (`139.04 MiB` private commit) after switching off a `128 MiB` `SoundBank`.
 
 ### AUDIO-5 · The tuner opens its input device on a worker thread (`QtConcurrent::run`)
 

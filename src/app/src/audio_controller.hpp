@@ -510,6 +510,7 @@ private:
     void setErrorMessage(const QString& message);
     void pollPlayback();
     void pollTransport();
+    void tidyRetired();
     void followDeviceRate();
     void carryLoop(const ghostnote::audio::Sequence& from, const ghostnote::audio::Sequence& to);
     void applyLoop();
@@ -616,6 +617,8 @@ private:
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;
     QTimer transportTimer_;
+    QTimer tidyTimer_;
+    bool mayHaveRetired_ = false;
     bool playing_ = false;
     bool pendingTestTone_ = false;
     bool playingSong_ = false;

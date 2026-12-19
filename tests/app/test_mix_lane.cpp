@@ -59,16 +59,23 @@ using ghostnote::app::TimeAxis;
 using ghostnote::app::TimeWindow;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
+using ghostnote::core::Beat;
+using ghostnote::core::Duration;
 using ghostnote::core::Fraction;
 using ghostnote::core::Instrument;
 using ghostnote::core::InstrumentKind;
+using ghostnote::core::MeasureRepeat;
 using ghostnote::core::MixChange;
 using ghostnote::core::MixParameter;
+using ghostnote::core::Note;
+using ghostnote::core::NoteValue;
+using ghostnote::core::Pitch;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::TimeSignature;
 using ghostnote::core::Track;
 using ghostnote::core::TrackMix;
+using ghostnote::core::Tuplet;
 
 Song plainSong(std::size_t measures = 4) {
     Song song;
@@ -180,6 +187,139 @@ TEST_CASE("Mix lane math: value/Y mapping and zoom-aware grid placement", "[app]
     CHECK(sixteenthSnap->measure == 0);
     CHECK(sixteenthSnap->offset == Fraction{15, 16});
     CHECK(sixteenthSnap->offset < TimeSignature(4, 4).measureLength());
+}
+
+TEST_CASE("Mix lane grid placement adapts to tuplets and compound time", "[app][lower]") {
+    Song song = plainSong(4); // 4/4 at 120 BPM => 2.0s per measure
+
+    // Measure 0: all eighth-note triplets (1/12 each).
+    auto& m0 = song.track(0).staff(0).measure(0).voices[0];
+    for (int i = 0; i < 12; ++i) {
+        Beat b;
+        b.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+        b.notes.push_back(Note{.pitch = Pitch::fromMidi(60)});
+        m0.beats.push_back(b);
+    }
+
+    // Measure 1: mixed — beat 0 straight quarter, beat 1 eighth triplets, beat 2 sixteenth
+    // quintuplets (5:4 = 1/20), beat 3 straight quarter.
+    auto& m1 = song.track(0).staff(0).measure(1).voices[0];
+    {
+        Beat q;
+        q.duration = Duration(NoteValue::Quarter);
+        q.notes.push_back(Note{.pitch = Pitch::fromMidi(60)});
+        m1.beats.push_back(q);
+    }
+    for (int i = 0; i < 3; ++i) {
+        Beat t;
+        t.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+        t.notes.push_back(Note{.pitch = Pitch::fromMidi(62)});
+        m1.beats.push_back(t);
+    }
+    for (int i = 0; i < 5; ++i) {
+        Beat p;
+        p.duration = Duration(NoteValue::Sixteenth, 0, Tuplet(5, 4));
+        p.notes.push_back(Note{.pitch = Pitch::fromMidi(64)});
+        m1.beats.push_back(p);
+    }
+    {
+        Beat q;
+        q.duration = Duration(NoteValue::Quarter);
+        q.notes.push_back(Note{.pitch = Pitch::fromMidi(65)});
+        m1.beats.push_back(q);
+    }
+
+    // Measure 2: repeats measure 0 (triplet measure via repeatSource).
+    song.track(0).staff(0).measure(2).repeat = MeasureRepeat::One;
+
+    // Measure 3: 6/8 with eighth-note duplets (2:3 -> 3/16 each) in beat 0, straight eighths in
+    // beat 1.
+    song.measureHeader(3).timeSignature = TimeSignature(6, 8);
+    auto& m3 = song.track(0).staff(0).measure(3).voices[0];
+    for (int i = 0; i < 2; ++i) {
+        Beat d;
+        d.duration = Duration(NoteValue::Eighth, 0, Tuplet(2, 3));
+        d.notes.push_back(Note{.pitch = Pitch::fromMidi(67)});
+        m3.beats.push_back(d);
+    }
+    for (int i = 0; i < 3; ++i) {
+        Beat e;
+        e.duration = Duration(NoteValue::Eighth);
+        e.notes.push_back(Note{.pitch = Pitch::fromMidi(69)});
+        m3.beats.push_back(e);
+    }
+
+    const Sequence seq(song);
+
+    // Coarse zoom on measure 0 (1/4 = 48 px, 1/12 = 16 px < 24 px): snaps to 1/4, not 1/8.
+    const TimeWindow coarse{.start = 0.0, .pixelsPerSecond = 96.0, .width = 400.0};
+    const auto m0Coarse = mixLanePlaceAt(PlayedTime(seq, song, coarse), 25.0);
+    REQUIRE(m0Coarse.has_value());
+    CHECK(m0Coarse->measure == 0);
+    CHECK(m0Coarse->offset == Fraction{1, 4});
+    const auto m0CoarseZero = mixLanePlaceAt(PlayedTime(seq, song, coarse), 23.0);
+    REQUIRE(m0CoarseZero.has_value());
+    CHECK(m0CoarseZero->offset == Fraction{0, 1});
+
+    // Medium zoom on measure 0 (1/4 = 72 px, 1/12 = 24 px): snaps to 1/12.
+    const TimeWindow med{.start = 0.0, .pixelsPerSecond = 144.0, .width = 800.0};
+    const auto m0Trip = mixLanePlaceAt(PlayedTime(seq, song, med), 25.0);
+    REQUIRE(m0Trip.has_value());
+    CHECK(m0Trip->measure == 0);
+    CHECK(m0Trip->offset == Fraction{1, 12});
+
+    // Fine zoom on measure 0 (1/4 = 144 px, 1/24 = 24 px): snaps to 1/24.
+    const TimeWindow fine{.start = 0.0, .pixelsPerSecond = 288.0, .width = 1600.0};
+    const auto m0SixteenthTrip = mixLanePlaceAt(PlayedTime(seq, song, fine), 23.0);
+    REQUIRE(m0SixteenthTrip.has_value());
+    CHECK(m0SixteenthTrip->measure == 0);
+    CHECK(m0SixteenthTrip->offset == Fraction{1, 24});
+
+    // Mixed measure 1 (starts at 2.0s; at 240 px/s -> 480 px/measure, 1/4 = 120 px, 1/20 = 24 px,
+    // 1/16 = 30 px, 1/12 = 40 px):
+    const TimeWindow mixedWin{.start = 2.0, .pixelsPerSecond = 240.0, .width = 600.0};
+    const PlayedTime mixedTime(seq, song, mixedWin);
+
+    // Beat 0 straight (x = 91 px ~ 3/16 = 90 px).
+    const auto straightBeat = mixLanePlaceAt(mixedTime, 91.0);
+    REQUIRE(straightBeat.has_value());
+    CHECK(straightBeat->measure == 1);
+    CHECK(straightBeat->offset == Fraction{3, 16});
+
+    // Beat 1 triplet (x = 120 + 41 = 161 px ~ 1/4 + 1/12 = 1/3).
+    const auto tripletBeat = mixLanePlaceAt(mixedTime, 161.0);
+    REQUIRE(tripletBeat.has_value());
+    CHECK(tripletBeat->measure == 1);
+    CHECK(tripletBeat->offset == Fraction{1, 3});
+
+    // Beat 2 quintuplet (x = 240 + 49 = 289 px ~ 1/2 + 2/20 = 3/5).
+    const auto quintBeat = mixLanePlaceAt(mixedTime, 289.0);
+    REQUIRE(quintBeat.has_value());
+    CHECK(quintBeat->measure == 1);
+    CHECK(quintBeat->offset == Fraction{3, 5});
+
+    // Measure 2 (repeat of measure 1, starts at 4.0s): beat 1 [72, 144) px repeats measure 1's
+    // eighth-triplet beat and snaps to 1/4 + 1/12 = 1/3 at med zoom.
+    const TimeWindow repWin{.start = 4.0, .pixelsPerSecond = 144.0, .width = 400.0};
+    const auto repPlace = mixLanePlaceAt(PlayedTime(seq, song, repWin), 95.0);
+    REQUIRE(repPlace.has_value());
+    CHECK(repPlace->measure == 2);
+    CHECK(repPlace->offset == Fraction{1, 3});
+
+    // Measure 3 (6/8, starts at 6.0s, length = 1.5s; at 100 px/s -> 3/8 = 75 px, 3/16 = 37.5 px,
+    // 1/8 = 25 px):
+    const TimeWindow win68{.start = 6.0, .pixelsPerSecond = 100.0, .width = 300.0};
+    const PlayedTime time68(seq, song, win68);
+    // Beat 0 duplet: x = 38 px (~3/16).
+    const auto duplet68 = mixLanePlaceAt(time68, 38.0);
+    REQUIRE(duplet68.has_value());
+    CHECK(duplet68->measure == 3);
+    CHECK(duplet68->offset == Fraction{3, 16});
+    // Beat 1 straight 6/8: x = 75 + 26 = 101 px (~3/8 + 1/8 = 1/2).
+    const auto straight68 = mixLanePlaceAt(time68, 101.0);
+    REQUIRE(straight68.has_value());
+    CHECK(straight68->measure == 3);
+    CHECK(straight68->offset == Fraction{1, 2});
 }
 
 TEST_CASE("Mix lane geometry: stepped, gradual, clipped viewport, repeats, and drag overrides",

@@ -18,6 +18,8 @@ ColumnLayout {
     /// Which of the two it shows: both, unless a card is for one of them.
     property bool showTime: true
     property bool showKey: true
+    /// Show musical notation icons beside the time and key labels.
+    property bool showIcons: false
 
     signal timeChosen(int numerator, int denominator)
     signal keyChosen(int fifths, bool minor)
@@ -41,11 +43,37 @@ ColumnLayout {
 
     spacing: 6
 
-    component FieldLabel: Label {
+    component FieldLabel: RowLayout {
+        id: fieldLabel
+
+        property string text
+        property string symbol: ""
+
         Layout.preferredWidth: root.labelWidth
-        font.pixelSize: Theme.fontSmall
-        color: Theme.inkSoft
-        elide: Text.ElideRight
+        Layout.maximumWidth: root.labelWidth
+        spacing: 5
+
+        Item {
+            visible: root.showIcons && fieldLabel.symbol.length > 0
+            implicitWidth: 16
+            implicitHeight: 16
+            Layout.alignment: Qt.AlignVCenter
+
+            MusicSymbol {
+                anchors.centerIn: parent
+                symbol: fieldLabel.symbol
+                size: 16
+                color: Theme.inkSoft
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: fieldLabel.text
+            font.pixelSize: Theme.fontSmall
+            color: Theme.inkSoft
+            elide: Text.ElideRight
+        }
     }
 
     component ModeSwitch: SegmentedControl {
@@ -61,6 +89,7 @@ ColumnLayout {
 
         FieldLabel {
             visible: root.labelWidth > 0
+            symbol: "\uE08A"
             text: qsTr("Time signature")
         }
 
@@ -99,6 +128,7 @@ ColumnLayout {
 
         FieldLabel {
             visible: root.labelWidth > 0
+            symbol: root.fifths < 0 ? "\uE260" : root.fifths > 0 ? "\uE262" : "\uE261"
             text: qsTr("Key signature")
         }
 

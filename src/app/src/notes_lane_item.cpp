@@ -743,15 +743,18 @@ core::Fraction NotesLaneView::currentGridStep() const noexcept {
     if (m >= song.measureCount()) {
         m = 0;
     }
+    std::optional<std::size_t> trackOpt;
+    std::size_t st = 0;
     if (document_->caretTrack() >= 0 &&
         static_cast<std::size_t>(document_->caretTrack()) < song.trackCount()) {
         const auto ct = static_cast<std::size_t>(document_->caretTrack());
-        const std::size_t st = document_->caret().staff;
+        trackOpt = ct;
+        st = document_->caret().staff;
         if (st < song.track(ct).staffCount() && m < song.track(ct).staff(st).measureCount()) {
             m = core::repeatSource(song, song.track(ct).staff(st), m);
         }
     }
-    const core::Fraction step = notesLaneSnapStep(*played(), m);
+    const core::Fraction step = notesLaneSnapStep(*played(), m, trackOpt, st);
     return step > core::Fraction{} ? step : core::Fraction(1, 4);
 }
 

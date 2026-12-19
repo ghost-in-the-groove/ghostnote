@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -402,9 +403,274 @@ struct OrderedBeatNote {
     return beat.notes[ref.note].pitch.midiNumber();
 }
 
-// `pixelsPerSecond`: the pixels a second of the sequence spans.
-core::Fraction snapStepForPlayedMeasure(double measureSeconds, double pixelsPerSecond,
-                                        const core::TimeSignature& sig) noexcept {
+constexpr std::size_t kMaxTupletSpans = 64;
+
+struct TupletSpan {
+    core::Fraction start{};
+    core::Fraction end{};
+    core::Tuplet tuplet{};
+    core::Fraction baseStep{};
+    core::Fraction groupStep{};
+};
+
+struct TupletSpanList {
+    std::array<TupletSpan, kMaxTupletSpans> items{};
+    std::size_t count = 0;
+
+    [[nodiscard]] bool empty() const noexcept { return count == 0; }
+    [[nodiscard]] std::span<const TupletSpan> span() const noexcept {
+        return {items.data(), count};
+    }
+};
+
+bool isPowerOfTwo(std::int64_t value) noexcept {
+    return value > 0 && (value & (value - 1)) == 0;
+}
+
+core::Fraction fractionGcd(const core::Fraction& a, const core::Fraction& b) noexcept {
+    if (a.isZero()) {
+        return b;
+    }
+    if (b.isZero()) {
+        return a;
+    }
+    const std::int64_t na = a.numerator() < 0 ? -a.numerator() : a.numerator();
+    const std::int64_t nb = b.numerator() < 0 ? -b.numerator() : b.numerator();
+    const std::int64_t gNum = std::gcd(na, nb);
+    const std::int64_t gDen = std::gcd(a.denominator(), b.denominator());
+    const std::int64_t lcmDen = (a.denominator() / gDen) * b.denominator();
+    return core::Fraction(gNum, lcmDen);
+}
+
+bool isTupletGroupComplete(const core::Fraction& runLen, const core::Tuplet& tuplet,
+                           const core::Fraction& baseStep) noexcept {
+    if (!(runLen >= baseStep * core::Fraction(tuplet.actual(), 1))) {
+        return false;
+    }
+    const core::Fraction scaled = runLen / core::Fraction(tuplet.normal(), 1);
+    return isPowerOfTwo(scaled.denominator());
+}
+
+bool insertAtIndex(TupletSpanList& out, std::size_t index, const TupletSpan& piece) noexcept {
+    if (out.count >= kMaxTupletSpans) {
+        return false;
+    }
+    for (std::size_t j = out.count; j > index; --j) {
+        out.items[j] = out.items[j - 1];
+    }
+    out.items[index] = piece;
+    ++out.count;
+    return true;
+}
+
+void insertTupletSpan(TupletSpanList& out, const TupletSpan& incoming) noexcept {
+    if (!(incoming.end > incoming.start)) {
+        return;
+    }
+    core::Fraction curStart = incoming.start;
+    const core::Fraction curEnd = incoming.end;
+    std::size_t i = 0;
+    while (i < out.count && curStart < curEnd) {
+        const TupletSpan& existing = out.items[i];
+        if (existing.end <= curStart) {
+            ++i;
+            continue;
+        }
+        if (existing.start >= curEnd) {
+            break;
+        }
+        if (existing.start > curStart) {
+            if (!insertAtIndex(out, i,
+                               TupletSpan{.start = curStart,
+                                          .end = existing.start,
+                                          .tuplet = incoming.tuplet,
+                                          .baseStep = incoming.baseStep,
+                                          .groupStep = incoming.groupStep})) {
+                return;
+            }
+            ++i; // Skip newly inserted prefix; advance to existing[i] below.
+        }
+        if (out.items[i].end > curStart) {
+            curStart = out.items[i].end;
+        }
+        ++i;
+    }
+    if (curStart < curEnd) {
+        std::size_t pos = i;
+        while (pos < out.count && out.items[pos].start < curStart) {
+            ++pos;
+        }
+        (void)insertAtIndex(out, pos,
+                            TupletSpan{.start = curStart,
+                                       .end = curEnd,
+                                       .tuplet = incoming.tuplet,
+                                       .baseStep = incoming.baseStep,
+                                       .groupStep = incoming.groupStep});
+    }
+
+    // Merge adjacent spans that share the same tuplet rhythm.
+    std::size_t write = 0;
+    for (std::size_t k = 0; k < out.count; ++k) {
+        if (write > 0 && out.items[write - 1].end == out.items[k].start &&
+            out.items[write - 1].tuplet == out.items[k].tuplet &&
+            out.items[write - 1].baseStep == out.items[k].baseStep &&
+            out.items[write - 1].groupStep == out.items[k].groupStep) {
+            out.items[write - 1].end = out.items[k].end;
+        } else {
+            out.items[write++] = out.items[k];
+        }
+    }
+    out.count = write;
+}
+
+void appendVoiceTupletSpans(const core::Voice& voice, const core::Fraction& measureLength,
+                            TupletSpanList& out) noexcept {
+    bool inRun = false;
+    core::Fraction runStart{};
+    core::Fraction runEnd{};
+    core::Tuplet runTuplet{};
+    core::Fraction runBaseStep{};
+    core::Fraction runMaxGroupUnit{};
+
+    const auto flushRun = [&](const core::Fraction& nextBeatStart) noexcept {
+        if (!inRun) {
+            return;
+        }
+        inRun = false;
+        const core::Fraction runLen = runEnd - runStart;
+        if (!(runLen > core::Fraction{}) || !(runBaseStep > core::Fraction{})) {
+            return;
+        }
+        const bool complete = isTupletGroupComplete(runLen, runTuplet, runBaseStep);
+        const core::Fraction groupStep =
+            complete
+                ? runLen
+                : std::max(runBaseStep * core::Fraction(runTuplet.actual(), 1), runMaxGroupUnit);
+        const core::Fraction spanEnd =
+            complete ? runEnd : std::min({measureLength, runStart + groupStep, nextBeatStart});
+        if (spanEnd > runStart) {
+            insertTupletSpan(out, TupletSpan{.start = runStart,
+                                             .end = spanEnd,
+                                             .tuplet = runTuplet,
+                                             .baseStep = runBaseStep,
+                                             .groupStep = groupStep});
+        }
+    };
+
+    core::Fraction pos{};
+    for (const core::Beat& beat : voice.beats) {
+        if (pos >= measureLength) {
+            break;
+        }
+        const core::Fraction len = beat.duration.length();
+        if (!(len > core::Fraction{})) {
+            continue;
+        }
+        const core::Fraction end = std::min(measureLength, pos + len);
+        const core::Tuplet tuplet = beat.duration.tuplet();
+        if (tuplet.isNone()) {
+            flushRun(pos);
+            pos = end;
+            continue;
+        }
+        if (inRun && tuplet != runTuplet) {
+            flushRun(pos);
+        }
+        const core::Fraction unitGroup = core::Duration(beat.duration.value(), 0, tuplet).length() *
+                                         core::Fraction(tuplet.actual(), 1);
+        if (!inRun) {
+            inRun = true;
+            runStart = pos;
+            runEnd = end;
+            runTuplet = tuplet;
+            runBaseStep = len;
+            runMaxGroupUnit = unitGroup;
+        } else {
+            runEnd = end;
+            runBaseStep = fractionGcd(runBaseStep, len);
+            runMaxGroupUnit = std::max(runMaxGroupUnit, unitGroup);
+        }
+        if (isTupletGroupComplete(runEnd - runStart, runTuplet, runBaseStep)) {
+            flushRun(end);
+        }
+        pos = end;
+    }
+    flushRun(measureLength);
+}
+
+bool measureHasStraightBeats(const core::Measure& measure,
+                             const core::Fraction& measureLength) noexcept {
+    for (const core::Voice& voice : measure.voices) {
+        core::Fraction pos{};
+        for (const core::Beat& beat : voice.beats) {
+            if (pos >= measureLength) {
+                break;
+            }
+            const core::Fraction len = beat.duration.length();
+            if (!(len > core::Fraction{})) {
+                continue;
+            }
+            if (beat.duration.tuplet().isNone()) {
+                return true;
+            }
+            pos += len;
+        }
+    }
+    return false;
+}
+
+void collectMeasureTupletSpans(const core::Song& song, std::size_t measureIndex,
+                               const core::Fraction& measureLength,
+                               std::optional<std::size_t> track, std::size_t staff,
+                               TupletSpanList& out, bool& hasStraight) noexcept {
+    out.count = 0;
+    hasStraight = false;
+    if (!(measureLength > core::Fraction{}) || measureIndex >= song.measureCount()) {
+        return;
+    }
+    const auto scanMeasure = [&](const core::Measure& m) noexcept {
+        for (const core::Voice& voice : m.voices) {
+            appendVoiceTupletSpans(voice, measureLength, out);
+        }
+        if (!hasStraight && measureHasStraightBeats(m, measureLength)) {
+            hasStraight = true;
+        }
+    };
+    if (track) {
+        if (*track >= song.trackCount()) {
+            return;
+        }
+        const core::Track& tr = song.track(*track);
+        if (staff >= tr.staffCount()) {
+            return;
+        }
+        const core::Staff& st = tr.staff(staff);
+        if (measureIndex >= st.measureCount()) {
+            return;
+        }
+        const std::size_t srcM = core::repeatSource(song, st, measureIndex);
+        if (srcM < st.measureCount()) {
+            scanMeasure(st.measure(srcM));
+        }
+        return;
+    }
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        const core::Track& tr = song.track(t);
+        for (std::size_t s = 0; s < tr.staffCount(); ++s) {
+            const core::Staff& st = tr.staff(s);
+            if (measureIndex >= st.measureCount()) {
+                continue;
+            }
+            const std::size_t srcM = core::repeatSource(song, st, measureIndex);
+            if (srcM < st.measureCount()) {
+                scanMeasure(st.measure(srcM));
+            }
+        }
+    }
+}
+
+core::Fraction straightSnapStep(double measureSeconds, double pixelsPerSecond,
+                                const core::TimeSignature& sig) noexcept {
     const core::Fraction measureLength = sig.measureLength();
     if (!(measureLength > core::Fraction{})) {
         return {};
@@ -415,12 +681,141 @@ core::Fraction snapStepForPlayedMeasure(double measureSeconds, double pixelsPerS
         return step;
     }
     const double measurePixels = measureSeconds * pixelsPerSecond;
-    double stepPixels = measurePixels * (step / measureLength).toDouble();
-    while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
+    const auto pxOf = [&](const core::Fraction& f) noexcept {
+        return measurePixels * (f / measureLength).toDouble();
+    };
+    if (sig.isCompound()) {
+        const core::Fraction beat = sig.beatLength();
+        if (beat >= minStep && pxOf(beat) >= kSnapStepMinPixels) {
+            step = beat;
+            while (step / core::Fraction(2) >= minStep &&
+                   pxOf(step / core::Fraction(2)) >= kSnapStepMinPixels) {
+                step /= core::Fraction(2);
+            }
+        }
+        return step;
+    }
+    while (step / core::Fraction(2) >= minStep &&
+           pxOf(step / core::Fraction(2)) >= kSnapStepMinPixels) {
         step /= core::Fraction(2);
-        stepPixels *= 0.5;
     }
     return step;
+}
+
+core::Fraction tupletSpanStep(double measureSeconds, double pixelsPerSecond,
+                              const core::TimeSignature& sig, const TupletSpan& span) noexcept {
+    const core::Fraction measureLength = sig.measureLength();
+    if (!(measureLength > core::Fraction{})) {
+        return {};
+    }
+    if (!(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
+        return sig.pulseLength();
+    }
+    const double measurePixels = measureSeconds * pixelsPerSecond;
+    const auto pxOf = [&](const core::Fraction& f) noexcept {
+        return measurePixels * (f / measureLength).toDouble();
+    };
+    const core::Fraction minStep =
+        std::min(span.baseStep, core::Fraction(1, kMinSnapDenominator) * span.tuplet.ratio());
+    core::Fraction step = sig.pulseLength();
+
+    if (span.groupStep > step) {
+        if (pxOf(span.baseStep) < kSnapStepMinPixels) {
+            return step;
+        }
+        step = span.groupStep;
+    } else {
+        if (sig.isCompound() && span.groupStep <= sig.beatLength()) {
+            const core::Fraction beat = sig.beatLength();
+            if (pxOf(beat) >= kSnapStepMinPixels) {
+                step = beat;
+            }
+        }
+        while (step / core::Fraction(2) >= span.groupStep &&
+               pxOf(step / core::Fraction(2)) >= kSnapStepMinPixels) {
+            step /= core::Fraction(2);
+        }
+    }
+
+    // Divide from `groupStep` down to `span.baseStep` using prime factors of `step / baseStep`,
+    // preferring odd/larger prime factors first so composite tuplets (e.g. 6:4) land cleanly on
+    // triplet subdivisions before binary ones when zoom permits.
+    while (step > span.baseStep) {
+        const core::Fraction ratio = step / span.baseStep;
+        if (ratio.denominator() != 1 || ratio.numerator() <= 1) {
+            break;
+        }
+        const std::int64_t rem = ratio.numerator();
+        std::int64_t odd = rem;
+        while ((odd & 1) == 0) {
+            odd >>= 1;
+        }
+        std::int64_t chosen = 0;
+        for (std::int64_t p = odd; p >= 3; --p) {
+            if (odd % p != 0) {
+                continue;
+            }
+            bool prime = true;
+            for (std::int64_t d = 3; d * d <= p; d += 2) {
+                if (p % d == 0) {
+                    prime = false;
+                    break;
+                }
+            }
+            if (prime && pxOf(step / core::Fraction(p)) >= kSnapStepMinPixels) {
+                chosen = p;
+                break;
+            }
+        }
+        if (chosen == 0 && (rem & 1) == 0 && pxOf(step / core::Fraction(2)) >= kSnapStepMinPixels) {
+            chosen = 2;
+        }
+        if (chosen == 0) {
+            break;
+        }
+        step /= core::Fraction(chosen);
+    }
+
+    if (step <= span.baseStep) {
+        while (step / core::Fraction(2) >= minStep &&
+               pxOf(step / core::Fraction(2)) >= kSnapStepMinPixels) {
+            step /= core::Fraction(2);
+        }
+    }
+    return step;
+}
+
+core::Fraction snapStepForMeasureSpans(double measureSeconds, double pixelsPerSecond,
+                                       const core::TimeSignature& sig, const TupletSpanList& spans,
+                                       bool hasStraight) noexcept {
+    const core::Fraction straight = straightSnapStep(measureSeconds, pixelsPerSecond, sig);
+    if (spans.empty()) {
+        return straight;
+    }
+    if (!(pixelsPerSecond > 0.0) || !(measureSeconds > 0.0)) {
+        return sig.pulseLength();
+    }
+    // Choose the tuplet span with the largest total coverage (tie-breaking to earliest),
+    // falling back to `straight` only when the measure mixes straight beats and the zoom
+    // is too coarse to resolve any tuplet subdivision below `pulseLength()`.
+    core::Fraction bestStep = sig.pulseLength();
+    core::Fraction bestSpanLen{};
+    bool anySubdivided = false;
+    for (const TupletSpan& span : spans.span()) {
+        const core::Fraction s = tupletSpanStep(measureSeconds, pixelsPerSecond, sig, span);
+        const core::Fraction len = span.end - span.start;
+        if (s <= span.baseStep || s < sig.pulseLength()) {
+            if (!anySubdivided || len > bestSpanLen) {
+                bestStep = s;
+                bestSpanLen = len;
+                anySubdivided = true;
+            }
+        }
+    }
+    if (anySubdivided) {
+        return bestStep;
+    }
+    return hasStraight ? straight : sig.pulseLength();
 }
 
 } // namespace
@@ -844,23 +1239,123 @@ hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeig
     return std::pair{*hit, NoteBarHitZone::Body};
 }
 
-core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMeasure) noexcept {
+core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMeasure,
+                                 std::optional<std::size_t> track, std::size_t staff) noexcept {
     const core::Song& song = played.song();
     if (sourceMeasure >= song.measureCount()) {
         return {};
     }
     const core::TimeSignature& sig = song.measureHeader(sourceMeasure).timeSignature;
+    const core::Fraction measureLength = sig.measureLength();
+    if (!(measureLength > core::Fraction{})) {
+        return {};
+    }
+    double measureSeconds = 0.0;
     const std::span<const audio::PlayedMeasure> measures = played.sequence().measures();
     for (const audio::PlayedMeasure& pm : measures) {
         if (pm.measure == sourceMeasure) {
-            return snapStepForPlayedMeasure(pm.end - pm.start, played.pixelsPerSecond(), sig);
+            measureSeconds = pm.end - pm.start;
+            break;
         }
     }
-    if (!measures.empty()) {
-        return snapStepForPlayedMeasure(measures.front().end - measures.front().start,
-                                        played.pixelsPerSecond(), sig);
+    if (!(measureSeconds > 0.0) && !measures.empty()) {
+        measureSeconds = measures.front().end - measures.front().start;
     }
-    return sig.pulseLength();
+    TupletSpanList spans;
+    bool hasStraight = false;
+    collectMeasureTupletSpans(song, sourceMeasure, measureLength, track, staff, spans, hasStraight);
+    return snapStepForMeasureSpans(measureSeconds, played.pixelsPerSecond(), sig, spans,
+                                   hasStraight);
+}
+
+MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex,
+                                double measureSeconds, double pixelsPerSecond, double share,
+                                bool roundNearest, std::optional<std::size_t> track,
+                                std::size_t staff) noexcept {
+    if (measureIndex >= song.measureCount()) {
+        return {};
+    }
+    const core::TimeSignature& sig = song.measureHeader(measureIndex).timeSignature;
+    const core::Fraction measureLength = sig.measureLength();
+    if (!(measureLength > core::Fraction{})) {
+        return {};
+    }
+
+    TupletSpanList spans;
+    bool hasStraight = false;
+    collectMeasureTupletSpans(song, measureIndex, measureLength, track, staff, spans, hasStraight);
+
+    const double clampedShare = std::isfinite(share) ? std::clamp(share, 0.0, 1.0) : 0.0;
+    const double measureD = measureLength.toDouble();
+    const double rawPos = clampedShare * measureD;
+    const double probePos = roundNearest ? rawPos : std::min(measureD, rawPos + 1e-9 * measureD);
+
+    core::Fraction regionStart{};
+    core::Fraction regionEnd = measureLength;
+    core::Fraction step = straightSnapStep(measureSeconds, pixelsPerSecond, sig);
+
+    if (!spans.empty()) {
+        core::Fraction cursor{};
+        bool matched = false;
+        for (const TupletSpan& span : spans.span()) {
+            const double spanStartD = span.start.toDouble();
+            const double spanEndD = span.end.toDouble();
+            if (probePos < spanStartD) {
+                regionStart = cursor;
+                regionEnd = span.start;
+                matched = true;
+                break;
+            }
+            if (probePos < spanEndD) {
+                regionStart = span.start;
+                regionEnd = span.end;
+                step = tupletSpanStep(measureSeconds, pixelsPerSecond, sig, span);
+                matched = true;
+                break;
+            }
+            cursor = span.end;
+        }
+        if (!matched) {
+            regionStart = cursor;
+            regionEnd = measureLength;
+        }
+    }
+
+    const core::Fraction regionLen = regionEnd - regionStart;
+    if (!(regionLen > core::Fraction{}) || !(step > core::Fraction{})) {
+        return {.offset = std::min(regionStart, measureLength), .step = step};
+    }
+
+    const double localPos = std::clamp(rawPos - regionStart.toDouble(), 0.0, regionLen.toDouble());
+    const double stepD = step.toDouble();
+
+    if (!roundNearest) {
+        const core::Fraction ratio = regionLen / step;
+        std::int64_t maxIndex = ratio.numerator() / ratio.denominator();
+        if (regionStart + core::Fraction(maxIndex) * step >= regionEnd && maxIndex > 0) {
+            --maxIndex;
+        }
+        const auto snapped = std::clamp<std::int64_t>(
+            static_cast<std::int64_t>(std::floor(localPos / stepD + 1e-9)), 0, maxIndex);
+        return {.offset = regionStart + core::Fraction(snapped) * step, .step = step};
+    }
+
+    const auto k0 =
+        std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(localPos / stepD)));
+    const core::Fraction c0 = std::min(regionEnd, regionStart + core::Fraction(k0) * step);
+    const core::Fraction c1 = std::min(regionEnd, regionStart + core::Fraction(k0 + 1) * step);
+    const double d0 = localPos - (c0 - regionStart).toDouble();
+    const double d1 = (c1 - regionStart).toDouble() - localPos;
+    core::Fraction chosen = (c1 < measureLength && d0 >= d1) ? c1 : c0;
+    if (chosen >= measureLength) {
+        const core::Fraction ratio = regionLen / step;
+        std::int64_t maxIndex = ratio.numerator() / ratio.denominator();
+        if (regionStart + core::Fraction(maxIndex) * step >= measureLength && maxIndex > 0) {
+            --maxIndex;
+        }
+        chosen = regionStart + core::Fraction(std::max<std::int64_t>(0, maxIndex)) * step;
+    }
+    return {.offset = chosen, .step = step};
 }
 
 std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
@@ -897,35 +1392,30 @@ std::optional<NotesLanePlace> notesLaneCellAt(const PlayedTime& time,
         return std::nullopt;
     }
     std::size_t sourceMeasure = playedMeasure.measure;
+    std::optional<std::size_t> trackOpt;
     if (track < song.trackCount()) {
         const core::Track& trackObj = song.track(track);
         if (staff < trackObj.staffCount() && sourceMeasure < trackObj.staff(staff).measureCount()) {
             sourceMeasure = core::repeatSource(song, trackObj.staff(staff), sourceMeasure);
+            trackOpt = track;
         }
     }
     if (sourceMeasure >= song.measureCount()) {
         return std::nullopt;
     }
-    const core::TimeSignature& sig = song.measureHeader(sourceMeasure).timeSignature;
-    const core::Fraction measureLength = sig.measureLength();
+    const core::Fraction measureLength =
+        song.measureHeader(sourceMeasure).timeSignature.measureLength();
     if (!(measureLength > core::Fraction{})) {
         return std::nullopt;
     }
-    const core::Fraction step = snapStepForPlayedMeasure(playedMeasure.end - playedMeasure.start,
-                                                         time.pixelsPerSecond(), sig);
     const double length = playedMeasure.end - playedMeasure.start;
     const double share =
         length > 0.0 ? std::clamp((seqSeconds - playedMeasure.start) / length, 0.0, 1.0) : 0.0;
-    const core::Fraction ratio = measureLength / step;
-    std::int64_t maxIndex = ratio.numerator() / ratio.denominator();
-    if (core::Fraction(maxIndex) * step >= measureLength && maxIndex > 0) {
-        --maxIndex;
-    }
-    const auto snapped = std::clamp<std::int64_t>(
-        static_cast<std::int64_t>(std::floor(share * ratio.toDouble() + 1e-9)), 0, maxIndex);
+    const MeasureSnap snapped = snapOffsetInMeasure(
+        song, sourceMeasure, length, time.pixelsPerSecond(), share, false, trackOpt, staff);
     return NotesLanePlace{.measure = sourceMeasure,
-                          .offset = core::Fraction(snapped) * step,
-                          .step = step,
+                          .offset = snapped.offset,
+                          .step = snapped.step,
                           .key = rows[static_cast<std::size_t>(row)].key};
 }
 

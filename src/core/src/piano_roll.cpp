@@ -410,7 +410,7 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
                                        std::size_t trackIdx, std::size_t staffIdx,
                                        const std::vector<TargetSlice>& targets, int midiKey,
                                        const NoteEffects& effects, StringChoice preferredString,
-                                       bool fingerLocked) {
+                                       bool fingerLocked, std::optional<int> sourceFret) {
     const Staff& staff = song.track(trackIdx).staff(staffIdx);
     const int capo = staff.capo();
     const auto fretOn = [&](std::size_t measure, int string) -> FretLookup {
@@ -465,6 +465,7 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
     const bool preferFretted = !effects.bend.isEmpty() || effects.vibrato != Vibrato::None;
 
     struct CandidateScore {
+        bool harmonicPenalty = false;
         bool openPenalty = false;
         int fretDist = 0;
         int prefDist = 0;
@@ -472,6 +473,9 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
         int string = 0;
 
         bool operator<(const CandidateScore& other) const noexcept {
+            if (harmonicPenalty != other.harmonicPenalty) {
+                return !harmonicPenalty;
+            }
             if (openPenalty != other.openPenalty) {
                 return !openPenalty;
             }
@@ -488,6 +492,19 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
         }
     };
 
+    const auto hasNonHarmonicFret = [&](int string) {
+        if (effects.harmonic.kind != HarmonicKind::Natural) {
+            return false;
+        }
+        for (const TargetSlice& slice : targets) {
+            const int fret = fretOn(slice.measure, string).fret;
+            if (!detail::movedHarmonic(effects.harmonic, sourceFret.value_or(fret), fret)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     std::optional<CandidateScore> best;
     for (int s = 1; s <= firstTuning->stringCount(); ++s) {
         if (!fitsAll(s)) {
@@ -497,6 +514,7 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
         const int fretDist =
             hand.lowNeck ? (fret0 <= 3 ? 0 : fret0 - 3) : std::abs(fret0 - hand.fret);
         const CandidateScore score{
+            .harmonicPenalty = hasNonHarmonicFret(s),
             .openPenalty = preferFretted && fret0 == 0,
             .fretDist = fretDist,
             .prefDist = preferredString.present ? std::abs(s - preferredString.value) : 0,
@@ -534,12 +552,14 @@ struct InsertOutcome {
     bool alreadyPresent = false;
 };
 
-InsertOutcome
-insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trackIdx,
-                        std::size_t staffIdx, std::size_t voiceIdx, std::size_t startMeasure,
-                        const Fraction& startOffset, int midiKey, const Fraction& totalLength,
-                        DurationHint preferredDuration, const NoteEffects& attackEffects,
-                        StringChoice preferredString, bool fingerLocked, bool allowDuplicateMerge) {
+InsertOutcome insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trackIdx,
+                                      std::size_t staffIdx, std::size_t voiceIdx,
+                                      std::size_t startMeasure, const Fraction& startOffset,
+                                      int midiKey, const Fraction& totalLength,
+                                      DurationHint preferredDuration,
+                                      const NoteEffects& attackEffects,
+                                      StringChoice preferredString, bool fingerLocked,
+                                      bool allowDuplicateMerge, std::optional<int> sourceFret) {
     const Track& track = song.track(trackIdx);
     const Staff& staff = track.staff(staffIdx);
     Caret outCaret{.track = trackIdx,
@@ -694,6 +714,24 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
     const bool allDuplicate = std::ranges::all_of(
         plans, [](const PlannedMeasure& p) { return p.joinExisting && p.alreadyHasMidi; });
     if (allDuplicate) {
+        if (staff.isFretted() && attackEffects.harmonic.kind == HarmonicKind::Natural) {
+            for (const PlannedMeasure& p : plans) {
+                const Beat& targetBeat = ws.read(p.measure).voices[voiceIdx].beats[p.firstOverlap];
+                for (const Note& n : targetBeat.notes) {
+                    if (n.pitch.midiNumber() == midiKey &&
+                        (!preferredString.present ||
+                         (n.position && n.position->string == preferredString.value))) {
+                        if (n.position &&
+                            !detail::movedHarmonic(attackEffects.harmonic,
+                                                   sourceFret.value_or(n.position->fret),
+                                                   n.position->fret)) {
+                            return {.caret = outCaret, .refused = Refusal::NoNaturalHarmonic};
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         const auto& p0 = plans.front();
         const Beat& beat = ws.read(p0.measure).voices[voiceIdx].beats[p0.firstOverlap];
         for (const Note& n : beat.notes) {
@@ -719,7 +757,7 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
     if (staff.isFretted()) {
         const PlacedStringResult placed =
             chooseFrettedString(song, ws, trackIdx, staffIdx, targets, midiKey, attackEffects,
-                                preferredString, fingerLocked);
+                                preferredString, fingerLocked, sourceFret);
         if (placed.refused) {
             return {.caret = outCaret, .refused = placed.refused};
         }
@@ -731,23 +769,38 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
         outCaret.string = 1;
     }
 
+    std::vector<std::optional<FretPosition>> planPositions(plans.size());
+    std::vector<Harmonic> planHarmonics(plans.size(), attackEffects.harmonic);
+    if (staff.isFretted()) {
+        for (std::size_t i = 0; i < plans.size(); ++i) {
+            const Tuning& tuning = *staff.tuningAt(plans[i].measure);
+            const int fret = midiKey - tuning.openString(chosenString).midiNumber() - staff.capo();
+            planPositions[i] = FretPosition{.string = static_cast<std::int8_t>(chosenString),
+                                            .fret = static_cast<std::int8_t>(fret)};
+            if (attackEffects.harmonic.kind == HarmonicKind::Natural) {
+                const std::optional<Harmonic> shifted =
+                    detail::movedHarmonic(attackEffects.harmonic, sourceFret.value_or(fret), fret);
+                if (!shifted) {
+                    return {.caret = outCaret, .refused = Refusal::NoNaturalHarmonic};
+                }
+                planHarmonics[i] = *shifted;
+            }
+        }
+    }
+
     bool attackWritten = false;
-    for (const PlannedMeasure& plan : plans) {
+    for (std::size_t i = 0; i < plans.size(); ++i) {
+        const PlannedMeasure& plan = plans[i];
         Measure& measure = ws.edit(plan.measure);
         std::vector<Beat>& beats = measure.voices[voiceIdx].beats;
         const Pitch spelled = spellPitch(song, trackIdx, staffIdx, plan.measure, midiKey);
-        std::optional<FretPosition> pos;
-        if (staff.isFretted()) {
-            const Tuning& tuning = *staff.tuningAt(plan.measure);
-            const int fret = midiKey - tuning.openString(chosenString).midiNumber() - staff.capo();
-            pos = FretPosition{.string = static_cast<std::int8_t>(chosenString),
-                               .fret = static_cast<std::int8_t>(fret)};
-        }
+        NoteEffects sliceAttackEffects = attackEffects;
+        sliceAttackEffects.harmonic = planHarmonics[i];
         const auto makeNote = [&](bool isAttack) {
             return Note{.pitch = spelled,
-                        .position = pos,
-                        .effects =
-                            isAttack ? attackEffects : continuationNoteEffects(attackEffects)};
+                        .position = planPositions[i],
+                        .effects = isAttack ? sliceAttackEffects
+                                            : continuationNoteEffects(sliceAttackEffects)};
         };
 
         if (plan.joinExisting) {
@@ -1302,7 +1355,7 @@ Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duratio
     const DurationHint durationHint{.has = true, .value = duration};
     const InsertOutcome outcome = insertNoteIntoWorkspace(
         song, ws, place.track, place.staff, place.voice, place.measure, place.offset, midiKey,
-        duration.length(), durationHint, effects, prefString, false, false);
+        duration.length(), durationHint, effects, prefString, false, false, std::nullopt);
     if (outcome.refused) {
         return refuse(outcome.caret, *outcome.refused);
     }
@@ -1389,8 +1442,10 @@ Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasu
     NoteEffects movedEffects = oldNote.effects;
     movedEffects.tiedFromPrevious = false;
     StringChoice preferredString;
+    std::optional<int> sourceFret;
     if (oldNote.position) {
         preferredString = {.present = true, .value = oldNote.position->string};
+        sourceFret = oldNote.position->fret;
     }
     const bool fingerLocked = oldNote.effects.fingering != Finger::None;
 
@@ -1399,7 +1454,7 @@ Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasu
 
     const InsertOutcome outcome = insertNoteIntoWorkspace(
         song, ws, ref.track, ref.staff, ref.voice, toMeasure, toOffset, toMidiKey, totalLen,
-        singleDuration, movedEffects, preferredString, fingerLocked, true);
+        singleDuration, movedEffects, preferredString, fingerLocked, true, sourceFret);
     if (outcome.refused) {
         return refuse(baseCaret, *outcome.refused);
     }

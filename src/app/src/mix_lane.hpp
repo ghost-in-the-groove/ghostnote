@@ -45,9 +45,9 @@ struct MixLanePlace {
 /// Maps `x` pixels in `played`'s window to a played measure of its sequence
 /// and snaps within that measure to a zoom-aware musical subdivision
 /// (pulseLength(), halving down to 1/16 while the grid step is at least 24
-/// pixels), clamped strictly below the measure's length and >= 0. Returns
-/// std::nullopt when the sequence has no measures, `x < 0` or `x` falls past
-/// the end of the song.
+/// pixels, or adapting to tuplets and compound pulses in the measure), clamped
+/// strictly below the measure's length and >= 0. Returns std::nullopt when the
+/// sequence has no measures, `x < 0` or `x` falls past the end of the song.
 [[nodiscard]] std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& played, double x);
 
 /// A visible change dot in a mix lane.

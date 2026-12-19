@@ -745,23 +745,29 @@ limits.
 - [ ] As light as the score: measured with heavy use (`ghostnote.py usage`,
       `docs/performance.md`) on the large and huge songs, the lower panel open,
       playing and edited, before and after each task
-  - [ ] Nothing held twice: the panel draws the sequence and the mix points
+  - [x] Nothing held twice: the panel draws the sequence and the mix points
         playback already holds (ADR-0110), with no copy of the song or of the
         sequence of its own
-  - [ ] Only what shows is drawn: the notes in view found by their time, the
+  - [x] Only what shows is drawn: the notes in view found by their time, the
         other tracks' included, drawn as one item rather than an item per note,
         and drawn again only when what shows changes
   - [ ] A drag costs one edit: while a bar, a stalk or a point moves, only the
         panel and playback follow it, as the faders do (ADR-0039); letting go is
         one undo step, one layout and one sequence, and a mix or velocity edit
         lays nothing out (ADR-0111)
-  - [ ] Paid by the songs that use it: a note's played start and length and its
+  - [x] Paid by the songs that use it: a note's played start and length and its
         own velocity held apart from it, so a song without them is as big as
-        before (ADR-0129); what the link from played to written notes costs a
-        note measured (its size: none, a played note is 64 bytes as before,
-        ADR-0211; the time it adds to sequencing still to take in the release
-        build)
-  - [ ] The audio thread as it is: nothing it does allocates or locks
+        before (ADR-0129; `+0 B` in `core::approximateBytes()` at
+        `21,846,720 B` and `+0 B` in `Sequence` at `20.49 MB` / `40.98 MB`
+        repeated); what the link from played to written notes costs a note
+        measured (its size: none, a played note is 64 bytes as before,
+        ADR-0211; release sequencing is `24.74 ms` mean / `25.23 ms` median,
+        `+2.4 ms` or `~15 ns/note` vs `2026-11-26`, `33.04 ms` / `33.14 ms`
+        repeated, `+4.1 ms` or `~13 ns/note`; overrides on all `160k` notes add
+        `+11.52 ms` / `~72 ns/note` for `playedLength`+`velocity` and
+        `+21.48 ms` / `~134 ns/note` with `startOffset` reorder,
+        `docs/performance.md`)
+  - [x] The audio thread as it is: nothing it does allocates or locks
   - [ ] The panel's memory, the processor while it follows playback and the
         time of an edit made in it recorded in `docs/performance.md`
 - [ ] Simple, done for the player, nothing lost: held by tests and by the app's

@@ -2808,6 +2808,10 @@
         <translation>Carriles</translation>
     </message>
     <message>
+        <source>Compact track rows</source>
+        <translation>Compactar filas de pistas</translation>
+    </message>
+    <message>
         <source>Show track table</source>
         <translation>Mostrar tabla de pistas</translation>
     </message>
@@ -5147,26 +5151,160 @@
     </message>
 </context>
 <context>
-    <name>MixerDialog</name>
+    <name>MixValue</name>
     <message>
-        <source>Mixer appearance</source>
-        <translation>Aspecto del mezclador</translation>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>C</source>
+        <comment>centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1 L</source>
+        <translation>%1 I</translation>
+    </message>
+    <message>
+        <source>%1 R</source>
+        <translation>%1 D</translation>
     </message>
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
     </message>
     <message>
-        <source>Track meter</source>
-        <translation>Medidor de pista</translation>
+        <source>Volume</source>
+        <translation>Volumen</translation>
     </message>
     <message>
-        <source>Channels</source>
-        <translation>Canales</translation>
+        <source>Pan: −100 left, 0 centre, 100 right</source>
+        <translation>Panorama de −100 (izquierda) a 100 (derecha), con 0 en el centro</translation>
+    </message>
+    <message>
+        <source>Volume (%)</source>
+        <translation>Volumen (%)</translation>
+    </message>
+</context>
+<context>
+    <name>MixerDialog</name>
+    <message>
+        <source>Mixer appearance</source>
+        <translation>Aspecto del mezclador</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
     </message>
     <message>
         <source>Restore defaults</source>
         <translation>Restaurar valores predeterminados</translation>
+    </message>
+</context>
+<context>
+    <name>MixerMenu</name>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+</context>
+<context>
+    <name>MixerOptions</name>
+    <message>
+        <source>Show the louder channel. This does not change the sound.</source>
+        <translation>Muestra el nivel más alto de los dos canales. Solo cambia la visualización, sin afectar al sonido.</translation>
+    </message>
+    <message>
+        <source>Show left above right. This does not change the sound.</source>
+        <translation>Muestra el canal izquierdo arriba y el derecho abajo. Solo cambia la visualización, sin afectar al sonido.</translation>
+    </message>
+    <message>
+        <source>Signal meter</source>
+        <translation>Medidor de señal</translation>
+    </message>
+    <message>
+        <source>Meter display</source>
+        <translation>Visualización del medidor</translation>
+    </message>
+    <message>
+        <source>Volume control</source>
+        <translation>Control de volumen</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Acabado</translation>
+    </message>
+    <message>
+        <source>Hollow</source>
+        <translation>Hueco</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Relleno</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Diseño</translation>
+    </message>
+    <message>
+        <source>Sensitivity</source>
+        <translation>Sensibilidad</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Show value</source>
+        <translation>Mostrar valor</translation>
+    </message>
+    <message>
+        <source>Reference marks</source>
+        <translation>Marcas de referencia</translation>
+    </message>
+    <message>
+        <source>Snap to centre</source>
+        <translation>Ajuste al centro</translation>
+    </message>
+    <message>
+        <source>Shift-drag for fine adjustment · Double-click to centre</source>
+        <translation>Mayús + arrastre para afinar · Doble clic para centrar</translation>
     </message>
 </context>
 <context>
@@ -5184,20 +5322,56 @@
         <translation>Puntos</translation>
     </message>
     <message>
-        <source>Continuous bar</source>
-        <translation>Barra continua</translation>
+        <source>Horizontal</source>
+        <translation>Horizontal</translation>
     </message>
     <message>
-        <source>Luminous dots</source>
-        <translation>Puntos luminosos</translation>
+        <source>Minimal</source>
+        <translation>Minimalista</translation>
     </message>
     <message>
-        <source>Combined</source>
-        <translation>Combinado</translation>
+        <source>Studio</source>
+        <translation>Estudio</translation>
     </message>
     <message>
-        <source>Stereo L/R</source>
-        <translation>Estéreo I/D</translation>
+        <source>Simple</source>
+        <translation>Simple</translation>
+    </message>
+    <message>
+        <source>LED</source>
+        <translation>LED</translation>
+    </message>
+    <message>
+        <source>Gradient</source>
+        <translation>Gradiente</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Zonas</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Fader</source>
+        <translation>Fader</translation>
+    </message>
+    <message>
+        <source>Marks</source>
+        <translation>Marcas</translation>
+    </message>
+    <message>
+        <source>Separate</source>
+        <translation>Separado</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
     </message>
 </context>
 <context>
@@ -8318,6 +8492,10 @@
         </translation>
     </message>
     <message>
+        <source>Short name</source>
+        <translation>Nombre corto</translation>
+    </message>
+    <message>
         <source>Shown as</source>
         <translation>Se muestra como</translation>
     </message>
@@ -9125,10 +9303,6 @@
         <translation>Ver</translation>
     </message>
     <message>
-        <source>Mix</source>
-        <translation>Mezcla</translation>
-    </message>
-    <message>
         <source>Volume</source>
         <translation>Volumen</translation>
     </message>
@@ -9177,12 +9351,24 @@
         <translation>Añadir pista</translation>
     </message>
     <message>
-        <source>Change colour</source>
-        <translation>Cambiar color</translation>
+        <source>M / S</source>
+        <translation>M / S</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>Seleccionar %1</translation>
+    </message>
+    <message>
+        <source>%1 · Right-click to change colour</source>
+        <translation>%1 · Clic derecho para cambiar el color</translation>
     </message>
     <message>
         <source>Track name</source>
         <translation>Nombre de la pista</translation>
+    </message>
+    <message>
+        <source>Short name</source>
+        <translation>Nombre corto</translation>
     </message>
     <message>
         <source>Hide from score</source>
@@ -9265,6 +9451,14 @@
     <message>
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
+    </message>
+    <message>
+        <source>Narrow track controls</source>
+        <translation>Estrechar controles de pista</translation>
+    </message>
+    <message>
+        <source>Widen track controls</source>
+        <translation>Ampliar controles de pista</translation>
     </message>
 </context>
 <context>

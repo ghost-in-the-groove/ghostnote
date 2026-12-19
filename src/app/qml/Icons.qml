@@ -165,6 +165,9 @@ QtObject {
     readonly property string chevronUp: "M7 14 L12 9 L17 14"
     /// A double-headed arrow across: the panel as wide as the window.
     readonly property string expandWidth: "M4 12 L20 12 M7.5 8.5 L4 12 L7.5 15.5 M16.5 8.5 L20 12 L16.5 15.5"
+    readonly property string trackMarker: "M2 6 H22 L12 18 Z"
+    readonly property string trackNarrow: "M14 7 L9 12 L14 17"
+    readonly property string trackDensity: "M3 5 H13 M3 12 H13 M3 19 H13 M16 3 L19 7 L22 3 M16 21 L19 17 L22 21"
     readonly property string chevronRight: "M10 7 L15 12 L10 17"
     /// On and off: an effect heard, or passed by (ADR-0413).
     readonly property string power: "M12 3.5 L12 11 M7.05 8.05 A7 7 0 1 0 16.95 8.05"

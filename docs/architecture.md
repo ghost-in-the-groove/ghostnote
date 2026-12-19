@@ -84,6 +84,9 @@ to the same meter hub as the effects panel. A display can clear its peak
 without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.
 Mixer appearance belongs to the user settings and never changes the song.
+The optional short label belongs to the track (ADR-0460). Changing it leaves
+the notation and playback sequence intact. Both panels read the same track
+data and commit edits through the document.
 
 ### Chord exploration
 

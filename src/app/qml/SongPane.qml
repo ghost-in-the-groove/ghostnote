@@ -327,7 +327,7 @@ Rectangle {
             radius: Theme.radiusSmall - 1
             color: toggle.checked ? toggle.tint : toggle.hovered ? Theme.pressed : Theme.hover
             border.width: toggle.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
+            border.color: toggle.tint
         }
         contentItem: Label {
             text: toggle.text
@@ -720,6 +720,7 @@ Rectangle {
                                 id: nameField
 
                                 objectName: "trackNameField"
+                                focusTint: trackPanel.hue
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
                                 onEditingFinished: {
@@ -728,6 +729,28 @@ Rectangle {
                                 }
 
                                 text: trackPanel.name
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlainLabel {
+                                    text: qsTr("Short name")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                }
+                                Field {
+                                    objectName: "trackShortNameField"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 42
+                                    Layout.preferredHeight: Theme.toolSmall
+                                    Accessible.name: qsTr("Short name")
+                                    focusTint: trackPanel.hue
+                                    text: trackPanel.info.shortName ?? ""
+                                    placeholderText: MixerStyle.abbreviate(trackPanel.name)
+                                    onEditingFinished: {
+                                        if (text !== (trackPanel.info.shortName ?? ""))
+                                            root.document.setTrackName(trackPanel.index, text, true);
+                                    }
+                                }
                             }
                             PlainLabel {
                                 Layout.fillWidth: true
@@ -955,11 +978,13 @@ Rectangle {
                         id: mixRow
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.max(26, volume.implicitHeight)
-                        spacing: 5
+                        Layout.preferredHeight: 30
+                        spacing: 6
 
                         MixToggle {
-                            text: qsTr("M", "mute")
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: qsTr("M", "mute") + "  " + tip
                             tip: qsTr("Mute")
                             checked: trackPanel.info.mute === true
                             tint: Theme.danger
@@ -967,54 +992,107 @@ Rectangle {
                                                                  !trackPanel.info.mute, trackPanel.info.solo)
                         }
                         MixToggle {
-                            text: qsTr("S", "solo")
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: qsTr("S", "solo") + "  " + tip
                             tip: qsTr("Solo")
                             checked: trackPanel.info.solo === true
                             tint: Theme.solo
                             onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
                                                                  trackPanel.info.mute, !trackPanel.info.solo)
                         }
-                        TrackMeterFader {
-                            id: volume
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
 
-                            objectName: "songTrackVolume"
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 4
-                            Layout.preferredHeight: implicitHeight
-                            tint: trackPanel.hue
-                            stored: trackPanel.info.volume ?? 0.8
-                            hub: root.meters
-                            point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
-                            active: root.visible && root.tab === 1
-                                    && trackPanel.index >= 0
-                                    && trackPanel.info.mute !== true
-                                    && trackPanel.info.audible !== false
-                            popupObjectName: "songTrackVolumePopup"
-                            percentObjectName: "songTrackVolumePercent"
-                            // With changes during the song, it is the start.
-                            tip: trackPanel.changing.length > 0
-                                 ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
-                                 : qsTr("Volume %1 %").arg(Math.round(value * 100))
-                            onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
-                            onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
-                                                                      trackPanel.info.mute, trackPanel.info.solo)
+                            spacing: 1
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Volume")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                }
+                                MixValue {
+                                    objectName: "songVolumeValue"
+                                    Layout.preferredWidth: 44
+                                    Layout.preferredHeight: 22
+                                    tint: trackPanel.hue
+                                    value: volume.value
+                                    onCommit: v => volume.commitStep(v)
+                                    onMenuRequested: volume.openMenu()
+                                }
+                            }
+                            TrackMeterFader {
+                                id: volume
+
+                                objectName: "songTrackVolume"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 60
+                                Layout.preferredHeight: implicitHeight
+                                tint: trackPanel.hue
+                                stored: trackPanel.info.volume ?? 0.8
+                                hub: root.meters
+                                point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
+                                active: root.visible && root.tab === 1
+                                        && trackPanel.index >= 0
+                                        && trackPanel.info.mute !== true
+                                        && trackPanel.info.audible !== false
+                                popupObjectName: "songTrackVolumePopup"
+                                percentObjectName: "songTrackVolumePercent"
+                                // With changes during the song, it is the start.
+                                tip: trackPanel.changing.length > 0
+                                     ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
+                                     : qsTr("Volume %1 %").arg(Math.round(value * 100))
+                                onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
+                                onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
+                                                                          trackPanel.info.mute, trackPanel.info.solo)
+                            }
                         }
-                        Fader {
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 38
+                            color: Theme.line
+                        }
+                        PanDial {
                             id: pan
 
-                            Layout.preferredWidth: 68
+                            objectName: "songTrackPan"
+                            Layout.preferredWidth: design === 3 ? 52 : 30
+                            Layout.preferredHeight: 30
                             tint: trackPanel.hue
-                            centred: true
-                            from: -1
-                            to: 1
-                            value: trackPanel.info.pan ?? 0
+                            stored: trackPanel.info.pan ?? 0
                             tip: (trackPanel.changing.length > 0 ? qsTr("At the start: %1") : "%1").arg(
                                      value < -0.005 ? qsTr("Pan %1 % left").arg(Math.round(-value * 100))
                                                     : value > 0.005 ? qsTr("Pan %1 % right").arg(Math.round(value * 100))
                                                                     : qsTr("Pan centre"))
-                            onMoved: root.document.previewTrackMix(trackPanel.index, volume.value, value)
-                            onReleased: root.document.setTrackMix(trackPanel.index, volume.value, value,
+                            onPreview: v => root.document.previewTrackMix(trackPanel.index, volume.value, v)
+                            onCommit: v => root.document.setTrackMix(trackPanel.index, volume.value, v,
                                                                   trackPanel.info.mute, trackPanel.info.solo)
+                        }
+                        ColumnLayout {
+                            spacing: 1
+                            PlainLabel {
+                                text: qsTr("Pan")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                            }
+                            MixValue {
+                                objectName: "songPanValue"
+                                visible: MixerStyle.showPanValue
+                                pan: true
+                                tint: trackPanel.hue
+                                value: pan.value
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 24
+                                onCommit: v => pan.commit(v)
+                                onMenuRequested: pan.openMenu()
+                            }
                         }
                     }
 

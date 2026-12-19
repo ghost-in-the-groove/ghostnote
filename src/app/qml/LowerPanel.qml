@@ -80,7 +80,7 @@ Rectangle {
         property bool timeline: true
         property int rowHeight: root.tracksRowHeight
         property bool folded: false
-        property int side: 442
+        property int side: 530
         onRowHeightChanged: {
             if (rowHeight !== root.tracksRowHeight)
                 root.tracksRowHeightChosen(rowHeight);
@@ -1047,6 +1047,14 @@ Rectangle {
             Row {
                 visible: root.activeTab === "tracks"
                 spacing: 4
+
+                IconButton {
+                    objectName: "tracksDensity"
+                    iconPath: Icons.trackDensity
+                    checked: trackSettings.rowHeight <= 36
+                    tip: qsTr("Compact track rows")
+                    onClicked: trackSettings.rowHeight = checked ? 44 : 36
+                }
 
                 IconButton {
                     objectName: "tracksTimeline"

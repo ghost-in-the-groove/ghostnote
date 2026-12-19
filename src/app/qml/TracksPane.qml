@@ -28,15 +28,19 @@ Item {
 
     readonly property bool timeline: settings.timeline && width >= 460
     readonly property bool folded: timeline && settings.folded
-    readonly property int minimum: 292
-    readonly property int maximum: Math.max(minimum, Math.min(630, width - 160))
+    readonly property int minimum: 272
+    readonly property int maximum: Math.max(minimum, Math.min(705, width - 160))
     readonly property int side: !timeline ? width : folded ? 58 : Math.min(maximum, settings.side)
-    readonly property bool names: side >= 416 || (!timeline && !controls)
+    readonly property bool names: !folded
+    readonly property bool showValues: controls && side >= 460
+    readonly property bool shortNames: names && side < 380
+    readonly property int panWidth: showValues ? 84 : 46
     readonly property bool controls: !folded && side >= 238
     readonly property bool showPan: controls && side >= minimum
     readonly property bool instruments: !timeline && side >= 460
-    readonly property int volumeWidth: Math.max(70, Math.min(184, side - (showPan ? 192 : 135)
-                                                          - (names ? 84 : 0) - (instruments ? 96 : 0)))
+    readonly property int volumeWidth: Math.max(showValues ? 100 : 54, Math.min(196, side
+        - (showPan ? panWidth + 5 : 0) - (instruments ? 93 : 0)
+        - (shortNames ? 195 : 256)))
     readonly property int minRowHeight: 30
     readonly property int maxRowHeight: 120
     readonly property int defaultRowHeight: 44
@@ -131,8 +135,9 @@ Item {
 
         property string tip
         property color tint
+        property bool first: false
 
-        implicitWidth: 22
+        implicitWidth: 24
         implicitHeight: 22
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
@@ -144,10 +149,14 @@ Item {
         ToolTip.text: tip
 
         background: Rectangle {
-            radius: Theme.radiusSmall - 1
-            color: toggle.checked ? toggle.tint : toggle.hovered ? Theme.pressed : Theme.hover
-            border.width: toggle.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
+            topLeftRadius: toggle.first ? Theme.radiusSmall : 0
+            bottomLeftRadius: topLeftRadius
+            topRightRadius: toggle.first ? 0 : Theme.radiusSmall
+            bottomRightRadius: topRightRadius
+            color: toggle.checked ? Qt.alpha(toggle.tint, Theme.dark ? 0.32 : 0.19)
+                                  : toggle.hovered ? Theme.pressed : Theme.hover
+            border.width: toggle.visualFocus ? 2 : toggle.checked || toggle.hovered ? 1 : 0
+            border.color: toggle.tint
         }
         contentItem: Label {
             text: toggle.text
@@ -155,7 +164,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: Theme.fontCaption
             font.weight: Font.DemiBold
-            color: toggle.checked ? Theme.accentText : Theme.inkSoft
+            color: toggle.checked ? Theme.ink : Theme.inkSoft
         }
     }
 
@@ -227,7 +236,7 @@ Item {
             }
             HeaderLabel {
                 visible: root.controls
-                Layout.preferredWidth: 28
+                Layout.preferredWidth: root.rowButtonSize
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Show")
             }
@@ -235,7 +244,7 @@ Item {
                 visible: root.controls
                 Layout.preferredWidth: 48
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Mix")
+                text: qsTr("M / S")
             }
             HeaderLabel {
                 visible: root.controls
@@ -244,7 +253,7 @@ Item {
                 text: qsTr("Volume")
             }
             HeaderLabel {
-                Layout.preferredWidth: 54
+                Layout.preferredWidth: root.panWidth
                 horizontalAlignment: Text.AlignHCenter
                 visible: root.showPan
                 text: qsTr("Pan")
@@ -412,7 +421,7 @@ Item {
             objectName: "tracksMasterMeter"
             x: root.folded ? 5 : masterVolumeBox.x + masterVolumeBox.width + 8
             y: root.folded ? foldedY : Math.round((parent.height - unfoldedHeight) / 2)
-            width: Math.max(0, parent.width - x - (root.folded ? 4 : 8))
+            width: Math.max(0, parent.width - x - (root.folded ? 4 : root.timeline ? 54 : 8))
             height: root.folded ? Math.max(10, parent.height - foldedY - 2) : unfoldedHeight
             hub: root.meters
             point: "master"
@@ -489,9 +498,13 @@ Item {
             readonly property bool hasVolumeAuto: mixLanes.volume !== undefined
             readonly property bool hasPanAuto: mixLanes.pan !== undefined
             property bool renaming: false
+            property bool editingShort: false
+            readonly property string abbreviation: modelData.shortName || MixerStyle.abbreviate(modelData.name)
+            readonly property string label: root.shortNames ? abbreviation : modelData.name
 
             function rename() {
-                nameField.text = modelData.name;
+                editingShort = root.shortNames;
+                nameField.text = label;
                 renaming = true;
                 nameField.forceActiveFocus();
                 nameField.selectAll();
@@ -505,8 +518,14 @@ Item {
             Accessible.checked: current
             color: current ? Qt.alpha(hue, Theme.dark ? 0.14 : 0.09)
                            : rowHover.hovered ? Theme.hover : "transparent"
-            border.width: activeFocus ? 2 : current ? 1 : 0
-            border.color: activeFocus ? Theme.accentInk : current ? Qt.alpha(hue, 0.55) : "transparent"
+            border.width: activeFocus ? 2 : 0
+            border.color: hue
+            Rectangle {
+                visible: row.current
+                width: 3
+                height: parent.height
+                color: row.hue
+            }
 
             Keys.onSpacePressed: root.document.focusTrack(index)
             Keys.onReturnPressed: root.document.focusTrack(index)
@@ -535,7 +554,7 @@ Item {
                 width: Math.max(0, root.side - 18)
                 spacing: 5
 
-                // Track identity: the instrument remains when the name gives way.
+                // The instrument keeps its colour menu even when the name is folded away.
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 34
@@ -548,16 +567,16 @@ Item {
                         objectName: "lowerTrackColourTile"
                         size: Math.max(24, Math.min(34, root.rowHeight - 14))
                         iconSize: Math.max(14, Math.min(22, Math.round(root.rowHeight * 0.45)))
-                        Accessible.name: root.names ? qsTr("Change colour") : row.modelData.name
+                        Accessible.name: qsTr("Select %1").arg(row.modelData.name)
                         hue: row.hue
                         iconPath: Icons.instrument(row.modelData.icon ?? "")
                         trackName: row.modelData.name
-                        ToolTip.text: root.names ? qsTr("Change colour") : row.modelData.name
-                        onClicked: {
-                            if (root.folded)
-                                root.document.focusTrack(row.index);
-                            else
-                                trackColours.openFor(row.index, tile);
+                        ToolTip.text: qsTr("%1 · Right-click to change colour").arg(row.modelData.name)
+                        onClicked: root.document.focusTrack(row.index)
+                        Keys.onMenuPressed: trackColours.openFor(row.index, tile)
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: trackColours.openFor(row.index, tile)
                         }
                     }
 
@@ -571,7 +590,7 @@ Item {
                         PlainLabel {
                             objectName: "trackNameLabel"
                             width: parent.width
-                            text: row.modelData.name
+                            text: row.label
                             font.pixelSize: root.rowHeight < 36 ? Theme.fontSmall : Theme.fontBody
                             font.weight: row.current ? Font.DemiBold : Font.Normal
                             color: Theme.ink
@@ -579,6 +598,7 @@ Item {
                             Accessible.ignored: true
 
                             TapHandler {
+                                onTapped: row.forceActiveFocus(Qt.MouseFocusReason)
                                 onDoubleTapped: row.rename()
                             }
                         }
@@ -602,11 +622,14 @@ Item {
                         Layout.minimumWidth: 0
                         Layout.preferredHeight: Math.min(Theme.control, Math.max(24, root.rowHeight - 4))
                         visible: root.names && row.renaming
-                        Accessible.name: qsTr("Track name")
+                        objectName: "trackRowNameField"
+                        focusTint: row.hue
+                        Accessible.name: row.editingShort ? qsTr("Short name") : qsTr("Track name")
                         onEditingFinished: {
                             if (row.renaming) {
                                 row.renaming = false;
-                                root.document.setTrackName(row.index, text);
+                                if (text !== (row.editingShort ? row.abbreviation : row.modelData.name))
+                                    root.document.setTrackName(row.index, text, row.editingShort);
                             }
                         }
                         Keys.onEscapePressed: row.renaming = false
@@ -635,10 +658,11 @@ Item {
                 Row {
                     visible: root.controls
                     Layout.preferredWidth: 48
-                    spacing: 4
+                    spacing: 0
 
                     MixToggle {
                         objectName: "trackMuteButton"
+                        first: true
                         implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
                         text: qsTr("M", "mute")
                         tip: qsTr("Mute")
@@ -670,6 +694,8 @@ Item {
                         id: volume
 
                         objectName: "trackVolume"
+                        showValue: root.showValues
+                        opacity: row.modelData.audible ? 1.0 : 0.6
                         width: parent.width - (row.hasVolumeAuto ? 15 : 0)
                         height: parent.faderHeight
                         tint: row.hue
@@ -699,7 +725,7 @@ Item {
                 }
 
                 Item {
-                    Layout.preferredWidth: 54
+                    Layout.preferredWidth: root.panWidth
                     Layout.preferredHeight: row.height
                     visible: root.showPan
 
@@ -707,10 +733,13 @@ Item {
                         id: pan
 
                         objectName: "trackPan"
-                        width: Math.max(24, Math.min(40, root.rowHeight - 12))
-                        height: width
+                        readonly property bool numbers: root.showValues && MixerStyle.showPanValue
+                        width: design === 3 ? parent.width - (row.hasPanAuto ? 15 : 0) : Math.max(24, Math.min(32, root.rowHeight - 12))
+                        height: Math.min(32, row.height)
+                        opacity: row.modelData.audible ? 1.0 : 0.6
                         anchors.verticalCenter: parent.verticalCenter
-                        x: row.hasPanAuto ? 0 : (parent.width - width) / 2
+                        x: row.hasPanAuto || numbers || design === 3 ? 0 : (parent.width - width) / 2
+                        stacked: numbers
                         tint: row.hue
                         stored: row.modelData.pan
                         tip: (row.hasPanAuto ? qsTr("At the start: %1") : "%1").arg(
@@ -720,6 +749,19 @@ Item {
                         onPreview: v => root.document.previewTrackMix(row.index, volume.value, v)
                         onCommit: v => root.document.setTrackMix(row.index, volume.value, v,
                                                                   row.modelData.mute, row.modelData.solo)
+                    }
+                    MixValue {
+                        objectName: "trackPanValue"
+                        visible: pan.numbers
+                        pan: true
+                        tint: row.hue
+                        value: pan.value
+                        width: 36
+                        height: pan.design === 3 ? 15 : 24
+                        x: pan.design === 3 ? (pan.width - width) / 2 : pan.width + 1
+                        y: pan.design === 3 ? parent.height / 2 : (parent.height - height) / 2
+                        onCommit: v => pan.commit(v)
+                        onMenuRequested: pan.openMenu()
                     }
                     AutomationDot {
                         anchors.right: parent.right
@@ -954,6 +996,34 @@ Item {
             height: 28
             radius: 2
             color: Theme.gauge
+        }
+    }
+
+    Row {
+        visible: root.timeline && !root.folded
+        x: root.side - width - 6
+        y: Math.round((master.y + master.height / 2) - height / 2)
+        spacing: 0
+        z: 4
+        IconButton {
+            objectName: "tracksNarrow"
+            implicitWidth: 22
+            implicitHeight: 24
+            padding: 3
+            iconPath: Icons.trackNarrow
+            enabled: root.side > root.minimum
+            tip: qsTr("Narrow track controls")
+            onClicked: root.resizeSide(root.showValues ? 415 : root.shortNames ? root.minimum : 318)
+        }
+        IconButton {
+            objectName: "tracksWiden"
+            implicitWidth: 22
+            implicitHeight: 24
+            padding: 3
+            iconPath: Icons.chevronRight
+            enabled: root.side < root.maximum
+            tip: qsTr("Widen track controls")
+            onClicked: root.resizeSide(root.shortNames ? 415 : root.showValues ? root.maximum : 530)
         }
     }
 

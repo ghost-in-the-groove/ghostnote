@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Combined track volume fader with a live peak meter behind its stationary
 // value thumb, a held peak marker and a clickable clip/reset badge.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Templates as T
@@ -26,6 +27,10 @@ Item {
     property string percentObjectName: "trackVolumePercent"
     property string percentAccessibleName: qsTr("Track volume (%)")
     property bool showReset: true
+    property bool showValue: false
+    property int handleStyle: MixerStyle.handleStyle
+    readonly property bool separate: handleStyle === 3
+    readonly property bool numbers: showValue && !example && width >= 84
     readonly property real value: slider.value
     readonly property bool clipped: bars.peak >= 0
     readonly property string peakText: isFinite(bars.peak) ? qsTr("%1 dBFS").arg(bars.peak.toFixed(1)) : "–"
@@ -75,23 +80,23 @@ Item {
     implicitHeight: 26
 
     onActiveFocusChanged: {
-        if (activeFocus && !slider.activeFocus)
+        if (activeFocus && !slider.activeFocus && !readout.activeFocus && !reset.activeFocus)
             slider.forceActiveFocus(Qt.TabFocusReason);
     }
     Keys.onReturnPressed: event => {
-        if (!reset.activeFocus) {
+        if (!readout.activeFocus && !reset.activeFocus) {
             event.accepted = true;
             root.openEntry();
         }
     }
     Keys.onEnterPressed: event => {
-        if (!reset.activeFocus) {
+        if (!readout.activeFocus && !reset.activeFocus) {
             event.accepted = true;
             root.openEntry();
         }
     }
     Keys.onPressed: event => {
-        if (!reset.activeFocus && event.key === Qt.Key_F2) {
+        if (!readout.activeFocus && !reset.activeFocus && event.key === Qt.Key_F2) {
             event.accepted = true;
             root.openEntry();
         } else if (!root.example && event.key === Qt.Key_Menu) {
@@ -122,7 +127,7 @@ Item {
         objectName: "trackMeterFaderSlider"
         x: 0
         y: 0
-        width: Math.max(0, root.width - (reset.visible ? reset.width + 4 : 0))
+        width: Math.max(0, root.width - (root.numbers ? 48 : 0))
         height: root.height
         from: root.from
         to: root.to
@@ -131,7 +136,7 @@ Item {
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.ignored: root.example
-        opacity: root.enabled ? 1.0 : 0.38
+        opacity: root.enabled || root.example ? 1.0 : 0.38
         Accessible.name: qsTr("%1, %2").arg(root.volumeSummary).arg(root.meterSummary)
 
         // Keyboard steps commit one step at a time (ADR-0235).
@@ -190,7 +195,7 @@ Item {
 
         ToolTip.visible: !entry.visible && (drag.pressed || slider.hovered || slider.visualFocus)
         ToolTip.delay: drag.pressed ? 0 : Theme.tipDelay
-        ToolTip.text: root.volumeSummary
+        ToolTip.text: root.volumeSummary + "\n" + root.meterSummary
 
         background: Item {
             x: slider.leftPadding
@@ -202,24 +207,25 @@ Item {
                 id: frame
 
                 x: 0
-                y: Math.round((parent.height - height) / 2)
+                y: Math.round(parent.height * (root.separate ? 0.75 : 0.5) - height / 2)
                 width: parent.width
-                height: Math.max(12, parent.height - 4)
+                height: root.separate ? (root.stereo ? 10 : 6)
+                                      : root.design === 1 || root.design === 2 ? 18 : (root.stereo ? 14 : 8)
                 radius: 3
-                color: Theme.bar
-                border.width: slider.visualFocus ? 2 : 1
-                border.color: slider.visualFocus ? Theme.accentInk : Theme.line
+                color: root.design === 1 || root.design === 2 ? Theme.night : "transparent"
+                border.width: slider.visualFocus ? 1 : 0
+                border.color: root.tint
 
                 TrackPeak {
                     id: bars
 
                     objectName: "trackMeterFaderPeak"
                     x: 2
-                    y: 2
+                    y: dots ? 1 : 0
                     width: Math.max(0, parent.width - 4)
-                    height: Math.max(6, parent.height - 8)
+                    height: parent.height - 2 * y
                     stereo: root.stereo
-                    dots: root.design === 1
+                    dots: root.design === 1 || root.design === 2
                     opacity: dots ? 0 : 1
                     Component.onCompleted: {
                         if (root.example)
@@ -229,10 +235,10 @@ Item {
                     point: root.point
                     active: root.active
                     track: Theme.faint
-                    colour: Theme.success
-                    warning: Theme.solo
-                    hot: Theme.danger
-                    marker: root.clipped ? Theme.dangerInk : Theme.ink
+                    colour: root.design === 0 ? root.tint : Theme.success
+                    warning: root.design === 0 ? root.tint : Theme.solo
+                    hot: root.design === 0 ? root.tint : Theme.danger
+                    marker: root.clipped ? Theme.dangerInk : dots ? Theme.pearl : Theme.ink
                 }
 
                 Loader {
@@ -256,14 +262,45 @@ Item {
                                 readonly property real peak: !root.stereo ? Math.max(bars.heldLeft, bars.heldRight)
                                                                         : index ? bars.heldRight : bars.heldLeft
                                 readonly property int count: Math.max(4, Math.floor(width / 6))
+                                Loader {
+                                    anchors.fill: parent
+                                    active: root.design === 2
+                                    sourceComponent: Item {
+                                        height: strip.height
+                                        clip: true
+                                        Item {
+                                            width: Math.max(0, Math.min(1, (strip.level + 60) / 66)) * strip.width
+                                            height: strip.height - 1
+                                            clip: true
+                                            Rectangle {
+                                                width: strip.width
+                                                height: parent.height
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0; color: bars.colour }
+                                                    GradientStop { position: 0.7; color: bars.colour }
+                                                    GradientStop { position: 0.87; color: bars.warning }
+                                                    GradientStop { position: 1; color: bars.hot }
+                                                }
+                                            }
+                                        }
+                                        Rectangle {
+                                            visible: isFinite(strip.peak)
+                                            x: visible ? Math.max(0, Math.min(1, (strip.peak + 60) / 66)) * (strip.width - 2) : 0
+                                            width: 2
+                                            height: strip.height - 1
+                                            color: bars.marker
+                                        }
+                                    }
+                                }
                                 Repeater {
-                                    model: strip.count
+                                    model: root.design === 1 ? strip.count : 0
                                     Rectangle {
                                         required property int index
                                         readonly property real db: -60 + 66 * (index + 0.5) / strip.count
                                         width: root.stereo ? 4 : 5
-                                        height: width
-                                        radius: width / 2
+                                        height: Math.max(2, strip.height - 2)
+                                        radius: 0.5
                                         y: (parent.height - height) / 2
                                         x: index * (parent.width - width) / (strip.count - 1)
                                         color: index === Math.min(strip.count - 1, Math.floor((strip.peak + 60) * strip.count / 66))
@@ -276,49 +313,89 @@ Item {
                     }
                 }
 
-                // Separate stationary value rail so the set volume span remains
-                // legible by position and geometry even when loud signal fills behind it.
+            }
+            Rectangle {
+                visible: root.separate
+                y: Math.round(parent.height / 4 - height / 2)
+                width: parent.width
+                height: 4
+                color: Theme.faint
+                radius: 2
                 Rectangle {
-                    id: valueRail
-
-                    x: 2
-                    y: parent.height - 5
-                    width: Math.max(0, parent.width - 4)
-                    height: 3
-                    radius: 1.5
-                    color: Theme.faint
-
-                    Rectangle {
-                        width: Math.max(0, Math.min(parent.width, slider.visualPosition * parent.width))
-                        height: parent.height
-                        radius: parent.radius
-                        color: root.tint
-                    }
+                    width: thumb.x + thumb.width / 2
+                    height: parent.height
+                    radius: 2
+                    color: root.tint
                 }
             }
         }
 
-        // Protruding haloed thumb with centre notch: readable against any meter
-        // colour without relying on hue.
-        handle: Rectangle {
+        handle: Item {
             id: thumb
 
             objectName: "trackMeterFaderThumb"
+            visible: root.handleStyle >= 0
+            readonly property bool graphite: root.handleStyle === 1
+            readonly property bool marks: root.handleStyle === 2
+            readonly property real gap: Math.min(height - 8, frame.height)
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-            y: slider.topPadding + (slider.availableHeight - height) / 2
-            width: 10
-            height: Math.min(28, Math.max(14, slider.height))
-            radius: 3
-            color: Theme.ink
-            border.color: Theme.surface
-            border.width: 2
+            y: slider.topPadding + slider.availableHeight * (root.separate ? 0.25 : 0.5) - height / 2
+            width: root.separate || root.handleStyle === 0 ? 6 : 10
+            height: root.separate ? 14 : Math.min(28, Math.max(14, slider.height))
+            opacity: !root.separate && !marks && MixerStyle.filled ? MixerStyle.strength / 100 : 1
 
-            Rectangle {
-                width: 2
-                height: Math.max(4, parent.height - 8)
-                anchors.centerIn: parent
-                radius: 1
-                color: Theme.surface
+            component Grip: Rectangle {
+                width: thumb.width
+                radius: thumb.graphite ? 3 : 2
+                color: root.separate ? root.tint : Theme.ink
+                border.color: thumb.graphite ? Theme.pearl : Theme.surface
+                border.width: 1
+                gradient: thumb.graphite ? graphiteGradient : null
+                Gradient {
+                    id: graphiteGradient
+                    GradientStop { position: 0; color: Theme.graphiteLight }
+                    GradientStop { position: 0.6; color: Theme.graphite }
+                    GradientStop { position: 1; color: Theme.graphiteLight }
+                }
+                Rectangle {
+                    visible: thumb.graphite
+                    anchors.centerIn: parent
+                    width: 2
+                    height: Math.max(2, parent.height - 4)
+                    color: Theme.pearl
+                }
+            }
+
+            Grip {
+                visible: !thumb.marks
+                height: root.separate || MixerStyle.filled ? parent.height : (parent.height - thumb.gap) / 2
+            }
+            Grip {
+                visible: !root.separate && !thumb.marks && !MixerStyle.filled
+                height: (parent.height - thumb.gap) / 2
+                anchors.bottom: parent.bottom
+                rotation: 180
+            }
+            Loader {
+                active: thumb.marks
+                anchors.fill: parent
+                sourceComponent: Item {
+                    Repeater {
+                        model: 2
+                        Icon {
+                            required property int index
+                            width: 12
+                            height: 12
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: index ? (thumb.height + thumb.gap - height) / 2 + 2
+                                     : (thumb.height - thumb.gap - height) / 2 - 2
+                            solid: true
+                            path: Icons.trackMarker
+                            rotation: index ? 180 : 0
+                            color: Theme.ink
+                        }
+                    }
+                }
             }
         }
 
@@ -342,6 +419,14 @@ Item {
 
             anchors.fill: parent
             cursorShape: Qt.SizeHorCursor
+            onWheel: wheel => {
+                if (wheel.modifiers & Qt.ControlModifier || root.example) {
+                    wheel.accepted = false;
+                    return;
+                }
+                const step = wheel.modifiers & Qt.ShiftModifier ? 5 : 1;
+                root.commitStep(root.value + Math.sign(wheel.angleDelta.y || wheel.angleDelta.x) * step / 100);
+            }
             onPressed: mouse => {
                 clickTimer.stop();
                 slider.forceActiveFocus(Qt.MouseFocusReason);
@@ -438,15 +523,31 @@ Item {
         }
     }
 
+    MixValue {
+        id: readout
+        objectName: "trackVolumeReadout"
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.numbers && !root.clipped
+        width: 44
+        height: 24
+        value: root.value
+        tint: root.tint
+        onCommit: v => root.commitStep(v)
+        onMenuRequested: root.openMenu()
+    }
+
     AbstractButton {
         id: reset
 
         objectName: "trackMeterFaderReset"
-        visible: root.showReset
-        Accessible.ignored: root.example
+        visible: root.showReset && !root.example
+        enabled: root.clipped
+        opacity: root.clipped ? 1 : 0
+        Accessible.ignored: !root.clipped
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 16
+        width: root.numbers ? 44 : 16
         height: Math.max(20, root.height - 2)
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -470,7 +571,7 @@ Item {
         contentItem: PlainLabel {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: root.clipped ? "!" : (root.hub && root.hub.running && !bars.live ? "–" : "")
+            text: root.clipped && root.numbers ? "! +" + bars.peak.toFixed(1) : "!"
             color: root.clipped ? Theme.tintText : Theme.ink
             font.pixelSize: Theme.fontCaption
             font.weight: Font.DemiBold

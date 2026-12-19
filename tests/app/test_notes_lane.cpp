@@ -61,6 +61,7 @@ using ghostnote::app::notesLaneInitialScrollY;
 using ghostnote::app::notesLaneNavigate;
 using ghostnote::app::notesLaneOrderedNotes;
 using ghostnote::app::notesLaneRows;
+using ghostnote::app::notesLaneSnapStep;
 using ghostnote::app::NotesLaneView;
 using ghostnote::app::PitchHeaderView;
 using ghostnote::app::PitchRow;
@@ -91,9 +92,11 @@ using ghostnote::core::SlideIn;
 using ghostnote::core::SlideOut;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
+using ghostnote::core::TimeSignature;
 using ghostnote::core::Track;
 using ghostnote::core::Trill;
 using ghostnote::core::Tuning;
+using ghostnote::core::Tuplet;
 using ghostnote::core::Vibrato;
 using ghostnote::core::whammyCurve;
 
@@ -1802,4 +1805,251 @@ TEST_CASE("NotesLaneView reads the notes a sequence plays in the song it was bui
 
     axis.setSequence(doc.sequence(), doc.sequenceSong());
     CHECK(fretPlayedFirst() == 5);
+}
+
+TEST_CASE("notesLaneSnapStep and notesLaneCellAt adapt to tuplets and compound meters",
+          "[app][lower]") {
+    using ghostnote::core::Fraction;
+    using ghostnote::core::MeasureRepeat;
+
+    const auto makeGuitarSong = [](std::size_t measures) {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(measures);
+        return song;
+    };
+
+    SECTION("out-of-range measure returns empty step") {
+        const Song song = makeGuitarSong(1);
+        const Sequence seq(song);
+        const TimeWindow win{.start = 0.0, .pixelsPerSecond = 120.0, .width = 800.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, win), 5) == Fraction{});
+    }
+
+    SECTION("all-triplet measure adapts across zoom levels without falling to 1/8") {
+        Song song = makeGuitarSong(2); // 4/4 at 120 BPM => 2.0s per measure (0.5s per quarter)
+        const Staff& staff = song.track(0).staff(0);
+        auto& m0 = song.track(0).staff(0).measure(0).voices[0];
+        for (int i = 0; i < 12; ++i) {
+            Beat b;
+            b.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+            b.notes.push_back(staff.frettedNote(1, i % 5));
+            m0.beats.push_back(b);
+        }
+        // Measure 1 repeats measure 0.
+        song.track(0).staff(0).measure(1).repeat = MeasureRepeat::One;
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const auto it = std::ranges::find(rows, 64, &PitchRow::key);
+        REQUIRE(it != rows.end());
+        const double rowY = (static_cast<double>(it - rows.begin()) + 0.5) * 10.0;
+
+        // Coarse zoom: 1/4 = 48 px (1/12 = 16 px < 24 px) -> stays on 1/4, never 1/8.
+        const TimeWindow coarse{.start = 0.0, .pixelsPerSecond = 96.0, .width = 800.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, coarse), 0) == Fraction(1, 4));
+
+        // Medium zoom: 1/4 = 72 px (1/12 = 24 px >= 24 px, 1/24 = 12 px) -> 1/12.
+        const TimeWindow medium{.start = 0.0, .pixelsPerSecond = 144.0, .width = 800.0};
+        const PlayedTime medTime(seq, song, medium);
+        CHECK(notesLaneSnapStep(medTime, 0) == Fraction(1, 12));
+
+        // Second triplet starts at 1/12 measure = 24 px; click inside [24, 48) -> 1/12.
+        const auto cell1 = notesLaneCellAt(medTime, rows, 10.0, 0.0, 30.0, rowY, 0, 0);
+        REQUIRE(cell1.has_value());
+        CHECK(cell1->measure == 0);
+        CHECK(cell1->step == Fraction(1, 12));
+        CHECK(cell1->offset == Fraction(1, 12));
+
+        // Third triplet in measure 1 (repeat of measure 0, starts at x = 288 px).
+        const auto repCell = notesLaneCellAt(medTime, rows, 10.0, 0.0, 288.0 + 52.0, rowY, 0, 0);
+        REQUIRE(repCell.has_value());
+        CHECK(repCell->measure == 0);
+        CHECK(repCell->step == Fraction(1, 12));
+        CHECK(repCell->offset == Fraction(1, 6));
+
+        // Fine zoom: 1/4 = 144 px (1/24 = 24 px) -> 1/24, and ultra-fine caps at 1/24.
+        const TimeWindow fine{.start = 0.0, .pixelsPerSecond = 288.0, .width = 1200.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, fine), 0) == Fraction(1, 24));
+        const TimeWindow ultra{.start = 0.0, .pixelsPerSecond = 600.0, .width = 2000.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, ultra), 0) == Fraction(1, 24));
+    }
+
+    SECTION("quarter triplets (3:2 over half note = 1/6) and quintuplets (5:4 = 1/20)") {
+        Song song = makeGuitarSong(2);
+        const Staff& staff = song.track(0).staff(0);
+        // Measure 0: three quarter-note triplets (1/6 each = 1/2) + straight half.
+        auto& m0 = song.track(0).staff(0).measure(0).voices[0];
+        for (int i = 0; i < 3; ++i) {
+            Beat b;
+            b.duration = Duration(NoteValue::Quarter, 0, Tuplet(3, 2));
+            b.notes.push_back(staff.frettedNote(1, i));
+            m0.beats.push_back(b);
+        }
+        Beat half;
+        half.duration = Duration(NoteValue::Half);
+        half.notes.push_back(staff.frettedNote(1, 5));
+        m0.beats.push_back(half);
+
+        // Measure 1: five sixteenth quintuplets (1/20 each = 1/4) + three straight quarters.
+        auto& m1 = song.track(0).staff(0).measure(1).voices[0];
+        for (int i = 0; i < 5; ++i) {
+            Beat b;
+            b.duration = Duration(NoteValue::Sixteenth, 0, Tuplet(5, 4));
+            b.notes.push_back(staff.frettedNote(1, i));
+            m1.beats.push_back(b);
+        }
+        for (int i = 0; i < 3; ++i) {
+            Beat q;
+            q.duration = Duration(NoteValue::Quarter);
+            q.notes.push_back(staff.frettedNote(1, 0));
+            m1.beats.push_back(q);
+        }
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const auto it = std::ranges::find(rows, 64, &PitchRow::key);
+        REQUIRE(it != rows.end());
+        const double rowY = (static_cast<double>(it - rows.begin()) + 0.5) * 10.0;
+
+        // 1 measure = 2.0s; at 100 px/s => 200 px/measure => 1/6 = 33.3 px (>= 24), 1/12 = 16.7 px.
+        const TimeWindow qTripletWin{.start = 0.0, .pixelsPerSecond = 100.0, .width = 600.0};
+        const PlayedTime qTime(seq, song, qTripletWin);
+        CHECK(notesLaneSnapStep(qTime, 0) == Fraction(1, 6));
+        const auto qCell = notesLaneCellAt(qTime, rows, 10.0, 0.0, 40.0, rowY, 0, 0);
+        REQUIRE(qCell.has_value());
+        CHECK(qCell->step == Fraction(1, 6));
+        CHECK(qCell->offset == Fraction(1, 6));
+
+        // Quintuplet zoom: 1/4 = 120 px => 1/20 = 24 px (>= 24 px) -> 1/20!
+        const TimeWindow quintWin{.start = 2.0, .pixelsPerSecond = 240.0, .width = 600.0};
+        const PlayedTime quintTime(seq, song, quintWin);
+        CHECK(notesLaneSnapStep(quintTime, 1) == Fraction(1, 20));
+        // Inside measure 1 beat 0, x = 28 px (inside [24, 48) -> offset 1/20).
+        const auto pCell = notesLaneCellAt(quintTime, rows, 10.0, 0.0, 28.0, rowY, 0, 0);
+        REQUIRE(pCell.has_value());
+        CHECK(pCell->measure == 1);
+        CHECK(pCell->step == Fraction(1, 20));
+        CHECK(pCell->offset == Fraction(1, 20));
+
+        // Straight region of measure 1 (beat 1 starts at x = 120 px): step = 1/16 (30 px >= 24).
+        const auto sCell = notesLaneCellAt(quintTime, rows, 10.0, 0.0, 155.0, rowY, 0, 0);
+        REQUIRE(sCell.has_value());
+        CHECK(sCell->measure == 1);
+        CHECK(sCell->step == Fraction(1, 16));
+        CHECK(sCell->offset == Fraction(5, 16));
+    }
+
+    SECTION("mixed straight and triplet beats + incomplete tuplet + compound 6/8") {
+        Song song = makeGuitarSong(3);
+        const Staff& staff = song.track(0).staff(0);
+
+        // Measure 0 (4/4): beat 0 straight quarter, beat 1 eighth triplets, beat 2..3 straight.
+        auto& m0 = song.track(0).staff(0).measure(0).voices[0];
+        Beat q0;
+        q0.duration = Duration(NoteValue::Quarter);
+        q0.notes.push_back(staff.frettedNote(1, 0));
+        m0.beats.push_back(q0);
+        for (int i = 0; i < 3; ++i) {
+            Beat t;
+            t.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+            t.notes.push_back(staff.frettedNote(1, i));
+            m0.beats.push_back(t);
+        }
+        Beat h;
+        h.duration = Duration(NoteValue::Half);
+        h.notes.push_back(staff.frettedNote(1, 0));
+        m0.beats.push_back(h);
+
+        // Measure 1 (4/4): incomplete triplet (only 1 eighth-triplet beat entered at offset 0).
+        auto& m1 = song.track(0).staff(0).measure(1).voices[0];
+        Beat inc;
+        inc.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+        inc.notes.push_back(staff.frettedNote(1, 0));
+        m1.beats.push_back(inc);
+
+        // Measure 2 (6/8): straight compound time -> 3/8 (1.5s at 120 BPM) -> 1/8 -> 1/16.
+        song.measureHeader(2).timeSignature = TimeSignature(6, 8);
+        auto& m2 = song.track(0).staff(0).measure(2).voices[0];
+        Beat e68;
+        e68.duration = Duration(NoteValue::Eighth);
+        e68.notes.push_back(staff.frettedNote(1, 0));
+        m2.beats.push_back(e68);
+
+        const Sequence seq(song);
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const auto it = std::ranges::find(rows, 64, &PitchRow::key);
+        REQUIRE(it != rows.end());
+        const double rowY = (static_cast<double>(it - rows.begin()) + 0.5) * 10.0;
+
+        // 1/4 = 72 px (144 px/s): straight = 1/8 (36 px), triplet = 1/12 (24 px).
+        const TimeWindow mixedWin{.start = 0.0, .pixelsPerSecond = 144.0, .width = 1200.0};
+        const PlayedTime mixedTime(seq, song, mixedWin);
+
+        // Beat 0 [0, 72 px): straight -> 1/8 at x = 40 px.
+        const auto straightCell = notesLaneCellAt(mixedTime, rows, 10.0, 0.0, 40.0, rowY, 0, 0);
+        REQUIRE(straightCell.has_value());
+        CHECK(straightCell->step == Fraction(1, 8));
+        CHECK(straightCell->offset == Fraction(1, 8));
+
+        // Beat 1 [72, 144 px): triplet -> 1/12 at x = 100 px (28 px into beat -> second triplet).
+        const auto tripCell = notesLaneCellAt(mixedTime, rows, 10.0, 0.0, 100.0, rowY, 0, 0);
+        REQUIRE(tripCell.has_value());
+        CHECK(tripCell->step == Fraction(1, 12));
+        CHECK(tripCell->offset == Fraction(1, 4) + Fraction(1, 12));
+
+        // Measure 1 (starts at 2.0s = 288 px): incomplete triplet still snaps on 1/12 in beat 0.
+        const auto incCell = notesLaneCellAt(mixedTime, rows, 10.0, 0.0, 288.0 + 50.0, rowY, 0, 0);
+        REQUIRE(incCell.has_value());
+        CHECK(incCell->measure == 1);
+        CHECK(incCell->step == Fraction(1, 12));
+        CHECK(incCell->offset == Fraction(1, 6));
+
+        // Measure 2 (6/8, length = 1.5s): at 100 px/s -> 1/8 = 25 px (>= 24 px), 1/16 = 12.5 px.
+        const TimeWindow win68Med{.start = 4.0, .pixelsPerSecond = 100.0, .width = 400.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, win68Med), 2) == Fraction(1, 8));
+        const TimeWindow win68Coarse{.start = 4.0, .pixelsPerSecond = 60.0, .width = 400.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, win68Coarse), 2) == Fraction(3, 8));
+        const TimeWindow win68Fine{.start = 4.0, .pixelsPerSecond = 200.0, .width = 400.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, win68Fine), 2) == Fraction(1, 16));
+    }
+
+    SECTION("multi-voice tuplet detection and track-scoped vs song-wide snap step") {
+        Song song = makeGuitarSong(1);
+        song.addTrack(Track("Bass", Instrument{.name = "Bass", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Bass, Tuning::preset("bass"))}));
+        const Staff& guitar = song.track(0).staff(0);
+        const Staff& bass = song.track(1).staff(0);
+
+        // Track 0 voice 0: straight whole note; voice 1: eighth triplets in beat 0.
+        Beat w;
+        w.duration = Duration(NoteValue::Whole);
+        w.notes.push_back(guitar.frettedNote(1, 0));
+        song.track(0).staff(0).measure(0).voices[0].beats.push_back(w);
+        for (int i = 0; i < 3; ++i) {
+            Beat t;
+            t.duration = Duration(NoteValue::Eighth, 0, Tuplet(3, 2));
+            t.notes.push_back(guitar.frettedNote(2, i));
+            song.track(0).staff(0).measure(0).voices[1].beats.push_back(t);
+        }
+
+        // Track 1: straight quarters only.
+        for (int i = 0; i < 4; ++i) {
+            Beat q;
+            q.duration = Duration(NoteValue::Quarter);
+            q.notes.push_back(bass.frettedNote(1, i));
+            song.track(1).staff(0).measure(0).voices[0].beats.push_back(q);
+        }
+
+        const Sequence seq(song);
+        const TimeWindow win{.start = 0.0, .pixelsPerSecond = 144.0, .width = 400.0};
+        const PlayedTime played(seq, song, win);
+
+        // Track 0 sees its voice 1 triplets -> 1/12; Track 1 stays straight -> 1/8; song-wide ->
+        // 1/12.
+        CHECK(notesLaneSnapStep(played, 0, 0, 0) == Fraction(1, 12));
+        CHECK(notesLaneSnapStep(played, 0, 1, 0) == Fraction(1, 8));
+        CHECK(notesLaneSnapStep(played, 0) == Fraction(1, 12));
+    }
 }

@@ -6,6 +6,7 @@
 #include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/signature.hpp>
 
+#include "notes_lane.hpp"
 #include "score_common.hpp"
 #include <QCoreApplication>
 
@@ -23,9 +24,6 @@
 namespace ghostnote::app {
 
 namespace {
-
-constexpr double kSnapStepMinPixels = 24.0;
-constexpr std::int64_t kMinSnapDenominator = 16;
 
 struct ResolvedChange {
     core::Fraction offset{};
@@ -525,25 +523,12 @@ std::optional<MixLanePlace> mixLanePlaceAt(const PlayedTime& time, double x) {
     if (!(measureLength > core::Fraction{})) {
         return MixLanePlace{.measure = measure.measure, .offset = {}};
     }
-    core::Fraction step = sig.pulseLength();
-    const core::Fraction minStep(1, kMinSnapDenominator);
-    const double measurePixels = (measure.end - measure.start) * time.pixelsPerSecond();
-    double stepPixels = measurePixels * (step / measureLength).toDouble();
-    while (step / core::Fraction(2) >= minStep && stepPixels * 0.5 >= kSnapStepMinPixels) {
-        step /= core::Fraction(2);
-        stepPixels *= 0.5;
-    }
     const double length = measure.end - measure.start;
     const double share =
         length > 0.0 ? std::clamp((seqSeconds - measure.start) / length, 0.0, 1.0) : 0.0;
-    const core::Fraction ratio = measureLength / step;
-    std::int64_t maxIndex = ratio.numerator() / ratio.denominator();
-    if (core::Fraction(maxIndex) * step >= measureLength && maxIndex > 0) {
-        --maxIndex;
-    }
-    const auto snapped =
-        std::clamp<std::int64_t>(std::llround(share * ratio.toDouble()), 0, maxIndex);
-    return MixLanePlace{.measure = measure.measure, .offset = core::Fraction(snapped) * step};
+    const MeasureSnap snapped =
+        snapOffsetInMeasure(song, measure.measure, length, time.pixelsPerSecond(), share, true);
+    return MixLanePlace{.measure = measure.measure, .offset = snapped.offset};
 }
 
 MixLaneGeometry mixLaneGeometry(const PlayedTime& played, std::size_t track,

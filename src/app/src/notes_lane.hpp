@@ -148,6 +148,14 @@ struct NotesLanePlace {
     friend bool operator==(const NotesLanePlace&, const NotesLanePlace&) = default;
 };
 
+/// Result of snapping a musical offset within a single measure, adapting to
+/// zoom and any tuplets in that measure.
+struct MeasureSnap {
+    core::Fraction offset{};
+    core::Fraction step{};
+    friend bool operator==(const MeasureSnap&, const MeasureSnap&) = default;
+};
+
 /// Sub-region of a hit note bar (`RightEdge` only for primary non-grace bars).
 enum class NoteBarHitZone : std::uint8_t { Body, RightEdge };
 
@@ -191,9 +199,23 @@ hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeig
                double edgeWidth = 6.0) noexcept;
 
 /// Zoom-aware rhythmic snap grid step for `sourceMeasure` as `played` shows it
-/// (halving `pulseLength()` down to `1/16` while each step stays >= 24 px).
-[[nodiscard]] core::Fraction notesLaneSnapStep(const PlayedTime& played,
-                                               std::size_t sourceMeasure) noexcept;
+/// (halving `pulseLength()` down to `1/16` while each step stays >= 24 px, or
+/// adapting to tuplets present in `sourceMeasure`). When `track` is omitted,
+/// tuplets across all tracks of `sourceMeasure` are considered.
+[[nodiscard]] core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMeasure,
+                                               std::optional<std::size_t> track = std::nullopt,
+                                               std::size_t staff = 0) noexcept;
+
+/// Snaps normalized position `share` in `[0, 1]` inside `measureIndex` to a
+/// zoom- and tuplet-aware musical offset strictly below `measureLength` (and
+/// `>= 0`). When `roundNearest` is true, snaps to the nearest grid line; when
+/// false, floors to the start of the containing grid cell. When `track` is
+/// omitted, tuplets across all tracks of `measureIndex` are considered.
+[[nodiscard]] MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex,
+                                              double measureSeconds, double pixelsPerSecond,
+                                              double share, bool roundNearest,
+                                              std::optional<std::size_t> track = std::nullopt,
+                                              std::size_t staff = 0) noexcept;
 
 /// Maps `(x, y)` in view coordinates to its written source measure (via
 /// `core::repeatSource()`), zoom-snapped measure offset, snap grid step, and row

@@ -127,13 +127,13 @@ Item {
         return Math.floor(whole / 60) + ":" + (rest < 10 ? "0" : "") + rest;
     }
     /// The section playing at `seconds`, or nothing.
-    function sectionAt(seconds: real): string {
-        let name = "";
+    function sectionAt(seconds: real): var {
+        let mark = null;
         for (const section of sections) {
             if (section.seconds <= seconds + 1e-6)
-                name = section.name;
+                mark = section;
         }
-        return name;
+        return mark;
     }
     function measureStartAt(index: int): real {
         if (measureStarts.length === 0)
@@ -311,7 +311,7 @@ Item {
 
     // The string sits astride the toolbar edge. Keep its lower hit area clear
     // of the entry tools and extend upwards into the section lane.
-    readonly property real sectionHeight: enabled && sections.length ? Theme.fontCaption + 9 : 0
+    readonly property real sectionHeight: enabled ? Theme.fontCaption + 9 : 0
     implicitHeight: 14
     // Tab reaches it (ADR-0235).
     activeFocusOnTab: true
@@ -415,6 +415,27 @@ Item {
         border.color: Qt.alpha(Theme.pearl, 0.8)
     }
 
+    // With no named sections, use a time ruler. Only create marks that
+    // fit on screen, even for long recordings.
+    Repeater {
+        id: timeMarks
+
+        readonly property real step: Math.max(1, Math.ceil(root.duration * 100 / root.reach))
+        model: root.enabled && !root.sections.length ? Math.floor(root.duration / step) : 0
+
+        delegate: PlainLabel {
+            required property int index
+
+            objectName: "timeMark" + index
+            readonly property real seconds: index * timeMarks.step
+            x: root.xAt(seconds)
+            y: root.lineY - root.sectionHeight - 11
+            text: root.clock(seconds)
+            font.pixelSize: Theme.fontCaption
+            color: Theme.pearlSoft
+        }
+    }
+
     // A name spans at most the space before the next section. A short
     // section keeps its inlay and full hover text even if the name cannot fit.
     Repeater {
@@ -484,13 +505,15 @@ Item {
     Rectangle {
         id: hint
 
-        readonly property real seconds: root.secondsAt(area.mouseX)
-        readonly property string section: root.sectionAt(seconds)
+        readonly property real pointerTime: root.secondsAt(area.mouseX)
+        readonly property var mark: visible ? root.sectionAt(pointerTime) : null
+        readonly property real seconds: mark && !area.pressed && area.overNames(area.mouseY)
+                                        ? mark.seconds : pointerTime
 
         visible: root.enabled && (area.containsMouse || area.pressed)
         x: Math.max(4, Math.min(root.width - width - 4, area.mouseX - width / 2))
         y: root.lineY - height - 10
-        width: Math.min(root.width - 8, hintLabel.implicitWidth + 14)
+        width: Math.max(14, Math.min(root.width - 8, hintLabel.implicitWidth + 14))
         height: 22
         radius: Theme.radiusSmall
         color: Theme.night
@@ -502,7 +525,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width - 14
             elide: Text.ElideRight
-            text: root.clock(hint.seconds) + (hint.section.length > 0 ? "  ·  " + hint.section : "")
+            text: root.clock(hint.seconds) + (hint.mark ? "  ·  " + hint.mark.name : "")
             font.pixelSize: Theme.fontCaption
             font.features: {
                 "tnum": 1
@@ -519,7 +542,16 @@ Item {
         enabled: root.enabled
         hoverEnabled: true
         preventStealing: true
-        onPressed: mouse => root.seekRequested(root.secondsAt(mouse.x))
+        // The name jumps to the section start. Dragging or clicking on
+        // the string itself still seeks to the exact pointer position.
+        function overNames(pointerY: real): bool {
+            return pointerY + area.y < root.lineY - 12;
+        }
+        onPressed: mouse => {
+            const seconds = root.secondsAt(mouse.x);
+            const mark = overNames(mouse.y) ? root.sectionAt(seconds) : null;
+            root.seekRequested(mark ? mark.seconds : seconds);
+        }
         onPositionChanged: mouse => {
             if (pressed)
                 root.seekRequested(root.secondsAt(mouse.x));

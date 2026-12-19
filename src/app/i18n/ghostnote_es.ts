@@ -1011,6 +1011,10 @@
 <context>
     <name>CommandBar</name>
     <message>
+        <source>Go to a measure or section</source>
+        <translation>Ir a un compás o sección</translation>
+    </message>
+    <message>
         <source>Saved</source>
         <translation>Guardado</translation>
     </message>

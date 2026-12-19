@@ -121,10 +121,8 @@ Rectangle {
     readonly property bool showSearchLabel: searchSpace >= wideSearchWidth
     readonly property bool roomySearch: searchSpace >= roomySearchWidth
     readonly property real searchReserve: searchAbove ? 0 : compactSearchWidth + rightGap
-    readonly property real sectionHeight: hasScore && document.sectionMarks.length
-                                          ? Theme.fontCaption + 9 : 0
-
-    implicitHeight: menuRowHeight + mainRowHeight + sectionHeight + (hasScore ? 8 : 0)
+    // Keep the ruler stable when the first section is named or removed.
+    implicitHeight: menuRowHeight + mainRowHeight + (hasScore ? Theme.fontCaption + 17 : 0)
     color: Theme.night
 
     TextMetrics {
@@ -448,11 +446,14 @@ Rectangle {
 
                     objectName: "measureReadout"
                     caption: qsTr("Measure")
+                    interactive: root.hasScore
+                    onClicked: root.commandsRequested()
                     highlighted: true
                     value: root.playingMeasure
                     rest: root.compact ? "" : " / " + root.document.measureCount
                     widest: root.compact ? "8888" : "8888 / 8888"
-                    tip: root.compact ? qsTr("Measure") + " / " + root.document.measureCount : qsTr("Measure")
+                    tip: qsTr("Measure") + " / " + root.document.measureCount + " · "
+                         + qsTr("Go to a measure or section")
                 }
                 Rectangle {
                     visible: timeCell.visible
@@ -466,10 +467,13 @@ Rectangle {
 
                     objectName: "timeReadout"
                     caption: qsTr("Time")
+                    interactive: root.hasScore
+                    onClicked: root.commandsRequested()
                     value: root.clock(root.playback.position)
                     rest: root.compact ? "" : " / " + root.clock(root.document.duration)
                     widest: root.compact ? "888:88" : "888:88 / 888:88"
-                    tip: root.compact ? qsTr("Time") + " / " + root.clock(root.document.duration) : qsTr("Time")
+                    tip: qsTr("Time") + " / " + root.clock(root.document.duration) + " · "
+                         + qsTr("Go to a measure or section")
                 }
                 Rectangle {
                     visible: tempoCell.visible

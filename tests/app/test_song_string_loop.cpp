@@ -194,6 +194,7 @@ struct Harness {
 
 TEST_CASE("SongString keeps section names inside their time spans", "[app][songstring]") {
     Harness h;
+    REQUIRE(findItem(h.songString.get(), QStringLiteral("timeMark0")) != nullptr);
     const QVariantList sections{
         QVariantMap{{QStringLiteral("name"), QStringLiteral("A very long opening section")},
                     {QStringLiteral("seconds"), 0.0}},
@@ -207,6 +208,13 @@ TEST_CASE("SongString keeps section names inside their time spans", "[app][songs
     CHECK(label->isVisible());
     CHECK(label->property("text").toString() == QStringLiteral("A very long opening section"));
     CHECK(label->mapToItem(h.songString.get(), QPointF(label->width(), 0)).x() <= h.xAt(2.0));
+
+    CHECK(findItem(h.songString.get(), QStringLiteral("timeMark0")) == nullptr);
+    const QPointF name = label->mapToScene(QPointF(30, label->height() / 2));
+    sendMouse(h.window, QEvent::MouseButtonPress, name);
+    sendMouse(h.window, QEvent::MouseButtonRelease, name);
+    REQUIRE(h.spy->seeks.size() == 1);
+    CHECK(h.spy->seeks.front() == 0.0);
 
     h.songString->setWidth(120);
     QCoreApplication::processEvents();

@@ -41,6 +41,8 @@ TEST_CASE("chat: comparing a proposed passage never edits the live document") {
     const auto notes = preview["proposal"].toList();
     REQUIRE(notes.size() == 1);
     CHECK(notes.front().toMap()["key"].toInt() == 52);
+    const auto written = app::chatPreview(host, R"({"steps":["write 0 0 4 6:0 6:2 6:3 6:5"]})");
+    CHECK(written["proposal"].toList().size() == 4);
     CHECK(app::chatPreview(host, R"({"steps":["section 0 Intro"]})").isEmpty());
     CHECK(app::chatPreview(host, R"({"steps":["save out.ghost"]})").isEmpty());
     CHECK(score.editRevision() == revision);

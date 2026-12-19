@@ -26,6 +26,7 @@ ListView {
         required property string speaker
         required property string bodyText
         required property string details
+        required property string replyTime
         readonly property bool mine: speaker === "player"
         readonly property bool answer: speaker === "answer"
         property bool expanded: false
@@ -41,7 +42,7 @@ ListView {
                 service: thread.controller.speakerName
             }
             Label {
-                Layout.fillWidth: true
+                Layout.maximumWidth: Math.max(0, line.width - Theme.tool * 3)
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: line.answer ? (thread.controller.speakerName || qsTr("Reply"))
@@ -51,6 +52,13 @@ ListView {
                 font.pixelSize: line.answer ? Theme.fontBody : Theme.fontSmall
                 font.bold: true
             }
+            Label {
+                visible: line.answer && line.replyTime.length > 0
+                text: line.replyTime
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+            }
+            Item { Layout.fillWidth: true }
             IconButton {
                 visible: line.index === thread.controller.undoRow
                 iconPath: Icons.undo

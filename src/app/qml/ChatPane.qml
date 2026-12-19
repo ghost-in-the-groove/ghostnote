@@ -442,7 +442,7 @@ Rectangle {
                         contentItem: Icon {
                             path: pane.canStop ? "M6 6 H18 V18 H6 Z" : "M12 20 V4 M5 11 L12 4 L19 11"
                             solid: pane.canStop
-                            color: Theme.accentInk
+                            color: Theme.accentText
                         }
                         onClicked: pane.run(pane.canStop ? "chat.stop" : "chat.send")
                     }

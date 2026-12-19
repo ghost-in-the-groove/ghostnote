@@ -17,9 +17,10 @@ namespace {
 // Only note entry and navigation. Never resolve a file, another document,
 // the system clipboard or an arbitrary tool while waiting for permission.
 bool noteStep(std::string_view step) {
-    constexpr std::string_view verbs[]{
-        "note", "roll-add", "roll-move", "roll-length", "roll-remove", "caret", "duration",
-        "fret", "pitch",    "rest",      "right",       "left",        "voice", "delete"};
+    constexpr std::string_view verbs[]{"write",       "note",        "roll-add", "roll-move",
+                                       "roll-length", "roll-remove", "caret",    "duration",
+                                       "fret",        "pitch",       "rest",     "right",
+                                       "left",        "voice",       "delete"};
     return std::ranges::find(verbs, step.substr(0, step.find(' '))) != std::end(verbs);
 }
 
@@ -94,16 +95,17 @@ QVariantMap chatPreview(const ChatHost& host, const QString& arguments) {
     if (lines.isEmpty() || lines.size() > 64 || args.contains("help")) {
         return {};
     }
+    for (const auto& value : lines) {
+        if (!noteStep(value.toString().toStdString())) {
+            return {};
+        }
+    }
     try {
         const auto& original = host.song();
         core::Document scratch(original);
         auto state = host.stepState();
         for (const auto& value : lines) {
-            const auto step = value.toString().toStdString();
-            if (!noteStep(step)) {
-                return {};
-            }
-            steps::runStep(scratch, step, state);
+            steps::runStep(scratch, value.toString().toStdString(), state);
         }
         return compare(original, scratch.song());
     } catch (const std::exception&) {

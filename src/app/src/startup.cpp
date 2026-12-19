@@ -5112,12 +5112,12 @@ void Startup::queueCommands() {
     const auto palmMuted = [this] {
         return (editor_->caretEffects() & (1 << kPalmMute)) != 0;
     };
-    const auto chosen = [this, state] {
+    const auto chosen = [state] {
         return state->commandPalette != nullptr
                    ? state->commandPalette->property("chosenId").toString()
                    : QString();
     };
-    const auto shows = [this, state] {
+    const auto shows = [state] {
         return state->commandPalette != nullptr &&
                state->commandPalette->property("visible").toBool();
     };
@@ -5126,7 +5126,7 @@ void Startup::queueCommands() {
     // for it to go, as a person sees it go. Tooltips hold nothing.
     const auto anotherPopupShows = [this, state] {
         const auto objects = window_->findChildren<QObject*>();
-        return std::ranges::any_of(objects, [this, state](const QObject* object) {
+        return std::ranges::any_of(objects, [state](const QObject* object) {
             return object != state->commandPalette && object->inherits("QQuickPopup") &&
                    !object->inherits("QQuickToolTip") && object->property("visible").toBool();
         });
@@ -6005,7 +6005,7 @@ void Startup::queueHoldStill() {
         return pages != nullptr ? pages->property("contentY").toDouble() : -1.0;
     };
     // What a failure shows of the view, to tell why the caret moved.
-    const auto scene = [this, state, view, screenY, scroll] {
+    const auto scene = [state, view, screenY, scroll] {
         return QStringLiteral(
                    "the caret at %1 px of %2 by %3, scrolled from %4 to %5 px, zoom from "
                    "%6 to %7, held %8, a reveal pending: %9")
@@ -6026,7 +6026,7 @@ void Startup::queueHoldStill() {
     };
     steps_.emplace_back([this, state] {
         score_->newSong(QStringLiteral("electric-guitar"));
-        connect(score_, &ScoreDocument::caretHeld, score_, [this, state](double spaces, int pages) {
+        connect(score_, &ScoreDocument::caretHeld, score_, [state](double spaces, int pages) {
             state->heldBy = QStringLiteral("%1 staff spaces and %2 pages").arg(spaces).arg(pages);
         });
         return true;

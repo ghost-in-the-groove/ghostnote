@@ -47,6 +47,8 @@ using namespace core;
 constexpr std::string_view kFormatName = "ghostnote";
 // A rig file's rig.json says it is one (ADR-0414).
 constexpr std::string_view kRigFormatName = "ghostnote-rig";
+// A preset file says it is one (ADR-0457).
+constexpr std::string_view kPresetFormatName = "ghostnote-preset";
 // "generator" is this name and the version: "Ghostnote 0.1.0".
 constexpr std::string_view kGeneratorName = "Ghostnote ";
 
@@ -261,6 +263,42 @@ public:
         out_.key("rig");
         rig(value, false);
         assetList();
+        out_.endObject();
+        return std::move(out_).take();
+    }
+
+    // A preset file (ADR-0457): its name, its tags, and its one effect or its
+    // chain written as a song's chain writes them, with no identifier and no
+    // changes during the song.
+    std::string writePreset(const PresetFile& preset) {
+        out_.beginObject();
+        text("format", kPresetFormatName);
+        integer("formatVersion", kNativeFormatVersion);
+        text("generator", std::format("{}{}", kGeneratorName, version()));
+        text("name", preset.name);
+        if (!preset.tags.empty()) {
+            out_.key("tags");
+            out_.beginArray();
+            for (const std::string& tag : preset.tags) {
+                out_.string(tag);
+            }
+            out_.endArray();
+        }
+        if (preset.chain) {
+            out_.key("chain");
+            out_.beginArray();
+            for (const Effect& effect : preset.effects) {
+                out_.beginObject();
+                effectFields(effect);
+                out_.endObject();
+            }
+            out_.endArray();
+        } else {
+            out_.key("effect");
+            out_.beginObject();
+            effectFields(preset.effects.front());
+            out_.endObject();
+        }
         out_.endObject();
         return std::move(out_).take();
     }
@@ -1298,6 +1336,8 @@ private:
 // The keys of an effect in a chain that are not its parameters, and of a
 // block of a rig (ADR-0410).
 constexpr auto kEffectKeys = std::to_array<std::string_view>({"kind", "bypassed", "changes", "id"});
+// The keys of an effect of a preset that are not its parameters (ADR-0457).
+constexpr auto kPresetEffectKeys = std::to_array<std::string_view>({"kind", "bypassed"});
 constexpr auto kBlockKeys = std::to_array<std::string_view>(
     {"kind", "bypassed", "changes", "id", "from", "at", "follows", "assets"});
 // The highest identifier of a rig or a block song.json holds.
@@ -1378,6 +1418,62 @@ public:
             }
         }
         return tags;
+    }
+
+    // A preset file (ADR-0457): its name, its tags and its effect or chain.
+    // An effect of a kind this Ghostnote does not know is left out of a chain
+    // with a warning; a preset of one such effect cannot be read.
+    PresetFile readPreset(yyjson_val* root) {
+        if (!yyjson_is_obj(root)) {
+            fail("the document is not a JSON object");
+        }
+        if (optionalText(root, "format") != kPresetFormatName) {
+            fail("not a Ghostnote preset (missing \"format\": \"ghostnote-preset\")");
+        }
+        checkFormatVersion(root);
+        PresetFile preset;
+        preset.name = std::string(requiredText(root, "name"));
+        if (yyjson_val* tags = optionalArray(root, "tags")) {
+            Scope scope(*this, "tags");
+            std::string joined;
+            forEach(tags, [&](std::size_t, yyjson_val* tag) {
+                if (!yyjson_is_str(tag)) {
+                    fail("expected a tag as text");
+                }
+                joined += keyOf(tag);
+                joined += ',';
+            });
+            preset.tags = presetTags(joined);
+        }
+        yyjson_val* effect = optionalObject(root, "effect");
+        yyjson_val* chain = optionalArray(root, "chain");
+        if ((effect == nullptr) == (chain == nullptr)) {
+            fail("a preset holds an \"effect\" or a \"chain\"");
+        }
+        if (effect != nullptr) {
+            Scope scope(*this, "effect");
+            std::optional<Effect> read = readEffect(effect, kPresetEffectKeys);
+            if (!read) {
+                fail(std::format("an effect this Ghostnote does not know: {}",
+                                 requiredText(effect, "kind")));
+            }
+            read->bypassed = false;
+            preset.effects.push_back(std::move(*read));
+        } else {
+            Scope scope(*this, "chain");
+            if (yyjson_arr_size(chain) > kMaxEffects) {
+                fail(std::format("a chain holds at most {} effects", kMaxEffects));
+            }
+            preset.chain = true;
+            forEach(chain, [&](std::size_t, yyjson_val* entry) {
+                if (std::optional<Effect> read = readEffect(entry, kPresetEffectKeys)) {
+                    preset.effects.push_back(std::move(*read));
+                }
+            });
+        }
+        guarded([&] { checkPresetFile(preset); });
+        readGenerator(root);
+        return preset;
     }
 
     Song read(yyjson_val* root) {
@@ -3662,6 +3758,36 @@ std::expected<RigImport, FormatError> readRigBytes(std::span<const std::uint8_t>
     return readRigJson(parts->json, entries.get());
 }
 
+// The preset of a preset file's text, with its warnings.
+std::expected<PresetImport, FormatError> readPresetJson(std::string_view json) {
+    yyjson_read_err error{};
+    yyjson_doc* doc = yyjson_read_opts(const_cast<char*>(json.data()), json.size(),
+                                       YYJSON_READ_NOFLAG, &roomy::kAllocator, &error);
+    if (doc == nullptr) {
+        return std::unexpected(FormatError{
+            std::format("invalid JSON at byte {}: {}", error.pos, error.msg ? error.msg : "")});
+    }
+    const std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> owner(doc, yyjson_doc_free);
+    try {
+        Reader reader;
+        PresetImport result;
+        result.preset = reader.readPreset(yyjson_doc_get_root(doc));
+        result.leftOut = reader.leftOut();
+        if (auto warning = newerWarning(reader.generator())) {
+            result.warnings.push_back(std::move(*warning));
+            result.leftOut = true;
+        }
+        for (std::string& warning : reader.warnings()) {
+            result.warnings.push_back(std::move(warning));
+        }
+        return result;
+    } catch (const FormatError& failure) {
+        return std::unexpected(failure);
+    } catch (const std::exception& failure) {
+        return std::unexpected(FormatError{failure.what()});
+    }
+}
+
 } // namespace
 
 std::expected<ImportResult, FormatError> readSongJson(std::string_view json) {
@@ -3765,6 +3891,28 @@ std::expected<RigFileSummary, FormatError> readRigFileSummary(const std::filesys
 std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path) {
     return detail::readFile(path, detail::kDefaultImportBudget.maxFileBytes)
         .and_then([](const std::vector<std::uint8_t>& bytes) { return readRigBytes(bytes); });
+}
+
+std::string encodePresetFile(const PresetFile& preset) {
+    checkPresetFile(preset);
+    Writer writer;
+    return writer.writePreset(preset);
+}
+
+std::expected<PresetImport, FormatError> readPresetFile(std::string_view json) {
+    return readPresetJson(json);
+}
+
+void savePresetFile(const PresetFile& preset, const std::filesystem::path& path) {
+    detail::writeFileAtomically(path, encodePresetFile(preset));
+}
+
+std::expected<PresetImport, FormatError> openPresetFile(const std::filesystem::path& path) {
+    return detail::readFile(path, kMaxPresetFileBytes)
+        .and_then([](const std::vector<std::uint8_t>& bytes) {
+            return readPresetJson(
+                std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        });
 }
 
 } // namespace ghostnote::io

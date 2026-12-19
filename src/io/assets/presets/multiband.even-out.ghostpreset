@@ -1,0 +1,13 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Even out",
+  "tags": [
+    "master",
+    "gentle"
+  ],
+  "effect": {
+    "kind": "multiband",
+    "depth": 30
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Drum punch",
+  "tags": [
+    "drums",
+    "punch"
+  ],
+  "effect": {
+    "kind": "compressor",
+    "threshold": -18,
+    "ratio": 4,
+    "attack": 25,
+    "release": 80,
+    "knee": 3,
+    "character": "punch",
+    "mix": 70
+  }
+}

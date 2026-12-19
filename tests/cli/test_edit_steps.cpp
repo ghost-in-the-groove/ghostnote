@@ -301,7 +301,8 @@ TEST_CASE("Edit steps: every name a step takes is in its forms or listed by a co
         const bool listed = error->hint().contains("ghostnote-cli instruments") ||
                             error->hint().contains("ghostnote-cli keys") ||
                             error->hint().contains("ghostnote-cli tunings") ||
-                            error->hint().contains("ghostnote-cli effects");
+                            error->hint().contains("ghostnote-cli effects") ||
+                            error->hint().contains("ghostnote-cli presets");
         for (const std::string& name : error->valid()) {
             CAPTURE(step, name, error->hint());
             CHECK((words.contains(name) || listed));
@@ -422,7 +423,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 160);
+    CHECK(verbs.size() == 161);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});

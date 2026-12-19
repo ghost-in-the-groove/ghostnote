@@ -221,6 +221,7 @@ Item {
         footer: Item {
             width: (root.editor.count > 0 ? root.gap : 0) + root.cardWidth
                    + (root.editor.count === 0 ? emptyLine.width + 16 : 0)
+                   + (chainPresets.visible && root.editor.count > 0 ? chainPresets.width + root.gap : 0)
                    + (rigDoor.visible ? rigDoor.width + (root.editor.count > 0 ? root.gap : 16) : 0)
             height: cards.height
 
@@ -270,6 +271,35 @@ Item {
                 }
             }
 
+            // The presets of whole chains (ADR-0457): after the card that adds
+            // an effect, or under the sentence of an empty chain.
+            TextButton {
+                id: chainPresets
+
+                objectName: "effectChainPresets"
+                visible: root.editor.ready && !root.viewing
+                x: root.editor.count === 0 ? emptyLine.x : addCard.x + addCard.width + root.gap
+                y: root.editor.count === 0 ? emptyLine.y + emptyLine.height + 8
+                                           : (addCard.height - height) / 2
+                implicitHeight: Theme.toolSmall
+                iconPath: Icons.chevronDown
+                text: qsTr("Chain presets")
+                Accessible.name: qsTr("Presets of the whole chain")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("Choose a whole chain of effects, or save this one")
+                onClicked: chainPresetPopup.opened ? chainPresetPopup.close()
+                                                   : chainPresetPopup.open()
+
+                EffectPresetPopup {
+                    id: chainPresetPopup
+
+                    objectName: "chainPresetPopup"
+                    y: chainPresets.height + 2
+                    chainEditor: root.editor
+                }
+            }
+
             // The door to the guitar rig the track's sound goes through
             // before this chain.
             AbstractButton {
@@ -278,7 +308,9 @@ Item {
                 objectName: "effectsRigDoor"
                 visible: root.rigName.length > 0 && !root.viewing
                 x: root.editor.count === 0 ? emptyLine.x + emptyLine.width + 16
-                                           : addCard.x + addCard.width + root.gap
+                                           : (chainPresets.visible ? chainPresets.x + chainPresets.width
+                                                                   : addCard.x + addCard.width)
+                                             + root.gap
                 width: Math.max(120, doorLabel.implicitWidth + 40)
                 height: Math.min(root.cardHeight, 56)
                 focusPolicy: Qt.TabFocus

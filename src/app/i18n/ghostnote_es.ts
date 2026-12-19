@@ -1514,6 +1514,18 @@
         </translation>
     </message>
     <message>
+        <source>Chain presets</source>
+        <translation>Preajustes de cadena</translation>
+    </message>
+    <message>
+        <source>Presets of the whole chain</source>
+        <translation>Preajustes de la cadena completa</translation>
+    </message>
+    <message>
+        <source>Choose a whole chain of effects, or save this one</source>
+        <translation>Elige una cadena de efectos completa, o guarda esta</translation>
+    </message>
+    <message>
         <source>Rig: %1</source>
         <translation>Rig: %1</translation>
     </message>
@@ -1585,6 +1597,50 @@
         <translation>Anular %1</translation>
     </message>
     <message>
+        <source>%1 (changed)</source>
+        <translation>%1 (cambiado)</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>Presets of %1</source>
+        <translation>Preajustes de %1</translation>
+    </message>
+    <message>
+        <source>Choose a preset, hearing each as you go, or save these values</source>
+        <translation>Elige un preajuste, oyendo cada uno al pasar, o guarda estos valores</translation>
+    </message>
+    <message>
+        <source>Setting %1 of two: switch to the other</source>
+        <translation>Ajuste %1 de dos: cambia al otro</translation>
+    </message>
+    <message>
+        <source>Switch to setting B</source>
+        <translation>Cambiar al ajuste B</translation>
+    </message>
+    <message>
+        <source>Switch to setting A</source>
+        <translation>Cambiar al ajuste A</translation>
+    </message>
+    <message>
+        <source>A → B</source>
+        <translation>A → B</translation>
+    </message>
+    <message>
+        <source>B → A</source>
+        <translation>B → A</translation>
+    </message>
+    <message>
+        <source>Copy A to B</source>
+        <translation>Copiar A en B</translation>
+    </message>
+    <message>
+        <source>Copy B to A</source>
+        <translation>Copiar B en A</translation>
+    </message>
+    <message>
         <source>Reset</source>
         <translation>Restablecer</translation>
     </message>
@@ -1599,6 +1655,73 @@
     <message>
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectPresetPopup</name>
+    <message>
+        <source>Find a chain preset</source>
+        <translation>Buscar un preajuste de cadena</translation>
+    </message>
+    <message>
+        <source>Find a preset</source>
+        <translation>Buscar un preajuste</translation>
+    </message>
+    <message>
+        <source>Chain presets</source>
+        <translation>Preajustes de cadena</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Yours</source>
+        <translation>Tuyos</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>Borrar %1</translation>
+    </message>
+    <message>
+        <source>No preset has those words.</source>
+        <translation>Ningún preajuste tiene esas palabras.</translation>
+    </message>
+    <message>
+        <source>No preset yet.</source>
+        <translation>Aún no hay preajustes.</translation>
+    </message>
+    <message>
+        <source>Its effects differ from the chain&apos;s: heard once chosen.</source>
+        <translation>Sus efectos no son los de la cadena: se oye al elegirlo.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Write these values over %1</source>
+        <translation>Escribir estos valores sobre %1</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Guardar como…</translation>
+    </message>
+    <message>
+        <source>Name of the preset</source>
+        <translation>Nombre del preajuste</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Etiquetas, separadas por comas</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>
@@ -10273,6 +10396,21 @@
             <numerusform>Una cadena tiene como máximo %n efectos.</numerusform>
         </translation>
     </message>
+    <message>
+        <source>A chain with no effect makes no preset.</source>
+        <translation>Una cadena sin efectos no hace un preajuste.</translation>
+    </message>
+    <message>
+        <source>A preset needs a name of 1 to %1 characters.</source>
+        <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::EffectEditor</name>
+    <message>
+        <source>A preset needs a name of 1 to %1 characters.</source>
+        <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::EffectMacro</name>
@@ -10562,6 +10700,106 @@
     <message>
         <source>Ambience</source>
         <translation>Ambiente</translation>
+    </message>
+    <message>
+        <source>Gentle glue</source>
+        <translation>Pegamento suave</translation>
+    </message>
+    <message>
+        <source>Even picking</source>
+        <translation>Púa pareja</translation>
+    </message>
+    <message>
+        <source>Steady bass</source>
+        <translation>Bajo firme</translation>
+    </message>
+    <message>
+        <source>Drum punch</source>
+        <translation>Pegada de batería</translation>
+    </message>
+    <message>
+        <source>Warm tape</source>
+        <translation>Cinta cálida</translation>
+    </message>
+    <message>
+        <source>Tube edge</source>
+        <translation>Filo de válvula</translation>
+    </message>
+    <message>
+        <source>Gentle warmth</source>
+        <translation>Calidez suave</translation>
+    </message>
+    <message>
+        <source>Lo-fi crush</source>
+        <translation>Aplastado lo-fi</translation>
+    </message>
+    <message>
+        <source>Snappy attack</source>
+        <translation>Ataque vivo</translation>
+    </message>
+    <message>
+        <source>Tighter tails</source>
+        <translation>Colas más cortas</translation>
+    </message>
+    <message>
+        <source>More room</source>
+        <translation>Más sala</translation>
+    </message>
+    <message>
+        <source>Transparent catch</source>
+        <translation>Tope transparente</translation>
+    </message>
+    <message>
+        <source>Loud master</source>
+        <translation>Máster fuerte</translation>
+    </message>
+    <message>
+        <source>Headroom</source>
+        <translation>Margen</translation>
+    </message>
+    <message>
+        <source>Even out</source>
+        <translation>Igualar</translation>
+    </message>
+    <message>
+        <source>Tame the lows</source>
+        <translation>Domar los graves</translation>
+    </message>
+    <message>
+        <source>Soften the highs</source>
+        <translation>Suavizar los agudos</translation>
+    </message>
+    <message>
+        <source>Mono check</source>
+        <translation>Comprobar en mono</translation>
+    </message>
+    <message>
+        <source>Mono lows</source>
+        <translation>Graves en mono</translation>
+    </message>
+    <message>
+        <source>Wider</source>
+        <translation>Más ancho</translation>
+    </message>
+    <message>
+        <source>Six decibels down</source>
+        <translation>Seis decibelios menos</translation>
+    </message>
+    <message>
+        <source>Clean guitar polish</source>
+        <translation>Guitarra limpia pulida</translation>
+    </message>
+    <message>
+        <source>Tight bass</source>
+        <translation>Bajo ajustado</translation>
+    </message>
+    <message>
+        <source>Lead in a space</source>
+        <translation>Solista en un espacio</translation>
+    </message>
+    <message>
+        <source>Master finish</source>
+        <translation>Acabado de máster</translation>
     </message>
 </context>
 <context>
@@ -13308,6 +13546,10 @@
     <message>
         <source>Apply preset</source>
         <translation>Aplicar preajuste</translation>
+    </message>
+    <message>
+        <source>Apply chain preset</source>
+        <translation>Aplicar preajuste de cadena</translation>
     </message>
     <message>
         <source>Add rig</source>

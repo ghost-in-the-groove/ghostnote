@@ -12,6 +12,7 @@
 #include <QList>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -55,6 +56,14 @@ class RigEditor;
 class RigFiles : public QObject {
     Q_OBJECT
     QML_ELEMENT
+public:
+    /// What core says of a built-in cabinet, in the window's language: core has
+    /// no translations, so the words it writes are looked up here as written.
+    [[nodiscard]] static QString cabinetDescription(const std::string& words);
+    /// The words of the built-in cabinets that the translation files hold.
+    [[nodiscard]] static QStringList cabinetWords();
+
+private:
     Q_PROPERTY(QObject* editor READ editor WRITE setEditor NOTIFY editorChanged)
     /// The audio controller whose timings say the size a capture plays.
     Q_PROPERTY(AudioController* audio READ audio WRITE setAudio NOTIFY editorChanged)

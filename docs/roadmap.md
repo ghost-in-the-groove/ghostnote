@@ -768,8 +768,15 @@ limits.
         `+21.48 ms` / `~134 ns/note` with `startOffset` reorder,
         `docs/performance.md`)
   - [x] The audio thread as it is: nothing it does allocates or locks
-  - [ ] The panel's memory, the processor while it follows playback and the
-        time of an edit made in it recorded in `docs/performance.md`
+  - [x] The panel's memory, the processor while it follows playback and the
+        time of an edit made in it recorded in `docs/performance.md` (2026-12-19
+        `release` package + `bench`: `+10.6`/`+29.5 MiB` WS and `+0.0`/`+14.7 MiB`
+        private idle, `+28.0`/`+27.2 MiB` WS and `+15.8`/`+11.9 MiB` private
+        playing on `large`/`huge`; playback follow `+4.15 %`/`+4.87 %` of 1 core
+        at `62.4`/`62.6 frames/s` with `0` extra wake-ups and `0` audio overruns;
+        live drag preview `102.65 µs`, `NotesLaneView::paint` `8.33 ms`,
+        `ScoreDocument` edit dispatch `0.64–0.73 ms` and full round-trip
+        `40.4–47.8 ms`)
 - [ ] Simple, done for the player, nothing lost: held by tests and by the app's
       smoke test
   - [ ] Few controls and no settings to make it work: what it needs it takes
@@ -2104,7 +2111,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-16](editor-plan.md#se-16-insert-or-duplicate-several-measures) Insert or duplicate several measures
 - [x] [SE-17](editor-plan.md#se-17-turn-a-selected-passage-into-a-section) Turn a selected passage into a section
 - [x] [SE-18](editor-plan.md#se-18-group-writing-tools-on-the-left) Group writing tools on the left
-- [ ] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
+- [x] [SE-19](editor-plan.md#se-19-expose-measure-and-structure-commands) Expose measure and structure commands
 - [x] [SE-20](editor-plan.md#se-20-give-each-tuplet-a-musical-icon) Give each tuplet a musical icon
 - [x] [SE-21](editor-plan.md#se-21-control-rhythm-on-tablature-per-track) Control rhythm on tablature per track
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM

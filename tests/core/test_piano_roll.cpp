@@ -1063,3 +1063,156 @@ TEST_CASE("Piano roll: humanizeRollNotes is deterministic, bounded, chain-aware,
     multiDoc.undo();
     CHECK(multiDoc.song() == beforeMultiHumanize);
 }
+
+TEST_CASE(
+    "Piano roll: moveRollNote guards natural harmonic frets and preserves ties, undo, and redo",
+    "[core][piano-roll][harmonic]") {
+    Document doc(makeSong("electric-guitar", 3));
+    // String 4 open = D3 (50). Place D4 (62) at fret 12 and mark as natural harmonic.
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 62, kQuarter, 4));
+    applyEntry(doc, setHarmonic(doc.song(), Caret{.beat = 0, .string = 4}, HarmonicKind::Natural));
+    REQUIRE(doc.song().track(0).staff(0).measure(0).voices[0].beats[0].notes[0].effects.harmonic ==
+            Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 120});
+
+    const RollNoteRef ref0{.measure = 0, .beat = 0, .note = 0};
+    const Song beforeRefusal = doc.song();
+    const std::size_t undoBefore = doc.undoCount();
+
+    // Moving to frets without a natural harmonic node (fret 6 = 56, fret 1 = 51, fret 0 = 50)
+    // refuses NoNaturalHarmonic and leaves the song untouched.
+    for (const int badMidi : {56, 51, 50}) {
+        const Entry refused = moveRollNote(doc.song(), ref0, 0, Fraction(1, 4), badMidi);
+        CHECK(refused.command == nullptr);
+        CHECK(refused.refused == Refusal::NoNaturalHarmonic);
+        CHECK(doc.song() == beforeRefusal);
+        CHECK(doc.undoCount() == undoBefore);
+    }
+
+    // Moving to fret 7 (A3 = 57) succeeds and updates fretTenths to 70.
+    applyEntry(doc, moveRollNote(doc.song(), ref0, 0, Fraction(1, 4), 57), "Move note");
+    {
+        const Voice& v0 = doc.song().track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() == 2);
+        const Note& moved = v0.beats[1].notes[0];
+        CHECK(moved.position == FretPosition{.string = 4, .fret = 7});
+        CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    }
+    const Song afterFret7 = doc.song();
+
+    // Moving to fret 5 (G3 = 55) succeeds and updates fretTenths to 50.
+    const RollNoteRef refAtQuarter{.measure = 0, .beat = 1, .note = 0};
+    applyEntry(doc, moveRollNote(doc.song(), refAtQuarter, 0, Fraction(1, 2), 55), "Move note");
+    {
+        const Voice& v0 = doc.song().track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() == 3);
+        const Note& moved = v0.beats[2].notes[0];
+        CHECK(moved.position == FretPosition{.string = 4, .fret = 5});
+        CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 50});
+    }
+    const Song afterFret5 = doc.song();
+
+    // Undo and redo stay intact.
+    doc.undo();
+    CHECK(doc.song() == afterFret7);
+    doc.undo();
+    CHECK(doc.song() == beforeRefusal);
+    doc.redo();
+    CHECK(doc.song() == afterFret7);
+    doc.redo();
+    CHECK(doc.song() == afterFret5);
+
+    // Artificial harmonic is not restricted to natural harmonic nodes.
+    Document artDoc(makeSong("electric-guitar", 1));
+    applyEntry(artDoc,
+               addRollNote(artDoc.song(), RollPlace{.offset = Fraction(0)}, 62, kQuarter, 4));
+    applyEntry(artDoc,
+               setHarmonic(artDoc.song(), Caret{.beat = 0, .string = 4}, HarmonicKind::Artificial));
+    applyEntry(
+        artDoc,
+        moveRollNote(artDoc.song(), RollNoteRef{.beat = 0, .note = 0}, 0, Fraction(1, 4), 51),
+        "Move note");
+    {
+        const Note& artNote =
+            artDoc.song().track(0).staff(0).measure(0).voices[0].beats[1].notes[0];
+        CHECK(artNote.position == FretPosition{.string = 4, .fret = 1});
+        CHECK(artNote.effects.harmonic ==
+              Harmonic{.kind = HarmonicKind::Artificial, .fretTenths = 120});
+    }
+
+    // Fallback string choice prefers a harmonic fret when preferred string cannot reach.
+    Document fallbackDoc(makeSong("electric-guitar", 1));
+    applyEntry(fallbackDoc,
+               addRollNote(fallbackDoc.song(), RollPlace{.offset = Fraction(0)}, 76, kQuarter, 1));
+    applyEntry(fallbackDoc, setHarmonic(fallbackDoc.song(), Caret{.beat = 0, .string = 1},
+                                        HarmonicKind::Natural));
+    // C4 (60) is unreachable on string 1 (E4 = 64); string 2 fret 1 has no harmonic,
+    // while string 3 (G3 = 55) fret 5 does.
+    applyEntry(
+        fallbackDoc,
+        moveRollNote(fallbackDoc.song(), RollNoteRef{.beat = 0, .note = 0}, 0, Fraction(1, 4), 60),
+        "Move note");
+    {
+        const Note& moved =
+            fallbackDoc.song().track(0).staff(0).measure(0).voices[0].beats[1].notes[0];
+        CHECK(moved.position == FretPosition{.string = 3, .fret = 5});
+        CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 50});
+    }
+
+    // Moving onto an existing matching note at a non-harmonic fret still refuses.
+    Document dupDoc(makeSong("electric-guitar", 1));
+    applyEntry(dupDoc,
+               addRollNote(dupDoc.song(), RollPlace{.offset = Fraction(0)}, 51, kQuarter, 4));
+    applyEntry(dupDoc,
+               addRollNote(dupDoc.song(), RollPlace{.offset = Fraction(1, 4)}, 62, kQuarter, 4));
+    applyEntry(dupDoc,
+               setHarmonic(dupDoc.song(), Caret{.beat = 1, .string = 4}, HarmonicKind::Natural));
+    const Song beforeDupRefusal = dupDoc.song();
+    const Entry dupRefused =
+        moveRollNote(dupDoc.song(), RollNoteRef{.beat = 1, .note = 0}, 0, Fraction(0), 51);
+    CHECK(dupRefused.command == nullptr);
+    CHECK(dupRefused.refused == Refusal::NoNaturalHarmonic);
+    CHECK(dupDoc.song() == beforeDupRefusal);
+
+    // Cross-barline tied natural harmonic: refused moves keep tie chain intact; valid moves
+    // preserve tie and update fretTenths across both slices, with clean undo/redo.
+    Document tieDoc(makeSong("electric-guitar", 3));
+    applyEntry(tieDoc, addRollNote(tieDoc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)},
+                                   62, kHalf, 4));
+    applyEntry(tieDoc, setHarmonic(tieDoc.song(), Caret{.measure = 0, .beat = 1, .string = 4},
+                                   HarmonicKind::Natural));
+    // Propagate natural harmonic onto the tied continuation as toggleEffect/tie does.
+    tieDoc.execute(setHarmonic(tieDoc.song(), Caret{.measure = 1, .beat = 0, .string = 4},
+                               HarmonicKind::Natural)
+                       .command);
+    const Song beforeTieMove = tieDoc.song();
+
+    const RollNoteRef tieAttack{.measure = 0, .beat = 1, .note = 0};
+    for (const int badMidi : {56, 51}) {
+        const Entry refused = moveRollNote(tieDoc.song(), tieAttack, 1, Fraction(3, 4), badMidi);
+        CHECK(refused.command == nullptr);
+        CHECK(refused.refused == Refusal::NoNaturalHarmonic);
+        CHECK(tieDoc.song() == beforeTieMove);
+    }
+
+    applyEntry(tieDoc, moveRollNote(tieDoc.song(), tieAttack, 1, Fraction(3, 4), 57), "Move note");
+    {
+        const Staff& staff = tieDoc.song().track(0).staff(0);
+        REQUIRE(staff.measure(1).voices[0].beats.size() == 2);
+        REQUIRE(staff.measure(2).voices[0].beats.size() == 1);
+        const Note& movedAttack = staff.measure(1).voices[0].beats[1].notes[0];
+        const Note& movedCont = staff.measure(2).voices[0].beats[0].notes[0];
+        CHECK(movedAttack.position == FretPosition{.string = 4, .fret = 7});
+        CHECK_FALSE(movedAttack.effects.tiedFromPrevious);
+        CHECK(movedAttack.effects.harmonic ==
+              Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+        CHECK(movedCont.position == FretPosition{.string = 4, .fret = 7});
+        CHECK(movedCont.effects.tiedFromPrevious);
+        CHECK(movedCont.effects.harmonic ==
+              Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    }
+    const Song afterTieMove = tieDoc.song();
+    tieDoc.undo();
+    CHECK(tieDoc.song() == beforeTieMove);
+    tieDoc.redo();
+    CHECK(tieDoc.song() == afterTieMove);
+}

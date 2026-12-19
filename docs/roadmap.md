@@ -745,10 +745,10 @@ limits.
 - [ ] As light as the score: measured with heavy use (`ghostnote.py usage`,
       `docs/performance.md`) on the large and huge songs, the lower panel open,
       playing and edited, before and after each task
-  - [ ] Nothing held twice: the panel draws the sequence and the mix points
+  - [x] Nothing held twice: the panel draws the sequence and the mix points
         playback already holds (ADR-0110), with no copy of the song or of the
         sequence of its own
-  - [ ] Only what shows is drawn: the notes in view found by their time, the
+  - [x] Only what shows is drawn: the notes in view found by their time, the
         other tracks' included, drawn as one item rather than an item per note,
         and drawn again only when what shows changes
   - [ ] A drag costs one edit: while a bar, a stalk or a point moves, only the
@@ -767,7 +767,7 @@ limits.
         `+11.52 ms` / `~72 ns/note` for `playedLength`+`velocity` and
         `+21.48 ms` / `~134 ns/note` with `startOffset` reorder,
         `docs/performance.md`)
-  - [ ] The audio thread as it is: nothing it does allocates or locks
+  - [x] The audio thread as it is: nothing it does allocates or locks
   - [ ] The panel's memory, the processor while it follows playback and the
         time of an edit made in it recorded in `docs/performance.md`
 - [ ] Simple, done for the player, nothing lost: held by tests and by the app's

@@ -4114,3 +4114,16 @@ Notes and limits:
 - **Sustained vs editing medians**: median callback times were lower under `--type-notes 40` than under `--hold 10` while `sequences: 40 asked, 40 run` replaced the playing sequence every ~200 ms; sustained-polyphony cost is captured by the idle rows and edit-reload contention by the editing rows.
 - **Grand Piano SoundFont reference**: in a preliminary pass on the unmodified `usage.py` song (which omits `<midi-program>` and imports all 20 tracks as Grand Piano), `MuseScore_General.sf3` stayed heavier (`1452.7–1479.3 µs` median, `2515.5–3363.7 µs` worst, `25.2–33.6 %`, `0` overruns in app idle; `1.43–8.84 ms` first sample in CLI play), confirming headroom even with denser SoundFont voices.
 - **Not measured**: acoustic speaker/microphone round-trip latency beyond callback entry and driver-reported output latency (`441` frames / `10.0 ms`), `firstSample` directly inside `ghostnote.exe` (reported by `ghostnote-cli play`), and hardware/driver glitches occurring outside callback execution time.
+
+## Retired song and bank tidy while paused (`AUDIO-3`)
+
+**2026-12-18, `release` preset (`RelWithDebInfo`, MSVC 19.44, Windows 11, AMD Ryzen 9 5900X).**
+Measured on the 20-track 500-measure song (`160,000` notes) in `ghostnote_app_tests` (`std::chrono::steady_clock` medians over 5 rounds for `Player::publish()` / `Player::tidy()`, and `PROCESS_MEMORY_COUNTERS_EX` in `AudioController` while paused before vs after the 100 ms single-shot `tidyTimer_`):
+
+| Scenario | `publish()` | `tidy()` median / max | Before tidy (WS / Private) | After tidy (WS / Private) | Released |
+|---|---:|---:|---|---|---|
+| 20-track `FluidR3Mono_GM.sf3` (`14.5 MB` SF3) -> built-in | 0.046 ms | 6.654 / 7.098 ms | 189.09 / 182.65 MiB | 144.00 / 129.71 MiB | -45.09 / -52.94 MiB |
+| 20-track built-in song replacement | 0.035 ms | 0.605 / 0.671 ms | - | - | - |
+| 20-track `128 MiB` `SoundBank` -> built-in | - | - | 284.57 / 269.75 MiB | 145.23 / 130.71 MiB | -139.34 / -139.04 MiB |
+
+Because `Player::tidy()` stays under `7.1 ms` even when tearing down 20 FluidSynth instances and a shared SoundFont on a 20-track song, deletion stays on the interface thread via the 100 ms single-shot `tidyTimer_` in `AudioController`.

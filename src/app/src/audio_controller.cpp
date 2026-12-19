@@ -172,6 +172,11 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     transportTimer_.setInterval(16ms);
     transportTimer_.setTimerType(Qt::PreciseTimer);
     connect(&transportTimer_, &QTimer::timeout, this, &AudioController::pollTransport);
+    // One-shot sweep after publishing while paused so retired songs and banks
+    // are freed without waiting for the next Play, Seek, or Edit (AUDIO-3).
+    tidyTimer_.setSingleShot(true);
+    tidyTimer_.setInterval(100ms);
+    connect(&tidyTimer_, &QTimer::timeout, this, &AudioController::tidyRetired);
     setRigTimings(std::make_unique<ghostnote::app::RigTimings>());
 }
 
@@ -179,6 +184,7 @@ AudioController::~AudioController() {
     if (recordingGenerationToken_) {
         recordingGenerationToken_->fetch_add(1, std::memory_order_acq_rel);
     }
+    tidyTimer_.stop();
     recordingLane_.drop();
     if (recordingController_) {
         disconnect(recordingController_, nullptr, this, nullptr);
@@ -250,6 +256,7 @@ void AudioController::clearActiveRecording() {
     if (recordingGenerationToken_) {
         recordingGenerationToken_->store(recordingGeneration_, std::memory_order_release);
     }
+    tidyTimer_.stop();
     recordingLane_.drop();
     activeRecordingPath_.clear();
     activeRecordingStream_.reset();
@@ -464,6 +471,8 @@ QString AudioController::outputDeviceName() const {
 // General, and the interface goes on meanwhile. The player is silent until
 // the song is published.
 void AudioController::makePlayer() {
+    tidyTimer_.stop();
+    mayHaveRetired_ = false;
     dropNextPass();
     session_.reset(); // it drives the player that goes
     player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
@@ -889,6 +898,7 @@ void AudioController::publishSequence(
     if (!player_->publish(std::move(prepared))) {
         return; // prepared for the player before a device rate change
     }
+    mayHaveRetired_ = true;
     if (placed_) {
         carryLoop(*placed_, *sequence); // so does the loop
     }
@@ -929,6 +939,8 @@ void AudioController::publishSequence(
     if (playWhenLoaded_ && !waitingForAudition()) {
         playWhenLoaded_ = false;
         playLoaded();
+    } else if (!player_->isPlaying()) {
+        tidyTimer_.start();
     }
 }
 
@@ -1026,6 +1038,7 @@ void AudioController::playLoaded() {
     if (listen_) {
         listen_->started = true;
     }
+    tidyTimer_.stop();
     transportTimer_.start();
     pollTransport();
 }
@@ -1117,6 +1130,16 @@ void AudioController::pollTransport() {
     }
     if (!playing) {
         transportTimer_.stop();
+        if (mayHaveRetired_ && !tidyTimer_.isActive()) {
+            tidyTimer_.start();
+        }
+    }
+}
+
+void AudioController::tidyRetired() {
+    mayHaveRetired_ = false;
+    if (player_) {
+        player_->tidy();
     }
 }
 
@@ -1185,6 +1208,8 @@ void AudioController::followDeviceRate() {
             // called.
             device_.setSource(next.get());
             player_ = std::move(next);
+            tidyTimer_.stop();
+            mayHaveRetired_ = false;
             emit playerChanged();
             // A song still being prepared for the old player is prepared
             // again for this one.
@@ -2051,6 +2076,9 @@ void AudioController::useSoundBank() {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {
             loadSequence();
+        } else if (!player_->isPlaying()) {
+            mayHaveRetired_ = true;
+            tidyTimer_.start();
         }
     }
 }

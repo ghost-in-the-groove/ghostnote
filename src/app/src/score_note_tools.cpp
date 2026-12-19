@@ -107,18 +107,25 @@ QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
     return result;
 }
 
-void ScoreNotePicker::transpose(ScoreDocument* document, int steps) const {
-    if (!document || !document->editedSong() || !document->hasRollSelection()) {
-        return;
+QString ScoreNotePicker::description(ScoreDocument* document, int page, QPointF point) const {
+    const auto picked = pick(document, page, point);
+    if (!picked) {
+        return {};
     }
-    const auto ref = document->rollSelection().front();
-    const auto& voice = document->editedSong()
-                            ->track(ref.track)
-                            .staff(ref.staff)
-                            .measure(ref.measure)
-                            .voices[ref.voice];
-    const int key = voice.beats[ref.beat].notes[ref.note].pitch.midiNumber();
-    move(*document, ref, ref.measure, voice.startOf(ref.beat), key + steps);
+    const auto& ref = picked->ref;
+    const auto& beat = document->editedSong()
+                           ->track(ref.track)
+                           .staff(ref.staff)
+                           .measure(ref.measure)
+                           .voices[ref.voice]
+                           .beats[ref.beat];
+    const auto& note = beat.notes[ref.note];
+    const auto length = beat.duration.length();
+    return QStringLiteral("%1   %2/%3   MIDI %4")
+        .arg(QString::fromStdString(note.pitch.toString()))
+        .arg(length.numerator())
+        .arg(length.denominator())
+        .arg(picked->key);
 }
 
 void ScoreNotePicker::drop(ScoreDocument* document, int page, QPointF from, QPointF to,

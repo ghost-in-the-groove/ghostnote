@@ -6,6 +6,8 @@
 #include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+
 namespace {
 void waitForPage(ghostnote::app::ScoreDocument& document) {
     QElapsedTimer timer;
@@ -32,6 +34,12 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     REQUIRE(notes.size() == 4);
     const QPointF first(notes.front().centre.x, notes.front().centre.y);
     const QPointF last(notes.back().centre.x, notes.back().centre.y);
+    const auto page = document.page(0);
+    const auto head =
+        std::ranges::find(page->glyphs, notation::Role::Notehead, &notation::GlyphItem::role);
+    REQUIRE(head != page->glyphs.end());
+    REQUIRE(tools.hit(&document, 0, QPointF(head->origin.x + 0.6, head->origin.y)));
+    REQUIRE(tools.description(&document, 0, first).contains(QStringLiteral("MIDI 64")));
     REQUIRE_FALSE(tools.tap(&document, 0, {}, 0));
     REQUIRE(tools.tap(&document, 0, first, 0));
     REQUIRE(document.rollSelectionCount() == 1);
@@ -43,4 +51,21 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     tools.marquee(&document, 0, QRectF(last, first), false);
     REQUIRE(document.rollSelectionCount() == 2);
     REQUIRE(tools.boxes(&document, 0).size() == 4);
+    REQUIRE(tools.tap(&document, 0, first, 0));
+    tools.drop(&document, 0, first, first - QPointF(0, notes.front().space), false);
+    waitForPage(document);
+    const auto firstKey = [&] {
+        return document.editedSong()
+            ->track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats.front()
+            .notes.front()
+            .pitch.midiNumber();
+    };
+    REQUIRE(firstKey() == 65);
+    document.undo();
+    waitForPage(document);
+    REQUIRE(firstKey() == 64);
 }

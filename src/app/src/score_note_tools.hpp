@@ -18,6 +18,6 @@ public:
     Q_INVOKABLE QVariantList boxes(ScoreDocument* document, int page) const;
     Q_INVOKABLE void drop(ScoreDocument* document, int page, QPointF from, QPointF to,
                           bool copy) const;
-    Q_INVOKABLE void transpose(ScoreDocument* document, int steps) const;
+    Q_INVOKABLE QString description(ScoreDocument* document, int page, QPointF point) const;
 };
 } // namespace ghostnote::app

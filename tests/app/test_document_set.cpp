@@ -811,12 +811,16 @@ TEST_CASE(
     CHECK(left.front().toMap().value(QStringLiteral("title")).toString() ==
           QStringLiteral("Crashed"));
 
+    // The song goes into the empty one shown, which writes a copy of its own.
+    ScoreDocument* recovered = songs.current();
+    bool written = false;
+    QObject::connect(recovered, &ScoreDocument::recoveryWritten, [&written] { written = true; });
     REQUIRE(songs.recover(left.front().toMap().value(QStringLiteral("file")).toString()));
-    REQUIRE(settle([&] { return allReady(songs); }));
-    const ScoreDocument* recovered = songs.current();
+    REQUIRE(songs.current() == recovered);
+    REQUIRE(settle([&] { return allReady(songs) && written; }));
     CHECK(recovered->songTitle() == QStringLiteral("Crashed"));
     CHECK(recovered->modified());
     CHECK(recovered->source().isEmpty());
-    // The run's own copy holds the song now.
-    CHECK(songs.recoverable().isEmpty());
+    // The run's own copy holds the song now: the one left is offered no more.
+    CHECK(recovered->recoverable().isEmpty());
 }

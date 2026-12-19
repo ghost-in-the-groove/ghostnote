@@ -1635,50 +1635,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>Whole</source>
-        <translation>Redonda</translation>
-    </message>
-    <message>
-        <source>Half</source>
-        <translation>Blanca</translation>
-    </message>
-    <message>
-        <source>Quarter</source>
-        <translation>Negra</translation>
-    </message>
-    <message>
-        <source>Eighth</source>
-        <translation>Corchea</translation>
-    </message>
-    <message>
-        <source>16th</source>
-        <translation>Semicorchea</translation>
-    </message>
-    <message>
-        <source>32nd</source>
-        <translation>Fusa</translation>
-    </message>
-    <message>
-        <source>64th</source>
-        <translation>Semifusa</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Con puntillo</translation>
-    </message>
-    <message>
-        <source>%1-tuplet</source>
-        <translation>Grupo de %1</translation>
-    </message>
-    <message>
-        <source>V%1</source>
-        <translation>V%1</translation>
-    </message>
-    <message>
-        <source>Write</source>
-        <translation>Escribir</translation>
-    </message>
-    <message>
         <source>Slur</source>
         <translation>Ligadura de expresión</translation>
     </message>
@@ -1719,32 +1675,12 @@
         <translation>Mantener</translation>
     </message>
     <message>
-        <source>Voice %1</source>
-        <translation>Voz %1</translation>
-    </message>
-    <message>
-        <source>Entry</source>
-        <translation>Entrada</translation>
-    </message>
-    <message>
         <source>Expression</source>
         <translation>Expresión</translation>
     </message>
     <message>
-        <source>Measure</source>
-        <translation>Compás</translation>
-    </message>
-    <message>
         <source>Measure and structure</source>
         <translation>Compás y estructura</translation>
-    </message>
-    <message>
-        <source>Triplet</source>
-        <translation>Tresillo</translation>
-    </message>
-    <message>
-        <source>Other tuplets (%1 to %2)</source>
-        <translation>Otros grupos irregulares (%1 a %2)</translation>
     </message>
     <message>
         <source>Raise a semitone (sharp)</source>

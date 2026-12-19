@@ -20,9 +20,9 @@ QtObject {
     readonly property string play: "M8.5 5.5 L18.5 12 L8.5 18.5 Z"
     readonly property string pause: "M7.5 6 L10 6 L10 18 L7.5 18 Z M14 6 L16.5 6 L16.5 18 L14 18 Z"
     readonly property string loop: "M4.5 12 A5.5 5.5 0 0 1 10 6.5 L17.5 6.5 M15 4 L17.5 6.5 L15 9 M19.5 12 A5.5 5.5 0 0 1 14 17.5 L6.5 17.5 M9 15 L6.5 17.5 L9 20"
-    readonly property string metronome: "M8.5 20 L10.8 4 L13.2 4 L15.5 20 Z M6.5 20 L17.5 20 M12 16 L16.5 8"
-    readonly property string countIn: "M12 21 A7.5 7.5 0 1 0 12 6 A7.5 7.5 0 1 0 12 21 Z M12 9.5 L12 13.5 L14.5 15 M9.5 3 L14.5 3 M12 3 L12 6 M18.5 6.5 L19.8 5.2"
-    readonly property string tuning: "M7 4 L7 20 M12 4 L12 20 M17 4 L17 20 M4.5 9 L19.5 9"
+    readonly property string metronome: "M4 20 H20 M5.5 20 L9.5 4 H14.5 L15.6 8 M17 14 L18.5 20 M10.5 16 L19 5 M13 10 L16 12"
+    readonly property string countIn: "M3.5 11 V15 M7.5 8 V15 M11.5 5 V15 M16 6 L21 10.5 L16 15 Z M3.5 19 H11.5"
+    readonly property string tuning: "M6 4 V8 M12 4 V8 M18 4 V8 M6 12 V20 M12 12 V20 M18 12 V20 M4 8 H20 V12 H4 Z"
     readonly property string sound: "M4.5 9.5 L8 9.5 L12.5 5.5 L12.5 18.5 L8 14.5 L4.5 14.5 Z M15.5 9 Q17 12 15.5 15 M18 6.5 Q21 12 18 17.5"
     readonly property string tuner:"M9 3 L9 10 Q9 14 12 14 Q15 14 15 10 L15 3 M12 14 L12 21"
 
@@ -33,8 +33,8 @@ QtObject {
     readonly property string panelBottom: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M4 13.5 L20 13.5 M7 16.5 L11 16.5"
     /// The panels' own (ADR-0421): the piano roll (keys and notes), the
     /// instrument (a fretboard) and the chain of effects (a knob).
-    readonly property string pianoRoll: "M4.5 5.5 L19.5 5.5 L19.5 18.5 L4.5 18.5 Z M8.5 5.5 L8.5 18.5 M4.5 9.83 L8.5 9.83 M4.5 14.17 L8.5 14.17 M11 8.5 L14.5 8.5 M13 12 L17.5 12 M11.5 15.5 L15 15.5"
-    readonly property string fretboard: "M3.5 7.5 L20.5 7.5 L20.5 16.5 L3.5 16.5 Z M3.5 10.5 L20.5 10.5 M3.5 13.5 L20.5 13.5 M9 7.5 L9 16.5 M14.5 7.5 L14.5 16.5"
+    readonly property string pianoRoll: "M4 4 H20 V20 H4 Z M9 4 V20 M4 9 H7 M4 15 H7 M12 15 H15 M14 11 H18 M12 7 H14"
+    readonly property string fretboard: "M3 6 H21 V18 H3 Z M7 6 V18 M15 6 V18 M3 12 H21 M11 9 h.1"
     readonly property string knob: "M4.5 12 A7.5 7.5 0 1 1 19.5 12 A7.5 7.5 0 1 1 4.5 12 M12 12 L15.5 8.5"
     /// The guitar rig: an amp, with its row of knobs above a speaker.
     readonly property string rig: "M4 5.5 L20 5.5 L20 18.5 L4 18.5 Z M4 9 L20 9 M7.5 7.25 L7.5 7.25 M11 7.25 L11 7.25 M14.5 7.25 L14.5 7.25 M8.5 13.75 A3.5 3.5 0 1 1 15.5 13.75 A3.5 3.5 0 1 1 8.5 13.75"
@@ -46,10 +46,10 @@ QtObject {
     /// the rig's input and output.
     readonly property var categories: [
         "M13 3.5 L6 13.5 L11.5 13.5 L10.5 20.5 L18 10 L12.5 10 Z",
-        "M4 6 L12 11.5 L20 6 M4 18 L12 12.5 L20 18",
-        "M3.5 8.5 L10 8.5 C14 8.5 14.5 15.5 20.5 15.5",
+        "M7 6 L12 10 L17 6 M7 18 L12 14 L17 18 M12 3 V9 M12 21 V15 M3 12 H6 M18 12 H21",
+        "M4 4 V20 H20 M7 8 H11 C15 8 14 15 20 15",
         "M8 20 L8 5 M4.5 8.5 L8 5 L11.5 8.5 M16 4 L16 19 M12.5 15.5 L16 19 L19.5 15.5",
-        "M3 12 C5 9 7 9 9 12 C11 15 13 15 15 12 C17 9 19 9 21 12",
+        "M3 12 C5 3 8 3 10 12 S15 21 17 12 Q19 5 21 8",
         "M5 18 L5 6 M10 18 L10 9 M15 18 L15 12 M20 18 L20 15",
         "M12 7.5 L12 16.5 M8.5 9.5 Q6.5 12 8.5 14.5 M15.5 9.5 Q17.5 12 15.5 14.5 M5.5 7 Q2.5 12 5.5 17 M18.5 7 Q21.5 12 18.5 17",
         "M4.5 6.5 L19.5 6.5 L19.5 17.5 L4.5 17.5 Z M8 10 L8 10 M12 10 L12 10 M16 10 L16 10 M8 14 L16 14",
@@ -62,14 +62,14 @@ QtObject {
     readonly property string popOut: "M13.5 4.5 L19.5 4.5 L19.5 10.5 M19.5 4.5 L11.5 12.5 M17.5 14 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L10 6.5"
     readonly property string popIn: "M19.5 4.5 L11.5 12.5 M11.5 7.5 L11.5 12.5 L16.5 12.5 M17.5 15 L17.5 18 Q17.5 19.5 16 19.5 L6 19.5 Q4.5 19.5 4.5 18 L4.5 8 Q4.5 6.5 6 6.5 L9 6.5"
     /// The whole song in view: two bar lines and arrows reaching them.
-    readonly property string wholeSong: "M4 6 L4 18 M20 6 L20 18 M7 12 L17 12 M9.5 9.5 L7 12 L9.5 14.5 M14.5 9.5 L17 12 L14.5 14.5"
-    /// Lanes stacked under one another.
-    readonly property string lanes: "M4 6.5 L20 6.5 M4 12 L20 12 M4 17.5 L20 17.5 M7 4.5 L7 8.5 M13 10 L13 14 M10 15.5 L10 19.5"
+    readonly property string wholeSong: "M3 5 V19 M21 5 V19 M6 12 H18 M9 9 L6 12 L9 15 M15 9 L18 12 L15 15"
+    /// Automation points between lane boundaries.
+    readonly property string lanes: "M3 6 H21 M3 18 H21 M3 14 L9 10 L15 14 L21 10 M9 9.5 v1 M15 13.5 v1"
     readonly property string pageView: "M7 3.5 L17 3.5 L17 10.5 L7 10.5 Z M7 13.5 L17 13.5 L17 20.5 L7 20.5 Z"
-    readonly property string continuousView: "M7 3.5 L17 3.5 L17 20.5 L7 20.5 Z M10 8 L14 8 M10 12 L14 12 M10 16 L14 16"
+    readonly property string continuousView: "M5 3 V21 M19 3 V21 M8.5 7 H15.5 M8.5 12 H15.5 M8.5 17 H15.5"
     readonly property string zoomOut: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10"
     readonly property string zoomIn: "M15.5 10 A5.5 5.5 0 1 1 4.5 10 A5.5 5.5 0 1 1 15.5 10 M14 14 L20 20 M7.5 10 L12.5 10 M10 7.5 L10 12.5"
-    readonly property string allTracks: "M4.5 5.5 L4.5 18.5 M7.5 6.5 L19.5 6.5 M7.5 12 L19.5 12 M7.5 17.5 L19.5 17.5"
+    readonly property string allTracks: "M3.5 6 H5 M3.5 12 H5 M3.5 18 H5 M9 6 H20 M9 12 H16 M9 18 H19"
     readonly property string eye: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12"
     /// A track shown as notation: a note on a staff, its line broken where
     /// the head sits, as `tablature` breaks it for its number.
@@ -79,20 +79,20 @@ QtObject {
     readonly property string eyeOff: "M3.5 12 C6 7.8 9 6.2 12 6.2 C15 6.2 18 7.8 20.5 12 C18 16.2 15 17.8 12 17.8 C9 17.8 6 16.2 3.5 12 Z M9.3 12 A2.7 2.7 0 1 0 14.7 12 A2.7 2.7 0 1 0 9.3 12 M5 19 L19 5"
 
     // Entry.
-    readonly property string trash: "M5 7 L19 7 M10 7 L10 4.5 L14 4.5 L14 7 M7 7 L8 19.5 L16 19.5 L17 7 M10.5 10.5 L10.5 16 M13.5 10.5 L13.5 16"
-    readonly property string chord: "M7 6 L7 20 M12 6 L12 20 M17 6 L17 20 M5 6 L19 6 M5 11 L19 11 M5 16 L19 16 M5 4 L19 4"
+    readonly property string trash: "M4.5 6.5 H19.5 M9 6.5 V4 H15 V6.5 M6 6.5 L7 18 Q7 20 9 20 H15 Q17 20 17 18 L18 6.5 M10 10 V16 M14 10 V16"
+    readonly property string chord: "M12 8.5 C9 4.5 3.5 6.5 3.5 13 C3.5 19.5 9 21.5 12 17.5 M14.5 4.5 H20.5 L16.5 12"
     readonly property string text: "M6 7 L6 5.5 L18 5.5 L18 7 M12 5.5 L12 18.5 M9.5 18.5 L14.5 18.5"
-    readonly property string lyrics: "M9.5 6.5 A2.5 2.5 0 0 1 14.5 6.5 L14.5 11 A2.5 2.5 0 0 1 9.5 11 Z M6.5 11 A5.5 5.5 0 0 0 17.5 11 M12 16.5 L12 20 M9 20 L15 20"
-    readonly property string measure: "M4 7 L4 17 M20 7 L20 17 M4 9.5 L20 9.5 M4 12 L20 12 M4 14.5 L20 14.5 M12 7 L12 17"
-    readonly property string repeatStart: "M6 5 L6 19 M10.5 5 L10.5 19 M14.5 9.5 A1.2 1.2 0 1 0 16.9 9.5 A1.2 1.2 0 1 0 14.5 9.5 Z M14.5 14.5 A1.2 1.2 0 1 0 16.9 14.5 A1.2 1.2 0 1 0 14.5 14.5 Z"
-    readonly property string repeatEnd: "M7.1 9.5 A1.2 1.2 0 1 0 9.5 9.5 A1.2 1.2 0 1 0 7.1 9.5 Z M7.1 14.5 A1.2 1.2 0 1 0 9.5 14.5 A1.2 1.2 0 1 0 7.1 14.5 Z M13.5 5 L13.5 19 M18 5 L18 19"
+    readonly property string lyrics: "M9 7 A3 3 0 0 1 15 7 V11 A3 3 0 0 1 9 11 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20 M9 20 H15"
+    readonly property string measure: "M6.5 5 H3.5 V19 H6.5 M17.5 5 H20.5 V19 H17.5 M14.5 6 V15 C14.5 18.5 8.5 19.5 8.5 16 C8.5 13.5 12 12 14.5 13.5"
+    readonly property string repeatStart: "M5.5 5 V19 M6.6 5 V19 M10.5 5 V19 M16 9.5 h.6 M16 14.5 h.6"
+    readonly property string repeatEnd: "M18.5 5 V19 M17.4 5 V19 M13.5 5 V19 M7.4 9.5 h.6 M7.4 14.5 h.6"
     readonly property string doubleBar: "M9.5 5 L9.5 19 M14.5 5 L14.5 19"
-    readonly property string notesByClick: "M4.5 19.5 L5.5 15.5 L15.5 5.5 Q17 4 18.5 5.5 Q20 7 18.5 8.5 L8.5 18.5 Z M13.5 7.5 L16.5 10.5 M5.5 15.5 L8.5 18.5"
+    readonly property string notesByClick: "M3.5 20.5 L4.5 16 L16 4.5 Q17.5 3 19.5 5 Q21 6.5 19.5 8 L8 19.5 Z M13.5 7 L17 10.5 M13 20 H20"
 
     // Note effects, each drawn as the score draws it.
     readonly property string tie: "M4.5 9.5 A2.3 1.8 0 1 0 9.1 9.5 A2.3 1.8 0 1 0 4.5 9.5 M14.9 9.5 A2.3 1.8 0 1 0 19.5 9.5 A2.3 1.8 0 1 0 14.9 9.5 M6.5 14.5 Q12 19.5 17.5 14.5"
-    readonly property string deadNote: "M7.5 7.5 L16.5 16.5 M16.5 7.5 L7.5 16.5"
-    readonly property string letRing: "M3.5 12 A2.6 2 0 1 0 8.7 12 A2.6 2 0 1 0 3.5 12 M11.5 12 L13.5 12 M15.5 12 L17.5 12 M19.5 12 L20.5 12 L20.5 15.5"
+    readonly property string deadNote: "M5 13 L12 20 M5 20 L12 13 V4"
+    readonly property string letRing: "M9 14 V5 M9 14 C9 17 3 19 3 15.5 C3 13 7 12 9 13.5 M12 14 H14 M17 14 H21 V17"
     readonly property string harmonic: "M12 5.5 L18.5 12 L12 18.5 L5.5 12 Z"
     readonly property string ghostNote: "M8 5.5 Q4.5 12 8 18.5 M16 5.5 Q19.5 12 16 18.5 M9.8 12 A2.2 1.8 0 1 0 14.2 12 A2.2 1.8 0 1 0 9.8 12"
 
@@ -125,23 +125,23 @@ QtObject {
     readonly property string graceNote: "M8 18 A2.5 2 0 1 0 13 18 A2.5 2 0 1 0 8 18 M13 18 L13 5 Q16 7 17 10 M9 12 L17 7"
 
     // The beat: strums and tremolo picking.
-    readonly property string strumDown: "M12 4 L12 20 M7 15 L12 20 L17 15"
-    readonly property string strumUp: "M12 20 L12 4 M7 9 L12 4 L17 9"
-    readonly property string tremolo8: "M7 14 L17 10"
-    readonly property string tremolo16: "M7 11 L17 7 M7 17 L17 13"
-    readonly property string tremolo32: "M7 8 L17 4 M7 13 L17 9 M7 18 L17 14"
+    readonly property string strumDown: "M5 6 H13 M5 12 H13 M5 18 H13 M18 4 V20 M15 17 L18 20 L21 17"
+    readonly property string strumUp: "M5 6 H13 M5 12 H13 M5 18 H13 M18 20 V4 M15 7 L18 4 L21 7"
+    readonly property string tremolo8: "M5 15 L19 9"
+    readonly property string tremolo16: "M5 12 L19 6 M5 18 L19 12"
+    readonly property string tremolo32: "M5 10 L19 4 M5 15 L19 9 M5 20 L19 14"
 
     // Layout adjustments (ADR-0152), marked over the pages: room before a
     // beat added or taken (arrows from or to the beat), a measure looser or
     // tighter (arrows from or to its barlines), a system or page started, a
-    // measure kept with the one before (a tie over its barline).
+    // measure kept with the one before (two measures linked below).
     readonly property string roomMore: "M12 5 L12 19 M3 12 L9.5 12 M6 9 L3 12 L6 15 M14.5 12 L21 12 M18 9 L21 12 L18 15"
     readonly property string roomLess: "M12 5 L12 19 M3 12 L9.5 12 M6.5 9 L9.5 12 L6.5 15 M14.5 12 L21 12 M17.5 9 L14.5 12 L17.5 15"
-    readonly property string looser: "M4 5 L4 19 M20 5 L20 19 M8 12 L16 12 M10.5 9.5 L8 12 L10.5 14.5 M13.5 9.5 L16 12 L13.5 14.5"
-    readonly property string tighter: "M4 5 L4 19 M20 5 L20 19 M7 12 L11 12 M8.5 9.5 L11 12 L8.5 14.5 M17 12 L13 12 M15.5 9.5 L13 12 L15.5 14.5"
+    readonly property string looser: "M4 5 V19 M20 5 V19 M11 8 L7 12 L11 16 M13 8 L17 12 L13 16"
+    readonly property string tighter: "M3 5 V19 M21 5 V19 M7 8 L10.5 12 L7 16 M17 8 L13.5 12 L17 16"
     readonly property string systemBreak: "M19 5 L19 11 Q19 14.5 15.5 14.5 L5 14.5 M9 10.5 L5 14.5 L9 18.5"
     readonly property string pageBreak: "M6 9 L6 3.5 L18 3.5 L18 9 M6 15 L6 20.5 L18 20.5 L18 15 M3.5 12 L5.5 12 M8.5 12 L10.5 12 M13.5 12 L15.5 12 M18.5 12 L20.5 12"
-    readonly property string keepWith: "M12 4 L12 20 M4 10 Q12 18 20 10"
+    readonly property string keepWith: "M3 6 H10 V13 H3 Z M14 6 H21 V13 H14 Z M7 16 Q12 22 17 16"
 
     // Small signs.
     readonly property string star: "M12 4 L14.4 9.2 L20 9.9 L15.9 13.7 L17 19.3 L12 16.5 L7 19.3 L8.1 13.7 L4 9.9 L9.6 9.2 Z"

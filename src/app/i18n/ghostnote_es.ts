@@ -10238,6 +10238,17 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ChordLibraryModel</name>
+    <message>
+        <source>Your chord library could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudo leer tu biblioteca de acordes (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable chord library was kept as %1.</source>
+        <translation>La biblioteca de acordes ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::DocumentSet</name>
     <message>
         <source>Pasted tablature</source>
@@ -12453,6 +12464,17 @@
     <message>
         <source>Drum %1</source>
         <translation>Percusión %1</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::PersonalTuningsModel</name>
+    <message>
+        <source>Your personal tunings could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>No se pudieron leer tus afinaciones personales (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
+        <source>The unreadable tunings file was kept as %1.</source>
+        <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
     </message>
 </context>
 <context>

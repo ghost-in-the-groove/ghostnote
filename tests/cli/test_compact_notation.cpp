@@ -603,3 +603,20 @@ TEST_CASE("Compact notation: read prints the header where it changes, then the s
     CHECK(readLines(song, ReadRange{.first = 2, .last = 2, .tracks = {0}}).front() ==
           "tuning 0 D2 A2 D3 G3 B3 E4 capo 2");
 }
+TEST_CASE("Compact notation: only unambiguous drum source slots can be implicit",
+          "[cli][percussion]") {
+    auto song = songOf({"add-track drum-kit", "append-measures 1"});
+    auto& track = song.track(0);
+    DrumKit map;
+    map.sources = {{.midi = 42, .id = 42}, {.midi = 38, .id = 38}, {.midi = 38, .id = 38}};
+    SharedOptional<DrumKit> kit(std::move(map));
+    track.swapDrumKit(kit);
+    const StaffMeasure at{.track = 0, .staff = 0, .measure = 0};
+    for (const auto text : {"8 d42+d38/src=2", "8 d42/src=0+d38/src=3"}) {
+        auto measure = parseMeasureText(song, at, text);
+        REQUIRE(measure.voices[0].beats[0].notes.size() == 2);
+        track.staff(0).measure(0) = std::move(measure);
+        CHECK(measureText(song, at) == text);
+    }
+    CHECK_THROWS_AS(parseMeasureText(song, at, "8 d42/src=4"), StepSyntaxError);
+}

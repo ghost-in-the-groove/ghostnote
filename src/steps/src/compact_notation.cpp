@@ -329,7 +329,29 @@ struct Context {
     int capo = 0;
     core::KeySignature key{};
     bool percussion = false;
-    std::size_t drumSources = 0;
+    const core::DrumKit* kit = nullptr;
+
+    // An ordinary kit key already identifies its source if there is
+    // exactly one matching entry. Spell out all exceptions, including
+    // a newly written hit that has no link to that source.
+    std::uint8_t impliedSource(const Note& note) const {
+        if (!kit || note.drumArticulation) {
+            return 0;
+        }
+        const int pitch = note.pitch.midiNumber();
+        std::uint8_t found = 0;
+        for (std::size_t i = 0; i < kit->sources.size(); ++i) {
+            const auto& item = kit->sources[i];
+            if (item.midi != pitch || item.id != pitch) {
+                continue;
+            }
+            if (found || i >= 255) {
+                return 0;
+            }
+            found = static_cast<std::uint8_t>(i + 1);
+        }
+        return found;
+    }
 };
 
 Context contextOf(const Song& song, const StaffMeasure& at, const Tuning* tuning) {
@@ -338,8 +360,7 @@ Context contextOf(const Song& song, const StaffMeasure& at, const Tuning* tuning
                    .capo = track.staff(at.staff).capo(),
                    .key = song.measureHeader(at.measure).keySignature,
                    .percussion = track.instrument().kind == core::InstrumentKind::Percussion,
-                   .drumSources =
-                       track.instrument().kit ? track.instrument().kit->sources.size() : 0};
+                   .kit = track.instrument().kit ? &*track.instrument().kit : nullptr};
 }
 
 // The pitch a string and fret sound, spelled in the key; none off the neck.
@@ -500,7 +521,7 @@ void writeNotes(std::string& out, const Context& context, const std::vector<Note
         if (note.drumArticulation) {
             out += std::format("/hit={}", note.drumArticulation);
         }
-        if (note.drumSource) {
+        if (note.drumSource != context.impliedSource(note)) {
             out += std::format("/src={}", note.drumSource);
         }
         writeNoteMarks(out, note.effects, dynamic);
@@ -776,6 +797,7 @@ private:
     Note note() {
         Note note;
         note.effects.dynamic = dynamic_;
+        bool explicitSource = false;
         const std::string_view place = until("/+[,}");
         if (place.empty()) {
             wrong(std::format("not a beat: {}", token_));
@@ -795,14 +817,19 @@ private:
             if (context_.percussion && (mark.starts_with("hit=") || mark.starts_with("src="))) {
                 const auto n = numberOf<int>(mark.substr(4));
                 const bool source = mark.starts_with("src=");
-                if (!n || *n < 1 ||
-                    static_cast<std::size_t>(*n) > (source ? context_.drumSources : 127U)) {
+                explicitSource |= source;
+                const auto slots = context_.kit ? context_.kit->sources.size() : 0;
+                if (!n || *n < (source ? 0 : 1) ||
+                    static_cast<std::size_t>(*n) > (source ? slots : 127U)) {
                     wrong(std::format("invalid percussion reference: {}", mark));
                 }
                 (source ? note.drumSource : note.drumArticulation) = static_cast<std::uint8_t>(*n);
             } else {
                 noteMark(note.effects, mark);
             }
+        }
+        if (!explicitSource) {
+            note.drumSource = context_.impliedSource(note);
         }
         return note;
     }

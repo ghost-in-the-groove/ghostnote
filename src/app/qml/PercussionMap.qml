@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -17,7 +18,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: childrenRect.height
         spacing: 5
-        TextField {
+        Basic.TextField {
             id: search
             width: Math.min(196, root.width)
             height: Theme.toolSmall
@@ -31,14 +32,14 @@ ColumnLayout {
                 }
             }
         }
-        ComboBox {
+        Basic.ComboBox {
             id: filter
             height: Theme.toolSmall
             width: Math.min(root.width, 152)
             model: [qsTr("All sounds"), qsTr("In use"), qsTr("Source kit"), qsTr("General MIDI")]
             Accessible.name: qsTr("Filter percussion")
         }
-        ComboBox {
+        Basic.ComboBox {
             id: family
             visible: root.families.length > 2
             model: root.families
@@ -86,7 +87,7 @@ ColumnLayout {
         }
         contentItem: ColumnLayout {
             spacing: 8
-            ComboBox {
+            Basic.ComboBox {
                 id: slot
                 Layout.fillWidth: true
                 model: root.editor.sources
@@ -94,7 +95,7 @@ ColumnLayout {
                 Accessible.name: qsTr("Source kit")
                 onActivated: assignment.selectTarget()
             }
-            ComboBox {
+            Basic.ComboBox {
                 id: destination
                 Layout.fillWidth: true
                 model: assignment.targets.map(row => row.code + " · " + row.name)

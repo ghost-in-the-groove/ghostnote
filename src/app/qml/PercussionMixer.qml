@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -60,7 +61,7 @@ ListView {
             }
             Row {
                 height: Theme.toolSmall
-                Slider {
+                Basic.Slider {
                     id: gain
                     height: parent.height
                     width: Math.min(150, root.width * 0.22)
@@ -84,7 +85,7 @@ ListView {
             }
             Row {
                 height: Theme.toolSmall
-                Slider {
+                Basic.Slider {
                     id: pan
                     height: parent.height
                     width: Math.min(120, root.width * 0.21)

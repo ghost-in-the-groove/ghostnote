@@ -31,8 +31,9 @@ double laneHeight(core::MixParameter parameter, double value) {
 std::optional<core::MixParameter> laneParameter(const QString& name) {
     const std::optional<core::MixParameter> parameter =
         core::parseName<core::MixParameter>(name.toStdString());
-    if (parameter == core::MixParameter::Program) {
-        return std::nullopt;
+    if (parameter == core::MixParameter::Program || parameter == core::MixParameter::ReverbSend ||
+        parameter == core::MixParameter::DelaySend) {
+        return std::nullopt; // no lane for them: the score draws the sound, sends have none yet
     }
     return parameter;
 }

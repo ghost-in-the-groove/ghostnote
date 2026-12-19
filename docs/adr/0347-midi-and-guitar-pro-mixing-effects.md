@@ -1,6 +1,6 @@
 # 0347. The reverb send in MIDI and Guitar Pro, and what else their effects hold
 
-- Status: Accepted
+- Status: Accepted; a send that moves during the song is kept since ADR-0456
 - Date: 2026-12-09
 
 ## Context

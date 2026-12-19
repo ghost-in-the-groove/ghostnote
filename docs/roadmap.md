@@ -1468,10 +1468,12 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Guitar Pro's master effects told where Ghostnote has the same effect:
         the 3-5 master equalizer and reverb, the 6-8 master compressor, reverb
         and equaliser when on (ADR-0347)
-  - [ ] A reverb send that changes during the song (MIDI controller 91 and
-        Guitar Pro mix tables lose the movement), Guitar Pro's master
-        equalizer, compressor and reverb mapped once their scales can be
-        checked, and a Guitar Pro writer for them (ADR-0347)
+  - [x] A reverb send that changes during the song: a track's reverb and delay
+        sends are mix changes like the volume and pan; MIDI controller 91 and
+        Guitar Pro 3-5 mix tables keep the movement, MIDI writes it back as
+        controller 91 (ADR-0456)
+  - [ ] Guitar Pro's master equalizer, compressor and reverb mapped once their
+        scales can be checked, and a Guitar Pro writer for them (ADR-0347)
 - [ ] The equaliser, working as Pro-Q does
   - [x] Bands added on the curve: a faint preview of the band a click adds, its
         kind chosen by where the click falls (a cut at either end, a shelf

@@ -1305,6 +1305,10 @@ private:
     void collectMixMarks(std::size_t m) {
         mixMarks_.clear();
         for (const MixChange& change : core::changesIn(track_, m)) {
+            if (change.parameter == MixParameter::ReverbSend ||
+                change.parameter == MixParameter::DelaySend) {
+                continue; // MusicXML has no sends (ADR-0456)
+            }
             const bool program = change.parameter == MixParameter::Program; // ADR-0208
             if (m == 0 && change.offset.isZero() && program) {
                 warnings_.add(track_.name(),

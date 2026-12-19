@@ -1128,6 +1128,16 @@ TEST_CASE("notesLane pure geometry: cell snapping, hit zones, drag preview, and 
         CHECK(c16->step == Fraction(1, 16));
         CHECK(c16->offset == Fraction(1, 16));
 
+        // At 24 pixels per cell the straight grid can reach the shortest input value.
+        const TimeWindow fine{.start = 0.0, .pixelsPerSecond = 384.0, .width = 800.0};
+        const TimeWindow finer{.start = 0.0, .pixelsPerSecond = 768.0, .width = 800.0};
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, fine), 0) == Fraction(1, 32));
+        CHECK(notesLaneSnapStep(PlayedTime(seq, song, finer), 0) == Fraction(1, 64));
+        const auto c64 = notesLaneCellAt(PlayedTime(seq, song, finer), rows, rowH, 0.0, 25.0,
+                                         (row60 + 0.5) * rowH);
+        REQUIRE(c64);
+        CHECK(c64->offset == Fraction(1, 64));
+
         // Invalid / out of bounds -> nullopt.
         CHECK_FALSE(
             notesLaneCellAt(PlayedTime(seq, song, narrow), rows, rowH, 0.0, -1.0, 5.0).has_value());

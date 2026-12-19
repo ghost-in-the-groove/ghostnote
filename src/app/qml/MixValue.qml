@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 
-Item {
+AbstractButton {
     id: root
 
     required property real value
@@ -31,39 +31,37 @@ Item {
         input.selectAll();
     }
 
-    AbstractButton {
-        id: button
-        anchors.fill: parent
+    Accessible.role: Accessible.Button
+    focusPolicy: Qt.TabFocus
+    hoverEnabled: true
+    text: !root.pan ? qsTr("%1 %").arg(root.number)
+                    : root.number === 0 ? qsTr("C", "centre")
+                    : root.number < 0 ? qsTr("%1 L").arg(-root.number) : qsTr("%1 R").arg(root.number)
+    Accessible.name: (root.pan ? qsTr("Pan") : qsTr("Volume")) + " " + text
+    ToolTip.visible: hovered && !editing
+    ToolTip.delay: Theme.tipDelay
+    ToolTip.text: root.pan ? qsTr("Pan: −100 left, 0 centre, 100 right") : qsTr("Volume (%)")
+    onClicked: root.edit()
+    Keys.onMenuPressed: root.menuRequested()
+    background: Rectangle {
+        radius: Theme.radiusSmall
+        color: root.hovered ? Qt.alpha(root.tint, 0.1) : "transparent"
+        border.width: root.visualFocus || root.hovered ? 1 : 0
+        border.color: root.tint
+    }
+    contentItem: PlainLabel {
         visible: !root.editing
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        text: !root.pan ? qsTr("%1 %").arg(root.number)
-                        : root.number === 0 ? qsTr("C", "centre")
-                        : root.number < 0 ? qsTr("%1 L").arg(-root.number) : qsTr("%1 R").arg(root.number)
-        Accessible.name: (root.pan ? qsTr("Pan") : qsTr("Volume")) + " " + text
-        ToolTip.visible: hovered
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: root.pan ? qsTr("Pan: −100 left, 0 centre, 100 right") : qsTr("Volume (%)")
-        onClicked: root.edit()
-        Keys.onMenuPressed: root.menuRequested()
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: button.hovered ? Qt.alpha(root.tint, 0.1) : "transparent"
-            border.width: button.visualFocus || button.hovered ? 1 : 0
-            border.color: root.tint
-        }
-        contentItem: PlainLabel {
-            text: button.text
-            color: Theme.ink
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: Theme.fontCaption
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 9
-        }
+        text: root.text
+        color: Theme.ink
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        font.pixelSize: Theme.fontCaption
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 9
     }
     Field {
         id: input
+        z: 1
         objectName: root.pan ? "editPanValue" : "editVolumeValue"
         visible: root.editing
         anchors.fill: parent

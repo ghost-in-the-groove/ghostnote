@@ -13,6 +13,13 @@ Column {
     // Keep the existing LED preference index while presenting the two continuous bars first.
     readonly property list<int> meterOrder: [0, 2, 1, 3]
 
+    component OptionToggle: TextButton {
+        width: root.width
+        kind: checked ? "main" : "plain"
+        Accessible.role: Accessible.CheckBox
+        Accessible.checked: checked
+    }
+
     component Choices: Column {
         id: group
 
@@ -183,20 +190,20 @@ Column {
                 current: MixerStyle.sensitivity
                 onChosen: option => MixerStyle.sensitivity = option
             }
-            CheckBox {
+            OptionToggle {
                 text: qsTr("Show value")
                 checked: MixerStyle.showPanValue
-                onToggled: MixerStyle.showPanValue = checked
+                onClicked: MixerStyle.showPanValue = !checked
             }
-            CheckBox {
+            OptionToggle {
                 text: qsTr("Reference marks")
                 checked: MixerStyle.ticks
-                onToggled: MixerStyle.ticks = checked
+                onClicked: MixerStyle.ticks = !checked
             }
-            CheckBox {
+            OptionToggle {
                 text: qsTr("Snap to centre")
                 checked: MixerStyle.snap
-                onToggled: MixerStyle.snap = checked
+                onClicked: MixerStyle.snap = !checked
             }
             PlainLabel {
                 text: qsTr("Shift-drag for fine adjustment · Double-click to centre")

@@ -778,6 +778,157 @@ Rectangle {
                         }
                     }
 
+                    // Mute, solo, volume and pan (ADR-0039). Playback hears a
+                    // fader while it moves; letting go keeps it as one undo
+                    // step.
+                    Section {
+                        text: qsTr("Mix")
+                    }
+                    RowLayout {
+                        id: mixRow
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        spacing: 6
+
+                        MixToggle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: qsTr("M", "mute") + "  " + tip
+                            tip: qsTr("Mute")
+                            checked: trackPanel.info.mute === true
+                            tint: Theme.danger
+                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
+                                                                 !trackPanel.info.mute, trackPanel.info.solo)
+                        }
+                        MixToggle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: qsTr("S", "solo") + "  " + tip
+                            tip: qsTr("Solo")
+                            checked: trackPanel.info.solo === true
+                            tint: Theme.solo
+                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
+                                                                 trackPanel.info.mute, !trackPanel.info.solo)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Volume")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                }
+                                MixValue {
+                                    objectName: "songVolumeValue"
+                                    Layout.preferredWidth: 44
+                                    Layout.preferredHeight: 22
+                                    tint: trackPanel.hue
+                                    value: volume.value
+                                    onCommit: v => volume.commitStep(v)
+                                    onMenuRequested: volume.openMenu()
+                                }
+                            }
+                            TrackMeterFader {
+                                id: volume
+
+                                objectName: "songTrackVolume"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 60
+                                Layout.preferredHeight: implicitHeight
+                                tint: trackPanel.hue
+                                stored: trackPanel.info.volume ?? 0.8
+                                hub: root.meters
+                                point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
+                                active: root.visible && root.tab === 1
+                                        && trackPanel.index >= 0
+                                        && trackPanel.info.mute !== true
+                                        && trackPanel.info.audible !== false
+                                popupObjectName: "songTrackVolumePopup"
+                                percentObjectName: "songTrackVolumePercent"
+                                // With changes during the song, it is the start.
+                                tip: trackPanel.changing.length > 0
+                                     ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
+                                     : qsTr("Volume %1 %").arg(Math.round(value * 100))
+                                onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
+                                onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
+                                                                          trackPanel.info.mute, trackPanel.info.solo)
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 38
+                            color: Theme.line
+                        }
+                        PanDial {
+                            id: pan
+
+                            objectName: "songTrackPan"
+                            Layout.preferredWidth: design === 3 ? 52 : 30
+                            Layout.preferredHeight: 30
+                            tint: trackPanel.hue
+                            stored: trackPanel.info.pan ?? 0
+                            tip: (trackPanel.changing.length > 0 ? qsTr("At the start: %1") : "%1").arg(
+                                     value < -0.005 ? qsTr("Pan %1 % left").arg(Math.round(-value * 100))
+                                                    : value > 0.005 ? qsTr("Pan %1 % right").arg(Math.round(value * 100))
+                                                                    : qsTr("Pan centre"))
+                            onPreview: v => root.document.previewTrackMix(trackPanel.index, volume.value, v)
+                            onCommit: v => root.document.setTrackMix(trackPanel.index, volume.value, v,
+                                                                  trackPanel.info.mute, trackPanel.info.solo)
+                        }
+                        ColumnLayout {
+                            spacing: 1
+                            PlainLabel {
+                                text: qsTr("Pan")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                            }
+                            MixValue {
+                                objectName: "songPanValue"
+                                visible: MixerStyle.showPanValue
+                                pan: true
+                                tint: trackPanel.hue
+                                value: pan.value
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 24
+                                onCommit: v => pan.commit(v)
+                                onMenuRequested: pan.openMenu()
+                            }
+                        }
+                    }
+
+                    // How the volume and pan change during the song: only on
+                    // a track whose do (ADR-0193).
+                    Column {
+                        id: mixLanes
+
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Repeater {
+                            model: trackPanel.changing
+
+                            delegate: MixLane {
+                                required property string modelData
+
+                                width: mixLanes.width
+                                drawn: trackPanel.lanes[modelData]
+                                parameter: modelData
+                                hue: trackPanel.hue
+                                track: trackPanel.index
+                            }
+                        }
+                    }
+
                     // How the score draws it (ADR-0418): notation,
                     // tablature or both, each switched on its own and one
                     // always on. A track without a tuning shows notation.
@@ -965,157 +1116,6 @@ Rectangle {
                             document: root.document
                             track: trackPanel.index
                             info: trackPanel.info
-                        }
-                    }
-
-                    // Mute, solo, volume and pan (ADR-0039). Playback hears a
-                    // fader while it moves; letting go keeps it as one undo
-                    // step.
-                    Section {
-                        text: qsTr("Mix")
-                    }
-                    RowLayout {
-                        id: mixRow
-
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        spacing: 6
-
-                        MixToggle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            text: qsTr("M", "mute") + "  " + tip
-                            tip: qsTr("Mute")
-                            checked: trackPanel.info.mute === true
-                            tint: Theme.danger
-                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
-                                                                 !trackPanel.info.mute, trackPanel.info.solo)
-                        }
-                        MixToggle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            text: qsTr("S", "solo") + "  " + tip
-                            tip: qsTr("Solo")
-                            checked: trackPanel.info.solo === true
-                            tint: Theme.solo
-                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
-                                                                 trackPanel.info.mute, !trackPanel.info.solo)
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                PlainLabel {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Volume")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.inkSoft
-                                }
-                                MixValue {
-                                    objectName: "songVolumeValue"
-                                    Layout.preferredWidth: 44
-                                    Layout.preferredHeight: 22
-                                    tint: trackPanel.hue
-                                    value: volume.value
-                                    onCommit: v => volume.commitStep(v)
-                                    onMenuRequested: volume.openMenu()
-                                }
-                            }
-                            TrackMeterFader {
-                                id: volume
-
-                                objectName: "songTrackVolume"
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 60
-                                Layout.preferredHeight: implicitHeight
-                                tint: trackPanel.hue
-                                stored: trackPanel.info.volume ?? 0.8
-                                hub: root.meters
-                                point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
-                                active: root.visible && root.tab === 1
-                                        && trackPanel.index >= 0
-                                        && trackPanel.info.mute !== true
-                                        && trackPanel.info.audible !== false
-                                popupObjectName: "songTrackVolumePopup"
-                                percentObjectName: "songTrackVolumePercent"
-                                // With changes during the song, it is the start.
-                                tip: trackPanel.changing.length > 0
-                                     ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
-                                     : qsTr("Volume %1 %").arg(Math.round(value * 100))
-                                onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
-                                onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
-                                                                          trackPanel.info.mute, trackPanel.info.solo)
-                            }
-                        }
-                        Rectangle {
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 38
-                            color: Theme.line
-                        }
-                        PanDial {
-                            id: pan
-
-                            objectName: "songTrackPan"
-                            Layout.preferredWidth: design === 3 ? 52 : 30
-                            Layout.preferredHeight: 30
-                            tint: trackPanel.hue
-                            stored: trackPanel.info.pan ?? 0
-                            tip: (trackPanel.changing.length > 0 ? qsTr("At the start: %1") : "%1").arg(
-                                     value < -0.005 ? qsTr("Pan %1 % left").arg(Math.round(-value * 100))
-                                                    : value > 0.005 ? qsTr("Pan %1 % right").arg(Math.round(value * 100))
-                                                                    : qsTr("Pan centre"))
-                            onPreview: v => root.document.previewTrackMix(trackPanel.index, volume.value, v)
-                            onCommit: v => root.document.setTrackMix(trackPanel.index, volume.value, v,
-                                                                  trackPanel.info.mute, trackPanel.info.solo)
-                        }
-                        ColumnLayout {
-                            spacing: 1
-                            PlainLabel {
-                                text: qsTr("Pan")
-                                font.pixelSize: Theme.fontCaption
-                                color: Theme.inkSoft
-                            }
-                            MixValue {
-                                objectName: "songPanValue"
-                                visible: MixerStyle.showPanValue
-                                pan: true
-                                tint: trackPanel.hue
-                                value: pan.value
-                                Layout.preferredWidth: 36
-                                Layout.preferredHeight: 24
-                                onCommit: v => pan.commit(v)
-                                onMenuRequested: pan.openMenu()
-                            }
-                        }
-                    }
-
-                    // How the volume and pan change during the song: only on
-                    // a track whose do (ADR-0193).
-                    Column {
-                        id: mixLanes
-
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Repeater {
-                            model: trackPanel.changing
-
-                            delegate: MixLane {
-                                required property string modelData
-
-                                width: mixLanes.width
-                                drawn: trackPanel.lanes[modelData]
-                                parameter: modelData
-                                hue: trackPanel.hue
-                                track: trackPanel.index
-                            }
                         }
                     }
 

@@ -36,8 +36,12 @@ std::optional<core::Tuning> resolveTuningText(const QString& text) {
 QVariantMap mutationToMap(const core::ChordLibraryMutation& mutation) {
     QVariantMap out;
     out.insert(QStringLiteral("ok"), mutation.ok);
-    out.insert(QStringLiteral("code"), QString::fromStdString(mutation.code));
-    out.insert(QStringLiteral("id"), QString::fromStdString(mutation.id));
+    const std::string_view code = core::nameOf(mutation.error);
+    out.insert(QStringLiteral("code"),
+               QString::fromUtf8(code.data(), static_cast<qsizetype>(code.size())));
+    const std::string& id =
+        mutation.entry ? mutation.entry->id : mutation.conflictingId.value_or(std::string());
+    out.insert(QStringLiteral("id"), QString::fromStdString(id));
     out.insert(QStringLiteral("message"), QString::fromStdString(mutation.message));
     return out;
 }
@@ -202,9 +206,18 @@ std::filesystem::path ChordLibraryModel::storageFsPath() const {
 void ChordLibraryModel::reloadFromDisk() {
     auto loaded = io::loadChordLibrary(storageFsPath(), true);
     if (loaded) {
-        library_ = std::move(*loaded);
-        unreadable_ = false;
-        setLastError(QString());
+        library_ = std::move(loaded->library);
+        // Items left out are kept too: the file is set aside before the next save.
+        unreadable_ = !loaded->problems.empty();
+        QStringList problems;
+        for (const std::string& problem : loaded->problems) {
+            problems.append(QString::fromStdString(problem));
+        }
+        setLastError(unreadable_ ? tr("Some of your chords could not be read and were left out "
+                                      "(%1). The file is left as it is; the next change you "
+                                      "save keeps it aside and starts a new one.")
+                                       .arg(problems.join(QStringLiteral("; ")))
+                                 : QString());
     } else {
         // The damaged file is left as it is; the next save keeps it aside first.
         library_ = core::ChordLibrary{true};

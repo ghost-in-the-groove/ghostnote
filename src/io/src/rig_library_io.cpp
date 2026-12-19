@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/rig_library_io.hpp>
 
 #include "archive.hpp"
@@ -28,14 +30,8 @@ using core::RigLibraryIndex;
 using MutDocPtr = std::unique_ptr<yyjson_mut_doc, decltype(&yyjson_mut_doc_free)>;
 using DocPtr = std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)>;
 
-char lowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
 bool hasRigExtension(const fs::path& path) {
-    std::string extension = files::utf8(path.extension());
-    std::ranges::transform(extension, extension.begin(), lowerAscii);
-    return extension == core::kRigFileExtension;
+    return core::equalsIgnoringAsciiCase(files::utf8(path.extension()), core::kRigFileExtension);
 }
 
 // A name that stays inside the library's folder.
@@ -69,20 +65,13 @@ std::string unexpectedText(const FormatError& failure) {
 }
 
 std::expected<void, std::string> writeIndex(const fs::path& folder, const RigLibraryIndex& index) {
-    try {
-        std::error_code ec;
-        fs::create_directories(folder, ec);
-        if (ec) {
-            return std::unexpected(
-                std::format("cannot make the rig library's folder: {}", ec.message()));
-        }
-        detail::writeFileAtomically(folder / std::string(kRigIndexFile),
-                                    serializeRigLibraryIndex(index));
-        return {};
-    } catch (const std::exception& failure) {
+    auto written = writePersonalLibraryFile(folder / std::string(kRigIndexFile),
+                                            serializeRigLibraryIndex(index));
+    if (!written) {
         return std::unexpected(
-            std::format("cannot write the rig library's index: {}", failure.what()));
+            std::format("cannot write the rig library's index: {}", written.error()));
     }
+    return {};
 }
 
 RigLibraryEntry* find(RigLibraryIndex& index, std::string_view file) {
@@ -297,18 +286,25 @@ std::expected<RigLibraryListing, std::string> listRigLibrary(const fs::path& fol
     }
     const fs::path indexPath = folder / std::string(kRigIndexFile);
     if (fs::exists(indexPath, ec)) {
-        auto bytes = detail::readFile(indexPath, 16U << 20U);
-        if (!bytes) {
+        auto text = readPersonalLibraryFile(indexPath);
+        if (!text) {
             listing.rebuilt = true;
-            listing.indexProblem = bytes.error().message;
-        } else {
-            auto parsed = parseRigLibraryIndex(
-                std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+            listing.indexProblem = std::move(text.error());
+        } else if (*text) {
+            auto parsed = parseRigLibraryIndex(**text);
             if (parsed) {
                 onDisk = std::move(*parsed);
             } else {
                 listing.rebuilt = true;
                 listing.indexProblem = parsed.error();
+            }
+        }
+        if (listing.rebuilt) {
+            // The index is rebuilt and written again: the marks it held
+            // (favourites, recent) are kept aside rather than written over.
+            if (auto aside = keepUnreadableAside(indexPath); aside && !aside->empty()) {
+                listing.indexProblem +=
+                    std::format(" (kept as {})", files::utf8(aside->filename()));
             }
         }
     } else {
@@ -377,12 +373,8 @@ saveRigInLibrary(const fs::path& folder, RigLibraryIndex& index, const core::Rig
     } else {
         std::error_code ec;
         file = core::rigFileNameFor(rig.name, [&](std::string_view candidate) {
-            std::string lowered(candidate);
-            std::ranges::transform(lowered, lowered.begin(), lowerAscii);
             const bool listed = std::ranges::any_of(index.entries, [&](const RigLibraryEntry& e) {
-                std::string other = e.file;
-                std::ranges::transform(other, other.begin(), lowerAscii);
-                return other == lowered;
+                return core::equalsIgnoringAsciiCase(e.file, candidate);
             });
             return listed || fs::exists(folder / files::pathFromUtf8(candidate), ec);
         });

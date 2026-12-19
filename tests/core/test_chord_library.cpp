@@ -31,8 +31,9 @@ TEST_CASE("Chord library protects built-ins, supports personal copies, favourite
     // Built-ins cannot be overwritten or deleted directly.
     ChordLibraryItem modified = *builtinC;
     modified.name = "My C";
-    CHECK(lib.updateItem("builtin:c-open", modified).code == "builtin-readonly");
-    CHECK(lib.removeItem("builtin:c-open").code == "builtin-readonly");
+    CHECK(lib.updateItem("builtin:c-open", modified).error ==
+          PersonalLibraryError::BuiltInReadOnly);
+    CHECK(lib.removeItem("builtin:c-open").error == PersonalLibraryError::BuiltInReadOnly);
 
     // Favourites toggle works on built-ins without losing read-only status.
     REQUIRE(lib.toggleFavourite("builtin:c-open").ok);
@@ -42,14 +43,30 @@ TEST_CASE("Chord library protects built-ins, supports personal copies, favourite
     // Duplicating a built-in yields an editable personal copy.
     const ChordLibraryMutation dup = lib.duplicateItem("builtin:c-open", "Warm Open C");
     REQUIRE(dup.ok);
-    const std::optional<ChordLibraryItem> personalC = lib.findById(dup.id);
+    const std::optional<ChordLibraryItem> personalC = lib.findById(dup.entry->id);
     REQUIRE(personalC.has_value());
     CHECK_FALSE(personalC->builtin);
     CHECK(personalC->name == "Warm Open C");
     CHECK(personalC->tuning == Tuning::standardGuitar().toString());
     CHECK(personalC->stringCount == 6);
 
-    // Duplicate personal names fail unless replaceExisting is set.
+    // A copy without a name is called after its source.
+    const ChordLibraryMutation copy = lib.duplicateItem("builtin:c-open");
+    REQUIRE(copy.ok);
+    CHECK(copy.entry->name == "C (Copy)");
+    CHECK(copy.entry->id == "personal-c-copy");
+    REQUIRE(lib.removeItem(copy.entry->id).ok);
+
+    // A personal chord may take a built-in's name: "C" is a voicing of one's own too.
+    ChordLibraryItem ownC;
+    ownC.name = "C";
+    ownC.chordSymbol = "C";
+    ownC.relativeFrets = parseFretShape("x35553", 6);
+    const ChordLibraryMutation addedOwnC = lib.addItem(ownC);
+    REQUIRE(addedOwnC.ok);
+    REQUIRE(lib.removeItem(addedOwnC.entry->id).ok);
+
+    // Duplicate personal names ask for confirmation unless replaceExisting is set.
     ChordLibraryItem conflict;
     conflict.name = "warm open c";
     conflict.chordSymbol = "Cadd9";
@@ -57,9 +74,9 @@ TEST_CASE("Chord library protects built-ins, supports personal copies, favourite
     conflict.tuning = "guitar";
     conflict.tags = {"Custom", "Open", "custom"};
     conflict.favourite = true;
-    CHECK(lib.addItem(conflict, false).code == "duplicate-name");
+    CHECK(lib.addItem(conflict, false).error == PersonalLibraryError::ConfirmationRequired);
     REQUIRE(lib.addItem(conflict, true).ok);
-    const std::optional<ChordLibraryItem> replaced = lib.findById(dup.id);
+    const std::optional<ChordLibraryItem> replaced = lib.findById(dup.entry->id);
     REQUIRE(replaced.has_value());
     CHECK(replaced->chordSymbol == "Cadd9");
     CHECK(replaced->tags == std::vector<std::string>{"custom", "open"});

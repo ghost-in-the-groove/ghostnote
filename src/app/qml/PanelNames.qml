@@ -44,7 +44,7 @@ QtObject {
         case "tuner":
             return Icons.tuner;
         case "tracks":
-            return Icons.lanes;
+            return Icons.trackList;
         case "piano-roll":
             return Icons.pianoRoll;
         case "instrument":
@@ -52,7 +52,7 @@ QtObject {
         case "rig":
             return Icons.rig;
         case "effects":
-            return Icons.knob;
+            return Icons.effectSliders;
         }
         return "";
     }

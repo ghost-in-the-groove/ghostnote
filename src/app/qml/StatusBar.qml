@@ -339,24 +339,6 @@ Rectangle {
             onLayoutSettingsRequested: root.layoutSettingsRequested()
         }
 
-        // Pages or one continuous scroll (ADR-0057).
-        Group {
-            SmallTool {
-                objectName: "pageViewButton"
-                iconPath: Icons.pageView
-                tip: qsTr("Page view")
-                checked: !root.document.continuous
-                onClicked: root.document.continuous = false
-            }
-            SmallTool {
-                objectName: "continuousViewButton"
-                iconPath: Icons.continuousView
-                tip: qsTr("Continuous view")
-                checked: root.document.continuous
-                onClicked: root.document.continuous = true
-            }
-        }
-
         // Zoom: out, the level (a click fits the width), in.
         Group {
             SmallTool {

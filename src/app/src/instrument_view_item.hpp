@@ -58,6 +58,7 @@ class InstrumentView : public QQuickPaintedItem {
     Q_PROPERTY(QColor accentWash READ accentWash WRITE setAccentWash NOTIFY coloursChanged)
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY coloursChanged)
     Q_PROPERTY(QString kind READ kind NOTIFY kindChanged)
+    Q_PROPERTY(QString chordName READ chordName NOTIFY chordNameChanged)
     Q_PROPERTY(int paints READ paints NOTIFY painted)
 
 public:
@@ -111,6 +112,7 @@ public:
     [[nodiscard]] QString kind() const;
     [[nodiscard]] static int paints();
 
+    [[nodiscard]] const QString& chordName() const noexcept { return snapshot_.chordName; }
     [[nodiscard]] const InstrumentSnapshot& snapshot() const noexcept { return snapshot_; }
     [[nodiscard]] const FretboardGeometry& fretboard() const noexcept { return fretboardGeometry_; }
     [[nodiscard]] const KeyboardGeometry& keyboard() const noexcept { return keyboardGeometry_; }
@@ -125,6 +127,7 @@ signals:
     void optionsStateChanged();
     void coloursChanged();
     void kindChanged();
+    void chordNameChanged();
     void painted();
     void noteAuditionRequested(int midi);
 

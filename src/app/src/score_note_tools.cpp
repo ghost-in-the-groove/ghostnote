@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "score_note_tools.hpp"
 
+#include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
@@ -126,6 +127,46 @@ QString ScoreNotePicker::description(ScoreDocument* document, int page, QPointF 
         .arg(length.numerator())
         .arg(length.denominator())
         .arg(picked->key);
+}
+
+void ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF from,
+                                  QPointF to) const {
+    if (!document || !document->editedSong() || document->busy()) {
+        return;
+    }
+    const auto list = document->page(page);
+    if (!list) {
+        return;
+    }
+    const auto measureAt = [&](QPointF point) -> std::optional<std::size_t> {
+        for (const auto& box : list->measures) {
+            if (QRectF(box.x, box.y, box.width, box.height).contains(point)) {
+                return box.index;
+            }
+        }
+        return std::nullopt;
+    };
+    const auto source = measureAt(from);
+    const auto destination = measureAt(to);
+    if (!source || !destination || *source == *destination) {
+        return;
+    }
+    // Inserting before the drop preserves the destination and leaves the
+    // shared clipboard untouched.
+    const auto& song = *document->editedSong();
+    const bool all = document->multiTrack();
+    const std::size_t track = all ? 0 : static_cast<std::size_t>(document->track());
+    try {
+        const auto clip = core::copyMeasures(song, *source, 1, track, all ? 0 : 1);
+        auto command = core::makePaste(song, clip, *destination, track, core::PasteMode::Insert);
+        document->endTyping();
+        if (document->executeEdit(std::move(command))) {
+            document->clearSelection();
+            document->caretToMeasure(static_cast<int>(*destination));
+        }
+    } catch (const std::exception& error) {
+        document->refuse(QString::fromUtf8(error.what()));
+    }
 }
 
 void ScoreNotePicker::drop(ScoreDocument* document, int page, QPointF from, QPointF to,

@@ -43,6 +43,9 @@ Item {
 
         enabled: root.selecting
         target: null
+        // Grips and barline MouseAreas own their press through release.
+        grabPermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType
+                         | PointerHandler.ApprovesTakeOverByAnything
         acceptedDevices: PointerDevice.Mouse
         acceptedButtons: Qt.LeftButton
         onCentroidChanged: {
@@ -67,6 +70,8 @@ Item {
             if (moving) {
                 ScoreNotePicker.drop(root.document, root.pageIndex, a, b,
                                      (modifiers & Qt.AltModifier) !== 0);
+            } else if (modifiers & Qt.AltModifier) {
+                ScoreNotePicker.copyMeasure(root.document, root.pageIndex, a, b);
             } else {
                 ScoreNotePicker.marquee(root.document, root.pageIndex,
                                         Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),

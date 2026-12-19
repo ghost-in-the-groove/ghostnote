@@ -155,6 +155,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Readout.qml
     qml/StatusBar.qml
     qml/StatusNotices.qml
+    qml/ScoreNoteTools.qml
     qml/ScoreOrientationMenu.qml
     qml/AppMenuBar.qml
     qml/AppMenu.qml
@@ -172,7 +173,6 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
     qml/ToolTipStyle.qml
-    qml/ScoreNoteTools.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml

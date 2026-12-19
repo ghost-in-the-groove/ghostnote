@@ -1393,6 +1393,17 @@ Item {
                                 }
                             }
 
+                            ScoreNoteTools {
+                                id: noteTools
+
+                                anchors.fill: parent
+                                document: root.document
+                                pageIndex: sheet.index
+                                unit: root.unit * root.shownZoom
+                                selecting: !root.notesByClick && !root.gripDragging && !root.playing
+                                onGestureStarted: root.forceActiveFocus()
+                            }
+
                             // The grips of the caret's measure while the adjustments
                             // are shown (ADR-0152): one above each column, for its
                             // room, and one above the closing barline, for the
@@ -1771,17 +1782,6 @@ Item {
                             // go in by click puts the note on a staff of notation
                             // (ADR-0200). Touch drags still scroll. One tap handler, so
                             // none takes the click from another.
-                            ScoreNoteTools {
-                                id: noteTools
-
-                                anchors.fill: parent
-                                document: root.document
-                                pageIndex: sheet.index
-                                unit: root.unit * root.shownZoom
-                                selecting: !root.notesByClick && !root.gripDragging && !root.playing
-                                onGestureStarted: root.forceActiveFocus()
-                            }
-
                             TapHandler {
                                 id: leftClick
 

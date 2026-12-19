@@ -16,6 +16,7 @@ public:
     Q_INVOKABLE bool hit(ScoreDocument* document, int page, QPointF point) const;
     Q_INVOKABLE void marquee(ScoreDocument* document, int page, QRectF area, bool extend) const;
     Q_INVOKABLE QVariantList boxes(ScoreDocument* document, int page) const;
+    Q_INVOKABLE void copyMeasure(ScoreDocument* document, int page, QPointF from, QPointF to) const;
     Q_INVOKABLE void drop(ScoreDocument* document, int page, QPointF from, QPointF to,
                           bool copy) const;
     Q_INVOKABLE QString description(ScoreDocument* document, int page, QPointF point) const;

@@ -69,3 +69,24 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     waitForPage(document);
     REQUIRE(firstKey() == 64);
 }
+
+TEST_CASE("app.alt dragging empty space inserts a copy before the destination") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    app::ScoreNotePicker tools;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    document.insertMeasure(true);
+    waitForPage(document);
+    const int count = document.measureCount();
+    const auto source = document.measureBox(0, 0).center();
+    const auto destination = document.measureBox(0, 1).center();
+    tools.copyMeasure(&document, 0, source, source);
+    REQUIRE(document.measureCount() == count);
+    tools.copyMeasure(&document, 0, source, destination);
+    REQUIRE(document.measureCount() == count + 1);
+    const auto& staff = document.editedSong()->track(0).staff(0);
+    REQUIRE(staff.measure(1).voices[0].beats == staff.measure(0).voices[0].beats);
+    document.undo();
+    REQUIRE(document.measureCount() == count);
+}

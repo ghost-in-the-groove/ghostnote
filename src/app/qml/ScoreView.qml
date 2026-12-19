@@ -16,7 +16,7 @@ Item {
     property bool rememberChords: false
 
     ScoreGestures {
-        id: gestures
+        id: scoreGestures
         document: root.document
     }
 
@@ -333,6 +333,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
+        creditField.visible = false;
         pendingHold = null;
         returnBand = null;
         if (shownSong)
@@ -1225,6 +1226,64 @@ Item {
                                 }
                             }
 
+                            Repeater {
+                                model: root.looping && root.chordAudio ? 2 : 0
+                                delegate: Rectangle {
+                                    id: endpoint
+                                    required property int index
+                                    readonly property bool first: index === 0
+                                    readonly property int measure: first ? root.loopFirst : root.loopLast
+                                    readonly property real factor: root.unit * root.shownZoom
+                                    readonly property rect area: root.document.selectionRevision >= 0
+                                        ? root.document.measureBox(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
+                                    visible: area.width > 0
+                                    z: 6
+                                    x: (area.x + (first ? 0 : area.width)) * factor - width / 2
+                                       + (handle.pressed ? handle.delta.x : 0)
+                                    y: (area.y - 1.3) * factor - height / 2
+                                       + (handle.pressed ? handle.delta.y : 0)
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: Theme.pageAccent
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: endpoint.first ? "A" : "B"
+                                        color: Theme.pageAccentText
+                                        font.bold: true
+                                        font.pixelSize: 11
+                                    }
+                                    MouseArea {
+                                        id: handle
+                                        property point delta
+                                        property point start
+                                        anchors.fill: parent
+                                        preventStealing: true
+                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                        onPressed: mouse => {
+                                            delta = Qt.point(0, 0);
+                                            start = mapToItem(paper, mouse.x, mouse.y);
+                                        }
+                                        onPositionChanged: mouse => {
+                                            const at = mapToItem(paper, mouse.x, mouse.y);
+                                            delta = Qt.point(at.x - start.x, at.y - start.y);
+                                        }
+                                        onReleased: {
+                                            const x = (start.x + delta.x) / endpoint.factor;
+                                            const y = (start.y + delta.y) / endpoint.factor;
+                                            const target = scoreGestures.measureUnder(sheet.index, x, y);
+                                            if (target < 0)
+                                                return;
+                                            const opposite = endpoint.first ? root.loopLast : root.loopFirst;
+                                            if (endpoint.first)
+                                                root.loopMeasures(Math.min(target, opposite), opposite);
+                                            else
+                                                root.loopMeasures(opposite, Math.max(target, opposite));
+                                        }
+                                    }
+                                }
+                            }
+
                             // Changes to the score leave the player's selection alone.
                             Repeater {
                                 model: root.document.hasHighlights && root.document.selectionRevision >= 0
@@ -1760,7 +1819,7 @@ Item {
                             ScoreBarline {
                                 id: barline
                                 view: root
-                                gestures: gestures
+                                gestures: scoreGestures
                                 pageIndex: sheet.index
                             }
 
@@ -1817,7 +1876,7 @@ Item {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                gesturePolicy: TapHandler.DragThreshold
                                 onTapped: eventPoint => {
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;
@@ -1843,14 +1902,14 @@ Item {
                                         const extend = (leftClick.point.modifiers
                                                         & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0;
                                         if (extend || leftClick.tapCount === 2) {
-                                            const measure = gestures.measureUnder(sheet.index, x, y);
+                                            const measure = scoreGestures.measureUnder(sheet.index, x, y);
                                             if (measure >= 0) {
-                                                gestures.selectMeasure(measure, extend);
+                                                scoreGestures.selectMeasure(measure, extend);
                                                 return;
                                             }
                                         }
-                                        const credit = gestures.creditUnder(sheet.index, x, y);
-                                        if (credit) {
+                                        const credit = scoreGestures.creditUnder(sheet.index, x, y);
+                                        if (credit >= 0 && leftClick.tapCount === 2) {
                                             creditField.edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
@@ -2040,10 +2099,10 @@ Item {
 
     TextField {
         id: creditField
-        property string key
-        function edit(field: string, at: point) {
+        property int key
+        function edit(field: int, at: point) {
             key = field;
-            text = field === "title" ? root.document.songTitle : root.document.artist;
+            text = root.document.credits[field];
             x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
             y = Math.max(0, Math.min(root.height - height, at.y - height / 2));
             visible = true;
@@ -2052,12 +2111,9 @@ Item {
         }
         visible: false
         width: Math.min(360, root.width)
-        Accessible.name: key === "title" ? qsTr("Title") : qsTr("Artist")
+        Accessible.name: key === 0 ? qsTr("Title") : key === 2 ? qsTr("Artist") : text
         onAccepted: {
-            if (key === "title")
-                root.document.setSongTitle(text);
-            else
-                root.document.setArtist(text);
+            root.document.setCredit(key, text);
             root.forceActiveFocus();
         }
         onActiveFocusChanged: if (!activeFocus) visible = false
@@ -2079,8 +2135,14 @@ Item {
         color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.23 : 0.14)
         x: root.cursorShown ? (list.contentWidth - root.pageWidth) / 2 + root.cursor.x * scale
                               - width / 2 : 0
-        y: root.cursorShown ? root.pageY(root.cursor.page) + (root.cursor.y - 2) * scale : 0
-        height: root.cursorShown ? (root.cursor.height + 4) * scale : 0
+        readonly property int pageIndex: root.cursorShown ? root.cursor.page : -1
+        readonly property rect bounds: pageIndex >= 0 && root.document.selectionRevision >= 0
+                                       ? scoreGestures.systemInk(pageIndex, root.shadedMeasure) : Qt.rect(0, 0, 0, 0)
+        readonly property real topEdge: root.cursorShown
+                                        ? Math.min(root.cursor.y - 2, bounds.height ? bounds.y - 1 : root.cursor.y) : 0
+        y: root.cursorShown ? root.pageY(pageIndex) + topEdge * scale : 0
+        height: root.cursorShown ? (Math.max(root.cursor.y + root.cursor.height + 2,
+                                             bounds.y + bounds.height + 1) - topEdge) * scale : 0
 
         // Leave the music visible between the two solid ticks.
         Rectangle {

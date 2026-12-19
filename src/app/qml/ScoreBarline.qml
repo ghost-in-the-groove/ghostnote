@@ -21,7 +21,7 @@ MouseArea {
     readonly property bool hasNext: measure + 1 < view.document.measureCount && !view.document.continuous
 
     function locate(px: real, py: real) {
-        if (pressed || options.visible || view.gripDragging)
+        if (pressed || options.item?.visible || view.gripDragging)
             return;
         const at = gestures.measureUnder(pageIndex, px - 0.5 * width / unitSize, py);
         const area = view.document.measureBox(pageIndex, at);
@@ -35,7 +35,7 @@ MouseArea {
     }
 
     function hideTarget() {
-        if (!pressed && !options.visible)
+        if (!pressed && !options.item?.visible)
             measure = -1;
     }
 
@@ -51,7 +51,8 @@ MouseArea {
     onPressed: mouse => {
         view.forceActiveFocus();
         if (mouse.button === Qt.RightButton) {
-            options.popup();
+            options.active = true;
+            options.item.popup();
             return;
         }
         start = mapToItem(view, mouse.x, mouse.y);
@@ -113,53 +114,75 @@ MouseArea {
         height: parent.height
         color: Theme.pageAccent
     }
+    // Mark the music that would cross the system boundary before release.
+    Rectangle {
+        readonly property rect nextBox: bar.direction && bar.moving
+            ? bar.view.document.measureBox(bar.pageIndex, bar.measure + 1) : Qt.rect(0, 0, 0, 0)
+        visible: bar.view.gripDragging && nextBox.width > 0
+        x: nextBox.x * bar.unitSize - bar.x
+        y: nextBox.y * bar.unitSize - bar.y + bar.direction * bar.unitSize
+        width: nextBox.width * bar.unitSize
+        height: nextBox.height * bar.unitSize
+        radius: 4
+        color: Qt.alpha(Theme.pageAccent, 0.13)
+        border.color: Theme.pageAccent
+        Text {
+            anchors.centerIn: parent
+            text: bar.direction > 0 ? "↓" : "↑"
+            color: Theme.pageAccentInk
+            font.pixelSize: 24
+        }
+    }
     ToolTip.visible: moving && view.gripDragging
     ToolTip.text: direction > 0 ? qsTr("Start the next system here")
                   : direction < 0 ? qsTr("Keep together if space allows") : amount + "%"
 
-    Menu {
+    Loader {
         id: options
-        onClosed: Qt.callLater(bar.hideTarget)
-        MenuItem {
-            text: qsTr("Start a new system here")
-            enabled: bar.hasNext
-            onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.System)
-        }
-        MenuItem {
-            text: qsTr("Start a new page here")
-            enabled: bar.hasNext
-            onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Page)
-        }
-        MenuItem {
-            text: qsTr("Remove break")
-            enabled: bar.hasNext
-            onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Auto)
-        }
-        MenuItem {
-            text: qsTr("Keep selected measures together")
-            enabled: bar.view.document.selectionLast > bar.view.document.selectionFirst
-            onTriggered: bar.gestures.groupMeasures(0)
-        }
-        Menu {
-            title: qsTr("Measures per system")
-            enabled: !bar.view.document.continuous
-            Repeater {
-                model: 4
-                delegate: MenuItem {
-                    required property int index
-                    text: String(index + 1)
-                    onTriggered: bar.gestures.groupMeasures(index + 1)
+        active: false
+        sourceComponent: Menu {
+            onClosed: Qt.callLater(bar.hideTarget)
+            MenuItem {
+                text: qsTr("Start a new system here")
+                enabled: bar.hasNext
+                onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.System)
+            }
+            MenuItem {
+                text: qsTr("Start a new page here")
+                enabled: bar.hasNext
+                onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Page)
+            }
+            MenuItem {
+                text: qsTr("Remove break")
+                enabled: bar.hasNext
+                onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Auto)
+            }
+            MenuItem {
+                text: qsTr("Keep selected measures together")
+                enabled: bar.view.document.selectionLast > bar.view.document.selectionFirst
+                onTriggered: bar.gestures.groupMeasures(0)
+            }
+            Menu {
+                title: qsTr("Measures per system")
+                enabled: !bar.view.document.continuous
+                Repeater {
+                    model: 4
+                    delegate: MenuItem {
+                        required property int index
+                        text: String(index + 1)
+                        onTriggered: bar.gestures.groupMeasures(index + 1)
+                    }
                 }
             }
-        }
-        MenuItem {
-            text: qsTr("Restore automatic breaks")
-            onTriggered: bar.view.document.unlockBreaks()
-        }
-        MenuItem {
-            text: qsTr("Loop selected measures")
-            enabled: bar.view.document.hasSelection && !!bar.view.chordAudio
-            onTriggered: bar.view.loopMeasures(bar.view.document.selectionFirst, bar.view.document.selectionLast)
+            MenuItem {
+                text: qsTr("Restore automatic breaks")
+                onTriggered: bar.view.document.unlockBreaks()
+            }
+            MenuItem {
+                text: qsTr("Loop selected measures")
+                enabled: bar.view.document.hasSelection && !!bar.view.chordAudio
+                onTriggered: bar.view.loopMeasures(bar.view.document.selectionFirst, bar.view.document.selectionLast)
+            }
         }
     }
 }

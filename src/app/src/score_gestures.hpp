@@ -27,7 +27,8 @@ public:
     Q_INVOKABLE void selectMeasure(int measure, bool extend);
     Q_INVOKABLE void groupMeasures(int count);
     Q_INVOKABLE void changeBreak(int measure, int kind);
-    Q_INVOKABLE QString creditUnder(int page, double x, double y) const;
+    Q_INVOKABLE QRectF systemInk(int page, int measure) const;
+    Q_INVOKABLE int creditUnder(int page, double x, double y) const;
 
 signals:
     void documentChanged();

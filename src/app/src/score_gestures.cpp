@@ -6,7 +6,6 @@
 #include <ghostnote/notation/cursor.hpp>
 
 #include <array>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -21,31 +20,52 @@ int ScoreGestures::measureUnder(int page, double x, double y) const {
     return position ? static_cast<int>(position->measure) : -1;
 }
 
-QString ScoreGestures::creditUnder(int page, double x, double y) const {
-    const auto list = document_ && page == 0 ? document_->page(page) : nullptr;
-    if (!list) {
-        return {};
-    }
-    for (const auto& item : list->texts) {
-        if (item.role != notation::Role::Credit || y < item.origin.y - item.size ||
-            y > item.origin.y + 0.25 * item.size) {
-            continue;
-        }
-        const QString text = QString::fromStdString(item.text);
-        const double width = item.size * 0.6 * static_cast<double>(text.size());
-        const double left = item.origin.x - (item.align == notation::TextAlign::Centre  ? width / 2
-                                             : item.align == notation::TextAlign::Right ? width
-                                                                                        : 0.0);
-        if (x >= left && x <= left + width) {
-            if (text == document_->songTitle()) {
-                return QStringLiteral("title");
-            }
-            if (text == document_->artist()) {
-                return QStringLiteral("artist");
+QRectF ScoreGestures::systemInk(int page, int measure) const {
+    const auto list = document_ ? document_->page(page) : nullptr;
+    if (list && measure >= 0) {
+        const auto index = static_cast<std::size_t>(measure);
+        for (const auto& system : list->systems) {
+            if (index >= system.firstMeasure && index - system.firstMeasure < system.measureCount) {
+                return {system.x, system.top, system.width, system.bottom - system.top};
             }
         }
     }
     return {};
+}
+
+int ScoreGestures::creditUnder(int page, double x, double y) const {
+    const auto list = document_ && page == 0 ? document_->page(page) : nullptr;
+    if (!list || !document_->song() || (!list->systems.empty() && y > list->systems.front().y)) {
+        return -1;
+    }
+    const auto& info = document_->song()->info();
+    const std::array fields{core::Credit::Title, core::Credit::Subtitle, core::Credit::Artist,
+                            core::Credit::Words, core::Credit::Music};
+    std::size_t line = 0;
+    for (const auto& item : list->texts) {
+        if (item.role != notation::Role::Credit) {
+            continue;
+        }
+        while (line < fields.size() && core::creditOf(info, fields[line]).empty()) {
+            ++line;
+        }
+        if (line == fields.size()) {
+            break;
+        }
+        const auto field = fields[line++];
+        if (y < item.origin.y - item.size || y > item.origin.y + 0.25 * item.size) {
+            continue;
+        }
+        const double width =
+            item.size * 0.6 * static_cast<double>(QString::fromStdString(item.text).size());
+        const double left = item.origin.x - (item.align == notation::TextAlign::Centre  ? width / 2
+                                             : item.align == notation::TextAlign::Right ? width
+                                                                                        : 0.0);
+        if (x >= left && x <= left + width) {
+            return static_cast<int>(field);
+        }
+    }
+    return -1;
 }
 
 void ScoreGestures::selectMeasure(int measure, bool extend) {

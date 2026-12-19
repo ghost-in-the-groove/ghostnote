@@ -7,8 +7,8 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/tie_chain.hpp>
-#include <ghostnote/core/tuplet_group.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/core/tuplet_group.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/musicxml.hpp>

@@ -41,14 +41,12 @@ TEST_CASE("core.tuplet_group: a triplet closes where its written length makes a 
     using V = NoteValue;
     using Closings = std::vector<std::size_t>;
     CHECK(closings({t(V::Eighth), t(V::Eighth), t(V::Eighth)}) == Closings{2});
-    CHECK(closings({t(V::Eighth), t(V::Eighth), t(V::Sixteenth), t(V::Sixteenth)}) ==
-          Closings{3});
-    CHECK(closings({t(V::Sixteenth), t(V::Sixteenth), t(V::Eighth), t(V::Eighth)}) ==
-          Closings{3});
+    CHECK(closings({t(V::Eighth), t(V::Eighth), t(V::Sixteenth), t(V::Sixteenth)}) == Closings{3});
+    CHECK(closings({t(V::Sixteenth), t(V::Sixteenth), t(V::Eighth), t(V::Eighth)}) == Closings{3});
     CHECK(closings({t(V::Quarter), t(V::Quarter), t(V::Sixteenth), t(V::Eighth),
                     t(V::Sixteenth)}) == Closings{4});
-    CHECK(closings({t(V::Eighth, 1), t(V::Eighth, 1), t(V::Eighth), t(V::Eighth),
-                    t(V::Eighth)}) == Closings{1, 4});
+    CHECK(closings({t(V::Eighth, 1), t(V::Eighth, 1), t(V::Eighth), t(V::Eighth), t(V::Eighth)}) ==
+          Closings{1, 4});
     CHECK(closings({t(V::Quarter, 1), t(V::Quarter, 1), t(V::Quarter, 1)}) == Closings{1});
 }
 

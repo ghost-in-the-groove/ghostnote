@@ -2022,8 +2022,8 @@ TEST_CASE("MusicXML export: a triplet of mixed values is one bracket", "[musicxm
     const auto bracketsOf = [](std::vector<Duration> durations) {
         Song song;
         song.appendMeasures(1);
-        const std::size_t t = song.addTrack(Track("Lead", Instrument{.name = "Piano"},
-                                                  {Staff(Clef::Treble)}));
+        const std::size_t t =
+            song.addTrack(Track("Lead", Instrument{.name = "Piano"}, {Staff(Clef::Treble)}));
         std::vector<Beat> beats;
         for (const Duration& duration : durations) {
             beats.push_back(beatOf(duration, {pitched(Pitch(Step::C, 0, 4))}));
@@ -2043,9 +2043,9 @@ TEST_CASE("MusicXML export: a triplet of mixed values is one bracket", "[musicxm
     const Tuplet triplet(3, 2);
     // Eighth, eighth, sixteenth, sixteenth: no bracket over a lone sixteenth.
     CHECK(bracketsOf({Duration(V::Eighth, 0, triplet), Duration(V::Eighth, 0, triplet),
-                      Duration(V::Sixteenth, 0, triplet),
-                      Duration(V::Sixteenth, 0, triplet)}) == std::pair{1, 1});
+                      Duration(V::Sixteenth, 0, triplet), Duration(V::Sixteenth, 0, triplet)}) ==
+          std::pair{1, 1});
     CHECK(bracketsOf({Duration(V::Sixteenth, 0, triplet), Duration(V::Sixteenth, 0, triplet),
-                      Duration(V::Eighth, 0, triplet),
-                      Duration(V::Eighth, 0, triplet)}) == std::pair{1, 1});
+                      Duration(V::Eighth, 0, triplet), Duration(V::Eighth, 0, triplet)}) ==
+          std::pair{1, 1});
 }

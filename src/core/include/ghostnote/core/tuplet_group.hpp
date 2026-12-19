@@ -24,7 +24,8 @@ public:
     [[nodiscard]] bool add(const Duration& duration) {
         const Fraction value = noteValueLength(duration.value());
         shortest_ = started_ ? std::min(shortest_, value) : value;
-        written_ = (started_ ? written_ : Fraction()) + Duration(duration.value(), duration.dots()).length();
+        written_ = (started_ ? written_ : Fraction()) +
+                   Duration(duration.value(), duration.dots()).length();
         started_ = true;
         const Fraction unit = written_ / Fraction(duration.tuplet().actual());
         const std::int64_t den = unit.denominator();

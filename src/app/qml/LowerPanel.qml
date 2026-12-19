@@ -289,7 +289,8 @@ Rectangle {
             onTapped: root.tabMenuRequested(tabButton.panel, tabButton)
         }
 
-        implicitWidth: tabLabel.implicitWidth + 14
+        // Closer together in a narrow panel, to leave room for the choosers after them.
+        implicitWidth: tabLabel.implicitWidth + (root.width < 560 ? 8 : 14)
         implicitHeight: Theme.panelRow - 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -650,7 +651,7 @@ Rectangle {
                         objectName: "lowerRigName"
                         anchors.verticalCenter: parent.verticalCenter
                         // It gives way to the window's buttons in a narrow panel.
-                        width: Math.min(implicitWidth, Math.max(64, toolRow.chooserRoom))
+                        width: Math.min(implicitWidth, Math.max(48, toolRow.chooserRoom))
                         text: root.rig.hasRig ? root.rig.rigName : qsTr("Choose a rig")
                         on: root.rig.browsing
                         tip: qsTr("Choose a rig")
@@ -713,7 +714,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         // 180 px when there is room, less beside the window's
                         // own buttons in a narrow panel.
-                        implicitWidth: Math.max(64, Math.min(180, toolRow.chooserRoom))
+                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall

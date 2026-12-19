@@ -2,6 +2,7 @@
 // Internal: the reverb sends MIDI and Guitar Pro files hold (ADR-0347).
 #pragma once
 
+#include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -18,10 +19,14 @@ namespace ghostnote::io::detail {
     return std::clamp(static_cast<double>(value) / static_cast<double>(top), 0.0, 1.0);
 }
 
-/// Whether any track of `song` sends to the reverb bus.
+/// Whether any track of `song` sends to the reverb bus, from its start or in
+/// a change of its send during the song (ADR-0456).
 [[nodiscard]] inline bool sendsToReverb(const core::Song& song) noexcept {
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        if (song.track(t).sends().reverb > 0.0) {
+        const core::Track& track = song.track(t);
+        if (track.sends().reverb > 0.0 ||
+            std::ranges::any_of(core::changesOf(track, core::MixParameter::ReverbSend),
+                                [](const core::MixChange& change) { return change.value > 0.0; })) {
             return true;
         }
     }

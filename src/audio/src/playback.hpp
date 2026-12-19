@@ -147,11 +147,14 @@ inline constexpr TrackLevel kMetronomeLevel{.left = 1.25f, .right = 1.25f};
     return levelOf(song.track(t).mix(), song.audible(t), headroom);
 }
 
-/// Where a track's volume and pan change as it is played (ADR-0191), copied
-/// from the sequence so the audio thread reads them without it.
+/// Where a track's volume, pan and sends change as it is played (ADR-0191,
+/// ADR-0456), copied from the sequence so the audio thread reads them without
+/// it.
 struct MixCurve {
     std::vector<MixPoint> volume{};
     std::vector<MixPoint> pan{};
+    /// The reverb's and the delay's sends (core::TrackSends' range).
+    std::array<std::vector<MixPoint>, 2> sends{};
 
     /// The curve of track `t` of `sequence`.
     [[nodiscard]] static MixCurve of(const Sequence& sequence, std::size_t t) {
@@ -159,10 +162,19 @@ struct MixCurve {
             const std::span<const MixPoint> points = sequence.mixPoints(t, parameter);
             return std::vector<MixPoint>(points.begin(), points.end());
         };
-        return {.volume = copy(core::MixParameter::Volume), .pan = copy(core::MixParameter::Pan)};
+        return {
+            .volume = copy(core::MixParameter::Volume),
+            .pan = copy(core::MixParameter::Pan),
+            .sends = {copy(core::MixParameter::ReverbSend), copy(core::MixParameter::DelaySend)}};
     }
 
-    [[nodiscard]] bool empty() const noexcept { return volume.empty() && pan.empty(); }
+    [[nodiscard]] bool empty() const noexcept {
+        return volume.empty() && pan.empty() && sends[0].empty() && sends[1].empty();
+    }
+
+    /// Whether the track's send to bus `bus` (0 the reverb, 1 the delay)
+    /// changes during the song.
+    [[nodiscard]] bool movesSend(std::size_t bus) const noexcept { return !sends[bus].empty(); }
 
     /// The level at `seconds` of a track whose fader stands at `mix`: the
     /// fader's volume and pan until the curve's first change of each.
@@ -172,6 +184,16 @@ struct MixCurve {
         now.volume = mixValueAt(volume, seconds, mix.volume);
         now.pan = mixValueAt(pan, seconds, mix.pan);
         return levelOf(now, audible, headroom);
+    }
+
+    /// The gain at `seconds` of the track's send to bus `bus`, which stands
+    /// at gain `standing` until the curve's first change of it.
+    [[nodiscard]] float sendGainAt(std::size_t bus, double seconds, float standing) const noexcept {
+        const std::vector<MixPoint>& points = sends[bus];
+        if (points.empty() || seconds < points.front().time) {
+            return standing;
+        }
+        return sendGain(mixValueAt(points, seconds, 0.0));
     }
 };
 

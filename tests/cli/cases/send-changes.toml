@@ -1,0 +1,66 @@
+# End-to-end cases of ghostnote-cli: a track's sends changing during the song
+# (ADR-0456), set by steps, listed, sequenced and written as MIDI. One [[case]]
+# per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'send_changes_edit'
+run = '--json edit --out {out}/cli-send-changes.ghost "add-track electric-guitar" "append-measures 3" "note 0 0 1 0 4" "note 0 1 1 0 4" "note 0 2 1 0 4" "send 0 reverb 0.2" "mix-change 0 1 reverb-send 0.8 at 1/4" "mix-change 0 2 reverb-send 0 gradual" "mix-change 0 1 delay-send 0.5"'
+json_has = '{"mixChanges":3}'
+makes = 'cli-send-changes.ghost'
+
+# The track's sends, then each change of them in order of place.
+[[case]]
+name = 'send_changes_listed'
+run = '--json effects {out}/cli-send-changes.ghost'
+json_has = [
+  '{"reverb":0.2,"delay":0}',
+  '{"measure":1,"offset":"1/4","send":"reverb","value":0.8,"gradual":false}',
+  '{"measure":1,"send":"delay","value":0.5,"gradual":false}',
+  '{"measure":2,"send":"reverb","value":0,"gradual":true}',
+]
+
+[[case]]
+name = 'send_changes_listed_as_text'
+run = 'effects {out}/cli-send-changes.ghost'
+stdout = [
+  'sends reverb 0.2, delay 0',
+  'send change: reverb 0.8 at measure 2 \+ 1/4',
+  'send change: delay 0.5 at measure 2',
+  'send change: reverb 0 at measure 3, gradual',
+]
+
+# They are played as points in seconds, as the volume's are.
+[[case]]
+name = 'send_changes_sequenced'
+run = '--json sequence {out}/cli-send-changes.ghost'
+json_has = [
+  '{"track":0,"parameter":"reverb-send","time":2.5,"value":0.8}',
+  '{"track":0,"parameter":"delay-send","time":2,"value":0.5}',
+  '{"track":0,"parameter":"reverb-send","time":4,"value":0,"gradual":true}',
+]
+
+# The reverb's go out as controller 91; the delay's, which MIDI has no
+# controller for, is said to be dropped.
+[[case]]
+name = 'send_changes_to_midi'
+run = 'export {out}/cli-send-changes.ghost {out}/cli-send-changes.mid --force'
+stdout = 'delay send dropped'
+absent = 'reverb send'
+makes = 'cli-send-changes.mid'
+
+[[case]]
+name = 'send_changes_back_from_midi'
+run = 'import {out}/cli-send-changes.mid --out {out}/cli-send-changes-midi.ghost --force'
+absent = 'reverb send changes dropped'
+makes = 'cli-send-changes-midi.ghost'
+
+[[case]]
+name = 'send_changes_back_from_midi_listed'
+run = '--json effects {out}/cli-send-changes-midi.ghost'
+json_has = '{"measure":1,"offset":"1/4","send":"reverb","value":0.8031,"gradual":false}'
+
+[[case]]
+name = 'send_changes_refuses_a_send_past_one'
+run = 'edit "add-track electric-guitar" "append-measures 1" "mix-change 0 0 reverb-send 1.5"'
+exit = 1
+stderr = 'a send must be from 0 to 1'

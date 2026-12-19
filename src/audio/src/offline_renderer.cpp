@@ -18,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -297,7 +298,8 @@ void OfflineRenderer::mixBlock(std::size_t count) {
     for (const TrackPlayer& player : players_) {
         if (player.audible) {
             for (std::size_t b = 0; b < sending.size(); ++b) {
-                sending[b] = sending[b] || player.sends[b] > 0.0f;
+                sending[b] =
+                    sending[b] || player.sends[b] > 0.0f || player.engine.curve.movesSend(b);
             }
         }
     }
@@ -309,12 +311,16 @@ void OfflineRenderer::mixBlock(std::size_t count) {
         if (!player.audible) {
             return; // a quiet track mixes at silence, adding nothing
         }
-        // Into the mix (`gain` 1) or a bus, at the track's level times a
-        // send's gain.
-        const auto into = [&](float gain, std::span<float> toLeft, std::span<float> toRight) {
+        // Into the mix (no bus) or a bus, at the track's level times its
+        // send's gain, which moves with its changes (ADR-0456).
+        const auto into = [&](std::optional<std::size_t> bus, std::span<float> toLeft,
+                              std::span<float> toRight) {
+            const auto gainAt = [&](std::int64_t frame) {
+                return bus ? player.engine.sendGainAt(*bus, frame, rate, player.sends[*bus]) : 1.0f;
+            };
             if (player.engine.curve.empty()) {
                 const detail::TrackLevel level =
-                    detail::scaled(player.levelAt(engine_, rate), gain);
+                    detail::scaled(player.levelAt(engine_, rate), gainAt(engine_));
                 detail::mixInto(player.engine.frames(at, n), player.engine.rightFrames(at, n),
                                 level, level, toLeft.subspan(at, n), toRight.subspan(at, n));
                 return;
@@ -329,15 +335,16 @@ void OfflineRenderer::mixBlock(std::size_t count) {
             }
             detail::mixTrackAlong(
                 [&](std::int64_t frame) {
-                    return detail::scaled(player.levelAt(frame, rate), gain);
+                    return detail::scaled(player.levelAt(frame, rate), gainAt(frame));
                 },
                 player.engine, std::span<const detail::SongPiece>(pieces).first(made),
                 {toLeft, toRight});
         };
-        into(1.0f, mixLeft, mixRight);
+        into(std::nullopt, mixLeft, mixRight);
         for (std::size_t bus = 0; bus < sent.size(); ++bus) {
-            if (player.sends[bus] > 0.0f && !sent[bus].left.empty()) {
-                into(player.sends[bus], sent[bus].left, sent[bus].right);
+            if ((player.sends[bus] > 0.0f || player.engine.curve.movesSend(bus)) &&
+                !sent[bus].left.empty()) {
+                into(bus, sent[bus].left, sent[bus].right);
             }
         }
     };

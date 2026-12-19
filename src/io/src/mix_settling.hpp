@@ -24,6 +24,9 @@ inline void settleMix(core::Song& song, std::size_t track, std::span<const core:
     core::SettledMix settled = core::settleMixChanges(song, track, read, settling);
     core::Track& of = song.track(track);
     of.setMix(settled.mix);
+    if (settled.sends != of.sends()) {
+        of.setSends(settled.sends);
+    }
     if (settled.program != of.instrument().midiProgram) {
         of.setMidiProgram(settled.program); // never a drum track's: it keeps its kit
     }

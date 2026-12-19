@@ -1,0 +1,33 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Lead in a space",
+  "tags": [
+    "guitar",
+    "lead",
+    "space"
+  ],
+  "chain": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 3,
+      "attack": 20,
+      "release": 150,
+      "knee": 6
+    },
+    {
+      "kind": "delay",
+      "time": 375,
+      "feedback": 30,
+      "mix": 20,
+      "high-cut": 5000
+    },
+    {
+      "kind": "reverb",
+      "type": "plate",
+      "decay": 1.6,
+      "mix": 18
+    }
+  ]
+}

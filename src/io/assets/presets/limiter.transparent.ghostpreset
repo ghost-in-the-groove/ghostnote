@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Transparent catch",
+  "tags": [
+    "master",
+    "gentle"
+  ],
+  "effect": {
+    "kind": "limiter",
+    "gain": 2,
+    "ceiling": -1,
+    "release": 150
+  }
+}

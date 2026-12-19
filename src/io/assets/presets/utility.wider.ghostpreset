@@ -1,0 +1,13 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Wider",
+  "tags": [
+    "stereo",
+    "wide"
+  ],
+  "effect": {
+    "kind": "utility",
+    "width": 140
+  }
+}

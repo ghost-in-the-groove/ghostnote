@@ -25,6 +25,7 @@ add_executable(ghostnote-cli
   src/font_commands.cpp
   src/pedal_commands.cpp
   src/play_report.cpp
+  src/preset_commands.cpp
   src/read_commands.cpp
   src/render_commands.cpp
   src/rig_library_commands.cpp

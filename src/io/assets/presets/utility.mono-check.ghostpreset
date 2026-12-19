@@ -1,0 +1,13 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Mono check",
+  "tags": [
+    "check",
+    "mono"
+  ],
+  "effect": {
+    "kind": "utility",
+    "mono": 1
+  }
+}

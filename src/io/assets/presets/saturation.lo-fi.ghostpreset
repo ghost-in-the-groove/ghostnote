@@ -1,0 +1,16 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Lo-fi crush",
+  "tags": [
+    "lo-fi",
+    "crush"
+  ],
+  "effect": {
+    "kind": "saturation",
+    "drive": 12,
+    "style": "crush",
+    "high-cut": 5000,
+    "mix": 50
+  }
+}

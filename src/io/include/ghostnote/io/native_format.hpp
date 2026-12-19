@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The native .ghost format (ADR-0006): a zip archive holding song.json and
-// the files its rigs carry (ADR-0414); and a rig's own file, .ghostrig.
+// the files its rigs carry (ADR-0414); a rig's own file, .ghostrig; and a
+// preset's, .ghostpreset (ADR-0457).
 #pragma once
 
+#include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/rig_library.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/result.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -97,5 +100,33 @@ readRigFileSummary(std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::expected<RigFileSummary, FormatError>
 readRigFileSummary(const std::filesystem::path& path);
 [[nodiscard]] std::expected<RigImport, FormatError> openRigFile(const std::filesystem::path& path);
+
+/// The largest preset file read: a chain of 16 equalisers with every band in
+/// use takes about 60 KB.
+inline constexpr std::size_t kMaxPresetFileBytes = 1024 * 1024;
+
+/// A preset read from a preset file (ADR-0457), with warnings of what could
+/// not be kept of it: an effect of a chain, or a parameter, this Ghostnote
+/// does not know.
+struct PresetImport {
+    core::PresetFile preset{};
+    std::vector<std::string> warnings{};
+    /// Whether something was left out on reading, so that writing the preset
+    /// over its file would lose it.
+    bool leftOut = false;
+};
+
+/// A preset file's text: JSON, `"format": "ghostnote-preset"`, its name, its
+/// tags when it has some, and its `"effect"` or its `"chain"`, each effect
+/// written as song.json writes one of a chain (its kind, its parameters away
+/// from their defaults, a chain's "bypassed"), with no identifier and no
+/// changes. Throws std::invalid_argument for a preset checkPresetFile()
+/// refuses.
+[[nodiscard]] std::string encodePresetFile(const core::PresetFile& preset);
+[[nodiscard]] std::expected<PresetImport, FormatError> readPresetFile(std::string_view json);
+/// Writes a preset file atomically, as saveNative() does.
+void savePresetFile(const core::PresetFile& preset, const std::filesystem::path& path);
+[[nodiscard]] std::expected<PresetImport, FormatError>
+openPresetFile(const std::filesystem::path& path);
 
 } // namespace ghostnote::io

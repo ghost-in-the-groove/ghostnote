@@ -3813,6 +3813,39 @@ process moves it by a fraction of a MiB either way).
   vertices are written over (allocated again only when their number changes).
   Nothing of the board exists while the tab is closed or the strip is shown.
 
+**2026-12-20, the board while it is closed and while it plays (ADR-0441,
+section 6).** The question was whether a rig's board costs anything while the
+Rig tab is closed and playback runs, or while it is open and nothing changes.
+Counted in the smoke run's real window (`app.smoke`, offscreen, the built-in
+"crunch" rig on the first track, the board opened, left for 500 ms, then the
+tab closed), not timed: these are counts of what exists and what is asked,
+the same in any build preset; no audio device opens in that run, so playback
+itself was not running, and what playback could touch was read from the code
+instead (below).
+
+| State | Items | Board models, drags, cable items | Cable vertices written in 500 ms | Meter points asked |
+|---|---|---|---|---|
+| the board open, nothing changing | 363 | not counted | 0 | 0 |
+| the Rig tab closed (another tab shown) | 0 | 0, 0, 0 | | 0 |
+
+- **Closed, nothing is made**: the Rig tab's loader is inactive unless the tab
+  shows, and the board's loader inside it only in board mode, so the items, the
+  board's model, its drag and its cables are made on opening and freed on
+  closing; the smoke step fails if any survives.
+- **Playback has nothing to touch**: no file of the board (`RigBoard.qml`, its
+  cards, `RigBoardModel`, `RigBoardDrag`, `RigCablesItem`) reads the player's
+  position, the transport or the meter hub; the board shows the rig's blocks
+  and cables, which change only when the rig is edited. The one place that
+  named the meters, an unused `meters` property of `RigBoard.qml` and the
+  binding that filled it, is removed, so the board no longer implies it
+  shows a meter. Its only timer runs while a card is dragged to the edge.
+- **Open and idle, it writes nothing**: the cables' node is made once and its
+  vertices are written only when the rig is read again or a drag moves; 0
+  writes in 500 ms, and no meter point asked.
+- **Not measured**: the time of a frame with the board open or closed under
+  playback (nothing there to time: no repaint is requested), and the release
+  preset.
+
 ## Loading a capture and a response (ADR-0441, section 7)
 
 A file the player gives is read, hashed (SHA-256), checked and described on one

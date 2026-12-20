@@ -148,12 +148,14 @@ void RigEditor::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
+    forgetPresets();
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
         // another measure or track. Another song has none of what was picked.
         connect(document_, &ScoreDocument::songChanged, this, &RigEditor::sync);
         connect(document_, &ScoreDocument::songReplaced, this, [this] {
             pick_.reset();
+            forgetPresets();
             sync();
         });
         connect(document_, &ScoreDocument::caretChanged, this, &RigEditor::sync);
@@ -1113,8 +1115,17 @@ bool RigEditor::add(const QString& kind, int part) {
         }
     }
     const core::RigBlockId fresh = rig->nextBlock;
+    // The player's own default for the kind, when they made one: the block
+    // starts from it, in the same step.
+    std::vector<double> start;
+    if (const auto own = presetStore().defaultOf(*made); own && own->preset) {
+        const std::span<const double> values = core::presetValues(*own->preset);
+        if (values.size() == core::effectParameters(*made).size()) {
+            start.assign(values.begin(), values.end());
+        }
+    }
     const bool added = edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-        return core::addRigBlock(song, at, of, *made, before);
+        return core::addRigBlock(song, at, of, *made, before, nullptr, start);
     });
     if (added) {
         setCurrent(rowOfId(fresh));
@@ -1772,6 +1783,45 @@ bool RigEditor::writeMacro(core::EffectId id, std::size_t macro, double position
     return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return core::setRigBlockMacro(song, at, of, id, macro, position);
     });
+}
+
+bool RigEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                            std::string_view name) {
+    const core::Rig* rig = rigNow();
+    if (rig == nullptr) {
+        return false;
+    }
+    // What a macro drives stays with the macro, as it does for a knob.
+    std::vector<core::ParameterValue> free;
+    for (const core::ParameterValue& one : values) {
+        if (core::macroDriving(*rig, id, one.parameter).macro == nullptr) {
+            free.push_back(one);
+        }
+    }
+    if (free.empty()) {
+        return false;
+    }
+    if (snapshot_) {
+        // Into the snapshot shown, as a knob's value is.
+        const std::uint8_t slot = *snapshot_;
+        return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+            return core::setRigSnapshotValues(song, at, of, slot, id, free);
+        });
+    }
+    return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+        return core::setRigBlockParameters(song, at, of, id, free, name);
+    });
+}
+
+QString RigEditor::presetPlace() const {
+    if (!shown_) {
+        return {};
+    }
+    QString place = QStringLiteral("rig:%1:%2").arg(shown_->track).arg(shown_->rig);
+    if (snapshot_) {
+        place += QStringLiteral(":%1").arg(static_cast<int>(*snapshot_));
+    }
+    return place;
 }
 
 bool RigEditor::hearValue(core::EffectId id, std::size_t parameter, double value) {

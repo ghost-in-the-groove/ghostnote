@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tuplet_group.hpp>
 
 #include <algorithm>
 #include <array>
@@ -2021,13 +2022,13 @@ std::vector<std::vector<std::size_t>> beamGroups(std::span<const RhythmItem> ite
 std::vector<TupletSpan> tupletSpans(std::span<const RhythmItem> items) {
     std::vector<TupletSpan> spans;
     std::optional<TupletSpan> open;
-    core::Fraction written;
-    core::Fraction shortest;
+    core::TupletGroupCloser closer;
     const auto close = [&] {
         if (open) {
             spans.push_back(*open);
             open.reset();
         }
+        closer.reset();
     };
     for (std::size_t i = 0; i < items.size(); ++i) {
         const core::Duration& duration = items[i].duration;
@@ -2038,18 +2039,11 @@ std::vector<TupletSpan> tupletSpans(std::span<const RhythmItem> items) {
         if (tuplet.isNone()) {
             continue;
         }
-        const core::NoteValue value = duration.value();
         if (!open) {
             open = TupletSpan{.first = i, .last = i, .tuplet = tuplet};
-            written = core::Fraction();
-            shortest = core::noteValueLength(value);
         }
         open->last = i;
-        written += core::Duration(value, duration.dots()).length();
-        shortest = std::min(shortest, core::noteValueLength(value));
-        const core::Fraction unit = written / core::Fraction(tuplet.actual());
-        const std::int64_t den = unit.denominator();
-        if (unit.numerator() == 1 && (den & (den - 1)) == 0 && unit >= shortest) {
+        if (closer.add(duration)) {
             close();
         }
     }

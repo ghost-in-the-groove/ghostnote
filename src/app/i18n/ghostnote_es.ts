@@ -1783,6 +1783,22 @@
         <translation>Guardar como…</translation>
     </message>
     <message>
+        <source>Make it my default</source>
+        <translation>Hacerlo mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from these values</source>
+        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+    </message>
+    <message>
+        <source>Forget my default</source>
+        <translation>Olvidar mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from the usual values again</source>
+        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+    </message>
+    <message>
         <source>Name of the preset</source>
         <translation>Nombre del preajuste</translation>
     </message>
@@ -1829,50 +1845,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>Whole</source>
-        <translation>Redonda</translation>
-    </message>
-    <message>
-        <source>Half</source>
-        <translation>Blanca</translation>
-    </message>
-    <message>
-        <source>Quarter</source>
-        <translation>Negra</translation>
-    </message>
-    <message>
-        <source>Eighth</source>
-        <translation>Corchea</translation>
-    </message>
-    <message>
-        <source>16th</source>
-        <translation>Semicorchea</translation>
-    </message>
-    <message>
-        <source>32nd</source>
-        <translation>Fusa</translation>
-    </message>
-    <message>
-        <source>64th</source>
-        <translation>Semifusa</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Con puntillo</translation>
-    </message>
-    <message>
-        <source>%1-tuplet</source>
-        <translation>Grupo de %1</translation>
-    </message>
-    <message>
-        <source>V%1</source>
-        <translation>V%1</translation>
-    </message>
-    <message>
-        <source>Write</source>
-        <translation>Escribir</translation>
-    </message>
-    <message>
         <source>Slur</source>
         <translation>Ligadura de expresión</translation>
     </message>
@@ -1913,32 +1885,12 @@
         <translation>Mantener</translation>
     </message>
     <message>
-        <source>Voice %1</source>
-        <translation>Voz %1</translation>
-    </message>
-    <message>
-        <source>Entry</source>
-        <translation>Entrada</translation>
-    </message>
-    <message>
         <source>Expression</source>
         <translation>Expresión</translation>
     </message>
     <message>
-        <source>Measure</source>
-        <translation>Compás</translation>
-    </message>
-    <message>
         <source>Measure and structure</source>
         <translation>Compás y estructura</translation>
-    </message>
-    <message>
-        <source>Triplet</source>
-        <translation>Tresillo</translation>
-    </message>
-    <message>
-        <source>Other tuplets (%1 to %2)</source>
-        <translation>Otros grupos irregulares (%1 a %2)</translation>
     </message>
     <message>
         <source>Raise a semitone (sharp)</source>
@@ -10644,6 +10596,10 @@
 <context>
     <name>ghostnote::app::EffectEditor</name>
     <message>
+        <source>My default</source>
+        <translation>Mi valor por defecto</translation>
+    </message>
+    <message>
         <source>A preset needs a name of 1 to %1 characters.</source>
         <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>
     </message>
@@ -10761,6 +10717,74 @@
     <message>
         <source>Starve</source>
         <translation>Ahogo</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Treble</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>Equilibrio</translation>
+    </message>
+    <message>
+        <source>Blend</source>
+        <translation>Combinación</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>Cruce</translation>
+    </message>
+    <message>
+        <source>Dry</source>
+        <translation>Seco</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Primera</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Level 1</source>
+        <translation>Nivel 1</translation>
+    </message>
+    <message>
+        <source>Level 2</source>
+        <translation>Nivel 2</translation>
+    </message>
+    <message>
+        <source>Level 3</source>
+        <translation>Nivel 3</translation>
+    </message>
+    <message>
+        <source>Level 4</source>
+        <translation>Nivel 4</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modo</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Rango</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Segunda</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
     </message>
 </context>
 <context>

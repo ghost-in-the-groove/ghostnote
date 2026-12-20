@@ -38,6 +38,7 @@
 #include "rig_board_drag.hpp"
 #include "rig_board_model.hpp"
 #include "rig_browser.hpp"
+#include "rig_cables_item.hpp"
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
@@ -4312,6 +4313,94 @@ void Startup::queueLowerPanel() {
         }
         check(findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
               "the strip came back with the board still made");
+        return true;
+    });
+    // What the board costs (roadmap, Milestone 9): while it is open it asks the
+    // meters for nothing and writes no cable again until the rig changes; once
+    // the tab is closed nothing of it is made, so playback, which the board
+    // never reads, runs past no item, model, drag or cable of it. The figures
+    // are printed for docs/performance.md.
+    struct BoardFigures {
+        int asked = 0;
+        int items = 0;
+        int writes = 0;
+        qint64 since = 0;
+    };
+    const auto figures = std::make_shared<BoardFigures>();
+    steps_.emplace_back([this, figures] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (rig == nullptr || hub == nullptr) {
+            again_ = true;
+            return false;
+        }
+        figures->asked = hub->asked();
+        rig->setBoard(true);
+        return true;
+    });
+    steps_.emplace_back([this, figures] {
+        auto* loader = findItem(window_->contentItem(), QStringLiteral("rigBoardLoader"));
+        auto* board = findItem(window_->contentItem(), QStringLiteral("rigBoard"));
+        auto* cables = findItem(window_->contentItem(), QStringLiteral("rigCables"));
+        if (loader == nullptr || board == nullptr || cables == nullptr || !board->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const auto count = [](auto&& self, const QQuickItem* item) -> int {
+            int found = 1;
+            for (const QQuickItem* child : item->childItems()) {
+                found += self(self, child);
+            }
+            return found;
+        };
+        figures->items = count(count, loader);
+        figures->writes = cables->property("vertexWrites").toInt();
+        figures->since = clock_.elapsed();
+        return true;
+    });
+    steps_.emplace_back([this, check, figures] {
+        if (clock_.elapsed() - figures->since < 500) {
+            again_ = true;
+            return false;
+        }
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        auto* cables = findItem(window_->contentItem(), QStringLiteral("rigCables"));
+        if (rig == nullptr || hub == nullptr || cables == nullptr) {
+            again_ = true;
+            return false;
+        }
+        const int rewritten = cables->property("vertexWrites").toInt() - figures->writes;
+        check(rewritten == 0, "an open board that nothing changed wrote its cables again");
+        check(hub->asked() <= figures->asked, "the board asked the meters for a point");
+        std::printf("rig board open: %d items, %d cable writes in 500 ms, %d meter points asked "
+                    "(the strip: %d)\n",
+                    figures->items, rewritten, hub->asked(), figures->asked);
+        rig->setBoard(false);
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("open", false);
+        return true;
+    });
+    steps_.emplace_back([this, check, figures] {
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (hub == nullptr ||
+            findItem(window_->contentItem(), QStringLiteral("rigPane")) != nullptr) {
+            again_ = true;
+            return false;
+        }
+        const auto models = window_->findChildren<ghostnote::app::RigBoardModel*>().size();
+        const auto drags = window_->findChildren<ghostnote::app::RigBoardDrag*>().size();
+        const auto cables = window_->findChildren<ghostnote::app::RigCablesItem*>().size();
+        check(models == 0 && drags == 0 && cables == 0 &&
+                  findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
+              "something of the board is made while the Rig tab is closed");
+        check(hub->asked() <= figures->asked, "a rig point is asked for while the tab is closed");
+        std::printf("rig board closed: 0 items, %lld models, %lld drags, %lld cable items, "
+                    "%d meter points asked\n",
+                    static_cast<long long>(models), static_cast<long long>(drags),
+                    static_cast<long long>(cables), hub->asked());
+        setLowerPanel("open", true);
+        setLowerPanel("tab", QStringLiteral("rig"));
         return true;
     });
     // Its files (ADR-0441, section 7): a cabinet's view says what its response

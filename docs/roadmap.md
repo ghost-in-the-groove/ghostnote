@@ -1667,8 +1667,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         block has a file: `RigTimings` keeps timings by key, so a kind timed
         on this machine could grey it, one never timed cannot), and a control
         in the status bar that opens the list of the song's rigs by cost
-  - [ ] The board drawn only while it is open, and not at all while playback
-        runs with it closed
+  - [x] The board drawn only while it is open, and not at all while playback
+        runs with it closed (it already was; counted, and the unused meter
+        binding removed, `docs/performance.md`)
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
         sharing one oversampled section, measured and left out: it costs more
         or aliases more than a section for each (ADR-0410, section 4)

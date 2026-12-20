@@ -543,6 +543,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- A cabinet or a capture with no file to play no longer shows as changing the
+  sound on its card in the Rig tab: with no file it passes the sound through.
 - The piano roll aligns a piano keyboard with its note names. Octave lines,
   a hover guide and pitch labels in longer notes help locate notes. The end
   grip marks where to resize a note.

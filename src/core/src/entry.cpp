@@ -7,6 +7,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
+#include <ghostnote/core/voice_dynamic.hpp>
 
 #include "note_edits.hpp"
 
@@ -112,9 +113,15 @@ Fraction caretStart(const Song& song, const Caret& caret) {
 
 /// The loudest struck dynamic at each start of measure m of `staff` with struck
 /// notes, over every voice, from `from` on.
-std::map<Fraction, Dynamic> struckStarts(const Staff& staff, std::size_t m, const Fraction& from) {
+std::map<Fraction, Dynamic> struckStarts(const Staff& staff, std::size_t m, const Fraction& from,
+                                         std::optional<std::size_t> only) {
     std::map<Fraction, Dynamic> starts;
-    for (const Voice& voice : staff.measure(m).voices) {
+    const auto& voices = staff.measure(m).voices;
+    for (std::size_t v = 0; v < voices.size(); ++v) {
+        if (only && *only != v) {
+            continue;
+        }
+        const Voice& voice = voices[v];
         Fraction start;
         for (const Beat& beat : voice.beats) {
             if (const std::optional<Dynamic> struck = struckDynamic(beat.notes);
@@ -1509,7 +1516,29 @@ Dynamic dynamicAt(const Song& song, const Caret& at) {
                                   caretStart(song, caret));
 }
 
-Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+VoiceDynamic voiceDynamicAt(const Song& song, const Caret& at) {
+    const auto caret = clampCaret(song, at);
+    const auto& staff = song.track(caret.track).staff(caret.staff);
+    const auto& here = staff.measure(caret.measure).voices[caret.voice].beats;
+    const auto current =
+        caret.beat < here.size() ? struckDynamic(here[caret.beat].notes) : std::nullopt;
+    auto previous = Dynamic::MF;
+    for (std::size_t m = caret.measure + 1; m > 0; --m) {
+        const auto& beats = staff.measure(m - 1).voices[caret.voice].beats;
+        for (std::size_t b = m - 1 == caret.measure ? std::min(caret.beat, beats.size())
+                                                    : beats.size();
+             b > 0; --b) {
+            if (const auto level = struckDynamic(beats[b - 1].notes)) {
+                previous = *level;
+                return {current.value_or(previous), previous, current && *current != previous};
+            }
+        }
+    }
+    return {current.value_or(previous), previous, current && *current != previous};
+}
+
+namespace {
+Entry changeDynamic(const Song& song, const Caret& at, Dynamic dynamic, bool singleVoice) {
     const Caret caret = clampCaret(song, at);
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     const Fraction from = caretStart(song, caret);
@@ -1521,7 +1550,8 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     for (std::size_t m = caret.measure;
          m < staff.measureCount() && endMeasure == staff.measureCount(); ++m) {
         for (const auto& [start, loudest] :
-             struckStarts(staff, m, m == caret.measure ? from : Fraction{})) {
+             struckStarts(staff, m, m == caret.measure ? from : Fraction{},
+                          singleVoice ? std::optional{caret.voice} : std::nullopt)) {
             if (!passage) {
                 passage = loudest;
             } else if (loudest != *passage) {
@@ -1551,6 +1581,9 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
         }
         Measure content = staff.measure(m);
         for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+            if (singleVoice && v != caret.voice) {
+                continue;
+            }
             const TieChains chains(song, staff, v);
             std::vector<TiePlace> next;
             Fraction start;
@@ -1591,6 +1624,15 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeDynamic),
                                                            std::move(commands)),
                  .caret = caret};
+}
+
+} // namespace
+
+Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+    return changeDynamic(song, at, dynamic, false);
+}
+Entry setVoiceDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+    return changeDynamic(song, at, dynamic, true);
 }
 
 namespace {

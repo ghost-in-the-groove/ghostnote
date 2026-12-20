@@ -2121,6 +2121,8 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-22](editor-plan.md#se-22-open-the-written-tempo-map-from-bpm) Open the written tempo map from BPM
 - [x] [SE-23](editor-plan.md#se-23-edit-tempo-points-precisely) Edit tempo points precisely
 - [x] [SE-24](editor-plan.md#se-24-draw-and-hear-gradual-tempo-changes) Draw and hear gradual tempo changes
+- [x] Configure the transport timeline and entry tools, edit voice dynamics
+      and use a zoomable written tempo map with a separate seek ruler.
 
 ## Milestone 9D - Instruments and templates
 

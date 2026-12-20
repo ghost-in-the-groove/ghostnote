@@ -1493,6 +1493,25 @@
     </message>
 </context>
 <context>
+    <name>DynamicPicker</name>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Voice %1 · %2</source>
+        <translation>Voz %1 · %2</translation>
+    </message>
+    <message>
+        <source>Applies until the next dynamic change in this voice.</source>
+        <translation>Se aplica hasta el siguiente cambio de dinámica de esta voz.</translation>
+    </message>
+    <message>
+        <source>Remove this dynamic mark</source>
+        <translation>Quitar indicación de esta nota</translation>
+    </message>
+</context>
+<context>
     <name>EffectCard</name>
     <message>
         <source>%1, effect %2 of %3, off</source>
@@ -2148,8 +2167,56 @@
         <translation>Semifusa</translation>
     </message>
     <message>
+        <source>Duration</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Rhythm</source>
+        <translation>Ritmo</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation>Voces</translation>
+    </message>
+    <message>
+        <source>Editing</source>
+        <translation>Edición</translation>
+    </message>
+    <message>
+        <source>Annotations</source>
+        <translation>Anotaciones</translation>
+    </message>
+    <message>
         <source>Voice %1</source>
         <translation>Voz %1</translation>
+    </message>
+    <message>
+        <source>Customize entry tools</source>
+        <translation>Personalizar herramientas de edición</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compactar</translation>
+    </message>
+    <message>
+        <source>Visible groups and order</source>
+        <translation>Grupos visibles y orden</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Subir</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Bajar</translation>
+    </message>
+    <message>
+        <source>Drag tools within a group to reorder them.</source>
+        <translation>Arrastra los iconos en la barra para ordenarlos dentro de su grupo.</translation>
+    </message>
+    <message>
+        <source>Restore layout</source>
+        <translation>Restaurar distribución</translation>
     </message>
     <message>
         <source>%1 (+ longer, - shorter)</source>
@@ -2222,6 +2289,10 @@
     <message>
         <source>Lyrics</source>
         <translation>Letra</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
     </message>
     <message>
         <source>Measure: signatures, insert, delete</source>
@@ -8570,6 +8641,42 @@
 <context>
     <name>SongString</name>
     <message>
+        <source>Waveform</source>
+        <translation>Onda</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Sections</source>
+        <translation>Secciones</translation>
+    </message>
+    <message>
+        <source>Measures</source>
+        <translation>Compases</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compactar</translation>
+    </message>
+    <message>
+        <source>Section names</source>
+        <translation>Nombres de sección</translation>
+    </message>
+    <message>
+        <source>Number sections</source>
+        <translation>Numerar secciones</translation>
+    </message>
+    <message>
+        <source>Highlight played part</source>
+        <translation>Resaltar lo reproducido</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Restaurar valores predeterminados</translation>
+    </message>
+    <message>
         <source>Position in the song</source>
         <translation>Posición en la canción</translation>
     </message>
@@ -8836,115 +8943,113 @@
         <translation>Mapa de tempo escrito</translation>
     </message>
     <message>
-        <source>Stop</source>
-        <translation>Detener</translation>
+        <source>Undo</source>
+        <translation>Deshacer</translation>
     </message>
     <message>
-        <source>Audition</source>
-        <translation>Escuchar</translation>
+        <source>Redo</source>
+        <translation>Rehacer</translation>
     </message>
     <message>
-        <source>Add point</source>
-        <translation>Añadir punto</translation>
+        <source>Restore width</source>
+        <translation>Restaurar ancho</translation>
+    </message>
+    <message>
+        <source>Expand map</source>
+        <translation>Ampliar mapa</translation>
+    </message>
+    <message>
+        <source>Written tempo</source>
+        <translation>Tempo escrito</translation>
+    </message>
+    <message>
+        <source>Reset to 100 %</source>
+        <translation>Restablecer al 100 %</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Written tempo: %1, %2 beats per minute</source>
-        <translation>Tempo escrito: %1, %2 pulsos por minuto</translation>
-    </message>
-    <message>
-        <source>Written</source>
-        <translation>Escrito</translation>
-    </message>
-    <message>
-        <source>Practice speed: %1 percent</source>
-        <translation>Velocidad de práctica: %1 por ciento</translation>
-    </message>
-    <message>
         <source>Practice speed</source>
         <translation>Velocidad de práctica</translation>
-    </message>
-    <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Effective playback tempo: %1 beats per minute</source>
-        <translation>Tempo efectivo de reproducción: %1 pulsos por minuto</translation>
     </message>
     <message>
         <source>Playback</source>
         <translation>Reproducción</translation>
     </message>
+</context>
+<context>
+    <name>TempoPlot</name>
     <message>
-        <source>%1 BPM</source>
-        <translation>%1 BPM</translation>
+        <source>Click the graph to add a point · Click the measure ruler to move playback</source>
+        <translation>Clic en el gráfico para añadir un punto · Clic en los compases para mover el cursor</translation>
+    </message>
+    <message>
+        <source>Drag to edit</source>
+        <translation>Arrastra para editar</translation>
+    </message>
+    <message>
+        <source>Drag to edit · Alt-click to remove</source>
+        <translation>Arrastra para editar · Alt + clic para eliminar</translation>
+    </message>
+    <message>
+        <source>Measure %1 · %2 BPM · %3</source>
+        <translation>Compás %1 · %2 BPM · %3</translation>
+    </message>
+    <message>
+        <source>Existing point</source>
+        <translation>Punto existente</translation>
+    </message>
+    <message>
+        <source>Click to add</source>
+        <translation>Clic para añadir</translation>
+    </message>
+    <message>
+        <source>Click or drag to move playback</source>
+        <translation>Clic o arrastre para mover el cursor</translation>
+    </message>
+    <message>
+        <source>Show entire song</source>
+        <translation>Ver toda la canción</translation>
+    </message>
+</context>
+<context>
+    <name>TempoPointList</name>
+    <message>
+        <source>Hide list</source>
+        <translation>Ocultar lista</translation>
+    </message>
+    <message>
+        <source>Show list</source>
+        <translation>Mostrar lista</translation>
     </message>
     <message numerus="yes">
-        <source>Written tempo map graph, %n measures</source>
+        <source>%n point(s)</source>
         <translation>
-            <numerusform>Gráfica del mapa de tempo escrito, %n compás</numerusform>
-            <numerusform>Gráfica del mapa de tempo escrito, %n compases</numerusform>
+            <numerusform>%n punto</numerusform>
+            <numerusform>%n puntos</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Double-click graph to add a point. Drag a point to move or adjust BPM.</source>
-        <translation>Haz doble clic en el gráfico para añadir un punto. Arrastra un punto para moverlo o ajustar el BPM.</translation>
-    </message>
-    <message>
-        <source>Add tempo point</source>
-        <translation>Añadir punto de tempo</translation>
-    </message>
-    <message>
-        <source>Edit initial tempo (measure 1)</source>
-        <translation>Editar tempo inicial (compás 1)</translation>
-    </message>
-    <message>
-        <source>Edit tempo point</source>
-        <translation>Editar punto de tempo</translation>
     </message>
     <message>
         <source>Measure</source>
         <translation>Compás</translation>
     </message>
     <message>
-        <source>Measure number</source>
-        <translation>Número de compás</translation>
-    </message>
-    <message>
         <source>Beat unit</source>
-        <translation>Unidad de pulso</translation>
+        <translation>Pulso</translation>
     </message>
     <message>
         <source>BPM</source>
         <translation>BPM</translation>
     </message>
     <message>
-        <source>Keep existing</source>
-        <translation>Mantener existente</translation>
+        <source>Transition</source>
+        <translation>Transición</translation>
     </message>
     <message>
-        <source>Replace</source>
-        <translation>Sustituir</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>Aplicar</translation>
-    </message>
-    <message>
-        <source>Beat</source>
-        <translation>Pulso</translation>
+        <source>Go to measure %1 · Played %2 times</source>
+        <translation>Ir al compás %1 · Se reproduce %2 veces</translation>
     </message>
     <message>
         <source>Written BPM</source>
@@ -8955,44 +9060,12 @@
         <translation>Mantener</translation>
     </message>
     <message>
-        <source>Keep this tempo steady until the next point</source>
-        <translation>Mantener este tempo estable hasta el siguiente punto</translation>
-    </message>
-    <message>
-        <source>Gradual to next</source>
-        <translation>Gradual al siguiente</translation>
-    </message>
-    <message>
-        <source>Speed up (accelerando) or slow down (ritardando) to the next point</source>
-        <translation>Acelerar (accelerando) o frenar (ritardando) hasta el siguiente punto</translation>
-    </message>
-    <message>
-        <source>Final point holds until another point exists.</source>
-        <translation>El último punto se mantiene hasta que exista otro punto.</translation>
-    </message>
-    <message>
-        <source>Transition</source>
-        <translation>Transición</translation>
-    </message>
-    <message>
-        <source>Measure %1, %2, %3 BPM, %4, current</source>
-        <translation>Compás %1, %2, %3 BPM, %4, actual</translation>
-    </message>
-    <message>
-        <source>Measure %1, %2, %3 BPM, %4</source>
-        <translation>Compás %1, %2, %3 BPM, %4</translation>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
     </message>
     <message>
         <source>Remove tempo point</source>
-        <translation>Eliminar punto de tempo</translation>
-    </message>
-    <message>
-        <source>Remove tempo point at %1</source>
-        <translation>Eliminar punto de tempo en %1</translation>
-    </message>
-    <message>
-        <source>Written measures shown once; playback follows repeats.</source>
-        <translation>Los compases escritos se muestran una vez; la reproducción sigue las repeticiones.</translation>
+        <translation>Quitar punto de tempo</translation>
     </message>
 </context>
 <context>

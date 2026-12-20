@@ -1740,6 +1740,8 @@ ApplicationWindow {
             id: commandBar
 
             objectName: "commandBar"
+            remember: window.rememberSettings
+            timelineHeight: songString.implicitHeight + 4
             width: parent.width
             document: score
             playback: audio
@@ -3685,8 +3687,10 @@ ApplicationWindow {
             // and drawn over the tool row (ADR-0235).
             z: 1
             width: parent.width
-            // Its line is the last two pixels of the command bar.
-            y: commandBar.height - height / 2 - 1
+            document: score
+            remember: window.rememberSettings
+            visible: window.hasScore
+            y: commandBar.height - height - 2
             enabled: window.hasScore
             position: audio.position
             duration: score.duration
@@ -3720,21 +3724,22 @@ ApplicationWindow {
 
             y: commandBar.height
             width: parent.width
-            height: Math.max(40, Theme.control + 8)
+            height: Math.max(Theme.control, entryBar.implicitHeight) + (entryBar.small ? 6 : 12)
             visible: window.hasScore
-            color: Theme.bar
+            color: Theme.night
 
             EntryBar {
                 id: entryBar
 
                 objectName: "entryBar"
+                remember: window.rememberSettings
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 2
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
-                compactVoices: toolRow.width < 920
+                roomy: toolRow.width >= 1210
+                compactVoices: toolRow.width < 1000
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                 onNotesByClickRequested: window.notesByClick = !window.notesByClick
@@ -3751,13 +3756,13 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 2
                 spacing: 8
 
                 IconButton {
                     id: allTracksToggle
 
                     objectName: "allTracksToggle"
+                    nightBar: true
                     visible: score.trackNames.length > 1
                     implicitWidth: Theme.toolSmall
                     implicitHeight: Theme.toolSmall
@@ -3831,7 +3836,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Theme.line
+                color: Theme.nightLine
             }
         }
 

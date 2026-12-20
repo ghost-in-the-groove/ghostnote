@@ -177,6 +177,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ToolTipStyle.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
+    qml/EntryGroup.qml
+    qml/DynamicPicker.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
     qml/CommandRow.qml
@@ -277,6 +279,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SongTemplateDialog.qml
     qml/ProgramMenu.qml
     qml/TempoMapPopover.qml
+    qml/TempoPlot.qml
+    qml/TempoPointList.qml
   SOURCES
     src/accessible_controls.hpp
     src/accessible_controls.cpp
@@ -429,6 +433,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chord_input.cpp
     src/chord_positions_model.hpp
     src/chord_positions_model.cpp
+    src/song_profile.hpp
+    src/song_profile.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp)
 

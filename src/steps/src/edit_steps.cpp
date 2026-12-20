@@ -26,6 +26,7 @@
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/core/voice_dynamic.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/preset_library.hpp>
@@ -3079,14 +3080,26 @@ Entry graceStep(const Song& song, const EditSession& session, const Step& step) 
     return addGraceNote(song, session.caret(), step.number<int>(1), duration, onBeat);
 }
 
-// dynamic <ppp..fff>: from the caret to the next change
+// dynamic [voice] <ppp..fff>: from the caret to the next change.
 Entry dynamicStep(const Song& song, const EditSession& session, const Step& step) {
-    const std::string_view name = step.word(1);
+    const bool voice = step.word(1) == "voice";
+    const std::string_view name = step.word(voice ? 2 : 1);
+    if (step.has(voice ? 3 : 2)) {
+        throw StepSyntaxError("dynamic: expected [voice] and one level");
+    }
+    if (voice && name == "clear") {
+        const auto mark = voiceDynamicAt(song, session.caret());
+        if (!mark.change) {
+            return Entry{.command = nullptr, .caret = session.caret()};
+        }
+        return setVoiceDynamic(song, session.caret(), mark.previous);
+    }
     const std::optional<Dynamic> dynamic = parseName<Dynamic>(name);
     if (!dynamic) {
         throw StepSyntaxError(std::format("not a dynamic: {}", name), namesOf<Dynamic>());
     }
-    return setDynamic(song, session.caret(), *dynamic);
+    return voice ? setVoiceDynamic(song, session.caret(), *dynamic)
+                 : setDynamic(song, session.caret(), *dynamic);
 }
 
 // velocity <1..127|+n|-n|dynamic>: per-note velocity override or offset (ADR-0303)
@@ -3897,7 +3910,8 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &graceStep},
     {.verb = "dynamic",
      .section = Section::Techniques,
-     .forms = {"dynamic <ppp|pp|p|mp|mf|f|ff|fff>"},
+     .forms = {"dynamic <ppp|pp|p|mp|mf|f|ff|fff>",
+               "dynamic voice <ppp|pp|p|mp|mf|f|ff|fff|clear>"},
      .run = &dynamicStep},
     {.verb = "velocity",
      .section = Section::Techniques,

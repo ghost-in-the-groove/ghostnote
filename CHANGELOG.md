@@ -370,6 +370,10 @@ writes songs.
 - Name a selected passage and see where the section ends before
   replacing an existing name.
 
+- A chord name is read in one place: a name with a sharp and a flat at its root
+  ("C#b7") or three accidentals is no chord for transposition, text tablature,
+  MusicXML export and the chord browser alike, as it already was for the chord
+  description, and sharp and flat signs (♯ ♭) are read the same way everywhere.
 - Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,
   save favourites and insert a symbol with an optional diagram.

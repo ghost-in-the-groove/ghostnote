@@ -3,6 +3,7 @@
 // foreign format, optionally saving it as .ghost) and export (write one).
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
+#include <ghostnote/core/personal_templates.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/song_templates.hpp>
 #include <ghostnote/core/validation.hpp>
@@ -12,6 +13,7 @@
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/open.hpp>
+#include <ghostnote/io/song_template_io.hpp>
 #include <ghostnote/io/text_tab.hpp>
 #include <ghostnote/steps/names.hpp>
 
@@ -44,6 +46,7 @@ struct NewOptions {
     std::string file;
     std::string title;
     std::string templateId;
+    std::string libraryPath;
     std::vector<std::string> tracks;
     std::size_t measures = 4;
     std::string time = "4/4";
@@ -60,65 +63,160 @@ std::vector<std::string> builtInTemplateIdStrings() {
     return ids;
 }
 
-int runTemplates(bool json) {
-    const auto summaries = core::builtInSongTemplateSummaries();
-    if (json) {
-        JsonWriter out;
-        out.beginObject().key("templates").beginArray();
-        for (const auto& tmpl : summaries) {
+void writeTemplateSummaries(JsonWriter& out,
+                            const std::vector<core::BuiltInTemplateSummary>& summaries) {
+    out.key("templates").beginArray();
+    for (const auto& tmpl : summaries) {
+        out.beginObject()
+            .field("id", tmpl.id)
+            .field("name", tmpl.name)
+            .field("description", tmpl.description)
+            .key("tracks")
+            .beginArray();
+        for (const std::string& trackName : tmpl.trackNames) {
+            out.value(trackName);
+        }
+        out.endArray()
+            .field("trackCount", tmpl.trackCount)
+            .field("measures", tmpl.measureCount)
+            .field("time", tmpl.timeSignature)
+            .field("key", tmpl.keySignature)
+            .field("tempo", tmpl.tempoBpm)
+            .key("sections")
+            .beginArray();
+        for (const auto& sec : tmpl.sections) {
             out.beginObject()
-                .field("id", tmpl.id)
-                .field("name", tmpl.name)
-                .field("description", tmpl.description)
-                .key("tracks")
-                .beginArray();
-            for (const std::string& trackName : tmpl.trackNames) {
-                out.value(trackName);
-            }
-            out.endArray()
-                .field("trackCount", tmpl.trackCount)
-                .field("measures", tmpl.measureCount)
-                .field("time", tmpl.timeSignature)
-                .field("key", tmpl.keySignature)
-                .field("tempo", tmpl.tempoBpm)
-                .key("sections")
-                .beginArray();
-            for (const auto& sec : tmpl.sections) {
-                out.beginObject()
-                    .field("name", sec.name)
-                    .field("startMeasure", sec.startMeasure)
-                    .field("measures", sec.measureCount)
-                    .endObject();
-            }
-            out.endArray().endObject();
+                .field("name", sec.name)
+                .field("startMeasure", sec.startMeasure)
+                .field("measures", sec.measureCount)
+                .endObject();
         }
         out.endArray().endObject();
-        std::cout << out.text() << '\n';
-        return kExitOk;
     }
+    out.endArray();
+}
 
+void printTemplateSummaries(const std::vector<core::BuiltInTemplateSummary>& summaries) {
     for (const auto& tmpl : summaries) {
         std::cout << std::format("{} ({}): {} track(s), {} measure(s), {} {}, {} BPM\n", tmpl.id,
                                  tmpl.name, tmpl.trackCount, tmpl.measureCount, tmpl.timeSignature,
                                  tmpl.keySignature, tmpl.tempoBpm);
     }
+}
+
+// The personal song templates of a folder of .ghosttemplate files, or of one
+// such file, taken the way the app takes them (ADR-0459): the files it could
+// not take are named, the others kept.
+struct TemplateLibraryLoad {
+    core::PersonalTemplateLibrary library;
+    std::vector<std::string> problems;
+};
+
+std::expected<TemplateLibraryLoad, Failure> loadTemplateLibrary(const std::string& location) {
+    const std::filesystem::path path = files::pathFromUtf8(location);
+    std::error_code ec;
+    std::vector<io::PersonalTemplateFileEntry> entries;
+    TemplateLibraryLoad result;
+    if (std::filesystem::is_regular_file(path, ec)) {
+        auto loaded = io::loadPersonalTemplateFile(path);
+        if (!loaded) {
+            return std::unexpected(Failure{
+                .message = std::format("cannot read the song template: {}", loaded.error().message),
+                .hint = "the app lists such a file as a problem and keeps the other templates"});
+        }
+        entries.push_back(std::move(*loaded));
+    } else if (std::filesystem::is_directory(path, ec)) {
+        io::PersonalTemplateDirectoryLoad loaded = io::loadPersonalTemplatesDirectory(path);
+        if (!loaded.ok) {
+            return std::unexpected(Failure{
+                .message = std::format("cannot read the song template folder: {}", loaded.error),
+                .hint = "pass the folder of .ghosttemplate files the app keeps"});
+        }
+        for (const io::TemplateFileProblem& problem : loaded.problems) {
+            result.problems.push_back(std::format("{}: {}", problem.fileName, problem.message));
+        }
+        entries = std::move(loaded.templates);
+    } else {
+        return std::unexpected(
+            Failure{.message = std::format("no song template folder or file at {}", location),
+                    .hint = "pass the folder of .ghosttemplate files, or one of them"});
+    }
+    for (io::PersonalTemplateFileEntry& entry : entries) {
+        if (std::optional<std::string> refused =
+                result.library.addLoadedEntry(std::move(entry.tmpl), std::move(entry.warnings))) {
+            result.problems.push_back(
+                std::format("{}: {}", files::utf8(entry.path.filename()), *refused));
+        }
+    }
+    return result;
+}
+
+int runTemplates(bool json, const std::string& libraryPath) {
+    std::vector<core::BuiltInTemplateSummary> summaries;
+    std::vector<std::string> problems;
+    if (libraryPath.empty()) {
+        summaries = core::builtInSongTemplateSummaries();
+    } else {
+        auto loaded = loadTemplateLibrary(libraryPath);
+        if (!loaded) {
+            return fail(loaded.error());
+        }
+        summaries = loaded->library.personalSummaries();
+        problems = std::move(loaded->problems);
+    }
+    if (json) {
+        JsonWriter out;
+        out.beginObject();
+        if (!libraryPath.empty()) {
+            out.field("library", libraryPath);
+        }
+        writeTemplateSummaries(out, summaries);
+        if (!libraryPath.empty()) {
+            out.key("problems").beginArray();
+            for (const std::string& problem : problems) {
+                out.value(problem);
+            }
+            out.endArray();
+        }
+        out.endObject();
+        std::cout << out.text() << '\n';
+        return kExitOk;
+    }
+    printTemplateSummaries(summaries);
+    for (const std::string& problem : problems) {
+        std::cout << std::format("left out: {}\n", problem);
+    }
     return kExitOk;
 }
 
 int runNew(bool json, const NewOptions& options) {
+    if (!options.libraryPath.empty() && options.templateId.empty()) {
+        return usageError("--library needs --template");
+    }
     core::Song song;
     if (!options.templateId.empty()) {
         if (!options.tracks.empty()) {
             return usageError("--template cannot be combined with --track");
         }
-        const std::optional<core::Song> created =
-            core::createSongFromBuiltInTemplate(options.templateId);
+        std::optional<core::Song> created;
+        if (!options.libraryPath.empty()) {
+            auto loaded = loadTemplateLibrary(options.libraryPath);
+            if (!loaded) {
+                return fail(loaded.error());
+            }
+            created = loaded->library.instantiate(options.templateId);
+        } else {
+            created = core::createSongFromBuiltInTemplate(options.templateId);
+        }
         if (!created) {
-            return usageError(
-                Failure{.message = std::format("unknown song template: {}", options.templateId),
-                        .hint = "--template takes a built-in template id; "
-                                "ghostnote-cli templates lists them",
-                        .valid = builtInTemplateIdStrings()});
+            return usageError(Failure{
+                .message = std::format("unknown song template: {}", options.templateId),
+                .hint = options.libraryPath.empty()
+                            ? "--template takes a built-in template id; "
+                              "ghostnote-cli templates lists them"
+                            : "--template takes a built-in template id or one of the --library's; "
+                              "ghostnote-cli templates --library lists them",
+                .valid = builtInTemplateIdStrings()});
         }
         song = *created;
         song.info().title = options.title;
@@ -459,6 +557,9 @@ void addFileCommands(CLI::App& app, Context& context) {
     newCommand->add_option("--title", created->title, "Song title");
     newCommand->add_option("--template", created->templateId,
                            "Built-in template id, e.g. rock-band");
+    newCommand->add_option("--library", created->libraryPath,
+                           "With --template: also take templates from this folder of "
+                           ".ghosttemplate files, or one such file");
     newCommand->add_option("--track", created->tracks,
                            "Instrument preset for a new track (repeatable), e.g. electric-guitar");
     newCommand->add_option("--measures", created->measures, "Number of measures")
@@ -532,9 +633,15 @@ void addFileCommands(CLI::App& app, Context& context) {
     exportCommand->callback(
         [&context, exported] { context.exitCode = runExport(context.json, *exported); });
 
-    app.add_subcommand("templates",
-                       "List built-in song templates with ensemble and structure preview")
-        ->callback([&context] { context.exitCode = runTemplates(context.json); });
+    auto templatesLibrary = std::make_shared<std::string>();
+    auto* templatesCommand = app.add_subcommand(
+        "templates", "List built-in song templates with ensemble and structure preview");
+    templatesCommand->add_option("--library", *templatesLibrary,
+                                 "List the personal song templates of this folder of "
+                                 ".ghosttemplate files (or of one file), as the app keeps them, "
+                                 "instead of the built-in ones");
+    templatesCommand->callback(
+        [&context, templatesLibrary] { context.exitCode = runTemplates(context.json, *templatesLibrary); });
 }
 
 } // namespace ghostnote::cli

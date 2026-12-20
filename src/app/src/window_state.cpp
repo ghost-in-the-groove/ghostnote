@@ -41,6 +41,7 @@ const QString kStaffStroke = QStringLiteral("staffStroke");
 const QString kContinuous = QStringLiteral("continuous");
 const QString kLayoutMarks = QStringLiteral("layoutMarks");
 const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
+const QString kExtendOnWriteAdvance = QStringLiteral("extendOnWriteAdvance");
 const QString kTracksRowHeightKey = QStringLiteral("tracksRowHeight");
 // The compact toggle replaced by continuous row resizing.
 const QString kTracksCompact = QStringLiteral("tracksCompact");
@@ -172,6 +173,10 @@ void WindowState::setLayoutMarks(bool on) {
 void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
+
+void WindowState::setExtendOnWriteAdvance(bool on) {
+    set(extendOnWriteAdvance_, on, &WindowState::extendOnWriteAdvanceChanged);
+}
 void WindowState::setTracksRowHeight(int height) {
     set(tracksRowHeight_, std::clamp(height, kMinTracksRowHeight, kMaxTracksRowHeight),
         &WindowState::tracksRowHeightChanged);
@@ -218,6 +223,7 @@ void WindowState::read() {
     continuous_ = settings->value(kContinuous, continuous_).toBool();
     layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
     dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
+    extendOnWriteAdvance_ = settings->value(kExtendOnWriteAdvance, extendOnWriteAdvance_).toBool();
     if (settings->contains(kTracksRowHeightKey)) {
         tracksRowHeight_ =
             std::clamp(settings->value(kTracksRowHeightKey, kTracksRowHeight).toInt(),
@@ -237,6 +243,7 @@ void WindowState::read() {
     emit continuousChanged();
     emit layoutMarksChanged();
     emit dimInactiveVoicesChanged();
+    emit extendOnWriteAdvanceChanged();
     emit tracksRowHeightChanged();
     emit secondDigitChanged();
     emit stateChanged();
@@ -274,6 +281,7 @@ void WindowState::save() const {
     settings->setValue(kContinuous, continuous_);
     settings->setValue(kLayoutMarks, layoutMarks_);
     settings->setValue(kDimInactiveVoices, dimInactiveVoices_);
+    settings->setValue(kExtendOnWriteAdvance, extendOnWriteAdvance_);
     settings->setValue(kTracksRowHeightKey, tracksRowHeight_);
     settings->remove(kTracksCompact);
     settings->setValue(kSecondDigit, secondDigit_);

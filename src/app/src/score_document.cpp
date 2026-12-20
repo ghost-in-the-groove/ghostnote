@@ -16,6 +16,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/song_extend.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/io/compression.hpp>
@@ -5126,6 +5127,45 @@ int ScoreDocument::writeStringAt(int index, double x, double y, bool chord) cons
         song, place->caret, place->written, session_.input(),
         chord ? core::PitchMode::AddToChord : core::PitchMode::Replace, session_.typing());
     return entry.refused ? 0 : entry.caret.string;
+}
+
+bool ScoreDocument::canExtendWriting() const {
+    if (!document_) {
+        return false;
+    }
+    const auto& song = document_->song();
+    const auto c = session_.caret();
+    if (!core::shouldShowAddMeasureTarget(song, {.writeMode = true,
+                                                 .track = c.track,
+                                                 .staff = c.staff,
+                                                 .measure = c.measure,
+                                                 .voice = c.voice})) {
+        return false;
+    }
+    return c.beat + 1 >=
+           song.track(c.track).staff(c.staff).measure(c.measure).voices[c.voice].beats.size();
+}
+
+bool ScoreDocument::extendWriting(bool clicked) {
+    if (!canExtendWriting()) {
+        return false;
+    }
+    const auto c = session_.caret();
+    auto plan = core::planExtendSongAtEnd(
+        document_->song(), {.preferenceEnabled = !clicked,
+                            .writeMode = true,
+                            .track = c.track,
+                            .staff = c.staff,
+                            .measure = c.measure,
+                            .voice = c.voice,
+                            .trigger = clicked ? core::SongExtendTrigger::ProvisionalTargetClick
+                                               : core::SongExtendTrigger::KeyAdvance});
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    caretToMeasure(static_cast<int>(c.measure + 1));
+    return true;
 }
 
 void ScoreDocument::caretToMeasure(int measure) {

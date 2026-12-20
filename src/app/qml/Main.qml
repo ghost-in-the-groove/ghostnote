@@ -4024,6 +4024,7 @@ ApplicationWindow {
             editor: caretEditor
             notesByClick: window.notesByClick
             onLeaveWrite: window.notesByClick = false
+            extendOnWriteAdvance: windowState.extendOnWriteAdvance
             dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).

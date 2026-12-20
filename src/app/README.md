@@ -504,3 +504,5 @@ SE-10. A barline previews and commits its own spacing without changing the selec
 SE-11. Pinch and Ctrl+wheel use paper coordinates independent of page gaps. The middle mouse button pans without writing music.
 
 SE-12. Double-click a heading or use Edit > Page heading to add an empty field. Shift+Enter inserts a line, Enter applies and Escape cancels. Page layout and PDF share the printed lines.
+
+SE-13. Write offers Add measure on the final beat. Right can append one measure when enabled in Preferences. Escape dismisses the target and a held key cannot grow the song.

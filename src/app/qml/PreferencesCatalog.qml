@@ -192,6 +192,14 @@ QtObject {
             keywords: "notes by click mouse staff notation entry pencil chord shift notas clic ratón raton pentagrama"
         },
         {
+            prefId: "extendOnWriteAdvance",
+            categoryId: "editor",
+            sectionId: "",
+            title: qsTr("Extend song in Write"),
+            description: qsTr("Press Right on the last beat of a complete song to add one measure."),
+            keywords: "right write extend measure derecha ampliar compás"
+        },
+        {
             prefId: "keyPreset",
             categoryId: "editor",
             sectionId: "",

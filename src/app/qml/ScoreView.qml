@@ -46,6 +46,7 @@ Item {
     property bool playing: false
     /// Dim notes belonging to voices other than the caret's active voice;
     /// off, every voice shows in full, voices 2 to 4 in their colours.
+    property bool extendOnWriteAdvance: false
     property bool dimInactiveVoices: true
     readonly property list<color> voiceInks: dimInactiveVoices
                                              ? []
@@ -94,7 +95,28 @@ Item {
             previewSheet.notePlace = ({});
         previewSheet = null;
     }
-    onNotesByClickChanged: clearWritePreview()
+    onNotesByClickChanged: {
+        clearWritePreview();
+        dismissedEnd = false;
+    }
+    property bool dismissedEnd: false
+    readonly property bool atEnd: notesByClick && !playing && document && document.canExtendWriting
+    onAtEndChanged: dismissedEnd = false
+
+    Button {
+        objectName: "addMeasureTarget"
+        z: 10
+        visible: root.atEnd && !root.dismissedEnd
+        text: qsTr("Add measure")
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        onClicked: {
+            root.forceActiveFocus();
+            if (root.atEnd && root.document.extendWriting(true))
+                root.reveal();
+        }
+    }
     /// A grip of the caret's measure is being dragged (ADR-0152): the pages
     /// show a preview until it is let go, and Escape lays out the song as it
     /// is.
@@ -609,6 +631,8 @@ Item {
         } else if (root.notesByClick && event.key === Qt.Key_Escape) {
             if (root.previewSheet)
                 root.clearWritePreview();
+            else if (root.atEnd && !root.dismissedEnd)
+                root.dismissedEnd = true;
             else
                 root.leaveWrite();
             event.accepted = true;
@@ -625,6 +649,11 @@ Item {
             event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
+                   && root.atEnd && !root.dismissedEnd && root.extendOnWriteAdvance) {
+            if (!event.isAutoRepeat && root.document.extendWriting(false))
+                root.reveal();
             event.accepted = true;
         } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;

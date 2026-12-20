@@ -2200,10 +2200,6 @@
         <translation>Vaciar voz %1</translation>
     </message>
     <message>
-        <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
-        <translation>Notas con clic: un clic en un pentagrama pone ahí una nota; con Mayús se suma al acorde</translation>
-    </message>
-    <message>
         <source>Insert a rest</source>
         <translation>Insertar un silencio</translation>
     </message>
@@ -4759,6 +4755,49 @@
     <message>
         <source>Name section…</source>
         <translation>Nombrar sección…</translation>
+    </message>
+</context>
+<context>
+    <name>MeasureBatchDialog</name>
+    <message>
+        <source>Too many measures. Reduce the count.</source>
+        <translation>Demasiados compases. Reduce la cantidad.</translation>
+    </message>
+    <message>
+        <source>Measures after insertion: %1</source>
+        <translation>Compases tras insertar: %1</translation>
+    </message>
+    <message>
+        <source>Creates editable copies on every track without repeat signs.</source>
+        <translation>Crea copias editables en todas las pistas sin signos de repetición.</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>Copias</translation>
+    </message>
+    <message>
+        <source>Empty measures</source>
+        <translation>Compases vacíos</translation>
+    </message>
+    <message>
+        <source>Repeat measures %1–%2</source>
+        <translation>Repetir compases %1–%2</translation>
+    </message>
+    <message>
+        <source>Duplicate last measure</source>
+        <translation>Duplicar último compás</translation>
+    </message>
+    <message>
+        <source>Insert after measure %1</source>
+        <translation>Insertar después del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert before measure %1</source>
+        <translation>Insertar antes del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert measures</source>
+        <translation>Insertar compases</translation>
     </message>
 </context>
 <context>
@@ -8509,6 +8548,29 @@
     <message>
         <source>Fill %1 in voice %2 with rests</source>
         <translation>Completar %1 en la voz %2 con silencios</translation>
+    </message>
+</context>
+<context>
+    <name>SectionPassageDialog</name>
+    <message>
+        <source>Replace “%1”</source>
+        <translation>Sustituir «%1»</translation>
+    </message>
+    <message>
+        <source>These sections in the selection keep their boundaries: %1</source>
+        <translation>Estas secciones de la selección conservan sus límites: %1</translation>
+    </message>
+    <message>
+        <source>Intro, Verse, Chorus…</source>
+        <translation>Intro, estrofa, estribillo…</translation>
+    </message>
+    <message>
+        <source>Section span: measures %1–%2</source>
+        <translation>Sección desde el compás %1 hasta el %2</translation>
+    </message>
+    <message>
+        <source>Name section</source>
+        <translation>Nombrar sección</translation>
     </message>
 </context>
 <context>
@@ -14793,6 +14855,45 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::ScoreNotePicker</name>
+    <message>
+        <source>This position is occupied.</source>
+        <translation>Esta posición está ocupada.</translation>
+    </message>
+    <message>
+        <source>Drag the first note of the tie.</source>
+        <translation>Arrastra la primera nota de la ligadura.</translation>
+    </message>
+    <message>
+        <source>Choose a lane in the drum kit.</source>
+        <translation>Elige una línea del kit de batería.</translation>
+    </message>
+    <message>
+        <source> · String %1, fret %2</source>
+        <translation> · Cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>Choose a matching tuplet position.</source>
+        <translation>Elige una posición equivalente del grupo irregular.</translation>
+    </message>
+    <message>
+        <source>The whole note must fit before the end or a measure repeat.</source>
+        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
+    </message>
+    <message>
+        <source>Drop on the same staff.</source>
+        <translation>Suelta en el mismo pentagrama.</translation>
+    </message>
+    <message>
+        <source> · Measure %1 + %2 · Length %3</source>
+        <translation> · Compás %1 + %2 · Duración %3</translation>
+    </message>
+    <message>
+        <source>Copy %1 · </source>
+        <translation>Copiar %1 · </translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::SongTemplateChooser</name>
     <message>
         <source>The unreadable template file was kept as %1.</source>
@@ -15272,111 +15373,6 @@
     <message>
         <source>Keep the window&apos;s place, size, panels, zoom, page and view in this file instead of the settings, also with --smoke-test.</source>
         <translation>Guardar la posición, el tamaño, los paneles, el zoom, la página y la vista de la ventana en este archivo en lugar de en los ajustes, también con --smoke-test.</translation>
-    </message>
-</context>
-<context>
-    <name>ghostnote::app::ScoreNotePicker</name>
-    <message>
-        <source>This position is occupied.</source>
-        <translation>Esta posición está ocupada.</translation>
-    </message>
-    <message>
-        <source>Drag the first note of the tie.</source>
-        <translation>Arrastra la primera nota de la ligadura.</translation>
-    </message>
-    <message>
-        <source>Choose a lane in the drum kit.</source>
-        <translation>Elige una línea del kit de batería.</translation>
-    </message>
-    <message>
-        <source> · String %1, fret %2</source>
-        <translation> · Cuerda %1, traste %2</translation>
-    </message>
-    <message>
-        <source>Choose a matching tuplet position.</source>
-        <translation>Elige una posición equivalente del grupo irregular.</translation>
-    </message>
-    <message>
-        <source>The whole note must fit before the end or a measure repeat.</source>
-        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
-    </message>
-    <message>
-        <source>Drop on the same staff.</source>
-        <translation>Suelta en el mismo pentagrama.</translation>
-    </message>
-    <message>
-        <source> · Measure %1 + %2 · Length %3</source>
-        <translation> · Compás %1 + %2 · Duración %3</translation>
-    </message>
-    <message>
-        <source>Copy %1 · </source>
-        <translation>Copiar %1 · </translation>
-    </message>
-</context>
-<context>
-    <name>MeasureBatchDialog</name>
-    <message>
-        <source>Too many measures. Reduce the count.</source>
-        <translation>Demasiados compases. Reduce la cantidad.</translation>
-    </message>
-    <message>
-        <source>Measures after insertion: %1</source>
-        <translation>Compases tras insertar: %1</translation>
-    </message>
-    <message>
-        <source>Creates editable copies on every track without repeat signs.</source>
-        <translation>Crea copias editables en todas las pistas sin signos de repetición.</translation>
-    </message>
-    <message>
-        <source>Copies</source>
-        <translation>Copias</translation>
-    </message>
-    <message>
-        <source>Empty measures</source>
-        <translation>Compases vacíos</translation>
-    </message>
-    <message>
-        <source>Repeat measures %1–%2</source>
-        <translation>Repetir compases %1–%2</translation>
-    </message>
-    <message>
-        <source>Duplicate last measure</source>
-        <translation>Duplicar último compás</translation>
-    </message>
-    <message>
-        <source>Insert after measure %1</source>
-        <translation>Insertar después del compás %1</translation>
-    </message>
-    <message>
-        <source>Insert before measure %1</source>
-        <translation>Insertar antes del compás %1</translation>
-    </message>
-    <message>
-        <source>Insert measures</source>
-        <translation>Insertar compases</translation>
-    </message>
-</context>
-<context>
-    <name>SectionPassageDialog</name>
-    <message>
-        <source>Replace “%1”</source>
-        <translation>Sustituir «%1»</translation>
-    </message>
-    <message>
-        <source>These sections in the selection keep their boundaries: %1</source>
-        <translation>Estas secciones de la selección conservan sus límites: %1</translation>
-    </message>
-    <message>
-        <source>Intro, Verse, Chorus…</source>
-        <translation>Intro, estrofa, estribillo…</translation>
-    </message>
-    <message>
-        <source>Section span: measures %1–%2</source>
-        <translation>Sección desde el compás %1 hasta el %2</translation>
-    </message>
-    <message>
-        <source>Name section</source>
-        <translation>Nombrar sección</translation>
     </message>
 </context>
 </TS>

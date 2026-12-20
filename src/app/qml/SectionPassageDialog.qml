@@ -64,8 +64,13 @@ AppDialog {
             text: qsTr("These sections in the selection keep their boundaries: %1")
                   .arg(root.passage.inside ?? "")
         }
-        CheckBox {
+        TextButton {
             id: replaceName
+            checkable: true
+            Accessible.role: Accessible.CheckBox
+            Accessible.checked: checked
+            kind: checked ? "main" : "plain"
+            iconPath: checked ? Icons.check : ""
             visible: Boolean(root.passage.existing)
             Layout.fillWidth: true
             text: qsTr("Replace “%1”").arg(root.passage.existing ?? "")

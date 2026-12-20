@@ -30,7 +30,7 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 12
-        ComboBox {
+        Picker {
             id: action
             Layout.fillWidth: true
             Accessible.name: root.title
@@ -51,7 +51,7 @@ AppDialog {
                 text: action.currentIndex < 2 ? qsTr("Empty measures") : qsTr("Copies")
                 Layout.fillWidth: true
             }
-            SpinBox {
+            Stepper {
                 id: amount
                 Accessible.name: countLabel.text
                 from: 1

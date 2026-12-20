@@ -625,6 +625,21 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseButtonPress, p, Qt::LeftButton, keys);
         send(QEvent::MouseButtonRelease, p, Qt::NoButton, keys);
     };
+    SECTION("Drag the printed numbers back across a system") {
+        const auto number = [&](int index) {
+            const auto box = doc.measureBox(0, index);
+            REQUIRE(box.isValid());
+            return paper->mapToScene((box.topLeft() + QPointF(1.5, -1.0)) * scale);
+        };
+        const auto a = number(2);
+        const auto b = number(0);
+        send(QEvent::MouseButtonPress, a, Qt::LeftButton);
+        send(QEvent::MouseMove, b, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, b, Qt::NoButton);
+        REQUIRE(doc.hasSelection());
+        CHECK(doc.selectionFirst() == 0);
+        CHECK(doc.selectionLast() == 2);
+    }
     SECTION("Double click and reverse range") {
         tap(1, Qt::NoModifier);
         tap(1, Qt::NoModifier);
@@ -679,5 +694,29 @@ TEST_CASE("app.score zoom keeps the same paper coordinate under the pointer") {
     const auto after = paper->mapFromItem(view, point) / 2.5;
     CHECK((after - at).manhattanLength() < 1.5);
     CHECK_FALSE(fx.document.hasSelection());
+    CHECK(fx.warnings.isEmpty());
+}
+
+TEST_CASE("app.score cancelling a passage or batch dialog preserves the range") {
+    ScoreViewFixture fx;
+    fx.document.extendSelection(2);
+    const auto first = fx.document.selectionFirst();
+    const auto last = fx.document.selectionLast();
+    const auto revision = fx.document.editRevision();
+    const auto close = [&](const QString& name) {
+        QObject* dialog = fx.scoreView->findChild<QObject*>(name);
+        REQUIRE(dialog != nullptr);
+        REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
+        REQUIRE(QMetaObject::invokeMethod(dialog, "reject"));
+        REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
+    };
+    REQUIRE(QMetaObject::invokeMethod(fx.scoreView, "nameSection"));
+    close(QStringLiteral("nameSectionDialog"));
+    REQUIRE(QMetaObject::invokeMethod(fx.scoreView, "openMeasureBatch", Q_ARG(int, 3)));
+    close(QStringLiteral("measureBatchDialog"));
+    CHECK(fx.document.selectionFirst() == first);
+    CHECK(fx.document.selectionLast() == last);
+    CHECK(fx.document.editRevision() == revision);
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(fx.warnings.isEmpty());
 }

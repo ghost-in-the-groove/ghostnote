@@ -3287,11 +3287,11 @@ void ScoreDocument::saveLoop(const QString& name, int first, int last) {
     }
     const QString trimmed = name.trimmed();
     if (trimmed.isEmpty()) {
-        emit editFailed(tr("A loop needs a name."));
+        emit editFailed(tr("Enter a name to save this loop."));
         return;
     }
     if (first < 0 || last < first || last >= static_cast<int>(document_->song().measureCount())) {
-        emit editFailed(tr("A loop is measures of the song."));
+        emit editFailed(tr("Select measures in this song, then save the loop again."));
         return;
     }
     auto save = core::saveLoop(document_->song(), {.name = trimmed.toStdString(),
@@ -4197,7 +4197,7 @@ int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bo
     }
     const auto index = static_cast<std::size_t>(track);
     if (!document_->song().track(index).staff(0).tuning()) {
-        emit editFailed(tr("Only a track with strings has a tuning."));
+        emit editFailed(tr("Tuning unchanged. Choose a track with strings and try again."));
         return -1;
     }
     const std::optional<core::Tuning> chosen = readTuning(tuning);
@@ -4222,7 +4222,8 @@ int ScoreDocument::setTrackTuning(int track, const QString& tuning, int capo, bo
                              ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
                              : tr("That tuning cannot play every note of %1.").arg(name)) +
                         QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
-                        tr(". Try the other option or adjust the tuning."));
+                        tr(". Tuning unchanged. Switch between Pitches and Fret positions or "
+                           "adjust the open strings."));
         return -1;
     }
     if (!preview && command) {
@@ -4243,7 +4244,7 @@ int ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets, bool pr
     }
     const core::Staff& staff = song.track(caret.track).staff(caret.staff);
     if (!staff.tuning()) {
-        emit editFailed(tr("Only a track with strings has a tuning."));
+        emit editFailed(tr("Tuning unchanged. Choose a track with strings and try again."));
         return -1;
     }
     std::optional<core::Tuning> chosen;
@@ -4276,7 +4277,8 @@ int ScoreDocument::setCaretTuning(const QString& tuning, bool keepFrets, bool pr
                              ? tr("Some frets of %1 do not fit that tuning and capo.").arg(name)
                              : tr("That tuning cannot play every note of %1.").arg(name)) +
                         QStringLiteral(" - ") + QString::fromUtf8(error.what()) +
-                        tr(". Try the other option or adjust the tuning."));
+                        tr(". Tuning unchanged. Switch between Pitches and Fret positions or "
+                           "adjust the open strings."));
         return -1;
     }
     if (!preview && command) {
@@ -5179,25 +5181,26 @@ bool ScoreDocument::enter(core::Entry entry) {
 QString ScoreDocument::refusalText(core::Refusal why) {
     switch (why) {
     case core::Refusal::NothingAtCaret:
-        return tr("That goes on a note: put the caret on one.");
+        return tr("No note selected. Move the caret to a note and try again.");
     case core::Refusal::NeedsStrings:
-        return tr("That needs a track with strings.");
+        return tr("Choose a track with strings to apply this edit.");
     case core::Refusal::NeedsDrums:
-        return tr("Hits are typed on a drum track.");
+        return tr("Select a drum track to enter hits.");
     case core::Refusal::NoNoteNames:
-        return tr("Drums take no note names.");
+        return tr("Use the drum lanes to enter hits instead of note names.");
     case core::Refusal::NoString:
-        return tr("No string can play that note.");
+        return tr("No string can play that pitch. Choose another octave or change the tuning.");
     case core::Refusal::OffTheNeck:
-        return tr("The note would leave the neck.");
+        return tr(
+            "The note is outside the fretboard. Choose another string or a smaller interval.");
     case core::Refusal::OutOfRange:
-        return tr("That note is out of range.");
+        return tr("The pitch is out of range. Try a note closer to the middle of the keyboard.");
     case core::Refusal::NoNoteToTie:
-        return tr("There is no note to tie to.");
+        return tr("No matching note to tie. Enter the same pitch on the adjacent beat.");
     case core::Refusal::NoNaturalHarmonic:
-        return tr("That fret has no natural harmonic.");
+        return tr("No natural harmonic at this fret. Try fret 5, 7 or 12.");
     case core::Refusal::TrillTooWide:
-        return tr("A trill goes at most an octave away.");
+        return tr("Choose a trill interval of one octave or less.");
     }
     return {};
 }

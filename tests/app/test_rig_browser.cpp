@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -103,10 +104,12 @@ std::shared_ptr<audio::MemoryCostStore> timings(double share) {
 
 TEST_CASE("rig browser list: the program's six first, then the player's, each filter",
           "[app][rig]") {
-    const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-list");
-    const RemovedAfter removed(folder);
+    // Catch2 repeats this setup for each section in the same process. A file still
+    // open on Windows can leave the previous section's rigs in a PID-based folder.
+    const QTemporaryDir folder;
+    REQUIRE(folder.isValid());
     RigLibraryModel library;
-    library.setFolder(pathText(folder));
+    library.setFolder(folder.path());
     REQUIRE(settle([&] { return !library.loading(); }));
     REQUIRE_FALSE(library
                       .saveRig(rigNamed("Warm clean"),

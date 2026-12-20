@@ -81,6 +81,25 @@ each case so a second tester can reproduce it.
 
 ### 2. Compare one change at a time
 
+Run `python scripts/rse_scores.py build/rse` once from a checkout. It
+creates six original CC0 scores and a versioned `cases.json` in a new
+directory. Open each calibration score in both programs. Select the clean
+electric sound in Guitar Pro, set the other tracks to the named instruments
+and log the choices. The files specify notes and programs, leaving bank
+selection and processing to the tester. Save the configured score separately
+and use that same copy for both exports. Keep `reserved/` out of tuning.
+
+| Calibration score | Required results |
+|---|---|
+| dry.gp | Six E4 strokes in consecutive one-second windows. Alternate open first string and fifth fret on the second at each of three dynamics. Check both pickups separately. |
+| phrase.gp | Two muted attacks at different levels, a hammer-on, a bend against a steady note, a slide and a dead note. |
+| processed.gp | Same notes and timing as the phrase. Take one bypassed pass, then one per block and one with a sound change at measure 2. |
+| band.gp | The phrase with bass, kit and keys. Capture each track and both master states. |
+
+The reserved phrase and band change the fret position, slide interval,
+measure order and tempo. These six cases establish the first comparisons.
+Extend the table as each remaining family enters RSE-18 through RSE-20.
+
 | Stage | First comparison | What a failure isolates |
 |---|---|---|
 | Dry note | Play E4 open, then on the second string in standard tuning. Repeat softly and loudly, then change pickup. | String, layer, attack, pitch, level and decay |

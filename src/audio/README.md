@@ -338,7 +338,7 @@ Five targets with different rules:
   (`mix`) adds up to four inputs, each at its level and pan, onto two sides.
   Where paths meet, the earlier ones go through a delay line, made with the
   rig, as long as the latest is late, so they meet in step
-  (`blockLatencies()`, `pathLatency()`). Widths (`kindWidth()`,
+  (`blockLatencies()`, `pathLatency()`). Widths (`kindWidth()`, read from core's `effectKindFacts()`;
   `rigWidths()`): a kind that makes two sides (a delay, a reverb, a mix)
   widens mono frames half on each side as a stereo sound's are; two sides
   reaching a kind that runs in mono (the drives, the amp, the cabinet) are

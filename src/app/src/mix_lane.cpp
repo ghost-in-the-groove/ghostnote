@@ -724,8 +724,8 @@ bool effectNamed(core::EffectKind kind) noexcept {
 
 bool effectParamNamed(core::EffectKind kind, std::size_t paramIndex) noexcept {
     return paramIndex < core::effectParameters(kind).size() &&
-           std::ranges::find(kEffectParamNames, paramField(kind, paramIndex),
-                             &Translation::key) != kEffectParamNames.end();
+           std::ranges::find(kEffectParamNames, paramField(kind, paramIndex), &Translation::key) !=
+               kEffectParamNames.end();
 }
 
 QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {

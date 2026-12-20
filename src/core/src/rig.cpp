@@ -523,7 +523,8 @@ bool playsAFile(const RigBlock& block) noexcept {
 }
 
 bool blockChangesSound(const RigBlock& block) noexcept {
-    return changesSound(block.effect) && (blockFiles(block.effect.kind).most == 0 || playsAFile(block));
+    return changesSound(block.effect) &&
+           (blockFiles(block.effect.kind).most == 0 || playsAFile(block));
 }
 
 const RigBlock* Rig::find(RigBlockId block) const noexcept {

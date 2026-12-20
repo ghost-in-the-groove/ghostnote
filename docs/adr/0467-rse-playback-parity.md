@@ -59,7 +59,7 @@ to this configuration and review other terms before adding another.
 
 | Input | What Ghostnote does |
 |---|---|
-| Installed library | Report its presence. Leave RSE-05 and RSE-06 blocked pending permission for direct access. Do not open the vendor archives, set descriptions or maps. |
+| Installed library | Report its presence. [ADR-0471](0471-local-sample-banks.md) covers explicit local selection when the user has rights to use the content. Discovery alone grants no permission. |
 | Original score | Use the normal editor and documented export in a licensed installation. Choose the reference sound there. |
 | WAV of an original performance | Compare locally when the tester has the rights to the recording. Keep only the measurements for publication. The export option does not establish a right to redistribute samples. |
 | Test bank or audio | Generate it independently or use a compatible library with documented provenance. Check CI and package contents for vendor material. |

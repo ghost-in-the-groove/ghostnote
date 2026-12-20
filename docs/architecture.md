@@ -21,7 +21,7 @@ flowchart TD
     app --> update
     audio_juce["audio/backend_juce (JUCE)"] --> audio
     audio_fluid["audio/backend_fluid (FluidSynth)"] --> audio
-    audio_sndfile["audio/backend_sndfile (libsndfile)"] --> audio
+    audio_sndfile["audio/backend_sndfile (libsndfile, pugixml)"] --> audio
     audio_nam["audio/backend_nam (NeuralAmpModelerCore, r8brain)"] --> audio
     audio["audio (sequencer, synth, WAV)"] --> core
     io["io (importers/exporters)"] -.-> core

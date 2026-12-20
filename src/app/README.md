@@ -5,8 +5,11 @@ Qt Quick / QML user interface.
 Preferences > Audio > Find sound libraries opens `SoundLibraries.qml`.
 Its `LibraryDiscovery` (`src/sound_libraries.hpp`) lists candidates on
 a worker only while requested. Extra folders live in application settings.
-Selecting a SoundFont or SFZ uses the usual playback controls. A Guitar
-Pro bank is identified by its extension and cannot be selected (ADR-0467).
+Select a local Guitar Pro instrument you have rights to use with Base,
+Guitars or Basses. Base replaces the SoundFont on pitched tracks. The two
+family selections take priority. Remember sound stores the paths locally.
+Loading happens on a worker. If a bank fails, the current sound stays in
+place. Neither the samples nor their paths travel with a song (ADR-0471).
 
 - **May depend on:** Qt, every Ghostnote module. **Must not include:** JUCE (go through
   `ghostnote::audio_juce`'s plain C++ API).

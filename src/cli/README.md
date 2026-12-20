@@ -689,6 +689,8 @@ undo: Edit song info (3 step(s)), redo: - (0 step(s)), modified
 
 Steps: `add-track <preset> [at]`, `remove-track <i>`, `rename-track <i> [name]`
 (the name to the end of the step; none leaves the track without one),
+`short-name <i> [name]` (the optional `shortName` in the output, cleared
+when omitted, ADR-0460),
 `program <track> <0..127>` (its General MIDI program, counted from 0; not on
 drums; each track of the output says its `kind`, `program` and `sound`,
 ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;

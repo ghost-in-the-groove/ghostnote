@@ -255,7 +255,7 @@ Popup {
 
             TextButton {
                 objectName: "presetSave"
-                visible: !root.chainMode && root.editor.openPresetMine
+                visible: root.editor?.openPresetMine ?? false
                 text: qsTr("Save")
                 ToolTip.visible: hovered
                 ToolTip.delay: Theme.tipDelay

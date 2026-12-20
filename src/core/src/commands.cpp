@@ -285,8 +285,12 @@ void SetRecording::swapWith(Song& song) {
 
 void SetTrackName::swapWith(Song& song) {
     Track& track = song.track(track_);
-    std::string previous = track.name();
-    track.setName(std::move(name_));
+    std::string previous = abbreviated_ ? track.shortName() : track.name();
+    if (abbreviated_) {
+        track.setShortName(std::move(name_));
+    } else {
+        track.setName(std::move(name_));
+    }
     name_ = std::move(previous);
 }
 
@@ -1125,11 +1129,13 @@ std::unique_ptr<Command> changeLayoutSettings(const Song& song, const LayoutSett
 
 // ---- Tracks and measures -----------------------------------------------------
 
-std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, std::string name) {
-    if (name == song.track(track).name()) {
+std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, std::string name,
+                                         bool abbreviated) {
+    const auto& target = song.track(track);
+    if (name == (abbreviated ? target.shortName() : target.name())) {
         return nullptr;
     }
-    return std::make_unique<SetTrackName>(track, std::move(name));
+    return std::make_unique<SetTrackName>(track, std::move(name), abbreviated);
 }
 
 std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {

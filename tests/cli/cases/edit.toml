@@ -200,6 +200,17 @@ stderr = 'section: no measure 5'
 
 # A track's name, to the end of the step; undoable as "Rename track".
 [[case]]
+name = 'edit_track_short_name'
+run = '--json edit --out {out}/cli-short-name.ghost "add-track electric-bass" "append-measures 1" "rename-track 0 Bass guitar" "short-name 0 Bs." "short-name 0 Other" undo'
+json_has = ['{"name":"Bass guitar","shortName":"Bs."}']
+makes = 'cli-short-name.ghost'
+
+[[case]]
+name = 'dump_track_short_name'
+run = '--json dump {out}/cli-short-name.ghost'
+stdout = '"name":"Bass guitar","shortName":"Bs."'
+
+[[case]]
 name = 'edit_renames_track'
 run = '--json edit "add-track electric-bass" "rename-track 0 Bass, fingers"'
 json_has = [

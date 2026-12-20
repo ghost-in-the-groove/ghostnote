@@ -783,7 +783,7 @@ limits.
         from the song (the key, the time signature, the tuning and capo, the
         kit's pieces, the dynamics) and it opens on the caret's notes, zoomed to
         their range
-  - [ ] Done for the player: the string and fret chosen, the ties, rests and
+  - [x] Done for the player: the string and fret chosen, the ties, rests and
         beams written, the grid following the zoom and the tuplets in the
         measure, a lane shown when its track has something to show; each of
         these can be changed by hand, and what the player chose is kept

@@ -328,27 +328,18 @@ RowLayout {
                     }
                 }
 
-                Slider {
+                Fader {
                     id: speedSlider
 
                     objectName: "speedSlider"
+                    tip: qsTr("Playback speed")
                     Layout.fillWidth: true
                     from: 25
                     to: 200
                     stepSize: 1
                     snapMode: Slider.SnapAlways
-                    // The song is sequenced again once the slider is let go,
-                    // not at every step of a drag.
-                    onPressedChanged: {
-                        if (!pressed) {
-                            root.document.speed = Math.round(value);
-                        }
-                    }
-                    onMoved: {
-                        if (!pressed) {
-                            root.document.speed = Math.round(value);
-                        }
-                    }
+                    // Rebuild the sequence on release or after a keyboard step.
+                    onReleased: root.document.speed = Math.round(value)
 
                     Binding {
                         target: speedSlider

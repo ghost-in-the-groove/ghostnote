@@ -16,6 +16,7 @@
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -271,6 +272,17 @@ TEST_CASE("ScoreOrientationMenu: opens by click and keyboard, updates direction,
 
 TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with zero QML warnings",
           "[app][orientation][status]") {
+    // Match the application's Material controls. The native Windows style
+    // disallows the custom pickers that the paper dialog uses.
+    const auto previousStyle = qgetenv("QT_QUICK_CONTROLS_STYLE");
+    const auto restoreStyle = qScopeGuard([&] {
+        if (previousStyle.isNull()) {
+            qunsetenv("QT_QUICK_CONTROLS_STYLE");
+        } else {
+            qputenv("QT_QUICK_CONTROLS_STYLE", previousStyle);
+        }
+    });
+    qputenv("QT_QUICK_CONTROLS_STYLE", QByteArrayLiteral("Material"));
     SongToEdit song{"new"};
     QQmlEngine engine;
     QStringList warnings;

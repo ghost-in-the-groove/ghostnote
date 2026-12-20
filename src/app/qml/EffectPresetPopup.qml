@@ -278,6 +278,37 @@ Popup {
             }
         }
 
+        // The player's own default for the kind (a rig's blocks): a block of it
+        // is made from these values.
+        Row {
+            visible: !root.saving && !root.chainMode && (root.editor?.defaultsOffered ?? false)
+            spacing: 6
+
+            TextButton {
+                objectName: "presetMakeDefault"
+                text: qsTr("Make it my default")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("New blocks of this kind start from these values")
+                onClicked: {
+                    if (root.editor.saveDefault())
+                        root.refresh();
+                }
+            }
+            TextButton {
+                objectName: "presetForgetDefault"
+                visible: root.editor?.openHasDefault ?? false
+                text: qsTr("Forget my default")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("New blocks of this kind start from the usual values again")
+                onClicked: {
+                    if (root.editor.clearDefault())
+                        root.refresh();
+                }
+            }
+        }
+
         Column {
             visible: root.saving
             width: parent.width

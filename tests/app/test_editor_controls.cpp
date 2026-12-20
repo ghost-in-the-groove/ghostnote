@@ -83,7 +83,6 @@ Item {
     id: root
     required property ScoreDocument document
     required property CaretEditor editor
-    property int chordCount: 0
     property int measureCount: 0
     property int textCount: 0
     property int lyricsCount: 0
@@ -100,9 +99,6 @@ Item {
         visible: true
         document: root.document
         editor: root.editor
-        onNotesByClickRequested: notesByClick = !notesByClick
-        onDimInactiveVoicesToggled: dimInactiveVoices = !dimInactiveVoices
-        onChordRequested: ++root.chordCount
         onMeasureRequested: ++root.measureCount
         onTextRequested: ++root.textCount
         onLyricsRequested: ++root.lyricsCount
@@ -182,93 +178,38 @@ TEST_CASE("editor controls: six-string bass only offers guitar presets on demand
     CHECK(picker->property("count").toInt() > 3);
 }
 
-TEST_CASE("editor controls: left writing tools switch groups by keyboard and keep summaries",
+TEST_CASE("editor controls: left palette starts with expression and folds by keyboard",
           "[app][accessible]") {
     PaletteFixture fixture;
-    QQuickItem* palette = fixture.palette;
+    auto* palette = fixture.palette;
+    for (const QString& name :
+         {QStringLiteral("writingGroupSwitcher"), QStringLiteral("frequentActionsRow"),
+          QStringLiteral("entryGroup")}) {
+        CHECK(findItem(palette, name) == nullptr);
+    }
 
-    auto* entryTab = findItem(palette, QStringLiteral("entryGroupTab"));
-    auto* expressionTab = findItem(palette, QStringLiteral("expressionGroupTab"));
-    auto* measureTab = findItem(palette, QStringLiteral("measureGroupTab"));
-    auto* entryGroup = findItem(palette, QStringLiteral("entryGroup"));
-    auto* expressionGroup = findItem(palette, QStringLiteral("expressionGroup"));
-    auto* measureGroup = findItem(palette, QStringLiteral("measureGroup"));
-    auto* entryHeader = findItem(palette, QStringLiteral("entryGroupHeader"));
-    auto* expressionHeader = findItem(palette, QStringLiteral("expressionGroupHeader"));
-    auto* measureHeader = findItem(palette, QStringLiteral("measureGroupHeader"));
-    auto* entrySummary = findItem(palette, QStringLiteral("entryGroupSummary"));
-    auto* expressionSummary = findItem(palette, QStringLiteral("expressionGroupSummary"));
-    auto* measureSummary = findItem(palette, QStringLiteral("measureGroupSummary"));
-    auto* frequentRow = findItem(palette, QStringLiteral("frequentActionsRow"));
+    auto* expression = findItem(palette, QStringLiteral("expressionGroupHeader"));
+    auto* measure = findItem(palette, QStringLiteral("measureGroupHeader"));
+    REQUIRE(expression != nullptr);
+    REQUIRE(measure != nullptr);
+    const auto stops = tabStops(palette);
+    CHECK(stops.contains(expression));
+    CHECK(stops.contains(measure));
+    CHECK(expression->mapToItem(palette, QPointF()).y() < expression->height());
 
-    REQUIRE(entryTab != nullptr);
-    REQUIRE(expressionTab != nullptr);
-    REQUIRE(measureTab != nullptr);
-    REQUIRE(entryGroup != nullptr);
-    REQUIRE(expressionGroup != nullptr);
-    REQUIRE(measureGroup != nullptr);
-    REQUIRE(entryHeader != nullptr);
-    REQUIRE(expressionHeader != nullptr);
-    REQUIRE(measureHeader != nullptr);
-    REQUIRE(entrySummary != nullptr);
-    REQUIRE(expressionSummary != nullptr);
-    REQUIRE(measureSummary != nullptr);
-    REQUIRE(frequentRow != nullptr);
-
-    // Every visible control has a name, a role and Tab focus.
-    AccessibleControls controls;
-    controls.walk(fixture.window.contentItem());
-    INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
-    CHECK(controls.problems().isEmpty());
-
-    const QList<QQuickItem*> stops = tabStops(palette);
-    CHECK(stops.contains(entryTab));
-    CHECK(stops.contains(expressionTab));
-    CHECK(stops.contains(measureTab));
-    CHECK(stops.contains(entryHeader));
-    CHECK(stops.contains(expressionHeader));
-    CHECK(stops.contains(measureHeader));
-
-    // Keyboard navigation across the three group tabs using Right / Left arrows.
-    entryTab->forceActiveFocus(Qt::TabFocusReason);
-    QCoreApplication::processEvents();
-    clickButton(entryTab);
-    CHECK(palette->property("activeGroup").toString() == QStringLiteral("entry"));
-    CHECK(entryGroup->property("open").toBool());
-    CHECK_FALSE(expressionGroup->property("open").toBool());
-    CHECK_FALSE(measureGroup->property("open").toBool());
-    CHECK(expressionSummary->isVisible());
-    CHECK(measureSummary->isVisible());
-
-    sendKey(&fixture.window, Qt::Key_Right);
-    CHECK(palette->property("activeGroup").toString() == QStringLiteral("expression"));
-    CHECK(fixture.window.activeFocusItem() == expressionTab);
-    CHECK_FALSE(entryGroup->property("open").toBool());
-    CHECK(expressionGroup->property("open").toBool());
-    CHECK_FALSE(measureGroup->property("open").toBool());
-    CHECK(entrySummary->isVisible());
-    CHECK(measureSummary->isVisible());
-
-    sendKey(&fixture.window, Qt::Key_Right);
-    CHECK(palette->property("activeGroup").toString() == QStringLiteral("measure"));
-    CHECK(fixture.window.activeFocusItem() == measureTab);
-    CHECK_FALSE(entryGroup->property("open").toBool());
-    CHECK_FALSE(expressionGroup->property("open").toBool());
-    CHECK(measureGroup->property("open").toBool());
-
-    sendKey(&fixture.window, Qt::Key_Left);
-    CHECK(palette->property("activeGroup").toString() == QStringLiteral("expression"));
-    CHECK(fixture.window.activeFocusItem() == expressionTab);
-
-    // Return folds/unfolds the focused group header and keeps frequent actions visible.
-    expressionHeader->forceActiveFocus(Qt::TabFocusReason);
-    QCoreApplication::processEvents();
+    expression->forceActiveFocus(Qt::TabFocusReason);
     sendKey(&fixture.window, Qt::Key_Return);
-    CHECK_FALSE(expressionGroup->property("open").toBool());
-    CHECK(frequentRow->isVisible());
-    CHECK(findItem(palette, QStringLiteral("frequentRest"))->isVisible());
-    CHECK(findItem(palette, QStringLiteral("frequentTie"))->isVisible());
-    CHECK(findItem(palette, QStringLiteral("frequentMeasure"))->isVisible());
+    CHECK_FALSE(findItem(palette, QStringLiteral("expressionGroup"))->property("open").toBool());
+    CHECK(findItem(palette, QStringLiteral("measureGroup"))->property("open").toBool());
+    // Qt can defer positioning until the next frame. Lay out the folded group
+    // before its parent column positions the measure header.
+    for (auto* item = expression->parentItem(); item && item != palette;
+         item = item->parentItem()) {
+        item->ensurePolished();
+    }
+    CHECK(measure->mapToItem(palette, QPointF()).y() < palette->height());
+    sendKey(&fixture.window, Qt::Key_Return);
+    CHECK(findItem(palette, QStringLiteral("expressionGroup"))->property("open").toBool());
 }
 
 TEST_CASE("editor controls: writing groups sync active state, summaries and custom shortcuts") {
@@ -281,45 +222,16 @@ TEST_CASE("editor controls: writing groups sync active state, summaries and cust
     score.typeDigit(5);
     REQUIRE(fixture.song.laidOut());
 
-    // Entry group tools: note value, dot, voice, tie, sharp/flat, chord signal.
-    clickButton(findItem(palette, QStringLiteral("entryGroupTab")));
-    clickButton(findItem(palette, QStringLiteral("entryValue8")));
-    CHECK(score.inputValue() == 8);
-    CHECK(findItem(palette, QStringLiteral("entryValue8"))->property("active").toBool());
-
-    clickButton(findItem(palette, QStringLiteral("entryDotTile")));
-    CHECK(score.inputDotted());
-    CHECK(findItem(palette, QStringLiteral("entryDotTile"))->property("active").toBool());
-    CHECK(findItem(palette, QStringLiteral("frequentDot"))->property("active").toBool());
-
-    clickButton(findItem(palette, QStringLiteral("paletteVoiceBtn2")));
-    CHECK(score.caretVoice() == 2);
-    CHECK(findItem(palette, QStringLiteral("paletteVoiceBtn2"))->property("active").toBool());
-
-    score.setCaretVoice(1);
-    score.typeDigit(5);
-    REQUIRE(fixture.song.laidOut());
     const int midiBefore = editor.pitchesAtCaret().front().midiNumber();
-    clickButton(findItem(palette, QStringLiteral("entrySharpTile")));
+    clickButton(findItem(palette, QStringLiteral("raisePitchTile")));
     REQUIRE(fixture.song.laidOut());
     CHECK(editor.pitchesAtCaret().front().midiNumber() == midiBefore + 1);
-    clickButton(findItem(palette, QStringLiteral("entryFlatTile")));
+    clickButton(findItem(palette, QStringLiteral("lowerPitchTile")));
     REQUIRE(fixture.song.laidOut());
     CHECK(editor.pitchesAtCaret().front().midiNumber() == midiBefore);
 
-    clickButton(findItem(palette, QStringLiteral("entryChordTile")));
-    CHECK(fixture.host->property("chordCount").toInt() == 1);
-
-    // Fold Entry and verify live summary captures active state.
-    clickButton(findItem(palette, QStringLiteral("expressionGroupTab")));
-    const QString entrySummary =
-        findItem(palette, QStringLiteral("entryGroupSummary"))->property("text").toString();
-    CHECK(entrySummary.contains(QStringLiteral("Eighth")));
-    CHECK(entrySummary.contains(QStringLiteral("Dotted")));
-    CHECK(entrySummary.contains(QStringLiteral("V1")));
-
     // Measure and structure tools: repeats, barline, insert/delete, popups.
-    clickButton(findItem(palette, QStringLiteral("measureGroupTab")));
+    clickButton(findItem(palette, QStringLiteral("expressionGroupHeader")));
     clickButton(findItem(palette, QStringLiteral("measurePopupTile")));
     clickButton(findItem(palette, QStringLiteral("measureStructureTile")));
     clickButton(findItem(palette, QStringLiteral("measureTextTile")));
@@ -338,7 +250,7 @@ TEST_CASE("editor controls: writing groups sync active state, summaries and cust
     CHECK(score.caretRepeats().value(QStringLiteral("doubleBar")).toBool());
 
     // Fold Measure and verify live summary reflects measure, signature and barline marks.
-    clickButton(findItem(palette, QStringLiteral("expressionGroupTab")));
+    clickButton(findItem(palette, QStringLiteral("measureGroupHeader")));
     const QString measureSummary =
         findItem(palette, QStringLiteral("measureGroupSummary"))->property("text").toString();
     CHECK(measureSummary.contains(QStringLiteral("M1")));
@@ -347,10 +259,11 @@ TEST_CASE("editor controls: writing groups sync active state, summaries and cust
     CHECK(measureSummary.contains(QStringLiteral("||")));
 
     // Fold Expression and verify active techniques appear in its folded summary.
+    clickButton(findItem(palette, QStringLiteral("expressionGroupHeader")));
     editor.setVibrato(2);
     editor.setHairpin(2);
     REQUIRE(fixture.song.laidOut());
-    clickButton(findItem(palette, QStringLiteral("entryGroupTab")));
+    clickButton(findItem(palette, QStringLiteral("expressionGroupHeader")));
     const QString expressionSummary =
         findItem(palette, QStringLiteral("expressionGroupSummary"))->property("text").toString();
     CHECK(expressionSummary.contains(QStringLiteral("Wide vibrato")));
@@ -359,7 +272,7 @@ TEST_CASE("editor controls: writing groups sync active state, summaries and cust
     // Instrument-aware filtering: switching to piano hides fretted-only expression tools.
     score.newSong(QStringLiteral("piano"));
     REQUIRE(fixture.song.laidOut());
-    clickButton(findItem(palette, QStringLiteral("expressionGroupTab")));
+    clickButton(findItem(palette, QStringLiteral("expressionGroupHeader")));
     CHECK_FALSE(editor.caretFretted());
     walkItems(findItem(palette, QStringLiteral("expressionGroup")), [](QQuickItem* child) {
         const QString title = child->property("title").toString();
@@ -375,9 +288,9 @@ TEST_CASE("editor controls: writing groups sync active state, summaries and cust
     REQUIRE(keyMap != nullptr);
     keyMap->addKey(QStringLiteral("edit.measure"), QStringLiteral("Ctrl+Alt+M"));
     QCoreApplication::processEvents();
-    auto* frequentMeasure = findItem(palette, QStringLiteral("frequentMeasure"));
-    REQUIRE(frequentMeasure != nullptr);
-    CHECK(frequentMeasure->property("keys").toString().contains(QStringLiteral("M")));
+    auto* measurePopupTile = findItem(palette, QStringLiteral("measurePopupTile"));
+    REQUIRE(measurePopupTile != nullptr);
+    CHECK(measurePopupTile->property("keys").toString().contains(QStringLiteral("M")));
     keyMap->restore(QStringLiteral("edit.measure"));
 }
 
@@ -395,10 +308,7 @@ TEST_CASE("editor controls: left writing tools stay usable and accessible in a n
     CHECK(controls.problems().isEmpty());
 
     for (const QString& name :
-         {QStringLiteral("entryGroupTab"), QStringLiteral("expressionGroupTab"),
-          QStringLiteral("measureGroupTab"), QStringLiteral("frequentActionsRow"),
-          QStringLiteral("entryGroupHeader"), QStringLiteral("expressionGroupHeader"),
-          QStringLiteral("measureGroupHeader")}) {
+         {QStringLiteral("expressionGroupHeader"), QStringLiteral("measureGroupHeader")}) {
         QQuickItem* item = findItem(palette, name);
         REQUIRE(item != nullptr);
         const QPointF topLeft = item->mapToItem(palette, QPointF(0.0, 0.0));
@@ -406,7 +316,7 @@ TEST_CASE("editor controls: left writing tools stay usable and accessible in a n
         CHECK(topLeft.x() + item->width() <= palette->width() + 0.5);
     }
 
-    clickButton(findItem(palette, QStringLiteral("measureGroupTab")));
+    clickButton(findItem(palette, QStringLiteral("expressionGroupHeader")));
     QQuickItem* structureTile = findItem(palette, QStringLiteral("measureStructureTile"));
     REQUIRE(structureTile != nullptr);
     CHECK(structureTile->width() <= palette->width() - 20.0);

@@ -118,8 +118,10 @@ void checkPresetFile(const PresetFile& preset) {
         throw std::invalid_argument("a preset of an effect holds one effect");
     }
     for (const Effect& effect : preset.effects) {
-        if (onlyInRig(effect.kind)) {
-            throw std::invalid_argument(std::format("{} {} sits only in a rig, not in a preset",
+        // A kind only a rig holds may be one effect's preset (a rig block's);
+        // a chain has no place for it.
+        if (preset.chain && onlyInRig(effect.kind)) {
+            throw std::invalid_argument(std::format("{} {} sits only in a rig, not in a chain",
                                                     articleFor(nameOf(effect.kind)),
                                                     nameOf(effect.kind)));
         }

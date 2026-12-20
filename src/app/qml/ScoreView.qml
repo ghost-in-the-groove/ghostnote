@@ -843,6 +843,27 @@ Item {
         zooming = false;
     }
 
+    // Keep paper coordinates fixed. Gaps between sheets are screen pixels
+    // and must not grow with the zoom factor.
+    function zoomAround(mouse: point, value: real) {
+        if (document.pageCount === 0)
+            return;
+        const x = list.contentX + mouse.x;
+        const y = list.contentY - list.originY + mouse.y;
+        const sideways = root["horizontal"] === true;
+        const index = Math.max(0, Math.min(document.pageCount - 1,
+            Math.floor(sideways ? (x - root["firstLeft"]) / root["stride"] : pagesAt(y))));
+        const left = sideways ? root["pageX"](index) : (list.contentWidth - pageWidth) / 2;
+        const dx = (x - left) / shownZoom;
+        const dy = (y - pageY(index)) / shownZoom;
+        fit = "";
+        scrolledByHand();
+        putZoom(value);
+        const nextLeft = sideways ? root["pageX"](index) : (list.contentWidth - pageWidth) / 2;
+        list.panTo(nextLeft + dx * shownZoom - mouse.x,
+                   list.originY + pageY(index) + dy * shownZoom - mouse.y);
+    }
+
     DragHandler {
         acceptedButtons: Qt.MiddleButton
         target: null
@@ -1011,21 +1032,18 @@ Item {
             target: null
             acceptedModifiers: Qt.ControlModifier
             onWheel: event => {
-                root.fit = "";
-                const mouse = point.position;
-                const line = root.pagesAt(list.contentY - list.originY + mouse.y);
-                const across = (list.contentX + mouse.x - list.contentWidth / 2) / root.shownZoom;
-                root.scrolledByHand();
-                root.putZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
-                list.panTo(list.contentWidth / 2 + across * root.shownZoom - mouse.x,
-                           list.originY + root.yAt(line) - mouse.y);
+                const delta = event.angleDelta.y || event.pixelDelta.y;
+                root.zoomAround(point.position, root.zoom * Math.pow(1.0015, delta));
             }
         }
         function panTo(x: real, y: real) {
             contentX = Math.max(originX, Math.min(originX + contentWidth - width, x));
             contentY = Math.max(originY - topMargin,
                                 Math.min(originY + contentHeight + bottomMargin - height, y));
-            root.centre = root.pagesAt(contentY - originY + height / 2);
+            if (root["horizontal"] === true)
+                root["updateCentre"]();
+            else
+                root.centre = root.pagesAt(contentY - originY + height / 2);
         }
 
         // A drag, a flick or the wheel: scrolled by hand.
@@ -2490,8 +2508,7 @@ Item {
                 startZoom = root.zoom;
         }
         onActiveScaleChanged: {
-            root.fit = "";
-            root.setZoom(startZoom * activeScale);
+            root.zoomAround(centroid.position, startZoom * activeScale);
         }
     }
 }

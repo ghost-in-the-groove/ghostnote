@@ -2474,14 +2474,13 @@ AppDialog {
                 isDefault: !root.playback.loopMarked && !root.playback.looping
                 noticeText: !root.hasOpenScore
                             ? qsTr("Open a song with measures to mark an A–B loop. Saved loops and Speed trainer live in Sound ▸ Saved loops and the speed popup.")
-                            : qsTr("Saved loops and Speed trainer ramps are configured in Sound ▸ Saved loops and the command bar speed popup.")
+                            : qsTr("Sound ▸ Saved loops stores passages in the song. Use Playback speed on the command bar to set up Speed trainer.")
                 onResetRequested: root.playback.clearLoop()
 
                 TextButton {
                     objectName: "prefControl-playbackLoop"
-                    text: root.playback.looping
-                          ? qsTr("End A–B loop")
-                          : root.playback.loopMarked ? qsTr("Mark B") : qsTr("Mark A")
+                    text: ActionLabels.loop(root.playback.loopMarked, root.playback.looping)
+                    Accessible.description: ActionLabels.loopHelp(root.playback.loopMarked, root.playback.looping)
                     enabled: root.hasOpenScore
                     Accessible.name: text
                     onClicked: root.playback.markLoop()

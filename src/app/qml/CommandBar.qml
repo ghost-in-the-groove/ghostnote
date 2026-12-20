@@ -492,10 +492,9 @@ Rectangle {
                     value: root.playingTempo
                     rest: " BPM"
                     widest: "8888 BPM"
-                    tip: root.document.speed === 100
-                         ? qsTr("Tempo — Open written tempo map")
-                         : qsTr("Tempo at %1 % of the speed written — Open written tempo map")
-                           .arg(root.document.speed)
+                    tip: KeyMap.tip(ActionLabels.tempoMap, KeyMap.labels["edit.tempoMap"] ?? "")
+                         + "\n" + qsTr("Playback at %1 %. Open to edit the tempo saved in the song.")
+                             .arg(root.document.speed)
                     onClicked: {
                         if (tempoCell.wasActiveOnPress) {
                             tempoCell.wasActiveOnPress = false;

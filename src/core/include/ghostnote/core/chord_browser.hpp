@@ -9,6 +9,7 @@
 #include <ghostnote/core/chord_instrument.hpp>
 #include <ghostnote/core/chord_rank.hpp>
 #include <ghostnote/core/chord_search.hpp>
+#include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/song.hpp>
@@ -125,6 +126,24 @@ struct ChordBrowsePage {
 buildKeyboardPositionCards(const ChordAnalysis& chord, const ResolvedInstrument& instrument,
                            int minMidi = 48, int maxMidi = 84,
                            SpellingPreference spelling = SpellingPreference::Sharps);
+
+/// What a chord search needs to know about one place in the song: the instrument
+/// there, the strings other voices (or ties) hold, and the accidental spelling
+/// the key signature asks for. The app and the CLI both build it here.
+struct ChordSearchPlace {
+    ResolvedInstrument instrument{};
+    std::vector<int> reservedStrings{};
+    SpellingPreference spelling = SpellingPreference::Sharps;
+};
+
+/// Resolves the chord search context at `place` (`track`, `staff`, `measure`,
+/// `voice` and the `beat` index within that voice; `string` is ignored). The
+/// reserved strings are those of `reservedStringsAt` at the beat's offset, and
+/// the spelling is flats for a key signature with flats, sharps otherwise.
+/// Throws `std::out_of_range` if the place is outside the song or
+/// `maxPhysicalFret < 0`.
+[[nodiscard]] ChordSearchPlace chordSearchPlaceAt(const Song& song, const Caret& place,
+                                                  int maxPhysicalFret = 24);
 
 /// Searches, ranks, and pages playable chord positions for `instrument` (fretted or keyboard).
 [[nodiscard]] ChordBrowsePage browseChordPositions(

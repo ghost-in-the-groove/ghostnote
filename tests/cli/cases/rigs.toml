@@ -128,9 +128,15 @@ json_has = '{"id":1,"blocks":[{"id":1,"kind":"cabinet","values":{"blend":40,"lev
 
 [[case]]
 name = 'rig_block_values_out_of_range'
-run = 'edit --in {out}/cli-rig-values.ghost "block-values 0 1 1 blend 10 level 99"'
-exit = 1
-stderr = 'must be from -24 to 24'
+run = 'edit --in {out}/cli-rig-values.ghost --out {out}/cli-rig-values-held.ghost "block-values 0 1 1 blend 10 level 99"'
+makes = 'cli-rig-values-held.ghost'
+
+# Several values at once are held to their ranges, as a chain effect's are
+# (ADR-0464).
+[[case]]
+name = 'rig_block_values_held'
+run = '--json rigs {out}/cli-rig-values-held.ghost'
+json_has = '{"id":1,"kind":"cabinet","values":{"blend":10,"level":24}}'
 
 [[case]]
 name = 'rig_block_values_odd_word'

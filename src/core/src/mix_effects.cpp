@@ -4,6 +4,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_address.hpp>
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
@@ -1047,12 +1048,11 @@ std::span<const EffectParameter> effectParameters(EffectKind kind) noexcept {
 }
 
 bool onlyInRig(EffectKind kind) noexcept {
-    return kind == EffectKind::Cabinet || kind == EffectKind::Split || kind == EffectKind::Mix ||
-           kind == EffectKind::Capture || kind == EffectKind::Gate || madeAtSource(kind);
+    return effectKindFacts(kind).placement == Placement::RigOnly;
 }
 
 bool madeAtSource(EffectKind kind) noexcept {
-    return kind == EffectKind::Octaver || kind == EffectKind::Whammy;
+    return effectKindFacts(kind).madeAtSource;
 }
 
 RepeatedParameters repeatedParameters(EffectKind kind) noexcept {

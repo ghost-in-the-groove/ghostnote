@@ -551,6 +551,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- A cabinet or a capture with no file to play no longer shows as changing the
+  sound on its card in the Rig tab: with no file it passes the sound through.
 - The piano roll aligns a piano keyboard with its note names. Octave lines,
   a hover guide and pitch labels in longer notes help locate notes. The end
   grip marks where to resize a note.
@@ -819,6 +821,13 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   back. The curve is made of the numbers the saturation runs, for every style,
   drive, mix and output. `ghostnote-cli saturation-curve` prints it and its
   harmonics.
+- When a saturation splits the sound in two or three, its view shows the
+  spectrum before and after it under the curve, with the bands as columns and
+  the splits as handles dragged across it, as the multiband's crossovers are:
+  heard as they move, one undo step when let go, the arrows and the wheel a
+  semitone, Escape to give a drag back, and a double click or Return to type
+  the frequency ("250", "2k", "A4"); a click in a column picks the band whose
+  curve shows. The multiband's crossovers take a typed frequency too.
 - A reverb's full view draws how long its tail lasts at each frequency, from
   20 Hz to 20 kHz, with handles for the decay, the lows' and the highs' share
   of it and the two crossovers, and beside it the tail falling over time for

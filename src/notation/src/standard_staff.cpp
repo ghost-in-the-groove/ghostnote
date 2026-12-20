@@ -1280,7 +1280,7 @@ private:
         head.tied = note.effects.tiedFromPrevious;
         head.ghost = note.effects.ghost;
         if (percussion_) {
-            const detail::DrumNote drum = detail::drumNote(note.pitch.midiNumber());
+            const detail::DrumNote drum = detail::drumNote(core::drumId(note));
             head.step = drum.step;
             head.foot = drum.foot;
             head.glyph = noteheadFor(value, drum.head);

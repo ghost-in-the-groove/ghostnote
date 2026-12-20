@@ -4541,7 +4541,7 @@ ApplicationWindow {
             objectName: "toast"
             property string message
             property bool error: true
-            property var details: []
+            property list<string> details
             /// What the button of a notice that offers one does, and its name.
             property var action: null
             property string actionText
@@ -4561,7 +4561,6 @@ ApplicationWindow {
                 message = text;
                 error = true;
                 details = [];
-                action = null;
                 shown = true;
                 hideTimer.restart();
             }
@@ -4572,7 +4571,6 @@ ApplicationWindow {
                 message = text;
                 error = false;
                 details = lines;
-                action = null;
                 shown = true;
                 hideTimer.restart();
             }
@@ -4621,7 +4619,8 @@ ApplicationWindow {
 
                 interval: toast.details.length > 0 || toast.action !== null ? 10000 : 6000
                 onTriggered: {
-                    if (toastHover.hovered || detailsButton.activeFocus || actionButton.activeFocus)
+                    if (toastHover.hovered || detailsButton.activeFocus || actionButton.activeFocus
+                            || (detailsDialogLoader.item && detailsDialogLoader.item.visible))
                         restart();
                     else
                         toast.shown = false;
@@ -4639,7 +4638,7 @@ ApplicationWindow {
             }
 
             HoverHandler { id: toastHover }
-            // Pause dismissal while a reader is exploring the actions.
+            // Clicking outside the actions dismisses the notice.
             MouseArea {
                 anchors.fill: parent
                 Accessible.ignored: true

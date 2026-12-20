@@ -17,6 +17,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/section_passage.hpp>
 #include <ghostnote/core/song_extend.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -3275,6 +3276,40 @@ QString ScoreDocument::sectionAt(int measure) const {
     }
     return QString::fromStdString(
         document_->song().measureHeader(static_cast<std::size_t>(measure)).section);
+}
+
+QVariantMap ScoreDocument::sectionPassage() const {
+    if (!document_ || !hasSelection()) {
+        return {};
+    }
+    const auto range = session_.selection();
+    const auto p = core::previewSectionFromSelection(document_->song(), range.first, range.last());
+    if (!p.valid) {
+        return {};
+    }
+    QStringList inside;
+    for (const auto& boundary : p.interiorBoundaries) {
+        inside
+            << QStringLiteral("%1 · %2").arg(boundary.startMeasure + 1).arg(qstring(boundary.name));
+    }
+    return {{QStringLiteral("first"), static_cast<int>(p.boundaryMeasure + 1)},
+            {QStringLiteral("last"), static_cast<int>(p.effectiveEndMeasure + 1)},
+            {QStringLiteral("existing"), qstring(p.existingBoundaryName)},
+            {QStringLiteral("inside"), inside.join(QStringLiteral(", "))}};
+}
+
+bool ScoreDocument::namePassage(const QString& name, bool replace) {
+    if (!document_ || !hasSelection()) {
+        return false;
+    }
+    const auto range = session_.selection();
+    auto result = core::planSectionFromSelection(document_->song(), range.first, range.last(),
+                                                 name.trimmed().toStdString(), replace);
+    if (!result.command) {
+        return false;
+    }
+    endTyping();
+    return execute(std::move(result.command));
 }
 
 void ScoreDocument::setSection(int measure, const QString& name) {

@@ -280,7 +280,7 @@ Item {
                                      || followX.running || refit.running || shownZoom !== zoom
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
-    readonly property bool sheetOpen: [explorerLoader, batchLoader, fillPreview, creditEditor, measurePopupLoader, chordPopupLoader, textPopupLoader,
+    readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor, measurePopupLoader, chordPopupLoader, textPopupLoader,
                                        lyricsPopupLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
@@ -370,6 +370,7 @@ Item {
         rangeDrag.stop();
         activeNoteDrag?.cancel();
         clearWritePreview();
+        sectionLoader.active = false;
         batchLoader.active = false;
         fillPreview.active = false;
         creditEditor.active = false;
@@ -2361,6 +2362,19 @@ Item {
         }
     }
 
+    function nameSection() {
+        made(sectionLoader)?.request();
+    }
+
+    Loader {
+        id: sectionLoader
+        active: false
+        sourceComponent: SectionPassageDialog {
+            document: root.document
+            onClosed: root.forceActiveFocus()
+        }
+    }
+
     function openMeasureBatch(mode: int) {
         made(batchLoader)?.request(mode);
     }
@@ -2382,6 +2396,7 @@ Item {
         active: false
         sourceComponent: MeasurePopup {
             id: measurePopup
+            onNameSectionRequested: root.nameSection()
             onBatchRequested: root.openMeasureBatch(0)
             objectName: "measurePopup"
             parent: root

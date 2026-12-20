@@ -512,3 +512,5 @@ SE-14. Show voice gaps controls the patterned overlay and its numbered edges. Th
 SE-15. Click the numbered badge to fill just its voice. With Fill gaps in Write enabled, Right at the free slot fills the gap. A preview at the end confirms filling and optional extension as one undo step.
 
 SE-16. Insert measures shows a bounded count and resulting total before an edit. Choose either side, duplicate the final measure or repeat a selection on all tracks. The single measure shortcuts remain in the measure panel.
+
+SE-17. Name section previews the actual start and end, preserves interior boundaries and asks before replacing a name. Cancelling leaves the selected passage intact.

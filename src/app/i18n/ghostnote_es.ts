@@ -4804,6 +4804,10 @@
         <source>Duplicate last measure…</source>
         <translation>Duplicar último compás…</translation>
     </message>
+    <message>
+        <source>Name section…</source>
+        <translation>Nombrar sección…</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -5282,6 +5286,10 @@
     <message>
         <source>More…</source>
         <translation>Más…</translation>
+    </message>
+    <message>
+        <source>Name selected passage…</source>
+        <translation>Nombrar pasaje seleccionado…</translation>
     </message>
 </context>
 <context>
@@ -15322,6 +15330,29 @@
     <message>
         <source>Insert measures</source>
         <translation>Insertar compases</translation>
+    </message>
+</context>
+<context>
+    <name>SectionPassageDialog</name>
+    <message>
+        <source>Replace “%1”</source>
+        <translation>Sustituir «%1»</translation>
+    </message>
+    <message>
+        <source>These sections in the selection keep their boundaries: %1</source>
+        <translation>Estas secciones de la selección conservan sus límites: %1</translation>
+    </message>
+    <message>
+        <source>Intro, Verse, Chorus…</source>
+        <translation>Intro, estrofa, estribillo…</translation>
+    </message>
+    <message>
+        <source>Section span: measures %1–%2</source>
+        <translation>Sección desde el compás %1 hasta el %2</translation>
+    </message>
+    <message>
+        <source>Name section</source>
+        <translation>Nombrar sección</translation>
     </message>
 </context>
 </TS>

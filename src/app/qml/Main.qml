@@ -1991,6 +1991,11 @@ ApplicationWindow {
                         onTriggered: scoreView.openMeasureBatch(3)
                     }
                     AppMenuItem {
+                        text: qsTr("Name section…")
+                        enabled: score.hasSelection
+                        onTriggered: scoreView.nameSection()
+                    }
+                    AppMenuItem {
                         command: "edit.deleteMeasure"
                         text: qsTr("Delete the measure")
                         disabledReason: menuBar.caretHint

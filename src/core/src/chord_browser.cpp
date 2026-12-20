@@ -288,6 +288,36 @@ std::vector<ChordPositionCard> buildKeyboardPositionCards(const ChordAnalysis& c
     return cards;
 }
 
+ChordSearchPlace chordSearchPlaceAt(const Song& song, const Caret& place, int maxPhysicalFret) {
+    if (place.track >= song.trackCount() || place.measure >= song.measureCount() ||
+        place.staff >= song.track(place.track).staffCount() || place.voice >= Measure::kMaxVoices) {
+        throw std::out_of_range("chordSearchPlaceAt: place out of range");
+    }
+    ChordSearchPlace result;
+    result.instrument =
+        resolveChordInstrument(song, place.track, place.measure, place.staff, maxPhysicalFret);
+
+    // Offset of the beat in its measure; past the voice's last beat, or beyond
+    // the measure, the search stays at the start of the measure.
+    const Measure& measure = song.track(place.track).staff(place.staff).measure(place.measure);
+    const auto& beats = measure.voices[place.voice].beats;
+    Fraction offset{};
+    const std::size_t limit = std::min(place.beat, beats.size());
+    for (std::size_t i = 0; i < limit; ++i) {
+        offset = offset + beats[i].duration.length();
+    }
+    const Fraction measureLength = song.measureHeader(place.measure).timeSignature.measureLength();
+    if (offset >= measureLength && measureLength > Fraction{}) {
+        offset = Fraction{};
+    }
+    result.reservedStrings =
+        reservedStringsAt(song, place.track, place.staff, place.measure, offset, place.voice);
+    result.spelling = song.measureHeader(place.measure).keySignature.fifths() < 0
+                          ? SpellingPreference::Flats
+                          : SpellingPreference::Sharps;
+    return result;
+}
+
 ChordBrowsePage browseChordPositions(const ResolvedInstrument& instrument,
                                      const ChordAnalysis& chord, const ChordShapeFilters& filters,
                                      const ChordRankContext& context,

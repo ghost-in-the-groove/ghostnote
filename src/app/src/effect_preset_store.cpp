@@ -165,6 +165,18 @@ std::vector<EffectPresetStore::Entry> EffectPresetStore::effectPresets(core::Eff
     return listed(kind, search);
 }
 
+std::optional<EffectPresetStore::Entry> EffectPresetStore::defaultOf(core::EffectKind kind) {
+    ensureListed();
+    for (const Entry& entry : player_) { // by title already
+        if (entry.preset && entry.kind == kind &&
+            std::ranges::find(entry.preset->tags, std::string(kDefaultTag)) !=
+                entry.preset->tags.end()) {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<EffectPresetStore::Entry> EffectPresetStore::chainPresets(const QString& search) {
     return listed(std::nullopt, search);
 }

@@ -86,6 +86,11 @@ without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.
 Mixer appearance belongs to the user settings and never changes the song.
 
+Reading direction is a window preference. The score view positions the
+same page display lists along either axis and loads the sheets near the
+viewport. Paper orientation belongs to the document layout settings and
+uses the existing undoable layout command.
+
 ### Chord exploration
 
 The score view loads the explorer on demand. A modal session keeps the

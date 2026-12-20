@@ -2371,7 +2371,7 @@ Item {
         active: false
         sourceComponent: MeasureBatchDialog {
             document: root.document
-            onApplied: root.reveal()
+            onBatchApplied: root.reveal()
             onClosed: root.forceActiveFocus()
         }
     }

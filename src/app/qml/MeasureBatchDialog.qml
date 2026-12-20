@@ -24,9 +24,9 @@ AppDialog {
     onOpened: standardButton(Dialog.Ok).enabled = Qt.binding(() => root.total > 0)
     onAccepted: {
         if (document.applyMeasureBatch(action.currentIndex, amount.value))
-            applied();
+            batchApplied();
     }
-    signal applied()
+    signal batchApplied()
 
     contentItem: ColumnLayout {
         spacing: 12

@@ -53,6 +53,8 @@ add_library(ghostnote_app_view STATIC
   src/panel_layout.cpp
   src/personal_tunings_model.cpp
   src/personal_tunings_model.hpp
+  src/preferences.cpp
+  src/preferences.hpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp

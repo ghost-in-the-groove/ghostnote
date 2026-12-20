@@ -94,8 +94,11 @@ TEST_CASE("Preset files: what a file may not hold is refused", "[core][presets]"
                     std::invalid_argument);
     CHECK_THROWS_AS(ghostnote::core::chainPresetOf(std::vector<Effect>{}, "Empty"),
                     std::invalid_argument);
-    CHECK_THROWS_AS(ghostnote::core::effectPresetOf(Effect::of(EffectKind::Cabinet), "Cab"),
-                    std::invalid_argument);
+    // A kind only a rig holds is one effect's preset (a rig block's), not a chain's.
+    CHECK_NOTHROW(ghostnote::core::effectPresetOf(Effect::of(EffectKind::Cabinet), "Cab"));
+    CHECK_THROWS_AS(
+        ghostnote::core::chainPresetOf(std::vector<Effect>{Effect::of(EffectKind::Cabinet)}, "Cab"),
+        std::invalid_argument);
     PresetFile two{.name = "Two", .tags = {}, .effects = {compressor, compressor}, .chain = false};
     CHECK_THROWS_AS(checkPresetFile(two), std::invalid_argument);
     PresetFile numbered{.name = "Numbered", .tags = {}, .effects = {compressor}, .chain = true};

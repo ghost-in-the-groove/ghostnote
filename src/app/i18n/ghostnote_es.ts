@@ -1783,6 +1783,22 @@
         <translation>Guardar como…</translation>
     </message>
     <message>
+        <source>Make it my default</source>
+        <translation>Hacerlo mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from these values</source>
+        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+    </message>
+    <message>
+        <source>Forget my default</source>
+        <translation>Olvidar mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from the usual values again</source>
+        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+    </message>
+    <message>
         <source>Name of the preset</source>
         <translation>Nombre del preajuste</translation>
     </message>
@@ -10662,6 +10678,10 @@
 </context>
 <context>
     <name>ghostnote::app::EffectEditor</name>
+    <message>
+        <source>My default</source>
+        <translation>Mi valor por defecto</translation>
+    </message>
     <message>
         <source>A preset needs a name of 1 to %1 characters.</source>
         <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>

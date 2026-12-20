@@ -13,6 +13,7 @@ DAW timeline all read and edit (see `docs/architecture.md`).
 |---|---|
 | `fraction.hpp` | `Fraction`: exact, always-normalised rational. Every duration and time position is a `Fraction` of a whole note, so tuplets never drift. |
 | `duration.hpp` | `NoteValue`, `Tuplet`, `Duration` (value + dots + tuplet), its sounding `length()` and text form (`"4"`, `"8."`, `"8*3:2"`, `"breve"`). |
+| `tuplet_group.hpp` | `TupletGroupCloser`: the one rule for where a tuplet group closes (ADR-0461); the score layout and the MusicXML export feed it beat by beat. |
 | `duration_split.hpp` | The one rule that spells a length of whole notes as note values: `splitIntoDurations()` (plain and dotted values up to three dots, then tuplets, largest first, keeping a preferred duration that is the length) and `splitIntoPlainDurations()` (no tuplets, for a beat outside one). The piano roll, validation, the MusicXML reader and the text tablature reader all call it, so a gap is spelled the same wherever it is filled. |
 
 Positions are measured in whole notes from a reference point (the start of the

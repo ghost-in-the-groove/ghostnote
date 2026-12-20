@@ -2097,14 +2097,14 @@ Give the score more room and make the controls easy to find. See the
 Let a player edit what they see and hear the selected passage. See the
 [score and tempo plan](editor-plan.md#9c-intuitive-score-editing).
 
-- [ ] [SE-01](editor-plan.md#se-01-show-select-and-write-as-distinct-tools) Show Select and Write as distinct tools
+- [x] [SE-01](editor-plan.md#se-01-show-select-and-write-as-distinct-tools) Show Select and Write as distinct tools
 - [x] [SE-02](editor-plan.md#se-02-explain-replace-and-insert-at-the-point-of-entry) Explain Replace and Insert at the point of entry
 - [x] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
-- [ ] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
-- [ ] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
-- [ ] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
-- [ ] [SE-07](editor-plan.md#se-07-select-a-range-from-the-measure-numbers) Select a range from the measure numbers
-- [ ] [SE-08](editor-plan.md#se-08-duplicate-by-dragging-a-copy) Duplicate by dragging a copy
+- [x] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
+- [x] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
+- [x] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
+- [x] [SE-07](editor-plan.md#se-07-select-a-range-from-the-measure-numbers) Select a range from the measure numbers
+- [x] [SE-08](editor-plan.md#se-08-duplicate-by-dragging-a-copy) Duplicate by dragging a copy
 - [ ] [SE-09](editor-plan.md#se-09-play-and-adjust-a-loop-from-the-selection) Play and adjust a loop from the selection
 - [ ] [SE-10](editor-plan.md#se-10-drag-a-barline-to-change-measure-width) Drag a barline to change measure width
 - [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer

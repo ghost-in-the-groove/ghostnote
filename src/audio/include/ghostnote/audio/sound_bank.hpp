@@ -34,6 +34,13 @@ public:
     /// Strikes a MIDI key (0-127) with a velocity (1-127) and a touch.
     virtual void noteOn(int key, int velocity, Touch touch) noexcept = 0;
 
+    /// String 1 is the first string of the tablature. Zero leaves the
+    /// choice to the instrument. Banks without string layers ignore it.
+    virtual void noteOnString(int key, int velocity, Touch touch,
+                              [[maybe_unused]] int string) noexcept {
+        noteOn(key, velocity, touch);
+    }
+
     /// Releases every note playing `key`.
     virtual void noteOff(int key) noexcept = 0;
 

@@ -2453,7 +2453,8 @@ passes.
 
 - [ ] **RSE-11** Match a pitch played on different strings and frets, with
       alternate tuning and a capo. Check pickup or microphone selection,
-      mono and stereo against isolated notes.
+      mono and stereo against isolated notes. SFZ string selection is
+      covered by ADR-0468. Reference comparisons remain open.
 - [ ] **RSE-12** Match soft to hard attacks, accents and repeated takes.
       Check a crescendo and repeated notes at a fixed velocity for jumps
       in level, timbre and timing.

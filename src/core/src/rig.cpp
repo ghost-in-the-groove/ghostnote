@@ -1068,7 +1068,8 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
 
 std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
                                      EffectKind kind, std::optional<RigBlockId> before,
-                                     std::shared_ptr<const Asset> file) {
+                                     std::shared_ptr<const Asset> file,
+                                     std::span<const double> start) {
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
     if (file) {
@@ -1086,6 +1087,16 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
         throw RigRefused(RigRefusal::NoIdentifier, "no block identifier is left in this rig");
     }
     RigBlock block{.id = target.nextBlock, .effect = Effect::of(kind)};
+    if (!start.empty()) {
+        if (start.size() != block.effect.values.size()) {
+            throw std::invalid_argument(std::format("a {} has {} values, not {}", nameOf(kind),
+                                                    block.effect.values.size(), start.size()));
+        }
+        const std::span<const EffectParameter> parameters = effectParameters(kind);
+        for (std::size_t p = 0; p < start.size(); ++p) {
+            block.effect.values[p] = clampParameterValue(parameters[p], start[p]);
+        }
+    }
     if (file) {
         block.files.emplace_back(std::move(file));
     }

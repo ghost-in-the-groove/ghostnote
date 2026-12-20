@@ -1001,6 +1001,58 @@ bool EffectEditor::removePreset(int row) {
     return true;
 }
 
+bool EffectEditor::openHasDefault() const {
+    const core::Effect* effect = openEffect();
+    return effect != nullptr && defaultsOffered() && store_->defaultOf(effect->kind).has_value();
+}
+
+bool EffectEditor::saveDefault() {
+    const core::Effect* effect = openEffect();
+    if (effect == nullptr || !defaultsOffered()) {
+        return false;
+    }
+    const std::optional<EffectPresetStore::Entry> had = store_->defaultOf(effect->kind);
+    try {
+        const std::string title = had ? had->preset->name : tr("My default").toStdString();
+        const core::PresetFile preset = core::effectPresetOf(
+            *effect, title, std::vector<std::string>{std::string(EffectPresetStore::kDefaultTag)});
+        auto saved = store_->save(preset, had ? had->file : QString{});
+        if (!saved) {
+            emit presetFailed(saved.error());
+            return false;
+        }
+    } catch (const std::invalid_argument& refused) {
+        emit presetFailed(QString::fromUtf8(refused.what()));
+        return false;
+    }
+    presetList_.clear();
+    emit presetChanged();
+    return true;
+}
+
+bool EffectEditor::clearDefault() {
+    const core::Effect* effect = openEffect();
+    if (effect == nullptr || !defaultsOffered()) {
+        return false;
+    }
+    const std::optional<EffectPresetStore::Entry> had = store_->defaultOf(effect->kind);
+    if (!had) {
+        return false;
+    }
+    if (auto removed = store_->remove(had->file); !removed) {
+        emit presetFailed(removed.error());
+        return false;
+    }
+    for (auto& each : kept_) {
+        if (each.second.presetFile == had->file) {
+            each.second.presetFile.clear();
+        }
+    }
+    presetList_.clear();
+    emit presetChanged();
+    return true;
+}
+
 void EffectEditor::switchAB() {
     const core::Effect* effect = openEffect();
     Kept* kept = openKept(true);

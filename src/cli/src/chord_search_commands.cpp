@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "chord_search_commands.hpp"
 
+#include <ghostnote/core/chord_browser.hpp>
 #include <ghostnote/core/chord_description.hpp>
 #include <ghostnote/core/chord_filters.hpp>
 #include <ghostnote/core/chord_fingering.hpp>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ghostnote::cli {
 
@@ -74,7 +76,8 @@ void writeCandidateBodyJson(JsonWriter& out, const core::ChordSearchCandidate& c
 }
 
 void writeSearchHeaderJson(JsonWriter& out, const std::string& chordName,
-                           const core::Tuning& tuning, int capo, core::ChordSearchStatus status,
+                           const core::Tuning& tuning, int capo,
+                           const std::vector<int>& reservedStrings, core::ChordSearchStatus status,
                            std::size_t pageOffset, std::size_t pageSize, std::size_t totalRetained,
                            std::size_t nextPageOffset, bool hasMore, const std::string& limitation,
                            const core::ChordSearchStats& stats,
@@ -83,6 +86,12 @@ void writeSearchHeaderJson(JsonWriter& out, const std::string& chordName,
         .field("chord", chordName)
         .field("tuning", tuning.toString())
         .field("capo", capo)
+        .key("reservedStrings")
+        .beginArray();
+    for (const int string : reservedStrings) {
+        out.integer(string);
+    }
+    out.endArray()
         .field("status", core::nameOf(status))
         .field("pageOffset", pageOffset)
         .field("pageSize", pageSize)
@@ -113,12 +122,12 @@ void writeSearchHeaderJson(JsonWriter& out, const std::string& chordName,
 }
 
 void writeSearchJson(const std::string& chordName, const core::Tuning& tuning, int capo,
-                     const core::ChordSearchPage& page) {
+                     const std::vector<int>& reservedStrings, const core::ChordSearchPage& page) {
     JsonWriter out;
     out.beginObject();
-    writeSearchHeaderJson(out, chordName, tuning, capo, page.status, page.pageOffset, page.pageSize,
-                          page.totalRetained, page.nextPageOffset, page.hasMore, page.limitation,
-                          page.stats, page.filterIssues);
+    writeSearchHeaderJson(out, chordName, tuning, capo, reservedStrings, page.status,
+                          page.pageOffset, page.pageSize, page.totalRetained, page.nextPageOffset,
+                          page.hasMore, page.limitation, page.stats, page.filterIssues);
     out.key("candidates").beginArray();
     for (const core::ChordSearchCandidate& cand : page.candidates) {
         out.beginObject();
@@ -130,12 +139,13 @@ void writeSearchJson(const std::string& chordName, const core::Tuning& tuning, i
 }
 
 void writeRankedSearchJson(const std::string& chordName, const core::Tuning& tuning, int capo,
+                           const std::vector<int>& reservedStrings,
                            const core::RankedChordSearchPage& page) {
     JsonWriter out;
     out.beginObject();
-    writeSearchHeaderJson(out, chordName, tuning, capo, page.status, page.pageOffset, page.pageSize,
-                          page.totalRetained, page.nextPageOffset, page.hasMore, page.limitation,
-                          page.stats, page.filterIssues);
+    writeSearchHeaderJson(out, chordName, tuning, capo, reservedStrings, page.status,
+                          page.pageOffset, page.pageSize, page.totalRetained, page.nextPageOffset,
+                          page.hasMore, page.limitation, page.stats, page.filterIssues);
     out.field("rankingPreference", core::nameOf(page.preference))
         .field("suggestionReason", page.suggestionReason)
         .key("candidates")
@@ -187,8 +197,13 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
         return usageError(std::format("unknown filter preset: {}", options.preset));
     }
 
+    if (options.songFile.empty() && options.beat) {
+        return usageError("--beat needs --song");
+    }
     core::Tuning tuning = core::Tuning::standardGuitar();
     int capo = 0;
+    std::vector<int> reservedStrings;
+    core::SpellingPreference spelling = core::SpellingPreference::Sharps;
     if (!options.songFile.empty()) {
         const auto song = openSong(options.songFile);
         if (!song) {
@@ -207,8 +222,26 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
             return usageError(std::format("measure {} out of range (1..{})", options.measure,
                                           song->measureCount()));
         }
-        const core::ResolvedInstrument resolved = core::resolveChordInstrument(
-            *song, options.track - 1, options.measure - 1, options.staff - 1, options.maxFret);
+        if (options.voice < 1 || options.voice > core::Measure::kMaxVoices) {
+            return usageError(std::format("voice {} out of range (1..{})", options.voice,
+                                          core::Measure::kMaxVoices));
+        }
+        if (options.beat && *options.beat < 1) {
+            return usageError("--beat must be >= 1");
+        }
+        // The same place the app's chord search reads: the strings other voices
+        // hold at the beat and the spelling of the key signature.
+        const core::ChordSearchPlace place =
+            core::chordSearchPlaceAt(*song,
+                                     core::Caret{.track = options.track - 1,
+                                                 .staff = options.staff - 1,
+                                                 .measure = options.measure - 1,
+                                                 .voice = options.voice - 1,
+                                                 .beat = options.beat.value_or(1) - 1},
+                                     options.maxFret);
+        const core::ResolvedInstrument& resolved = place.instrument;
+        reservedStrings = place.reservedStrings;
+        spelling = place.spelling;
         capo = resolved.capo;
         if (options.tuning.empty()) {
             if (!resolved.tuning) {
@@ -254,9 +287,8 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
         .capo = capo,
         .maxPhysicalFret = options.maxFret,
         .filters = std::move(filters),
-        .reservedStrings = {},
-        .spelling =
-            options.flats ? core::SpellingPreference::Flats : core::SpellingPreference::Sharps,
+        .reservedStrings = reservedStrings,
+        .spelling = options.flats ? core::SpellingPreference::Flats : spelling,
         .bounds =
             core::ChordSearchBounds{
                 .maxVisitedNodes = options.maxNodes,
@@ -298,7 +330,7 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
         const core::RankedChordSearchPage rankedPage =
             core::searchAndRankChordShapes(request, rankContext, options.pageOffset);
         if (json) {
-            writeRankedSearchJson(chord->canonicalName, tuning, capo, rankedPage);
+            writeRankedSearchJson(chord->canonicalName, tuning, capo, reservedStrings, rankedPage);
         } else {
             std::cout << std::format(
                 "chord {}  status {}  rank {}  retained {}  page {}..{}  visited {}\n",
@@ -325,7 +357,7 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
     const core::ChordSearchPage page = core::searchChordShapes(request, options.pageOffset);
 
     if (json) {
-        writeSearchJson(chord->canonicalName, tuning, capo, page);
+        writeSearchJson(chord->canonicalName, tuning, capo, reservedStrings, page);
     } else {
         std::cout << std::format("chord {}  status {}  retained {}  page {}..{}  visited {}\n",
                                  chord->canonicalName, core::nameOf(page.status),

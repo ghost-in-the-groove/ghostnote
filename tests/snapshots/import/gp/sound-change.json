@@ -193,7 +193,19 @@
     "colour": "#e07b24",
     "instrument": {
      "name": "Drums",
-     "kind": "percussion"
+     "kind": "percussion",
+     "drumKit": {
+      "sources": [
+       {
+        "piece": "snare",
+        "technique": "snare",
+        "midi": 38,
+        "line": 0,
+        "id": 38
+       }
+      ],
+      "levels": []
+     }
     },
     "mix": {
      "volume": 0.795
@@ -208,7 +220,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -216,7 +229,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          }
@@ -228,7 +242,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -236,7 +251,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          }
@@ -248,7 +264,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -256,7 +273,8 @@
           "duration": "2",
           "notes": [
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          }

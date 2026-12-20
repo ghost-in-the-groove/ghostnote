@@ -26,8 +26,6 @@ Item {
     objectName: "rigBoard"
 
     required property RigEditor editor
-    /// The window's meters; none, no meter shows.
-    property MeterHub meters: null
 
     /// A full view is open: the board is as tall as it needs, no more.
     readonly property bool viewing: editor.open >= 0

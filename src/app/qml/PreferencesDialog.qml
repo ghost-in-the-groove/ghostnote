@@ -1905,8 +1905,8 @@ AppDialog {
                     PreferenceRow {
                         prefId: "mixerStereo"
                         scope: root.scopeApp
-                        isDefault: !MixerStyle.stereo
-                        onResetRequested: MixerStyle.stereo = false
+                        isDefault: MixerStyle.stereo
+                        onResetRequested: MixerStyle.stereo = true
 
                         SegmentedControl {
                             objectName: "prefControl-mixerStereo"

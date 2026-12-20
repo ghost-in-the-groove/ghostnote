@@ -4398,13 +4398,14 @@ QObject* Startup::made(const QString& name) const {
     return window_->findChild<QObject*>(name);
 }
 
-// The song panel's Track tab (ADR-0039): it shows the caret's track alone; a
+// The Track inspector shows the caret's track alone. A
 // mix change, and its undo, change it but must not make it again; a name typed
 // in it goes to its track. The mix itself is checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTrackRow() {
     struct State {
-        QPointer<QObject> trackRow; ///< the song panel's Track tab, which a mix change keeps
+        QString panels; ///< restore the original inspectors before checking mixer subscriptions
+        QPointer<QObject> trackRow; ///< the inspector, which a mix change keeps
         QString trackName;          ///< the first track's name before it was renamed
         int trackProgram = -1;      ///< the first track's program before it was changed
     };
@@ -4412,7 +4413,8 @@ void Startup::queueTrackRow() {
     const auto check = scenario(QStringLiteral("track row"));
     // The song panel is made as it first opens, and kept once it closes; it
     // is left open or closed as it was.
-    steps_.emplace_back([this, check] {
+    steps_.emplace_back([this, state, check] {
+        state->panels = window_->findChild<PanelLayout*>()->state();
         const bool shown = window_->property("showSongPane").toBool();
         window_->setProperty("showSongPane", true);
         check(window_->findChild<QObject*>(QStringLiteral("songPane")) != nullptr,
@@ -4541,6 +4543,7 @@ void Startup::queueTrackRow() {
         }
         check(!score_->modified() && programOf() == state->trackProgram,
               "undoing the sound did not restore the track's");
+        window_->findChild<PanelLayout*>()->setState(state->panels);
         return false;
     });
 }

@@ -502,3 +502,5 @@ SE-09. The transport loop button uses the selection when no loop is active. The 
 SE-10. A barline previews and commits its own spacing without changing the selection. Use arrows to step, Home or double-click to reset and the context menu for a percentage.
 
 SE-11. Pinch and Ctrl+wheel use paper coordinates independent of page gaps. The middle mouse button pans without writing music.
+
+SE-12. Double-click a heading or use Edit > Page heading to add an empty field. Shift+Enter inserts a line, Enter applies and Escape cancels. Page layout and PDF share the printed lines.

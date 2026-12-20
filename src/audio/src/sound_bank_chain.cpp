@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 
 #include <algorithm>
@@ -54,6 +55,12 @@ readSfzLibraries(std::span<const SfzLayerSpec> specs) {
     std::vector<SfzLibrary> libraries;
     libraries.reserve(specs.size());
     for (std::size_t i = 0; i < specs.size(); ++i) {
+        // GP instruments have no SFZ keyswitches. Keep their place in the
+        // stack so they still mask earlier layers during MIDI export.
+        if (isGpBank(specs[i].path)) {
+            libraries.push_back({.tracks = specs[i].tracks, .techniques = {}});
+            continue;
+        }
         const SfzLibrary* same = nullptr;
         for (std::size_t j = 0; j < i && same == nullptr; ++j) {
             if (specs[j].path == specs[i].path) {

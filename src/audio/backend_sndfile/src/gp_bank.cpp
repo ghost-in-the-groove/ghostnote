@@ -377,14 +377,6 @@ std::expected<std::shared_ptr<const SfzBank>, std::string> load(const fs::path& 
 }
 } // namespace
 
-bool isGpBank(const fs::path& path) {
-    auto ext = files::utf8(path.extension());
-    for (auto& c : ext) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return ext == ".gp7bank";
-}
-
 std::expected<std::shared_ptr<const SfzBank>, std::string> openSampleBank(const fs::path& path) {
     if (!isGpBank(path)) {
         return SfzBank::open(path);

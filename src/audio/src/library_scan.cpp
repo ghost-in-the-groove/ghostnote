@@ -90,6 +90,10 @@ std::string_view candidate(const fs::path& path) {
 
 } // namespace
 
+bool isGpBank(const fs::path& path) {
+    return candidate(path) == "gp7bank";
+}
+
 std::vector<fs::path> libraryRoots() {
     std::vector<fs::path> roots;
     auto add = [&](const fs::path& path) {

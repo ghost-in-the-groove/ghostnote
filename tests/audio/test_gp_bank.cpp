@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/gp_bank.hpp>
+#include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/core/instrument.hpp>
 
 #include "../temporary_path.hpp"
@@ -121,6 +122,16 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
                    r.ccRanges.front().lo == 1;
         }));
     }
+}
+
+TEST_CASE("GP bank: MIDI export keeps the layer without parsing it as SFZ", "[audio][gpbank]") {
+    const std::array layers{
+        audio::SfzLayerSpec{.path = "absent.GP7BANK", .tracks = audio::SfzTracks::Guitars}};
+    const auto libraries = audio::readSfzLibraries(layers);
+    REQUIRE(libraries);
+    REQUIRE(libraries->size() == 1);
+    CHECK(libraries->front().tracks == audio::SfzTracks::Guitars);
+    CHECK(libraries->front().techniques.plain.keyswitch == -1);
 }
 
 TEST_CASE("GP bank: unsupported or broken archives never read external samples",

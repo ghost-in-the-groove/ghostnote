@@ -25,6 +25,9 @@ struct LibraryScan {
     bool truncated = false;
 };
 
+/// Recognise a GP instrument by extension without reading its contents.
+[[nodiscard]] bool isGpBank(const std::filesystem::path& path);
+
 /// Existing local installation roots, queried only on request.
 [[nodiscard]] std::vector<std::filesystem::path> libraryRoots();
 

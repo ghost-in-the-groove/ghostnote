@@ -54,7 +54,7 @@ QVariantList numbers(const std::vector<double>& values) {
 }
 
 bool playsFiles(core::EffectKind kind) {
-    return kind == core::EffectKind::Capture || kind == core::EffectKind::Cabinet;
+    return core::blockFiles(kind).most > 0;
 }
 
 // The words of core's built-in cabinets (core::builtinCabinets()), marked for

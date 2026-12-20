@@ -666,6 +666,12 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
+            Chip {
+                visible: root.editor.caretOnDrums
+                text: qsTr("Kit")
+                tip: qsTr("Percussion and shortcuts (0)")
+                onClicked: root.document.typeDigit(0)
+            }
             IconTool {
                 visible: root.compactVoices
                 path: "M5 3 L19 12 L12 13 L9 20 Z"

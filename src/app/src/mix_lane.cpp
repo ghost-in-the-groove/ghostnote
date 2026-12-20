@@ -700,18 +700,44 @@ QString formatEffectName(core::EffectKind kind) {
                : QCoreApplication::translate("ghostnote::app::MixLane", found->text);
 }
 
+namespace {
+
+// The word of parameter `paramIndex` of `kind` that names it: its identifier,
+// without the group ("band3-") it repeats under.
+std::string_view paramField(core::EffectKind kind, std::size_t paramIndex) noexcept {
+    const std::string_view raw = core::effectParameters(kind)[paramIndex].name;
+    const core::RepeatedParameters repeated = core::repeatedParameters(kind);
+    if (repeated.count > 0 && paramIndex >= repeated.first &&
+        paramIndex < repeated.first + (repeated.size * repeated.count)) {
+        const std::size_t dash = raw.find('-');
+        return dash != std::string_view::npos ? raw.substr(dash + 1) : raw;
+    }
+    return raw;
+}
+
+} // namespace
+
+bool effectNamed(core::EffectKind kind) noexcept {
+    return std::ranges::find(kEffectKindNames, core::nameOf(kind), &Translation::key) !=
+           kEffectKindNames.end();
+}
+
+bool effectParamNamed(core::EffectKind kind, std::size_t paramIndex) noexcept {
+    return paramIndex < core::effectParameters(kind).size() &&
+           std::ranges::find(kEffectParamNames, paramField(kind, paramIndex), &Translation::key) !=
+               kEffectParamNames.end();
+}
+
 QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {
     const std::span<const core::EffectParameter> params = core::effectParameters(kind);
     if (paramIndex >= params.size()) {
         return {};
     }
-    const std::string_view raw = params[paramIndex].name;
     const core::RepeatedParameters repeated = core::repeatedParameters(kind);
+    const std::string_view field = paramField(kind, paramIndex);
     if (repeated.count > 0 && paramIndex >= repeated.first &&
         paramIndex < repeated.first + (repeated.size * repeated.count)) {
         const std::size_t band = (paramIndex - repeated.first) / repeated.size;
-        const std::size_t dash = raw.find('-');
-        const std::string_view field = dash != std::string_view::npos ? raw.substr(dash + 1) : raw;
         const QString groupPrefix =
             repeated.prefix == "band"
                 ? QCoreApplication::translate("ghostnote::app::MixLane", "Band %1")
@@ -721,7 +747,7 @@ QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex) {
                       .arg(static_cast<int>(band + 1));
         return QStringLiteral("%1 %2").arg(groupPrefix, translateParamField(field));
     }
-    return translateParamField(raw);
+    return translateParamField(field);
 }
 
 std::optional<std::size_t> hitMixLanePoint(const MixLaneGeometry& geometry, double x, double y,

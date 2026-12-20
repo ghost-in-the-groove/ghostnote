@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
+#include <ghostnote/io/native_format.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -348,4 +350,63 @@ TEST_CASE("Guitar Pro 6: damaged containers are errors with a reason", "[io][gui
     std::vector<std::uint8_t> cut = fileSystem({{"score.gpif", "<GPIF />"}});
     cut.resize(4 + kSector + 0x40);
     CHECK(error(cut) == "Guitar Pro: damaged Guitar Pro 6 file: a file entry is cut");
+}
+TEST_CASE("Guitar Pro 6: distinct drum techniques survive identical output keys and native save",
+          "[io][percussion]") {
+    const auto result = importGuitarPro(
+        fileSystem({{"score.gpif", drumScore({{10, 1}, {10, 2}, {15, 1}, {15, 0}, {12, 1}})}}));
+    REQUIRE(result);
+    const auto& hits = result->song.track(0).staff(0).measure(0).voices[0].beats[0].notes;
+    REQUIRE(hits.size() == 5);
+    CHECK(core::drumId(hits[0]) == 92);
+    CHECK(core::drumId(hits[1]) == 46);
+    CHECK(core::drumId(hits[2]) == 93);
+    CHECK(core::drumId(hits[3]) == 51);
+    CHECK(core::drumId(hits[4]) == 98);
+    const auto decoded = ghostnote::io::decodeNative(ghostnote::io::encodeNative(result->song));
+    REQUIRE(decoded);
+    CHECK(*decoded == result->song);
+}
+TEST_CASE("Guitar Pro: the source map survives a mixed track without adding unused groups",
+          "[io][percussion]") {
+    auto xml = drumScore({{10, 0}, {1, 0}});
+    xml.insert(xml.find("</Track>"), R"(<InstrumentSet><Type>drumKit</Type><Elements>
+ <Element><Name>Hi-Hat</Name><Articulations>
+ <Articulation><Name>Half</Name><StaffLine>-1</StaffLine><OutputMidiNumber>46</OutputMidiNumber></Articulation>
+ <Articulation><Name>Open</Name><OutputMidiNumber>46</OutputMidiNumber></Articulation>
+ </Articulations></Element>
+ <Element><Name>High Conga</Name><Articulations>
+ <Articulation><Name>Slap</Name><OutputMidiNumber>63</OutputMidiNumber></Articulation>
+ </Articulations></Element>
+ </Elements></InstrumentSet>)");
+    xml.insert(xml.find("</Note>"), "<InstrumentArticulation>0</InstrumentArticulation>");
+    xml.insert(xml.rfind("</Note>"), "<InstrumentArticulation>2</InstrumentArticulation>");
+    const auto result = importGuitarPro(fileSystem({{"score.gpif", xml}}));
+    REQUIRE(result.has_value());
+    REQUIRE(result->song.trackCount() == 1);
+    const auto& track = result->song.track(0);
+    REQUIRE(track.instrument().kit);
+    REQUIRE(track.instrument().kit->sources.size() == 3);
+    CHECK(track.instrument().kit->sources[0].line == -1);
+    const auto usage = core::inspectDrums(track);
+    CHECK(usage.mixed());
+    CHECK(usage.used[92] == 1);
+    CHECK(usage.used[110] == 1);
+    CHECK(usage.used[46] == 0);
+    const auto& notes = track.staff(0).measure(0).voices[0].beats[0].notes;
+    REQUIRE(notes.size() == 2);
+    CHECK(notes[0].drumSource == 1);
+    CHECK(notes[1].drumSource == 3);
+    core::Document doc(result->song);
+    doc.execute(core::assignDrumSource(doc.song(), 0, 1, 42));
+    const auto& changed = doc.song().track(0);
+    CHECK(changed.instrument().kit->sources[0].midi == 46);
+    CHECK(changed.instrument().kit->sources[1].id == 46);
+    CHECK(core::inspectDrums(changed).used[42] == 1);
+    CHECK(core::inspectDrums(changed).used[110] == 1);
+    doc.undo();
+    CHECK(doc.song() == result->song);
+    const auto decoded = ghostnote::io::decodeNative(ghostnote::io::encodeNative(result->song));
+    REQUIRE(decoded.has_value());
+    CHECK(*decoded == result->song);
 }

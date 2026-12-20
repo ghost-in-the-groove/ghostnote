@@ -101,6 +101,15 @@ TEST_CASE("EQ display: a spectrum, the grid and the piano", "[app][eq]") {
     // On the middle of a pixel.
     CHECK(out.front().x - std::floor(out.front().x) == Approx(0.5f));
 
+    // The frequencies' lines alone, for a display with no gain axis to mark
+    // (the saturation's splits): the same lines, all vertical.
+    out.clear();
+    const std::size_t verticals = ghostnote::app::appendEqFrequencyGrid(out, axes, 1.0);
+    CHECK(verticals == 2 * ghostnote::app::eqGridFrequencies().size());
+    for (std::size_t i = 0; i + 1 < out.size(); i += 2) {
+        CHECK(out[i].x == out[i + 1].x);
+    }
+
     out.clear();
     const std::size_t keys = ghostnote::app::appendPianoKeys(out, axes, 0.0, 8.0);
     CHECK(keys % 6 == 0);

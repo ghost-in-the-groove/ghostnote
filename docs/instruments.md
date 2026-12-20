@@ -73,9 +73,9 @@ own name, program, clef, tuning and written offset untouched.
 
 - One percussion staff (percussion clef, five lines) or a one-line staff for a
   single instrument.
-- A note's pitch is the **General MIDI percussion key** (35 to 81). The staff
-  position, notehead and default stem direction come from a **drum map** that
-  can be edited per track. Playback uses MIDI channel 10.
+- A note keeps its MIDI pitch, an optional stroke identity and, for imported
+  instrument sets, its source slot (ADR-0458). The drum map supplies the
+  head, position and stem direction. MIDI export uses channel 10.
 - Conventional drum map (treble-clef positions, so the staff reads like a
   normal five-line staff):
 
@@ -98,6 +98,20 @@ own name, program, clef, tuning and written offset untouched.
   default of the drum map, not a rule of the model.
 - Entry (ADR-0035): the caret moves over one lane per kit piece of the table
   above, top of the staff first, and toggles that piece's hit on its beat.
+- On either hi-hat lane, 1 closes the hat, 2 plays it half open, and 3
+  opens it. The foot remains a separate lane. On snare use 1 for the head,
+  2 for side stick and 3 for rimshot. Ride offers bow, edge, bell and choke.
+  A number replaces the hand stroke, keeping the other instruments on the
+  beat. Enter toggles the current lane. Delete removes its hit.
+- Press 0 or use Kit to open percussion. Kit shows the drum set with the
+  other strokes in use beside it. Pads opens first for hand percussion.
+  Map searches by family, source name, stroke or number. Type the full
+  stroke number and press Enter to toggle it. Assign source changes the
+  interpretation of that source throughout the track.
+- Mix provides mute, solo, volume and pan per group. Brushes soften the
+  built-in snare. Extract previews the voices, hits and measures that will
+  move to a new adjacent track. Shared effects will process each part
+  independently. Undo restores the whole operation in one step.
 - Later: a drum-tablature view (one text line per kit piece) for players who
   read it.
 

@@ -5,7 +5,10 @@
 // one band, said above it, which the chips pick when the sound is split. Its
 // knee is a handle on the curve, dragged as the knobs are (heard at once, one
 // undo step when let go, Escape gives back); from the keyboard Tab reaches it
-// and the arrows and the wheel move it.
+// and the arrows and the wheel move it. When the sound is split, the spectrum
+// of the sound before and after is drawn under them with the bands as columns
+// and the splits as handles dragged across it (ADR-0465), as the multiband's
+// crossovers are; a click in a column picks the band the curve is of.
 import QtQuick
 import Ghostnote.App
 
@@ -22,7 +25,10 @@ Item {
     readonly property int levelRoom: 30
     readonly property int headRoom: 24
     readonly property int footRoom: 18
-    readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18)
+    /// The room the splits' display takes under the rest, only while the sound
+    /// is split; the view above it keeps its size.
+    readonly property int splitsRoom: sat.bands > 1 ? 88 : 0
+    readonly property real plotHeight: Math.max(0, height - headRoom - footRoom - 18 - splitsRoom)
     /// The point inside the chain before the open saturation: "<chain>:before:<id>".
     readonly property string beforePoint: root.editor.openId > 0
         ? root.editor.meterPoint(root.chainPoint, "before") : ""
@@ -33,6 +39,10 @@ Item {
 
     function bandName(i) {
         return i >= 0 && i < bandNames.length ? bandNames[i] : "";
+    }
+    /// A frequency as a label on the axis: "500", "2k".
+    function frequencyLabel(hz) {
+        return hz >= 1000 ? (hz / 1000) + "k" : String(hz);
     }
     function gridText(value) {
         return Math.abs(value) < 1e-9 ? "0" : String(Number(value.toFixed(2)));
@@ -49,7 +59,7 @@ Item {
         return parts.join(", ");
     }
 
-    implicitHeight: 200
+    implicitHeight: 200 + splitsRoom
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Saturation")
 
@@ -58,6 +68,15 @@ Item {
 
         objectName: "saturationEditor"
         editor: root.editor
+    }
+
+    // The splits of the bands, their gesture held as the multiband's are.
+    SaturationSplitEditor {
+        id: splits
+
+        objectName: "saturationSplitEditor"
+        editor: root.editor
+        selected: sat.band
     }
 
     // ---- Which band the curve is of ----------------------------------------------------
@@ -401,6 +420,161 @@ Item {
             font.pixelSize: Theme.fontCaption
             color: Theme.faint
             Accessible.ignored: true
+        }
+    }
+
+    // ---- The splits on the spectrum ---------------------------------------------------
+    Item {
+        id: splitsArea
+
+        objectName: "saturationSplits"
+        visible: splits.bands > 1
+        x: transfer.x
+        y: root.height - root.splitsRoom + 2
+        width: Math.max(0, root.width - x - 14)
+        height: Math.max(0, root.splitsRoom - 2)
+
+        Rectangle {
+            anchors.fill: splitsPlot
+            radius: Theme.radiusSmall
+            color: Qt.alpha(Theme.ink, 0.035)
+            border.width: 1
+            border.color: Theme.line
+        }
+
+        Item {
+            id: splitsPlot
+
+            objectName: "saturationSplitsPlot"
+            width: parent.width
+            height: Math.max(0, parent.height - 20)
+            clip: true
+            // From the keyboard, the arrows pick a band; Tab goes on to the
+            // splits.
+            activeFocusOnTab: splits.active && splitsArea.visible
+            Accessible.role: Accessible.Chart
+            Accessible.name: qsTr("Bands of the saturation")
+            Accessible.description: qsTr("The spectrum before and after it, split into bands by the splits across it; left and right pick the band whose curve shows")
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Left)
+                    sat.band = Math.max(0, sat.band - 1);
+                else if (event.key === Qt.Key_Right)
+                    sat.band = Math.min(splits.bands - 1, sat.band + 1);
+                else
+                    return;
+                event.accepted = true;
+            }
+
+            // The keyboard's focus on the display.
+            Rectangle {
+                anchors.fill: parent
+                visible: splitsPlot.activeFocus
+                color: "transparent"
+                radius: Theme.radiusSmall
+                border.width: 2
+                border.color: Theme.accentInk
+                z: 5
+                Accessible.ignored: true
+            }
+
+            EqSpectrum {
+                objectName: "saturationSpectrumBefore"
+                anchors.fill: parent
+                hub: root.meters
+                point: root.beforePoint
+                active: root.meters !== null && splits.active && splitsArea.visible
+                colour: Qt.alpha(Theme.inkSoft, 0.16)
+            }
+            EqSpectrum {
+                objectName: "saturationSpectrumAfter"
+                anchors.fill: parent
+                hub: root.meters
+                point: root.editor.openId > 0 ? root.editor.meterPoint(root.chainPoint, "after") : ""
+                active: root.meters !== null && splits.active && splitsArea.visible
+                colour: Qt.alpha(root.tint, 0.26)
+            }
+            SaturationSplits {
+                objectName: "saturationSplitsDisplay"
+                anchors.fill: parent
+                editor: splits
+                grid: Theme.line
+                region: Qt.alpha(root.tint, 0.05)
+                picked: Qt.alpha(root.tint, 0.14)
+                split: Qt.alpha(root.editor.openBypassed ? Theme.faint : root.tint, 0.7)
+            }
+
+            // A click in a column picks its band.
+            MouseArea {
+                objectName: "saturationSplitsRoom"
+                anchors.fill: parent
+                enabled: splits.active
+                onPressed: mouse => {
+                    sat.band = splits.bandAt(mouse.x / width);
+                    mouse.accepted = true;
+                }
+            }
+
+            // The name of each band at the foot of its column.
+            Repeater {
+                model: splits.bands > 1 ? splits.bands : 0
+
+                delegate: Text {
+                    required property int index
+
+                    objectName: "saturationSplitsCaption"
+                    x: splits.bandLeft(index) * splitsPlot.width + 6
+                    y: splitsPlot.height - height - 4
+                    width: Math.max(0, (splits.bandRight(index) - splits.bandLeft(index)) * splitsPlot.width - 12)
+                    elide: Text.ElideRight
+                    text: root.bandName(index)
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontCaption
+                    color: index === sat.band ? Theme.ink : Theme.inkSoft
+                    Accessible.ignored: true
+                }
+            }
+
+            Repeater {
+                model: [SaturationSplitEditor.LowSplit, SaturationSplitEditor.HighSplit]
+
+                delegate: CrossoverHandle {
+                    id: split
+
+                    required property int modelData
+                    readonly property bool low: modelData === SaturationSplitEditor.LowSplit
+
+                    objectName: low ? "saturationLowSplit" : "saturationHighSplit"
+                    handles: splits
+                    editor: root.editor
+                    display: splitsPlot
+                    handle: modelData
+                    place: splits.placeOf(modelData)
+                    shareX: low ? splits.lowX : splits.highX
+                    hertz: low ? splits.lowSplit : splits.highSplit
+                    label: low ? "1" : "2"
+                    tint: root.tint
+                    heard: low || splits.bands >= 3
+                    Accessible.name: low ? qsTr("Low split, %1").arg(valueText)
+                                         : qsTr("High split, %1").arg(valueText)
+                }
+            }
+        }
+
+        // The frequencies under the display.
+        Repeater {
+            model: [50, 100, 200, 500, 1000, 2000, 5000, 10000]
+
+            delegate: Text {
+                required property var modelData
+
+                x: splits.frequencyShare(modelData) * splitsPlot.width - width / 2
+                y: splitsPlot.height + 2
+                text: root.frequencyLabel(modelData)
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontCaption
+                color: Theme.faint
+                Accessible.ignored: true
+            }
         }
     }
 

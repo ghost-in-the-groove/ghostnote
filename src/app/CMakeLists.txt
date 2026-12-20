@@ -155,6 +155,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Readout.qml
     qml/StatusBar.qml
     qml/StatusNotices.qml
+    qml/ScoreNoteTools.qml
     qml/ScoreOrientationMenu.qml
     qml/AppMenuBar.qml
     qml/AppMenu.qml
@@ -229,6 +230,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackTimeline.qml
     qml/EffectCard.qml
     qml/EffectChain.qml
+    qml/EffectPresetPopup.qml
     qml/RigPane.qml
     qml/RigBrowserView.qml
     qml/RigStrip.qml
@@ -311,6 +313,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_editor.hpp
     src/effect_editor.cpp
+    src/effect_preset_store.hpp
+    src/effect_preset_store.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
@@ -382,6 +386,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/graphics_backend.hpp
     src/graphics_backend.cpp
     src/score_common.hpp
+    src/score_note_tools.hpp
+    src/score_note_tools.cpp
     src/score_document.hpp
     src/score_document.cpp
     src/score_gestures.hpp

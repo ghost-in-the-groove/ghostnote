@@ -222,6 +222,8 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reset effect")},
     Translation{names::kApplyPreset,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Apply preset")},
+    Translation{names::kApplyChainPreset,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Apply chain preset")},
     Translation{names::kAddRig, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add rig")},
     Translation{names::kCopyRig, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Copy rig")},
     Translation{names::kRenameRig,

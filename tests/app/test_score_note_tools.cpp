@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/score_notes.hpp>
+
+#include "score_note_tools.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+
+namespace {
+void waitForPage(ghostnote::app::ScoreDocument& document) {
+    QElapsedTimer timer;
+    timer.start();
+    while (document.busy() && timer.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+    }
+    REQUIRE_FALSE(document.busy());
+    REQUIRE(document.page(0));
+}
+} // namespace
+
+TEST_CASE("app.score notes share a selection across notation, tablature and piano roll") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    app::ScoreNotePicker tools;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.setView(app::ScoreDocument::View::Both);
+    document.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    document.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    waitForPage(document);
+    document.clearRollSelection();
+    const auto notes = notation::scoreNotes(*document.page(0), *document.editedSong());
+    REQUIRE(notes.size() == 4);
+    const QPointF first(notes.front().centre.x, notes.front().centre.y);
+    const QPointF last(notes.back().centre.x, notes.back().centre.y);
+    const auto page = document.page(0);
+    const auto head =
+        std::ranges::find(page->glyphs, notation::Role::Notehead, &notation::GlyphItem::role);
+    REQUIRE(head != page->glyphs.end());
+    REQUIRE(tools.hit(&document, 0, QPointF(head->origin.x + 0.6, head->origin.y)));
+    REQUIRE(tools.description(&document, 0, first).contains(QStringLiteral("MIDI 64")));
+    REQUIRE_FALSE(tools.tap(&document, 0, {}, 0));
+    REQUIRE(tools.tap(&document, 0, first, 0));
+    REQUIRE(document.rollSelectionCount() == 1);
+    REQUIRE(tools.boxes(&document, 0).size() == 2);
+    REQUIRE(tools.tap(&document, 0, last, Qt::ShiftModifier));
+    REQUIRE(document.rollSelectionCount() == 2);
+    REQUIRE(tools.tap(&document, 0, first, Qt::ControlModifier));
+    REQUIRE(document.rollSelectionCount() == 1);
+    tools.marquee(&document, 0, QRectF(last, first), false);
+    REQUIRE(document.rollSelectionCount() == 2);
+    REQUIRE(tools.boxes(&document, 0).size() == 4);
+    REQUIRE(tools.tap(&document, 0, first, 0));
+    tools.drop(&document, 0, first, first - QPointF(0, notes.front().space), false);
+    waitForPage(document);
+    const auto firstKey = [&] {
+        return document.editedSong()
+            ->track(0)
+            .staff(0)
+            .measure(0)
+            .voices[0]
+            .beats.front()
+            .notes.front()
+            .pitch.midiNumber();
+    };
+    REQUIRE(firstKey() == 65);
+    document.undo();
+    waitForPage(document);
+    REQUIRE(firstKey() == 64);
+}
+
+TEST_CASE("app.alt dragging empty space inserts a copy before the destination") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    app::ScoreNotePicker tools;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    document.insertMeasure(true);
+    waitForPage(document);
+    const int count = document.measureCount();
+    const auto source = document.measureBox(0, 0).center();
+    const auto destination = document.measureBox(0, 1).center();
+    tools.copyMeasure(&document, 0, source, source);
+    REQUIRE(document.measureCount() == count);
+    tools.copyMeasure(&document, 0, source, destination);
+    REQUIRE(document.measureCount() == count + 1);
+    const auto& staff = document.editedSong()->track(0).staff(0);
+    REQUIRE(staff.measure(1).voices[0].beats == staff.measure(0).voices[0].beats);
+    document.undo();
+    REQUIRE(document.measureCount() == count);
+}

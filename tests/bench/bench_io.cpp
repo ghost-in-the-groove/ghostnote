@@ -4,12 +4,14 @@
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/performance.hpp>
+#include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/io/preset_library.hpp>
 
 #include "../temporary_path.hpp"
 #include "bench_songs.hpp"
@@ -23,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -589,5 +592,52 @@ TEST_CASE("asset benchmarks", "[benchmark][io]") {
     };
     BENCHMARK("read the large song with two 192 KiB responses") {
         return ghostnote::io::readNative(file)->song.measureCount();
+    };
+}
+
+// Preset files (ADR-0457): what opening the presets' list reads, and what a
+// preset heard before it is chosen works out. The player's folder is read
+// when its list first opens; Ghostnote's files once in a run.
+TEST_CASE("preset files benchmarks", "[benchmark][io][presets]") {
+    namespace core = ghostnote::core;
+    namespace io = ghostnote::io;
+    std::size_t builtinBytes = 0;
+    std::vector<std::string> texts;
+    for (const io::BuiltinPreset& builtin : io::builtinPresets()) {
+        texts.push_back(io::encodePresetFile(builtin.preset));
+        builtinBytes += texts.back().size();
+    }
+    const std::filesystem::path folder =
+        ghostnote::testing::temporaryPath("ghostnote-bench-presets");
+    const ghostnote::testing::RemovedAfter removed(folder);
+    // A player's folder of 100 presets, Ghostnote's own saved four times over.
+    for (std::size_t i = 0; i < 100; ++i) {
+        core::PresetFile preset = io::builtinPresets()[i % texts.size()].preset;
+        preset.name = std::format("{} {}", preset.name, i);
+        REQUIRE(io::savePresetInFolder(folder, preset).has_value());
+    }
+    std::printf("presets: %zu of Ghostnote's, %zu bytes as files\n", texts.size(), builtinBytes);
+
+    BENCHMARK("read every preset file of Ghostnote's") {
+        std::size_t effects = 0;
+        for (const std::string& text : texts) {
+            effects += io::readPresetFile(text)->preset.effects.size();
+        }
+        return effects;
+    };
+    BENCHMARK("list a player's folder of 100 presets") {
+        return io::listPresetFolder(folder)->size();
+    };
+    const io::BuiltinPreset* glue =
+        io::findBuiltinPreset(core::EffectKind::Compressor, "gentle-glue");
+    REQUIRE(glue != nullptr);
+    const core::Effect playing = core::Effect::of(core::EffectKind::Compressor);
+    BENCHMARK("a compressor preset's values, and those that differ from the playing ones") {
+        const std::span<const double> values = core::presetValues(glue->preset);
+        std::size_t differ = 0;
+        for (std::size_t p = 0; p < values.size(); ++p) {
+            differ += values[p] != playing.values[p] ? 1U : 0U;
+        }
+        return differ;
     };
 }

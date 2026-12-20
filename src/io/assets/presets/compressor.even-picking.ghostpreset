@@ -1,0 +1,18 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Even picking",
+  "tags": [
+    "guitar",
+    "level"
+  ],
+  "effect": {
+    "kind": "compressor",
+    "threshold": -26,
+    "ratio": 4,
+    "attack": 8,
+    "release": 120,
+    "knee": 6,
+    "character": "opto"
+  }
+}

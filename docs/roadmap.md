@@ -742,7 +742,7 @@ a look at what players love and hate in the piano rolls of DAWs and score
 programs (`docs/piano-roll-study.md`). Every task keeps to the first two's
 limits.
 
-- [ ] As light as the score: measured with heavy use (`ghostnote.py usage`,
+- [x] As light as the score: measured with heavy use (`ghostnote.py usage`,
       `docs/performance.md`) on the large and huge songs, the lower panel open,
       playing and edited, before and after each task
   - [x] Nothing held twice: the panel draws the sequence and the mix points
@@ -751,7 +751,7 @@ limits.
   - [x] Only what shows is drawn: the notes in view found by their time, the
         other tracks' included, drawn as one item rather than an item per note,
         and drawn again only when what shows changes
-  - [ ] A drag costs one edit: while a bar, a stalk or a point moves, only the
+  - [x] A drag costs one edit: while a bar, a stalk or a point moves, only the
         panel and playback follow it, as the faders do (ADR-0039); letting go is
         one undo step, one layout and one sequence, and a mix or velocity edit
         lays nothing out (ADR-0111)
@@ -840,9 +840,10 @@ limits.
       the score, not kept in the lane
 - [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [x] No tools to switch: a click on an empty cell adds a note of the last
-        length used, a drag moves a bar in time and pitch, a drag of its end
-        changes its length, a key or the context menu removes it
+  - [x] A click on an empty cell adds a note of the last length used in Auto
+        or one cell on a fixed grid (1/4 to 1/64). Drag the body to move it
+        or the end to resize it. A vertical drag keeps the written onset.
+        A key or the context menu removes the note.
   - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
@@ -1469,8 +1470,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Expert sections (the compressor's side chain, knee and lookahead, mid
         and side, the EQ's dynamic bands) folded, each marked with a reset when
         it is not at its defaults
-  - [ ] Presets opened into every setting, saved back or saved as the player's
-        own with tags; a chain of effects saved and opened whole too
+  - [x] Presets opened into every setting, saved back or saved as the player's
+        own with tags; a chain of effects saved and opened whole too (ADR-0457)
 - [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
       sends to; a master chain before the output (ADR-0340)

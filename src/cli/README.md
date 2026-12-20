@@ -39,6 +39,8 @@ ghostnote-cli [--json] rigs --library FOLDER [--search WORDS] [--style S] [--gai
                  [--unfavourite FILE] [--use FILE] [--remove FILE]  # the player's own rig files, their index, filters and edits (ADR-0441)
 ghostnote-cli [--json] rig-probe FILE --costs FILE [--rate HZ] [--again]  # time the heavy blocks on this machine
 ghostnote-cli [--json] rig-save FILE TRACK RIG OUT      # one rig and its files as a rig file
+ghostnote-cli [--json] presets [--kind K] [--chains] [--search WORDS] [--folder DIR] [--remove FILE]  # Ghostnote's presets and the player's (ADR-0457)
+ghostnote-cli [--json] preset-save FILE CHAIN [EFFECT] --name N [--tags T] (--folder DIR [--replace FILE] | --out PATH)  # an effect or a chain as a preset
 ghostnote-cli [--json] meters FILE [--at master|reverb|delay|<track>[:before|after:<id>]|<track>:rig:<rig>:in|out|before:<block>|after:<block>]... [--from S] [--length S] [--every S] [--block N] [--timeline] [--spectrum]
 ghostnote-cli [--json] eq-curve FILE AT ID [--points 31]  # an equaliser's response as its view draws it
 ghostnote-cli [--json] compressor-curve FILE AT ID [--points 13]  # a compressor's transfer curve as its view draws it
@@ -50,7 +52,7 @@ ghostnote-cli [--json] key <KEY>                       # e.g. "D major", "Bb min
 ghostnote-cli [--json] spell <MIDI> [--key "C major"]
 ghostnote-cli [--json] meter <N/D> [--bpm 120] [--beat-unit quarter|dotted-quarter|eighth|...]
 ghostnote-cli [--json] rests <N/D> <DURATION>...      # e.g. rests 6/8 8 -> 8 8 4.
-ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, instrument resolution, identification, or reverse shape lookup
+ghostnote-cli [--json] chord (<NAME> [--search [--tuning T] [--capo N] [--max-fret N] [--preset P] [--min-fret N] [--max-span N] [--max-fingers N] [--from N] [--page-size N] [--max-nodes N] [--max-candidates N] [--flats] [--rank easy|minimal-movement|balanced] [--prev-shape SHAPE] [--next-shape SHAPE]] | --vocabulary | --library FILE | --song FILE [--track N] [--staff N] [--measure N] [--max-fret N] | --identify (--notes PITCH... | --song FILE [--track N] [--staff N] [--measure N] [--to-measure N] [--beat N] [--voice N] [--combine-voices]) | --shape SHAPE [--tuning T] [--capo N] [--max-fret N] [--song FILE ...] | --keys PITCH_OR_MIDI...)   # chord analysis, bounded shape search, ranking, vocabulary, a chord library file, instrument resolution, identification, or reverse shape lookup
 ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|custom] [--strings N]
                                    [--capo N] [--max-physical-fret N] [--min-fret N] [--max-fret N]
                                    [--max-span N] [--max-fingers N] [--barres allow|require|forbid]
@@ -129,7 +131,9 @@ symbol (root, quality, seventh, extensions, added tones, alterations, omissions,
 slash bass, inversion, and spelled tones), searches bounded deduplicated shapes
 with `--search` (`--preset`, `--min-fret`, `--max-fret`, `--max-span`,
 `--max-fingers`, `--from`, `--page-size`, `--max-nodes`, `--max-candidates`),
-lists the built-in chord vocabulary with `--vocabulary`, identifies chords from `--notes` or a
+lists the built-in chord vocabulary with `--vocabulary`, lists a chord library file
+as the app keeps it with `--library` (its personal chords, favourite built-ins and the
+entries it could not take, ADR-0459), identifies chords from `--notes` or a
 `--song` beat or passage with `--identify`, or searches backwards from a
 fretboard shape with `--shape` (with optional `--tuning` and `--capo`) or
 keyboard keys with `--keys`. `--tuning` takes a preset
@@ -169,6 +173,19 @@ come under `"bands": [{"band", "shape", "frequency", "gain", "q", "slope",
 "bypass"}]` (in text, `band0 shape bell, frequency 300 Hz, ...`). A
 compressor's ratio of infinity, a limiter's, is `inf` in the steps, the
 listings and `--json` (ADR-0343).
+
+`presets` lists the preset files (ADR-0457): Ghostnote's own, an effect's or a
+whole chain's, after the named values of each kind's code presets (ADR-0430),
+and with `--folder DIR` the player's files there, a file that cannot be read
+with its problem. `--kind K` keeps one kind's, `--chains` the chains',
+`--search W` those whose name, id or a tag has the word; `--remove FILE`
+deletes a file of the `--folder` first. With `--json`: `{"total", "shown",
+"presets": [{"source": "ghostnote"|"player", "id"|"file", "name",
+"kind"|"chain": [kinds], "tags", "problem"}]}`. `preset-save FILE CHAIN
+[EFFECT] --name N [--tags "a, b"]` saves effect `EFFECT` of a chain, or the
+whole chain, as a preset: into `--folder DIR` under a name made from the
+preset's (`--replace FILE` writes over one), or to `--out PATH`; with `--json`
+`{"saved", "name", "kind"|"effects"}`.
 
 `meters FILE` plays the song as the app does, through the player, and meters
 its master (after the master's chain, before the clicks and the last guard),
@@ -688,7 +705,11 @@ by its name; a value as a number or written in its unit as the app takes it:
 `-6dB`, `2k`, a frequency as a note `A4`, a time as a note value `1/8.` at the
 song's tempo, ADR-0413), `effect-preset <track|reverb|delay|master> <n> <preset>`
 (a named set of values of the effect's kind applied at once, one undo step; `effects`
-lists each kind's presets, ADR-0430), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
+lists each kind's presets, ADR-0430; a preset file of Ghostnote's by its id, or a
+`.ghostpreset` file by its path, sets every value, the ones it does not name back
+to their defaults, ADR-0457), `chain-preset <track|reverb|delay|master> <preset>`
+(the chain replaced by a chain preset's effects, Ghostnote's by its id or a
+`.ghostpreset` file, one undo step; `presets --chains` lists them), `effect-reset <track|reverb|delay|master> <n> [parameter...]`
 (every value of effect `<n>` back to its default, or those of the parameters
 named, one undo step; at its defaults it changes nothing), `effect-macro <track|reverb|delay|master> <n> <macro> <position 0..1|0%..100%>`
 (a macro of effect `<n>`'s card moved to a position from 0 to 1 or `0%` to `100%`,

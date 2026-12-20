@@ -105,6 +105,13 @@ struct RigLibraryPlan {
 [[nodiscard]] std::string rigFileNameFor(std::string_view name,
                                          const std::function<bool(std::string_view)>& taken);
 
+/// The same for a file of another library, ending in `extension` (with its
+/// dot; at most a few bytes), `fallback` for a name that leaves nothing: what
+/// rigFileNameFor() and core::presetFileNameFor() make.
+[[nodiscard]] std::string libraryFileNameFor(std::string_view name, std::string_view extension,
+                                             std::string_view fallback,
+                                             const std::function<bool(std::string_view)>& taken);
+
 /// What each entry is called in a list: its name, or its file's name without
 /// the extension when the file could not be read. Entries that would read the
 /// same get " (2)", " (3)", ... after the second and the following, in the

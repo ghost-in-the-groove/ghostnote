@@ -587,6 +587,17 @@ Item {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
+        } else if (root.document.hasRollSelection && event.key === Qt.Key_Escape) {
+            root.document.clearRollSelection();
+            event.accepted = true;
+        } else if (root.document.hasRollSelection && event.key === Qt.Key_Delete) {
+            root.document.removeRollSelection();
+            event.accepted = true;
+        } else if (root.document.hasRollSelection && (event.modifiers & Qt.AltModifier)
+                   && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            const step = (event.modifiers & Qt.ControlModifier) ? 12 : 1;
+            root.document.transposeSelection(event.key === Qt.Key_Up ? step : -step);
+            event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
             event.accepted = true;
@@ -1492,6 +1503,17 @@ Item {
                                 }
                             }
 
+                            ScoreNoteTools {
+                                id: noteTools
+
+                                anchors.fill: parent
+                                document: root.document
+                                pageIndex: sheet.index
+                                unit: root.unit * root.shownZoom
+                                selecting: !root.notesByClick && !root.gripDragging && !root.layoutMarks && !root.playing
+                                onGestureStarted: root.forceActiveFocus()
+                            }
+
                             // The grips of the caret's measure while the adjustments
                             // are shown (ADR-0152): one above each column, for its
                             // room, and one above the closing barline, for the
@@ -1881,14 +1903,29 @@ Item {
                             // click anywhere else puts the caret on the beat and string
                             // under it and moves playback to that note, or while notes
                             // go in by click puts the note on a staff of notation
-                            // (ADR-0200). A drag still scrolls. One handler for all, so
+                            // (ADR-0200). Touch drags still scroll. One tap handler, so
                             // none takes the click from another.
                             TapHandler {
                                 id: leftClick
 
                                 acceptedButtons: Qt.LeftButton
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
+                                grabPermissions: noteTools.selecting && point.device?.type === PointerDevice.Mouse
+                                                 ? PointerHandler.TakeOverForbidden
+                                                 : PointerHandler.ApprovesTakeOverByAnything
+                                onPressedChanged: {
+                                    if (pressed)
+                                        noteTools.begin(point.position, point.modifiers,
+                                                        point.device?.type === PointerDevice.Mouse);
+                                }
+                                onPointChanged: {
+                                    if (pressed)
+                                        noteTools.updatePointer(point.position);
+                                }
+                                onCanceled: noteTools.cancel()
                                 onTapped: eventPoint => {
+                                    if (noteTools.finish(eventPoint.position))
+                                        return;
                                     const scale = root.unit * root.shownZoom;
                                     const x = eventPoint.position.x / scale;
                                     const y = eventPoint.position.y / scale;
@@ -1898,6 +1935,20 @@ Item {
                                     const symbol = root.document.symbolAt(sheet.index, x, y);
                                     if (symbol.kind !== undefined) {
                                         root.editSymbol(sheet.index, symbol);
+                                        return;
+                                    }
+                                    if (noteTools.tap(x, y, leftClick.point.modifiers)) {
+                                        if (leftClick.tapCount === 2) {
+                                            const menu = root.made(noteMenuLoader);
+                                            if (menu) {
+                                                menu.title = ScoreNotePicker.description(root.document,
+                                                    sheet.index, Qt.point(x, y));
+                                                menu.popup(paper, eventPoint.position.x, eventPoint.position.y);
+                                            }
+                                        }
+                                        const time = root.document.secondsAt(sheet.index, x, y);
+                                        if (time >= 0)
+                                            root.parkAt(time);
                                         return;
                                     }
                                     if (root.notesByClick) {
@@ -1957,6 +2008,55 @@ Item {
     // The popups over the score are made the first time they open, then
     // kept: the welcome pane shows none of them (START-1, ADR-0247). Each is
     // parented to the view, as it is when declared in it.
+    Loader {
+        id: noteMenuLoader
+
+        active: false
+        sourceComponent: AppMenu {
+            id: noteMenu
+
+            AppMenuItem {
+                text: noteMenu.title
+                enabled: false
+            }
+            AppMenuItem {
+                command: "roll.transposeUp"
+                text: qsTranslate("Main", "Transpose up")
+                onTriggered: root.document.transposeSelection(1)
+            }
+            AppMenuItem {
+                command: "roll.transposeDown"
+                text: qsTranslate("Main", "Transpose down")
+                onTriggered: root.document.transposeSelection(-1)
+            }
+            AppMenuItem {
+                command: "roll.lengthen"
+                text: qsTranslate("Main", "Lengthen note")
+                onTriggered: root.document.resizeRollSelectionBy(1)
+            }
+            AppMenuItem {
+                command: "roll.shorten"
+                text: qsTranslate("Main", "Shorten note")
+                onTriggered: root.document.resizeRollSelectionBy(-1)
+            }
+            AppMenuItem {
+                command: "roll.velocityUp"
+                text: qsTranslate("Main", "Raise velocities (+10)")
+                onTriggered: root.document.offsetSelectedVelocities(10)
+            }
+            AppMenuItem {
+                command: "roll.velocityDown"
+                text: qsTranslate("Main", "Lower velocities (-10)")
+                onTriggered: root.document.offsetSelectedVelocities(-10)
+            }
+            AppMenuItem {
+                command: "roll.delete"
+                text: qsTranslate("Main", "Delete note")
+                onTriggered: root.document.removeRollSelection()
+            }
+        }
+    }
+
     Loader {
         id: measurePopupLoader
 

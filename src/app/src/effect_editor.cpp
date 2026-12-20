@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "effect_editor.hpp"
 
+#include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
@@ -16,8 +17,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -274,6 +277,7 @@ void EffectEditor::setOpenId(int id) {
     if (openId_ == wanted) {
         return;
     }
+    endPresetPreview();
     openId_ = wanted;
     if (!lit_.isEmpty()) {
         lit_.clear();
@@ -396,6 +400,7 @@ void EffectEditor::syncOpen(bool placeShown) {
         openValues_ = std::move(values);
         openBypassed_ = bypassed;
         emit openValuesChanged();
+        emit presetChanged();
     }
 }
 
@@ -726,6 +731,303 @@ QHash<int, QByteArray> EffectEditor::roleNames() const {
         {MacrosRole, "macros"},
         {RowRole, "row"},
     };
+}
+
+// ---- Presets and A/B (ADR-0413, sections 6 and 7; ADR-0457) ---------------------------
+
+bool EffectEditor::writeValues(core::EffectId /*id*/,
+                               std::span<const core::ParameterValue> /*values*/,
+                               std::string_view /*name*/) {
+    return false;
+}
+
+QString EffectEditor::keptKey(core::EffectId id) const {
+    const QString place = presetPlace();
+    return place.isEmpty() ? QString{} : QStringLiteral("%1:%2").arg(place).arg(id);
+}
+
+const EffectEditor::Kept* EffectEditor::openKept() const {
+    const core::Effect* effect = openEffect();
+    const QString key = effect != nullptr ? keptKey(openId_) : QString{};
+    if (key.isEmpty()) {
+        return nullptr;
+    }
+    const auto found = kept_.find(key.toStdString());
+    return found != kept_.end() && found->second.kind == effect->kind ? &found->second : nullptr;
+}
+
+EffectEditor::Kept* EffectEditor::openKept(bool make) {
+    const core::Effect* effect = openEffect();
+    const QString key = effect != nullptr ? keptKey(openId_) : QString{};
+    if (key.isEmpty()) {
+        return nullptr;
+    }
+    const auto found = kept_.find(key.toStdString());
+    if (found != kept_.end() && found->second.kind == effect->kind) {
+        return &found->second;
+    }
+    if (!make) {
+        return nullptr;
+    }
+    // A new effect, or another kind under an identifier used before.
+    Kept& kept = kept_[key.toStdString()];
+    kept = Kept{};
+    kept.kind = effect->kind;
+    return &kept;
+}
+
+QString EffectEditor::openPreset() const {
+    const Kept* kept = openKept();
+    return kept != nullptr ? kept->preset : QString{};
+}
+
+bool EffectEditor::openPresetMine() const {
+    const Kept* kept = openKept();
+    return kept != nullptr && !kept->presetFile.isEmpty();
+}
+
+bool EffectEditor::openPresetEdited() const {
+    const Kept* kept = openKept();
+    const core::Effect* effect = openEffect();
+    return kept != nullptr && effect != nullptr && !kept->preset.isEmpty() &&
+           effect->values != kept->presetValues;
+}
+
+QString EffectEditor::abSide() const {
+    const Kept* kept = openKept();
+    return kept != nullptr && kept->onB ? QStringLiteral("B") : QStringLiteral("A");
+}
+
+void EffectEditor::forgetPresets() {
+    endPresetPreview();
+    kept_.clear();
+    presetList_.clear();
+    emit presetChanged();
+}
+
+bool EffectEditor::writeOpenValues(std::span<const double> values, std::string_view name) {
+    std::vector<core::ParameterValue> set;
+    set.reserve(values.size());
+    for (std::size_t p = 0; p < values.size(); ++p) {
+        set.push_back({.parameter = p, .value = values[p]});
+    }
+    return writeValues(openId_, set, name);
+}
+
+void EffectEditor::hearValues(core::EffectId id, std::span<const double> values,
+                              std::vector<bool>& heard) {
+    const core::Effect* effect = effectWithId(id);
+    if (effect == nullptr) {
+        return;
+    }
+    const std::size_t count = std::min(values.size(), effect->values.size());
+    if (heard.size() < count) {
+        heard.resize(count, false);
+    }
+    for (std::size_t p = 0; p < count; ++p) {
+        // What the song has already sounds; only what differs, or was handed
+        // over by the preset heard before, is handed now.
+        if ((values[p] != effect->values[p] || heard[p]) && hearValue(id, p, values[p])) {
+            heard[p] = true;
+        }
+    }
+}
+
+void EffectEditor::endHearing(core::EffectId id, std::vector<bool>& heard, bool edited) {
+    for (std::size_t p = 0; p < heard.size(); ++p) {
+        if (heard[p]) {
+            hearEnd(id, p, edited);
+        }
+    }
+    heard.clear();
+}
+
+QVariantList EffectEditor::presetList(const QString& search) {
+    endPresetPreview();
+    presetList_.clear();
+    QVariantList rows;
+    const core::Effect* effect = openEffect();
+    if (effect == nullptr || !presetsOffered()) {
+        return rows;
+    }
+    presetList_ = store_->effectPresets(effect->kind, search);
+    rows.reserve(static_cast<qsizetype>(presetList_.size()));
+    for (std::size_t r = 0; r < presetList_.size(); ++r) {
+        const EffectPresetStore::Entry& entry = presetList_[r];
+        rows.push_back(QVariantMap{
+            {QStringLiteral("row"), static_cast<int>(r)},
+            {QStringLiteral("title"), entry.title},
+            {QStringLiteral("tags"), entry.tags.join(QStringLiteral(", "))},
+            {QStringLiteral("mine"), entry.source == EffectPresetStore::Source::Player},
+            {QStringLiteral("usable"), entry.usable()},
+            {QStringLiteral("problem"), entry.problem},
+        });
+    }
+    return rows;
+}
+
+bool EffectEditor::previewPreset(int row) {
+    const core::Effect* effect = openEffect();
+    if (effect == nullptr || row < 0 || static_cast<std::size_t>(row) >= presetList_.size()) {
+        return false;
+    }
+    const std::vector<double> values =
+        EffectPresetStore::valuesFor(presetList_[static_cast<std::size_t>(row)], *effect);
+    if (values.empty()) {
+        return false;
+    }
+    if (presetHeardId_ != openId_) {
+        endPresetPreview();
+        presetHeardId_ = openId_;
+    }
+    hearValues(openId_, values, presetHeard_);
+    return true;
+}
+
+void EffectEditor::endPresetPreview() {
+    if (presetHeardId_ != 0) {
+        endHearing(presetHeardId_, presetHeard_, false);
+        presetHeardId_ = 0;
+    }
+}
+
+bool EffectEditor::choosePreset(int row) {
+    const core::Effect* effect = openEffect();
+    if (effect == nullptr || row < 0 || static_cast<std::size_t>(row) >= presetList_.size()) {
+        return false;
+    }
+    const EffectPresetStore::Entry entry = presetList_[static_cast<std::size_t>(row)];
+    const std::vector<double> values = EffectPresetStore::valuesFor(entry, *effect);
+    if (values.empty()) {
+        return false;
+    }
+    const core::EffectId id = openId_;
+    const bool changed = writeOpenValues(values, core::edit_names::kApplyPreset);
+    if (presetHeardId_ == id) {
+        endHearing(id, presetHeard_, changed);
+        presetHeardId_ = 0;
+    }
+    effect = openEffect();
+    Kept* kept = openKept(true);
+    if (effect == nullptr || kept == nullptr) {
+        return changed;
+    }
+    kept->preset = entry.title;
+    kept->presetFile = entry.source == EffectPresetStore::Source::Player ? entry.file : QString{};
+    kept->presetValues = effect->values;
+    kept->presetTags = entry.preset ? entry.preset->tags : std::vector<std::string>{};
+    emit presetChanged();
+    return true;
+}
+
+bool EffectEditor::savePreset() {
+    Kept* kept = openKept(false);
+    const core::Effect* effect = openEffect();
+    if (kept == nullptr || effect == nullptr || kept->presetFile.isEmpty()) {
+        return false;
+    }
+    try {
+        const core::PresetFile preset =
+            core::effectPresetOf(*effect, kept->preset.toStdString(), kept->presetTags);
+        auto saved = store_->save(preset, kept->presetFile);
+        if (!saved) {
+            emit presetFailed(saved.error());
+            return false;
+        }
+    } catch (const std::invalid_argument& refused) {
+        emit presetFailed(QString::fromUtf8(refused.what()));
+        return false;
+    }
+    kept->presetValues = effect->values;
+    emit presetChanged();
+    return true;
+}
+
+bool EffectEditor::savePresetAs(const QString& name, const QString& tags) {
+    const core::Effect* effect = openEffect();
+    const QString title = name.trimmed();
+    if (effect == nullptr) {
+        return false;
+    }
+    if (title.isEmpty() || title.toUtf8().size() > static_cast<qsizetype>(core::kMaxPresetName)) {
+        emit presetFailed(tr("A preset needs a name of 1 to %1 characters.")
+                              .arg(static_cast<int>(core::kMaxPresetName)));
+        return false;
+    }
+    core::PresetFile preset;
+    try {
+        preset = core::effectPresetOf(*effect, title.toStdString(),
+                                      core::presetTags(tags.toStdString()));
+    } catch (const std::invalid_argument& refused) {
+        emit presetFailed(QString::fromUtf8(refused.what()));
+        return false;
+    }
+    auto saved = store_->save(preset);
+    if (!saved) {
+        emit presetFailed(saved.error());
+        return false;
+    }
+    Kept* kept = openKept(true);
+    if (kept != nullptr) {
+        kept->preset = title;
+        kept->presetFile = *saved;
+        kept->presetValues = effect->values;
+        kept->presetTags = preset.tags;
+    }
+    emit presetChanged();
+    return true;
+}
+
+bool EffectEditor::removePreset(int row) {
+    if (row < 0 || static_cast<std::size_t>(row) >= presetList_.size()) {
+        return false;
+    }
+    const EffectPresetStore::Entry& entry = presetList_[static_cast<std::size_t>(row)];
+    if (entry.source != EffectPresetStore::Source::Player) {
+        return false;
+    }
+    const QString file = entry.file;
+    if (auto removed = store_->remove(file); !removed) {
+        emit presetFailed(removed.error());
+        return false;
+    }
+    for (auto& each : kept_) {
+        if (each.second.presetFile == file) {
+            each.second.presetFile.clear(); // no longer a file Save writes over
+        }
+    }
+    presetList_.clear();
+    emit presetChanged();
+    return true;
+}
+
+void EffectEditor::switchAB() {
+    const core::Effect* effect = openEffect();
+    Kept* kept = openKept(true);
+    if (effect == nullptr || kept == nullptr) {
+        return;
+    }
+    std::vector<double> shown = effect->values;
+    kept->onB = !kept->onB;
+    if (kept->other.empty()) {
+        // The first switch: both settings start as the one shown.
+        kept->other = std::move(shown);
+        emit presetChanged();
+        return;
+    }
+    const std::vector<double> target = std::exchange(kept->other, std::move(shown));
+    writeOpenValues(target, core::edit_names::kChangeEffect);
+    emit presetChanged();
+}
+
+void EffectEditor::copyAB() {
+    const core::Effect* effect = openEffect();
+    Kept* kept = openKept(true);
+    if (effect == nullptr || kept == nullptr) {
+        return;
+    }
+    kept->other = effect->values;
+    emit presetChanged();
 }
 
 } // namespace ghostnote::app

@@ -50,18 +50,30 @@ public:
 
     [[nodiscard]] core::EffectKind kind() const noexcept { return kind_; }
 
+    /// The identifier of the effect it was made of in its chain (ADR-0415).
+    [[nodiscard]] core::EffectId id() const noexcept { return id_; }
+
     /// Any thread, once made: whether it moves as `other` does: of the same
     /// kind, the same parameters taking their values from move(), its bypass
     /// from moveBypass() or not, so that a chain made for `other` may run it
-    /// in its place (EffectChain::adopt()).
+    /// in its place (EffectChain::keep()).
     [[nodiscard]] bool movesAs(const EffectProcessor& other) const noexcept {
         return kind_ == other.kind_ && bypassMoves_ == other.bypassMoves_ &&
                std::ranges::equal(moving_, other.moving_);
     }
 
+    /// Any thread, once made: whether it was made of what `other`, of its
+    /// kind, was made of beyond its values (a delay's room for the tempo),
+    /// so that a chain made for `other` may run it in its place
+    /// (EffectChain::keep()).
+    [[nodiscard]] virtual bool madeAs(const EffectProcessor& other) const noexcept {
+        static_cast<void>(other);
+        return true;
+    }
+
     /// Audio thread: whether the chain it last ran in is asleep, so that the
     /// sound it holds is stale, to be reset when it wakes; true until it
-    /// first runs (EffectChain::adopt()).
+    /// first runs (EffectChain::keep()).
     [[nodiscard]] bool resting() const noexcept { return resting_; }
     /// Audio thread: its chain falls asleep, or wakes.
     void rest(bool resting) noexcept { resting_ = resting; }
@@ -240,6 +252,7 @@ private:
     void crossfade(std::span<float> left, std::span<float> right) noexcept;
 
     core::EffectKind kind_;
+    core::EffectId id_; // in the padding after the kind
     // Written by the control thread, read by the audio thread when `version_`
     // has moved since it last looked.
     std::unique_ptr<std::atomic<double>[]> values_;

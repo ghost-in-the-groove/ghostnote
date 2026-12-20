@@ -617,10 +617,10 @@ silently rewriting it.
 
 ### SE-21 Control rhythm on tablature per track
 
-In Track display add Auto, Show and Hide for tablature rhythm. Auto keeps
-ADR-0041 behaviour. Show works even with notation above the tablature.
-Keep per-track view state consistent with ADR-0418, explain the voice used
-and disable the choice without tablature.
+Show a rhythm switch in Track display only for tablature alone. Rhythm is
+on by default, using the first voice with notes. Keep the choice per track
+while the song is open (ADR-0418). With notation above tablature, only
+notation carries the rhythm. Printing and PDF export follow the view.
 
 **Verify** stems, beams, dots, rests and tuplets in tab alone and combined
 view on two tracks. Check collision-free spacing and document the intended

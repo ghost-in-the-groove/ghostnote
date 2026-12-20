@@ -313,6 +313,88 @@ TEST_CASE("EffectChain: update() takes values of the same kinds in the same orde
     CHECK(chain.update(moved));
 }
 
+namespace {
+
+Effect numbered(Effect effect, ghostnote::core::EffectId id) {
+    effect.id = id;
+    return effect;
+}
+
+Effect room(double decay) {
+    Effect effect = Effect::of(EffectKind::Reverb);
+    effect.values[ghostnote::core::ReverbParameter::kDecay] = decay;
+    effect.values[ghostnote::core::ReverbParameter::kMix] = 40.0;
+    return effect;
+}
+
+// Runs `frames` of sound through `chain` in blocks of 480.
+void sound(EffectChain& chain, std::size_t count) {
+    auto [left, right] = frames(count);
+    for (std::size_t at = 0; at < count; at += 480) {
+        const std::size_t n = std::min<std::size_t>(480, count - at);
+        chain.process(std::span(left).subspan(at, n), std::span(right).subspan(at, n));
+    }
+}
+
+// What `chain` gives over `count` frames of silence, its left side.
+std::vector<float> silenceThrough(EffectChain& chain, std::size_t count) {
+    std::vector<float> left(count, 0.0f);
+    std::vector<float> right(count, 0.0f);
+    for (std::size_t at = 0; at < count; at += 480) {
+        const std::size_t n = std::min<std::size_t>(480, count - at);
+        chain.process(std::span(left).subspan(at, n), std::span(right).subspan(at, n));
+    }
+    return left;
+}
+
+} // namespace
+
+TEST_CASE("EffectChain: a chain made anew runs the effects of the one before it by identifier",
+          "[audio][effects]") {
+    // A reverb rings in the old chain; a utility put before it makes a new
+    // chain, which runs the old reverb: its tail rings on as the old chain's
+    // alone would (ADR-0410, section 4).
+    const std::vector<Effect> before{numbered(room(2.0), 1)};
+    EffectChain old(before, kRate);
+    EffectChain reference(before, kRate);
+    sound(old, 9600);
+    sound(reference, 9600);
+    const std::vector<Effect> after{numbered(utility(), 2), numbered(room(2.0), 1)};
+    EffectChain made(after, kRate);
+    CHECK_FALSE(made.awake());
+    CHECK(made.keep(old, after) == 1);
+    CHECK(made.awake());
+    const std::vector<float> tail = silenceThrough(made, 24000);
+    CHECK(std::ranges::any_of(tail, [](float x) { return x != 0.0f; }));
+    CHECK(tail == silenceThrough(reference, 24000));
+}
+
+TEST_CASE("EffectChain: an effect another chain cannot run as it is is made anew",
+          "[audio][effects]") {
+    const std::vector<Effect> before{numbered(room(2.0), 1), numbered(utility(-3.0), 2), room(2.0)};
+    EffectChain old(before, kRate);
+    sound(old, 4800);
+    // Another identifier, none (as the old chain's last), or another kind
+    // under the same one.
+    const std::vector<Effect> others{numbered(room(2.0), 3), room(2.0), numbered(utility(-3.0), 1)};
+    EffectChain fresh(others, kRate);
+    CHECK(fresh.keep(old, others) == 0);
+    CHECK_FALSE(fresh.awake());
+    CHECK(std::ranges::all_of(silenceThrough(fresh, 4800), [](float x) { return x == 0.0f; }));
+    // At another rate.
+    EffectChain slower(before, 44100.0);
+    CHECK(slower.keep(old, before) == 0);
+    // A delay made for a slower tempo needs more room.
+    Effect echo = numbered(Effect::of(EffectKind::Delay), 4);
+    const std::vector<Effect> echoes{echo};
+    EffectChain delayed(echoes, kRate);
+    const ghostnote::audio::TempoPoint slow{.time = 0.0, .perWhole = 8.0};
+    EffectChain roomier(echoes, kRate, {}, std::span(&slow, 1));
+    CHECK(roomier.keep(delayed, echoes) == 0);
+    EffectChain same(echoes, kRate);
+    CHECK(same.keep(delayed, echoes) == 1);
+}
+
 TEST_CASE("Mixing effects: a track's chain plays in the player as in the offline render",
           "[audio][effects][player]") {
     Song s = duo();

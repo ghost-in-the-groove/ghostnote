@@ -269,6 +269,13 @@ public:
 
     [[nodiscard]] bool followsTempo() const noexcept override { return true; }
 
+    [[nodiscard]] bool madeAs(const EffectProcessor& other) const noexcept override {
+        // Its line holds room for a whole note at the song's slowest tempo:
+        // one made for a slower tempo needs more.
+        const auto* delay = dynamic_cast<const Delay*>(&other);
+        return delay != nullptr && delay->mostDelay_ == mostDelay_ && delay->length_ == length_;
+    }
+
     void tempo(double secondsPerWhole, bool snap) noexcept override {
         perWhole_ = secondsPerWhole;
         if (syncWholes_ > 0.0) {

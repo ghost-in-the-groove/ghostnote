@@ -461,8 +461,7 @@ void addEditCommands(CLI::App& app, Context& context) {
 
     auto fretting = std::make_shared<FrettingOptions>();
     auto* frettingCommand = app.add_subcommand(
-        "fretting",
-        "Show the strings and frets that keep the fretting hand from jumping (ADR-0196)");
+        "fretting", "Show the strings and frets that keep the fretting hand from jumping");
     addSongFile(*frettingCommand, fretting->file);
     frettingCommand
         ->add_option("--measures", fretting->measures,

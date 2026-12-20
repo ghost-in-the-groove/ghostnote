@@ -13,9 +13,8 @@ Item {
     property string rest
     /// The widest text it will ever read: the cell is sized for it.
     property string widest
-    /// A line icon before the figures, or a glyph of the music font.
-    property string iconPath
-    property string symbol
+    required property string caption
+    property bool highlighted: false
     property string tip
     /// When true, acts as a button in the command bar while keeping the exact
     /// fixed cell size.
@@ -25,8 +24,8 @@ Item {
 
     signal clicked
 
-    implicitWidth: Math.ceil(metrics.advanceWidth) + lead.width + (lead.width > 0 ? 6 : 0) + 14
-    implicitHeight: Theme.toolSmall
+    implicitWidth: Math.ceil(Math.max(metrics.advanceWidth, heading.implicitWidth)) + 18
+    implicitHeight: column.implicitHeight + 4
     activeFocusOnTab: interactive
     Accessible.role: interactive ? Accessible.Button : Accessible.StaticText
     Accessible.name: tip + ": " + value + rest
@@ -61,51 +60,40 @@ Item {
         text: root.widest
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: lead.width > 0 ? 6 : 0
+    Column {
+        id: column
 
-        Item {
-            id: lead
+        anchors.left: parent.left
+        anchors.leftMargin: 9
+        anchors.verticalCenter: parent.verticalCenter
 
-            width: root.iconPath.length > 0 ? 14 : root.symbol.length > 0 ? 9 : 0
-            height: 14
-            anchors.verticalCenter: parent.verticalCenter
+        Label {
+            id: heading
 
-            Icon {
-                anchors.fill: parent
-                visible: root.iconPath.length > 0
-                path: root.iconPath
-                color: Theme.pearlSoft
-            }
-            MusicSymbol {
-                anchors.centerIn: parent
-                visible: root.symbol.length > 0
-                symbol: root.symbol
-                size: 16
-                color: Theme.pearlSoft
-            }
+            text: root.caption
+            font.pixelSize: Theme.fontCaption
+            font.weight: Font.Medium
+            color: Theme.pearlSoft
         }
 
         Row {
-            anchors.verticalCenter: parent.verticalCenter
-
             Label {
                 id: figures
 
                 text: root.value
                 textFormat: Text.PlainText
-                font.pixelSize: Theme.fontBody
+                font.pixelSize: Theme.fontTitle
                 font.weight: Font.DemiBold
                 font.features: {
                     "tnum": 1
                 }
-                color: Theme.pearl
+                color: root.highlighted ? Theme.lilac : Theme.pearl
             }
             Label {
                 text: root.rest
                 textFormat: Text.PlainText
-                font: figures.font
+                anchors.baseline: figures.baseline
+                font: Theme.figuresSmall
                 color: Theme.pearlSoft
             }
         }

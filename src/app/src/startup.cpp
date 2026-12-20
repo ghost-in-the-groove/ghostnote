@@ -794,12 +794,7 @@ void Startup::queueSteps() {
 // What the settings change in the layout is checked in
 // tests/app/test_layout_settings.cpp (ADR-0181).
 void Startup::queueLayoutSettings() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("layout settings check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("layout settings"));
     // The page the score shows, in millimetres, is `width` by `height`.
     const auto onPaper = [this](double width, double height) {
         const QSizeF paper = score_->pageSize() * score_->staffSpace();
@@ -878,13 +873,14 @@ void Startup::queueDialogMargins() {
 // clears it. What each edit does to the song is checked in
 // tests/app/test_layout_adjustments.cpp (ADR-0181).
 void Startup::queueLayoutMenu() {
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("layout menu check failed: %1").arg(what);
-        }
+    struct State {
+        int gripMeasure = 0; ///< the measure whose grips are dragged
+        LaneWork gripWork{}; ///< the layout lane before a grip's drag
     };
-    steps_.emplace_back([this] {
-        gripMeasure_ = score_->caretMeasure(); // where the grips are dragged later
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("layout menu"));
+    steps_.emplace_back([this, state] {
+        state->gripMeasure = score_->caretMeasure(); // where the grips are dragged later
         score_->typeDigit(5);
         return true;
     });
@@ -1044,31 +1040,31 @@ void Startup::queueLayoutMenu() {
         }
         press(QEvent::MouseButtonRelease, from + QPointF(quarter * steps, 0.0), Qt::NoButton);
     };
-    steps_.emplace_back([this, check, drag] {
+    steps_.emplace_back([this, state, check, drag] {
         auto* item = window_->findChild<QObject*>(QStringLiteral("layoutMarksItem"));
         if (item != nullptr) {
             QMetaObject::invokeMethod(item, "triggered"); // shown again
         }
-        score_->caretToMeasure(gripMeasure_);
+        score_->caretToMeasure(state->gripMeasure);
         QList<QQuickItem*> grips;
         shownItems(window_->contentItem(), QLatin1StringView("layoutGrip"), grips);
         // The fret typed first and the barline.
         check(grips.size() == 2, QStringLiteral("%1 grips, not 2").arg(grips.size()));
-        gripWork_ = score_->layoutWork();
+        state->gripWork = score_->layoutWork();
         drag(8, false);
         return true;
     });
-    steps_.emplace_back([this, check, drag] {
+    steps_.emplace_back([this, state, check, drag] {
         const LaneWork work = score_->layoutWork();
         check(score_->undoName() == translateEditName(core::edit_names::kSetRoom) &&
                   score_->caretRoom() == 8 && !score_->previewing(),
               QStringLiteral("the drag made \"%1\", room %2")
                   .arg(score_->undoName())
                   .arg(score_->caretRoom()));
-        check(work.asked - gripWork_.asked == 9 && work.run - gripWork_.run <= 8,
+        check(work.asked - state->gripWork.asked == 9 && work.run - state->gripWork.run <= 8,
               QStringLiteral("a drag of eight steps asked %1 layouts and ran %2")
-                  .arg(work.asked - gripWork_.asked)
-                  .arg(work.run - gripWork_.run));
+                  .arg(work.asked - state->gripWork.asked)
+                  .arg(work.run - state->gripWork.run));
         gripSong_ = score_->song();
         drag(4, true);
         return true;
@@ -1143,11 +1139,7 @@ void Startup::queueLayoutMenu() {
 // type in the score refused. What the key map keeps, refuses and remembers is
 // checked in tests/app/test_key_map.cpp.
 void Startup::queueChosenKeys() {
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("keys check failed: %1").arg(what);
-        }
-    };
+    const auto check = scenario(QStringLiteral("keys"));
     const auto keyMap = [this] {
         QQmlEngine* engine = qmlEngine(window_);
         return engine != nullptr ? engine->singletonInstance<KeyMap*>(
@@ -1294,11 +1286,7 @@ void Startup::queueTabOrder() {
         tabOrder_ = QStringLiteral("tab order: not checked, Tab reaches only text here");
         return;
     }
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("tab order check failed: %1").arg(what);
-        }
-    };
+    const auto check = scenario(QStringLiteral("tab order"));
     // Both sides of the score shown when the window is roomy enough for both,
     // and no popup holding the keys.
     steps_.emplace_back([this] {
@@ -1450,12 +1438,7 @@ void Startup::queueTabOrder() {
 }
 
 void Startup::queueLayoutIssues() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("layout issues check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("layout issues"));
     steps_.emplace_back([this, check] {
         check(window_->findChild<QQuickItem*>(QStringLiteral("layoutIssuesLabel")) == nullptr,
               "the status bar counts layout issues before there are any");
@@ -1510,16 +1493,12 @@ void Startup::queueLayoutIssues() {
 
 // A new song asked for in the window while a save is written (ADR-0107,
 // ADR-0160) opens beside the song saved at once, which is not asked to be
-// saved, and the save goes on; the new song, unchanged, closes without asking
-// and the saved one shows again. The steps after these edit a new song. What
-// a save writes and marks is checked in tests/app/test_score_saving.cpp
-// (ADR-0181).
+// saved; the new song, unchanged, closes without asking and the saved one
+// shows again. The steps after these edit a new song. That the save goes on
+// and the song is saved is checked in tests/app/test_document_set.cpp, what a
+// save writes and marks in tests/app/test_score_saving.cpp (ADR-0181).
 void Startup::queueSave() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("save check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("save"));
     steps_.emplace_back([this] {
         score_->setSongTitle(QStringLiteral("Waiting"));
         return true;
@@ -1545,8 +1524,6 @@ void Startup::queueSave() {
         check(songs_->count() == 2 && songs_->current() != score_ &&
                   songs_->current()->song() != nullptr && !songs_->current()->modified(),
               "the new song asked for while saving did not open beside it");
-        check(*saved_ && score_->songTitle() == QStringLiteral("Waiting") && !score_->modified(),
-              "the song saved while a new one opened is not saved");
         QMetaObject::invokeMethod(window_, "closeSong");
         return false;
     });
@@ -1564,12 +1541,7 @@ void Startup::queueSave() {
 // new song is a few measures, rendered before a click could stop it: it is
 // made an hour long for the export, and put back after.
 void Startup::queueAudioExport() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("audio export check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("audio export"));
     // The export in depth asks first (ADR-0252): each of its choices is
     // walked once it is open, the quality of a lossy format and the loudness
     // included; Cancel writes nothing.
@@ -1671,15 +1643,13 @@ void Startup::queueCrashAfterRecoveryCopy() {
     });
 }
 
-// The copy app.smoke_recovery_crash left (ADR-0106): offered at start,
-// recovered as the song it was with unsaved changes and no file, and offered
-// no more once this run's own copy holds the song. Prints "recovery: <title>".
+// The copy app.smoke_recovery_crash left (ADR-0106): offered at start in the
+// recovery dialog, which recovers it as the song it was. That the song has
+// its unsaved changes and no file, and that the copy is offered no more, is
+// checked in tests/app/test_document_set.cpp (ADR-0181). Prints
+// "recovery: <title>".
 void Startup::queueRecover() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("recovery check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("recovery"));
     steps_.emplace_back([this] {
         auto* dialog = window_->findChild<QObject*>(QStringLiteral("recoveryDialog"));
         const QVariantList left = score_->recoverable();
@@ -1699,10 +1669,8 @@ void Startup::queueRecover() {
             again_ = true;
             return false;
         }
-        check(score_->songTitle() == QString::fromLatin1(kCrashedTitle) && score_->modified() &&
-                  score_->source().isEmpty(),
+        check(score_->songTitle() == QString::fromLatin1(kCrashedTitle),
               "the song recovered is not the song left");
-        check(score_->recoverable().isEmpty(), "the copy recovered is still offered");
         return false;
     });
 }
@@ -1816,11 +1784,7 @@ void Startup::queuePlainText() {
         double chordViewHeight = 0.0;
     };
     const auto state = std::make_shared<ProbeState>();
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && failure_.isEmpty()) {
-            failure_ = QStringLiteral("plain-text check failed: %1").arg(what);
-        }
-    };
+    const auto check = scenario(QStringLiteral("plain-text"), Report::Now);
 
     // Step 1: start the local TCP probe, write a markup .ghost song and open it
     // alongside the current song so SongTabs also displays the title.
@@ -2021,15 +1985,7 @@ void Startup::queuePlainText() {
                 return false;
             }
         }
-        if (*settledAt < 0) {
-            *settledAt = clock_.elapsed();
-            again_ = true;
-            return false;
-        }
-        if (clock_.elapsed() - *settledAt < 150) {
-            again_ = true;
-            return false;
-        }
+        (void)settle(*settledAt, 150);
         return false;
     });
 
@@ -2103,11 +2059,7 @@ void Startup::queuePlainText() {
                 }
             }
             if (!sawEscapedMatch && visible) {
-                if (*waitStarted < 0) {
-                    *waitStarted = clock_.elapsed();
-                }
-                if (clock_.elapsed() - *waitStarted < 1500) {
-                    again_ = true;
+                if (!settle(*waitStarted, 1500)) {
                     return false;
                 }
             }
@@ -2152,11 +2104,7 @@ void Startup::queuePlainText() {
 // unsaved changes are discarded, and the first shows again. Prints
 // "songs: ..." at each stage.
 void Startup::queueSongs() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("songs check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("songs"));
     const auto shown = [this](const char* name) {
         const QQuickItem* item = findItem(window_->contentItem(), QString::fromLatin1(name));
         return item != nullptr ? item->property("document").value<QObject*>() : nullptr;
@@ -2354,12 +2302,11 @@ void Startup::queueWindowState() {
 // until they are undone. The edits themselves are the document's, checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueMeasurePopup() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("measure popup check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        bool measuring = false; ///< whether the measure popup steps run
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("measure popup"));
     const auto popup = [this]() -> const QObject* {
         const auto* found = window_->findChild<QObject*>(QStringLiteral("measurePopup"));
         return found != nullptr && found->property("opened").toBool() ? found : nullptr;
@@ -2370,17 +2317,17 @@ void Startup::queueMeasurePopup() {
                mapOf(open->property("repeats")) == score_->caretRepeats() &&
                mapOf(open->property("tempo")) == score_->caretTempo();
     };
-    steps_.emplace_back([this, popup] {
-        measuring_ = popup() != nullptr;
-        if (!measuring_) {
+    steps_.emplace_back([this, state, popup] {
+        state->measuring = popup() != nullptr;
+        if (!state->measuring) {
             return false;
         }
         score_->insertMeasure(true);
         editor_->setMeasureRepeat(1);
         return true;
     });
-    steps_.emplace_back([this, popup, showsCaret, check] {
-        if (!measuring_) {
+    steps_.emplace_back([this, state, popup, showsCaret, check] {
+        if (!state->measuring) {
             return false;
         }
         check(popup() != nullptr && score_->caretMeasure() == 1 && editor_->caretRepeat() == 1,
@@ -2400,8 +2347,8 @@ void Startup::queueMeasurePopup() {
         check(showsCaret(popup()), "it does not show the measure's edits");
         return true;
     });
-    steps_.emplace_back([this, popup, showsCaret, check] {
-        if (!measuring_) {
+    steps_.emplace_back([this, state, popup, showsCaret, check] {
+        if (!state->measuring) {
             return false;
         }
         const QObject* open = popup();
@@ -2415,8 +2362,8 @@ void Startup::queueMeasurePopup() {
         }
         return true;
     });
-    steps_.emplace_back([this, popup, showsCaret, check] {
-        if (!measuring_) {
+    steps_.emplace_back([this, state, popup, showsCaret, check] {
+        if (!state->measuring) {
             return false;
         }
         check(!score_->modified() && showsCaret(popup()),
@@ -2425,21 +2372,17 @@ void Startup::queueMeasurePopup() {
     });
 }
 
-// Text tablature opened (ADR-0256): the reading options dialog shows what it
-// was read with, a beat of four columns chosen there reads it again as one
-// undo step ("Reading options"), and undo gives back the reading before. What
-// each option does to the song is checked in tests/io/test_text_tab.cpp and
-// tests/app/test_document_set.cpp.
+// Text tablature opened (ADR-0256): the reading options dialog opens, and a
+// beat of four columns chosen there reads the text again, undone for the
+// steps after. What the options do to the song, and their undo step, are
+// checked in
+// tests/app/test_document_set.cpp and tests/io/test_text_tab.cpp (ADR-0181).
 void Startup::queueReadingOptions() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && failure_.isEmpty()) {
-            failure_ = QStringLiteral("reading options: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("reading options"), Report::Now);
     const auto columns = [this] {
         return score_->readingOptions().value(QStringLiteral("beatColumns")).toInt();
     };
-    steps_.emplace_back([this, check, columns] {
+    steps_.emplace_back([this, check] {
         if (!score_->readable()) {
             return false;
         }
@@ -2450,7 +2393,6 @@ void Startup::queueReadingOptions() {
         }
         QMetaObject::invokeMethod(dialog, "open");
         check(dialog->property("visible").toBool(), "it did not open");
-        check(columns() == 0, "the text was not read with its rhythm guessed");
         QMetaObject::invokeMethod(dialog, "chooseBeatColumns", Q_ARG(int, 4));
         return true;
     });
@@ -2462,19 +2404,14 @@ void Startup::queueReadingOptions() {
             again_ = true;
             return false;
         }
-        if (score_->undoName() != ScoreDocument::tr("Reading options") && failure_.isEmpty()) {
-            failure_ =
-                QStringLiteral("reading options: the undo step is \"%1\"").arg(score_->undoName());
-        }
         check(columns() == 4, "the beat chosen did not take");
-        score_->undo();
+        score_->undo(); // the steps after read the song as it opened
         return true;
     });
-    steps_.emplace_back([this, check, columns] {
+    steps_.emplace_back([this] {
         if (!score_->readable()) {
             return false;
         }
-        check(columns() == 0, "undo did not give back the reading before");
         auto* dialog = window_->findChild<QObject*>(QStringLiteral("readingOptionsDialog"));
         if (dialog != nullptr) {
             QMetaObject::invokeMethod(dialog, "close");
@@ -2488,12 +2425,11 @@ void Startup::queueReadingOptions() {
 // tunings themselves are the document's, checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTuningFields() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("tuning fields check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        std::optional<int> capoBefore; ///< the capo the tuning fields showed first
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("tuning fields"));
     const auto fields = [this]() -> const QQuickItem* {
         QList<QQuickItem*> found;
         shownItems(window_->contentItem(), QLatin1StringView("tuningFields"), found);
@@ -2503,32 +2439,32 @@ void Startup::queueTuningFields() {
         const QQuickItem* shown = fields();
         return shown != nullptr ? shown->property("capo").toInt() : -1;
     };
-    steps_.emplace_back([this, fields, capo] {
+    steps_.emplace_back([this, state, fields, capo] {
         const QQuickItem* shown = fields();
-        capoBefore_.reset();
+        state->capoBefore.reset();
         if (shown == nullptr) {
             return false;
         }
-        capoBefore_ = capo();
+        state->capoBefore = capo();
         const int track = shown->property("track").toInt();
         const QVariantMap tuning = score_->trackTuning(track);
         score_->setTrackTuning(track, tuning.value(QStringLiteral("notes")).toString(),
                                tuning.value(QStringLiteral("capo")).toInt() + 1, true);
         return true;
     });
-    steps_.emplace_back([this, capo, check] {
-        if (!capoBefore_) {
+    steps_.emplace_back([this, state, capo, check] {
+        if (!state->capoBefore) {
             return false;
         }
-        check(capo() == *capoBefore_ + 1, "they do not show the capo a fret higher");
+        check(capo() == *state->capoBefore + 1, "they do not show the capo a fret higher");
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, capo, check] {
-        if (!capoBefore_) {
+    steps_.emplace_back([this, state, capo, check] {
+        if (!state->capoBefore) {
             return false;
         }
-        check(capo() == *capoBefore_ && !score_->modified(),
+        check(capo() == *state->capoBefore && !score_->modified(),
               "they do not show the capo back where it was");
         return false;
     });
@@ -2569,11 +2505,7 @@ void Startup::queueMadeOnFirstUse() {
 // unfolds it; and the width choice switches between score width (default) and
 // full window width. A tab moved to another window is handled cleanly.
 void Startup::queueLowerPanelEdges() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && failure_.isEmpty()) {
-            failure_ = QStringLiteral("lower panel edges: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("lower panel edges"), Report::Now);
     const auto panel = [this] {
         return window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
     };
@@ -2765,11 +2697,7 @@ void Startup::queueLowerPanelEdges() {
 // piano roll in a window shows there; and every panel put back leaves no
 // window. The layout is then as it was.
 void Startup::queuePanelPlaces() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && failure_.isEmpty()) {
-            failure_ = QStringLiteral("panel places: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("panel places"), Report::Now);
     const auto panels = [this]() -> PanelLayout* {
         return window_ != nullptr ? window_->findChild<PanelLayout*>() : nullptr;
     };
@@ -2934,11 +2862,7 @@ void Startup::queuePanelPlaces() {
 // added there as a card that its undo takes away (ADR-0413). Closed, it gives
 // the score its room back.
 void Startup::queueLowerPanel() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && failure_.isEmpty()) {
-            failure_ = QStringLiteral("lower panel: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("lower panel"), Report::Now);
     struct Before {
         double scoreHeight = 0.0;
         double contentHeight = 0.0;
@@ -4482,12 +4406,13 @@ QObject* Startup::made(const QString& name) const {
 // in it goes to its track. The mix itself is checked in
 // tests/app/test_score_editing.cpp (ADR-0181).
 void Startup::queueTrackRow() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("track row check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        QPointer<QObject> trackRow; ///< the song panel's Track tab, which a mix change keeps
+        QString trackName;          ///< the first track's name before it was renamed
+        int trackProgram = -1;      ///< the first track's program before it was changed
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("track row"));
     // The song panel is made as it first opens, and kept once it closes; it
     // is left open or closed as it was.
     steps_.emplace_back([this, check] {
@@ -4514,11 +4439,11 @@ void Startup::queueTrackRow() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
-        trackRow_ = findItem(window_->contentItem(), QStringLiteral("trackPanel"));
-        check(trackRow_ != nullptr, "the Track tab shows no track");
-        if (trackRow_ != nullptr) {
-            check(trackRow_->property("index").toInt() == score_->caretTrack(),
+    steps_.emplace_back([this, state, check] {
+        state->trackRow = findItem(window_->contentItem(), QStringLiteral("trackPanel"));
+        check(state->trackRow != nullptr, "the Track tab shows no track");
+        if (state->trackRow != nullptr) {
+            check(state->trackRow->property("index").toInt() == score_->caretTrack(),
                   "the Track tab does not show the caret's track");
         }
         score_->setTrackMix(0, 0.25, -0.5, false, true);
@@ -4528,21 +4453,21 @@ void Startup::queueTrackRow() {
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, check] {
-        check(trackRow_ != nullptr, "a mix change made the Track tab again");
-        if (trackRow_ == nullptr) {
+    steps_.emplace_back([this, state, check] {
+        check(state->trackRow != nullptr, "a mix change made the Track tab again");
+        if (state->trackRow == nullptr) {
             return false;
         }
         // The track's name typed in the Track tab.
-        trackName_ = score_->trackNames().front();
-        check(QMetaObject::invokeMethod(trackRow_, "rename"),
+        state->trackName = score_->trackNames().front();
+        check(QMetaObject::invokeMethod(state->trackRow, "rename"),
               "the Track tab does not take another name");
-        auto* field = trackRow_->findChild<QObject*>(QStringLiteral("trackNameField"));
+        auto* field = state->trackRow->findChild<QObject*>(QStringLiteral("trackNameField"));
         check(field != nullptr, "the Track tab has no field for the name");
         if (field == nullptr) {
             return false;
         }
-        check(field->property("text").toString() == trackName_,
+        check(field->property("text").toString() == state->trackName,
               "the field does not start with the track's name");
         field->setProperty("text", QStringLiteral("Renamed in the panel"));
         QMetaObject::invokeMethod(field, "editingFinished");
@@ -4553,8 +4478,8 @@ void Startup::queueTrackRow() {
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, check] {
-        check(!score_->modified() && score_->trackNames().front() == trackName_,
+    steps_.emplace_back([this, state, check] {
+        check(!score_->modified() && score_->trackNames().front() == state->trackName,
               "undoing the rename did not restore the song");
         return false;
     });
@@ -4567,12 +4492,13 @@ void Startup::queueTrackRow() {
                    ? -1
                    : tracks.front().toMap().value(QStringLiteral("program"), -1).toInt();
     };
-    steps_.emplace_back([this, check, programOf] {
+    steps_.emplace_back([this, state, check, programOf] {
         auto* menu = window_->findChild<QObject*>(QStringLiteral("programMenu"));
         auto* soundMenu = window_->findChild<QObject*>(QStringLiteral("trackSoundMenu"));
-        auto* button = trackRow_ != nullptr
-                           ? trackRow_->findChild<QObject*>(QStringLiteral("trackSoundButton"))
-                           : nullptr;
+        auto* button =
+            state->trackRow != nullptr
+                ? state->trackRow->findChild<QObject*>(QStringLiteral("trackSoundButton"))
+                : nullptr;
         check(menu != nullptr && soundMenu != nullptr && button != nullptr,
               "no sound menu in the song panel or the Sound menu");
         if (menu == nullptr || soundMenu == nullptr || button == nullptr) {
@@ -4581,7 +4507,7 @@ void Startup::queueTrackRow() {
         const int program = programOf();
         // The row is out of sight while the song panel is closed.
         check(button->property("visible").toBool() ==
-                  (program >= 0 && trackRow_->property("visible").toBool()),
+                  (program >= 0 && state->trackRow->property("visible").toBool()),
               "the Track tab's sound button shows on a drum track, or hides on another");
         check(soundMenu->property("enabled").toBool() == (program >= 0),
               "the Sound menu's sound of the track is off, or on for drums");
@@ -4612,17 +4538,17 @@ void Startup::queueTrackRow() {
         QMetaObject::invokeMethod(next, "triggered");
         check(programOf() == wanted && score_->undoName() == ScoreDocument::tr("Change sound"),
               "choosing a sound did not give it to the track as one undo step");
-        trackProgram_ = program;
+        state->trackProgram = program;
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, check, programOf] {
+    steps_.emplace_back([this, state, check, programOf] {
         auto* menu = window_->findChild<QObject*>(QStringLiteral("programMenu"));
         if (menu != nullptr && menu->property("visible").toBool()) {
             again_ = true; // it fades out
             return false;
         }
-        check(!score_->modified() && programOf() == trackProgram_,
+        check(!score_->modified() && programOf() == state->trackProgram,
               "undoing the sound did not restore the track's");
         return false;
     });
@@ -4633,11 +4559,7 @@ void Startup::queueTrackRow() {
 // the signature starts at. Nothing is changed. What the document finds where
 // is checked in tests/app/test_symbols.cpp (ADR-0181).
 void Startup::queueSymbols() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("symbol check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("symbol"));
     steps_.emplace_back([this, check] {
         const auto page = score_->page(0);
         auto* view = window_->findChild<QObject*>(QStringLiteral("scoreView"));
@@ -4686,12 +4608,7 @@ void Startup::queueSymbols() {
 // over the first page's time signature the page lights it, and one click
 // there opens the measure popup.
 void Startup::queueSymbolClick() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("symbol click check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("symbol click"));
     const auto send = [this](QEvent::Type type, QPointF at) {
         QMouseEvent event(type, at, at, window_->mapToGlobal(at),
                           type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
@@ -4798,12 +4715,7 @@ void Startup::queueSymbolClick() {
 // head, and a click puts it as one undo step; with the tool off it no longer
 // shows. Nothing to check on a first page without notation.
 void Startup::queueNoteClick() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("note click check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("note click"));
     const auto send = [this](QEvent::Type type, QPointF at) {
         QMouseEvent event(type, at, at, window_->mapToGlobal(at),
                           type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
@@ -4916,20 +4828,20 @@ void Startup::queueNoteClick() {
 // or by an entry of the track's own for a tuning no preset has, and back
 // when the tuning comes back. Prints "tuner: <strings>" each time.
 void Startup::queueTunerFollowsTrack() {
+    struct State {
+        QVariantMap tuningBefore; ///< the first track's tuning before it changed
+    };
+    const auto state = std::make_shared<State>();
     const auto strings = [this] {
         const auto* tuner = window_->findChild<TunerController*>();
         return tuner != nullptr ? tuner->stringNames().join(QLatin1Char(' ')) : QString();
     };
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("tuner check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
-    steps_.emplace_back([this, strings, check] {
-        tuningBefore_ = score_->trackTuning(score_->track());
+    const auto check = scenario(QStringLiteral("tuner"));
+    steps_.emplace_back([this, state, strings, check] {
+        state->tuningBefore = score_->trackTuning(score_->track());
         std::printf("tuner: %s\n", qPrintable(strings()));
-        check(tuningBefore_.value(QStringLiteral("fretted")).toBool() &&
-                  strings() == tuningBefore_.value(QStringLiteral("notes")).toString(),
+        check(state->tuningBefore.value(QStringLiteral("fretted")).toBool() &&
+                  strings() == state->tuningBefore.value(QStringLiteral("notes")).toString(),
               "the tuner does not tune to the track's strings");
         // A whole step down, which no preset has.
         score_->setTrackTuning(score_->track(), QStringLiteral("D1 G1 C2 F2"), 0, false);
@@ -4946,10 +4858,10 @@ void Startup::queueTunerFollowsTrack() {
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, strings, check] {
+    steps_.emplace_back([this, state, strings, check] {
         const auto* tuner = window_->findChild<TunerController*>();
         std::printf("tuner: %s\n", qPrintable(strings()));
-        check(strings() == tuningBefore_.value(QStringLiteral("notes")).toString(),
+        check(strings() == state->tuningBefore.value(QStringLiteral("notes")).toString(),
               "the tuner did not follow the tuning back");
         check(tuner != nullptr && !tuner->tuningLabels().last().startsWith(
                                       TunerController::tr("Track: %1").arg(QString())),
@@ -5038,17 +4950,16 @@ void Startup::queueTunerWidens() {
 // as typed. The verses themselves are checked in
 // tests/app/test_caret_editor.cpp (ADR-0181).
 void Startup::queueLyricsPopup() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("lyrics popup check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        bool singing = false; ///< whether the lyrics popup steps run
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("lyrics popup"));
     // A note to sing.
-    steps_.emplace_back([this] {
-        singing_ = score_->caretPage() >= 0 && editor_->caretPitched() &&
-                   editor_->caretVerseCount() < ScoreDocument::maxVerses();
-        if (!singing_) {
+    steps_.emplace_back([this, state] {
+        state->singing = score_->caretPage() >= 0 && editor_->caretPitched() &&
+                         editor_->caretVerseCount() < ScoreDocument::maxVerses();
+        if (!state->singing) {
             return false;
         }
         if (editor_->caretFretted()) {
@@ -5058,8 +4969,8 @@ void Startup::queueLyricsPopup() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
-        if (!singing_) {
+    steps_.emplace_back([this, state, check] {
+        if (!state->singing) {
             return false;
         }
         const int verse = editor_->caretVerseCount();
@@ -5079,8 +4990,8 @@ void Startup::queueLyricsPopup() {
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
-        if (!singing_) {
+    steps_.emplace_back([this, state, check] {
+        if (!state->singing) {
             return false;
         }
         check(!score_->modified(), "undoing the verse did not restore the song");
@@ -5094,12 +5005,11 @@ void Startup::queueLyricsPopup() {
 // The effects themselves are checked in tests/app/test_caret_editor.cpp
 // (ADR-0181).
 void Startup::queueEffectsPalette() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("effects palette check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        std::optional<QStringList> litBefore; ///< the palette's tiles lit before its steps
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("effects palette"));
     constexpr int kStaccato = static_cast<int>(core::NoteEffect::Staccato);
     const auto lit = [this] {
         QStringList tips;
@@ -5110,13 +5020,13 @@ void Startup::queueEffectsPalette() {
     const auto tip = [](const char* text) {
         return QCoreApplication::translate("EffectsPalette", text);
     };
-    steps_.emplace_back([this, lit] {
-        litBefore_.reset();
+    steps_.emplace_back([this, state, lit] {
+        state->litBefore.reset();
         if (effectsPanel_ == nullptr || !effectsPanel_->property("opened").toBool() ||
             score_->caretPage() < 0 || !editor_->caretPitched()) {
             return false;
         }
-        litBefore_ = lit();
+        state->litBefore = lit();
         if (editor_->caretFretted()) {
             score_->typeDigit(5);
         } else {
@@ -5124,8 +5034,8 @@ void Startup::queueEffectsPalette() {
         }
         return true;
     });
-    steps_.emplace_back([this] {
-        if (!litBefore_) {
+    steps_.emplace_back([this, state] {
+        if (!state->litBefore) {
             return false;
         }
         editor_->toggleEffect(kStaccato);
@@ -5134,8 +5044,8 @@ void Startup::queueEffectsPalette() {
         editor_->setStrum(1);
         return true;
     });
-    steps_.emplace_back([this, lit, tip, check] {
-        if (!litBefore_) {
+    steps_.emplace_back([this, state, lit, tip, check] {
+        if (!state->litBefore) {
             return false;
         }
         const QStringList tips = lit();
@@ -5152,11 +5062,11 @@ void Startup::queueEffectsPalette() {
         }
         return true;
     });
-    steps_.emplace_back([this, lit, check] {
-        if (!litBefore_) {
+    steps_.emplace_back([this, state, lit, check] {
+        if (!state->litBefore) {
             return false;
         }
-        check(!score_->modified() && lit() == *litBefore_,
+        check(!score_->modified() && lit() == *state->litBefore,
               "the tiles lit did not go out with the effects undone");
         return false;
     });
@@ -5183,30 +5093,33 @@ void Startup::typeText(const QString& text) {
 // opens it again as it fades and closes it. Undone, the song must end as it
 // started.
 void Startup::queueCommands() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("command palette check failed: %1").arg(QLatin1StringView(what));
-        }
+    struct State {
+        QPointer<QObject> commandPalette; ///< the command palette, for its steps
+        bool commanding = false;          ///< whether the command palette steps run
+        int commandMeasure = 0;           ///< the measure the palette was asked to go to
     };
+    const auto state = std::make_shared<State>();
+    const auto check = scenario(QStringLiteral("command palette"));
     constexpr int kPalmMute = static_cast<int>(core::NoteEffect::PalmMute);
     const auto palmMuted = [this] {
         return (editor_->caretEffects() & (1 << kPalmMute)) != 0;
     };
-    const auto chosen = [this] {
-        return commandPalette_ != nullptr ? commandPalette_->property("chosenId").toString()
-                                          : QString();
+    const auto chosen = [state] {
+        return state->commandPalette != nullptr
+                   ? state->commandPalette->property("chosenId").toString()
+                   : QString();
     };
-    const auto shows = [this] {
-        return commandPalette_ != nullptr && commandPalette_->property("visible").toBool();
+    const auto shows = [state] {
+        return state->commandPalette != nullptr &&
+               state->commandPalette->property("visible").toBool();
     };
     // Another popup holds the window's shortcuts while it shows, fading out
     // included (the lyrics popup the effects opened and closed): Ctrl+E waits
     // for it to go, as a person sees it go. Tooltips hold nothing.
-    const auto anotherPopupShows = [this] {
+    const auto anotherPopupShows = [this, state] {
         const auto objects = window_->findChildren<QObject*>();
-        return std::ranges::any_of(objects, [this](const QObject* object) {
-            return object != commandPalette_ && object->inherits("QQuickPopup") &&
+        return std::ranges::any_of(objects, [state](const QObject* object) {
+            return object != state->commandPalette && object->inherits("QQuickPopup") &&
                    !object->inherits("QQuickToolTip") && object->property("visible").toBool();
         });
     };
@@ -5232,12 +5145,12 @@ void Startup::queueCommands() {
                  popups.isEmpty() ? QStringLiteral("none") : popups.join(QStringLiteral(", ")));
     };
     // A note of its own, typed once the wait for a second digit has ended.
-    steps_.emplace_back([this, check] {
-        commandPalette_ = window_->findChild<QObject*>(QStringLiteral("commandPalette"));
-        check(commandPalette_ != nullptr, "the window has none");
-        commanding_ =
-            commandPalette_ != nullptr && score_->caretPage() >= 0 && editor_->caretFretted();
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check] {
+        state->commandPalette = window_->findChild<QObject*>(QStringLiteral("commandPalette"));
+        check(state->commandPalette != nullptr, "the window has none");
+        state->commanding =
+            state->commandPalette != nullptr && score_->caretPage() >= 0 && editor_->caretFretted();
+        if (!state->commanding) {
             return false;
         }
         score_->moveCaret(ScoreDocument::CaretMove::StringDown);
@@ -5249,9 +5162,9 @@ void Startup::queueCommands() {
     });
     // Its command runs once it has closed: the step waits for the edit.
     const auto focusWaitStarted = std::make_shared<qint64>(-1);
-    steps_.emplace_back([this, check, palmMuted, chosen, shows, anotherPopupShows, keyboard,
+    steps_.emplace_back([this, state, check, palmMuted, chosen, shows, anotherPopupShows, keyboard,
                          focusWaitStarted] {
-        if (!commanding_) {
+        if (!state->commanding) {
             return false;
         }
         if (anotherPopupShows()) {
@@ -5266,10 +5179,10 @@ void Startup::queueCommands() {
         if (!shows()) {
             // What would be typed into it must not go into the score.
             check(false, qPrintable(QStringLiteral("Ctrl+E did not open it (%1)").arg(keyboard())));
-            commanding_ = false;
+            state->commanding = false;
             return false;
         }
-        check(commandPalette_->property("commandCount").toInt() > 150,
+        check(state->commandPalette->property("commandCount").toInt() > 150,
               "it offers fewer commands than the window has");
         typeText(QStringLiteral("palm"));
         check(chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
@@ -5277,41 +5190,41 @@ void Startup::queueCommands() {
         pressKey(Qt::Key_Return);
         return true;
     });
-    steps_.emplace_back([this, check, palmMuted, chosen, shows] {
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check, palmMuted, chosen, shows] {
+        if (!state->commanding) {
             return false;
         }
         check(palmMuted() && score_->undoName() == ScoreDocument::tr("Change effect"),
               "Enter did not palm mute the caret's note");
-        check(!commandPalette_->property("opened").toBool(), "Enter did not close it");
+        check(!state->commandPalette->property("opened").toBool(), "Enter did not close it");
         pressKey(Qt::Key_E, Qt::ControlModifier);
         check(shows() && chosen() == QStringLiteral("effect.%1").arg(kPalmMute),
               "it did not open on the command used last");
         pressKey(Qt::Key_Return);
         return true;
     });
-    steps_.emplace_back([this, check, palmMuted, chosen] {
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check, palmMuted, chosen] {
+        if (!state->commanding) {
             return false;
         }
         check(!palmMuted(), "Ctrl+E and Enter did not run the command used last again");
-        commandMeasure_ = std::min(3, score_->measureCount());
+        state->commandMeasure = std::min(3, score_->measureCount());
         pressKey(Qt::Key_E, Qt::ControlModifier);
-        typeText(QString::number(commandMeasure_));
+        typeText(QString::number(state->commandMeasure));
         check(chosen() == QStringLiteral("typed.measure"), "a number did not offer its measure");
         pressKey(Qt::Key_Return);
         // The caret moves without a layout: this waits a tick for the command.
         return true;
     });
-    steps_.emplace_back([this, check, chosen] {
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check, chosen] {
+        if (!state->commanding) {
             return false;
         }
         const auto* audio = window_->findChild<AudioController*>();
-        check(score_->caretMeasure() == commandMeasure_ - 1,
+        check(score_->caretMeasure() == state->commandMeasure - 1,
               "the number did not take the caret to its measure");
-        check(audio != nullptr &&
-                  std::abs(audio->position() - score_->measureStart(commandMeasure_ - 1)) < 1e-6,
+        check(audio != nullptr && std::abs(audio->position() -
+                                           score_->measureStart(state->commandMeasure - 1)) < 1e-6,
               "the number did not take playback to its measure");
         pressKey(Qt::Key_E, Qt::ControlModifier);
         typeText(QStringLiteral("tempo 90"));
@@ -5320,8 +5233,8 @@ void Startup::queueCommands() {
         pressKey(Qt::Key_Return);
         return true;
     });
-    steps_.emplace_back([this, check, shows] {
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check, shows] {
+        if (!state->commanding) {
             return false;
         }
         check(score_->caretTempo().value(QStringLiteral("bpm")).toInt() == 90,
@@ -5329,24 +5242,24 @@ void Startup::queueCommands() {
         const QString undo = score_->undoName();
         pressKey(Qt::Key_E, Qt::ControlModifier);
         typeText(QStringLiteral("zqzqzq"));
-        check(commandPalette_->property("rowCount").toInt() == 0, "nonsense found commands");
+        check(state->commandPalette->property("rowCount").toInt() == 0, "nonsense found commands");
         pressKey(Qt::Key_Escape);
-        check(!commandPalette_->property("opened").toBool() && score_->undoName() == undo,
+        check(!state->commandPalette->property("opened").toBool() && score_->undoName() == undo,
               "Escape did not close it with nothing done");
         // Its keys open it again as it fades, and close it.
         pressKey(Qt::Key_E, Qt::ControlModifier);
-        check(shows() && !commandPalette_->property("leaving").toBool() &&
-                  commandPalette_->property("rowCount").toInt() > 0,
+        check(shows() && !state->commandPalette->property("leaving").toBool() &&
+                  state->commandPalette->property("rowCount").toInt() > 0,
               "Ctrl+E did not open it again as it closed");
         pressKey(Qt::Key_E, Qt::ControlModifier);
-        check(commandPalette_->property("leaving").toBool(), "Ctrl+E did not close it");
+        check(state->commandPalette->property("leaving").toBool(), "Ctrl+E did not close it");
         for (int i = 0; i < 6 && score_->modified() && score_->canUndo(); ++i) {
             score_->undo();
         }
         return true;
     });
-    steps_.emplace_back([this, check] {
-        if (!commanding_) {
+    steps_.emplace_back([this, state, check] {
+        if (!state->commanding) {
             return false;
         }
         check(!score_->modified(), "undoing what it did did not restore the song");
@@ -5842,19 +5755,27 @@ bool Startup::uncoverScore() {
     return true;
 }
 
+ScenarioCheck Startup::scenario(QString name, Report report) {
+    return {report == Report::Now ? &failure_ : &editProblem_, std::move(name), &stepsRun_};
+}
+
+bool Startup::settle(qint64& since, qint64 milliseconds) {
+    if (since < 0) {
+        since = clock_.elapsed();
+    }
+    if (clock_.elapsed() - since < milliseconds) {
+        again_ = true;
+        return false;
+    }
+    return true;
+}
+
 bool Startup::ensureWindowFocus(qint64& waitStarted) {
     if (window_ == nullptr || QGuiApplication::focusWindow() == window_) {
         return true;
     }
     window_->requestActivate();
-    if (waitStarted < 0) {
-        waitStarted = clock_.elapsed();
-    }
-    if (clock_.elapsed() - waitStarted < 1000) {
-        again_ = true;
-        return false;
-    }
-    return true;
+    return settle(waitStarted, 1000);
 }
 
 // Clicks in the middle of the playback cursor, as a user would on the score:
@@ -5944,68 +5865,38 @@ void Startup::clickCursor() {
 }
 
 // The SoundFont given with `--soundfont` opens on a worker; once it has, the
-// window plays through it and prints its name. A file that is no SoundFont
-// then fails with a message and leaves it in place, and the built-in
-// synthesizer comes back.
+// window plays through it and prints its name: the window was given the sound
+// the command line names. A file that does not open, and the built-in
+// synthesizer coming back, are AudioController's, checked in
+// tests/app/test_sound_files.cpp (ADR-0181).
 void Startup::queueSoundFont() {
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("SoundFont check failed: %1").arg(what);
-        }
-    };
-    const auto opened = [this](AudioController* audio) {
+    const auto check = scenario(QStringLiteral("SoundFont"));
+    steps_.emplace_back([this, check] {
+        auto* audio = window_->findChild<AudioController*>();
         if (audio == nullptr || audio->loadingSoundFont()) {
             again_ = true;
-            return false;
-        }
-        return true;
-    };
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
             return false;
         }
         std::printf("sound: %s\n", qPrintable(audio->soundFontName()));
         check(audio->soundFont() == options_.soundFont && audio->errorMessage().isEmpty(),
               QStringLiteral("%1 did not open: %2").arg(options_.soundFont, audio->errorMessage()));
-        audio->setSoundFont(options_.soundFont + QStringLiteral(".missing"));
-        return false;
-    });
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
-            return false;
-        }
-        check(!audio->errorMessage().isEmpty() && audio->soundFont() == options_.soundFont,
-              QStringLiteral("a missing file did not fail, or replaced the SoundFont"));
         audio->useBuiltinSound();
-        check(audio->soundFont().isEmpty() && audio->soundFontName().isEmpty(),
-              QStringLiteral("the built-in synthesizer did not come back"));
         return false;
     });
 }
 
 // The SFZ instruments given with `--guitar-sfz` and `--bass-sfz` open on a
-// worker; once they have, the window prints the sound of each track. A file
-// that is no instrument then fails with a message and leaves the basses' in
-// place; taking that away gives the basses the sound of the other tracks
-// again, and the built-in synthesizer comes back for all.
+// worker; once they have, the window prints the sound of each track: the
+// window was given the instruments the command line names. A file that is no
+// instrument, taking an instrument away and the built-in synthesizer coming
+// back are AudioController's, checked in tests/app/test_sound_files.cpp
+// (ADR-0181).
 void Startup::queueSfz() {
-    const auto check = [this](bool ok, const QString& what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ = QStringLiteral("SFZ check failed: %1").arg(what);
-        }
-    };
-    const auto opened = [this](AudioController* audio) {
+    const auto check = scenario(QStringLiteral("SFZ"));
+    steps_.emplace_back([this, check] {
+        auto* audio = window_->findChild<AudioController*>();
         if (audio == nullptr || audio->loadingSoundFont()) {
             again_ = true;
-            return false;
-        }
-        return true;
-    };
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
             return false;
         }
         QStringList sounds;
@@ -6022,27 +5913,7 @@ void Startup::queueSfz() {
         check(audio->guitarSfz() == options_.guitarSfz && audio->bassSfz() == options_.bassSfz &&
                   audio->errorMessage().isEmpty(),
               QStringLiteral("the instruments did not open: %1").arg(audio->errorMessage()));
-        if (!options_.bassSfz.isEmpty()) {
-            audio->setSfz(QStringLiteral("basses"), options_.bassSfz + QStringLiteral(".missing"));
-        }
-        return false;
-    });
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
-            return false;
-        }
-        if (!options_.bassSfz.isEmpty()) {
-            check(!audio->errorMessage().isEmpty() && audio->bassSfz() == options_.bassSfz,
-                  QStringLiteral("a missing file did not fail, or replaced the instrument"));
-            audio->clearSfz(QStringLiteral("basses"));
-            check(audio->bassSfz().isEmpty() && audio->guitarSfz() == options_.guitarSfz,
-                  QStringLiteral("the basses' instrument did not go, or took the guitars'"));
-        }
         audio->useBuiltinSound();
-        check(audio->guitarSfz().isEmpty() && audio->bassSfz().isEmpty() &&
-                  audio->soundFont().isEmpty(),
-              QStringLiteral("the built-in synthesizer did not come back"));
         return false;
     });
 }
@@ -6053,6 +5924,16 @@ void Startup::queueSfz() {
 // undo takes that back. A measure inserted after the caret's, which takes
 // the caret on to the next system, shows it there, as the keys reveal it.
 void Startup::queueHoldStill() {
+    struct State {
+        double heldY = 0.0;      ///< the caret's height on screen before an edit
+        double heldTop = 0.0;    ///< its staff's, in staff spaces down the pages
+        double heldScroll = 0.0; ///< the view's scroll position before an edit
+        double heldZoom = 0.0;   ///< and its zoom
+        QString heldBy;          ///< what the document last held still, if anything
+        int heldMeasure = 0;     ///< the caret's measure before an edit
+        int insertions = 0;      ///< measures inserted to take the caret on
+    };
+    const auto state = std::make_shared<State>();
     const auto view = [this] {
         return window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
     };
@@ -6074,18 +5955,18 @@ void Startup::queueHoldStill() {
         return pages != nullptr ? pages->property("contentY").toDouble() : -1.0;
     };
     // What a failure shows of the view, to tell why the caret moved.
-    const auto scene = [this, view, screenY, scroll] {
+    const auto scene = [state, view, screenY, scroll] {
         return QStringLiteral(
                    "the caret at %1 px of %2 by %3, scrolled from %4 to %5 px, zoom from "
                    "%6 to %7, held %8, a reveal pending: %9")
             .arg(screenY())
             .arg(view()->height())
             .arg(view()->width())
-            .arg(heldScroll_)
+            .arg(state->heldScroll)
             .arg(scroll())
-            .arg(heldZoom_)
+            .arg(state->heldZoom)
             .arg(view()->property("shownZoom").toDouble())
-            .arg(heldBy_)
+            .arg(state->heldBy)
             .arg(view()->property("revealPending").toBool());
     };
     const auto problem = [this](const QString& what) {
@@ -6093,10 +5974,10 @@ void Startup::queueHoldStill() {
             editProblem_ = what;
         }
     };
-    steps_.emplace_back([this] {
+    steps_.emplace_back([this, state] {
         score_->newSong(QStringLiteral("electric-guitar"));
-        connect(score_, &ScoreDocument::caretHeld, score_, [this](double spaces, int pages) {
-            heldBy_ = QStringLiteral("%1 staff spaces and %2 pages").arg(spaces).arg(pages);
+        connect(score_, &ScoreDocument::caretHeld, score_, [state](double spaces, int pages) {
+            state->heldBy = QStringLiteral("%1 staff spaces and %2 pages").arg(spaces).arg(pages);
         });
         return true;
     });
@@ -6125,7 +6006,7 @@ void Startup::queueHoldStill() {
         return false;
     });
     // A section mark makes the first system taller.
-    steps_.emplace_back([this, view, screenY, staffTop, scroll] {
+    steps_.emplace_back([this, state, view, screenY, staffTop, scroll] {
         if (view()->property("settling").toBool()) {
             again_ = true;
             return false;
@@ -6140,44 +6021,44 @@ void Startup::queueHoldStill() {
             again_ = true;
             return false;
         }
-        heldY_ = screenY();
-        heldTop_ = staffTop();
-        heldScroll_ = scroll();
-        heldZoom_ = view()->property("shownZoom").toDouble();
-        heldBy_ = QStringLiteral("nothing");
+        state->heldY = screenY();
+        state->heldTop = staffTop();
+        state->heldScroll = scroll();
+        state->heldZoom = view()->property("shownZoom").toDouble();
+        state->heldBy = QStringLiteral("nothing");
         score_->setSection(0, QStringLiteral("Intro"));
         return true;
     });
-    steps_.emplace_back([this, view, screenY, staffTop, scroll, scene, problem] {
+    steps_.emplace_back([this, state, view, screenY, staffTop, scroll, scene, problem] {
         if (view()->property("settling").toBool()) {
             again_ = true;
             return false;
         }
         std::printf("hold still: the staff moved %.2f staff spaces, the caret %.2f px\n",
-                    staffTop() - heldTop_, screenY() - heldY_);
-        if (std::abs(staffTop() - heldTop_) < 1.0) {
+                    staffTop() - state->heldTop, screenY() - state->heldY);
+        if (std::abs(staffTop() - state->heldTop) < 1.0) {
             problem(QStringLiteral("the section moved the staff below it only %1 staff spaces")
-                        .arg(staffTop() - heldTop_));
-        } else if (std::abs(screenY() - heldY_) > 1.0) {
+                        .arg(staffTop() - state->heldTop));
+        } else if (std::abs(screenY() - state->heldY) > 1.0) {
             problem(QStringLiteral("the caret moved %1 px on screen as a system above it grew (%2)")
-                        .arg(screenY() - heldY_)
+                        .arg(screenY() - state->heldY)
                         .arg(scene()));
         }
-        heldScroll_ = scroll();
-        heldZoom_ = view()->property("shownZoom").toDouble();
-        heldBy_ = QStringLiteral("nothing");
+        state->heldScroll = scroll();
+        state->heldZoom = view()->property("shownZoom").toDouble();
+        state->heldBy = QStringLiteral("nothing");
         score_->undo();
         return true;
     });
-    steps_.emplace_back([this, view, screenY, scene, problem] {
+    steps_.emplace_back([this, state, view, screenY, scene, problem] {
         if (view()->property("settling").toBool()) {
             again_ = true;
             return false;
         }
-        if (std::abs(screenY() - heldY_) > 1.0) {
+        if (std::abs(screenY() - state->heldY) > 1.0) {
             problem(
                 QStringLiteral("the caret moved %1 px on screen as undo took the section back (%2)")
-                    .arg(screenY() - heldY_)
+                    .arg(screenY() - state->heldY)
                     .arg(scene()));
         }
         return false;
@@ -6185,7 +6066,7 @@ void Startup::queueHoldStill() {
     // Saving the new song, scrolled down its first pages, gives it its file
     // and leaves the view where it was: only a song opened or made goes to
     // its top.
-    steps_.emplace_back([this, view, scroll] {
+    steps_.emplace_back([this, state, view, scroll] {
         if (view()->property("settling").toBool() || score_->busy()) {
             again_ = true;
             return false;
@@ -6201,26 +6082,26 @@ void Startup::queueHoldStill() {
         if (!scratch_) {
             scratch_.emplace();
         }
-        heldScroll_ = scroll();
-        heldZoom_ = view()->property("shownZoom").toDouble();
+        state->heldScroll = scroll();
+        state->heldZoom = view()->property("shownZoom").toDouble();
         saved_.reset();
         score_->save(QUrl::fromLocalFile(scratch_->filePath(QStringLiteral("held.ghost"))));
         return false;
     });
-    steps_.emplace_back([this, view, scroll, problem] {
+    steps_.emplace_back([this, state, view, scroll, problem] {
         if (!saved_ || view()->property("settling").toBool() || score_->busy()) {
             again_ = true;
             return false;
         }
         if (!*saved_ || score_->source().fileName() != QStringLiteral("held.ghost")) {
             problem(QStringLiteral("the new song was not saved to its file"));
-        } else if (std::abs(scroll() - heldScroll_) > 1.0 ||
-                   std::abs(view()->property("shownZoom").toDouble() - heldZoom_) > 1e-9) {
+        } else if (std::abs(scroll() - state->heldScroll) > 1.0 ||
+                   std::abs(view()->property("shownZoom").toDouble() - state->heldZoom) > 1e-9) {
             problem(QStringLiteral("saving the new song moved the view from %1 to %2 px, zoom "
                                    "from %3 to %4")
-                        .arg(heldScroll_)
+                        .arg(state->heldScroll)
                         .arg(scroll())
-                        .arg(heldZoom_)
+                        .arg(state->heldZoom)
                         .arg(view()->property("shownZoom").toDouble()));
         }
         return false;
@@ -6228,7 +6109,7 @@ void Startup::queueHoldStill() {
     // A measure inserted after the last of the caret's system, the caret in
     // it, until the caret goes on to another system: it is shown there, as the
     // keys show it, instead of held where it was.
-    steps_.emplace_back([this, view, screenY, problem] {
+    steps_.emplace_back([this, state, view, screenY, problem] {
         if (view()->property("settling").toBool() || score_->busy()) {
             again_ = true;
             return false;
@@ -6246,8 +6127,8 @@ void Startup::queueHoldStill() {
             }
             return std::pair{-1, -1};
         };
-        if (heldMeasure_ > 0 && score_->caretMeasure() == heldMeasure_ &&
-            systemOf(heldMeasure_) != systemOf(heldMeasure_ - 1)) {
+        if (state->heldMeasure > 0 && score_->caretMeasure() == state->heldMeasure &&
+            systemOf(state->heldMeasure) != systemOf(state->heldMeasure - 1)) {
             const double y = screenY();
             if (y < 0.0 || y > view()->height()) {
                 problem(QStringLiteral("the caret on another system is out of view, at %1 px of %2")
@@ -6256,7 +6137,7 @@ void Startup::queueHoldStill() {
             }
             return false;
         }
-        if (++insertions_ > 12) {
+        if (++state->insertions > 12) {
             problem(QStringLiteral("inserted measures never took the caret to another system"));
             return false;
         }
@@ -6268,7 +6149,7 @@ void Startup::queueHoldStill() {
         for (int i = 0; i < 150 && score_->caretMeasure() < last; ++i) {
             score_->moveCaret(ScoreDocument::CaretMove::NextMeasure);
         }
-        heldMeasure_ = score_->caretMeasure() + 1;
+        state->heldMeasure = score_->caretMeasure() + 1;
         score_->insertMeasure(true);
         QMetaObject::invokeMethod(view(), "reveal");
         again_ = true;
@@ -6282,6 +6163,13 @@ void Startup::queueHoldStill() {
 // by hand until the cursor goes into another system, and not follow at all
 // with following off.
 void Startup::queueFollow() {
+    struct State {
+        double followSeconds = 0.0; ///< where `--follow` moved playback to
+        int followTicks = 0;        ///< ticks it has moved playback since
+        double followScroll = 0.0;  ///< the view's scroll once scrolled by hand
+        qint64 followWheelAt = 0;   ///< when it was scrolled by hand
+    };
+    const auto state = std::make_shared<State>();
     const auto view = [this] {
         return window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
     };
@@ -6334,7 +6222,7 @@ void Startup::queueFollow() {
         return true;
     });
     // Playback moves to the second system of the second page, out of view.
-    steps_.emplace_back([this, view, measureOf, seek] {
+    steps_.emplace_back([this, state, view, measureOf, seek] {
         if (view()->property("settling").toBool()) {
             again_ = true;
             return false;
@@ -6344,17 +6232,17 @@ void Startup::queueFollow() {
             failure_ = QStringLiteral("the new song has %1 pages").arg(score_->pageCount());
             return false;
         }
-        followSeconds_ = score_->measureStart(measure);
-        followTicks_ = 0;
-        seek(followSeconds_);
+        state->followSeconds = score_->measureStart(measure);
+        state->followTicks = 0;
+        seek(state->followSeconds);
         return false;
     });
     // It goes on moving every tick, as it does while playing, a little longer
     // than the view takes to scroll: the cursor's system must be in view by then.
     // The measure playing is shaded across its system, where the pages say it is.
-    steps_.emplace_back([this, view, audio, inView, scene, seek] {
-        if (++followTicks_ < 40) {
-            seek(followSeconds_ + followTicks_ * 0.01);
+    steps_.emplace_back([this, state, view, audio, inView, scene, seek] {
+        if (++state->followTicks < 40) {
+            seek(state->followSeconds + state->followTicks * 0.01);
             again_ = true;
             return false;
         }
@@ -6374,19 +6262,19 @@ void Startup::queueFollow() {
                            .arg(shades.size())
                            .arg(playing + 1);
         }
-        std::printf("follow: in view after %d ticks\n", followTicks_);
+        std::printf("follow: in view after %d ticks\n", state->followTicks);
         return false;
     });
     // Scrolled by hand with the wheel, up and away from the cursor.
-    steps_.emplace_back([this, view] {
+    steps_.emplace_back([this, state, view] {
         const QPointF at = view()->mapToScene(QPointF(view()->width() / 2, view()->height() / 2));
         QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, 1200), Qt::NoButton,
                           Qt::NoModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(window_, &wheel);
-        followWheelAt_ = clock_.elapsed();
+        state->followWheelAt = clock_.elapsed();
         return false;
     });
-    steps_.emplace_back([this, view, pages, inView, scene] {
+    steps_.emplace_back([this, state, view, pages, inView, scene] {
         if (pages()->property("moving").toBool() || view()->property("settling").toBool()) {
             again_ = true;
             return false;
@@ -6396,30 +6284,30 @@ void Startup::queueFollow() {
         } else if (inView()) {
             failure_ = QStringLiteral("the wheel left the cursor in view: %1").arg(scene());
         }
-        followScroll_ = pages()->property("contentY").toDouble();
-        followTicks_ = 0;
+        state->followScroll = pages()->property("contentY").toDouble();
+        state->followTicks = 0;
         return false;
     });
     // Playback goes on in the same system: the view stays where the hand left it.
-    steps_.emplace_back([this, pages, seek] {
-        if (++followTicks_ < 15) {
-            seek(followSeconds_ + 0.5 + followTicks_ * 0.01);
+    steps_.emplace_back([this, state, pages, seek] {
+        if (++state->followTicks < 15) {
+            seek(state->followSeconds + 0.5 + state->followTicks * 0.01);
             again_ = true;
             return false;
         }
         const double scrolled = pages()->property("contentY").toDouble();
-        if (std::abs(scrolled - followScroll_) > 0.5) {
+        if (std::abs(scrolled - state->followScroll) > 0.5) {
             failure_ = QStringLiteral("the view went from %1 to %2 px after a scroll by hand, "
                                       "with the cursor in the same system")
-                           .arg(followScroll_)
+                           .arg(state->followScroll)
                            .arg(scrolled);
         }
         return false;
     });
     // Once the pause is over, playback going into the next system brings the
     // view back to it.
-    steps_.emplace_back([this, view, measureOf, seek] {
-        if (clock_.elapsed() - followWheelAt_ <
+    steps_.emplace_back([this, state, view, measureOf, seek] {
+        if (clock_.elapsed() - state->followWheelAt <
             view()->property("followPause").toInt() + 2 * kTickMilliseconds) {
             again_ = true;
             return false;
@@ -6440,18 +6328,18 @@ void Startup::queueFollow() {
         return false;
     });
     // With following off, playback far away leaves the view where it is.
-    steps_.emplace_back([this, view, pages, measureOf, seek] {
+    steps_.emplace_back([this, state, view, pages, measureOf, seek] {
         view()->setProperty("followCursor", false);
-        followScroll_ = pages()->property("contentY").toDouble();
+        state->followScroll = pages()->property("contentY").toDouble();
         seek(score_->measureStart(measureOf(score_->pageCount() - 1, 0)));
         return false;
     });
-    steps_.emplace_back([this, view, pages, scene] {
+    steps_.emplace_back([this, state, view, pages, scene] {
         if (view()->property("settling").toBool()) {
             again_ = true;
             return false;
         }
-        if (std::abs(pages()->property("contentY").toDouble() - followScroll_) > 0.5) {
+        if (std::abs(pages()->property("contentY").toDouble() - state->followScroll) > 0.5) {
             failure_ =
                 QStringLiteral("the view followed playback with following off: %1").arg(scene());
         }
@@ -6715,12 +6603,7 @@ void Startup::queueParking() {
 // to playback's place and to the loop is checked in
 // tests/app/test_audio_controller.cpp (ADR-0181).
 void Startup::queueCursorAfterEdit() {
-    const auto check = [this](bool ok, const char* what) {
-        if (!ok && editProblem_.isEmpty()) {
-            editProblem_ =
-                QStringLiteral("playback cursor check failed: %1").arg(QLatin1StringView(what));
-        }
-    };
+    const auto check = scenario(QStringLiteral("playback cursor"));
     const auto cursorShown = [this] {
         const auto* view = window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
         return view != nullptr && view->property("cursorShown").toBool();

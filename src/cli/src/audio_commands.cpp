@@ -1868,13 +1868,19 @@ int runLibraries(bool json, const LibraryOptions& options) {
         out.beginObject()
             .field("unavailable", scan.unavailable)
             .field("truncated", scan.truncated)
-            .key("entries")
+            .key("sets")
             .beginArray();
+        for (const auto& set : scan.sets) {
+            out.value(files::utf8(set));
+        }
+        out.endArray().key("entries").beginArray();
         for (const auto& entry : scan.entries) {
             out.beginObject()
                 .field("format", entry.format)
                 .field("file", files::utf8(entry.path))
                 .field("discoveryOnly", entry.format == "gp7bank")
+                .field("sameName", entry.sameName)
+                .field("installedVersion", entry.version)
                 .endObject();
         }
         out.endArray().endObject();
@@ -1884,8 +1890,9 @@ int runLibraries(bool json, const LibraryOptions& options) {
             std::cout << entry.format << '\t' << files::utf8(entry.path)
                       << (entry.format == "gp7bank" ? " (discovery only)" : "") << '\n';
         }
-        std::cout << std::format("{} candidates, {} unavailable{}\n", scan.entries.size(),
-                                 scan.unavailable, scan.truncated ? " (partial scan)" : "");
+        std::cout << std::format("{} candidates, {} sets, {} unavailable{}\n", scan.entries.size(),
+                                 scan.sets.size(), scan.unavailable,
+                                 scan.truncated ? " (partial scan)" : "");
     }
     return kExitOk;
 }

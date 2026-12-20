@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -13,10 +14,13 @@ namespace ghostnote::audio {
 struct LibraryEntry {
     std::filesystem::path path;
     std::string_view format;
+    bool sameName = false;
+    std::string version{};
 };
 
 struct LibraryScan {
     std::vector<LibraryEntry> entries;
+    std::vector<std::filesystem::path> sets;
     std::size_t unavailable = 0;
     bool truncated = false;
 };

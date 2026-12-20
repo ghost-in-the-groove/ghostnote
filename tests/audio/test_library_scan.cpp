@@ -53,4 +53,24 @@ TEST_CASE("Library scans bound deep trees and skip directory links") {
     CHECK(result.entries.empty());
     CHECK(result.truncated);
 }
+
+TEST_CASE("A moved standard library lists set names without reading JSON or guessing its version") {
+    const auto root = ghostnote::testing::temporaryPath("standard-library");
+    const ghostnote::testing::RemovedAfter cleanup(root);
+    const auto base = root / "com.arobas-music.soundbank.standard";
+    fs::create_directories(base / "sets");
+    fs::create_directories(base / "banks");
+    std::ofstream(base / "sets/test.json") << "not a sound map";
+    std::ofstream(root / "random.json");
+    std::ofstream(base / "banks/test.gp7bank");
+    std::ofstream(root / "test.gp7bank");
+    const auto result = scanLibraries(std::vector<fs::path>{root});
+    REQUIRE(result.sets.size() == 1);
+    CHECK(result.sets.front() == base / "sets/test.json");
+    REQUIRE(result.entries.size() == 2);
+    CHECK(result.entries[0].sameName);
+    CHECK(result.entries[1].sameName);
+    CHECK(result.entries[0].version.empty());
+    CHECK(result.entries[1].version.empty());
+}
 } // namespace

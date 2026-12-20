@@ -2,10 +2,23 @@
 #include <ghostnote/audio/library_scan.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <system_error>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace ghostnote::audio {
 namespace {
@@ -13,6 +26,41 @@ namespace fs = std::filesystem;
 constexpr std::size_t kMaxEntries = 4096;
 constexpr std::size_t kMaxVisits = 50000;
 constexpr int kMaxDepth = 8;
+constexpr auto kStandard = "com.arobas-music.soundbank.standard";
+
+#if defined(_WIN32)
+fs::path programData() {
+    wchar_t* data = nullptr;
+    if (_wdupenv_s(&data, nullptr, L"ProgramData") != 0 || data == nullptr) {
+        return {};
+    }
+    const fs::path base(data);
+    std::free(data);
+    return base.is_absolute() ? base : fs::path{};
+}
+
+std::string installedVersion() {
+    constexpr auto key =
+        LR"(Software\Microsoft\Windows\CurrentVersion\Uninstall\com.arobas-music.soundbank.standard_is1)";
+    std::array<wchar_t, 64> value{};
+    DWORD size = static_cast<DWORD>(sizeof(value));
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DisplayVersion", RRF_RT_REG_SZ, nullptr,
+                     value.data(), &size) != ERROR_SUCCESS) {
+        return {};
+    }
+    std::string version;
+    for (const wchar_t ch : value) {
+        if (ch == 0) {
+            break;
+        }
+        if ((ch < L'0' || ch > L'9') && ch != L'-' && ch != L'.') {
+            return {};
+        }
+        version += static_cast<char>(ch);
+    }
+    return version;
+}
+#endif
 
 std::string_view candidate(const fs::path& path) {
     auto ext = path.extension().native();
@@ -33,6 +81,10 @@ std::string_view candidate(const fs::path& path) {
     if (ext == fs::path(".gp7bank").native()) {
         return "gp7bank";
     }
+    if (ext == fs::path(".json").native() && path.parent_path().filename() == "sets" &&
+        path.parent_path().parent_path().filename() == kStandard) {
+        return "set";
+    }
     return {};
 }
 
@@ -47,10 +99,7 @@ std::vector<fs::path> libraryRoots() {
         }
     };
 #if defined(_WIN32)
-    wchar_t* data = nullptr;
-    if (_wdupenv_s(&data, nullptr, L"ProgramData") == 0 && data != nullptr) {
-        const fs::path base(data);
-        std::free(data);
+    if (const auto base = programData(); !base.empty()) {
         add(base / "Arobas Music/Soundbanks");
         add(base / "SoundFonts");
         add(base / "SFZ");
@@ -89,7 +138,9 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<boo
         }
         fs::recursive_directory_iterator it(absolute, ec);
         while (!ec && it != fs::recursive_directory_iterator{}) {
-            if (++visits > kMaxVisits || result.entries.size() == kMaxEntries || cancelled()) {
+            if (++visits > kMaxVisits ||
+                result.entries.size() + result.sets.size() == kMaxEntries ||
+                cancelled()) {
                 result.truncated = true;
                 break;
             }
@@ -110,7 +161,9 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<boo
                 }
             } else if (fs::is_regular_file(status)) {
                 const auto format = candidate(path);
-                if (!format.empty()) {
+                if (format == "set") {
+                    result.sets.push_back(path);
+                } else if (!format.empty()) {
                     result.entries.push_back({path, format});
                 }
             }
@@ -119,12 +172,34 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<boo
         if (ec) {
             ++result.unavailable;
         }
-        if (visits > kMaxVisits || result.entries.size() == kMaxEntries) {
+        if (visits > kMaxVisits || result.entries.size() + result.sets.size() == kMaxEntries) {
             result.truncated = true;
             break;
         }
     }
     std::ranges::sort(result.entries, {}, &LibraryEntry::path);
+    std::ranges::sort(result.sets);
+    std::map<fs::path, LibraryEntry*> byName;
+#if defined(_WIN32)
+    const auto base = programData();
+    const auto banks = base / "Arobas Music/Soundbanks" / kStandard / "banks";
+    std::optional<std::string> version;
+#endif
+    for (auto& entry : result.entries) {
+        const auto [it, inserted] = byName.emplace(entry.path.filename(), &entry);
+        if (!inserted) {
+            it->second->sameName = true;
+            entry.sameName = true;
+        }
+#if defined(_WIN32)
+        if (!base.empty() && entry.format == "gp7bank" && entry.path.parent_path() == banks) {
+            if (!version) {
+                version = installedVersion();
+            }
+            entry.version = *version;
+        }
+#endif
+    }
     return result;
 }
 

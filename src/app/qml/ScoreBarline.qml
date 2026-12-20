@@ -48,7 +48,12 @@ MouseArea {
     }
     Keys.onLeftPressed: step(-10)
     Keys.onRightPressed: step(10)
-    Keys.onHomePressed: view.document.setSpacingAt(measure, 100)
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Home) {
+            view.document.setSpacingAt(measure, 100);
+            event.accepted = true;
+        }
+    }
     Keys.onEscapePressed: view.forceActiveFocus()
     x: (box.x + box.width) * unitSize - width / 2
     y: box.y * unitSize

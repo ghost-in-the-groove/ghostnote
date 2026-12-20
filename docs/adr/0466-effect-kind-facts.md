@@ -38,9 +38,12 @@ showed as sounding on its card while it passed the sound through (ADR-0447).
 3. **One test walks every kind** (`core.effect kinds`, `app.effect kinds`): the
    row agrees with itself and with `onlyInRig()`; a chain takes the kinds whose
    row says so and refuses the others, a rig takes all; a kind that plays files
-   takes them and the others refuse; every kind has a name, its parameters
-   have names, its view shows each parameter once, and the strip offers it.
-   A new kind fails there until each table has it.
+   takes them and the others refuse; every kind has a name, its view shows
+   each parameter once, and the strip offers it; every parameter has a
+   display name, but for a list of 73 older ones the window still writes in
+   title case from the identifier (the test fails for a new one that is not
+   named, and for a listed one that is, so the list only shrinks). A new kind
+   fails there until each table has it.
 4. **A block's sound is a fact of the block.** `blockChangesSound()` is
    `changesSound()` of its effect and, for a kind that plays files, a file it
    can play. The rig's cards use it.

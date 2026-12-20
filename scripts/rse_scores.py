@@ -12,9 +12,15 @@ gp = SimpleNamespace(**runpy.run_path(str(Path(__file__).resolve().parents[1] / 
 Beat, Note, prop = gp.Beat, gp.Note, gp.prop
 
 
+def pitched(key, *, octave=0, props=(), **kwargs):
+    # GP8 can display a fretted MIDI note but export silence without pitch spelling.
+    return Note(midi=key, concert=(key, None), articulation=0, **kwargs,
+                props=[*props, prop("TransposedPitch", gp.pitch_xml(key + 12 * octave))])
+
+
 def guitar(stage: str, *, reserved=False, band=False) -> str:
     def note(string, fret, *props):
-        return Note(string=string, fret=fret, midi=gp.GUITAR[string] + fret, props=props)
+        return pitched(gp.GUITAR[string] + fret, string=string, fret=fret, octave=1, props=props)
 
     tracks = [gp.Track("Clean electric", set_type="electricGuitar", set_name="Electric Guitar",
                        program=27, transpose=(0, -1), staves=[{"tuning": gp.GUITAR}])]
@@ -54,9 +60,9 @@ def guitar(stage: str, *, reserved=False, band=False) -> str:
         staves = [("G2", [measure])]
         if band:
             fret = (5 if reserved else 2) + 2 * i
-            bass = [Beat("Half", [Note(string=0, fret=fret + k, midi=28 + fret + k)]) for k in (0, 3)]
+            bass = [Beat("Half", [pitched(28 + fret + k, string=0, fret=fret + k, octave=1)]) for k in (0, 3)]
             kit = [Beat("Quarter", [Note(articulation=j % 2), Note(articulation=2)]) for j in range(4)]
-            keys = [Beat("Whole", [Note(midi=52 + fret + k) for k in (0, 3, 7)])]
+            keys = [Beat("Whole", [pitched(52 + fret + k) for k in (0, 3, 7)])]
             staves.extend([("F4", [bass]), ("Neutral", [kit]), ("G2", [keys])])
         bars.append({"bars": staves})
     return gp.score(info={"Title": f"Reference {stage}", "Copyright": "CC0 1.0"},
@@ -77,7 +83,7 @@ def write_scores(root: Path) -> None:
             cases.append(dict(file=dest.relative_to(root).as_posix(), stage=stage, reserved=reserved,
                               tracks=len(tree.findall("Tracks/Track")), measures=len(tree.findall("MasterBars/MasterBar")),
                               bpm=96 if reserved else 120))
-    manifest = dict(revision=1, guitarPro="8.1.4-43", standardBank="2.0.0-9", cases=cases)
+    manifest = dict(revision=2, guitarPro="8.1.4-43", standardBank="2.0.0-9", cases=cases)
     (root / "cases.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 

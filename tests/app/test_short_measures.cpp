@@ -154,3 +154,29 @@ TEST_CASE("short measures: only voices used in the marked measure count") {
         CHECK(gap.toMap().value(QStringLiteral("polyphonic")).toBool());
     }
 }
+
+TEST_CASE("A marker fills one voice and final Write advance undoes both changes", "[app][gap]") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    score.caretToMeasure(7);
+    score.setInputValue(4);
+    score.typeDigit(5);
+    REQUIRE(song.laidOut());
+    score.showMeasureIssue(0);
+    REQUIRE_FALSE(score.fillGap(0, 0, 7, 2));
+    REQUIRE(score.fillGap(0, 0, 7, 1));
+    REQUIRE(song.laidOut());
+    CHECK(score.measureIssueCount() == 0);
+    score.undo();
+    REQUIRE(song.laidOut());
+    score.showMeasureIssue(0);
+    REQUIRE_FALSE(score.advanceGapPreview(true).isEmpty());
+    REQUIRE(score.fillAndAdvance(true));
+    REQUIRE(song.laidOut());
+    CHECK(score.measureIssueCount() == 0);
+    CHECK(score.measureCount() == 9);
+    score.undo();
+    REQUIRE(song.laidOut());
+    CHECK(score.measureCount() == 8);
+    CHECK(score.measureIssueCount() == 1);
+}

@@ -6344,6 +6344,14 @@
         <source>Show voice gaps</source>
         <translation>Mostrar huecos de voz</translation>
     </message>
+    <message>
+        <source>Press Right in the empty slot after a beat to complete this voice with rests.</source>
+        <translation>Pulsa Derecha en el hueco tras el último pulso para completar la voz con silencios.</translation>
+    </message>
+    <message>
+        <source>Fill gaps in Write</source>
+        <translation>Completar huecos al escribir</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -8521,6 +8529,10 @@
     <message>
         <source>Add measure</source>
         <translation>Añadir compás</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests</source>
+        <translation>Completar %1 en la voz %2 con silencios</translation>
     </message>
 </context>
 <context>
@@ -14722,6 +14734,14 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests and add one measure?</source>
+        <translation>¿Completar %1 en la voz %2 con silencios y añadir un compás?</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests?</source>
+        <translation>¿Completar %1 en la voz %2 con silencios?</translation>
     </message>
 </context>
 <context>

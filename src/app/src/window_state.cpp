@@ -41,6 +41,7 @@ const QString kStaffStroke = QStringLiteral("staffStroke");
 const QString kContinuous = QStringLiteral("continuous");
 const QString kLayoutMarks = QStringLiteral("layoutMarks");
 const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
+const QString kFillOnWriteAdvance = QStringLiteral("fillOnWriteAdvance");
 const QString kShowVoiceGaps = QStringLiteral("showVoiceGaps");
 const QString kExtendOnWriteAdvance = QStringLiteral("extendOnWriteAdvance");
 const QString kTracksRowHeightKey = QStringLiteral("tracksRowHeight");
@@ -175,6 +176,10 @@ void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
 
+void WindowState::setFillOnWriteAdvance(bool on) {
+    set(fillOnWriteAdvance_, on, &WindowState::fillOnWriteAdvanceChanged);
+}
+
 void WindowState::setShowVoiceGaps(bool on) {
     set(showVoiceGaps_, on, &WindowState::showVoiceGapsChanged);
 }
@@ -228,6 +233,7 @@ void WindowState::read() {
     continuous_ = settings->value(kContinuous, continuous_).toBool();
     layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
     dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
+    fillOnWriteAdvance_ = settings->value(kFillOnWriteAdvance, fillOnWriteAdvance_).toBool();
     showVoiceGaps_ = settings->value(kShowVoiceGaps, showVoiceGaps_).toBool();
     extendOnWriteAdvance_ = settings->value(kExtendOnWriteAdvance, extendOnWriteAdvance_).toBool();
     if (settings->contains(kTracksRowHeightKey)) {
@@ -249,6 +255,7 @@ void WindowState::read() {
     emit continuousChanged();
     emit layoutMarksChanged();
     emit dimInactiveVoicesChanged();
+    emit fillOnWriteAdvanceChanged();
     emit showVoiceGapsChanged();
     emit extendOnWriteAdvanceChanged();
     emit tracksRowHeightChanged();
@@ -288,6 +295,7 @@ void WindowState::save() const {
     settings->setValue(kContinuous, continuous_);
     settings->setValue(kLayoutMarks, layoutMarks_);
     settings->setValue(kDimInactiveVoices, dimInactiveVoices_);
+    settings->setValue(kFillOnWriteAdvance, fillOnWriteAdvance_);
     settings->setValue(kShowVoiceGaps, showVoiceGaps_);
     settings->setValue(kExtendOnWriteAdvance, extendOnWriteAdvance_);
     settings->setValue(kTracksRowHeightKey, tracksRowHeight_);

@@ -19,6 +19,7 @@
 #include <ghostnote/core/song_extend.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
+#include <ghostnote/core/voice_gap_fill.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -5127,6 +5128,52 @@ int ScoreDocument::writeStringAt(int index, double x, double y, bool chord) cons
         song, place->caret, place->written, session_.input(),
         chord ? core::PitchMode::AddToChord : core::PitchMode::Replace, session_.typing());
     return entry.refused ? 0 : entry.caret.string;
+}
+
+bool ScoreDocument::fillGap(int track, int staff, int measure, int voice) {
+    if (!document_ || busy() || track < 0 || staff < 0 || measure < 0 || voice < 1) {
+        return false;
+    }
+    auto plan = core::planVoiceGapFill(
+        document_->song(), static_cast<std::size_t>(track), static_cast<std::size_t>(staff),
+        static_cast<std::size_t>(measure), static_cast<std::size_t>(voice - 1));
+    endTyping();
+    return execute(std::move(plan.command));
+}
+
+QString ScoreDocument::advanceGapPreview(bool append) const {
+    const auto c = session_.caret();
+    if (!document_ || !core::hasCaret(document_->song()) ||
+        !core::onFreeSlot(document_->song(), c)) {
+        return {};
+    }
+    const auto p =
+        core::previewVoiceGapFill(document_->song(), c.track, c.staff, c.measure, c.voice, append);
+    if (p.status != core::VoiceGapFillStatus::CanFill) {
+        return {};
+    }
+    return (p.willAppendMeasure ? tr("Fill %1 in voice %2 with rests and add one measure?")
+                                : tr("Fill %1 in voice %2 with rests?"))
+        .arg(qstring(p.gap.toString()))
+        .arg(c.voice + 1);
+}
+
+bool ScoreDocument::fillAndAdvance(bool append) {
+    const auto c = session_.caret();
+    if (!document_ || !core::hasCaret(document_->song()) ||
+        !core::onFreeSlot(document_->song(), c)) {
+        return false;
+    }
+    auto plan = core::planDeliberateAdvanceFill(document_->song(), c.track, c.staff, c.measure,
+                                                c.voice, true, true, append);
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    if (c.measure + 1 < document_->song().measureCount()) {
+        caretToMeasure(static_cast<int>(c.measure + 1));
+    }
+    return true;
 }
 
 bool ScoreDocument::canExtendWriting() const {

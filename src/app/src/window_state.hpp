@@ -94,6 +94,8 @@ class WindowState : public QObject {
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
+    Q_PROPERTY(bool fillOnWriteAdvance READ fillOnWriteAdvance WRITE setFillOnWriteAdvance NOTIFY
+                   fillOnWriteAdvanceChanged)
     Q_PROPERTY(
         bool showVoiceGaps READ showVoiceGaps WRITE setShowVoiceGaps NOTIFY showVoiceGapsChanged)
     Q_PROPERTY(bool extendOnWriteAdvance READ extendOnWriteAdvance WRITE setExtendOnWriteAdvance
@@ -166,9 +168,11 @@ public:
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
+    [[nodiscard]] bool fillOnWriteAdvance() const noexcept { return fillOnWriteAdvance_; }
     [[nodiscard]] bool showVoiceGaps() const noexcept { return showVoiceGaps_; }
     [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
     void setDimInactiveVoices(bool on);
+    void setFillOnWriteAdvance(bool on);
     void setShowVoiceGaps(bool on);
     void setExtendOnWriteAdvance(bool on);
     [[nodiscard]] int tracksRowHeight() const noexcept { return tracksRowHeight_; }
@@ -201,6 +205,7 @@ signals:
     void layoutMarksChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
+    void fillOnWriteAdvanceChanged();
     void showVoiceGapsChanged();
     void extendOnWriteAdvanceChanged();
     void tracksRowHeightChanged();
@@ -243,6 +248,7 @@ private:
     bool continuous_ = false;
     bool layoutMarks_ = false;
     bool dimInactiveVoices_ = true;
+    bool fillOnWriteAdvance_ = false;
     bool showVoiceGaps_ = true;
     bool extendOnWriteAdvance_ = false;
     int tracksRowHeight_ = kTracksRowHeight;

@@ -4,6 +4,7 @@
 #include "../temporary_path.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -22,6 +23,11 @@ TEST_CASE("A library scan lists candidates without decoding and forgets moved fi
     std::ofstream(root / "sub/d.gp7bank");
     std::ofstream(root / "sub/e.wav");
     std::vector<fs::path> roots{root, root / "sub", root, root / "gone"};
+    const std::atomic<bool> cancelled{true};
+    const auto stopped = scanLibraries(roots, &cancelled);
+    CHECK(stopped.entries.empty());
+    CHECK(stopped.unavailable == 0);
+
     const auto first = scanLibraries(roots);
     REQUIRE(first.entries.size() == 4);
     CHECK(first.unavailable == 1);

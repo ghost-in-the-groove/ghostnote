@@ -25,7 +25,11 @@ Fader {
         onTapped: menu.createObject(root, { dial: true }).popup()
     }
     Component { id: menu; MixerMenu {} }
-    value: drag.pressed ? drag.shown : stored
+    function cancelGesture() {
+        if (drag.pressed)
+            drag.cancelled = true;
+    }
+    value: drag.pressed && !drag.cancelled ? drag.shown : stored
 
     from: -1
     to: 1
@@ -123,22 +127,25 @@ Fader {
         anchors.fill: parent
         property real shown: root.stored
         cursorShape: Qt.SizeAllCursor
+        property bool cancelled: false
         property real origin
         property real start
         onPressed: mouse => {
+            cancelled = false;
             origin = root.stored;
             shown = origin;
             start = mouse.x - mouse.y;
         }
         onPositionChanged: mouse => {
-            if (pressed) {
+            if (pressed && !cancelled) {
                 shown = Math.max(-1, Math.min(1, origin + (mouse.x - mouse.y - start) / 80));
                 root.preview(shown);
             }
         }
-        onReleased: root.commit(shown)
+        onReleased: if (!cancelled) root.commit(shown)
         onCanceled: {
-            root.preview(origin);
+            if (!cancelled)
+                root.preview(origin);
         }
         onDoubleClicked: {
             shown = 0;

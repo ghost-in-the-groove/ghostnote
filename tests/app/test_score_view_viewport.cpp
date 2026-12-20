@@ -357,6 +357,15 @@ TEST_CASE("Score view: horizontal reading moves pages without editing paper", "[
     CHECK(v.document.layoutSettings() == paper);
     CHECK(v.document.page(0) == first);
     CHECK(v.document.undoName() == undo);
+
+    v.document.setContinuous(true);
+    REQUIRE(settle([&] { return !v.document.busy() && v.document.showsStrips(); }));
+    REQUIRE(v.document.pageCount() > 1);
+    v.view->setProperty("horizontal", true);
+    REQUIRE(settle([&] { return x() > v.view->width() && !v.settling(); }));
+    checkCaret();
+    CHECK(v.document.layoutSettings() == paper);
+    CHECK(v.document.undoName() == undo);
 }
 
 TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewport]") {

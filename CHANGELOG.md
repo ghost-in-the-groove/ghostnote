@@ -653,6 +653,12 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- Presets, A/B and the player's own defaults in a rig block's header: the same
+  list, "Save" and "Save as" as a chain's effects, one "Apply preset" a
+  choice (into the snapshot shown, if one is), A/B kept while the song is open
+  and a preset of a kind that only a rig holds (cabinet, gate, octaver) allowed.
+  "Make it my default" keeps a block's values as the player's own for its kind:
+  a block of it added to a rig starts from them, in the same undo step.
 - Presets in an effect's header: Ghostnote's own for each effect of the mix
   and a few whole chains, and the player's own, saved with tags ("Save",
   "Save as") as files in the settings folder. Moving through the list is

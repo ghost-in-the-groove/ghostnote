@@ -234,6 +234,30 @@ TEST_CASE("rig: a block taken out joins the cables through it", "[core][rig]") {
     CHECK(first.blocks[0].from.empty());
 }
 
+TEST_CASE("rig: a block can be made from values of its own, in the same step", "[core][rig]") {
+    Document doc(oneGuitar());
+    doc.execute(core::addRig(doc.song(), 0, "Clean"));
+    std::vector<double> start = Effect::of(EffectKind::Compressor).values;
+    start[core::CompressorParameter::kThreshold] = -33.0;
+    start[core::CompressorParameter::kAttack] = 1e9; // held in range, as a knob's value is
+    auto made =
+        core::addRigBlock(doc.song(), 0, 1, EffectKind::Compressor, std::nullopt, nullptr, start);
+    REQUIRE(made != nullptr);
+    CHECK(made->name() == "Add block");
+    doc.execute(std::move(made));
+    const core::Effect& effect = firstRig(doc).blocks.front().effect;
+    CHECK(effect.values[core::CompressorParameter::kThreshold] == -33.0);
+    CHECK(effect.values[core::CompressorParameter::kAttack] ==
+          core::effectParameters(EffectKind::Compressor)[core::CompressorParameter::kAttack].max);
+    doc.undo();
+    CHECK(firstRig(doc).blocks.empty());
+    // Not another kind's number of values.
+    const std::vector<double> few{1.0};
+    CHECK_THROWS_AS(
+        core::addRigBlock(doc.song(), 0, 1, EffectKind::Compressor, std::nullopt, nullptr, few),
+        std::invalid_argument);
+}
+
 TEST_CASE("rig: each edit of a track's rigs is one undo step that says what it did",
           "[core][rig]") {
     Document doc(oneGuitar());

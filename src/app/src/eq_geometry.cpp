@@ -137,7 +137,7 @@ std::size_t appendSpectrum(std::vector<ArcVertex>& out,
     return kSpectrumVertices;
 }
 
-std::size_t appendEqGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double ratio) {
+std::size_t appendEqFrequencyGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double ratio) {
     const std::size_t start = out.size();
     const double r = ratio > 0.0 ? ratio : 1.0;
     // On the middle of a device pixel, so that a line is one pixel sharp.
@@ -150,6 +150,16 @@ std::size_t appendEqGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double
         put(out, x, 0.0, alpha);
         put(out, x, axes.height, alpha);
     }
+    return out.size() - start;
+}
+
+std::size_t appendEqGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double ratio) {
+    const std::size_t start = out.size();
+    const double r = ratio > 0.0 ? ratio : 1.0;
+    const auto snap = [r](double at) {
+        return (std::floor(at * r) + 0.5) / r;
+    };
+    appendEqFrequencyGrid(out, axes, ratio);
     for (const double gain : eqGridGains(axes.range)) {
         const double y = snap(std::clamp(axes.y(gain), 0.0, axes.height - (1.0 / r)));
         const float alpha = gain == 0.0 ? 1.0f : 0.5f;

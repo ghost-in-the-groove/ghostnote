@@ -102,47 +102,7 @@ std::vector<core::RigFollow> followsOf(const core::RigBlock& block) {
 } // namespace
 
 KindWidth kindWidth(core::EffectKind kind) noexcept {
-    switch (kind) {
-    case core::EffectKind::Reverb:
-    case core::EffectKind::Delay:
-    case core::EffectKind::Mix:
-        return KindWidth::TwoSides;
-    case core::EffectKind::Utility:
-    case core::EffectKind::Equalizer:
-    case core::EffectKind::Compressor:
-    case core::EffectKind::Saturation:
-    case core::EffectKind::TransientShaper:
-    case core::EffectKind::Limiter:
-    case core::EffectKind::Multiband:
-    case core::EffectKind::Split:
-    // A phaser and a tremolo are pedals one guitar goes through, but a stereo
-    // input is kept stereo, its sides swung out of step by their width
-    // (ADR-0426); a chorus and a flanger make two sides of one.
-    case core::EffectKind::Phaser:
-    // A pedal in a rig takes mono or stereo as it comes.
-    case core::EffectKind::Volume:
-    case core::EffectKind::Tremolo:
-    // A wah filters each side the same way.
-    case core::EffectKind::Wah:
-    // Made at the source, where the sound passes as it comes.
-    case core::EffectKind::Octaver:
-    case core::EffectKind::Whammy:
-        return KindWidth::Either;
-    case core::EffectKind::Chorus:
-    case core::EffectKind::Flanger:
-    // A rotary speaker's two mics make two sides of one.
-    case core::EffectKind::Rotary:
-        return KindWidth::TwoSides;
-    case core::EffectKind::Overdrive:
-    case core::EffectKind::Distortion:
-    case core::EffectKind::Fuzz:
-    case core::EffectKind::Cabinet:
-    case core::EffectKind::Amp:
-    case core::EffectKind::Capture:
-    case core::EffectKind::Gate:
-        return KindWidth::Mono;
-    }
-    return KindWidth::Either;
+    return core::effectKindFacts(kind).width;
 }
 
 std::vector<BlockWidth> rigWidths(const core::Rig& rig, bool stereoIn,

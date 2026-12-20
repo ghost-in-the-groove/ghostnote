@@ -423,6 +423,7 @@ public:
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
     Q_INVOKABLE void auditionMidi(int midiKey);
+    Q_INVOKABLE void auditionDrum(int id);
 
 signals:
     void documentChanged();
@@ -621,6 +622,7 @@ private:
     bool mayHaveRetired_ = false;
     bool playing_ = false;
     bool pendingTestTone_ = false;
+    int pendingDrum_ = -1;
     bool playingSong_ = false;
     double position_ = 0.0;
     bool countIn_ = false;

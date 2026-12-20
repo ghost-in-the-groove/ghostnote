@@ -198,15 +198,18 @@ std::optional<Rect> caretBox(const DisplayList& list, const core::Song& song,
     const core::Voice& voice =
         song.track(caret.track).staff(caret.staff).measure(caret.measure).voices[caret.voice];
     const core::Fraction length = song.measureHeader(caret.measure).timeSignature.measureLength();
-    const double centre = centreX(list, *box, slotOf(voice, caret.beat), length, font);
+    const Slot slot = slotOf(voice, caret.beat);
+    const double centre = centreX(list, *box, slot, length, font);
     if (staff->view == StaffView::Tablature) {
         const double space = lineSpace(*staff);
         const int string = std::clamp(caret.string, 1, static_cast<int>(staff->lines));
         const double y = staff->y + space * (string - 1);
-        return Rect{.x = centre - kCaretWidth / 2,
-                    .y = y - space / 2,
-                    .width = kCaretWidth,
-                    .height = space};
+        const bool compact =
+            slot.beat && std::ranges::any_of(slot.beat->notes, [string](const core::Note& note) {
+                return note.position && note.position->string == string && note.position->fret < 10;
+            });
+        const double width = compact ? 1.55 : kCaretWidth;
+        return Rect{.x = centre - width / 2, .y = y - space / 2, .width = width, .height = space};
     }
     if (drumStaff(song, caret.track, caret.staff)) {
         const double space = lineSpace(*staff);

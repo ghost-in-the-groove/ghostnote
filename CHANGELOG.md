@@ -521,6 +521,11 @@ writes songs.
   with the song stopped Listen plays the caret's measure and the three after it
   and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
   same, as the song after `rig-replace` renders.
+- A rig's block and an effect of a chain are edited by the same rules
+  (ADR-0464): several values set at once (`block-values`, a knob, a macro, a
+  preset) are held to their parameters' ranges for a block as for an effect,
+  where `block-values` refused them before; one value typed out of range is
+  still refused, naming the range.
 - `ghostnote-cli meters` listens inside a guitar rig: at its input after the
   trim and at its output (`--at 0:rig:1:in`, `0:rig:1:out`), and before and
   after a block on any of its paths (`0:rig:1:before:3`, `0:rig:1:after:3`);

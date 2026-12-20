@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "effect_chain_editor.hpp"
 
+#include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
@@ -353,18 +354,16 @@ const core::Effect* EffectChainEditor::effectWithId(core::EffectId id) const {
 }
 
 bool EffectChainEditor::writeValue(core::EffectId id, std::size_t parameter, double value) {
-    const int at = rowOfId(id);
-    return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::setEffectParameter(song, place, static_cast<std::size_t>(at), parameter,
+    return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::setEffectParameter(song, core::ChainEffectAddress{place, id}, parameter,
                                                value);
            });
 }
 
 bool EffectChainEditor::writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                                     std::string_view name) {
-    const int at = rowOfId(id);
-    return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::setEffectParameters(song, place, static_cast<std::size_t>(at), values,
+    return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::setEffectParameters(song, core::ChainEffectAddress{place, id}, values,
                                                 name);
            });
 }
@@ -378,27 +377,21 @@ QString EffectChainEditor::presetPlace() const {
 }
 
 bool EffectChainEditor::writeBypass(core::EffectId id, bool bypassed) {
-    const int at = rowOfId(id);
-    return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::bypassEffect(song, place, static_cast<std::size_t>(at), bypassed);
+    return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::bypassEffect(song, core::ChainEffectAddress{place, id}, bypassed);
            });
 }
 
 bool EffectChainEditor::writeReset(core::EffectId id, std::span<const std::size_t> places) {
-    const int at = rowOfId(id);
-    return at >= 0 && edit([&](const core::Song& song, core::ChainPlace place) {
-               return places.empty()
-                          ? core::resetEffect(song, place, static_cast<std::size_t>(at))
-                          : core::resetEffect(song, place, static_cast<std::size_t>(at), places);
+    return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::resetEffect(song, core::ChainEffectAddress{place, id}, places);
            });
 }
 
 bool EffectChainEditor::writeMacro(core::EffectId id, std::size_t macro, double position) {
-    const std::vector<core::Effect>* chain = effects();
-    const std::optional<std::size_t> at =
-        chain != nullptr ? core::effectIndexOf(*chain, id) : std::nullopt;
-    return at && edit([&](const core::Song& song, core::ChainPlace place) {
-               return core::setEffectMacro(song, place, *at, macro, position);
+    return effectWithId(id) != nullptr && edit([&](const core::Song& song, core::ChainPlace place) {
+               return core::setEffectMacro(song, core::ChainEffectAddress{place, id}, macro,
+                                           position);
            });
 }
 

@@ -764,10 +764,14 @@ struct RestFill {
 
 /// Puts an effect of `kind`, every parameter at its default, into the chain at
 /// `place`, before its effect `at` or, with none, at its end: "Add effect".
-/// Throws std::invalid_argument when the chain holds kMaxEffects already.
+/// With `start` (a kind's every value, in order: the player's own defaults for
+/// it, ADR-0457) it starts from them instead, in the same step.
+/// Throws std::invalid_argument when the chain holds kMaxEffects already, or
+/// for another number of values than the kind has.
 [[nodiscard]] std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place,
                                                  EffectKind kind,
-                                                 std::optional<std::size_t> at = std::nullopt);
+                                                 std::optional<std::size_t> at = std::nullopt,
+                                                 std::span<const double> start = {});
 
 /// Takes effect `index` out of the chain at `place`: "Remove effect".
 [[nodiscard]] std::unique_ptr<Command> removeEffect(const Song& song, ChainPlace place,

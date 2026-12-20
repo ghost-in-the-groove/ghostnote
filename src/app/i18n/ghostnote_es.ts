@@ -1802,16 +1802,16 @@
         <translation>Hacerlo mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from these values</source>
-        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+        <source>New ones of this kind start from these values, and Reset goes back to them</source>
+        <translation>Los nuevos de este tipo parten de estos valores, y Restablecer vuelve a ellos</translation>
     </message>
     <message>
         <source>Forget my default</source>
         <translation>Olvidar mi valor por defecto</translation>
     </message>
     <message>
-        <source>New blocks of this kind start from the usual values again</source>
-        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+        <source>New ones of this kind start from the usual values again, and so does Reset</source>
+        <translation>Los nuevos de este tipo vuelven a partir de los valores de siempre, y Restablecer también</translation>
     </message>
     <message>
         <source>Name of the preset</source>

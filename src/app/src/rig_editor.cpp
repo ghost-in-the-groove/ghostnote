@@ -8,6 +8,7 @@
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/files/file_name.hpp>
@@ -1119,13 +1120,7 @@ bool RigEditor::add(const QString& kind, int part) {
     const core::RigBlockId fresh = rig->nextBlock;
     // The player's own default for the kind, when they made one: the block
     // starts from it, in the same step.
-    std::vector<double> start;
-    if (const auto own = presetStore().defaultOf(*made); own && own->preset) {
-        const std::span<const double> values = core::presetValues(*own->preset);
-        if (values.size() == core::effectParameters(*made).size()) {
-            start.assign(values.begin(), values.end());
-        }
-    }
+    const std::vector<double> start = ownStart(*made);
     const bool added = edit([&](const core::Song& song, std::size_t at, core::RigId of) {
         return core::addRigBlock(song, at, of, *made, before, nullptr, start);
     });
@@ -1729,18 +1724,23 @@ bool RigEditor::writeBypass(core::EffectId id, bool bypassed) {
     });
 }
 
-bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> places) {
+bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> places,
+                           std::span<const double> to) {
     const core::Rig* rig = rigNow();
     const core::RigBlock* block = rig != nullptr ? rig->find(id) : nullptr;
     if (snapshot_ && block != nullptr) {
-        // Each value the snapshot shows put back to its default in the
-        // snapshot; what a macro drives stays with the macro.
+        // Each value the snapshot shows put back to its default (the player's
+        // own for the kind, when `to` is it) in the snapshot; what a macro
+        // drives stays with the macro.
         const std::span<const core::EffectParameter> parameters =
             core::effectParameters(block->effect.kind);
         std::vector<core::ParameterValue> defaults;
         const auto add = [&](std::size_t p) {
             if (p < parameters.size() && core::macroDriving(*rig, id, p).macro == nullptr) {
-                defaults.push_back({.parameter = p, .value = parameters[p].initial});
+                defaults.push_back({.parameter = p,
+                                    .value = to.size() == parameters.size()
+                                                 ? core::clampParameterValue(parameters[p], to[p])
+                                                 : parameters[p].initial});
             }
         };
         if (places.empty()) {
@@ -1758,7 +1758,7 @@ bool RigEditor::writeReset(core::EffectId id, std::span<const std::size_t> place
         });
     }
     return edit([&](const core::Song& song, std::size_t at, core::RigId of) {
-        return core::resetRigBlock(song, at, of, id, places);
+        return core::resetRigBlock(song, at, of, id, places, to);
     });
 }
 

@@ -6,6 +6,7 @@
 #include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -1432,7 +1433,7 @@ void SetTrackSends::swapWith(Song& song) {
 }
 
 std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKind kind,
-                                   std::optional<std::size_t> at) {
+                                   std::optional<std::size_t> at, std::span<const double> start) {
     std::vector<Effect> chain = song.effects(place);
     if (at && *at > chain.size()) {
         throw std::out_of_range(std::format("no place {} in a chain of {}", *at, chain.size()));
@@ -1443,6 +1444,16 @@ std::unique_ptr<Command> addEffect(const Song& song, ChainPlace place, EffectKin
     const auto before = static_cast<std::ptrdiff_t>(at.value_or(chain.size()));
     Effect added = Effect::of(kind);
     added.id = nextEffectId(chain);
+    if (!start.empty()) {
+        if (start.size() != added.values.size()) {
+            throw std::invalid_argument(std::format("a {} has {} values, not {}", nameOf(kind),
+                                                    added.values.size(), start.size()));
+        }
+        const std::span<const EffectParameter> parameters = effectParameters(kind);
+        for (std::size_t p = 0; p < start.size(); ++p) {
+            added.values[p] = clampParameterValue(parameters[p], start[p]);
+        }
+    }
     chain.insert(chain.begin() + before, std::move(added));
     return edited(place, std::move(chain), std::string(edit_names::kAddEffect));
 }

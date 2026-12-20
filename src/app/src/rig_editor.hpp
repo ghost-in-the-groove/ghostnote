@@ -412,7 +412,8 @@ protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
     bool writeValue(core::EffectId id, std::size_t parameter, double value) override;
     bool writeBypass(core::EffectId id, bool bypassed) override;
-    bool writeReset(core::EffectId id, std::span<const std::size_t> places) override;
+    bool writeReset(core::EffectId id, std::span<const std::size_t> places,
+                    std::span<const double> to) override;
     bool writeMacro(core::EffectId id, std::size_t macro, double position) override;
     bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
                      std::string_view name) override;

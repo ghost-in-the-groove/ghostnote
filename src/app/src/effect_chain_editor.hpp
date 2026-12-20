@@ -122,12 +122,16 @@ signals:
 public:
     /// Presets are offered for a chain's effects (ADR-0457).
     [[nodiscard]] bool presetsOffered() const override { return true; }
+    /// A chain's effects have the player's own defaults for a kind too
+    /// (ADR-0457): a new effect of it starts from them, a reset goes back to them.
+    [[nodiscard]] bool defaultsOffered() const override { return true; }
 
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
     bool writeValue(core::EffectId id, std::size_t parameter, double value) override;
     bool writeBypass(core::EffectId id, bool bypassed) override;
-    bool writeReset(core::EffectId id, std::span<const std::size_t> places) override;
+    bool writeReset(core::EffectId id, std::span<const std::size_t> places,
+                    std::span<const double> to) override;
     bool writeMacro(core::EffectId id, std::size_t macro, double position) override;
     bool hearValue(core::EffectId id, std::size_t parameter, double value) override;
     void hearPart(core::EffectId id, std::optional<std::size_t> part) override;

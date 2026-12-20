@@ -674,6 +674,14 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   and a preset of a kind that only a rig holds (cabinet, gate, octaver) allowed.
   "Make it my default" keeps a block's values as the player's own for its kind:
   a block of it added to a rig starts from them, in the same undo step.
+- The player's own default for a kind of effect in a chain's effects too, and
+  Reset goes back to it: "Make it my default" and "Forget my default" are in
+  the presets list of every effect and block, an effect added starts from the
+  player's own default in the same "Add effect", and Reset (every value or a
+  section's) puts an effect back to it, in a chain and in a rig. In
+  `ghostnote-cli edit`, `--presets DIR` gives the player's presets folder, so
+  `effect-reset` and `block-reset` go back to it, and a step that ends with
+  `factory` goes to the kind's own values.
 - Presets in an effect's header: Ghostnote's own for each effect of the mix
   and a few whole chains, and the player's own, saved with tags ("Save",
   "Save as") as files in the settings folder. Moving through the list is

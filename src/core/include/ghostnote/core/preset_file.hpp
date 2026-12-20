@@ -28,6 +28,10 @@ inline constexpr std::size_t kMaxPresetName = 80;
 /// The most tags a preset carries, and the longest one, in bytes of UTF-8.
 inline constexpr std::size_t kMostPresetTags = 8;
 inline constexpr std::size_t kMaxPresetTag = 32;
+/// The tag that makes a player's preset of one effect their own default for
+/// its kind: an effect of that kind starts from it, and a reset goes back to
+/// it (ADR-0457).
+inline constexpr std::string_view kDefaultPresetTag = "default";
 
 /// A preset as its file holds it: one effect's every setting, or a chain.
 ///

@@ -6,6 +6,7 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 #include <ghostnote/steps/app_commands.hpp>
 #include <ghostnote/steps/edit_steps.hpp>
@@ -196,6 +197,7 @@ struct EditOptions {
     std::string in;                // start from this file instead of a new song
     std::string out;               // save the result here
     std::vector<std::string> from; // songs open beside it, that copy steps copy from
+    std::string presets;           // the player's presets: reset steps use their own defaults
     std::vector<std::string> steps;
     bool changes = false;               // reply with what changed alone (ADR-0232)
     std::size_t maxBytes = kReplyBytes; // what that reply may take (ADR-0234)
@@ -254,6 +256,7 @@ int runEdit(bool json, const EditOptions& options) {
     }
     state.sources = std::move(*sources);
     state.fontMetadata = defaultFontMetadata();
+    state.presets = files::pathFromUtf8(options.presets);
     const auto warnings = [&state] {
         for (const auto& message : state.warnings) {
             std::cerr << "warning: " << message << '\n';
@@ -423,6 +426,10 @@ void addEditCommands(CLI::App& app, Context& context) {
     editCommand->add_option("--in", options->in, "Start from this .ghost file (default: new song)");
     editCommand->add_option("--out", options->out, "Save the result to this .ghost file");
     // One file each time it is given, so that the steps after it stay steps.
+    editCommand->add_option(
+        "--presets", options->presets,
+        "The player's presets folder: its preset tagged default is what effect-reset and "
+        "block-reset go back to; a step ending with factory goes to the kind's own");
     editCommand
         ->add_option("--from", options->from,
                      "Another .ghost file open beside it, which \"copy ... from <n>\" "

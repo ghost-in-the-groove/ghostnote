@@ -792,19 +792,49 @@ std::unique_ptr<Command> chainPresetStep(const Song& song, const Step& step) {
                           std::move(names), "ghostnote-cli presets lists them");
 }
 
-// effect-reset <chain> <n> [parameter...]: every value of an effect back to
-// its default, or those of the parameters named (ADR-0413).
-std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step) {
+// The parameters a reset step names from word `first` on, and whether it
+// asks for the kind's own values (`factory`) rather than the player's default.
+struct ResetWords {
+    std::vector<std::size_t> parameters;
+    bool factory = false;
+};
+
+ResetWords resetWordsOf(const Step& step, std::size_t first, EffectKind kind) {
+    ResetWords words;
+    for (std::size_t i = first; step.has(i); ++i) {
+        if (step.word(i) == "factory") {
+            words.factory = true;
+        } else {
+            words.parameters.push_back(parameterOf(step, i, kind));
+        }
+    }
+    return words;
+}
+
+// The player's own default for `kind` in the presets folder of `state`, every
+// value in order; empty for none, for `factory`, and when no folder was given
+// (ADR-0457). A folder that cannot be read is no default.
+std::vector<double> ownDefaultFor(const StepState& state, EffectKind kind, bool factory) {
+    if (factory || state.presets.empty()) {
+        return {};
+    }
+    const auto listed = ghostnote::io::listPresetFolder(state.presets);
+    return listed ? ghostnote::io::ownDefaultOf(*listed, kind) : std::vector<double>{};
+}
+
+// effect-reset <chain> <n> [parameter...] [factory]: every value of an effect
+// back to its default, or those of the parameters named (ADR-0413). The
+// default is the player's own for the kind when the run has their presets
+// folder (edit --presets) and they made one; `factory` says the kind's own.
+std::unique_ptr<Command> effectResetStep(const Song& song, const Step& step, StepState& state) {
     const ChainPlace place = chainOf(step, 1);
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
-    std::vector<std::size_t> parameters;
-    for (std::size_t i = 3; step.has(i); ++i) {
-        parameters.push_back(parameterOf(step, i, kind));
-    }
+    const ResetWords words = resetWordsOf(step, 3, kind);
     // At its defaults already, nothing changes and no undo step is added, as
     // a value set to the one there.
-    return resetEffect(song, place, index, parameters);
+    return resetEffect(song, place, index, words.parameters,
+                       ownDefaultFor(state, kind, words.factory));
 }
 
 // The place of the macro of `effect`'s card that word `i` names, or the
@@ -1259,17 +1289,15 @@ std::unique_ptr<Command> blockPresetStep(const Song& song, const Step& step) {
     return setRigBlockPreset(song, track, rig, block, *preset);
 }
 
-// block-reset <track> <rig> <block> [parameter...]
-std::unique_ptr<Command> blockResetStep(const Song& song, const Step& step) {
+// block-reset <track> <rig> <block> [parameter...] [factory]
+std::unique_ptr<Command> blockResetStep(const Song& song, const Step& step, StepState& state) {
     const std::size_t track = step.index(1);
     const RigId rig = rigOf(step, 2);
     const RigBlockId block = blockOf(step, 3);
     const EffectKind kind = rigBlockAt(song, track, rig, block).effect.kind;
-    std::vector<std::size_t> parameters;
-    for (std::size_t i = 4; step.has(i); ++i) {
-        parameters.push_back(parameterOf(step, i, kind));
-    }
-    return resetRigBlock(song, track, rig, block, parameters);
+    const ResetWords words = resetWordsOf(step, 4, kind);
+    return resetRigBlock(song, track, rig, block, words.parameters,
+                         ownDefaultFor(state, kind, words.factory));
 }
 
 // block-kind <track> <rig> <block> <kind>
@@ -3445,7 +3473,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &chainPresetStep},
     {.verb = "effect-reset",
      .section = Section::Effects,
-     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...]"},
+     .forms = {"effect-reset <track|reverb|delay|master> <n> [parameter...] [factory]"},
      .run = &effectResetStep},
     {.verb = "effect-macro",
      .section = Section::Effects,
@@ -3530,7 +3558,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockPresetStep},
     {.verb = "block-reset",
      .section = Section::Rigs,
-     .forms = {"block-reset <track> <rig> <block> [parameter...]"},
+     .forms = {"block-reset <track> <rig> <block> [parameter...] [factory]"},
      .run = &blockResetStep},
     {.verb = "block-kind",
      .section = Section::Rigs,

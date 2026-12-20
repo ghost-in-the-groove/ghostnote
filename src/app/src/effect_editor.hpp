@@ -86,7 +86,8 @@ class EffectEditor : public QAbstractListModel {
     Q_PROPERTY(bool openBypassed READ openBypassed NOTIFY openValuesChanged)
     /// Its macros as a card's knobs read them (macrosOf()).
     Q_PROPERTY(QVariantList openMacros READ openMacros NOTIFY openValuesChanged)
-    /// Whether every one of its values is its default (core::effectAtDefaults()).
+    /// Whether every one of its values is its default (core::effectAtDefaults()),
+    /// the player's own for the kind when they made one.
     Q_PROPERTY(bool openAtDefaults READ openAtDefaults NOTIFY openValuesChanged)
     /// The places (in the open effect's kind's parameters) of the parameters
     /// the macro under the pointer moves, to light in the full view; empty
@@ -253,11 +254,12 @@ public:
 
     /// Turns the open effect off or on: one undo step.
     Q_INVOKABLE void setOpenBypassed(bool bypassed);
-    /// Puts every value of the open effect back to its default: one "Reset
-    /// effect".
+    /// Puts every value of the open effect back to its default (the player's
+    /// own for its kind when they made one, ADR-0457): one "Reset effect".
     Q_INVOKABLE void resetOpen();
     /// Whether the values of section `section` of openSections are their
-    /// defaults, and puts them back to them: one "Reset effect".
+    /// defaults (the player's own for the kind when they made one), and puts
+    /// them back to them: one "Reset effect".
     Q_INVOKABLE [[nodiscard]] bool sectionAtDefaults(int section) const;
     Q_INVOKABLE void resetSection(int section);
 
@@ -400,8 +402,15 @@ protected:
     /// Effect `id` bypassed, or turned on again: one undo step.
     virtual bool writeBypass(core::EffectId id, bool bypassed) = 0;
     /// Effect `id`'s parameters at `places` (every one when empty) back to
-    /// their defaults: one "Reset effect".
-    virtual bool writeReset(core::EffectId id, std::span<const std::size_t> places) = 0;
+    /// their defaults: one "Reset effect". With `to` (its kind's every value,
+    /// in order: the player's own default for the kind, ownStart()) back to
+    /// those instead of the kind's own.
+    virtual bool writeReset(core::EffectId id, std::span<const std::size_t> places,
+                            std::span<const double> to) = 0;
+    /// The player's own default for `kind`, every value in order, when this
+    /// editor offers them (defaultsOffered()) and they made one; else empty.
+    /// A new effect of the kind starts from it and a reset goes back to it.
+    [[nodiscard]] std::vector<double> ownStart(core::EffectKind kind) const;
     /// Macro `macro` of effect `id` at `position`: every parameter it moves set
     /// as one "Change effect".
     virtual bool writeMacro(core::EffectId id, std::size_t macro, double position) = 0;

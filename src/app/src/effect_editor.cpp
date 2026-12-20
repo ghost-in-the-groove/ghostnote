@@ -331,7 +331,22 @@ QVariantList EffectEditor::openMacros() const {
 
 bool EffectEditor::openAtDefaults() const {
     const core::Effect* effect = openEffect();
-    return effect == nullptr || core::effectAtDefaults(*effect);
+    return effect == nullptr || core::effectAtDefaults(*effect, {}, ownStart(effect->kind));
+}
+
+std::vector<double> EffectEditor::ownStart(core::EffectKind kind) const {
+    if (!defaultsOffered()) {
+        return {};
+    }
+    const std::optional<EffectPresetStore::Entry> own = store_->defaultOf(kind);
+    if (!own || !own->preset) {
+        return {};
+    }
+    const std::span<const double> values = core::presetValues(*own->preset);
+    if (values.size() != core::effectParameters(kind).size()) {
+        return {};
+    }
+    return {values.begin(), values.end()};
 }
 
 void EffectEditor::syncOpen(bool placeShown) {
@@ -667,21 +682,24 @@ std::vector<std::size_t> EffectEditor::sectionPlaces(int section) const {
 }
 
 void EffectEditor::resetOpen() {
-    if (open() >= 0) {
-        writeReset(openId_, {});
+    const core::Effect* effect = openEffect();
+    if (open() >= 0 && effect != nullptr) {
+        writeReset(openId_, {}, ownStart(effect->kind));
     }
 }
 
 bool EffectEditor::sectionAtDefaults(int section) const {
     const core::Effect* effect = openEffect();
     const std::vector<std::size_t> places = sectionPlaces(section);
-    return effect == nullptr || places.empty() || core::effectAtDefaults(*effect, places);
+    return effect == nullptr || places.empty() ||
+           core::effectAtDefaults(*effect, places, ownStart(effect->kind));
 }
 
 void EffectEditor::resetSection(int section) {
     const std::vector<std::size_t> places = sectionPlaces(section);
-    if (open() >= 0 && !places.empty()) {
-        writeReset(openId_, places);
+    const core::Effect* effect = openEffect();
+    if (open() >= 0 && effect != nullptr && !places.empty()) {
+        writeReset(openId_, places, ownStart(effect->kind));
     }
 }
 
@@ -1027,6 +1045,8 @@ bool EffectEditor::saveDefault() {
     }
     presetList_.clear();
     emit presetChanged();
+    // What Reset goes back to is this now.
+    emit openValuesChanged();
     return true;
 }
 
@@ -1050,6 +1070,7 @@ bool EffectEditor::clearDefault() {
     }
     presetList_.clear();
     emit presetChanged();
+    emit openValuesChanged();
     return true;
 }
 

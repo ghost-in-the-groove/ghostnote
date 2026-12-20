@@ -8,8 +8,11 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <span>
+#include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace ghostnote::io {
 
@@ -182,6 +185,22 @@ std::expected<std::string, std::string> savePresetInFolder(const fs::path& folde
         return std::unexpected(std::format("cannot save the preset: {}", failure.what()));
     }
     return file;
+}
+
+std::vector<double> ownDefaultOf(std::span<const FolderPreset> presets, core::EffectKind kind) {
+    for (const FolderPreset& file : presets) {
+        if (file.unreadable || file.preset.kind() != kind ||
+            std::ranges::find(file.preset.tags, std::string(core::kDefaultPresetTag)) ==
+                file.preset.tags.end()) {
+            continue;
+        }
+        const std::span<const double> values = core::presetValues(file.preset);
+        if (values.size() != core::effectParameters(kind).size()) {
+            continue;
+        }
+        return {values.begin(), values.end()};
+    }
+    return {};
 }
 
 std::expected<void, std::string> removePresetFromFolder(const fs::path& folder,

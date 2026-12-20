@@ -164,7 +164,8 @@ public:
 
 } // namespace
 
-TEST_CASE("Score view: a touch parks playback at the caret and hides the cursor", "[app][viewport]") {
+TEST_CASE("Score view: a touch parks playback at the caret and hides the cursor",
+          "[app][viewport]") {
     Viewport v(QSizeF(1050.0, 1400.0));
     v.moveTransport(v.document.duration() / 2.0);
     REQUIRE(v.flag("cursorShown"));

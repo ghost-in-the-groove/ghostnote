@@ -35,11 +35,21 @@ MouseArea {
     }
 
     function hideTarget() {
-        if (!pressed && !options.item?.visible)
+        if (!pressed && !activeFocus && !options.item?.visible)
             measure = -1;
     }
 
     visible: measure >= 0
+    activeFocusOnTab: visible
+    Accessible.role: Accessible.Slider
+    Accessible.name: qsTr("Width of measure %1").arg(measure + 1)
+    function step(delta: int) {
+        view.document.setSpacingAt(measure, view.document.spacingAt(measure) + delta);
+    }
+    Keys.onLeftPressed: step(-10)
+    Keys.onRightPressed: step(10)
+    Keys.onHomePressed: view.document.setSpacingAt(measure, 100)
+    Keys.onEscapePressed: view.forceActiveFocus()
     x: (box.x + box.width) * unitSize - width / 2
     y: box.y * unitSize
     width: Math.max(8, Math.min(14, unitSize))
@@ -52,6 +62,7 @@ MouseArea {
         view.forceActiveFocus();
         if (mouse.button === Qt.RightButton) {
             options.active = true;
+            options.item.spacingControl.value = view.document.spacingAt(measure);
             options.item.popup();
             return;
         }
@@ -70,8 +81,7 @@ MouseArea {
                 return;
             moving = true;
             view.gripDragging = true;
-            view.document.caretToMeasure(measure);
-            initialSpacing = view.document.caretSpacing;
+            initialSpacing = view.document.spacingAt(measure);
         }
         if (!view.gripDragging)
             return;
@@ -81,7 +91,7 @@ MouseArea {
             view.document.cancelPreview();
         } else {
             amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (box.width * unitSize)))));
-            view.document.previewSpacing(amount);
+            view.document.previewSpacingAt(measure, amount);
         }
     }
     onReleased: {
@@ -103,8 +113,7 @@ MouseArea {
     }
     onDoubleClicked: mouse => {
         if (mouse.button === Qt.LeftButton) {
-            view.document.caretToMeasure(measure);
-            view.document.resetMeasureSpacing();
+            view.document.setSpacingAt(measure, 100);
         }
     }
 
@@ -141,7 +150,19 @@ MouseArea {
         id: options
         active: false
         sourceComponent: Menu {
+            property alias spacingControl: widthBox
             onClosed: Qt.callLater(bar.hideTarget)
+            SpinBox {
+                id: widthBox
+                from: 50
+                to: 200
+                editable: true
+                Accessible.name: qsTr("Measure width (%)")
+            }
+            MenuItem {
+                text: qsTr("Apply width (%1%)").arg(widthBox.value)
+                onTriggered: bar.view.document.setSpacingAt(bar.measure, widthBox.value)
+            }
             MenuItem {
                 text: qsTr("Start a new system here")
                 enabled: bar.hasNext

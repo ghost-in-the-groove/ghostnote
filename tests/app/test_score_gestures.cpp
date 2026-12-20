@@ -69,3 +69,22 @@ TEST_CASE("Barline previews can be cancelled or committed in one step") {
     REQUIRE(song.laidOut());
     CHECK_FALSE(score.modified());
 }
+
+TEST_CASE("app.score barline previews preserve the selection and affect one measure") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    score.caretToMeasure(1);
+    score.extendSelection(2);
+    score.previewSpacingAt(2, 135);
+    REQUIRE(score.previewing());
+    score.commitPreview();
+    REQUIRE(song.laidOut());
+    CHECK(score.spacingAt(2) == 135);
+    CHECK(score.spacingAt(3) == 100);
+    CHECK(score.selectionFirst() == 1);
+    CHECK(score.selectionLast() == 3);
+    score.setSpacingAt(2, 100);
+    CHECK(score.spacingAt(2) == 100);
+    score.undo();
+    CHECK(score.spacingAt(2) == 135);
+}

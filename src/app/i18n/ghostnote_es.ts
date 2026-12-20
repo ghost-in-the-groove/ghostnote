@@ -2665,6 +2665,10 @@
         <source>The last system is stretched to the full width only when it is at least this full</source>
         <translation>El último sistema se estira a todo el ancho solo cuando está al menos así de lleno</translation>
     </message>
+    <message>
+        <source>Paper orientation</source>
+        <translation>Orientación del papel</translation>
+    </message>
 </context>
 <context>
     <name>LimiterView</name>
@@ -6236,6 +6240,10 @@
         <source>Choose the colours used by the active theme.</source>
         <translation>Elige los colores del tema activo.</translation>
     </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -7291,6 +7299,10 @@
     <message>
         <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
         <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
+    </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
     </message>
 </context>
 <context>

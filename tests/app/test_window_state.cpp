@@ -81,6 +81,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
         state.setProperty("lightThemePage", QStringLiteral("black"));
         state.setProperty("darkThemePage", QStringLiteral("white"));
         state.setProperty("continuous", true);
+        REQUIRE(state.setProperty("horizontalReading", true));
         state.setProperty("layoutMarks", true);
         state.setProperty("tracksRowHeight", 58);
         state.setProperty("secondDigit", 0);
@@ -104,6 +105,7 @@ TEST_CASE("Window state: the panels, the zoom, the page and the view come back",
     CHECK(next.lightThemePage() == QStringLiteral("black"));
     CHECK(next.darkThemePage() == QStringLiteral("white"));
     CHECK(next.continuous());
+    CHECK(next.horizontalReading());
     CHECK(next.layoutMarks());
     CHECK(next.tracksRowHeight() == 58);
     CHECK(next.secondDigit() == 0);

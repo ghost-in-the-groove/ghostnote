@@ -313,6 +313,52 @@ TEST_CASE("Score view: an edit hides the cursor and leaves playback where it is"
     }
 }
 
+TEST_CASE("Score view: horizontal reading moves pages without editing paper", "[app][viewport]") {
+    Viewport v(QSizeF(760.0, 480.0), 300);
+    REQUIRE(v.document.pageCount() >= 3);
+    const auto paper = v.document.layoutSettings();
+    const auto first = v.document.page(0);
+    const auto undo = v.document.undoName();
+    const int last = v.document.pageCount() - 1;
+    v.document.caretToMeasure(v.measureOf(last, 0));
+    REQUIRE(v.document.caretPage() == last);
+    REQUIRE(v.view->setProperty("horizontal", true));
+    const auto x = [&] {
+        return v.pages->property("contentX").toDouble();
+    };
+    REQUIRE(settle([&] { return x() > v.view->width() && !v.settling(); }));
+    const auto checkCaret = [&] {
+        QPointF point;
+        REQUIRE(QMetaObject::invokeMethod(v.view, "caretPoint", Q_RETURN_ARG(QPointF, point)));
+        CHECK(QRectF(QPointF(), v.view->size()).contains(point));
+    };
+    checkCaret();
+    REQUIRE(QMetaObject::invokeMethod(v.view, "fitWidth"));
+    REQUIRE(settle([&] { return !v.settling(); }));
+    checkCaret();
+    REQUIRE(QMetaObject::invokeMethod(v.view, "zoomIn"));
+    REQUIRE(settle([&] { return !v.settling(); }));
+    checkCaret();
+    REQUIRE(QMetaObject::invokeMethod(v.view, "turnPage", Q_ARG(int, -10000)));
+    REQUIRE(settle([&] { return !v.settling(); }));
+    CHECK(x() < v.view->width());
+    v.view->setProperty("followCursor", true);
+    v.view->setProperty("playing", true);
+    REQUIRE(v.playTo(v.startOf(last, 0)));
+    CHECK(v.inView());
+    CHECK(v.cursor().left() >= 0);
+    CHECK(v.cursor().right() <= v.view->width());
+    REQUIRE(v.playTo(0.0));
+    CHECK(x() < v.view->width());
+    v.view->setProperty("playing", false);
+    v.view->setProperty("horizontal", false);
+    REQUIRE(settle([&] { return !v.settling() && v.scroll() > v.view->height(); }));
+    checkCaret();
+    CHECK(v.document.layoutSettings() == paper);
+    CHECK(v.document.page(0) == first);
+    CHECK(v.document.undoName() == undo);
+}
+
 TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewport]") {
     Viewport v(QSizeF(1050.0, 480.0), 300);
     REQUIRE(v.document.pageCount() >= 3);

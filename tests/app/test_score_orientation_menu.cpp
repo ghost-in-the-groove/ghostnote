@@ -404,6 +404,9 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
 
     clickButton(horizontalOption);
     CHECK(statusBar->property("readingDirection").toString() == QStringLiteral("horizontal"));
+    auto* view = qvariant_cast<QObject*>(statusBar->property("view"));
+    REQUIRE(view);
+    CHECK(view->property("horizontal").toBool());
     REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
 
     auto* modeGlyph = findItem(orientationButton, QStringLiteral("scoreViewModeGlyph"));

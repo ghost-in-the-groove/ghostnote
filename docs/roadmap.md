@@ -2081,7 +2081,7 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
 - [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
-- [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
+- [x] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
 - [x] [UX-11](editor-plan.md#ux-11-distinguish-the-active-theme-in-search) Distinguish the active theme in search
 - [x] [UX-12](editor-plan.md#ux-12-open-preferences-from-a-single-command) Open preferences from a single command

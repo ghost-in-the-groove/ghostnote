@@ -665,14 +665,19 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            IconTool {
+            SegmentedControl {
                 objectName: "notesByClickTool"
-                tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "
-                          + "it joins the chord")
-                keys: KeyMap.labels["edit.notesByClick"] ?? ""
-                path: Icons.notesByClick
-                lit: root.notesByClick
-                onClicked: root.notesByClickRequested()
+                height: Theme.toolSmall
+                sidePadding: root.compactVoices ? 4 : 7
+                labels: [qsTr("Select"), qsTr("Write")]
+                hints: [qsTr("Select notes or place the caret"),
+                        KeyMap.tip(qsTr("Write a note. Shift+click adds to the chord."),
+                                   KeyMap.labels["edit.notesByClick"] ?? "")]
+                currentIndex: root.notesByClick ? 1 : 0
+                onActivated: index => {
+                    if ((index === 1) !== root.notesByClick)
+                        root.notesByClickRequested();
+                }
             }
             Tool {
                 tip: qsTr("Insert a rest")

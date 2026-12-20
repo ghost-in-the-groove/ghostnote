@@ -3734,7 +3734,7 @@ ApplicationWindow {
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
-                compactVoices: toolRow.width < 920
+                compactVoices: toolRow.width < 1040
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                 onNotesByClickRequested: window.notesByClick = !window.notesByClick
@@ -3999,6 +3999,7 @@ ApplicationWindow {
             document: score
             editor: caretEditor
             notesByClick: window.notesByClick
+            onLeaveWrite: window.notesByClick = false
             dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).

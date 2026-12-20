@@ -194,6 +194,7 @@ struct ScoreViewFixture {
                     anchors.fill: parent
                     document: host.document
                     editor: host.editor
+                    onLeaveWrite: notesByClick = false
                 }
             }
         )",

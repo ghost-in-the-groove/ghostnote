@@ -2323,6 +2323,22 @@
         <source>V%1</source>
         <translation>V%1</translation>
     </message>
+    <message>
+        <source>Write a note. Shift+click adds to the chord.</source>
+        <translation>Escribir una nota. Mayús+clic la añade al acorde.</translation>
+    </message>
+    <message>
+        <source>Select notes or place the caret</source>
+        <translation>Seleccionar notas o colocar el cursor</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Escribir</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Seleccionar</translation>
+    </message>
 </context>
 <context>
     <name>EqView</name>
@@ -8389,6 +8405,14 @@
     <message>
         <source>Artist</source>
         <translation>Artista</translation>
+    </message>
+    <message>
+        <source>String %1</source>
+        <translation>Cuerda %1</translation>
+    </message>
+    <message>
+        <source>Voice %1</source>
+        <translation>Voz %1</translation>
     </message>
 </context>
 <context>

@@ -10,14 +10,14 @@ wrapping tooltip so it remains readable on a narrow panel.
 | `view.songAndTracks` | Song | Canción | View, rail, Settings and keyboard guide. Edits the whole song. Keeps the former shortcut. |
 | `view.track` | Track | Pista | View, rail and Settings. Follows the caret. |
 | `view.tracks` | Tracks | Pistas | View, rail and lower panel. Shows the mixer and timeline. |
-| `edit.insertMode` | Insert mode | Modo de inserción | Edit, entry controls and guide. Insert creates a beat. Replace edits the current one. |
+| `edit.insertMode` | Insert mode | Modo inserción | Edit, entry controls and guide. Insert creates a beat. Replace edits the current one. |
 | `edit.tempoMap` | Written tempo map | Mapa de tempo escrito | Edit and the BPM readout. Changes saved with the song. |
 | `sound.slower`, `sound.faster` | Playback speed | Velocidad de reproducción | Sound, transport, guide and Settings. Scales playback only. |
 | `sound.loop` | Mark loop start (A) / Mark loop end (B) / Clear A–B loop | Marcar inicio del bucle (A) / Marcar fin del bucle (B) / Quitar bucle A–B | Sound, transport, guide and Settings. Uses the playback position. Clearing retains saved loops. |
 | Sound menu | Saved loops | Bucles guardados | Named measure ranges in the song. |
-| `edit.preferences` | Settings | Ajustes | Edit, search and keyboard guide. Each row says where the setting applies. |
+| `edit.preferences` | Settings | Configuración | Edit, search and keyboard guide. Each row says where the setting applies. |
 | View menu | Theme | Tema | The search check marks the active theme. A preferred theme can be saved for the other appearance. |
-| `layout.settings` | Layout settings | Ajustes de la partitura | Layout and the page menu. Paper orientation affects printing. |
+| `layout.settings` | Layout settings | Ajustes de maquetación | Layout and the page menu. Paper orientation affects printing. |
 | Score view | Reading direction | Dirección de lectura | View, Settings and the status bar. A window preference. |
 
 For a language check, search by action and by its effect, then compare the

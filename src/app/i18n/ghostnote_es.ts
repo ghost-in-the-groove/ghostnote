@@ -4714,7 +4714,7 @@
     </message>
     <message>
         <source>Switch to Replace to edit the current beat</source>
-        <translation>Cambia a Reemplazar para editar el pulso actual</translation>
+        <translation>Cambia a Sustituir para editar el pulso actual</translation>
     </message>
     <message>
         <source>Insert a beat before the current beat</source>
@@ -7318,11 +7318,11 @@
     </message>
     <message>
         <source>Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.</source>
-        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Diseño ▸ Ajustes de diseño para el papel.</translation>
+        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Formato ▸ Ajustes de maquetación para el papel.</translation>
     </message>
     <message>
         <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
-        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
+        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Formato ▸ Ajustes de maquetación y los colores de las pistas en Ver ▸ Pista.</translation>
     </message>
     <message>
         <source>Show separate pages or one continuous sheet.</source>
@@ -12300,7 +12300,7 @@
     </message>
     <message>
         <source>Settings — window and playback preferences</source>
-        <translation>Ajustes — preferencias de ventana y reproducción</translation>
+        <translation>Configuración — preferencias de ventana y reproducción</translation>
     </message>
     <message>
         <source>Find a command</source>

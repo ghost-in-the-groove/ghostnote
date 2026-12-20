@@ -783,7 +783,7 @@ limits.
         from the song (the key, the time signature, the tuning and capo, the
         kit's pieces, the dynamics) and it opens on the caret's notes, zoomed to
         their range
-  - [ ] Done for the player: the string and fret chosen, the ties, rests and
+  - [x] Done for the player: the string and fret chosen, the ties, rests and
         beams written, the grid following the zoom and the tuplets in the
         measure, a lane shown when its track has something to show; each of
         these can be changed by hand, and what the player chose is kept
@@ -2083,6 +2083,8 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
 - [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [x] Editable mix readouts and track names at different mixer widths, with
+      optional short names stored in the song (ADR-0460)
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action

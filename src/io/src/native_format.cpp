@@ -1002,6 +1002,7 @@ private:
     void track(const Track& value) {
         out_.beginObject();
         text("name", value.name());
+        textIfAny("shortName", value.shortName());
         text("colour", value.colour().hex()); // ADR-0419
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
@@ -2032,6 +2033,9 @@ private:
         }
         const std::size_t index = guarded([&] {
             Track track(name, std::move(instrument), std::move(staves));
+            if (const auto label = optionalText(object, "shortName")) {
+                track.setShortName(std::string(*label));
+            }
             if (colour) {
                 track.setColour(*colour);
             }

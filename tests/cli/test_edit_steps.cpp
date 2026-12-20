@@ -423,7 +423,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 162);
+    CHECK(verbs.size() == 163);
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
         Run song = runSteps({"add-track electric-guitar", "append-measures 2", "caret 0 0 0"});
@@ -592,6 +592,11 @@ TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     CHECK(run.doc.song().track(1).name().empty());
     CHECK(failureOf(run, "rename-track 2 Nobody") == Failure::Rejected);
     CHECK(failureOf(run, "rename-track") == Failure::Syntax);
+    runStep(run.doc, "short-name 1 Bs.", run.state);
+    CHECK(run.doc.song().track(1).shortName() == "Bs.");
+    runStep(run.doc, "short-name 1", run.state);
+    CHECK(run.doc.song().track(1).shortName().empty());
+    CHECK(failureOf(run, "short-name 2 Bs.") == Failure::Rejected);
 }
 
 namespace {

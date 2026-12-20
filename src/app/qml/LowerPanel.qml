@@ -80,7 +80,7 @@ Rectangle {
         property bool timeline: true
         property int rowHeight: root.tracksRowHeight
         property bool folded: false
-        property int side: 442
+        property int side: 530
         onRowHeightChanged: {
             if (rowHeight !== root.tracksRowHeight)
                 root.tracksRowHeightChosen(rowHeight);
@@ -1050,6 +1050,49 @@ Rectangle {
             Row {
                 visible: root.activeTab === "tracks"
                 spacing: 4
+
+                Row {
+                    id: widthActions
+
+                    readonly property TracksPane pane: tracksPaneLoader.item
+                    visible: pane !== null && pane.timeline && !pane.folded
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    IconButton {
+                        objectName: "tracksNarrow"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.trackNarrow
+                        enabled: widthActions.pane !== null && widthActions.pane.side > widthActions.pane.minimum
+                        tip: qsTr("Narrow track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.showValues ? 415 : pane.shortNames ? pane.minimum : 318);
+                        }
+                    }
+                    IconButton {
+                        objectName: "tracksWiden"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.chevronRight
+                        enabled: widthActions.pane !== null && widthActions.pane.side < widthActions.pane.maximum
+                        tip: qsTr("Widen track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.shortNames ? 415 : pane.showValues ? pane.maximum : 530);
+                        }
+                    }
+                }
+
+                IconButton {
+                    objectName: "tracksDensity"
+                    iconPath: Icons.trackDensity
+                    checked: trackSettings.rowHeight <= 36
+                    tip: qsTr("Compact track rows")
+                    onClicked: trackSettings.rowHeight = checked ? 44 : 36
+                }
 
                 IconButton {
                     objectName: "tracksTimeline"

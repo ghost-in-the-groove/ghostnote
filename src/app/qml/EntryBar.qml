@@ -666,10 +666,30 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
+            IconTool {
+                visible: root.compactVoices
+                path: "M5 3 L19 12 L12 13 L9 20 Z"
+                tip: qsTr("Select notes or place the caret")
+                lit: !root.notesByClick
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: lit
+                onClicked: if (root.notesByClick) root.notesByClickRequested()
+            }
+            IconTool {
+                visible: root.compactVoices
+                path: Icons.notesByClick
+                tip: qsTr("Write a note. Shift+click adds to the chord.")
+                keys: KeyMap.labels["edit.notesByClick"] ?? ""
+                lit: root.notesByClick
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: lit
+                onClicked: if (!root.notesByClick) root.notesByClickRequested()
+            }
             SegmentedControl {
                 objectName: "notesByClickTool"
+                visible: !root.compactVoices
                 height: Theme.toolSmall
-                sidePadding: root.compactVoices ? 4 : 7
+                sidePadding: 7
                 labels: [qsTr("Select"), qsTr("Write")]
                 hints: [qsTr("Select notes or place the caret"),
                         KeyMap.tip(qsTr("Write a note. Shift+click adds to the chord."),

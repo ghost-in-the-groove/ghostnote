@@ -343,6 +343,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
+        rangeDrag.stop();
         activeNoteDrag?.cancel();
         clearWritePreview();
         creditEditor.active = false;
@@ -596,7 +597,10 @@ Item {
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
-        if (activeNoteDrag?.dragging && event.key === Qt.Key_Escape) {
+        if (rangeDrag.tracking && event.key === Qt.Key_Escape) {
+            rangeDrag.stop();
+            event.accepted = true;
+        } else if (activeNoteDrag?.dragging && event.key === Qt.Key_Escape) {
             activeNoteDrag.cancel();
             event.accepted = true;
         } else if (gripDragging && event.key === Qt.Key_Escape) {
@@ -853,6 +857,84 @@ Item {
         onActiveTranslationChanged: {
             if (active)
                 list.panTo(start.x - activeTranslation.x, start.y - activeTranslation.y);
+        }
+    }
+
+    // Keep the grab on the viewport when the originating page unloads.
+    MouseArea {
+        id: rangeDrag
+        objectName: "scoreMeasureNumbers"
+        anchors.fill: parent
+        z: 8
+        preventStealing: true
+        acceptedButtons: Qt.LeftButton
+        enabled: !root.notesByClick && !root.playing && !root.layoutMarks && !root.gripDragging
+        Accessible.ignored: true
+        property bool tracking: false
+        property int first: -1
+        property int previous: -1
+        property bool extend: false
+        property bool copying: false
+        property point at
+        function target(numbersOnly: bool): int {
+            if (root.document.pageCount === 0)
+                return -1;
+            const y = list.contentY - list.originY + at.y;
+            const x = list.contentX + at.x;
+            const horizontal = root["horizontal"] === true;
+            const page = horizontal ? Math.floor((x - root["firstLeft"]) / root["stride"]) : Math.floor(root.pagesAt(y));
+            if (page < 0 || page >= root.document.pageCount)
+                return -1;
+            const left = horizontal ? root["pageX"](page) : (list.contentWidth - root.pageWidth) / 2;
+            const scale = root.unit * root.shownZoom;
+            const px = (x - left) / scale;
+            const py = (y - root.pageY(page)) / scale;
+            const hit = scoreGestures.numberAt(page, px, py);
+            return numbersOnly || hit >= 0 ? hit : scoreGestures.measureUnder(page, px, py);
+        }
+        function updateRange() {
+            if (!tracking)
+                return;
+            const m = target(false);
+            if (m >= 0 && m !== previous) {
+                previous = m;
+                scoreGestures.selectMeasure(m, true);
+            }
+        }
+        function stop() {
+            tracking = false;
+        }
+        onPressed: mouse => {
+            at = Qt.point(mouse.x, mouse.y);
+            first = target(true);
+            if (first < 0) {
+                mouse.accepted = false;
+                return;
+            }
+            root.forceActiveFocus();
+            root.scrolledByHand();
+            previous = first;
+            tracking = true;
+            extend = !!(mouse.modifiers & Qt.ShiftModifier);
+            scoreGestures.selectMeasure(first, extend);
+        }
+        onPositionChanged: mouse => {
+            at = Qt.point(mouse.x, mouse.y);
+            updateRange();
+        }
+        onReleased: stop()
+        onCanceled: stop()
+        onEnabledChanged: if (!enabled) stop()
+        Timer {
+            readonly property int dx: rangeDrag.at.x < 30 ? -12 : rangeDrag.at.x > root.width - 30 ? 12 : 0
+            readonly property int dy: rangeDrag.at.y < 30 ? -12 : rangeDrag.at.y > root.height - 30 ? 12 : 0
+            interval: 32
+            repeat: true
+            running: rangeDrag.tracking && (dx !== 0 || dy !== 0)
+            onTriggered: {
+                list.panTo(list.contentX + dx, list.contentY + dy);
+                rangeDrag.updateRange();
+            }
         }
     }
 
@@ -1524,6 +1606,27 @@ Item {
                                 }
                             }
 
+                            Repeater {
+                                model: rangeDrag.enabled && root.document.pageCount > 0 && !root.document.busy
+                                       ? scoreGestures.measureNumbers(sheet.index) : []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    readonly property real scaleFactor: root.unit * root.shownZoom
+                                    x: modelData.x * scaleFactor
+                                    y: modelData.y * scaleFactor
+                                    width: modelData.width * scaleFactor
+                                    height: 2.25 * scaleFactor
+                                    color: mouseOver.hovered ? Theme.pageAccent : Qt.alpha(Theme.pageAccent, 0.1)
+                                    radius: 3
+                                    HoverHandler { id: mouseOver; cursorShape: Qt.PointingHandCursor }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: parent.modelData.measure + 1
+                                        color: mouseOver.hovered ? Theme.pageAccentText : Theme.pageAccentInk
+                                        font.pixelSize: Math.max(6, Math.min(Theme.fontCaption, parent.height * 0.72))
+                                    }
+                                }
+                            }
                             ScoreNoteTools {
                                 id: noteTools
 

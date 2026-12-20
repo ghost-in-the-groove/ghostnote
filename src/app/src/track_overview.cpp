@@ -63,6 +63,17 @@ void TrackOverview::paint(QPainter* painter) {
         range.shadedTo = 0;
     }
     const auto measures = time->sequence().measures();
+    if (selectedFrom_ >= 0 && selectedTo_ >= selectedFrom_) {
+        auto first = std::lower_bound(measures.begin(), measures.end(), time->from(),
+                                      [](const auto& m, double start) { return m.end < start; });
+        for (; first != measures.end() && first->start < time->to(); ++first) {
+            const auto m = static_cast<int>(first->measure);
+            if (m >= selectedFrom_ && m <= selectedTo_) {
+                const double x = time->x(first->start);
+                painter->fillRect(QRectF(x, 0, time->x(first->end) - x, height()), rangeTint_);
+            }
+        }
+    }
     const auto& notes = time->sequence().notes();
     auto it =
         std::ranges::lower_bound(notes, time->from() - longest_, {}, &audio::PlayedNote::start);

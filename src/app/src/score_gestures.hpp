@@ -23,6 +23,8 @@ public:
             emit documentChanged();
         }
     }
+    Q_INVOKABLE QVariantList measureNumbers(int page) const;
+    Q_INVOKABLE int numberAt(int page, double x, double y) const;
     Q_INVOKABLE int measureUnder(int page, double x, double y) const;
     Q_INVOKABLE void selectMeasure(int measure, bool extend);
     Q_INVOKABLE void groupMeasures(int count);

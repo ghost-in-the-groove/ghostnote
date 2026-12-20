@@ -82,6 +82,9 @@ Item {
         width: parent.width
         height: Math.max(0, root.overviewBottom - y)
         axis: root.axis
+        selectedFrom: root.document?.hasSelection ? root.document.selectionFirst : -1
+        selectedTo: root.document?.hasSelection ? root.document.selectionLast : -1
+        rangeTint: Qt.alpha(Theme.accent, 0.18)
         hues: Theme.trackHues
         rowHeight: root.rowHeight
         scroll: root.scroll

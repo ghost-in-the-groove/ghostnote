@@ -13,32 +13,6 @@ namespace ghostnote::app {
 
 namespace {
 
-[[nodiscard]] core::Fraction beatOffsetInMeasure(const core::Song& song, const core::Caret& caret) {
-    if (caret.track >= song.trackCount()) {
-        return {};
-    }
-    const auto& track = song.track(caret.track);
-    if (caret.staff >= track.staffCount() || caret.measure >= song.measureCount()) {
-        return {};
-    }
-    const core::Measure& measure = track.staff(caret.staff).measure(caret.measure);
-    if (caret.voice >= measure.voices.size()) {
-        return {};
-    }
-    const auto& beats = measure.voices[caret.voice].beats;
-    core::Fraction offset{};
-    const std::size_t limit = std::min(caret.beat, beats.size());
-    for (std::size_t i = 0; i < limit; ++i) {
-        offset = offset + beats[i].duration.length();
-    }
-    const core::Fraction measureLength =
-        song.measureHeader(caret.measure).timeSignature.measureLength();
-    if (offset >= measureLength && measureLength > core::Fraction{}) {
-        return {};
-    }
-    return offset;
-}
-
 [[nodiscard]] QVariantList
 diagramStringsToVariant(const std::vector<core::ChordDiagramString>& strings) {
     QVariantList list;
@@ -557,8 +531,8 @@ void ChordPositionsModel::scheduleSearch() {
             SearchOutput out;
             out.generation = requestGen;
             out.chordSymbol = queryText;
-            out.instrument =
-                core::resolveChordInstrument(*songCopy, caret.track, caret.measure, caret.staff);
+            core::ChordSearchPlace place = core::chordSearchPlaceAt(*songCopy, caret);
+            out.instrument = place.instrument;
 
             core::ChordQueryResult query = core::queryChordByName(queryText, 1);
             std::optional<core::ChordAnalysis> analysis = std::move(query.analysis);
@@ -577,22 +551,15 @@ void ChordPositionsModel::scheduleSearch() {
                 return out;
             }
 
-            const core::Fraction beatOffset = beatOffsetInMeasure(*songCopy, caret);
-            const std::vector<int> reserved = core::reservedStringsAt(
-                *songCopy, caret.track, caret.staff, caret.measure, beatOffset, caret.voice);
-            const core::SpellingPreference spelling =
-                songCopy->measureHeader(caret.measure).keySignature.fifths() < 0
-                    ? core::SpellingPreference::Flats
-                    : core::SpellingPreference::Sharps;
             core::ChordRankContext rankContext;
             rankContext.preference = rankPref;
             core::ChordSearchBounds bounds;
             bounds.pageSize = pageSize;
 
             std::scoped_lock lock(*cacheMutex);
-            out.page =
-                core::browseChordPositions(out.instrument, *analysis, filters, rankContext,
-                                           reserved, spelling, bounds, pageOffset, cache.get());
+            out.page = core::browseChordPositions(out.instrument, *analysis, filters, rankContext,
+                                                  place.reservedStrings, place.spelling, bounds,
+                                                  pageOffset, cache.get());
             out.chordSymbol = analysis->canonicalName.empty() ? queryText : analysis->canonicalName;
             return out;
         },

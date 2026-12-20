@@ -5,9 +5,29 @@
 // for every theme.
 pragma Singleton
 import QtQuick
+import QtCore as Core
 import Ghostnote.App
 
 QtObject {
+    id: theme
+    property bool compactSettings: false
+
+    // Use the same transient mode as the mixer during checks and screenshots.
+    readonly property Loader appearanceStore: Loader {
+        active: MixerStyle.remember
+        sourceComponent: Core.Settings {
+            category: "Preferences"
+            property bool compact: false
+            property var palettes: ({})
+        }
+        onLoaded: {
+            theme.compactSettings = item.compact;
+            Themes.paletteChoices = item.palettes;
+            item.compact = Qt.binding(() => theme.compactSettings);
+            item.palettes = Qt.binding(() => Themes.paletteChoices);
+        }
+    }
+
     readonly property var colours: Themes.colours
     /// The theme in use is dark: light on dark.
     readonly property bool dark: Themes.dark

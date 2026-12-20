@@ -26,10 +26,41 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace ghostnote::app {
 
 class QmlNetworkAccessManagerFactory;
+
+/// The check of one scenario of the smoke test. Copy it into the scenario's
+/// steps: the first check of the run that fails is kept, with the scenario's
+/// name and the step it came in, so that a failure names where it happened.
+class ScenarioCheck {
+public:
+    ScenarioCheck(QString* problem, QString scenario, const int* step)
+        : problem_(problem), scenario_(std::move(scenario)), step_(step) {}
+
+    void operator()(bool ok, const QString& what) const {
+        if (!ok && problem_->isEmpty()) {
+            *problem_ = QStringLiteral("%1 check failed at step %2: %3")
+                            .arg(scenario_)
+                            .arg(*step_)
+                            .arg(what);
+        }
+    }
+    void operator()(bool ok, const char* what) const { (*this)(ok, QString::fromUtf8(what)); }
+
+private:
+    QString* problem_; ///< the run's first failure, where it is kept
+    QString scenario_;
+    const int* step_; ///< the run's count of steps started
+};
+
+/// When a failed check ends the run.
+enum class Report {
+    AtEnd, ///< once every step has run (the run's `editProblem_`)
+    Now,   ///< after the step that failed (the run's `failure_`)
+};
 
 /// Prints the outcome of `--smoke-test` ("smoke-test: ok" or "FAILED").
 void reportSmokeTest(bool ok, const QString& detail);
@@ -54,6 +85,11 @@ protected:
 private:
     void tick();
     void queueSteps();
+    /// The check of the scenario `name`: one for all its steps.
+    [[nodiscard]] ScenarioCheck scenario(QString name, Report report = Report::AtEnd);
+    /// A step's wait: false, and the step set to run again, until
+    /// `milliseconds` have passed since the first call (`since` starts at -1).
+    [[nodiscard]] bool settle(qint64& since, qint64 milliseconds);
     void queueMeasurePopup();
     void queueTuningFields();
     void queueReadingOptions();
@@ -155,41 +191,17 @@ private:
     bool effectsOpened_ = false;        ///< whether it has opened
     bool menuOpened_ = false;           ///< whether the menu `--menu` names has opened
     bool commandsOpened_ = false;       ///< whether `--commands` opened the command palette
-    QPointer<QObject> commandPalette_;  ///< the command palette, for its steps
-    bool commanding_ = false;           ///< whether the command palette steps run
-    int commandMeasure_ = 0;            ///< the measure the palette was asked to go to
     QString popupProblem_;              ///< a popup of the caret that left its view
     std::optional<QPointF> cursorRest_; ///< where the playback cursor stood a tick ago
-    int gripMeasure_ = 0;               ///< the measure whose grips are dragged
-    LaneWork gripWork_{};               ///< the layout lane before a grip's drag
     std::shared_ptr<const core::Song> gripSong_; ///< the song before a drag that Escape ends
-    QPointer<QObject> trackRow_;           ///< the song panel's Track tab, which a mix change keeps
-    QString trackName_;                    ///< the first track's name before it was renamed
-    int trackProgram_ = -1;                ///< the first track's program before it was changed
-    QVariantMap tuningBefore_;             ///< the first track's tuning before it changed
-    bool singing_ = false;                 ///< whether the lyrics popup steps run
-    std::optional<QStringList> litBefore_; ///< the palette's tiles lit before its steps
-    bool measuring_ = false;               ///< whether the measure popup steps run
-    std::optional<int> capoBefore_;        ///< the capo the tuning fields showed first
-    double heldY_ = 0.0;                   ///< the caret's height on screen before an edit
-    double heldTop_ = 0.0;                 ///< its staff's, in staff spaces down the pages
-    double heldScroll_ = 0.0;              ///< the view's scroll position before an edit
-    double heldZoom_ = 0.0;                ///< and its zoom
-    QString heldBy_;                       ///< what the document last held still, if anything
-    double followSeconds_ = 0.0;           ///< where `--follow` moved playback to
-    int followTicks_ = 0;                  ///< ticks it has moved playback since
-    double followScroll_ = 0.0;            ///< the view's scroll once scrolled by hand
-    qint64 followWheelAt_ = 0;             ///< when it was scrolled by hand
-    int heldMeasure_ = 0;                  ///< the caret's measure before an edit
-    int insertions_ = 0;                   ///< measures inserted to take the caret on
-    QString editProblem_;                  ///< the first edit check that failed
-    QString failure_;                      ///< set by a step that went wrong
-    bool recoveryWritten_ = false;         ///< ScoreDocument::recoveryWritten() came
-    std::optional<QTemporaryDir> scratch_; ///< where checks save, made once
-    std::optional<bool> saved_;            ///< what ScoreDocument::saveFinished() last said
-    AccessibleControls controls_;          ///< the controls each step shows, held to ADR-0235
-    int threadHops_ = 0;                   ///< signals QML took from another thread (ADR-0265)
-    QString tabOrder_;                     ///< how the Tab key went round the window, once it did
+    QString editProblem_;                        ///< the first edit check that failed
+    QString failure_;                            ///< set by a step that went wrong
+    bool recoveryWritten_ = false;               ///< ScoreDocument::recoveryWritten() came
+    std::optional<QTemporaryDir> scratch_;       ///< where checks save, made once
+    std::optional<bool> saved_;                  ///< what ScoreDocument::saveFinished() last said
+    AccessibleControls controls_;                ///< the controls each step shows, held to ADR-0235
+    int threadHops_ = 0; ///< signals QML took from another thread (ADR-0265)
+    QString tabOrder_;   ///< how the Tab key went round the window, once it did
     std::atomic<QSGRendererInterface::GraphicsApi> graphicsApi_{
         QSGRendererInterface::Unknown}; ///< Qt Quick's chosen backend once initialized
 };

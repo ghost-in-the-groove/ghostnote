@@ -157,6 +157,7 @@ public:
     void revert(Song& song) override;
     /// Names what changed, e.g. "Change time signature", once applied.
     [[nodiscard]] std::string_view name() const noexcept override { return name_; }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// Sound unchanged when only the section name or the double barline did.
     [[nodiscard]] Changes changes() const noexcept override { return changes_; }
 
@@ -176,6 +177,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kEditSongInfo;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The credits are drawn; none of it sounds.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -392,6 +394,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override {
         return edit_names::kRenameTrack;
     }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
     /// The name is drawn; it is not part of the sequence.
     [[nodiscard]] Changes changes() const noexcept override {
         return {.notation = true, .sound = false};
@@ -962,10 +965,15 @@ changeRigBlock(const Song& song, std::size_t track, RigId rig, RigBlockId block,
 /// capture dropped on the rig, ADR-0441, section 7); it goes in as
 /// setRigBlockFile() puts one. Throws std::invalid_argument for a file a block
 /// of `kind` does not play.
+///
+/// With `start` (a kind's every value, in order: the player's own defaults for
+/// it, ADR-0457) the block starts from them instead of the kind's own, in the
+/// same step. Throws std::invalid_argument for another number of values.
 [[nodiscard]] std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
                                                    EffectKind kind,
                                                    std::optional<RigBlockId> before = std::nullopt,
-                                                   std::shared_ptr<const Asset> file = nullptr);
+                                                   std::shared_ptr<const Asset> file = nullptr,
+                                                   std::span<const double> start = {});
 
 /// Takes block `block` out of rig `rig`, each block it fed taking what it
 /// took: "Remove block".

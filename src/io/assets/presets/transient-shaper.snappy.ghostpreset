@@ -1,0 +1,14 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Snappy attack",
+  "tags": [
+    "drums",
+    "attack"
+  ],
+  "effect": {
+    "kind": "transient-shaper",
+    "attack": 8,
+    "sustain": -3
+  }
+}

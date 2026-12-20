@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -50,6 +51,23 @@ constexpr std::array kMacroNames = {
     MacroName{"rate", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Rate")},
     MacroName{"position", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Position")},
     MacroName{"starve", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Starve")},
+    MacroName{"bass", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Bass")},
+    MacroName{"treble", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Treble")},
+    MacroName{"master", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Master")},
+    MacroName{"balance", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Balance")},
+    MacroName{"blend", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Blend")},
+    MacroName{"crossover", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Crossover")},
+    MacroName{"dry", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Dry")},
+    MacroName{"first", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "First")},
+    MacroName{"input", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Input")},
+    MacroName{"level-1", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 1")},
+    MacroName{"level-2", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 2")},
+    MacroName{"level-3", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 3")},
+    MacroName{"level-4", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 4")},
+    MacroName{"mode", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mode")},
+    MacroName{"range", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Range")},
+    MacroName{"second", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Second")},
+    MacroName{"threshold", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Threshold")},
 };
 
 QString sectionTitle(const char* text) {
@@ -315,6 +333,53 @@ QString formatEffectPresetName(core::EffectKind kind, std::string_view name) {
         }
     }
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
+}
+
+namespace {
+
+// The names of the preset files that come with Ghostnote (src/io/assets/presets),
+// as the files write them: tests/app checks that every one is here.
+constexpr std::array kPresetFileNames = {
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Gentle glue"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Even picking"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Steady bass"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Drum punch"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Warm tape"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Tube edge"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Gentle warmth"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Lo-fi crush"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Snappy attack"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Tighter tails"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "More room"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Transparent catch"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Loud master"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Headroom"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Even out"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Tame the lows"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Soften the highs"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Mono check"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Mono lows"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Wider"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Six decibels down"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Clean guitar polish"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Tight bass"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Lead in a space"),
+    QT_TRANSLATE_NOOP("ghostnote::app::EffectPreset", "Master finish"),
+};
+
+} // namespace
+
+QString formatPresetFileName(std::string_view name) {
+    if (knownPresetFileName(name)) {
+        const std::string text(name);
+        return QCoreApplication::translate("ghostnote::app::EffectPreset", text.c_str());
+    }
+    return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
+}
+
+bool knownPresetFileName(std::string_view name) noexcept {
+    return std::ranges::any_of(kPresetFileNames,
+                               [name](const char* known) { return name == known; });
 }
 
 std::optional<QString> formatBuiltinRigText(std::string_view name) {

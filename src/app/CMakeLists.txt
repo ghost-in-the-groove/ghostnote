@@ -53,6 +53,8 @@ add_library(ghostnote_app_view STATIC
   src/panel_layout.cpp
   src/personal_tunings_model.cpp
   src/personal_tunings_model.hpp
+  src/preferences.cpp
+  src/preferences.hpp
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
@@ -155,6 +157,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Readout.qml
     qml/StatusBar.qml
     qml/StatusNotices.qml
+    qml/ScoreNoteTools.qml
     qml/ScoreOrientationMenu.qml
     qml/AppMenuBar.qml
     qml/AppMenu.qml
@@ -172,6 +175,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
     qml/ToolTipStyle.qml
+    qml/ScoreBarline.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
@@ -228,6 +232,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackTimeline.qml
     qml/EffectCard.qml
     qml/EffectChain.qml
+    qml/EffectPresetPopup.qml
     qml/RigPane.qml
     qml/RigBrowserView.qml
     qml/RigStrip.qml
@@ -265,6 +270,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
+    qml/ThemeGallery.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
     qml/PlainLabel.qml
@@ -309,6 +315,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/decibel_scale_item.cpp
     src/effect_editor.hpp
     src/effect_editor.cpp
+    src/effect_preset_store.hpp
+    src/effect_preset_store.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
@@ -380,8 +388,12 @@ qt_add_qml_module(ghostnote_app_qml
     src/graphics_backend.hpp
     src/graphics_backend.cpp
     src/score_common.hpp
+    src/score_note_tools.hpp
+    src/score_note_tools.cpp
     src/score_document.hpp
     src/score_document.cpp
+    src/score_gestures.hpp
+    src/score_gestures.cpp
     src/document_set.hpp
     src/document_set.cpp
     src/measuring.hpp

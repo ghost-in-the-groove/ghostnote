@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The presets of the open effect, or of whole chains (ADR-0413, section 7;
+// ADR-0457): Ghostnote's first, then the player's, found by words. Moving
+// through the list is heard at once without an undo step, as a dragged knob
+// is; choosing one is one undo step; leaving without choosing gives the
+// song's sound back. Save writes over the player's preset chosen last, Save
+// as names a new one with its tags.
+import QtQuick
+import QtQuick.Controls
+import Ghostnote.App
+
+Popup {
+    id: root
+
+    /// The editor of the open effect: its presets. Null for a chain's.
+    property EffectEditor editor: null
+    /// The editor of a chain: the presets of whole chains, when `editor` is null.
+    property EffectChainEditor chainEditor: null
+    readonly property bool chainMode: editor === null
+    /// The rows the list shows (EffectEditor.presetList()).
+    property var rows: []
+    /// The row heard last, -1 for none, and whether one was chosen.
+    property int heard: -1
+    property bool chosen: false
+    property bool saving: false
+    /// Why saving or deleting failed, shown until the next try.
+    property string failure
+
+    function refresh() {
+        heard = -1;
+        rows = chainMode ? (chainEditor ? chainEditor.chainPresetList(search.text) : [])
+                         : editor.presetList(search.text);
+        list.currentIndex = -1;
+    }
+    function hear(index: int) {
+        if (index < 0 || index >= rows.length)
+            return;
+        heard = index;
+        if (chainMode)
+            chainEditor.previewChainPreset(rows[index].row);
+        else
+            editor.previewPreset(rows[index].row);
+    }
+    function choose(index: int) {
+        if (index < 0 || index >= rows.length || !rows[index].usable)
+            return;
+        chosen = true;
+        if (chainMode)
+            chainEditor.chooseChainPreset(rows[index].row);
+        else
+            editor.choosePreset(rows[index].row);
+        close();
+    }
+    function remove(index: int) {
+        if (index < 0 || index >= rows.length)
+            return;
+        const removed = chainMode ? chainEditor.removeChainPreset(rows[index].row)
+                                  : editor.removePreset(rows[index].row);
+        if (removed)
+            refresh();
+    }
+    function saveAs() {
+        failure = "";
+        const saved = chainMode ? chainEditor.saveChainPresetAs(nameField.text, tagsField.text)
+                                : editor.savePresetAs(nameField.text, tagsField.text);
+        if (saved) {
+            saving = false;
+            refresh();
+        }
+    }
+
+    objectName: "effectPresetPopup"
+    width: 320
+    padding: 8
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    onOpened: {
+        chosen = false;
+        failure = "";
+        saving = false;
+        search.text = "";
+        refresh();
+        search.forceActiveFocus();
+    }
+    onClosed: {
+        if (!chosen) {
+            if (chainMode)
+                chainEditor?.endChainPresetPreview();
+            else
+                editor?.endPresetPreview();
+        }
+        rows = [];
+    }
+
+    Connections {
+        target: root.chainMode ? root.chainEditor : root.editor
+
+        function onPresetFailed(message: string) {
+            root.failure = message;
+        }
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusCard
+        color: Theme.surface
+        border.width: 1
+        border.color: Theme.line
+    }
+
+    contentItem: Column {
+        spacing: 6
+
+        Field {
+            id: search
+
+            objectName: "presetSearch"
+            width: parent.width
+            placeholderText: root.chainMode ? qsTr("Find a chain preset") : qsTr("Find a preset")
+            Accessible.name: placeholderText
+            onTextChanged: if (root.opened) root.refresh()
+            Keys.onDownPressed: {
+                list.forceActiveFocus();
+                list.currentIndex = 0;
+            }
+            Keys.onReturnPressed: root.choose(list.currentIndex >= 0 ? list.currentIndex : 0)
+        }
+
+        ListView {
+            id: list
+
+            objectName: "presetList"
+            width: parent.width
+            height: Math.min(contentHeight, 300)
+            clip: true
+            model: root.rows
+            keyNavigationEnabled: true
+            boundsBehavior: Flickable.StopAtBounds
+            currentIndex: -1
+            Accessible.role: Accessible.List
+            Accessible.name: root.chainMode ? qsTr("Chain presets") : qsTr("Presets")
+            onCurrentIndexChanged: root.hear(currentIndex)
+            Keys.onReturnPressed: root.choose(currentIndex)
+            Keys.onEnterPressed: root.choose(currentIndex)
+            ScrollBar.vertical: Scroll {}
+
+            delegate: AbstractButton {
+                id: row
+
+                required property var modelData
+                required property int index
+                // The first of the player's presets says whose they are.
+                readonly property bool firstMine: modelData.mine
+                                                  && (index === 0 || !root.rows[index - 1].mine)
+
+                width: ListView.view.width
+                height: (firstMine ? 22 : 0) + 30
+                hoverEnabled: true
+                focusPolicy: Qt.NoFocus
+                enabled: modelData.usable || modelData.mine
+                text: modelData.title
+                Accessible.role: Accessible.ListItem
+                Accessible.name: modelData.tags.length > 0 ? qsTr("%1, %2").arg(modelData.title)
+                                                                            .arg(modelData.tags)
+                                                           : modelData.title
+                onHoveredChanged: if (hovered) ListView.view.currentIndex = index
+                onClicked: root.choose(index)
+
+                PlainLabel {
+                    visible: row.firstMine
+                    x: 6
+                    y: 4
+                    text: qsTr("Yours")
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    color: Theme.inkSoft
+                }
+                background: Rectangle {
+                    y: row.firstMine ? 22 : 0
+                    height: 30
+                    radius: Theme.radiusSmall
+                    color: row.ListView.isCurrentItem ? Theme.hover : "transparent"
+                }
+                contentItem: Item {
+                    PlainLabel {
+                        x: 8
+                        y: (row.firstMine ? 22 : 0) + (30 - height) / 2
+                        width: parent.width - x - (removeButton.visible ? removeButton.width + 4 : 8)
+                               - (tags.visible ? tags.width + 8 : 0)
+                        text: row.modelData.title
+                        elide: Text.ElideRight
+                        color: row.modelData.usable ? Theme.ink : Theme.inkSoft
+                    }
+                    PlainLabel {
+                        id: tags
+
+                        visible: row.modelData.tags.length > 0 || row.modelData.problem.length > 0
+                        anchors.right: removeButton.visible ? removeButton.left : parent.right
+                        anchors.rightMargin: 6
+                        y: (row.firstMine ? 22 : 0) + (30 - height) / 2
+                        width: Math.min(implicitWidth, 120)
+                        elide: Text.ElideRight
+                        text: row.modelData.problem.length > 0 ? row.modelData.problem
+                                                               : row.modelData.tags
+                        font.pixelSize: Theme.fontSmall
+                        color: row.modelData.problem.length > 0 ? Theme.dangerInk : Theme.inkSoft
+                    }
+                    IconButton {
+                        id: removeButton
+
+                        visible: row.modelData.mine
+                        anchors.right: parent.right
+                        y: (row.firstMine ? 22 : 0) + (30 - height) / 2
+                        iconPath: Icons.trash
+                        tip: qsTr("Delete %1").arg(row.modelData.title)
+                        onClicked: root.remove(row.index)
+                    }
+                }
+            }
+        }
+
+        PlainLabel {
+            objectName: "presetNoneFound"
+            visible: root.rows.length === 0
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: search.text.length > 0 ? qsTr("No preset has those words.")
+                                         : qsTr("No preset yet.")
+            color: Theme.inkSoft
+        }
+        // A chain preset of other effects is heard once chosen.
+        PlainLabel {
+            objectName: "presetHeardOnceChosen"
+            visible: root.chainMode && root.heard >= 0 && root.heard < root.rows.length
+                     && !root.rows[root.heard].fits
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("Its effects differ from the chain's: heard once chosen.")
+            font.pixelSize: Theme.fontSmall
+            color: Theme.inkSoft
+        }
+
+        PlainLabel {
+            objectName: "presetFailure"
+            visible: root.failure.length > 0
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: root.failure
+            font.pixelSize: Theme.fontSmall
+            color: Theme.dangerInk
+        }
+
+        Row {
+            visible: !root.saving
+            spacing: 6
+
+            TextButton {
+                objectName: "presetSave"
+                visible: !root.chainMode && root.editor.openPresetMine
+                text: qsTr("Save")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("Write these values over %1").arg(root.editor?.openPreset ?? "")
+                onClicked: {
+                    if (root.editor.savePreset())
+                        root.close();
+                }
+            }
+            TextButton {
+                objectName: "presetSaveAs"
+                text: qsTr("Save as…")
+                onClicked: {
+                    nameField.text = root.chainMode ? "" : (root.editor.openPreset ?? "");
+                    tagsField.text = "";
+                    root.saving = true;
+                    nameField.forceActiveFocus();
+                    nameField.selectAll();
+                }
+            }
+        }
+
+        // The player's own default for the kind (a rig's blocks): a block of it
+        // is made from these values.
+        Row {
+            visible: !root.saving && !root.chainMode && (root.editor?.defaultsOffered ?? false)
+            spacing: 6
+
+            TextButton {
+                objectName: "presetMakeDefault"
+                text: qsTr("Make it my default")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("New blocks of this kind start from these values")
+                onClicked: {
+                    if (root.editor.saveDefault())
+                        root.refresh();
+                }
+            }
+            TextButton {
+                objectName: "presetForgetDefault"
+                visible: root.editor?.openHasDefault ?? false
+                text: qsTr("Forget my default")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("New blocks of this kind start from the usual values again")
+                onClicked: {
+                    if (root.editor.clearDefault())
+                        root.refresh();
+                }
+            }
+        }
+
+        Column {
+            visible: root.saving
+            width: parent.width
+            spacing: 6
+
+            Field {
+                id: nameField
+
+                objectName: "presetName"
+                width: parent.width
+                placeholderText: qsTr("Name of the preset")
+                Accessible.name: placeholderText
+                onAccepted: root.saveAs()
+            }
+            Field {
+                id: tagsField
+
+                objectName: "presetTags"
+                width: parent.width
+                placeholderText: qsTr("Tags, separated by commas")
+                Accessible.name: placeholderText
+                onAccepted: root.saveAs()
+            }
+            Row {
+                spacing: 6
+
+                TextButton {
+                    text: qsTr("Cancel")
+                    onClicked: root.saving = false
+                }
+                TextButton {
+                    objectName: "presetSaveConfirm"
+                    kind: "main"
+                    text: qsTr("Save")
+                    enabled: nameField.text.trim().length > 0
+                    onClicked: root.saveAs()
+                }
+            }
+        }
+    }
+}

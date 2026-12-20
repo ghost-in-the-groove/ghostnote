@@ -9,6 +9,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/parameter_text.hpp>
 
+#include "effect_preset_store.hpp"
 #include <QAbstractListModel>
 #include <QByteArray>
 #include <QHash>
@@ -25,6 +26,9 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ghostnote::app {
@@ -98,6 +102,26 @@ class EffectEditor : public QAbstractListModel {
     /// none of them is empty; a chain's effects have none (ADR-0441,
     /// section 2).
     Q_PROPERTY(QVariantList openMarks READ openMarks NOTIFY marksChanged)
+
+    // ---- Presets and A/B in the header (ADR-0413, sections 6 and 7; ADR-0457) ----
+    /// Whether the header offers presets and A/B for the effects of this
+    /// editor (a chain's, a rig's blocks').
+    Q_PROPERTY(bool presetsOffered READ presetsOffered CONSTANT)
+    /// Whether the player may keep their own defaults for a kind of effect
+    /// here (a rig's blocks): the presets popup then offers it.
+    Q_PROPERTY(bool defaultsOffered READ defaultsOffered CONSTANT)
+    /// Whether the player has an own default for the open effect's kind.
+    Q_PROPERTY(bool openHasDefault READ openHasDefault NOTIFY presetChanged)
+    /// The preset chosen last into the open effect, as the window writes its
+    /// name; empty when none was since it opened.
+    Q_PROPERTY(QString openPreset READ openPreset NOTIFY presetChanged)
+    /// Whether that preset is one of the player's files, which Save writes
+    /// over.
+    Q_PROPERTY(bool openPresetMine READ openPresetMine NOTIFY presetChanged)
+    /// Whether the open effect's values moved away from that preset's.
+    Q_PROPERTY(bool openPresetEdited READ openPresetEdited NOTIFY presetChanged)
+    /// Which of the two settings of A/B the open effect shows: "A" or "B".
+    Q_PROPERTY(QString abSide READ abSide NOTIFY presetChanged)
 
 public:
     enum Role : int {
@@ -237,6 +261,60 @@ public:
     Q_INVOKABLE [[nodiscard]] bool sectionAtDefaults(int section) const;
     Q_INVOKABLE void resetSection(int section);
 
+    // ---- Presets and A/B (ADR-0413, sections 6 and 7; ADR-0457) ------------------
+    [[nodiscard]] virtual bool presetsOffered() const { return false; }
+    [[nodiscard]] virtual bool defaultsOffered() const { return false; }
+    [[nodiscard]] bool openHasDefault() const;
+    [[nodiscard]] QString openPreset() const;
+    [[nodiscard]] bool openPresetMine() const;
+    [[nodiscard]] bool openPresetEdited() const;
+    [[nodiscard]] QString abSide() const;
+
+    /// The presets of the open effect's kind that `search` finds: Ghostnote's,
+    /// then the player's (EffectPresetStore). Each a map of `row` (what the
+    /// calls below take), `title`, `tags` (as the window writes them),
+    /// `mine` (one of the player's files), `usable` (it opens something) and
+    /// `problem`. The list is kept until the next call, which the rows name.
+    Q_INVOKABLE QVariantList presetList(const QString& search = {});
+    /// Moving through the list: playback hears the open effect at preset
+    /// `row`'s values at once, without an undo step, as a dragged knob is
+    /// (ADR-0413, section 7). Returns whether it was handed over.
+    Q_INVOKABLE bool previewPreset(int row);
+    /// The list left without choosing: playback hears the song's values again.
+    Q_INVOKABLE void endPresetPreview();
+    /// Preset `row` opened into the open effect: every value it gives, one
+    /// "Apply preset". Returns whether the song changed or stood so already.
+    Q_INVOKABLE bool choosePreset(int row);
+    /// Writes the open effect's every setting over the player's preset chosen
+    /// last into it; false when there is none (the window asks for a name).
+    Q_INVOKABLE bool savePreset();
+    /// Writes the open effect's every setting as a new preset of the player's
+    /// called `name`, with `tags` separated by commas. Returns whether it was
+    /// written; why not goes to failed().
+    Q_INVOKABLE bool savePresetAs(const QString& name, const QString& tags);
+    /// Deletes the player's preset `row` of the last list.
+    Q_INVOKABLE bool removePreset(int row);
+    /// Makes the open effect's every setting the player's own default for its
+    /// kind: the player's preset of the kind tagged "default", written over the
+    /// one there is, else a new one. Returns whether it was written; why not
+    /// goes to presetFailed().
+    Q_INVOKABLE bool saveDefault();
+    /// Gives up the player's own default for the open effect's kind (the
+    /// file is deleted). Returns whether there was one.
+    Q_INVOKABLE bool clearDefault();
+
+    /// Switches the open effect between A and B: its values and the other
+    /// setting swap, one "Change effect"; the first switch keeps the values
+    /// as both. The other setting lives in the editor for as long as the song
+    /// is open, never in the song or its file.
+    Q_INVOKABLE void switchAB();
+    /// Makes the other setting equal to the one shown ("Copy A to B").
+    Q_INVOKABLE void copyAB();
+
+    /// The store the presets come from; the window's (shared()) until set.
+    void setPresetStore(EffectPresetStore* store) noexcept { store_ = store; }
+    [[nodiscard]] EffectPresetStore& presetStore() const noexcept { return *store_; }
+
     // ---- For a kind's own display (C++, ADR-0424) ----------------------------
     /// The open effect as the song holds it now; none while none shows.
     [[nodiscard]] const core::Effect* openEffectNow() const { return openEffect(); }
@@ -286,6 +364,10 @@ signals:
     void litChanged();
     /// The marks of the open effect's parameters changed.
     void marksChanged();
+    /// The open effect's preset or A/B changed.
+    void presetChanged();
+    /// Saving or deleting a preset failed, with the reason to show.
+    void presetFailed(const QString& message);
 
 protected:
     // What a card shows of an effect.
@@ -337,6 +419,23 @@ protected:
     virtual void hearEnd(core::EffectId id, std::size_t parameter, bool edited);
     /// How a time typed into a knob is read: the tempo at the caret.
     [[nodiscard]] virtual core::ValueReading valueReading() const;
+    /// Effect `id`'s parameters `values` set as one undo step named `name`
+    /// ("Apply preset", "Change effect" for A/B). Returns whether the song
+    /// changed. An editor that offers presets answers it.
+    virtual bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                             std::string_view name);
+    /// What names the place of the effects shown, so that A/B and the preset
+    /// chosen stay with an effect of that place ("track:2"); empty for none.
+    [[nodiscard]] virtual QString presetPlace() const { return {}; }
+    /// Forgets every A/B and preset chosen: another song is open.
+    void forgetPresets();
+    /// Hands playback `values` for effect `id` as previews, each parameter
+    /// whose value differs from the song's or was handed before in this
+    /// preview (`heard`, one a parameter, grown as needed).
+    void hearValues(core::EffectId id, std::span<const double> values, std::vector<bool>& heard);
+    /// Ends the previews `heard` of effect `id` (hearEnd()), `edited` when an
+    /// edit keeps what was heard.
+    void endHearing(core::EffectId id, std::vector<bool>& heard, bool edited);
 
     // ---- What an editor tells the base --------------------------------------------
     /// The rows the list shows now, one for each effect of the place shown, in
@@ -380,6 +479,30 @@ private:
     void syncOpen(bool placeShown);
     /// The places of section `section` of the open effect's view.
     [[nodiscard]] std::vector<std::size_t> sectionPlaces(int section) const;
+
+    // What the editor keeps of an effect beyond the song: the preset chosen
+    // last into it and its values then, and A/B.
+    struct Kept {
+        core::EffectKind kind = core::EffectKind::Utility;
+        QString preset;
+        QString presetFile; // the player's file it came from; empty for Ghostnote's
+        std::vector<double> presetValues;
+        std::vector<std::string> presetTags;
+        bool onB = false;
+        std::vector<double> other; // the setting not shown; empty until the first switch
+    };
+    [[nodiscard]] QString keptKey(core::EffectId id) const;
+    /// What is kept of the open effect; none when nothing is (or `make`).
+    [[nodiscard]] const Kept* openKept() const;
+    Kept* openKept(bool make);
+    /// The open effect's values as `values`, one undo step named `name`.
+    bool writeOpenValues(std::span<const double> values, std::string_view name);
+
+    EffectPresetStore* store_ = &EffectPresetStore::shared();
+    std::unordered_map<std::string, Kept> kept_;
+    std::vector<EffectPresetStore::Entry> presetList_;
+    std::vector<bool> presetHeard_; // the open effect's parameters a preset handed over
+    core::EffectId presetHeardId_ = 0;
 
     std::vector<Row> rows_;
     int current_ = -1;

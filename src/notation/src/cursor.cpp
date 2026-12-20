@@ -23,8 +23,14 @@ double xAt(const MeasureBox& box, double through) noexcept {
         next == box.onsets.begin() ? MeasureOnset{.at = 0.0, .x = box.x} : *std::prev(next);
     const MeasureOnset to =
         next == box.onsets.end() ? MeasureOnset{.at = 1.0, .x = box.x + box.width} : *next;
+    // Columns record the left edge. Interpolate between head centres while
+    // keeping the two barlines fixed, even before a late first note.
+    constexpr double kHalfHead = 0.59;
+    const double right = box.x + box.width;
+    const double x0 = next == box.onsets.begin() ? from.x : std::min(right, from.x + kHalfHead);
+    const double x1 = next == box.onsets.end() ? to.x : std::min(right, to.x + kHalfHead);
     const double span = to.at - from.at;
-    return span > 0.0 ? from.x + (through - from.at) / span * (to.x - from.x) : from.x;
+    return span > 0.0 ? x0 + (through - from.at) / span * (x1 - x0) : x0;
 }
 
 } // namespace

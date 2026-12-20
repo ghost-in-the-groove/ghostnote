@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
+#include <ghostnote/io/personal_library_store.hpp>
 #include <ghostnote/io/song_template_io.hpp>
 
 #include "archive.hpp"
@@ -12,6 +14,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -41,14 +44,8 @@ using MutDocPtr = std::unique_ptr<yyjson_mut_doc, MutDocDeleter>;
 using DocPtr = std::unique_ptr<yyjson_doc, DocDeleter>;
 using CStrPtr = std::unique_ptr<char, CStrDeleter>;
 
-char lowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
 bool hasTemplateExtension(const fs::path& path) {
-    std::string ext = files::utf8(path.extension());
-    std::ranges::transform(ext, ext.begin(), lowerAscii);
-    return ext == kSongTemplateExtension;
+    return core::equalsIgnoringAsciiCase(files::utf8(path.extension()), kSongTemplateExtension);
 }
 
 TemplateFileProblem makeProblem(TemplateFileProblemKind kind, std::string message,
@@ -407,10 +404,12 @@ parseSongTemplateJson(std::string_view json) {
 
 PersonalTemplateSaveResult savePersonalTemplateFile(const fs::path& path,
                                                     const core::SongTemplate& tmpl) {
-    return savePersonalTemplateFile(path, tmpl,
-                                    [](const fs::path& target, std::string_view payload) {
-                                        detail::writeFileAtomically(target, payload);
-                                    });
+    return savePersonalTemplateFile(
+        path, tmpl, [](const fs::path& target, std::string_view payload) {
+            if (auto written = writePersonalLibraryFile(target, payload); !written) {
+                throw std::runtime_error(written.error());
+            }
+        });
 }
 
 PersonalTemplateSaveResult savePersonalTemplateFile(const fs::path& path,
@@ -457,13 +456,13 @@ PersonalTemplateSaveResult savePersonalTemplateFile(const fs::path& path,
 
 std::expected<PersonalTemplateFileEntry, TemplateFileProblem>
 loadPersonalTemplateFile(const fs::path& path) {
-    auto bytes = detail::readFile(path);
-    if (!bytes) {
-        return std::unexpected(
-            makeProblem(TemplateFileProblemKind::IoError, bytes.error().message, path));
+    auto text = readPersonalLibraryFile(path);
+    if (!text || !*text) {
+        return std::unexpected(makeProblem(TemplateFileProblemKind::IoError,
+                                           text ? std::string("the file is gone") : text.error(),
+                                           path));
     }
-    auto parsed = parseSongTemplateJson(
-        std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+    auto parsed = parseSongTemplateJson(**text);
     if (!parsed) {
         TemplateFileProblem problem = std::move(parsed.error());
         problem.path = path;

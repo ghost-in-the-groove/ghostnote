@@ -1,0 +1,14 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Headroom",
+  "tags": [
+    "master",
+    "safe"
+  ],
+  "effect": {
+    "kind": "limiter",
+    "ceiling": -3,
+    "release": 300
+  }
+}

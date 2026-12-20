@@ -58,6 +58,9 @@ Item {
     /// strip is too narrow to read it beside, and tall enough for it.
     readonly property bool emptyBelow: editor.count === 0 && cards.width - cardWidth - 16 < 260
                                        && cards.height - cardHeight >= 56
+    /// The chain presets' button beside the card that adds an effect, rather
+    /// than under the sentence of an empty chain.
+    readonly property bool chainBesideCard: editor.count > 0 || emptyBelow
     readonly property int cardHeight: viewing ? 40 : Math.min(cardRoom, faces ? faceHeight : 104)
     /// The room between two cards, where the line from one to the next runs.
     readonly property int gap: 20
@@ -225,6 +228,7 @@ Item {
         footer: Item {
             width: (root.editor.count > 0 ? root.gap : 0) + root.cardWidth
                    + (root.editor.count === 0 && !root.emptyBelow ? emptyLine.width + 16 : 0)
+                   + (chainPresets.visible && root.chainBesideCard ? chainPresets.width + root.gap : 0)
                    + (rigDoor.visible ? rigDoor.width + (root.editor.count > 0 ? root.gap : 16) : 0)
             height: cards.height
 
@@ -274,6 +278,35 @@ Item {
                 }
             }
 
+            // The presets of whole chains (ADR-0457): after the card that adds
+            // an effect, or under the sentence of an empty chain beside it.
+            TextButton {
+                id: chainPresets
+
+                objectName: "effectChainPresets"
+                visible: root.editor.ready && !root.viewing
+                x: root.chainBesideCard ? addCard.x + addCard.width + root.gap : emptyLine.x
+                y: root.chainBesideCard ? (addCard.height - height) / 2
+                                        : emptyLine.y + emptyLine.height + 8
+                implicitHeight: Theme.toolSmall
+                iconPath: Icons.chevronDown
+                text: qsTr("Chain presets")
+                Accessible.name: qsTr("Presets of the whole chain")
+                ToolTip.visible: hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("Choose a whole chain of effects, or save this one")
+                onClicked: chainPresetPopup.opened ? chainPresetPopup.close()
+                                                   : chainPresetPopup.open()
+
+                EffectPresetPopup {
+                    id: chainPresetPopup
+
+                    objectName: "chainPresetPopup"
+                    y: chainPresets.height + 2
+                    chainEditor: root.editor
+                }
+            }
+
             // The door to the guitar rig the track's sound goes through
             // before this chain.
             AbstractButton {
@@ -282,7 +315,10 @@ Item {
                 objectName: "effectsRigDoor"
                 visible: root.rigName.length > 0 && !root.viewing
                 x: root.editor.count === 0 && !root.emptyBelow
-                   ? emptyLine.x + emptyLine.width + 16 : addCard.x + addCard.width + root.gap
+                   ? emptyLine.x + emptyLine.width + 16
+                   : (chainPresets.visible && root.chainBesideCard ? chainPresets.x + chainPresets.width
+                                                                   : addCard.x + addCard.width)
+                     + root.gap
                 width: Math.max(120, doorLabel.implicitWidth + 40)
                 height: Math.min(root.cardHeight, 56)
                 focusPolicy: Qt.TabFocus

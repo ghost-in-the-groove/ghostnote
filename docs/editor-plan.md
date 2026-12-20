@@ -583,11 +583,12 @@ boundary. Cancelling leaves the previous section names and range intact.
 
 ### SE-18 Group writing tools on the left
 
-Make three labelled groups easy to switch between. **Entry** covers values,
-rests, dots, tuplets, voices, chords, ties and accidentals. **Expression**
-covers bends, slides, vibrato, hammer-ons, palm mute, harmonics, dynamics
-and articulations. **Measure and structure** opens the controls in SE-19.
-Keep frequent actions visible and show a summary for a folded active group.
+Keep note values, rests, dots, tuplets, voices and chords in the toolbar
+above the score. Start the left palette with **Expression**, including
+ties, semitone changes, bends, slides, vibrato, hammer-ons, palm mute,
+harmonics, dynamics and articulations. **Measure and structure** opens
+the controls in SE-19. Both groups fold independently and summarise
+their active settings when folded.
 
 **Verify** a player can reach every group by keyboard and find its commands
 by name. Preserve custom shortcuts, active state and a usable narrow view.
@@ -617,10 +618,10 @@ silently rewriting it.
 
 ### SE-21 Control rhythm on tablature per track
 
-In Track display add Auto, Show and Hide for tablature rhythm. Auto keeps
-ADR-0041 behaviour. Show works even with notation above the tablature.
-Keep per-track view state consistent with ADR-0418, explain the voice used
-and disable the choice without tablature.
+Show a rhythm switch in Track display only for tablature alone. Rhythm is
+on by default, using the first voice with notes. Keep the choice per track
+while the song is open (ADR-0418). With notation above tablature, only
+notation carries the rhythm. Printing and PDF export follow the view.
 
 **Verify** stems, beams, dots, rests and tuplets in tab alone and combined
 view on two tracks. Check collision-free spacing and document the intended

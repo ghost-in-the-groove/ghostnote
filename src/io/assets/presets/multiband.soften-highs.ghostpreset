@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Soften the highs",
+  "tags": [
+    "highs",
+    "harsh"
+  ],
+  "effect": {
+    "kind": "multiband",
+    "high-threshold": -30,
+    "high-ratio": 3,
+    "depth": 50
+  }
+}

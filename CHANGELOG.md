@@ -24,9 +24,21 @@ writes songs.
 
 ### Files
 
+- MusicXML export puts a triplet of mixed values (eighth, eighth, sixteenth,
+  sixteenth) under one bracket, as the score does, instead of a second bracket
+  over a lone sixteenth.
 - Personal tunings or a chord library whose file cannot be read are no longer
   saved over with an empty list: you are told, and the next change you save
   keeps the damaged file beside the new one as `<name>.unreadable`.
+- Personal tunings, chords and song templates follow the same rules: an entry
+  that cannot be read is left out and named while the others load, and the
+  file is kept aside before the next save; a template file or rig index that
+  cannot be read is kept aside too rather than written over. Their files are
+  read with a size limit and written to the disk before they replace the old
+  ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
+- `ghostnote-cli chord --library FILE` lists a chord library file as the app
+  keeps it: its personal chords, favourite built-ins and the entries it could
+  not take, with `--json`.
 - A save waits up to two seconds, on Windows, for a file that something else
   holds open for a moment (a virus scanner, an indexer, a sync client) instead
   of failing with "Access is denied"; a read-only file or a folder that may
@@ -335,6 +347,9 @@ writes songs.
 - Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,
   save favourites and insert a symbol with an optional diagram.
+- `ghostnote-cli chord NAME --search --song FILE --beat N --voice N` finds the
+  positions the chord explorer shows at that beat: it leaves out the strings
+  other voices hold and spells from the key signature.
 
 - Press R or Insert for a rest. The two entry modes show examples and the
   tuplet menu shows ratios with musical brackets. Hover over the striped
@@ -506,6 +521,11 @@ writes songs.
   with the song stopped Listen plays the caret's measure and the three after it
   and stops. `render-audio --audition <track> builtin:<name>|<file>` renders the
   same, as the song after `rig-replace` renders.
+- A rig's block and an effect of a chain are edited by the same rules
+  (ADR-0464): several values set at once (`block-values`, a knob, a macro, a
+  preset) are held to their parameters' ranges for a block as for an effect,
+  where `block-values` refused them before; one value typed out of range is
+  still refused, naming the range.
 - `ghostnote-cli meters` listens inside a guitar rig: at its input after the
   trim and at its output (`--at 0:rig:1:in`, `0:rig:1:out`), and before and
   after a block on any of its paths (`0:rig:1:before:3`, `0:rig:1:after:3`);
@@ -619,6 +639,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   a key-spelled keyboard or active drum kit header with on-demand folding, faint
   ghost bars from other tracks, and two-way caret/selection sync with the
   score (`ADR-0300`).
+- The amp's Bass, Treble and Master macros show their names, translated, on
+  the effect card instead of the raw keys.
 - An effect's lanes in the lower panel and its card in the Effects tab stay
   with the effect when it is moved or another before it is removed, through
   undo and redo and in a saved song, instead of passing to whatever effect
@@ -644,6 +666,22 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   The full view shows the same macros first, and pointing at one lights the
   knobs it moves. `ghostnote-cli edit` has `effect-macro`, and `effects`
   lists the macros of each kind and where each stands in a song.
+- Presets, A/B and the player's own defaults in a rig block's header: the same
+  list, "Save" and "Save as" as a chain's effects, one "Apply preset" a
+  choice (into the snapshot shown, if one is), A/B kept while the song is open
+  and a preset of a kind that only a rig holds (cabinet, gate, octaver) allowed.
+  "Make it my default" keeps a block's values as the player's own for its kind:
+  a block of it added to a rig starts from them, in the same undo step.
+- Presets in an effect's header: Ghostnote's own for each effect of the mix
+  and a few whole chains, and the player's own, saved with tags ("Save",
+  "Save as") as files in the settings folder. Moving through the list is
+  heard at once without an undo step; choosing one sets every value as one
+  step, and a chain preset replaces the chain as one step too. A/B beside them
+  keeps a second setting of the effect while the song is open, one undo step
+  a switch, with "Copy A to B". `ghostnote-cli presets` lists them,
+  `preset-save` saves an effect or a chain, and `edit` applies one with
+  `effect-preset` (a preset's name or a `.ghostpreset` file) and
+  `chain-preset`.
 - Meters at the end of the Effects tab's strip, for the chain shown and the
   master: the level with the true peak held, the momentary loudness and the
   stereo correlation on the same decibel scale as the effects' views, with

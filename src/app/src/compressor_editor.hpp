@@ -8,20 +8,14 @@
 #include <ghostnote/core/compressor_curve.hpp>
 
 #include "compressor_geometry.hpp"
-#include <QMetaObject>
-#include <QObject>
-#include <QPointer>
-#include <QTimer>
+#include "handle_editor.hpp"
 #include <QtQml/qqmlregistration.h>
 
-#include <cstdint>
+#include <cstddef>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace ghostnote::app {
-
-class EffectEditor;
 
 /// The open compressor of an EffectEditor, as its view shows and edits
 /// it. A handle dragged is heard at once through Player::previewEffect() (a
@@ -30,14 +24,9 @@ class EffectEditor;
 /// While it is dragged the curve is the gesture's, worked out again by core;
 /// positions are shares of the display, 0 to 1 across and down, so that QML
 /// places the handles at any size.
-class CompressorEditor : public QObject {
+class CompressorEditor : public HandleEditor {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_editor.hpp")
-    Q_PROPERTY(
-        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// Whether the chain's editor has a compressor open.
-    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     /// The highest level out the display shows, in dB: 0, 6, 12, 24 or 36,
     /// grown to hold the curve and while a handle is dragged, shrunk only once
     /// no gesture runs.
@@ -57,26 +46,13 @@ class CompressorEditor : public QObject {
     /// auto makeup), in dB.
     Q_PROPERTY(double reductionAtTop READ reductionAtTop NOTIFY curveChanged)
     Q_PROPERTY(double makeup READ makeup NOTIFY curveChanged)
-    /// The handle held, or -1.
-    Q_PROPERTY(int held READ held NOTIFY heldChanged)
 
 public:
     enum Handle : int { Threshold = 0, Ratio = 1 };
     Q_ENUM(Handle)
 
-    /// How long after the wheel or a key stops a handle's move is one step.
-    static constexpr int kSettleMs = 400;
-
     explicit CompressorEditor(QObject* parent = nullptr);
-    ~CompressorEditor() override;
-    CompressorEditor(const CompressorEditor&) = delete;
-    CompressorEditor& operator=(const CompressorEditor&) = delete;
-    CompressorEditor(CompressorEditor&&) = delete;
-    CompressorEditor& operator=(CompressorEditor&&) = delete;
 
-    [[nodiscard]] EffectEditor* editor() const noexcept;
-    void setEditor(EffectEditor* editor);
-    [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] double top() const noexcept { return top_; }
     [[nodiscard]] double threshold() const noexcept;
     [[nodiscard]] double ratio() const noexcept;
@@ -87,22 +63,6 @@ public:
     [[nodiscard]] bool ratioHandle() const noexcept;
     [[nodiscard]] double reductionAtTop() const noexcept;
     [[nodiscard]] double makeup() const noexcept { return curve_.makeup(); }
-    [[nodiscard]] int held() const noexcept { return gesture_ ? gesture_->handle : -1; }
-
-    // ---- Gestures (positions are shares of the display, 0 to 1) -------------
-
-    /// A handle pressed: a drag begins.
-    Q_INVOKABLE void grab(int handle);
-    /// The handle dragged to (x, y): the threshold follows x, the ratio y.
-    Q_INVOKABLE void move(int handle, double x, double y);
-    /// The handle let go: one undo step; nothing when it is where it was.
-    Q_INVOKABLE void release(int handle);
-    /// The gesture given up: the song's values heard and drawn again.
-    Q_INVOKABLE void cancel(int handle);
-    /// The wheel or the arrows on a handle: `steps` of a dB of threshold
-    /// (`fine`, a tenth), or an eighth of an octave of ratio; one step once
-    /// they rest kSettleMs.
-    Q_INVOKABLE void nudge(int handle, double steps, bool fine);
 
     /// Where a level out stands up the display, 0 at the bottom, 1 at `top()`.
     Q_INVOKABLE [[nodiscard]] double yOf(double outputDb) const noexcept;
@@ -118,44 +78,30 @@ public:
     // ---- What the display draws (C++) -----------------------------------------
     /// The level out at each of CompressorLevels, in dB.
     [[nodiscard]] std::span<const float> output() const noexcept { return curve_.output(); }
-    /// Bumped each time what the display draws changes.
-    [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
     [[nodiscard]] const core::CompressorCurve& curve() const noexcept { return curve_; }
-    /// The values as shown, in the order of CompressorParameter; none while
-    /// no compressor is open.
-    [[nodiscard]] std::span<const double> shown() const noexcept { return shown_; }
 
 signals:
-    void editorChanged();
-    void activeChanged();
     void curveChanged();
-    void heldChanged();
+
+protected:
+    [[nodiscard]] bool hasHandle(int handle) const noexcept override {
+        return handle == Threshold || handle == Ratio;
+    }
+    [[nodiscard]] std::size_t parameterOf(int handle) const noexcept override;
+    /// The threshold follows x, the ratio y.
+    [[nodiscard]] std::optional<double> valueAt(int handle, double x,
+                                                double y) const noexcept override;
+    /// `steps` of a dB of threshold (`fine`, a tenth), or an eighth of an octave
+    /// of ratio.
+    [[nodiscard]] double nudged(int handle, double value, double steps,
+                                bool fine) const noexcept override;
+    void shownChanged() override;
 
 private:
-    struct Gesture {
-        int handle = 0;
-        double from = 0.0;
-        double now = 0.0;
-        bool settling = false; // the wheel or keys: committed once they rest
-    };
-
-    void sync();
-    [[nodiscard]] std::span<const double> songValues() const;
-    [[nodiscard]] static std::size_t parameterOf(int handle) noexcept;
-    /// The handle's gesture drawn and heard as `value`.
-    void show(double value);
-    void commit();
     void refit();
 
-    QPointer<EffectEditor> editor_;
-    std::vector<QMetaObject::Connection> connections_;
-    bool active_ = false;
-    std::vector<double> shown_;
     core::CompressorCurve curve_;
-    std::optional<Gesture> gesture_;
-    QTimer settle_;
     double top_ = 0.0;
-    std::uint64_t version_ = 0;
 };
 
 } // namespace ghostnote::app

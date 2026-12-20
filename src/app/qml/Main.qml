@@ -3955,12 +3955,7 @@ ApplicationWindow {
                     visible: window.panelVisible("note-effects")
                     document: score
                     editor: caretEditor
-                    notesByClick: window.notesByClick
-                    dimInactiveVoices: windowState.dimInactiveVoices
-                    onNotesByClickRequested: window.notesByClick = !window.notesByClick
-                    onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     onMeasureRequested: scoreView.openMeasurePopupAtCaret()
-                    onChordRequested: scoreView.openChordPopupAtCaret()
                     onTextRequested: scoreView.openTextPopupAtCaret()
                     onLyricsRequested: scoreView.openLyricsPopupAtCaret()
                     onOpenedChanged: panelLayout.noteEffects.open = opened

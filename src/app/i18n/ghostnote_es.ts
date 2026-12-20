@@ -1062,6 +1062,26 @@
 <context>
     <name>CommandBar</name>
     <message>
+        <source>Go to a measure or section</source>
+        <translation>Ir a un compás o sección</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Guardado</translation>
+    </message>
+    <message>
+        <source>Not saved</source>
+        <translation>Sin guardar</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Cambios sin guardar</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
         <source>Pause</source>
         <translation>Pausa</translation>
     </message>
@@ -1103,7 +1123,7 @@
     </message>
     <message>
         <source>Time</source>
-        <translation>Tiempo transcurrido</translation>
+        <translation>Tiempo</translation>
     </message>
     <message>
         <source>Tempo — Open written tempo map</source>
@@ -1565,6 +1585,18 @@
         </translation>
     </message>
     <message>
+        <source>Chain presets</source>
+        <translation>Preajustes de cadena</translation>
+    </message>
+    <message>
+        <source>Presets of the whole chain</source>
+        <translation>Preajustes de la cadena completa</translation>
+    </message>
+    <message>
+        <source>Choose a whole chain of effects, or save this one</source>
+        <translation>Elige una cadena de efectos completa, o guarda esta</translation>
+    </message>
+    <message>
         <source>Rig: %1</source>
         <translation>Rig: %1</translation>
     </message>
@@ -1636,6 +1668,50 @@
         <translation>Anular %1</translation>
     </message>
     <message>
+        <source>%1 (changed)</source>
+        <translation>%1 (cambiado)</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>Presets of %1</source>
+        <translation>Preajustes de %1</translation>
+    </message>
+    <message>
+        <source>Choose a preset, hearing each as you go, or save these values</source>
+        <translation>Elige un preajuste, oyendo cada uno al pasar, o guarda estos valores</translation>
+    </message>
+    <message>
+        <source>Setting %1 of two: switch to the other</source>
+        <translation>Ajuste %1 de dos: cambia al otro</translation>
+    </message>
+    <message>
+        <source>Switch to setting B</source>
+        <translation>Cambiar al ajuste B</translation>
+    </message>
+    <message>
+        <source>Switch to setting A</source>
+        <translation>Cambiar al ajuste A</translation>
+    </message>
+    <message>
+        <source>A → B</source>
+        <translation>A → B</translation>
+    </message>
+    <message>
+        <source>B → A</source>
+        <translation>B → A</translation>
+    </message>
+    <message>
+        <source>Copy A to B</source>
+        <translation>Copiar A en B</translation>
+    </message>
+    <message>
+        <source>Copy B to A</source>
+        <translation>Copiar B en A</translation>
+    </message>
+    <message>
         <source>Reset</source>
         <translation>Restablecer</translation>
     </message>
@@ -1650,6 +1726,89 @@
     <message>
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectPresetPopup</name>
+    <message>
+        <source>Find a chain preset</source>
+        <translation>Buscar un preajuste de cadena</translation>
+    </message>
+    <message>
+        <source>Find a preset</source>
+        <translation>Buscar un preajuste</translation>
+    </message>
+    <message>
+        <source>Chain presets</source>
+        <translation>Preajustes de cadena</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Preajustes</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Yours</source>
+        <translation>Tuyos</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>Borrar %1</translation>
+    </message>
+    <message>
+        <source>No preset has those words.</source>
+        <translation>Ningún preajuste tiene esas palabras.</translation>
+    </message>
+    <message>
+        <source>No preset yet.</source>
+        <translation>Aún no hay preajustes.</translation>
+    </message>
+    <message>
+        <source>Its effects differ from the chain&apos;s: heard once chosen.</source>
+        <translation>Sus efectos no son los de la cadena: se oye al elegirlo.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>Write these values over %1</source>
+        <translation>Escribir estos valores sobre %1</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Guardar como…</translation>
+    </message>
+    <message>
+        <source>Make it my default</source>
+        <translation>Hacerlo mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from these values</source>
+        <translation>Los bloques nuevos de este tipo parten de estos valores</translation>
+    </message>
+    <message>
+        <source>Forget my default</source>
+        <translation>Olvidar mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>New blocks of this kind start from the usual values again</source>
+        <translation>Los bloques nuevos de este tipo vuelven a partir de los valores de siempre</translation>
+    </message>
+    <message>
+        <source>Name of the preset</source>
+        <translation>Nombre del preajuste</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Etiquetas, separadas por comas</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>
@@ -1684,50 +1843,6 @@
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
-    </message>
-    <message>
-        <source>Whole</source>
-        <translation>Redonda</translation>
-    </message>
-    <message>
-        <source>Half</source>
-        <translation>Blanca</translation>
-    </message>
-    <message>
-        <source>Quarter</source>
-        <translation>Negra</translation>
-    </message>
-    <message>
-        <source>Eighth</source>
-        <translation>Corchea</translation>
-    </message>
-    <message>
-        <source>16th</source>
-        <translation>Semicorchea</translation>
-    </message>
-    <message>
-        <source>32nd</source>
-        <translation>Fusa</translation>
-    </message>
-    <message>
-        <source>64th</source>
-        <translation>Semifusa</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Con puntillo</translation>
-    </message>
-    <message>
-        <source>%1-tuplet</source>
-        <translation>Grupo de %1</translation>
-    </message>
-    <message>
-        <source>V%1</source>
-        <translation>V%1</translation>
-    </message>
-    <message>
-        <source>Write</source>
-        <translation>Escribir</translation>
     </message>
     <message>
         <source>Slur</source>
@@ -1770,32 +1885,12 @@
         <translation>Mantener</translation>
     </message>
     <message>
-        <source>Voice %1</source>
-        <translation>Voz %1</translation>
-    </message>
-    <message>
-        <source>Entry</source>
-        <translation>Entrada</translation>
-    </message>
-    <message>
         <source>Expression</source>
         <translation>Expresión</translation>
     </message>
     <message>
-        <source>Measure</source>
-        <translation>Compás</translation>
-    </message>
-    <message>
         <source>Measure and structure</source>
         <translation>Compás y estructura</translation>
-    </message>
-    <message>
-        <source>Triplet</source>
-        <translation>Tresillo</translation>
-    </message>
-    <message>
-        <source>Other tuplets (%1 to %2)</source>
-        <translation>Otros grupos irregulares (%1 a %2)</translation>
     </message>
     <message>
         <source>Raise a semitone (sharp)</source>
@@ -2966,6 +3061,30 @@
     <message>
         <source>Loading…</source>
         <translation>Cargando…</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Snap to the zoom level and tuplets</source>
+        <translation>Ajustar según el zoom y los grupos irregulares</translation>
+    </message>
+    <message>
+        <source>Snap and insert notes at %1</source>
+        <translation>Ajustar e insertar notas de %1</translation>
+    </message>
+    <message>
+        <source>Shorten note</source>
+        <translation>Acortar nota</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Lengthen note</source>
+        <translation>Alargar nota</translation>
     </message>
     <message>
         <source>Show only pitches in use</source>
@@ -6101,6 +6220,14 @@
         <source>Sets the audio file format used by one-click export and preselected in the export dialog.</source>
         <translation>Establece el formato de archivo de audio usado en la exportación rápida y preseleccionado en el diálogo de exportación.</translation>
     </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
+    </message>
+    <message>
+        <source>Choose the colours used by the active theme.</source>
+        <translation>Elige los colores del tema activo.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -6115,10 +6242,6 @@
     <message>
         <source>Settings</source>
         <translation>Configuración</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Restablecer</translation>
     </message>
     <message>
         <source>Reset %1</source>
@@ -6620,10 +6743,6 @@
         <translation>Requiere reiniciar</translation>
     </message>
     <message>
-        <source>Search settings (e.g. theme, metronome, export)…</source>
-        <translation>Buscar ajustes (p. ej. tema, metrónomo, exportar)…</translation>
-    </message>
-    <message>
         <source>Search settings</source>
         <translation>Buscar ajustes</translation>
     </message>
@@ -7120,6 +7239,42 @@
     <message>
         <source>Default audio export format</source>
         <translation>Formato predeterminado de exportación de audio</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compacta</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Cómoda</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately</source>
+        <translation>Los cambios se aplican al instante</translation>
+    </message>
+    <message>
+        <source>Theme and colour</source>
+        <translation>Tema y color</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Interfaz</translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation>Mezclador</translation>
+    </message>
+    <message>
+        <source>Score preview</source>
+        <translation>Vista previa de la partitura</translation>
+    </message>
+    <message>
+        <source>Animate the cursor without sound</source>
+        <translation>Animar el cursor sin sonido</translation>
+    </message>
+    <message>
+        <source>Pause the preview</source>
+        <translation>Pausar la vista previa</translation>
     </message>
 </context>
 <context>
@@ -7976,6 +8131,45 @@
     </message>
 </context>
 <context>
+    <name>ScoreBarline</name>
+    <message>
+        <source>Start the next system here</source>
+        <translation>Iniciar aquí el siguiente sistema</translation>
+    </message>
+    <message>
+        <source>Keep together if space allows</source>
+        <translation>Mantener juntos si caben</translation>
+    </message>
+    <message>
+        <source>Start a new system here</source>
+        <translation>Iniciar aquí un sistema nuevo</translation>
+    </message>
+    <message>
+        <source>Start a new page here</source>
+        <translation>Iniciar aquí una página nueva</translation>
+    </message>
+    <message>
+        <source>Remove break</source>
+        <translation>Quitar salto</translation>
+    </message>
+    <message>
+        <source>Keep selected measures together</source>
+        <translation>Mantener juntos los compases seleccionados</translation>
+    </message>
+    <message>
+        <source>Measures per system</source>
+        <translation>Compases por sistema</translation>
+    </message>
+    <message>
+        <source>Restore automatic breaks</source>
+        <translation>Restablecer los saltos automáticos</translation>
+    </message>
+    <message>
+        <source>Loop selected measures</source>
+        <translation>Repetir en bucle los compases seleccionados</translation>
+    </message>
+</context>
+<context>
     <name>ScoreOrientationMenu</name>
     <message>
         <source>Horizontal</source>
@@ -8139,6 +8333,14 @@
     <message>
         <source>Remove the text</source>
         <translation>Quitar el texto</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
     </message>
 </context>
 <context>
@@ -8306,30 +8508,6 @@
         <translation>Ritmo en tablatura</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Automático</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Mostrar</translation>
-    </message>
-    <message>
-        <source>Hide</source>
-        <translation>Ocultar</translation>
-    </message>
-    <message>
-        <source>Show rhythm on tablature only when standard notation is hidden</source>
-        <translation>Mostrar ritmo en la tablatura solo cuando la notación estándar está oculta</translation>
-    </message>
-    <message>
-        <source>Always show rhythm on tablature, even under standard notation</source>
-        <translation>Mostrar siempre el ritmo en la tablatura, incluso bajo la notación estándar</translation>
-    </message>
-    <message>
-        <source>Hide rhythm on tablature even when shown alone</source>
-        <translation>Ocultar el ritmo en la tablatura incluso cuando se muestra sola</translation>
-    </message>
-    <message>
         <source>Sound</source>
         <translation>Sonido</translation>
     </message>
@@ -8397,10 +8575,6 @@
     <message>
         <source>Tablature rhythm: first voice with notes.</source>
         <translation>Ritmo en tablatura: primera voz con notas.</translation>
-    </message>
-    <message>
-        <source>Show tablature for rhythm; uses first voice with notes.</source>
-        <translation>Muestra la tablatura para el ritmo; usa la primera voz con notas.</translation>
     </message>
     <message>
         <source>Mute</source>
@@ -8866,6 +9040,21 @@
     <message>
         <source>Written measures shown once; playback follows repeats.</source>
         <translation>Los compases escritos se muestran una vez; la reproducción sigue las repeticiones.</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeGallery</name>
+    <message>
+        <source>Apply these colours to the current theme.</source>
+        <translation>Aplica estos colores al tema actual.</translation>
+    </message>
+    <message>
+        <source>Use this theme and its saved palette.</source>
+        <translation>Usa este tema con su paleta guardada.</translation>
+    </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
     </message>
 </context>
 <context>
@@ -10279,6 +10468,10 @@
 <context>
     <name>ghostnote::app::ChordLibraryModel</name>
     <message>
+        <source>Some of your chords could not be read and were left out (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>Algunos de tus acordes no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
         <source>Your chord library could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
         <translation>No se pudo leer tu biblioteca de acordes (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
     </message>
@@ -10322,6 +10515,25 @@
             <numerusform>Una cadena tiene como máximo %n efecto.</numerusform>
             <numerusform>Una cadena tiene como máximo %n efectos.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>A chain with no effect makes no preset.</source>
+        <translation>Una cadena sin efectos no hace un preajuste.</translation>
+    </message>
+    <message>
+        <source>A preset needs a name of 1 to %1 characters.</source>
+        <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::EffectEditor</name>
+    <message>
+        <source>My default</source>
+        <translation>Mi valor por defecto</translation>
+    </message>
+    <message>
+        <source>A preset needs a name of 1 to %1 characters.</source>
+        <translation>Un preajuste necesita un nombre de 1 a %1 caracteres.</translation>
     </message>
 </context>
 <context>
@@ -10437,6 +10649,74 @@
     <message>
         <source>Starve</source>
         <translation>Ahogo</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Treble</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>Equilibrio</translation>
+    </message>
+    <message>
+        <source>Blend</source>
+        <translation>Combinación</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>Cruce</translation>
+    </message>
+    <message>
+        <source>Dry</source>
+        <translation>Seco</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Primera</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Level 1</source>
+        <translation>Nivel 1</translation>
+    </message>
+    <message>
+        <source>Level 2</source>
+        <translation>Nivel 2</translation>
+    </message>
+    <message>
+        <source>Level 3</source>
+        <translation>Nivel 3</translation>
+    </message>
+    <message>
+        <source>Level 4</source>
+        <translation>Nivel 4</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modo</translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation>Rango</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Segunda</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
     </message>
 </context>
 <context>
@@ -10612,6 +10892,106 @@
     <message>
         <source>Ambience</source>
         <translation>Ambiente</translation>
+    </message>
+    <message>
+        <source>Gentle glue</source>
+        <translation>Pegamento suave</translation>
+    </message>
+    <message>
+        <source>Even picking</source>
+        <translation>Púa pareja</translation>
+    </message>
+    <message>
+        <source>Steady bass</source>
+        <translation>Bajo firme</translation>
+    </message>
+    <message>
+        <source>Drum punch</source>
+        <translation>Pegada de batería</translation>
+    </message>
+    <message>
+        <source>Warm tape</source>
+        <translation>Cinta cálida</translation>
+    </message>
+    <message>
+        <source>Tube edge</source>
+        <translation>Filo de válvula</translation>
+    </message>
+    <message>
+        <source>Gentle warmth</source>
+        <translation>Calidez suave</translation>
+    </message>
+    <message>
+        <source>Lo-fi crush</source>
+        <translation>Aplastado lo-fi</translation>
+    </message>
+    <message>
+        <source>Snappy attack</source>
+        <translation>Ataque vivo</translation>
+    </message>
+    <message>
+        <source>Tighter tails</source>
+        <translation>Colas más cortas</translation>
+    </message>
+    <message>
+        <source>More room</source>
+        <translation>Más sala</translation>
+    </message>
+    <message>
+        <source>Transparent catch</source>
+        <translation>Tope transparente</translation>
+    </message>
+    <message>
+        <source>Loud master</source>
+        <translation>Máster fuerte</translation>
+    </message>
+    <message>
+        <source>Headroom</source>
+        <translation>Margen</translation>
+    </message>
+    <message>
+        <source>Even out</source>
+        <translation>Igualar</translation>
+    </message>
+    <message>
+        <source>Tame the lows</source>
+        <translation>Domar los graves</translation>
+    </message>
+    <message>
+        <source>Soften the highs</source>
+        <translation>Suavizar los agudos</translation>
+    </message>
+    <message>
+        <source>Mono check</source>
+        <translation>Comprobar en mono</translation>
+    </message>
+    <message>
+        <source>Mono lows</source>
+        <translation>Graves en mono</translation>
+    </message>
+    <message>
+        <source>Wider</source>
+        <translation>Más ancho</translation>
+    </message>
+    <message>
+        <source>Six decibels down</source>
+        <translation>Seis decibelios menos</translation>
+    </message>
+    <message>
+        <source>Clean guitar polish</source>
+        <translation>Guitarra limpia pulida</translation>
+    </message>
+    <message>
+        <source>Tight bass</source>
+        <translation>Bajo ajustado</translation>
+    </message>
+    <message>
+        <source>Lead in a space</source>
+        <translation>Solista en un espacio</translation>
+    </message>
+    <message>
+        <source>Master finish</source>
+        <translation>Acabado de máster</translation>
     </message>
 </context>
 <context>
@@ -12512,6 +12892,10 @@
         <translation>No se pudieron leer tus afinaciones personales (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
     </message>
     <message>
+        <source>Some of your personal tunings could not be read and were left out (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
+        <translation>Algunas de tus afinaciones personales no se pudieron leer y se dejaron fuera (%1). El archivo se deja como está; el próximo cambio que guardes lo aparta y empieza uno nuevo.</translation>
+    </message>
+    <message>
         <source>The unreadable tunings file was kept as %1.</source>
         <translation>El archivo de afinaciones ilegible se guardó como %1.</translation>
     </message>
@@ -13399,6 +13783,10 @@
         <translation>Aplicar preajuste</translation>
     </message>
     <message>
+        <source>Apply chain preset</source>
+        <translation>Aplicar preajuste de cadena</translation>
+    </message>
+    <message>
         <source>Add rig</source>
         <translation>Añadir rig</translation>
     </message>
@@ -14229,6 +14617,13 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::SongTemplateChooser</name>
+    <message>
+        <source>The unreadable template file was kept as %1.</source>
+        <translation>El archivo de plantilla ilegible se guardó como %1.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::TempoMap</name>
     <message>
         <source>Whole note</source>
@@ -14408,6 +14803,66 @@
     <message>
         <source>Colour-blind safe</source>
         <translation>Para daltonismo</translation>
+    </message>
+    <message>
+        <source>Violet</source>
+        <translation>Violeta</translation>
+    </message>
+    <message>
+        <source>Ocean</source>
+        <translation>Océano</translation>
+    </message>
+    <message>
+        <source>Jade</source>
+        <translation>Jade</translation>
+    </message>
+    <message>
+        <source>Coral</source>
+        <translation>Coral</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Tinta</translation>
+    </message>
+    <message>
+        <source>Clay</source>
+        <translation>Arcilla</translation>
+    </message>
+    <message>
+        <source>Olive</source>
+        <translation>Oliva</translation>
+    </message>
+    <message>
+        <source>Burgundy</source>
+        <translation>Burdeos</translation>
+    </message>
+    <message>
+        <source>Ultraviolet</source>
+        <translation>Ultravioleta</translation>
+    </message>
+    <message>
+        <source>Glacier</source>
+        <translation>Glaciar</translation>
+    </message>
+    <message>
+        <source>Aurora</source>
+        <translation>Aurora</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Amarillo</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cian</translation>
+    </message>
+    <message>
+        <source>Lime</source>
+        <translation>Lima</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
     </message>
 </context>
 <context>

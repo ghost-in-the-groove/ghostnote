@@ -639,6 +639,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   a key-spelled keyboard or active drum kit header with on-demand folding, faint
   ghost bars from other tracks, and two-way caret/selection sync with the
   score (`ADR-0300`).
+- The amp's Bass, Treble and Master macros show their names, translated, on
+  the effect card instead of the raw keys.
 - An effect's lanes in the lower panel and its card in the Effects tab stay
   with the effect when it is moved or another before it is removed, through
   undo and redo and in a saved song, instead of passing to whatever effect

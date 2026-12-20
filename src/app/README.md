@@ -506,3 +506,5 @@ SE-11. Pinch and Ctrl+wheel use paper coordinates independent of page gaps. The 
 SE-12. Double-click a heading or use Edit > Page heading to add an empty field. Shift+Enter inserts a line, Enter applies and Escape cancels. Page layout and PDF share the printed lines.
 
 SE-13. Write offers Add measure on the final beat. Right can append one measure when enabled in Preferences. Escape dismisses the target and a held key cannot grow the song.
+
+SE-14. Show voice gaps controls the patterned overlay and its numbered edges. The preference persists across sessions without changing the song or its print layout.

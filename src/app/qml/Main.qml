@@ -4024,6 +4024,7 @@ ApplicationWindow {
             editor: caretEditor
             notesByClick: window.notesByClick
             onLeaveWrite: window.notesByClick = false
+            showVoiceGaps: windowState.showVoiceGaps
             extendOnWriteAdvance: windowState.extendOnWriteAdvance
             dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until

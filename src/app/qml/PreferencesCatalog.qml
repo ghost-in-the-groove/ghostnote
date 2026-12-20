@@ -200,6 +200,14 @@ QtObject {
             keywords: "right write extend measure derecha ampliar compás"
         },
         {
+            prefId: "showVoiceGaps",
+            categoryId: "editor",
+            sectionId: "",
+            title: qsTr("Show voice gaps"),
+            description: qsTr("Mark the remaining time of incomplete voices on the score."),
+            keywords: "gap voice remaining hueco voz tiempo"
+        },
+        {
             prefId: "keyPreset",
             categoryId: "editor",
             sectionId: "",

@@ -47,6 +47,7 @@ Item {
     /// Dim notes belonging to voices other than the caret's active voice;
     /// off, every voice shows in full, voices 2 to 4 in their colours.
     property bool extendOnWriteAdvance: false
+    property bool showVoiceGaps: true
     property bool dimInactiveVoices: true
     readonly property list<color> voiceInks: dimInactiveVoices
                                              ? []
@@ -1538,7 +1539,7 @@ Item {
                             // strong as the caret's while every voice shows. Over
                             // the page and never in it, so never printed.
                             Repeater {
-                                model: root.document.pageCount > 0
+                                model: root.showVoiceGaps && root.document.pageCount > 0
                                        && root.document.measureIssueCount > 0
                                        ? root.document.gapMarks(sheet.index) : []
 
@@ -1595,7 +1596,7 @@ Item {
                                         id: line
 
                                         objectName: "gapLine"
-                                        visible: gap.modelData.polyphonic
+                                        visible: true
                                         x: badge.width / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness

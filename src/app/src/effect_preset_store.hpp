@@ -21,6 +21,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -77,6 +78,13 @@ public:
     /// parameter in order: a file's every value; a table preset's named
     /// values over `now`'s. Empty when the entry opens nothing into it.
     [[nodiscard]] static std::vector<double> valuesFor(const Entry& entry, const core::Effect& now);
+
+    /// The tag that makes a player's preset the player's own default for its
+    /// kind: a block of that kind starts from it (ADR-0457).
+    static constexpr std::string_view kDefaultTag = "default";
+    /// The player's own default for `kind`: the first of the player's presets
+    /// of the kind (by title) tagged kDefaultTag that opens; none for no such file.
+    [[nodiscard]] std::optional<Entry> defaultOf(core::EffectKind kind);
 
     /// Writes `preset` into the folder as a new file named after it, or over
     /// the player's file `replace`. Returns the file's name, or why nothing

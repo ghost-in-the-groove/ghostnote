@@ -60,8 +60,22 @@ store.
    equal. Another song, or another document, forgets it; undo does not move
    it.
 8. **`EffectPresetStore`** (the app) is plain C++ over io's library, shared
-   by every editor; the rig's editor does not offer presets yet
-   (`presetsOffered()`), slice 23 of ADR-0441 turns it on.
+   by every editor, the rig's included (item 9).
+9. **A rig's blocks have them too** (ADR-0441, slice 23). The rig's editor
+   turns on `presetsOffered()`: a block opened into all its values has the
+   same header, list, "Save" and A/B as a chain's effect, through the same
+   store. A preset is written to the block as "Apply preset" (the rig's, or
+   the snapshot's when one is shown), leaving what a macro drives to the
+   macro. A/B is kept for the rig and snapshot shown, by the block's
+   identifier (an identifier names a block only within its rig). A single
+   effect's preset may now hold a kind that sits only in a rig (a cabinet,
+   a gate, an octaver...); a chain preset still may not.
+10. **The player's own default for a kind** is a preset of theirs tagged
+    `default` ("Make it my default" in the list; "Forget my default" deletes
+    the file); there is no second format. A block of that kind added to a
+    rig is made from its values in the same "Add block"
+    (`addRigBlock(..., start)`); Reset and the command line keep the kind's
+    own values. A chain's effects have no such default yet.
 
 ## Consequences
 

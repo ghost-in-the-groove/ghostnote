@@ -1731,8 +1731,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         and a path around them all; a drag near the edge scrolls the board and
         one on bare ground moves the view; in a low panel with a block's view
         open the bar of blocks folds by itself
-  - [ ] Each block opened into all its parameters, with its own presets and
-        the player's own defaults for it
+  - [x] Each block opened into all its parameters, with its own presets and
+        the player's own defaults for it (ADR-0441 slice 23, ADR-0457: the
+        effects' presets and A/B in the block's header; "Make it my default")
   - [ ] Audio cables only: what MOD's MIDI and control cables do, Ghostnote does
         with the score's marks, the lanes and the macros
   - [ ] Every gesture one undo step; the board's keys in the command palette;

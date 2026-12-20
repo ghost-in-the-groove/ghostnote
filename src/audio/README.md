@@ -420,7 +420,7 @@ Five targets with different rules:
   to sleep when the song is taken, so their tails ring on (ADR-0410); a rig
   made anew for a change of its structure runs the processors of the blocks
   the change left in place, shared with the rig it replaces and decided on
-  the worker (`Rig::keep()`, `EffectChain::adopt()`), taking as it first
+  the worker (`Rig::keep()`, `EffectChain::keep()`), taking as it first
   runs whether they rang (ADR-0410, section 4); a rig's blocks are timed on
   the audio thread only while it is measured (`Rig::measure()`,
   `Player::measureRig()`), read through a ring as the meters are

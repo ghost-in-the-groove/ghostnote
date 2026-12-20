@@ -595,3 +595,58 @@ TEST_CASE("SE-19 ScoreView: chord and beat text symbols still open ChordPopup an
     INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(fx.warnings.isEmpty());
 }
+
+TEST_CASE("Score pointer integration across measures and barlines", "[app][score_pointer]") {
+    ScoreViewFixture fx;
+    auto& doc = fx.document;
+    auto* paper = symbolHighlight(fx.scoreView, 0)->parentItem();
+    const double scale =
+        fx.scoreView->property("unit").toDouble() * fx.scoreView->property("shownZoom").toDouble();
+    const auto location = [&](int index, bool bar) {
+        const auto box = doc.measureBox(0, index);
+        REQUIRE(box.isValid());
+        const auto at = QPointF(bar ? box.right() : box.center().x(), box.center().y());
+        return paper->mapToScene(at * scale);
+    };
+    quint64 stamp = 100;
+    auto send = [&](QEvent::Type type, QPointF pos, Qt::MouseButtons buttons,
+                    Qt::KeyboardModifiers keys = Qt::NoModifier) {
+        QMouseEvent mouse(type, pos, pos, fx.window.mapToGlobal(pos),
+                          type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, keys);
+        mouse.setTimestamp(stamp += 25);
+        QCoreApplication::sendEvent(&fx.window, &mouse);
+        QCoreApplication::processEvents();
+    };
+    const auto tap = [&](int index, Qt::KeyboardModifiers keys) {
+        const auto p = location(index, false);
+        send(QEvent::MouseMove, p, Qt::NoButton, keys);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton, keys);
+        send(QEvent::MouseButtonRelease, p, Qt::NoButton, keys);
+    };
+    SECTION("Double click and reverse range") {
+        tap(1, Qt::NoModifier);
+        tap(1, Qt::NoModifier);
+        REQUIRE(doc.hasSelection());
+        CHECK(doc.selectionFirst() == 1);
+        CHECK(doc.selectionLast() == 1);
+        tap(0, Qt::ControlModifier);
+        CHECK(doc.selectionFirst() == 0);
+        CHECK(doc.selectionLast() == 1);
+        tap(2, Qt::ShiftModifier);
+        CHECK(doc.selectionFirst() == 1);
+        CHECK(doc.selectionLast() == 2);
+    }
+    SECTION("Move a measure to the next system") {
+        const auto p = location(0, true);
+        send(QEvent::MouseMove, p, Qt::NoButton);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+        send(QEvent::MouseMove, p + QPointF(0, 40), Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, p + QPointF(0, 40), Qt::NoButton);
+        REQUIRE(settle([&] { return !doc.busy(); }));
+        doc.caretToMeasure(1);
+        CHECK(doc.caretBreak() == static_cast<int>(ScoreDocument::Break::System));
+        CHECK(doc.measureBox(0, 1).y() > doc.measureBox(0, 0).y());
+    }
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
+}

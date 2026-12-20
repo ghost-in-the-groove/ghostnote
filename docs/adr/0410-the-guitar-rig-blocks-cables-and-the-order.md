@@ -211,8 +211,8 @@ kept processor itself: nothing is copied or swapped on the audio thread.
 What a block was made of that is not a value makes it anew, as a block of
 another kind does: a capture of another file or size, a cabinet of other
 files or blend, a
-delay made for tempi whose slowest whole note is longer (it needs more
-room), and a block keyed by the notes (a gate, which was handed the notes
+delay made with other room for the slowest whole note of its tempi (the
+processor weighs it, `madeAs()`), and a block keyed by the notes (a gate, which was handed the notes
 and its lead as the rig was made). A track whose sound is made anew for
 its layers (section 7) lends its rigs' blocks too; a track whose sound
 changed otherwise does not. Rig changes during the song (ADR-0432) are
@@ -223,7 +223,7 @@ Why it is safe, thread by thread:
 
 - *Where.* The worker preparing the song decides it: it makes the new rig
   whole, then, for each block kept, puts the older processor in the place of
-  the one it made (`Rig::keep()`, `EffectChain::adopt()`), only if both move
+  the one it made (`Rig::keep()`, `EffectChain::keep()`), only if both move
   alike (the same parameters along lanes, the bypass along one or not), so
   that the chain made for the new one fits the old. The new rig is not
   running: no thread but the worker sees it until it is handed over.

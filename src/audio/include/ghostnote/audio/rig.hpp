@@ -236,9 +236,10 @@ public:
     /// made of) that the change left in place keep the sound they hold
     /// (ADR-0410, section 4): each block of `donor` with the same identifier
     /// and kind runs here in place of the one made, wherever it moved to,
-    /// and takes `rig`'s values as update() hands them. A block keyed by
-    /// the notes, a capture of another file or size, a cabinet of other
-    /// responses, or a delay made for a slower tempo is made anew. Returns
+    /// and takes `rig`'s values as update() hands them. A capture of another
+    /// file or size, a cabinet of other responses, or an effect its chain
+    /// cannot keep (EffectChain::keep(): a block keyed by the notes, a delay
+    /// made for a slower tempo) is made anew. Returns
     /// how many blocks it kept. Never touches what the audio thread runs
     /// but through atomics, and allocates nothing the audio thread frees.
     std::size_t keep(const Rig& donor, const core::Rig& rig);
@@ -476,9 +477,6 @@ private:
     std::size_t blocks_ = 0;
     std::vector<core::EffectKind> kinds_;
     std::vector<core::RigBlockId> ids_;
-    // The longest a whole note lasts in the tempi it was made for, which a
-    // delay's room is made for (keep()).
-    double whole_ = 0.0;
     std::vector<std::vector<core::RigCable>> cables_; // as written
     // What it reads from the score (ADR-0427), when a block does: the
     // parameters each block follows, the notes lane and the earliness they

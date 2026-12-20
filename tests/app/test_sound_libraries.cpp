@@ -14,7 +14,7 @@
 #include <memory>
 
 TEST_CASE("The sound library panel can open with a transient audio controller") {
-    ghostnote::app::AudioController audio;
+    AudioController audio;
     QQmlEngine engine;
     QQmlComponent panel(&engine);
     panel.loadFromModule("Ghostnote.App", "SoundLibraries");

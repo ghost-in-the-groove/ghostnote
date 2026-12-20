@@ -11,6 +11,7 @@
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
@@ -444,6 +445,163 @@ TEST_CASE("score lanes: a gate on a threshold works on any sound", "[audio][rig]
         }
         CHECK(got == out);
     }
+}
+
+TEST_CASE("score lanes: a level gate's trigger filter ignores rumble and hiss and opens on pick "
+          "attack",
+          "[audio][rig][gate]") {
+    Effect gate = Effect::of(EffectKind::Gate);
+    gate.values[GateP::kMode] = static_cast<double>(ghostnote::core::GateMode::Level);
+    gate.values[GateP::kThreshold] = -30.0;
+    gate.values[GateP::kHysteresis] = 6.0;
+    gate.values[GateP::kAttack] = 1.0;
+    gate.values[GateP::kHold] = 20.0;
+    gate.values[GateP::kRelease] = 50.0;
+    gate.values[GateP::kRange] = -80.0;
+    const CoreRig rig = rigOf({gate});
+    const auto db = [](double level) {
+        return static_cast<float>(std::pow(10.0, level / 20.0));
+    };
+    const auto sine = [](std::size_t n, double hz, float amp) {
+        std::vector<float> out(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            out[i] = amp * static_cast<float>(std::sin(2.0 * std::numbers::pi * hz *
+                                                       static_cast<double>(i) / kRate));
+        }
+        return out;
+    };
+    const auto run = [&](std::vector<float> left, std::size_t block = 480) {
+        AudioRig engine(rig, kRate, false);
+        for (std::size_t at = 0; at < left.size(); at += block) {
+            engine.process(std::span(left).subspan(at, std::min(block, left.size() - at)), {});
+        }
+        return left;
+    };
+    const auto peakIn = [](const std::vector<float>& frames, std::size_t from, std::size_t to) {
+        float m = 0.0f;
+        for (std::size_t i = from; i < to; ++i) {
+            m = std::max(m, std::abs(frames[i]));
+        }
+        return m;
+    };
+    const float amp = db(-20.0); // 10 dB above the -30 dB threshold
+    constexpr std::size_t kHalf = 24000;
+
+    // Low-frequency hum and rumble stay far below the trigger band: shut by 80 dB.
+    for (const double hz : {60.0, 120.0, 12000.0}) {
+        INFO("sine at " << hz << " Hz");
+        std::vector<float> input = sine(kHalf, hz, amp);
+        // Gentle 10 ms fade-in so a high-frequency tone tests steady rejection,
+        // not a step transient at frame 0.
+        for (std::size_t i = 0; i < 480; ++i) {
+            input[i] *= static_cast<float>(i) / 480.0f;
+        }
+        const std::vector<float> out = run(input);
+        CHECK(peakIn(out, 0, kHalf) <= 1.01e-4f * peakIn(input, 0, kHalf));
+    }
+
+    // A pick-attack tone at the exact same level opens the gate and passes
+    // unfiltered after the 1 ms attack.
+    {
+        const std::vector<float> input = sine(kHalf, 2000.0, amp);
+        const std::vector<float> out = run(input);
+        for (std::size_t i = 200; i < kHalf; ++i) {
+            REQUIRE(out[i] == input[i]);
+        }
+    }
+
+    // Continuous 60 Hz rumble with a 5 ms 2 kHz pick-attack burst: shut before,
+    // open and bit-exact unfiltered (rumble included) during the burst, and
+    // shut again after hold and release expire.
+    {
+        std::vector<float> input = sine(2 * kHalf, 60.0, amp);
+        constexpr std::size_t kBurstStart = 12000;
+        constexpr std::size_t kBurstFrames = 240;
+        for (std::size_t i = 0; i < kBurstFrames; ++i) {
+            input[kBurstStart + i] +=
+                amp * static_cast<float>(std::sin(2.0 * std::numbers::pi * 2000.0 *
+                                                  static_cast<double>(i) / kRate));
+        }
+        const std::vector<float> out = run(input);
+        CHECK(peakIn(out, 0, kBurstStart) <= 1.01e-4f * peakIn(input, 0, kBurstStart));
+        for (std::size_t i = kBurstStart + 120; i < kBurstStart + kBurstFrames; ++i) {
+            REQUIRE(out[i] == input[i]);
+        }
+        CHECK(peakIn(out, 20000, 2 * kHalf) <= 1.01e-4f * peakIn(input, 20000, 2 * kHalf));
+    }
+
+    // Stereo: rumble on both sides stays shut; a pick-attack tone on the right
+    // side alone opens both channels without filtering either one.
+    {
+        std::vector<float> inLeft = sine(kHalf, 60.0, amp);
+        std::vector<float> inRight = sine(kHalf, 60.0, amp);
+        for (std::size_t i = 12000; i < kHalf; ++i) {
+            inRight[i] = amp * static_cast<float>(std::sin(2.0 * std::numbers::pi * 2000.0 *
+                                                           static_cast<double>(i) / kRate));
+        }
+        std::vector<float> left = inLeft;
+        std::vector<float> right = inRight;
+        AudioRig engine(rig, kRate, true, {},
+                        [](EffectKind) noexcept { return ghostnote::core::KindWidth::Either; });
+        for (std::size_t at = 0; at < kHalf; at += 480) {
+            engine.process(std::span(left).subspan(at, 480), std::span(right).subspan(at, 480));
+        }
+        CHECK(peakIn(left, 0, 12000) <= 1.01e-4f * amp);
+        CHECK(peakIn(right, 0, 12000) <= 1.01e-4f * amp);
+        for (std::size_t i = 12200; i < kHalf; ++i) {
+            REQUIRE(left[i] == inLeft[i]);
+            REQUIRE(right[i] == inRight[i]);
+        }
+    }
+}
+
+TEST_CASE("score lanes: a level gate's trigger filter is deterministic across block sizes and "
+          "resets",
+          "[audio][rig][gate]") {
+    Effect gate = Effect::of(EffectKind::Gate);
+    gate.values[GateP::kMode] = static_cast<double>(ghostnote::core::GateMode::Level);
+    gate.values[GateP::kThreshold] = -30.0;
+    gate.values[GateP::kHysteresis] = 6.0;
+    gate.values[GateP::kAttack] = 1.0;
+    gate.values[GateP::kHold] = 20.0;
+    gate.values[GateP::kRelease] = 50.0;
+    gate.values[GateP::kRange] = -80.0;
+    const CoreRig rig = rigOf({gate});
+    constexpr std::size_t kFrames = 24000;
+    std::vector<float> input(kFrames);
+    for (std::size_t i = 0; i < kFrames; ++i) {
+        const double t = static_cast<double>(i) / kRate;
+        input[i] = 0.1f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 60.0 * t));
+        if (i >= 6000 && i < 6480) {
+            input[i] += 0.1f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 2000.0 * t));
+        }
+    }
+    const auto runWith = [&](AudioRig& engine, std::size_t block) {
+        std::vector<float> out = input;
+        for (std::size_t at = 0; at < out.size(); at += block) {
+            engine.process(std::span(out).subspan(at, std::min(block, out.size() - at)), {});
+        }
+        return out;
+    };
+    AudioRig fresh(rig, kRate, false);
+    const std::vector<float> expected = runWith(fresh, 480);
+    for (const std::size_t block : {std::size_t{1}, std::size_t{64}, std::size_t{4801}}) {
+        INFO("blocks of " << block);
+        AudioRig cut(rig, kRate, false);
+        CHECK(runWith(cut, block) == expected);
+    }
+
+    // After warming up the trigger filter and follower, sleep() must clear all
+    // state so the next pass matches a brand-new rig sample-for-sample.
+    AudioRig reused(rig, kRate, false);
+    std::vector<float> warmup(4800);
+    for (std::size_t i = 0; i < warmup.size(); ++i) {
+        warmup[i] = 0.5f * static_cast<float>(std::sin(2.0 * std::numbers::pi * 2000.0 *
+                                                       static_cast<double>(i) / kRate));
+    }
+    reused.process(warmup, {});
+    reused.sleep();
+    CHECK(runWith(reused, 480) == expected);
 }
 
 TEST_CASE("score lanes: a parameter follows the notes", "[audio][rig][gate]") {

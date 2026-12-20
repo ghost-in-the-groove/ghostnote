@@ -2395,20 +2395,22 @@ this is. Every task keeps to the first's limits.
 Open the same score in Guitar Pro 8 and Ghostnote. The player should hear
 the same performance, from the attack of a single string to the sound of
 the band through the master effects. Compare against Guitar Pro's Realistic
-Sound Engine (RSE) at each stage. Finding a bank or playing its samples
-alone proves very little about the result.
+Sound Engine (RSE) at each stage using the
+[reference scores and acceptance criteria](adr/0467-rse-playback-parity.md).
 
 Start with a clean electric guitar. Carry one phrase through import, playback
 and export before adding more instruments. Use the existing sampler, mixer
 and rig where they fit (Milestones 4, 8 and 9). No plug-in host is required.
-Each task below gets a reproducible check. Repeat the instrument and effect
-tasks one family or effect at a time until the reference set passes.
+Each task below gets a reproducible check. For each mismatch, keep the
+failing example, correct the import or playback and run it again. Work on
+one instrument family or effect per pull request until the reference set
+passes.
 
 ### Establish the reference
 
 - [ ] **RSE-01** Check the terms for local bank access and comparison
       renders separately. Record the permitted uses and the versions they
-      cover before enabling either. Keep third-party assets out of packages,
+      cover before enabling either. Keep Guitar Pro assets out of packages,
       songs, tests and CI.
 - [ ] **RSE-02** Write short original scores, pin the Guitar Pro and standard
       bank versions and list the cases each must pass. Reserve unseen phrases
@@ -2420,11 +2422,13 @@ tasks one family or effect at a time until the reference set passes.
 
 ### Find and play a local bank
 
-- [ ] **RSE-04** Discover the installed standard bank and user-selected
-      folders in the background. List sets, versions and duplicates through
-      the CLI without decoding audio. Test a moved library and a rescan.
-- [ ] **RSE-05** Read a bounded `.gp7bank` directory and its sample map in
-      place. Fuzz the reader with generated archives. Reject invalid ranges,
+- [ ] **RSE-04** Find Guitar Pro's standard library automatically and scan
+      user-selected folders in the background. List sets, versions and
+      duplicates through the CLI without decoding audio. Check a moved
+      library and an incremental rescan.
+- [ ] **RSE-05** Resolve a set from its JSON description. Read the
+      `AMARCHIVE` directory and `Samples.xml` inside a `.gp7bank` in place.
+      Fuzz the reader with generated archives. Reject invalid ranges,
       oversized maps and references outside the bank.
 - [ ] **RSE-06** Decode one referenced Ogg Vorbis sample on a worker and
       play a dry note. Compare pitch, attack, level and release with the
@@ -2432,9 +2436,9 @@ tasks one family or effect at a time until the reference set passes.
 - [ ] **RSE-07** Resolve a track's chosen sound in the player and renderer.
       Report the actual source and any fallback. Removing the library and
       opening the song again must preserve the choice and keep it playable.
-- [ ] **RSE-08** In audio settings, list detected libraries and folders for
-      SF2, SF3 and SFZ alongside local Guitar Pro banks. Add, rescan or
-      forget a folder without changing its files. Show unsupported versions.
+- [ ] **RSE-08** In audio settings, list detected SF2, SF3 and SFZ files
+      alongside local Guitar Pro banks. Add, rescan or forget a folder
+      without changing its files. Show unsupported versions.
 - [ ] **RSE-09** Search, preview and assign sounds per track. Cancelling a
       preview restores the old sound. Undo, save and reopen a choice without
       storing machine paths in the song.
@@ -2470,18 +2474,18 @@ tasks one family or effect at a time until the reference set passes.
 
 ### Match the processed track and the band
 
-- [ ] **RSE-21** Measure one pedal at a time against the dry phrase. Check
-      bypass, order and control ranges against the import in ADR-0433.
-- [ ] **RSE-22** Compare clean, crunch and high-gain amps and cabinets at
+- [ ] **RSE-21** Match one pedal at a time using the same dry phrase.
+      Check bypass, order and control ranges against the import in ADR-0433.
+- [ ] **RSE-22** Match clean, crunch and high-gain amps and cabinets at
       several input levels. Check the rig receives the undriven instrument.
 - [ ] **RSE-23** Match track EQ, compression, modulation and time effects,
       including tracks without an amp. Compare transients and effect tails.
 - [ ] **RSE-24** Change bank and rig together during a phrase (ADR-0435).
       Check automation, sounding notes and tails across a switch, a repeat,
       a seek and an A-B loop.
-- [ ] **RSE-25** Compare faders, pan, sends and buses with isolated tracks
+- [ ] **RSE-25** Match faders, pan, sends and buses with isolated tracks
       and a band mix. Verify a muted track and a moving fader.
-- [ ] **RSE-26** Compare the mix with mastering bypassed and enabled.
+- [ ] **RSE-26** Match the mix with mastering bypassed and enabled.
       Identify the contribution of each master effect and check headroom,
       stereo balance and loudness.
 

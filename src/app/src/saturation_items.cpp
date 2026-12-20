@@ -2,8 +2,10 @@
 #include "saturation_items.hpp"
 
 #include "compressor_geometry.hpp"
+#include "eq_geometry.hpp"
 #include "geometry_node.hpp"
 #include "meter_bars.hpp"
+#include "multiband_geometry.hpp"
 #include "saturation_geometry.hpp"
 #include <QQuickWindow>
 #include <QSGGeometry>
@@ -265,6 +267,86 @@ QSGNode* SaturationHarmonicsItem::updatePaintNode(QSGNode* old, UpdatePaintNodeD
         }
         fillGeometryNode(child(root, 2), vertices, bar_);
     }
+    return root;
+}
+
+// ---- The splits ----------------------------------------------------------------
+
+SaturationSplitsItem::SaturationSplitsItem(QQuickItem* parent) : QQuickItem(parent) {
+    setFlag(ItemHasContents, true);
+}
+
+void SaturationSplitsItem::setEditor(SaturationSplitEditor* editor) {
+    if (editor == editor_) {
+        return;
+    }
+    for (const QMetaObject::Connection& connection : connections_) {
+        disconnect(connection);
+    }
+    connections_.clear();
+    editor_ = editor;
+    if (editor_) {
+        connections_.push_back(
+            connect(editor_, &SaturationSplitEditor::curveChanged, this, &QQuickItem::update));
+        connections_.push_back(
+            connect(editor_, &SaturationSplitEditor::selectedChanged, this, &QQuickItem::update));
+    }
+    update();
+    emit editorChanged();
+}
+
+void SaturationSplitsItem::setGrid(const QColor& colour) {
+    change(this, grid_, colour, &SaturationSplitsItem::paletteChanged);
+}
+void SaturationSplitsItem::setRegion(const QColor& colour) {
+    change(this, region_, colour, &SaturationSplitsItem::paletteChanged);
+}
+void SaturationSplitsItem::setPicked(const QColor& colour) {
+    change(this, picked_, colour, &SaturationSplitsItem::paletteChanged);
+}
+void SaturationSplitsItem::setSplit(const QColor& colour) {
+    change(this, split_, colour, &SaturationSplitsItem::paletteChanged);
+}
+
+void SaturationSplitsItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (newGeometry.size() != oldGeometry.size()) {
+        update();
+    }
+}
+
+QSGNode* SaturationSplitsItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
+    QSGNode* root = old;
+    if (root == nullptr) {
+        root = new QSGNode;
+        // Back to front: the grid, the columns, the one picked, the splits.
+        root->appendChildNode(newGeometryNode(QSGGeometry::DrawLines));
+        for (int i = 0; i < 3; ++i) {
+            root->appendChildNode(newGeometryNode(QSGGeometry::DrawTriangles));
+        }
+    }
+    ++paints_;
+    const EqAxes axes = bandAxes(width(), height());
+    const qreal ratio = window() != nullptr ? window()->effectiveDevicePixelRatio() : 1.0;
+    thread_local std::vector<ArcVertex> vertices;
+    const auto paint = [&](int at, const QColor& colour, auto&& build) {
+        vertices.clear();
+        build();
+        fillGeometryNode(child(root, at), vertices, colour);
+    };
+    const bool shows = editor_ && editor_->active() && width() > 0.0 && height() > 0.0;
+    const BandSpans spans = shows ? editor_->spans() : BandSpans{};
+    const unsigned all = (1U << spans.count) - 1U;
+    const unsigned picked =
+        shows ? (1U << static_cast<unsigned>(std::max(editor_->selected(), 0))) & all : 0U;
+    paint(0, grid_, [&] {
+        if (shows) {
+            appendEqFrequencyGrid(vertices, axes, ratio);
+        }
+    });
+    paint(1, region_, [&] { appendBandColumns(vertices, spans, axes, all & ~picked); });
+    paint(2, picked_, [&] { appendBandColumns(vertices, spans, axes, picked); });
+    paint(3, split_, [&] { appendCrossoverLines(vertices, spans, axes, 1.5); });
     return root;
 }
 

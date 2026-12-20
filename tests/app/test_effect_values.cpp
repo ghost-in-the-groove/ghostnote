@@ -6,6 +6,7 @@
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/names.hpp>
 
 #include "decibel_scale.hpp"
 #include "effect_view.hpp"
@@ -40,20 +41,15 @@ using ghostnote::core::EffectKind;
 using ghostnote::core::EffectParameter;
 using ghostnote::core::ParameterUnit;
 
-constexpr auto kKinds = std::to_array<EffectKind>({
-    EffectKind::Utility,
-    EffectKind::Equalizer,
-    EffectKind::Compressor,
-    EffectKind::Saturation,
-    EffectKind::Reverb,
-    EffectKind::Delay,
-    EffectKind::TransientShaper,
-    EffectKind::Limiter,
-    EffectKind::Multiband,
-    EffectKind::Overdrive,
-    EffectKind::Distortion,
-    EffectKind::Fuzz,
-});
+// Every kind there is: a new one is held to what these tests ask of the others.
+std::vector<EffectKind> allKinds() {
+    std::vector<EffectKind> kinds;
+    for (std::size_t k = 0; k < ghostnote::core::kEnumCount<EffectKind>; ++k) {
+        kinds.push_back(static_cast<EffectKind>(k));
+    }
+    return kinds;
+}
+const std::vector<EffectKind> kKinds = allKinds();
 
 // The values a knob of `parameter` is tried at: its ends, its default and a
 // few points between.

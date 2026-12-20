@@ -43,7 +43,9 @@ Item {
     property point start
     property point end
     property int modifiers: 0
+    readonly property bool copying: !!(modifiers & (Qt.ControlModifier | Qt.AltModifier))
     property bool vertical: false
+    HoverHandler { enabled: root.dragging && root.copying; cursorShape: Qt.DragCopyCursor }
     property bool cancelled: false
     property var preview: ({})
     property int heard: -1
@@ -53,7 +55,7 @@ Item {
     function plan(apply: bool): var {
         const a = Qt.point(start.x / unit, start.y / unit);
         const b = Qt.point(end.x / unit, end.y / unit);
-        return ScoreNotePicker.drag(document, pageIndex, a, b, vertical, apply);
+        return ScoreNotePicker.drag(document, pageIndex, a, b, vertical, apply, copying, !!(modifiers & Qt.ShiftModifier));
     }
     Timer {
         id: sample
@@ -94,8 +96,8 @@ Item {
             dragging = true;
             gestureStarted();
         }
-        if (moving && dragging && !(modifiers & Qt.AltModifier)) {
-            if (vertical)
+        if (moving && dragging) {
+            if (vertical && !copying)
                 end = Qt.point(start.x, at.y);
             if (!sample.running)
                 sample.start();
@@ -122,11 +124,8 @@ Item {
         const a = Qt.point(start.x / unit, start.y / unit);
         const b = Qt.point(end.x / unit, end.y / unit);
         if (moving) {
-            if (modifiers & Qt.AltModifier)
-                ScoreNotePicker.drop(document, pageIndex, a, b, true);
-            else
-                plan(true);
-        } else if (modifiers & Qt.AltModifier) {
+            plan(true);
+        } else if (copying) {
             ScoreNotePicker.copyMeasure(document, pageIndex, a, b);
         } else {
             ScoreNotePicker.marquee(document, pageIndex, Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y),

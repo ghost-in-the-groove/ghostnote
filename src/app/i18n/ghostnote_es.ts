@@ -8434,6 +8434,10 @@
         <source>Note dynamics</source>
         <translation>Dinámica de la nota</translation>
     </message>
+    <message>
+        <source>Insert %1 measure(s) before %2</source>
+        <translation>Insertar %1 compás(es) antes de %2</translation>
+    </message>
 </context>
 <context>
     <name>SignatureFields</name>
@@ -15151,6 +15155,10 @@
     <message>
         <source> · Measure %1 + %2 · Length %3</source>
         <translation> · Compás %1 + %2 · Duración %3</translation>
+    </message>
+    <message>
+        <source>Copy %1 · </source>
+        <translation>Copiar %1 · </translation>
     </message>
 </context>
 </TS>

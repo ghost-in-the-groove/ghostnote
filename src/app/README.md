@@ -494,3 +494,5 @@ SE-05. Vertical drags lock the written time, check the destination string or dru
 SE-06. Horizontal drags keep pitch fixed and show the measure, offset and tied duration. An occupied beat, partial tie or incompatible tuplet refuses the move.
 
 SE-07. Drag a measure number or Shift-click another number to extend a range. The viewport scrolls at its edges and the timeline shades each played occurrence of the selection.
+
+SE-08. Ctrl or Alt with a drag copies the note. Hold Shift too for its chord. Drag a selected measure number with Ctrl to insert the range before the destination without replacing the clipboard.

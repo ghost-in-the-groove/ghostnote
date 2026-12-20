@@ -1368,6 +1368,72 @@ Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duratio
     return makeResultEntry(ws, outcome.caret, edit_names::kAddNote);
 }
 
+Entry copyRollNotes(const Song& song, const RollNoteRef& source, std::size_t measure,
+                    Fraction offset, bool chord) {
+    checkTrackStaffMeasureVoice(song, source.track, source.staff, source.measure, source.voice);
+    const auto& staff = song.track(source.track).staff(source.staff);
+    const auto& beats = staff.measure(source.measure).voices[source.voice].beats;
+    Caret caret{.track = source.track,
+                .staff = source.staff,
+                .measure = source.measure,
+                .voice = source.voice,
+                .beat = source.beat};
+    if (source.beat >= beats.size() || source.note >= beats[source.beat].notes.size() ||
+        measure >= song.measureCount() || offset < Fraction{} ||
+        offset >= song.measureHeader(measure).timeSignature.measureLength()) {
+        return refuse(caret, Refusal::NothingAtCaret);
+    }
+    const auto& beat = beats[source.beat];
+    const TieChains ties(song, staff, source.voice);
+    MeasureWorkspace workspace(song, source.track, source.staff);
+    for (std::size_t i = 0; i < beat.notes.size(); ++i) {
+        if (!chord && i != source.note) {
+            continue;
+        }
+        const auto& n = beat.notes[i];
+        if (n.effects.tiedFromPrevious) {
+            return refuse(caret, Refusal::NothingAtCaret);
+        }
+        const auto length = ties.lengthFrom({source.measure, source.beat, i});
+        auto remaining = length + offset;
+        for (auto m = measure; remaining > Fraction{}; ++m) {
+            if (m >= song.measureCount() || staff.measure(m).repeat != MeasureRepeat::None) {
+                return refuse(caret, Refusal::OutOfRange);
+            }
+            const auto start = m == measure ? offset : Fraction{};
+            Fraction pos;
+            for (const auto& b : staff.measure(m).voices[source.voice].beats) {
+                if (pos >= remaining) {
+                    break;
+                }
+                pos += b.duration.length();
+                if (!b.isRest() && pos > start) {
+                    return refuse(caret, Refusal::NothingAtCaret);
+                }
+            }
+            remaining -= song.measureHeader(m).timeSignature.measureLength();
+        }
+        StringChoice pref;
+        std::optional<int> fret;
+        if (n.position) {
+            pref = {.present = true, .value = n.position->string};
+            fret = n.position->fret;
+        }
+        const auto result = insertNoteIntoWorkspace(
+            song, workspace, source.track, source.staff, source.voice, measure, offset,
+            n.pitch.midiNumber(), length,
+            {.has = length == beat.duration.length(), .value = beat.duration}, n.effects, pref,
+            n.effects.fingering != Finger::None, false, fret);
+        if (result.refused || result.alreadyPresent) {
+            return refuse(caret, result.refused.value_or(Refusal::NothingAtCaret));
+        }
+        if (i == source.note) {
+            caret = result.caret;
+        }
+    }
+    return makeResultEntry(workspace, caret, "Copy notes");
+}
+
 Entry removeRollNote(const Song& song, const RollNoteRef& ref) {
     checkTrackStaffMeasureVoice(song, ref.track, ref.staff, ref.measure, ref.voice);
     const Track& track = song.track(ref.track);

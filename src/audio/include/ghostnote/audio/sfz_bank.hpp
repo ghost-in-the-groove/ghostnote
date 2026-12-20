@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,6 +21,12 @@
 namespace ghostnote::audio {
 
 struct SfzData;
+
+/// A decoded recording for instruments supplied entirely in memory.
+struct MonoRecording {
+    std::vector<float> frames;
+    double rate = 0.0;
+};
 
 /// The tracks an SFZ instrument plays; another bank plays the rest.
 enum class SfzTracks : std::uint8_t {
@@ -93,6 +100,10 @@ readSfzTechniques(const std::filesystem::path& path);
 /// core.
 class SfzBank final : public SoundBank {
 public:
+    /// Sample identifiers are opaque keys, never file paths. No disk fallback.
+    [[nodiscard]] static std::expected<std::shared_ptr<const SfzBank>, std::string>
+    fromSamples(SfzProgram program, std::map<std::string, MonoRecording> samples, std::string name);
+
     /// Reads an .sfz file and the samples it names. Samples that cannot be
     /// read are listed in missingSamples() and their regions left out. Fails
     /// with a message when the file cannot be read or no region is left.

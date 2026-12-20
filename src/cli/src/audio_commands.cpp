@@ -5,6 +5,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/gp_bank.hpp>
 #include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/microphone_input.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
@@ -988,9 +989,9 @@ soundBankFrom(const std::string& soundFont, const std::vector<SfzChoice>& sfz = 
     std::vector<audio::SfzLayerSpec> layers;
     layers.reserve(sfz.size());
     for (const SfzChoice& choice : sfz) {
-        layers.push_back({.path = choice.file, .tracks = choice.tracks});
+        layers.push_back({.path = files::pathFromUtf8(choice.file), .tracks = choice.tracks});
     }
-    return audio::openSoundBankChain(std::move(bank), layers);
+    return audio::openSoundBankChain(std::move(bank), layers, audio::openSampleBank);
 }
 
 // A path as a JSON string, or null when it is empty.
@@ -1004,8 +1005,7 @@ void writePath(JsonWriter& json, std::string_view name, const std::string& path)
 }
 
 constexpr const char* kSfzHelp =
-    "Play tracks with this SFZ instrument: all but the percussion ones, or with guitars= "
-    "or basses= only those. Repeatable; a later one takes its tracks from the earlier";
+    "Local SFZ or licensed .gp7bank for pitched tracks, guitars= or basses=. Repeatable, last wins";
 
 struct RenderAudioOptions {
     std::string file;
@@ -1878,7 +1878,7 @@ int runLibraries(bool json, const LibraryOptions& options) {
             out.beginObject()
                 .field("format", entry.format)
                 .field("file", files::utf8(entry.path))
-                .field("discoveryOnly", entry.format == "gp7bank")
+                .field("discoveryOnly", false)
                 .field("sameName", entry.sameName)
                 .field("installedVersion", entry.version)
                 .endObject();
@@ -1887,8 +1887,7 @@ int runLibraries(bool json, const LibraryOptions& options) {
         std::cout << out.text() << '\n';
     } else {
         for (const auto& entry : scan.entries) {
-            std::cout << entry.format << '\t' << files::utf8(entry.path)
-                      << (entry.format == "gp7bank" ? " (discovery only)" : "") << '\n';
+            std::cout << entry.format << '\t' << files::utf8(entry.path) << '\n';
         }
         std::cout << std::format("{} candidates, {} sets, {} unavailable{}\n", scan.entries.size(),
                                  scan.sets.size(), scan.unavailable,
@@ -1976,7 +1975,7 @@ void writeTechniques(JsonWriter& json, const audio::SfzBank& bank) {
 
 int runSfz(bool json, const SfzOptions& options) {
     const auto started = std::chrono::steady_clock::now();
-    const auto bank = audio::SfzBank::open(options.file);
+    const auto bank = audio::openSampleBank(files::pathFromUtf8(options.file));
     if (!bank) {
         return fail(bank.error());
     }
@@ -2265,7 +2264,8 @@ void addAudioCommands(CLI::App& app, Context& context) {
         ->capture_default_str();
     renderAudio->add_option("--soundfont", rendering->soundFont,
                             "Play the tracks with this SoundFont (SF2 or SF3)");
-    renderAudio->add_option("--sfz", rendering->sfz, kSfzHelp)->type_name("[TRACKS=]FILE");
+    renderAudio->add_option("--sfz,--gp-bank", rendering->sfz, kSfzHelp)
+        ->type_name("[TRACKS=]FILE");
     renderAudio->add_flag("--events", rendering->events,
                           "List the note events dispatched, with their sample frames");
     renderAudio
@@ -2341,7 +2341,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
                           "Click one measure of beats before playback starts");
     playCommand->add_option("--soundfont", playing->soundFont,
                             "Play the tracks with this SoundFont (SF2 or SF3)");
-    playCommand->add_option("--sfz", playing->sfz, kSfzHelp)->type_name("[TRACKS=]FILE");
+    playCommand->add_option("--sfz,--gp-bank", playing->sfz, kSfzHelp)->type_name("[TRACKS=]FILE");
     auto* playLoop =
         playCommand->add_option("--loop", playing->loop, "Loop from FROM to TO seconds")
             ->expected(2)
@@ -2408,8 +2408,8 @@ void addAudioCommands(CLI::App& app, Context& context) {
     soundFont->callback([&context, font] { context.exitCode = runSoundFont(context.json, *font); });
 
     auto sfz = std::make_shared<SfzOptions>();
-    auto* sfzCommand = app.add_subcommand("sfz", "Read an SFZ instrument and its samples");
-    sfzCommand->add_option("file", sfz->file, "An .sfz file")->required();
+    auto* sfzCommand = app.add_subcommand("sfz", "Read a local SFZ or GP bank");
+    sfzCommand->add_option("file", sfz->file, "An .sfz or licensed .gp7bank file")->required();
     sfzCommand->callback([&context, sfz] { context.exitCode = runSfz(context.json, *sfz); });
 
     auto render = std::make_shared<RenderOptions>();

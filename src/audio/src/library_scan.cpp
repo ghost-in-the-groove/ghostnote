@@ -139,8 +139,7 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<boo
         fs::recursive_directory_iterator it(absolute, ec);
         while (!ec && it != fs::recursive_directory_iterator{}) {
             if (++visits > kMaxVisits ||
-                result.entries.size() + result.sets.size() == kMaxEntries ||
-                cancelled()) {
+                result.entries.size() + result.sets.size() == kMaxEntries || cancelled()) {
                 result.truncated = true;
                 break;
             }

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[[case]]
+name = 'gp_bank_unavailable'
+run = 'sfz {out}/missing-local.gp7bank'
+exit = 1
+stderr = 'Guitar Pro'

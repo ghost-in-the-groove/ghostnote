@@ -24,7 +24,9 @@ std::shared_ptr<const SoundBank> stackSoundBanks(std::shared_ptr<const SoundBank
 }
 
 std::expected<std::shared_ptr<const SoundBank>, std::string>
-openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs) {
+openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs,
+                   std::expected<std::shared_ptr<const SfzBank>, std::string> (*openInstrument)(
+                       const std::filesystem::path&)) {
     std::vector<SfzLayer> layers;
     layers.reserve(specs.size());
     for (std::size_t i = 0; i < specs.size(); ++i) {
@@ -35,7 +37,8 @@ openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLay
             }
         }
         if (!instrument) {
-            auto opened = SfzBank::open(specs[i].path);
+            auto opened =
+                openInstrument ? openInstrument(specs[i].path) : SfzBank::open(specs[i].path);
             if (!opened) {
                 return std::unexpected(opened.error());
             }

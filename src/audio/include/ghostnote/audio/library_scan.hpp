@@ -29,7 +29,7 @@ struct LibraryScan {
 [[nodiscard]] std::vector<std::filesystem::path> libraryRoots();
 
 /// Worker-side directory listing only. A candidate has not been validated.
-/// Guitar Pro banks are listed for identification only and never opened.
+/// A Guitar Pro bank is opened only by explicit local instrument selection.
 [[nodiscard]] LibraryScan scanLibraries(std::span<const std::filesystem::path> roots,
                                         const std::atomic<bool>* stop = nullptr);
 

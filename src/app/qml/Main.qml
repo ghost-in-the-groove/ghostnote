@@ -4197,7 +4197,11 @@ ApplicationWindow {
                         tab: 1
                         onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
-                        onEffectsRequested: effectChain.show()
+                        onEffectsRequested: {
+                            effectChain.openId = 0;
+                            effectChain.chain = "track";
+                            effectChain.show();
+                        }
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
                         onSendRequested: (track, bus) => effectChain.showSend(track, bus)
                         onMixLaneRequested: (track, parameter, measure) => {

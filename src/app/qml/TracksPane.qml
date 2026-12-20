@@ -14,8 +14,9 @@ Item {
     /// A mix automation indicator was clicked: open Piano roll on that track
     /// and lane ("volume" or "pan").
     signal mixLaneRequested(int track, string parameter)
-    /// The tuning button was clicked: open Song and track on that track's tuning.
+    /// The tuning button was clicked: open Track on that track's tuning.
     signal tuningRequested(int track)
+    signal effectsRequested(int track)
     /// Ask the host window to open the Add track dialog.
     signal addTrackRequested()
 
@@ -35,7 +36,7 @@ Item {
     readonly property bool controls: !folded && side >= 238
     readonly property bool showPan: controls && side >= minimum
     readonly property bool instruments: !timeline && side >= 460
-    readonly property int volumeWidth: Math.max(70, Math.min(184, side - (showPan ? 192 : 135)
+    readonly property int volumeWidth: Math.max(60, Math.min(184, side - (showPan ? 231 : 172)
                                                           - (names ? 84 : 0) - (instruments ? 96 : 0)))
     readonly property int minRowHeight: 30
     readonly property int maxRowHeight: 120
@@ -126,70 +127,6 @@ Item {
         elide: Text.ElideRight
     }
 
-    component MixToggle: AbstractButton {
-        id: toggle
-
-        property string tip
-        property color tint
-
-        implicitWidth: 22
-        implicitHeight: 22
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: tip
-        Accessible.checked: checked
-        ToolTip.visible: hovered
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: tip
-
-        background: Rectangle {
-            radius: Theme.radiusSmall - 1
-            color: toggle.checked ? toggle.tint : toggle.hovered ? Theme.pressed : Theme.hover
-            border.width: toggle.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
-        }
-        contentItem: Label {
-            text: toggle.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: Theme.fontCaption
-            font.weight: Font.DemiBold
-            color: toggle.checked ? Theme.accentText : Theme.inkSoft
-        }
-    }
-
-    component AutomationDot: AbstractButton {
-        id: dot
-
-        property color hue
-        property string tip
-
-        implicitWidth: 14
-        implicitHeight: 22
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        Accessible.role: Accessible.Button
-        Accessible.name: tip
-        ToolTip.visible: hovered || visualFocus
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: tip
-
-        background: Rectangle {
-            anchors.centerIn: parent
-            width: dot.hovered || dot.visualFocus ? 9 : 6
-            height: width
-            radius: width / 2
-            color: dot.hue
-            border.width: dot.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
-        }
-
-        HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-        }
-    }
-
     // Column header band, aligned with the row columns below.
     Rectangle {
         id: columnHeader
@@ -249,6 +186,7 @@ Item {
                 visible: root.showPan
                 text: qsTr("Pan")
             }
+            Item { visible: root.controls; Layout.preferredWidth: 24 }
             HeaderLabel {
                 visible: root.instruments
                 Layout.preferredWidth: 88
@@ -485,9 +423,6 @@ Item {
 
             readonly property color hue: Theme.trackHue(index)
             readonly property bool current: root.activeIndex === index
-            readonly property var mixLanes: modelData.mixLane ?? ({})
-            readonly property bool hasVolumeAuto: mixLanes.volume !== undefined
-            readonly property bool hasPanAuto: mixLanes.pan !== undefined
             property bool renaming: false
 
             function rename() {
@@ -613,122 +548,32 @@ Item {
                     }
                 }
 
-                // Score visibility eye: calm and borderless at rest so active rows stand out.
-                IconButton {
-                    objectName: "trackVisibleButton"
-                    visible: root.controls
-                    Layout.preferredWidth: root.rowButtonSize
-                    Layout.preferredHeight: root.rowButtonSize
-                    padding: Math.max(4, Math.round((root.rowButtonSize - root.rowIconSize) / 2))
-                    iconPath: row.modelData.visible ? Icons.eye : Icons.eyeOff
-                    enabled: !row.modelData.visible || row.modelData.canHide === true
-                    opacity: !row.modelData.visible ? 0.55
-                             : hovered || visualFocus || row.current ? 0.92 : 0.72
-                    tip: row.modelData.visible
-                         ? (row.modelData.canHide ? qsTr("Hide from score")
-                                                  : qsTr("At least one track stays shown"))
-                         : qsTr("Show in score")
-                    onClicked: root.document.toggleTrackVisible(row.index)
-                }
-
-                // Audio Mute and Solo.
-                Row {
-                    visible: root.controls
-                    Layout.preferredWidth: 48
-                    spacing: 4
-
-                    MixToggle {
-                        objectName: "trackMuteButton"
-                        implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
-                        text: qsTr("M", "mute")
-                        tip: qsTr("Mute")
-                        checked: row.modelData.mute
-                        tint: Theme.danger
-                        onClicked: root.document.setTrackMix(row.index, volume.value, pan.value,
-                                                             !row.modelData.mute, row.modelData.solo)
-                    }
-                    MixToggle {
-                        objectName: "trackSoloButton"
-                        implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
-                        text: qsTr("S", "solo")
-                        tip: qsTr("Solo")
-                        checked: row.modelData.solo
-                        tint: Theme.solo
-                        onClicked: root.document.setTrackMix(row.index, volume.value, pan.value,
-                                                             row.modelData.mute, !row.modelData.solo)
-                    }
-                }
-
-                Item {
-                    readonly property int faderHeight: root.rowHeight < 36 ? 26 : root.rowHeight < 42 ? 30 : 34
-
-                    Layout.preferredWidth: root.volumeWidth
-                    Layout.preferredHeight: faderHeight
-                    visible: root.controls
-
-                    TrackMeterFader {
-                        id: volume
-
-                        objectName: "trackVolume"
-                        width: parent.width - (row.hasVolumeAuto ? 15 : 0)
-                        height: parent.faderHeight
-                        tint: row.hue
-                        stored: row.modelData.volume
-                        hub: root.meters
-                        point: "track:" + row.index
-                        active: root.controls
-                                && row.y < tracksView.contentY + tracksView.height
-                                && row.y + row.height > tracksView.contentY
-                                && row.modelData.mute !== true
-                                && row.modelData.audible !== false
-                        tip: row.hasVolumeAuto
-                             ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
-                             : qsTr("Volume %1 %").arg(Math.round(value * 100))
-                        onPreview: v => root.document.previewTrackMix(row.index, v, pan.value)
-                        onCommit: v => root.document.setTrackMix(row.index, v, pan.value,
-                                                                  row.modelData.mute, row.modelData.solo)
-                    }
-                    AutomationDot {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: row.hasVolumeAuto
-                        hue: row.hue
-                        tip: qsTr("Edit volume automation in Piano roll")
-                        onClicked: root.mixLaneRequested(row.index, "volume")
-                    }
-                }
-
-                Item {
-                    Layout.preferredWidth: 54
+                TrackStrip {
+                    Layout.preferredWidth: root.volumeWidth + 86 + (root.showPan ? 59 : 0)
                     Layout.preferredHeight: row.height
-                    visible: root.showPan
+                    visible: root.controls
+                    document: root.document
+                    meters: root.meters
+                    track: row.index
+                    info: row.modelData
+                    hue: row.hue
+                    rowHeight: root.rowHeight
+                    showPan: root.showPan
+                    inView: row.y < tracksView.contentY + tracksView.height
+                            && row.y + row.height > tracksView.contentY
+                    onLaneRequested: parameter => root.mixLaneRequested(row.index, parameter)
+                }
 
-                    PanDial {
-                        id: pan
-
-                        objectName: "trackPan"
-                        width: Math.max(24, Math.min(40, root.rowHeight - 12))
-                        height: width
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: row.hasPanAuto ? 0 : (parent.width - width) / 2
-                        tint: row.hue
-                        stored: row.modelData.pan
-                        tip: (row.hasPanAuto ? qsTr("At the start: %1") : "%1").arg(
-                                 value < -0.005 ? qsTr("Pan %1 % left").arg(Math.round(-value * 100))
-                                                : value > 0.005 ? qsTr("Pan %1 % right").arg(Math.round(value * 100))
-                                                                : qsTr("Pan centre"))
-                        onPreview: v => root.document.previewTrackMix(row.index, volume.value, v)
-                        onCommit: v => root.document.setTrackMix(row.index, volume.value, v,
-                                                                  row.modelData.mute, row.modelData.solo)
-                    }
-                    AutomationDot {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: row.hasPanAuto
-                        hue: row.hue
-                        tip: qsTr("Edit pan automation in Piano roll")
-                        onClicked: root.mixLaneRequested(row.index, "pan")
-                    }
+                IconButton {
+                    objectName: "rowEffectsButton"
+                    visible: root.controls
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    padding: 4
+                    iconPath: Icons.effectSliders
+                    tip: qsTr("Track effects")
+                    Accessible.name: qsTr("Track effects: %1").arg(row.modelData.name)
+                    onClicked: root.effectsRequested(row.index)
                 }
 
                 Row {

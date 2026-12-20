@@ -9373,6 +9373,14 @@
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
     </message>
+    <message>
+        <source>Track effects</source>
+        <translation>Efectos de pista</translation>
+    </message>
+    <message>
+        <source>Track effects: %1</source>
+        <translation>Efectos de pista de %1</translation>
+    </message>
 </context>
 <context>
     <name>TransientView</name>

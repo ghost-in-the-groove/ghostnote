@@ -1558,6 +1558,14 @@ Rectangle {
                     root.lanes.show(parameter, true);
                 root.tabRequested("piano-roll");
             }
+            onEffectsRequested: track => {
+                root.document.focusTrack(track);
+                if (root.effects) {
+                    root.effects.openId = 0;
+                    root.effects.chain = "track";
+                }
+                root.tabRequested("effects");
+            }
             onTuningRequested: track => root.tuningRequested(track)
             onAddTrackRequested: root.addTrackRequested()
         }

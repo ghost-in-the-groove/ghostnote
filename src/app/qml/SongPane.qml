@@ -341,40 +341,6 @@ Rectangle {
         }
     }
 
-    // Mute or solo: a letter, lit in its colour when on.
-    component MixToggle: AbstractButton {
-        id: toggle
-
-        property string tip
-        property color tint
-
-        implicitWidth: Theme.toolSmall
-        implicitHeight: Theme.toolSmall
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: tip
-        Accessible.checked: checked
-        ToolTip.visible: hovered
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: tip
-
-        background: Rectangle {
-            radius: Theme.radiusSmall - 1
-            color: toggle.checked ? toggle.tint : toggle.hovered ? Theme.pressed : Theme.hover
-            border.width: toggle.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
-        }
-        contentItem: Label {
-            text: toggle.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: Theme.fontCaption
-            font.weight: Font.Bold
-            color: toggle.checked ? Theme.tintText : Theme.ink
-        }
-    }
-
     // A name over a hairline, to set one section off from the next.
     component Section: ColumnLayout {
         property string text
@@ -786,22 +752,6 @@ Rectangle {
                                 elide: Text.ElideRight
                             }
                         }
-
-                        // Visibility in the score, separate from Mute/Solo.
-                        IconButton {
-                            objectName: "songTrackVisibleButton"
-                            implicitWidth: Theme.toolSmall
-                            implicitHeight: Theme.toolSmall
-                            padding: 5
-                            visible: root.trackCount > 1
-                            enabled: !trackPanel.info.visible || trackPanel.info.canHide === true
-                            iconPath: trackPanel.info.visible ? Icons.eye : Icons.eyeOff
-                            tip: trackPanel.info.visible
-                                 ? (trackPanel.info.canHide ? qsTr("Hide from score")
-                                                            : qsTr("At least one track stays shown"))
-                                 : qsTr("Show in score")
-                            onClicked: root.document.toggleTrackVisible(trackPanel.index)
-                        }
                     }
 
                     // How the score draws it (ADR-0418): notation,
@@ -979,71 +929,16 @@ Rectangle {
                     Section {
                         text: qsTr("Mix")
                     }
-                    RowLayout {
-                        id: mixRow
-
+                    TrackStrip {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.max(26, volume.implicitHeight)
-                        spacing: 5
-
-                        MixToggle {
-                            text: qsTr("M", "mute")
-                            tip: qsTr("Mute")
-                            checked: trackPanel.info.mute === true
-                            tint: Theme.danger
-                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
-                                                                 !trackPanel.info.mute, trackPanel.info.solo)
-                        }
-                        MixToggle {
-                            text: qsTr("S", "solo")
-                            tip: qsTr("Solo")
-                            checked: trackPanel.info.solo === true
-                            tint: Theme.solo
-                            onClicked: root.document.setTrackMix(trackPanel.index, volume.value, pan.value,
-                                                                 trackPanel.info.mute, !trackPanel.info.solo)
-                        }
-                        TrackMeterFader {
-                            id: volume
-
-                            objectName: "songTrackVolume"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 4
-                            Layout.preferredHeight: implicitHeight
-                            tint: trackPanel.hue
-                            stored: trackPanel.info.volume ?? 0.8
-                            hub: root.meters
-                            point: trackPanel.index >= 0 ? "track:" + trackPanel.index : ""
-                            active: root.visible && root.tab === 1
-                                    && trackPanel.index >= 0
-                                    && trackPanel.info.mute !== true
-                                    && trackPanel.info.audible !== false
-                            popupObjectName: "songTrackVolumePopup"
-                            percentObjectName: "songTrackVolumePercent"
-                            // With changes during the song, it is the start.
-                            tip: trackPanel.changing.length > 0
-                                 ? qsTr("Volume at the start %1 %").arg(Math.round(value * 100))
-                                 : qsTr("Volume %1 %").arg(Math.round(value * 100))
-                            onPreview: v => root.document.previewTrackMix(trackPanel.index, v, pan.value)
-                            onCommit: v => root.document.setTrackMix(trackPanel.index, v, pan.value,
-                                                                      trackPanel.info.mute, trackPanel.info.solo)
-                        }
-                        Fader {
-                            id: pan
-
-                            Layout.preferredWidth: 68
-                            tint: trackPanel.hue
-                            centred: true
-                            from: -1
-                            to: 1
-                            value: trackPanel.info.pan ?? 0
-                            tip: (trackPanel.changing.length > 0 ? qsTr("At the start: %1") : "%1").arg(
-                                     value < -0.005 ? qsTr("Pan %1 % left").arg(Math.round(-value * 100))
-                                                    : value > 0.005 ? qsTr("Pan %1 % right").arg(Math.round(value * 100))
-                                                                    : qsTr("Pan centre"))
-                            onMoved: root.document.previewTrackMix(trackPanel.index, volume.value, value)
-                            onReleased: root.document.setTrackMix(trackPanel.index, volume.value, value,
-                                                                  trackPanel.info.mute, trackPanel.info.solo)
-                        }
+                        Layout.preferredHeight: rowHeight
+                        inspector: true
+                        document: root.document
+                        meters: root.meters
+                        track: trackPanel.index
+                        info: trackPanel.info
+                        hue: trackPanel.hue
+                        onLaneRequested: parameter => root.mixLaneRequested(trackPanel.index, parameter, -1)
                     }
 
                     // How the volume and pan change during the song: only on
@@ -1090,7 +985,7 @@ Rectangle {
                         Layout.preferredHeight: Theme.tool
                         objectName: "trackEffectsButton"
                         Layout.fillWidth: true
-                        text: qsTr("Open its effects")
+                        text: qsTranslate("TracksPane", "Track effects")
                         Accessible.name: qsTr("Open the effects of this track")
                         onClicked: root.effectsRequested(trackPanel.index)
                     }

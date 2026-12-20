@@ -37,6 +37,7 @@ class CaretEditor : public QObject {
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
     Q_PROPERTY(QString caretStatus READ caretStatus NOTIFY caretChanged)
+    Q_PROPERTY(bool caretOnDrums READ caretOnDrums NOTIFY caretChanged)
     Q_PROPERTY(bool caretFretted READ caretFretted NOTIFY caretChanged)
     Q_PROPERTY(int caretEffects READ caretEffects NOTIFY caretChanged)
     Q_PROPERTY(int effectCount READ effectCount CONSTANT)

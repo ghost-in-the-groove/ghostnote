@@ -125,3 +125,6 @@ retired song (ADR-0294).
 Open question (milestone 4): on Linux, Qt's event loop does not service JUCE's
 message queue. Device-change notifications may need a dedicated JUCE message
 thread there. Tracked in ADR-0002.
+## Percussion (ADR-0458)
+
+Core owns the percussion catalogue, stroke identity, per-track kit and reversible commands. The Guitar Pro reader resolves source slots, the native format preserves them, and notation and playback consume the resolved strokes. The instrument panel reads the active kit and indexes shared measures only while open.

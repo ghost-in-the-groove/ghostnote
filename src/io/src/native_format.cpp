@@ -965,6 +965,40 @@ private:
         out_.endObject();
     }
 
+    void drumKit(const DrumKit& kit) {
+        out_.key("drumKit");
+        out_.beginObject();
+        flag("brushes", kit.brushes);
+        out_.key("sources");
+        out_.beginArray();
+        for (const auto& item : kit.sources) {
+            out_.beginObject();
+            text("piece", item.piece);
+            text("technique", item.technique);
+            integer("midi", item.midi);
+            integer("line", item.line);
+            integer("id", item.id);
+            out_.endObject();
+        }
+        out_.endArray();
+        out_.key("levels");
+        out_.beginArray();
+        for (std::size_t i = 0; i < kit.levels.size(); ++i) {
+            const auto& level = kit.levels[i];
+            if (level == DrumLevel{}) {
+                continue;
+            }
+            out_.beginObject();
+            integer("group", static_cast<int>(i));
+            integer("volume", level.volume);
+            integer("pan", level.pan);
+            flag("mute", level.mute);
+            flag("solo", level.solo);
+            out_.endObject();
+        }
+        out_.endArray();
+        out_.endObject();
+    }
     void track(const Track& value) {
         out_.beginObject();
         text("name", value.name());
@@ -975,6 +1009,9 @@ private:
         out_.beginObject();
         textIfAny("name", instrument.name);
         text("kind", nameOf(instrument.kind));
+        if (instrument.kit) {
+            drumKit(*instrument.kit);
+        }
         if (instrument.midiProgram != 0) {
             integer("midiProgram", instrument.midiProgram);
         }
@@ -1193,6 +1230,12 @@ private:
     void note(const Note& value) {
         out_.beginObject();
         text("pitch", value.pitch.toString());
+        if (value.drumArticulation) {
+            integer("drumArticulation", value.drumArticulation);
+        }
+        if (value.drumSource) {
+            integer("drumSource", value.drumSource);
+        }
         if (value.position) {
             integer("string", value.position->string);
             integer("fret", value.position->fret);
@@ -1888,6 +1931,48 @@ private:
         return header;
     }
 
+    DrumKit readDrumKit(yyjson_val* object) {
+        DrumKit kit;
+        kit.brushes = flag(object, "brushes");
+        if (auto* sources = optionalArray(object, "sources")) {
+            if (yyjson_arr_size(sources) > 255) {
+                fail("too many percussion sources");
+            }
+            forEach(sources, [&](std::size_t, yyjson_val* item) {
+                if (!yyjson_is_obj(item)) {
+                    fail("expected a percussion source");
+                }
+                kit.sources.push_back(
+                    {.piece = std::string(optionalText(item, "piece").value_or("")),
+                     .technique = std::string(optionalText(item, "technique").value_or("")),
+                     .midi = static_cast<int>(integer(item, "midi", 0, 127)),
+                     .line = static_cast<int>(integer(item, "line", -128, 127)),
+                     .id = static_cast<int>(integer(item, "id", 0, 127))});
+            });
+        }
+        if (auto* levels = optionalArray(object, "levels")) {
+            std::array<bool, kDrumGroups> seen{};
+            if (yyjson_arr_size(levels) > seen.size()) {
+                fail("too many percussion levels");
+            }
+            forEach(levels, [&](std::size_t, yyjson_val* item) {
+                if (!yyjson_is_obj(item)) {
+                    fail("expected a percussion level");
+                }
+                const auto i = static_cast<std::size_t>(
+                    integer(item, "group", 0, static_cast<int>(kDrumGroups) - 1));
+                if (seen[i]) {
+                    fail("duplicate percussion group");
+                }
+                seen[i] = true;
+                kit.levels[i] = {.volume = static_cast<int>(integer(item, "volume", 0, 100)),
+                                 .pan = static_cast<int>(integer(item, "pan", -100, 100)),
+                                 .mute = flag(item, "mute"),
+                                 .solo = flag(item, "solo")};
+            });
+        }
+        return kit;
+    }
     void readTrack(yyjson_val* object, Song& song) {
         if (!yyjson_is_obj(object)) {
             fail("expected an object");
@@ -1897,6 +1982,12 @@ private:
             Scope scope(*this, "instrument");
             instrument.name = std::string(optionalText(inst, "name").value_or(""));
             instrument.kind = enumValue(inst, "kind", InstrumentKind::Pitched);
+            if (auto* kit = optionalObject(inst, "drumKit")) {
+                if (instrument.kind != InstrumentKind::Percussion) {
+                    fail("drum kit on a melodic instrument");
+                }
+                instrument.kit = SharedOptional<DrumKit>(readDrumKit(kit));
+            }
             instrument.midiProgram = static_cast<int>(
                 optionalInteger(inst, "midiProgram", 0, core::kMidiMax).value_or(0));
             instrument.writtenOffset = static_cast<int>(
@@ -3244,6 +3335,10 @@ private:
             if (key == "pitch") {
                 note.pitch = parsedValue<Pitch>(val, "pitch", Pitch::parse, "a pitch");
                 hasPitch = true;
+            } else if (key == "drumArticulation") {
+                note.drumArticulation = static_cast<std::uint8_t>(integerValue(val, 1, 127));
+            } else if (key == "drumSource") {
+                note.drumSource = static_cast<std::uint8_t>(integerValue(val, 1, 255));
             } else if (key == "string") {
                 Scope scope(*this, "string");
                 string = static_cast<int>(integerValue(val, 1, strings));

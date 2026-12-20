@@ -819,6 +819,12 @@ Rectangle {
             onReordered: (id, items) => root.rearrange(id, items)
             anchors.verticalCenter: parent.verticalCenter
 
+            Chip {
+                visible: root.editor.caretOnDrums
+                text: qsTr("Kit")
+                tip: qsTr("Percussion and shortcuts (0)")
+                onClicked: root.document.typeDigit(0)
+            }
             IconTool {
                 objectName: "notesByClickTool"
                 tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "

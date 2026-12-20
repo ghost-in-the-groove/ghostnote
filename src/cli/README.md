@@ -1240,3 +1240,12 @@ The trace includes the outgoing requests, calls and answer. A turn allows
 16 calls. Before a request, older tool results are shortened first, then
 whole turns are removed. The window estimate counts three UTF-8 bytes per
 token including JSON, with one eighth reserved for the answer (ADR-0452).
+## Percussion (ADR-0458)
+
+The caret accepts `percussion hit <id>`, `percussion extract <group>`,
+`percussion mix <group> <volume> <pan> <mute> <solo>`,
+`percussion brushes <0|1>` and `percussion assign <source> <id>`.
+In compact notation, `d46/hit=92/src=2` keeps MIDI 46, the half-open
+hi-hat and the second entry of the track's source kit.
+
+`--json instruments` lists stroke IDs, playback keys and group numbers. Edit steps include `percussion hit 92`, `percussion assign 1 42` (one-based source slot), `percussion brushes 1`, `percussion mix 9 75 -25 0 0` (group, volume, pan, mute, solo), and `percussion extract 9` (congas).

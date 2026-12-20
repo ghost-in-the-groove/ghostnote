@@ -920,6 +920,9 @@ limits.
           the selected measures by name, and remove one
   - [x] The measure playback goes to after a repeat, an ending or a sign,
         outlined while the measure before it plays (ADR-0198)
+- [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
+      edit strokes from the staff, kit, pads or map, mix families and
+      extract them on request.
 - [ ] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
@@ -1558,8 +1561,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
-  - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
-        view)
+  - [x] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
+        view; ADR-0465)
 - [ ] The reverb, on the reverb bus
   - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency
@@ -1667,8 +1670,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         block has a file: `RigTimings` keeps timings by key, so a kind timed
         on this machine could grey it, one never timed cannot), and a control
         in the status bar that opens the list of the song's rigs by cost
-  - [ ] The board drawn only while it is open, and not at all while playback
-        runs with it closed
+  - [x] The board drawn only while it is open, and not at all while playback
+        runs with it closed (it already was; counted, and the unused meter
+        binding removed, `docs/performance.md`)
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
         sharing one oversampled section, measured and left out: it costs more
         or aliases more than a section for each (ADR-0410, section 4)

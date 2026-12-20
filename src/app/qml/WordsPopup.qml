@@ -49,7 +49,9 @@ Sheet {
     }
 
     contentItem: ColumnLayout {
-        spacing: 8
+        // Preserve room for a row of chord suggestions when the score
+        // shares the window with the timeline and the lower panel.
+        spacing: root.parent && root.parent.height < 270 ? 3 : 8
 
         RowLayout {
             Layout.fillWidth: true

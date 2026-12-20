@@ -83,6 +83,9 @@ Item {
         height: Math.max(0, root.overviewBottom - y)
         axis: root.axis
         hues: Theme.trackHues
+        currentTrack: root.document ? root.document.caretTrack : -1
+        currentMeasure: root.document ? root.document.caretMeasure : -1
+        highlight: Qt.alpha(Theme.accent, 0.08)
         rowHeight: root.rowHeight
         scroll: root.scroll
     }

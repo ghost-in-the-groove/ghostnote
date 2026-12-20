@@ -783,7 +783,7 @@ limits.
         from the song (the key, the time signature, the tuning and capo, the
         kit's pieces, the dynamics) and it opens on the caret's notes, zoomed to
         their range
-  - [ ] Done for the player: the string and fret chosen, the ties, rests and
+  - [x] Done for the player: the string and fret chosen, the ties, rests and
         beams written, the grid following the zoom and the tuplets in the
         measure, a lane shown when its track has something to show; each of
         these can be changed by hand, and what the player chose is kept
@@ -920,6 +920,9 @@ limits.
           the selected measures by name, and remove one
   - [x] The measure playback goes to after a repeat, an ending or a sign,
         outlined while the measure before it plays (ADR-0198)
+- [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
+      edit strokes from the staff, kit, pads or map, mix families and
+      extract them on request.
 - [ ] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
@@ -1558,8 +1561,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
-  - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
-        view)
+  - [x] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
+        view; ADR-0465)
 - [ ] The reverb, on the reverb bus
   - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency
@@ -1667,8 +1670,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         block has a file: `RigTimings` keeps timings by key, so a kind timed
         on this machine could grey it, one never timed cannot), and a control
         in the status bar that opens the list of the song's rigs by cost
-  - [ ] The board drawn only while it is open, and not at all while playback
-        runs with it closed
+  - [x] The board drawn only while it is open, and not at all while playback
+        runs with it closed (it already was; counted, and the unused meter
+        binding removed, `docs/performance.md`)
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
         sharing one oversampled section, measured and left out: it costs more
         or aliases more than a section for each (ADR-0410, section 4)
@@ -2080,6 +2084,8 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
 - [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [x] Editable mix readouts and track names at different mixer widths, with
+      optional short names stored in the song (ADR-0460)
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action

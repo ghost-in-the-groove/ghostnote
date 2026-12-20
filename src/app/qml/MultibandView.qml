@@ -226,127 +226,25 @@ Item {
         Repeater {
             model: [MultibandEditor.LowCrossover, MultibandEditor.HighCrossover]
 
-            delegate: Rectangle {
+            delegate: CrossoverHandle {
                 id: cross
 
                 required property int modelData
-                readonly property real shareX: modelData === MultibandEditor.LowCrossover ? mb.lowX
-                                                                                          : mb.highX
-                readonly property real hertz: modelData === MultibandEditor.LowCrossover
-                    ? mb.lowCrossover : mb.highCrossover
-                readonly property string valueText: root.editor.formatValue(mb.placeOf(modelData),
-                                                                            hertz)
-                readonly property bool heard: modelData === MultibandEditor.LowCrossover
-                                              || mb.bands >= 3
+                readonly property bool low: modelData === MultibandEditor.LowCrossover
 
-                objectName: modelData === MultibandEditor.LowCrossover ? "multibandLowCrossover"
-                                                                       : "multibandHighCrossover"
-                visible: mb.active && heard
-                enabled: mb.active && heard
-                x: shareX * plot.width - width / 2
-                y: 8
-                width: 16
-                height: 16
-                radius: 8
-                z: 3
-                color: grip.pressed ? root.tint : Theme.surface
-                border.width: activeFocus ? 2 : 1.5
-                border.color: activeFocus ? Theme.accentInk : root.tint
-                activeFocusOnTab: visible
-                Accessible.role: Accessible.Slider
-                Accessible.name: modelData === MultibandEditor.LowCrossover
-                                 ? qsTr("Low crossover, %1").arg(valueText)
-                                 : qsTr("High crossover, %1").arg(valueText)
-                Accessible.description: qsTr("Drag it left or right, or use the arrows or the wheel")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: cross.modelData === MultibandEditor.LowCrossover ? "1" : "2"
-                    textFormat: Text.PlainText
-                    font.pixelSize: 9
-                    font.weight: Font.DemiBold
-                    color: grip.pressed ? Theme.accentText : root.tint
-                    Accessible.ignored: true
-                }
-
-                // Its frequency beside it while it is held or pointed at.
-                Rectangle {
-                    visible: grip.pressed || grip.containsMouse || cross.activeFocus
-                    x: cross.x + cross.width + width + 4 > plot.width ? -width - 4 : cross.width + 4
-                    y: -2
-                    width: crossReadout.implicitWidth + 10
-                    height: crossReadout.implicitHeight + 4
-                    radius: Theme.radiusSmall
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.line
-                    Accessible.ignored: true
-
-                    Text {
-                        id: crossReadout
-
-                        anchors.centerIn: parent
-                        text: cross.valueText
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.ink
-                    }
-                }
-
-                MouseArea {
-                    id: grip
-
-                    property real offset
-
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: Qt.SizeHorCursor
-                    onPressed: mouse => {
-                        cross.forceActiveFocus();
-                        mb.grab(cross.modelData);
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        offset = cross.shareX * plot.width - at.x;
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed)
-                            return;
-                        const at = mapToItem(plot, mouse.x, mouse.y);
-                        mb.move(cross.modelData, (at.x + offset) / plot.width, 0);
-                    }
-                    onReleased: mb.release(cross.modelData)
-                    onCanceled: mb.cancel(cross.modelData)
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        mb.nudge(cross.modelData, event.angleDelta.y / 120,
-                                 (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0);
-                        event.accepted = true;
-                    }
-                }
-
-                Keys.onPressed: event => {
-                    const fine = (event.modifiers & Qt.ShiftModifier) !== 0;
-                    switch (event.key) {
-                    case Qt.Key_Left:
-                    case Qt.Key_Down:
-                        mb.nudge(cross.modelData, -1, fine);
-                        break;
-                    case Qt.Key_Right:
-                    case Qt.Key_Up:
-                        mb.nudge(cross.modelData, 1, fine);
-                        break;
-                    case Qt.Key_Escape:
-                        mb.cancel(cross.modelData);
-                        break;
-                    default:
-                        return;
-                    }
-                    event.accepted = true;
-                }
+                objectName: low ? "multibandLowCrossover" : "multibandHighCrossover"
+                handles: mb
+                editor: root.editor
+                display: plot
+                handle: modelData
+                place: mb.placeOf(modelData)
+                shareX: low ? mb.lowX : mb.highX
+                hertz: low ? mb.lowCrossover : mb.highCrossover
+                label: low ? "1" : "2"
+                tint: root.tint
+                heard: low || mb.bands >= 3
+                Accessible.name: low ? qsTr("Low crossover, %1").arg(valueText)
+                                     : qsTr("High crossover, %1").arg(valueText)
             }
         }
 

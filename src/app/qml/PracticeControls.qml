@@ -43,19 +43,28 @@ RowLayout {
 
         objectName: "loopButton"
         readonly property bool on: root.playback.looping || root.playback.loopMarked
+        readonly property bool useSelection: !on && root.document.hasSelection
 
         implicitHeight: Theme.toolSmall
         implicitWidth: on ? loopRow.implicitWidth + 14 : 30
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
-        Accessible.name: root.playback.looping ? qsTr("End the A-B loop")
+        Accessible.name: useSelection ? qsTr("Loop selection") : root.playback.looping ? qsTr("End the A-B loop")
                                             : root.playback.loopMarked ? qsTr("Mark B of the loop")
                                                                     : qsTr("Mark A of the loop")
         ToolTip.visible: hovered
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: KeyMap.tip(qsTr("Loop: mark A, then B, at the playback position; again to end it"),
+        ToolTip.text: useSelection ? qsTr("Loop selection") : KeyMap.tip(qsTr("Loop: mark A, then B, at the playback position; again to end it"),
                                  KeyMap.labels["sound.loop"] ?? "")
-        onClicked: root.playback.markLoop()
+        onClicked: {
+            if (!useSelection) {
+                root.playback.markLoop();
+                return;
+            }
+            const span = root.document.loopSpan(root.document.selectionFirst, root.document.selectionLast);
+            if (span.length === 2)
+                root.playback.setLoop(span[0], span[1]);
+        }
 
         Behavior on implicitWidth {
             NumberAnimation {
@@ -77,7 +86,7 @@ RowLayout {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     path: Icons.loop
-                    color: loopButton.on ? Theme.lilac : Theme.pearl
+                    color: loopButton.on || loopButton.useSelection ? Theme.lilac : Theme.pearl
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter

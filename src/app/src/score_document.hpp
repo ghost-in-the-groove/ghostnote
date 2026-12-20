@@ -711,6 +711,8 @@ public:
     /// sequence playback plays: [from, to], from the first time `first` plays
     /// (audio::Sequence::passage()); empty when they never do, or before the
     /// song is sequenced.
+    /// The timeline indexes occurrences in playback order, including repeats.
+    Q_INVOKABLE [[nodiscard]] QVariantList playedLoopSpan(int first, int last) const;
     Q_INVOKABLE [[nodiscard]] QVariantList loopSpan(int first, int last) const;
     /// Adds or removes measures at the end of the song.
     Q_INVOKABLE void setMeasureCount(int count);

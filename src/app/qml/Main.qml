@@ -2046,6 +2046,11 @@ ApplicationWindow {
                         }
                     }
                     AppMenuItem {
+                        text: qsTr("Loop selection")
+                        enabled: score.hasSelection
+                        onTriggered: scoreView.loopMeasures(score.selectionFirst, score.selectionLast)
+                    }
+                    AppMenuItem {
                         objectName: "fillRestsItem"
                         command: "edit.fillWithRests"
                         text: qsTr("Fill with rests")
@@ -3701,6 +3706,11 @@ ApplicationWindow {
             loopTo: audio.loopTo
             sections: score.sectionMarks
             measureStarts: score.measureStarts
+            onLoopMeasuresAdjusted: (first, last) => {
+                const span = score.playedLoopSpan(first, last);
+                if (span.length === 2 && audio.looping)
+                    audio.setLoop(span[0], span[1]);
+            }
             caretSeconds: window.hasScore && score.measureStarts.length > 0
                           ? score.measureStart(score.caretMeasure) : -1
             marker: window.hasScore ? commandBar.playingMeasure : ""

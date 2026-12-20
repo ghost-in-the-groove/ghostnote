@@ -4768,6 +4768,10 @@
         <source>Hear notes while dragging</source>
         <translation>Escuchar notas al arrastrar</translation>
     </message>
+    <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -5848,6 +5852,10 @@
     <message>
         <source>Pass %1 at %2 %</source>
         <translation>Pasada %1 al %2 %</translation>
+    </message>
+    <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
     </message>
 </context>
 <context>

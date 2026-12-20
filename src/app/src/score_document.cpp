@@ -3404,6 +3404,14 @@ void ScoreDocument::syncRecordingState() {
     }
 }
 
+QVariantList ScoreDocument::playedLoopSpan(int first, int last) const {
+    if (first < 0 || last < first || static_cast<std::size_t>(last) >= played_.size()) {
+        return {};
+    }
+    return {played_[static_cast<std::size_t>(first)].start,
+            played_[static_cast<std::size_t>(last)].end};
+}
+
 QVariantList ScoreDocument::loopSpan(int first, int last) const {
     if (!sequence_ || first < 0 || last < first) {
         return {};

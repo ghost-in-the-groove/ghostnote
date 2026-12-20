@@ -46,6 +46,15 @@ Item {
         bars.clearPeak();
     }
 
+    function cancelGesture() {
+        clickTimer.stop();
+        entry.close();
+        if (drag.pressed) {
+            drag.canceledByKey = true;
+            drag.dragged = false;
+        }
+    }
+
     function openEntry() {
         clickTimer.stop();
         entry.open();
@@ -127,7 +136,7 @@ Item {
         from: root.from
         to: root.to
         stepSize: root.stepSize
-        value: drag.pressed ? drag.shown : root.stored
+        value: drag.pressed && !drag.canceledByKey ? drag.shown : root.stored
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.ignored: root.example
@@ -385,7 +394,8 @@ Item {
                 clickTimer.stop();
                 dragged = false;
                 shown = origin;
-                root.preview(origin);
+                if (!canceledByKey)
+                    root.preview(origin);
             }
         }
 

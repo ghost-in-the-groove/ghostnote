@@ -2,6 +2,9 @@
 #include "score_note_tools.hpp"
 
 #include <ghostnote/core/clipboard.hpp>
+#include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/midi.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
@@ -167,6 +170,90 @@ void ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF fro
         }
     } catch (const std::exception& error) {
         document->refuse(QString::fromUtf8(error.what()));
+    }
+}
+
+QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF from, QPointF to,
+                                  bool vertical, bool apply) const {
+    const auto note = pick(document, page, from);
+    if (!note) {
+        return {};
+    }
+    const auto& ref = note->ref;
+    const auto& song = *document->editedSong();
+    const auto& track = song.track(ref.track);
+    const auto& staff = track.staff(ref.staff);
+    const auto& beat = staff.measure(ref.measure).voices[ref.voice].beats[ref.beat];
+    const auto& source = beat.notes[ref.note];
+    const auto reject = [&](const QString& why) {
+        if (apply) {
+            document->refuse(why);
+        }
+        return QVariantMap{{QStringLiteral("label"), why}, {QStringLiteral("invalid"), true}};
+    };
+    if (source.effects.tiedFromPrevious) {
+        return reject(tr("Drag the first note of the tie."));
+    }
+    auto measure = ref.measure;
+    auto offset = note->offset;
+    int key = note->key;
+    const bool drums = track.instrument().kind == core::InstrumentKind::Percussion ||
+                       staff.clefAt(ref.measure) == core::Clef::Percussion;
+    if (vertical) {
+        const int steps = static_cast<int>(std::lround((from.y() - to.y()) / note->space));
+        if (drums) {
+            const auto kit = core::drumPieces();
+            const auto found = std::ranges::find(kit, key, &core::DrumPiece::key);
+            const auto lane = (found - kit.begin()) - steps;
+            if (found == kit.end() || lane < 0 || static_cast<std::size_t>(lane) >= kit.size()) {
+                return reject(tr("Choose a lane in the drum kit."));
+            }
+            key = kit[static_cast<std::size_t>(lane)].key;
+        } else {
+            key += steps;
+        }
+    } else {
+        if (apply) {
+            drop(document, page, from, to, false);
+        }
+        return {};
+    }
+    if (!core::isMidi(key)) {
+        return reject(ScoreDocument::refusalText(core::Refusal::OutOfRange));
+    }
+    if (measure == ref.measure && offset == note->offset && key == note->key) {
+        return {};
+    }
+    try {
+        auto entry = core::moveRollNote(song, ref, measure, offset, key);
+        if (entry.refused) {
+            return reject(ScoreDocument::refusalText(*entry.refused));
+        }
+        if (!entry.command) {
+            return reject(tr("This position is occupied."));
+        }
+        const int written =
+            key + track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava);
+        QString label = QString::fromStdString(
+            core::Pitch::fromMidi(core::isMidi(written) ? written : key).toString());
+        if (drums) {
+            label = QStringLiteral("MIDI %1").arg(key);
+        }
+        if (staff.isFretted()) {
+            const auto fret =
+                staff.tuningAt(measure)->fretFor(entry.caret.string, key, staff.capo());
+            if (!fret) {
+                return reject(ScoreDocument::refusalText(core::Refusal::NoString));
+            }
+            label += tr(" · String %1, fret %2").arg(entry.caret.string).arg(*fret);
+        }
+        if (apply) {
+            document->endTyping();
+            document->enter(std::move(entry));
+        }
+        return {{QStringLiteral("key"), key}, {QStringLiteral("label"), label}};
+    } catch (const std::exception& e) {
+        return reject(QString::fromUtf8(e.what()));
     }
 }
 

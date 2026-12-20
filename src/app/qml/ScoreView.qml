@@ -84,6 +84,8 @@ Item {
     /// written there at the beat under it, with Shift adding it to the beat's
     /// chord, and the note shows under the pointer before it is put. Off, a
     /// click places the caret.
+    property Item activeNoteDrag: null
+    property bool hearDrag: false
     property bool notesByClick: false
     signal leaveWrite()
     property Item previewSheet: null
@@ -341,6 +343,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
+        activeNoteDrag?.cancel();
         clearWritePreview();
         creditEditor.active = false;
         pendingHold = null;
@@ -593,7 +596,10 @@ Item {
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
-        if (gripDragging && event.key === Qt.Key_Escape) {
+        if (activeNoteDrag?.dragging && event.key === Qt.Key_Escape) {
+            activeNoteDrag.cancel();
+            event.accepted = true;
+        } else if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
             event.accepted = true;
         } else if (root.notesByClick && event.key === Qt.Key_Escape) {
@@ -1526,7 +1532,14 @@ Item {
                                 pageIndex: sheet.index
                                 unit: root.unit * root.shownZoom
                                 selecting: !root.notesByClick && !root.gripDragging && !root.layoutMarks && !root.playing
-                                onGestureStarted: root.forceActiveFocus()
+                                onGestureStarted: {
+                                    root.activeNoteDrag = noteTools;
+                                    root.forceActiveFocus();
+                                }
+                                onAudition: key => {
+                                    if (root.hearDrag && root.chordAudio)
+                                        root.chordAudio.auditionMidi(key);
+                                }
                             }
 
                             // The grips of the caret's measure while the adjustments

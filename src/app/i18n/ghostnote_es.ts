@@ -4764,6 +4764,10 @@
         <source>Play</source>
         <translation>Reproducir</translation>
     </message>
+    <message>
+        <source>Hear notes while dragging</source>
+        <translation>Escuchar notas al arrastrar</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -15112,6 +15116,25 @@
     <message>
         <source>Keep the window&apos;s place, size, panels, zoom, page and view in this file instead of the settings, also with --smoke-test.</source>
         <translation>Guardar la posición, el tamaño, los paneles, el zoom, la página y la vista de la ventana en este archivo en lugar de en los ajustes, también con --smoke-test.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ScoreNotePicker</name>
+    <message>
+        <source>This position is occupied.</source>
+        <translation>Esta posición está ocupada.</translation>
+    </message>
+    <message>
+        <source>Drag the first note of the tie.</source>
+        <translation>Arrastra la primera nota de la ligadura.</translation>
+    </message>
+    <message>
+        <source>Choose a lane in the drum kit.</source>
+        <translation>Elige una línea del kit de batería.</translation>
+    </message>
+    <message>
+        <source> · String %1, fret %2</source>
+        <translation> · Cuerda %1, traste %2</translation>
     </message>
 </context>
 </TS>

@@ -52,7 +52,19 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     REQUIRE(document.rollSelectionCount() == 2);
     REQUIRE(tools.boxes(&document, 0).size() == 4);
     REQUIRE(tools.tap(&document, 0, first, 0));
-    tools.drop(&document, 0, first, first - QPointF(0, notes.front().space), false);
+    const auto target = first - QPointF(0, notes.front().space);
+    const auto plan = tools.drag(&document, 0, first, target, true, false);
+    CHECK(plan.value(QStringLiteral("key")).toInt() == 65);
+    CHECK_FALSE(plan.value(QStringLiteral("label")).toString().isEmpty());
+    CHECK(document.editedSong()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats.front()
+              .notes.front()
+              .pitch.midiNumber() == 64);
+    tools.drag(&document, 0, first, target, true, true);
     waitForPage(document);
     const auto firstKey = [&] {
         return document.editedSong()

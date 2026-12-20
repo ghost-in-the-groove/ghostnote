@@ -157,7 +157,7 @@ MouseArea {
         sourceComponent: Menu {
             property alias spacingControl: widthBox
             onClosed: Qt.callLater(bar.hideTarget)
-            SpinBox {
+            Stepper {
                 id: widthBox
                 from: 50
                 to: 200

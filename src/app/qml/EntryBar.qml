@@ -9,8 +9,18 @@ import QtQuick.Layouts
 import QtCore as Core
 import Ghostnote.App
 
-Item {
+Rectangle {
     id: root
+
+    Accessible.name: settings.tip
+    Accessible.role: Accessible.ToolBar
+    activeFocusOnTab: true
+    color: "transparent"
+    radius: Theme.radiusSmall
+    border.color: Theme.lilac
+    border.width: activeFocus ? 1 : 0
+    Keys.onMenuPressed: options.open()
+    Keys.onReturnPressed: options.open()
 
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
@@ -364,6 +374,7 @@ Item {
                     id: valueRow
                     height: root.toolHeight
                     groupIndex: 0
+                    Accessible.name: root.names[0]
                     order: root.arrangements[0]
                     onReordered: (id, items) => root.rearrange(id, items)
 
@@ -406,6 +417,7 @@ Item {
                 id: modifierRow
                 height: root.toolHeight
                 groupIndex: 1
+                Accessible.name: root.names[1]
                 order: root.arrangements[1]
                 onReordered: (id, items) => root.rearrange(id, items)
 
@@ -536,6 +548,7 @@ Item {
                     id: voiceStripRow
                     height: root.toolHeight
                     groupIndex: 2
+                    Accessible.name: root.names[2]
                     order: root.arrangements[2]
                     onReordered: (id, items) => root.rearrange(id, items)
                     anchors.centerIn: parent
@@ -812,6 +825,7 @@ Item {
             x: root.groupX(3)
             visible: !root.hidden.includes(3)
             groupIndex: 3
+            Accessible.name: root.names[3]
             order: root.arrangements[3]
             onReordered: (id, items) => root.rearrange(id, items)
             anchors.verticalCenter: parent.verticalCenter
@@ -850,6 +864,7 @@ Item {
             x: root.groupX(4)
             visible: !root.hidden.includes(4)
             groupIndex: 4
+            Accessible.name: root.names[4]
             order: root.arrangements[4]
             onReordered: (id, items) => root.rearrange(id, items)
             anchors.verticalCenter: parent.verticalCenter

@@ -5,8 +5,30 @@ import QtQuick.Layouts
 import Ghostnote.App
 
 // The tools keep their identity, bindings and keyboard actions as they move.
-Item {
+Rectangle {
     id: group
+
+    Accessible.role: Accessible.Grouping
+    activeFocusOnTab: true
+    color: "transparent"
+    radius: Theme.radiusSmall
+    border.color: Theme.lilac
+    border.width: activeFocus ? 1 : 0
+    Keys.onReturnPressed: {
+        if (sequence.length && activeFocus)
+            tools[sequence[0]].forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    Keys.onPressed: event => {
+        if (!(event.modifiers & Qt.ShiftModifier) || !(event.modifiers & Qt.AltModifier)
+                || (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right))
+            return;
+        const from = sequence.findIndex(i => tools[i].activeFocus);
+        if (from >= 0) {
+            moveTool(from, from + (event.key === Qt.Key_Left ? -1 : 1));
+            event.accepted = true;
+        }
+    }
 
     required property int groupIndex
     required property var order
@@ -29,6 +51,13 @@ Item {
     implicitWidth: extent
     implicitHeight: Theme.toolSmall
 
+    function moveTool(from: int, to: int) {
+        if (from < 0 || to < 0 || to >= sequence.length || from === to)
+            return;
+        const next = sequence.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        reordered(groupIndex, next);
+    }
     function at(x: real): int {
         return sequence.findIndex(i => x <= tools[i].x + tools[i].width + spacing / 2);
     }
@@ -42,10 +71,8 @@ Item {
             if (active) {
                 sourceIndex = group.at(centroid.pressPosition.x);
                 destination = sourceIndex;
-            } else if (sourceIndex >= 0 && destination >= 0 && sourceIndex !== destination) {
-                const next = group.sequence.slice();
-                next.splice(destination, 0, next.splice(sourceIndex, 1)[0]);
-                group.reordered(group.groupIndex, next);
+            } else {
+                group.moveTool(sourceIndex, destination);
             }
         }
         onCentroidChanged: {

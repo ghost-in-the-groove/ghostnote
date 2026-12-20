@@ -241,6 +241,7 @@ void forEachRigLane(Rigs& rigs, Visit&& visit) {
 
 std::size_t approximateBytes(const Track& track) noexcept {
     std::size_t bytes = sizeof(Track) + detail::heapBytes(track.name()) +
+                        detail::heapBytes(track.shortName()) +
                         detail::heapBytes(track.instrument().name);
     for (std::size_t s = 0; s < track.staffCount(); ++s) {
         const Staff& staff = track.staff(s);

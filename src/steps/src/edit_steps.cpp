@@ -426,6 +426,10 @@ std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
 }
 
+std::unique_ptr<Command> shortNameStep(const Song& song, const Step& step) {
+    return changeTrackName(song, step.index(1), step.has(2) ? step.rest(2) : std::string(), true);
+}
+
 // track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
 std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -3376,6 +3380,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"rename-track <i> [name]"},
      .run = &renameTrackStep},
+    {.verb = "short-name",
+     .section = Section::Song,
+     .forms = {"short-name <i> [name]"},
+     .run = &shortNameStep},
     {.verb = "track-colour",
      .section = Section::Song,
      .forms = {"track-colour <i> <#rrggbb>"},

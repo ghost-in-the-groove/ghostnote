@@ -224,6 +224,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TracksPane.qml
     qml/TrackFader.qml
     qml/TrackMeterFader.qml
+    qml/MixValue.qml
+    qml/MixerOptions.qml
     qml/PanDial.qml
     qml/MixerStyle.qml
     qml/MixerDialog.qml

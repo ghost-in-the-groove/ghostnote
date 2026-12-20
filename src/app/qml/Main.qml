@@ -1978,7 +1978,17 @@ ApplicationWindow {
                         text: qsTr("Insert a measure")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
-                        onTriggered: window.edit(() => score.insertMeasure(false))
+                        onTriggered: scoreView.openMeasureBatch(0)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Duplicate last measure…")
+                        enabled: score.caretPage >= 0
+                        onTriggered: scoreView.openMeasureBatch(2)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Repeat selection…")
+                        enabled: score.hasSelection
+                        onTriggered: scoreView.openMeasureBatch(3)
                     }
                     AppMenuItem {
                         command: "edit.deleteMeasure"

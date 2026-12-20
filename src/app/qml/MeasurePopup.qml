@@ -13,6 +13,7 @@ import Ghostnote.App
 Sheet {
     id: root
 
+    signal batchRequested()
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
     required property CaretEditor editor
@@ -1219,6 +1220,14 @@ Sheet {
                 }
                 Item {
                     Layout.fillWidth: true
+                }
+                TextButton {
+                    text: qsTr("More…")
+                    Accessible.name: qsTr("Insert several measures")
+                    onClicked: {
+                        root.close();
+                        root.batchRequested();
+                    }
                 }
                 TextButton {
                     objectName: "deleteMeasureButton"

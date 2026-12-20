@@ -201,3 +201,8 @@ TEST_CASE("Measure batch insert, duplicate last and repeat selection handle all 
         REQUIRE(doc.song().measureCount() == 4);
     }
 }
+
+TEST_CASE("Copies refuse a song already larger than the requested limit", "[measure_batch]") {
+    const auto song = makeRichMultiTrackSong();
+    CHECK_FALSE(planDuplicateLastMeasure(song, 1, 3).command);
+}

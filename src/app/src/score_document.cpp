@@ -10,6 +10,7 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
+#include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -3503,6 +3504,52 @@ QString ScoreDocument::caretKeyName() const {
     }
     return QString::fromStdString(
         document_->song().measureHeader(session_.caret().measure).keySignature.toString());
+}
+
+int ScoreDocument::measureBatchTotal(int mode, int count) const {
+    if (!document_ || !core::hasCaret(document_->song()) || count < 1) {
+        return -1;
+    }
+    const auto& song = document_->song();
+    const auto n = static_cast<std::size_t>(count);
+    core::MeasureBatchPreview p;
+    if (mode == 0 || mode == 1) {
+        p = core::previewInsertMeasuresBatch(
+            song, session_.caret().measure,
+            mode == 0 ? core::MeasureInsertSide::Before : core::MeasureInsertSide::After, n);
+    } else if (mode == 2) {
+        p = core::previewDuplicateLastMeasure(song, n);
+    } else if (mode == 3 && hasSelection()) {
+        const auto range = session_.selection();
+        p = core::previewRepeatSelectionMeasures(song, range.first, range.last(), n);
+    }
+    return p.status == core::MeasureBatchStatus::Ready ? static_cast<int>(p.resultingMeasureCount)
+                                                       : -1;
+}
+
+bool ScoreDocument::applyMeasureBatch(int mode, int count) {
+    if (measureBatchTotal(mode, count) < 0) {
+        return false;
+    }
+    const auto& song = document_->song();
+    const auto n = static_cast<std::size_t>(count);
+    core::MeasureBatchPlan plan;
+    if (mode < 2) {
+        plan = core::planInsertMeasuresBatch(
+            song, session_.caret().measure,
+            mode == 0 ? core::MeasureInsertSide::Before : core::MeasureInsertSide::After, n);
+    } else if (mode == 2) {
+        plan = core::planDuplicateLastMeasure(song, n);
+    } else {
+        const auto range = session_.selection();
+        plan = core::planRepeatSelectionMeasures(song, range.first, range.last(), n);
+    }
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    caretToMeasure(static_cast<int>(plan.preview.insertAt));
+    return true;
 }
 
 void ScoreDocument::insertMeasure(bool after) {

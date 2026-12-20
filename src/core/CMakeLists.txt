@@ -57,6 +57,7 @@ add_library(ghostnote_core STATIC
   src/document.cpp
   src/duration.cpp
   src/edit_session.cpp
+  src/effect_address.cpp
   src/effect_defaults.cpp
   src/effect_macros.cpp
   src/effects.cpp

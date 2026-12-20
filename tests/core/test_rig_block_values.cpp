@@ -164,14 +164,14 @@ TEST_CASE("rig block values: several values of a block are one step", "[core][ri
     CHECK(valueOf(doc, 1, core::CabinetParameter::kBlend) == Approx(40.0));
     CHECK(valueOf(doc, 1, core::CabinetParameter::kLevel) == Approx(-3.0));
 
-    // What is there already is no step; a value out of range is refused,
-    // naming the range, and no value of the edit is set.
+    // What is there already is no step; a value out of range is held to it,
+    // as a chain effect's is (ADR-0464).
     CHECK(core::setRigBlockParameters(doc.song(), 0, 1, 1, set) == nullptr);
     const std::vector<ParameterValue> over{{core::CabinetParameter::kBlend, 10.0},
                                            {core::CabinetParameter::kLevel, 99.0}};
-    refused(
-        doc, [&] { (void)core::setRigBlockParameters(doc.song(), 0, 1, 1, over); },
-        "must be from -24 to 24");
+    runAsOneStep(doc, core::setRigBlockParameters(doc.song(), 0, 1, 1, over), "Change block");
+    CHECK(valueOf(doc, 1, core::CabinetParameter::kBlend) == Approx(10.0));
+    CHECK(valueOf(doc, 1, core::CabinetParameter::kLevel) == Approx(24.0));
 
     CHECK_THROWS_AS(
         core::setRigBlockParameters(doc.song(), 0, 1, 1, std::vector<ParameterValue>{{9, 0.0}}),

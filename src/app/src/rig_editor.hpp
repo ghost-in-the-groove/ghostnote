@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::app {
@@ -401,12 +402,23 @@ signals:
     /// up to date: what the board lays out is the rig as it stands.
     void rigSynced();
 
+public:
+    /// A rig's blocks have presets and A/B, and the player's own defaults for
+    /// a kind (ADR-0457, ADR-0441 slice 23).
+    [[nodiscard]] bool presetsOffered() const override { return true; }
+    [[nodiscard]] bool defaultsOffered() const override { return true; }
+
 protected:
     [[nodiscard]] const core::Effect* effectWithId(core::EffectId id) const override;
     bool writeValue(core::EffectId id, std::size_t parameter, double value) override;
     bool writeBypass(core::EffectId id, bool bypassed) override;
     bool writeReset(core::EffectId id, std::span<const std::size_t> places) override;
     bool writeMacro(core::EffectId id, std::size_t macro, double position) override;
+    bool writeValues(core::EffectId id, std::span<const core::ParameterValue> values,
+                     std::string_view name) override;
+    /// "rig:<track>:<rig>", and ":<snapshot>" while one is shown: a block's
+    /// identifier names it only within its rig, and a snapshot has values of its own.
+    [[nodiscard]] QString presetPlace() const override;
     bool hearValue(core::EffectId id, std::size_t parameter, double value) override;
     void hearEnd(core::EffectId id, std::size_t parameter, bool edited) override;
     [[nodiscard]] core::ValueReading valueReading() const override;

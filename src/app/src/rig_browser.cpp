@@ -28,7 +28,7 @@ RigBrowser::RigBrowser(QObject* parent) : QObject(parent) {
     pause_.setInterval(kReadPauseMs);
     connect(&pause_, &QTimer::timeout, this, [this] { ask(current_); });
     connect(&list_, &RigBrowserList::countChanged, this, &RigBrowser::rowsChanged);
-    connect(&library_, &RigLibraryModel::problemChanged, this, [this] {
+    connect(&library_, &RigLibrary::problemChanged, this, [this] {
         if (!library_.problem().isEmpty()) {
             say(translated(library_.problem()));
         }

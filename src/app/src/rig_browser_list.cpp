@@ -312,7 +312,7 @@ QString RigBrowserList::speech(const Entry& entry) const {
     return parts.join(QStringLiteral(", "));
 }
 
-void RigBrowserList::setLibrary(RigLibraryModel* library) {
+void RigBrowserList::setLibrary(RigLibrary* library) {
     if (library_ == library) {
         return;
     }
@@ -321,7 +321,7 @@ void RigBrowserList::setLibrary(RigLibraryModel* library) {
     }
     library_ = library;
     if (library_) {
-        connect(library_, &RigLibraryModel::countChanged, this, &RigBrowserList::rebuild);
+        connect(library_, &RigLibrary::entriesChanged, this, &RigBrowserList::rebuild);
     }
     rebuild();
 }
@@ -416,7 +416,7 @@ QVariantList RigBrowserList::costs() {
 void RigBrowserList::rebuild() {
     std::vector<Entry> all;
     const auto programs = core::builtinRigs();
-    all.reserve(programs.size() + (library_ ? static_cast<std::size_t>(library_->rowCount()) : 0));
+    all.reserve(programs.size() + (library_ ? library_->entries().size() : 0));
     for (std::size_t place = 0; place < programs.size(); ++place) {
         const core::BuiltinRig& each = programs[place];
         Entry entry;
@@ -430,20 +430,18 @@ void RigBrowserList::rebuild() {
         all.push_back(std::move(entry));
     }
     if (library_) {
-        for (int row = 0; row < library_->rowCount(); ++row) {
-            const QModelIndex at = library_->index(row);
+        for (const RigLibrary::Entry& src : library_->entries()) {
             Entry entry;
-            entry.file = library_->data(at, RigLibraryModel::FileRole).toString();
-            entry.key = QStringLiteral("file:") + entry.file;
-            entry.label = library_->data(at, RigLibraryModel::NameRole).toString();
-            entry.style = library_->data(at, RigLibraryModel::StyleRole).toString();
-            entry.gain = library_->data(at, RigLibraryModel::GainRole).toString();
-            entry.favourite = library_->data(at, RigLibraryModel::FavouriteRole).toBool();
-            entry.recent = library_->data(at, RigLibraryModel::RecentRole).toULongLong();
-            entry.size = library_->data(at, RigLibraryModel::SizeRole).toULongLong();
-            entry.modified = library_->data(at, RigLibraryModel::ModifiedRole).toLongLong();
-            const QString error = library_->data(at, RigLibraryModel::ErrorRole).toString();
-            if (!error.isEmpty()) {
+            entry.file = src.file;
+            entry.key = QStringLiteral("file:") + src.file;
+            entry.label = src.name;
+            entry.style = src.style;
+            entry.gain = src.gain;
+            entry.favourite = src.favourite;
+            entry.recent = src.recent;
+            entry.size = src.size;
+            entry.modified = src.modified;
+            if (!src.error.isEmpty()) {
                 entry.problem = tr("not a rig this version reads");
             }
             all.push_back(std::move(entry));

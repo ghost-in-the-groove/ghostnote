@@ -10,7 +10,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include "job_lane.hpp"
-#include "rig_library_model.hpp"
+#include "rig_library.hpp"
 #include <QAbstractListModel>
 #include <QHash>
 #include <QPointer>
@@ -103,10 +103,9 @@ public:
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
-    /// The library whose rigs follow the program's; it must outlive the list and
-    /// should have no filter of its own.
-    void setLibrary(RigLibraryModel* library);
-    [[nodiscard]] RigLibraryModel* library() const noexcept { return library_; }
+    /// The library whose rigs follow the program's; it must outlive the list.
+    void setLibrary(RigLibrary* library);
+    [[nodiscard]] RigLibrary* library() const noexcept { return library_; }
     /// The timings costs are worked out from, at `rate`; none means no block is
     /// timed. Rigs are costed again.
     void setCosts(std::shared_ptr<const audio::CostStore> store, double rate = 48000.0);
@@ -190,7 +189,7 @@ private:
     [[nodiscard]] bool passes(const Entry& entry, const QStringList& words) const;
     [[nodiscard]] QString speech(const Entry& entry) const;
 
-    QPointer<RigLibraryModel> library_;
+    QPointer<RigLibrary> library_;
     std::shared_ptr<const audio::CostStore> store_;
     double rate_ = 48000.0;
     QString searchText_;

@@ -15,7 +15,7 @@
 #include "rig_browser.hpp"
 #include "rig_browser_list.hpp"
 #include "rig_editor.hpp"
-#include "rig_library_model.hpp"
+#include "rig_library.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
@@ -40,7 +40,7 @@ using ghostnote::app::RigBrowser;
 using ghostnote::app::RigBrowserList;
 using ghostnote::app::RigCostReading;
 using ghostnote::app::RigEditor;
-using ghostnote::app::RigLibraryModel;
+using ghostnote::app::RigLibrary;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::testing::RemovedAfter;
@@ -108,7 +108,7 @@ TEST_CASE("rig browser list: the program's six first, then the player's, each fi
     // open on Windows can leave the previous section's rigs in a PID-based folder.
     const QTemporaryDir folder;
     REQUIRE(folder.isValid());
-    RigLibraryModel library;
+    RigLibrary library;
     library.setFolder(folder.path());
     REQUIRE(settle([&] { return !library.loading(); }));
     REQUIRE_FALSE(library
@@ -162,7 +162,8 @@ TEST_CASE("rig browser list: the program's six first, then the player's, each fi
         CHECK_FALSE(names(list).contains(QStringLiteral("Untagged")));
     }
     SECTION("favourites and recents are the player's") {
-        const QString file = library.fileAt(library.rowOf(QStringLiteral("Warm clean.ghostrig")));
+        const QString file = QStringLiteral("Warm clean.ghostrig");
+        REQUIRE(library.find(file) != nullptr);
         REQUIRE(library.setFavourite(file, true));
         list.setFavouritesOnly(true);
         CHECK(names(list) == QStringList{"Warm clean"});
@@ -202,7 +203,7 @@ TEST_CASE("rig browser list: cost classes come from this machine's timings and a
 
     const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-costs");
     const RemovedAfter removed(folder);
-    RigLibraryModel library;
+    RigLibrary library;
     library.setFolder(pathText(folder));
     REQUIRE(settle([&] { return !library.loading(); }));
     REQUIRE_FALSE(library.saveRig(rigNamed("Mine", 3), {}).isEmpty());
@@ -263,7 +264,7 @@ TEST_CASE("rig browser list: a file's keys are kept in the folder, so it is open
           "[app][rig]") {
     const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-kept-keys");
     const RemovedAfter removed(folder);
-    RigLibraryModel library;
+    RigLibrary library;
     library.setFolder(pathText(folder));
     REQUIRE(settle([&] { return !library.loading(); }));
     REQUIRE_FALSE(library.saveRig(rigNamed("Mine", 3), {}).isEmpty());
@@ -322,19 +323,18 @@ TEST_CASE("rig library: the index the folder kept is shown at once, before the f
     const std::filesystem::path folder = temporaryPath("ghostnote-rig-browser-at-once");
     const RemovedAfter removed(folder);
     {
-        RigLibraryModel library;
+        RigLibrary library;
         library.setFolder(pathText(folder));
         REQUIRE(settle([&] { return !library.loading(); }));
         REQUIRE_FALSE(library.saveRig(rigNamed("One"), {}).isEmpty());
         REQUIRE_FALSE(library.saveRig(rigNamed("Two"), {}).isEmpty());
     }
-    RigLibraryModel library;
+    RigLibrary library;
     library.setFolder(pathText(folder));
     // No turn of the event loop yet: the listing on the worker has not come back.
-    CHECK(library.total() == 2);
     CHECK(library.count() == 2);
     CHECK(settle([&] { return !library.loading(); }));
-    CHECK(library.total() == 2);
+    CHECK(library.count() == 2);
 }
 
 namespace {

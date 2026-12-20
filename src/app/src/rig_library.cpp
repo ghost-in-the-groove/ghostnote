@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "rig_library_model.hpp"
+#include "rig_library.hpp"
 
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/rig_library_io.hpp>
 
@@ -9,6 +10,8 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <numeric>
+#include <string_view>
 #include <utility>
 
 namespace ghostnote::app {
@@ -50,56 +53,12 @@ std::optional<core::RigGain> gainNamed(const QString& name) {
 
 } // namespace
 
-RigLibraryModel::RigLibraryModel(QObject* parent)
-    : QAbstractListModel(parent), lane_(this, [this] { emit loadingChanged(); }) {}
+RigLibrary::RigLibrary(QObject* parent)
+    : QObject(parent), lane_(this, [this] { emit loadingChanged(); }) {}
 
-RigLibraryModel::~RigLibraryModel() = default;
+RigLibrary::~RigLibrary() = default;
 
-int RigLibraryModel::rowCount(const QModelIndex& parent) const {
-    return parent.isValid() ? 0 : count();
-}
-
-QVariant RigLibraryModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() < 0 || index.row() >= count()) {
-        return {};
-    }
-    const std::size_t place = shown_[static_cast<std::size_t>(index.row())];
-    const core::RigLibraryEntry& entry = index_.entries[place];
-    switch (role) {
-    case Qt::DisplayRole:
-    case NameRole:
-        return qstring(labels_[place]);
-    case RigNameRole:
-        return qstring(entry.name);
-    case FileRole:
-        return qstring(entry.file);
-    case StyleRole:
-        return entry.tags.style ? qstring(core::nameOf(*entry.tags.style)) : QString();
-    case GainRole:
-        return entry.tags.gain ? qstring(core::nameOf(*entry.tags.gain)) : QString();
-    case FavouriteRole:
-        return entry.favourite;
-    case RecentRole:
-        return static_cast<qulonglong>(entry.recent);
-    case ErrorRole:
-        return qstring(entry.error);
-    case SizeRole:
-        return static_cast<qulonglong>(entry.size);
-    case ModifiedRole:
-        return static_cast<qlonglong>(entry.modified);
-    default:
-        return {};
-    }
-}
-
-QHash<int, QByteArray> RigLibraryModel::roleNames() const {
-    return {{NameRole, "name"},        {RigNameRole, "rigName"}, {FileRole, "file"},
-            {StyleRole, "style"},      {GainRole, "gain"},       {FavouriteRole, "favourite"},
-            {RecentRole, "recent"},    {ErrorRole, "error"},     {SizeRole, "size"},
-            {ModifiedRole, "modified"}};
-}
-
-QString RigLibraryModel::folder() const {
+QString RigLibrary::folder() const {
     if (!folder_.isEmpty()) {
         return folder_;
     }
@@ -107,11 +66,11 @@ QString RigLibraryModel::folder() const {
         .filePath(QStringLiteral("rigs"));
 }
 
-std::filesystem::path RigLibraryModel::folderPath() const {
+std::filesystem::path RigLibrary::folderPath() const {
     return files::pathFromUtf8(utf8(folder()));
 }
 
-void RigLibraryModel::setFolder(const QString& folder) {
+void RigLibrary::setFolder(const QString& folder) {
     if (folder == folder_) {
         return;
     }
@@ -124,55 +83,12 @@ void RigLibraryModel::setFolder(const QString& folder) {
     refresh();
 }
 
-void RigLibraryModel::setSearchText(const QString& text) {
-    if (text == searchText_) {
-        return;
-    }
-    searchText_ = text;
-    filter_.text = utf8(text);
-    refilter();
-    emit filterChanged();
+const RigLibrary::Entry* RigLibrary::find(const QString& file) const {
+    const auto it = std::ranges::find(entries_, file, &Entry::file);
+    return it == entries_.end() ? nullptr : &*it;
 }
 
-void RigLibraryModel::setStyle(const QString& style) {
-    if (style == style_) {
-        return;
-    }
-    style_ = style;
-    filter_.style = styleNamed(style);
-    refilter();
-    emit filterChanged();
-}
-
-void RigLibraryModel::setGain(const QString& gain) {
-    if (gain == gain_) {
-        return;
-    }
-    gain_ = gain;
-    filter_.gain = gainNamed(gain);
-    refilter();
-    emit filterChanged();
-}
-
-void RigLibraryModel::setFavouritesOnly(bool on) {
-    if (on == filter_.favouritesOnly) {
-        return;
-    }
-    filter_.favouritesOnly = on;
-    refilter();
-    emit filterChanged();
-}
-
-void RigLibraryModel::setRecentOnly(bool on) {
-    if (on == filter_.recentOnly) {
-        return;
-    }
-    filter_.recentOnly = on;
-    refilter();
-    emit filterChanged();
-}
-
-void RigLibraryModel::showSavedIndex() {
+void RigLibrary::showSavedIndex() {
     constexpr qint64 kLargest = 16LL << 20;
     QFile file(QDir(folder()).filePath(QString::fromUtf8(
         io::kRigIndexFile.data(), static_cast<qsizetype>(io::kRigIndexFile.size()))));
@@ -187,7 +103,7 @@ void RigLibraryModel::showSavedIndex() {
     }
 }
 
-void RigLibraryModel::refresh() {
+void RigLibrary::refresh() {
     if (!listedOnce_ && index_.entries.empty()) {
         showSavedIndex();
     }
@@ -207,7 +123,7 @@ void RigLibraryModel::refresh() {
                   });
 }
 
-void RigLibraryModel::refreshNow() {
+void RigLibrary::refreshNow() {
     lane_.drop();
     std::optional<core::RigLibraryIndex> known;
     if (listedOnce_) {
@@ -216,7 +132,7 @@ void RigLibraryModel::refreshNow() {
     listed(listFolder(folderPath(), known));
 }
 
-void RigLibraryModel::listed(const RigLibraryListed& result) {
+void RigLibrary::listed(const RigLibraryListed& result) {
     const QString problem = qstring(result.problem);
     if (problem != problem_) {
         problem_ = problem;
@@ -230,69 +146,80 @@ void RigLibraryModel::listed(const RigLibraryListed& result) {
     emit refreshed();
 }
 
-void RigLibraryModel::takeIndex(core::RigLibraryIndex index) {
+void RigLibrary::takeIndex(core::RigLibraryIndex index) {
     index_ = std::move(index);
-    labels_ = core::rigLibraryLabels(index_);
-    refilter();
+    rebuildEntries();
 }
 
-void RigLibraryModel::refilter() {
-    std::vector<std::size_t> shown = core::filterRigLibrary(index_, labels_, filter_);
-    if (shown != shown_) {
-        beginResetModel();
-        shown_ = std::move(shown);
-        endResetModel();
-    } else if (!shown_.empty()) {
-        emit dataChanged(createIndex(0, 0), createIndex(count() - 1, 0));
-    }
-    emit countChanged();
-}
-
-QString RigLibraryModel::fileAt(int row) const {
-    if (row < 0 || row >= count()) {
-        return {};
-    }
-    return qstring(index_.entries[shown_[static_cast<std::size_t>(row)]].file);
-}
-
-int RigLibraryModel::rowOf(const QString& file) const {
-    const std::string wanted = utf8(file);
-    for (std::size_t row = 0; row < shown_.size(); ++row) {
-        if (index_.entries[shown_[row]].file == wanted) {
-            return static_cast<int>(row);
+void RigLibrary::rebuildEntries() {
+    const std::vector<std::string> labels = core::rigLibraryLabels(index_);
+    std::vector<std::size_t> order(index_.entries.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    // Index entries are already ordered by core::rigFileBefore(file), so
+    // stable_sort by ASCII-lowercased label preserves that tie-breaker.
+    std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+        const std::string_view la = labels[a];
+        const std::string_view lb = labels[b];
+        const std::size_t n = std::min(la.size(), lb.size());
+        for (std::size_t i = 0; i < n; ++i) {
+            const char ca = core::asciiLower(la[i]);
+            const char cb = core::asciiLower(lb[i]);
+            if (ca != cb) {
+                return static_cast<unsigned char>(ca) < static_cast<unsigned char>(cb);
+            }
         }
+        return la.size() < lb.size();
+    });
+    std::vector<Entry> next;
+    next.reserve(index_.entries.size());
+    for (const std::size_t at : order) {
+        const core::RigLibraryEntry& src = index_.entries[at];
+        Entry entry;
+        entry.name = qstring(labels[at]);
+        entry.rigName = qstring(src.name);
+        entry.file = qstring(src.file);
+        entry.style = src.tags.style ? qstring(core::nameOf(*src.tags.style)) : QString();
+        entry.gain = src.tags.gain ? qstring(core::nameOf(*src.tags.gain)) : QString();
+        entry.favourite = src.favourite;
+        entry.recent = src.recent;
+        entry.error = qstring(src.error);
+        entry.size = src.size;
+        entry.modified = src.modified;
+        next.push_back(std::move(entry));
     }
-    return -1;
+    if (next != entries_) {
+        entries_ = std::move(next);
+        emit entriesChanged();
+    }
 }
 
-void RigLibraryModel::fail(const QString& why) {
+void RigLibrary::fail(const QString& why) {
     if (why != lastError_) {
         lastError_ = why;
         emit lastErrorChanged();
     }
 }
 
-bool RigLibraryModel::afterEdit(const std::expected<void, std::string>& done) {
+bool RigLibrary::afterEdit(const std::expected<void, std::string>& done) {
     ++edits_;
-    labels_ = core::rigLibraryLabels(index_);
-    refilter();
+    rebuildEntries();
     fail(done ? QString() : qstring(done.error()));
     return done.has_value();
 }
 
-bool RigLibraryModel::setFavourite(const QString& file, bool favourite) {
+bool RigLibrary::setFavourite(const QString& file, bool favourite) {
     return afterEdit(io::setRigLibraryFavourite(folderPath(), index_, utf8(file), favourite));
 }
 
-bool RigLibraryModel::noteRecent(const QString& file) {
+bool RigLibrary::noteRecent(const QString& file) {
     return afterEdit(io::noteRigLibraryRecent(folderPath(), index_, utf8(file)));
 }
 
-bool RigLibraryModel::rename(const QString& file, const QString& name) {
+bool RigLibrary::rename(const QString& file, const QString& name) {
     return afterEdit(io::renameRigInLibrary(folderPath(), index_, utf8(file), utf8(name)));
 }
 
-bool RigLibraryModel::setTags(const QString& file, const QString& style, const QString& gain) {
+bool RigLibrary::setTags(const QString& file, const QString& style, const QString& gain) {
     if ((!style.isEmpty() && !styleNamed(style)) || (!gain.isEmpty() && !gainNamed(gain))) {
         fail(QStringLiteral("not a style or a gain of rigs"));
         return false;
@@ -301,12 +228,12 @@ bool RigLibraryModel::setTags(const QString& file, const QString& style, const Q
     return afterEdit(io::setRigLibraryTags(folderPath(), index_, utf8(file), tags));
 }
 
-bool RigLibraryModel::remove(const QString& file) {
+bool RigLibrary::remove(const QString& file) {
     return afterEdit(io::removeRigFromLibrary(folderPath(), index_, utf8(file)));
 }
 
-QString RigLibraryModel::saveRig(const core::Rig& rig, const core::RigTags& tags,
-                                 const QString& replace) {
+QString RigLibrary::saveRig(const core::Rig& rig, const core::RigTags& tags,
+                            const QString& replace) {
     const std::string replaceText = utf8(replace);
     auto saved = io::saveRigInLibrary(folderPath(), index_, rig, tags,
                                       replace.isEmpty() ? nullptr : &replaceText);
@@ -316,7 +243,7 @@ QString RigLibraryModel::saveRig(const core::Rig& rig, const core::RigTags& tags
     return ok ? qstring(*saved) : QString();
 }
 
-std::optional<core::Rig> RigLibraryModel::openRig(const QString& file, QStringList* warnings) {
+std::optional<core::Rig> RigLibrary::openRig(const QString& file, QStringList* warnings) {
     auto opened = io::openRigFromLibrary(folderPath(), index_, utf8(file));
     if (!opened) {
         fail(qstring(opened.error()));

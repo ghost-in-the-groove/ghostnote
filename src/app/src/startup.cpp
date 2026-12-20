@@ -41,6 +41,7 @@
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
+#include "saturation_split_editor.hpp"
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
@@ -3539,7 +3540,60 @@ void Startup::queueLowerPanel() {
                   score_->undoName() != lastStep,
               "the saturation's drive dragged changed nothing");
         score_->undo();
+        // Its sound split in three next: the splits on the spectrum (ADR-0465).
+        if (chain != nullptr) {
+            chain->setValue(0, QStringLiteral("bands"), 2.0);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* plot = findItem(window_->contentItem(), QStringLiteral("saturationSplitsDisplay"));
+        auto* low = findItem(window_->contentItem(), QStringLiteral("saturationLowSplit"));
+        auto* high = findItem(window_->contentItem(), QStringLiteral("saturationHighSplit"));
+        auto* splits = window_->findChild<ghostnote::app::SaturationSplitEditor*>(
+            QStringLiteral("saturationSplitEditor"));
+        if (plot == nullptr || low == nullptr || high == nullptr || splits == nullptr ||
+            !plot->isVisible() || plot->width() <= 0.0 || plot->height() <= 0.0 ||
+            !low->isVisible() || !high->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(splits->active() && splits->bands() == 3,
+              "the saturation's view shows no split sound");
+        // The sound before and after it ask for their spectrum while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the saturation's splits ask for no spectrum inside its chain");
+            }
+        }
+        check(low->activeFocusOnTab() && high->activeFocusOnTab(),
+              "a saturation's split is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        using Split = ghostnote::app::SaturationSplitEditor;
+        splits->grab(Split::LowSplit);
+        splits->move(Split::LowSplit, 0.3, 0.0);
+        splits->cancel(Split::LowSplit);
+        check(score_->undoName() == lastStep, "a saturation's split given up changed the song");
+        const double highWas = splits->highSplit();
+        splits->grab(Split::HighSplit);
+        splits->move(Split::HighSplit, 0.8, 0.0);
+        splits->release(Split::HighSplit);
+        check(splits->highSplit() != highWas && splits->held() == -1,
+              "the saturation's split dragged changed nothing");
         score_->undo();
+        check(splits->typeValue(Split::LowSplit, QStringLiteral("250")) &&
+                  splits->lowSplit() > 249.0 && splits->lowSplit() < 251.0,
+              "a saturation's split typed changed nothing");
+        score_->undo();
+        score_->undo(); // the bands
+        score_->undo(); // the saturation added
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the saturation added was not undone, or its view stayed open");
         // A reverb's own view next (ADR-0446).

@@ -1558,8 +1558,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
-  - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
-        view)
+  - [x] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
+        view; ADR-0465)
 - [ ] The reverb, on the reverb bus
   - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency

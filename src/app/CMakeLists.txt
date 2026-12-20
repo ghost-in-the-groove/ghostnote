@@ -220,11 +220,18 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PedalDialog.qml
     qml/ReadingOptionsDialog.qml
     qml/LowerPanel.qml
+    qml/PercussionPane.qml
+    qml/PercussionKit.qml
+    qml/PercussionMixer.qml
+    qml/PercussionMap.qml
+    qml/PercussionPads.qml
     qml/TrackColourPopup.qml
     qml/TrackTile.qml
     qml/TracksPane.qml
     qml/TrackFader.qml
     qml/TrackMeterFader.qml
+    qml/MixValue.qml
+    qml/MixerOptions.qml
     qml/PanDial.qml
     qml/MixerStyle.qml
     qml/MixerDialog.qml
@@ -250,6 +257,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
+    qml/CrossoverHandle.qml
     qml/SaturationView.qml
     qml/ReverbView.qml
     qml/DelayView.qml
@@ -311,6 +319,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/quit_as_crash.hpp
     src/quit_as_crash.cpp
     src/caret_editor.hpp
+    src/percussion_editor.hpp
+    src/percussion_editor.cpp
     src/caret_editor.cpp
     src/decibel_scale_item.hpp
     src/decibel_scale_item.cpp
@@ -340,6 +350,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/compressor_items.cpp
     src/saturation_editor.hpp
     src/saturation_editor.cpp
+    src/saturation_split_editor.hpp
+    src/saturation_split_editor.cpp
     src/saturation_items.hpp
     src/saturation_items.cpp
     src/reverb_editor.hpp

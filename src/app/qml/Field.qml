@@ -8,6 +8,8 @@ import Ghostnote.App
 T.TextField {
     id: root
 
+    property color focusTint: Theme.accentInk
+
     implicitWidth: 160
     implicitHeight: Theme.control
     leftPadding: 9
@@ -16,7 +18,7 @@ T.TextField {
     bottomPadding: 0
     font.pixelSize: Theme.fontBody
     color: Theme.ink
-    selectionColor: Qt.alpha(Theme.accent, 0.4)
+    selectionColor: Qt.alpha(root.focusTint, 0.4)
     selectedTextColor: Theme.ink
     placeholderTextColor: Theme.inkSoft
     verticalAlignment: TextInput.AlignVCenter
@@ -28,7 +30,7 @@ T.TextField {
         id: cursor
 
         width: 1.5
-        color: Theme.accentInk
+        color: root.focusTint
         visible: root.activeFocus && !root.readOnly && root.selectionStart === root.selectionEnd
 
         // Blinks at the pace the platform asks for, only while it shows.
@@ -64,6 +66,6 @@ T.TextField {
         radius: Theme.radiusSmall
         color: Theme.surface
         border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.accentInk : root.hovered ? Theme.faint : Theme.line
+        border.color: root.activeFocus ? root.focusTint : root.hovered ? Theme.faint : Theme.line
     }
 }

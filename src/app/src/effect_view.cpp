@@ -51,6 +51,23 @@ constexpr std::array kMacroNames = {
     MacroName{"rate", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Rate")},
     MacroName{"position", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Position")},
     MacroName{"starve", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Starve")},
+    MacroName{"bass", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Bass")},
+    MacroName{"treble", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Treble")},
+    MacroName{"master", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Master")},
+    MacroName{"balance", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Balance")},
+    MacroName{"blend", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Blend")},
+    MacroName{"crossover", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Crossover")},
+    MacroName{"dry", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Dry")},
+    MacroName{"first", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "First")},
+    MacroName{"input", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Input")},
+    MacroName{"level-1", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 1")},
+    MacroName{"level-2", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 2")},
+    MacroName{"level-3", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 3")},
+    MacroName{"level-4", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Level 4")},
+    MacroName{"mode", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Mode")},
+    MacroName{"range", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Range")},
+    MacroName{"second", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Second")},
+    MacroName{"threshold", QT_TRANSLATE_NOOP("ghostnote::app::EffectMacro", "Threshold")},
 };
 
 QString sectionTitle(const char* text) {

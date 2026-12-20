@@ -2,6 +2,7 @@
 // The macros of each kind of effect and what moving one sets (ADR-0413,
 // ADR-0417).
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/song.hpp>
@@ -842,12 +843,6 @@ bool needMet(const Effect& effect, const Macro& macro) noexcept {
     return (effect.values[at] == macro.need->value) == macro.need->equal;
 }
 
-void checkIndex(std::span<const Effect> chain, std::size_t index) {
-    if (index >= chain.size()) {
-        throw std::out_of_range(std::format("no effect {} in a chain of {}", index, chain.size()));
-    }
-}
-
 } // namespace
 
 std::span<const Macro> effectMacros(EffectKind kind) noexcept {
@@ -977,30 +972,7 @@ MacroValues macroValues(const Effect& effect, const Macro& macro, double positio
 std::unique_ptr<Command> setEffectParameters(const Song& song, ChainPlace place, std::size_t index,
                                              std::span<const ParameterValue> values,
                                              std::string_view name) {
-    const std::vector<Effect>& now = song.effects(place);
-    checkIndex(now, index);
-    const std::span<const EffectParameter> parameters = effectParameters(now[index].kind);
-    for (const ParameterValue& set : values) {
-        if (set.parameter >= parameters.size()) {
-            throw std::out_of_range(
-                std::format("a {} has no parameter {}", nameOf(now[index].kind), set.parameter));
-        }
-    }
-    std::vector<Effect> chain = now;
-    bool changed = false;
-    for (const ParameterValue& set : values) {
-        const double kept = clampParameterValue(parameters[set.parameter], set.value);
-        double& at = chain[index].values[set.parameter];
-        if (at != kept) {
-            at = kept;
-            changed = true;
-        }
-    }
-    if (!changed) {
-        return nullptr;
-    }
-    checkEffects(chain);
-    return std::make_unique<SetEffects>(place, std::move(chain), std::string(name));
+    return setEffectParameters(song, chainEffectAddress(song, place, index), values, name);
 }
 
 std::span<const EffectPreset> effectPresets(EffectKind kind) noexcept {
@@ -1050,28 +1022,12 @@ std::optional<std::size_t> findPreset(EffectKind kind, std::string_view name) no
 
 std::unique_ptr<Command> setEffectPreset(const Song& song, ChainPlace place, std::size_t index,
                                          std::size_t preset) {
-    const std::vector<Effect>& now = song.effects(place);
-    checkIndex(now, index);
-    const std::span<const EffectPreset> presets = effectPresets(now[index].kind);
-    if (preset >= presets.size()) {
-        throw std::out_of_range(
-            std::format("a {} has no preset {}", nameOf(now[index].kind), preset));
-    }
-    return setEffectParameters(song, place, index, presets[preset].values,
-                               edit_names::kApplyPreset);
+    return setEffectPreset(song, chainEffectAddress(song, place, index), preset);
 }
 
 std::unique_ptr<Command> setEffectMacro(const Song& song, ChainPlace place, std::size_t index,
                                         std::size_t macro, double position) {
-    const std::vector<Effect>& now = song.effects(place);
-    checkIndex(now, index);
-    const std::span<const Macro> macros = effectMacros(now[index].kind);
-    if (macro >= macros.size()) {
-        throw std::out_of_range(
-            std::format("a {} has no macro {}", nameOf(now[index].kind), macro));
-    }
-    const MacroValues set = macroValues(now[index], macros[macro], position);
-    return setEffectParameters(song, place, index, set.span());
+    return setEffectMacro(song, chainEffectAddress(song, place, index), macro, position);
 }
 
 } // namespace ghostnote::core

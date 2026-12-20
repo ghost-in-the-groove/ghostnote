@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <filesystem>
 #include <span>
-#include <stop_token>
 #include <string_view>
 #include <vector>
 
@@ -27,6 +27,6 @@ struct LibraryScan {
 /// Worker-side directory listing only. A candidate has not been validated.
 /// Guitar Pro banks are listed for identification only and never opened.
 [[nodiscard]] LibraryScan scanLibraries(std::span<const std::filesystem::path> roots,
-                                        std::stop_token stop = {});
+                                        const std::atomic<bool>* stop = nullptr);
 
 } // namespace ghostnote::audio

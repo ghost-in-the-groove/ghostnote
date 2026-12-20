@@ -67,12 +67,15 @@ std::vector<fs::path> libraryRoots() {
     return roots;
 }
 
-LibraryScan scanLibraries(std::span<const fs::path> roots, std::stop_token stop) {
+LibraryScan scanLibraries(std::span<const fs::path> roots, const std::atomic<bool>* stop) {
+    const auto cancelled = [stop] {
+        return stop && stop->load(std::memory_order_relaxed);
+    };
     LibraryScan result;
     std::set<fs::path> seen;
     std::size_t visits = 0;
     for (const auto& root : roots) {
-        if (stop.stop_requested()) {
+        if (cancelled()) {
             break;
         }
         std::error_code ec;
@@ -86,8 +89,7 @@ LibraryScan scanLibraries(std::span<const fs::path> roots, std::stop_token stop)
         }
         fs::recursive_directory_iterator it(absolute, ec);
         while (!ec && it != fs::recursive_directory_iterator{}) {
-            if (++visits > kMaxVisits || result.entries.size() == kMaxEntries ||
-                stop.stop_requested()) {
+            if (++visits > kMaxVisits || result.entries.size() == kMaxEntries || cancelled()) {
                 result.truncated = true;
                 break;
             }

@@ -5,12 +5,15 @@
 
 #include <ghostnote/notation/score_style.hpp>
 
+#include "preferences.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QRect>
 #include <QSize>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QWindow>
 
 #include <span>
@@ -102,7 +105,7 @@ class WindowState : public QObject {
                    tracksRowHeightChanged)
     /// How long after a digit, in milliseconds, a second one makes a
     /// two-digit fret: 700 or 1500, or 0 for until another key; a time read
-    /// back that is none of these is 700.
+    /// back that is none of these is the default.
     Q_PROPERTY(int secondDigit READ secondDigit WRITE setSecondDigit NOTIFY secondDigitChanged)
 
 public:
@@ -111,16 +114,15 @@ public:
     static constexpr int kSettleMilliseconds = 250;
     /// Room left around a window placed again for its frame and title bar.
     static constexpr QSize kFrameRoom{16, 48};
-    /// The lower panel's height at first, and the least and the most read
-    /// back.
-    static constexpr int kLowerPanelHeight = 300;
-    static constexpr int kLowestPanel = 120;
-    static constexpr int kHighestPanel = 4000;
-    /// Compact default track row height, legacy expanded height, and bounds.
-    static constexpr int kTracksRowHeight = 44;
-    static constexpr int kExpandedTracksRowHeight = 64;
-    static constexpr int kMinTracksRowHeight = 30;
-    static constexpr int kMaxTracksRowHeight = 120;
+    /// The lower panel's height at first, and the least and the most it may
+    /// be, as the preferences table declares them (preferences.hpp).
+    static constexpr int kLowerPanelHeight = preferences::get("lowerPanelHeight").defaultNumber;
+    static constexpr int kLowestPanel = preferences::get("lowerPanelHeight").low;
+    static constexpr int kHighestPanel = preferences::get("lowerPanelHeight").high;
+    /// Compact default track row height, and bounds.
+    static constexpr int kTracksRowHeight = preferences::get("tracksRowHeight").defaultNumber;
+    static constexpr int kMinTracksRowHeight = preferences::get("tracksRowHeight").low;
+    static constexpr int kMaxTracksRowHeight = preferences::get("tracksRowHeight").high;
 
     explicit WindowState(QObject* parent = nullptr);
 
@@ -164,8 +166,8 @@ public:
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
-    [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
     void setDimInactiveVoices(bool on);
+    [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
     void setExtendOnWriteAdvance(bool on);
     [[nodiscard]] int tracksRowHeight() const noexcept { return tracksRowHeight_; }
     void setTracksRowHeight(int height);
@@ -175,6 +177,12 @@ public:
     /// Writes the state to the settings, while `remember` is on. Called as
     /// the app quits.
     Q_INVOKABLE void save() const;
+
+    /// The preferences table for QML (preferences::describe): one preference
+    /// by key, or an empty map when there is none, and all of them in order.
+    /// The dialog and the menus read defaults, ranges and choices here.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap preference(const QString& key);
+    Q_INVOKABLE [[nodiscard]] static QVariantList preferences();
 
     /// Where a window kept at `saved` opens on screens whose free areas
     /// (without task bars) are `screens`, the primary one first: where it
@@ -211,6 +219,11 @@ private:
     void settled();
     template <typename T>
     void set(T& member, const T& value, void (WindowState::*changed)());
+    /// Keeps what the preference accepts of `value`: a number clamped into
+    /// its range or one of its numbers, a name it lists.
+    void setNumber(int& member, std::string_view key, int value, void (WindowState::*changed)());
+    void setName(QString& member, std::string_view key, const QString& value,
+                 void (WindowState::*changed)());
 
     bool remember_ = false;
     bool restored_ = false;
@@ -222,25 +235,25 @@ private:
     bool maximized_ = false;
     QString panels_;
     int lowerPanelHeight_ = kLowerPanelHeight;
-    bool lowerPanelFullWidth_ = false;
+    bool lowerPanelFullWidth_ = preferences::get("lowerPanelFullWidth").defaultFlag();
     QString lowerLanes_;
     QString lowerEffect_;
     QString lowerRig_;
-    QString zoomFit_ = QStringLiteral("page");
+    QString zoomFit_ = preferences::defaultText("zoomFit");
     double zoom_ = 1.0;
-    int interfaceScale_ = 100;
-    QString appearance_ = QStringLiteral("system");
-    QString lightTheme_;
-    QString darkTheme_;
-    QString lightThemePage_;
-    QString darkThemePage_;
+    int interfaceScale_ = preferences::get("interfaceScale").defaultNumber;
+    QString appearance_ = preferences::defaultText("appearance");
+    QString lightTheme_ = preferences::defaultText("lightTheme");
+    QString darkTheme_ = preferences::defaultText("darkTheme");
+    QString lightThemePage_ = preferences::defaultText("lightThemePage");
+    QString darkThemePage_ = preferences::defaultText("darkThemePage");
     notation::ScoreStyle engraving_;
-    bool continuous_ = false;
-    bool layoutMarks_ = false;
-    bool dimInactiveVoices_ = true;
-    bool extendOnWriteAdvance_ = false;
+    bool continuous_ = preferences::get("continuous").defaultFlag();
+    bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
+    bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
+    bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     int tracksRowHeight_ = kTracksRowHeight;
-    int secondDigit_ = 700;
+    int secondDigit_ = preferences::get("secondDigit").defaultNumber;
 };
 
 } // namespace ghostnote::app

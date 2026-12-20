@@ -6159,15 +6159,16 @@ void Startup::queueHoldStill() {
 
 // Following playback (ADR-0170), in a new song several pages long: playback is
 // moved every tick as it moves while it plays. The view must bring the
-// cursor's system in while the cursor goes on moving, hold still once scrolled
-// by hand until the cursor goes into another system, and not follow at all
-// with following off.
+// cursor's system in while the cursor goes on moving and hold still once
+// scrolled by hand with the wheel, in the cursor's system. The pause after a
+// scroll by hand, following turned off and on, and the shade of the measure
+// playing are checked through ScoreView in
+// tests/app/test_score_view_viewport.cpp (ADR-0463).
 void Startup::queueFollow() {
     struct State {
         double followSeconds = 0.0; ///< where `--follow` moved playback to
         int followTicks = 0;        ///< ticks it has moved playback since
         double followScroll = 0.0;  ///< the view's scroll once scrolled by hand
-        qint64 followWheelAt = 0;   ///< when it was scrolled by hand
     };
     const auto state = std::make_shared<State>();
     const auto view = [this] {
@@ -6239,8 +6240,7 @@ void Startup::queueFollow() {
     });
     // It goes on moving every tick, as it does while playing, a little longer
     // than the view takes to scroll: the cursor's system must be in view by then.
-    // The measure playing is shaded across its system, where the pages say it is.
-    steps_.emplace_back([this, state, view, audio, inView, scene, seek] {
+    steps_.emplace_back([this, state, inView, scene, seek] {
         if (++state->followTicks < 40) {
             seek(state->followSeconds + state->followTicks * 0.01);
             again_ = true;
@@ -6250,28 +6250,15 @@ void Startup::queueFollow() {
             failure_ = QStringLiteral("the view did not follow playback: %1").arg(scene());
             return false;
         }
-        const double position = audio()->position();
-        const int playing = score_->measureAt(position);
-        const QRectF expected = score_->measureBox(
-            score_->cursorAt(position).value(QStringLiteral("page")).toInt(), playing);
-        QList<QQuickItem*> shades;
-        shownItems(view(), QLatin1StringView("measureShade"), shades);
-        if (expected.isEmpty() || shades.size() != 1 ||
-            shades.front()->property("box").toRectF() != expected) {
-            failure_ = QStringLiteral("%1 shades show, none on measure %2, which plays")
-                           .arg(shades.size())
-                           .arg(playing + 1);
-        }
         std::printf("follow: in view after %d ticks\n", state->followTicks);
         return false;
     });
     // Scrolled by hand with the wheel, up and away from the cursor.
-    steps_.emplace_back([this, state, view] {
+    steps_.emplace_back([this, view] {
         const QPointF at = view()->mapToScene(QPointF(view()->width() / 2, view()->height() / 2));
         QWheelEvent wheel(at, window_->mapToGlobal(at), QPoint(), QPoint(0, 1200), Qt::NoButton,
                           Qt::NoModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(window_, &wheel);
-        state->followWheelAt = clock_.elapsed();
         return false;
     });
     steps_.emplace_back([this, state, view, pages, inView, scene] {
@@ -6301,60 +6288,6 @@ void Startup::queueFollow() {
                                       "with the cursor in the same system")
                            .arg(state->followScroll)
                            .arg(scrolled);
-        }
-        return false;
-    });
-    // Once the pause is over, playback going into the next system brings the
-    // view back to it.
-    steps_.emplace_back([this, state, view, measureOf, seek] {
-        if (clock_.elapsed() - state->followWheelAt <
-            view()->property("followPause").toInt() + 2 * kTickMilliseconds) {
-            again_ = true;
-            return false;
-        }
-        seek(score_->measureStart(measureOf(1, 2)));
-        return false;
-    });
-    steps_.emplace_back([this, view, inView, scene] {
-        if (view()->property("settling").toBool()) {
-            again_ = true;
-            return false;
-        }
-        if (!inView()) {
-            failure_ = QStringLiteral("the view did not follow playback into the next system "
-                                      "after a scroll by hand: %1")
-                           .arg(scene());
-        }
-        return false;
-    });
-    // With following off, playback far away leaves the view where it is.
-    steps_.emplace_back([this, state, view, pages, measureOf, seek] {
-        view()->setProperty("followCursor", false);
-        state->followScroll = pages()->property("contentY").toDouble();
-        seek(score_->measureStart(measureOf(score_->pageCount() - 1, 0)));
-        return false;
-    });
-    steps_.emplace_back([this, state, view, pages, scene] {
-        if (view()->property("settling").toBool()) {
-            again_ = true;
-            return false;
-        }
-        if (std::abs(pages()->property("contentY").toDouble() - state->followScroll) > 0.5) {
-            failure_ =
-                QStringLiteral("the view followed playback with following off: %1").arg(scene());
-        }
-        // Back on, it goes to the cursor at once.
-        view()->setProperty("followCursor", true);
-        return false;
-    });
-    steps_.emplace_back([this, view, inView, scene] {
-        if (view()->property("settling").toBool()) {
-            again_ = true;
-            return false;
-        }
-        if (!inView()) {
-            failure_ =
-                QStringLiteral("following turned on did not go to the cursor: %1").arg(scene());
         }
         return false;
     });
@@ -6434,8 +6367,11 @@ void Startup::queueLoopOnScore() {
         }
         return byPlace(spans);
     };
-    // A at the third measure: a band over it.
-    steps_.emplace_back([this, audio] {
+    // A at the third measure: a band over it. The view follows playback to it:
+    // the scroll by hand before, whose pause is not waited for here, holds
+    // nothing off.
+    steps_.emplace_back([this, view, audio] {
+        QMetaObject::invokeMethod(view(), "followAgain");
         audio()->seek(score_->measureStart(2));
         audio()->markLoop();
         return false;
@@ -6485,7 +6421,10 @@ void Startup::queueLoopOnScore() {
 // A click on the score while playback is stopped puts the caret there and
 // playback with it (ADR-0170): the cursor hides, since the caret marks the
 // place, and the caret's measure is shaded across its system. The arrow keys
-// move playback with the caret too.
+// move playback with the caret too. What the view does with a touch, an edit
+// or playback moved by the transport is checked through ScoreView in
+// tests/app/test_score_view_viewport.cpp (ADR-0463); here only the click and
+// the key reach it through the window.
 void Startup::queueParking() {
     const auto view = [this] {
         return window_->findChild<QQuickItem*>(QStringLiteral("scoreView"));
@@ -6527,68 +6466,6 @@ void Startup::queueParking() {
         if (failure_.isEmpty() &&
             (audio == nullptr || expected < 0.0 || std::abs(audio->position() - expected) > 1e-6)) {
             failure_ = QStringLiteral("the right arrow left playback at %1 s, not at the caret's "
-                                      "beat, %2 s")
-                           .arg(audio != nullptr ? audio->position() : -1.0)
-                           .arg(expected);
-        }
-        return false;
-    });
-    // The caret's cell frames the fret number or the note and never covers it
-    // (ADR-0173): no fill, and a line of two pixels at most.
-    steps_.emplace_back([this, view] {
-        QList<QQuickItem*> cells;
-        shownItems(view(), QLatin1StringView("caretCell"), cells);
-        if (cells.size() != 1) {
-            failure_ = QStringLiteral("the caret shows %1 cells").arg(cells.size());
-            return false;
-        }
-        const QColor fill = cells.front()->property("color").value<QColor>();
-        const auto* border = cells.front()->property("border").value<QObject*>();
-        const double line = border != nullptr ? border->property("width").toDouble() : -1.0;
-        if (fill.alpha() != 0 || line < 1.0 || line > 2.0) {
-            failure_ = QStringLiteral("the caret's cell is filled %1 of 255 inside a line of %2 "
-                                      "px: it covers what it marks")
-                           .arg(fill.alpha())
-                           .arg(line);
-        }
-        return false;
-    });
-    // Playback moved by the transport shows its cursor again; a key that
-    // moves the caret, here to the next string, hides it and takes playback
-    // to the caret's beat.
-    steps_.emplace_back([this] {
-        if (auto* audio = window_->findChild<AudioController*>()) {
-            audio->seek(audio->position() > 1.0 ? audio->position() - 1.0
-                                                : audio->position() + 1.0);
-        }
-        return false;
-    });
-    steps_.emplace_back([this, view] {
-        if (view()->property("settling").toBool()) {
-            again_ = true; // the view follows the cursor to its system first
-            return false;
-        }
-        if (!view()->property("cursorShown").toBool()) {
-            failure_ = QStringLiteral("the playback cursor stays hidden after the transport "
-                                      "moved playback");
-            return false;
-        }
-        pressKey(Qt::Key_Down);
-        return false;
-    });
-    steps_.emplace_back([this, view, check] {
-        if (view()->property("settling").toBool()) {
-            again_ = true; // back to the caret
-            return false;
-        }
-        check("the down arrow");
-        const QRectF caret = score_->caretRect();
-        const double expected =
-            score_->secondsAt(score_->caretPage(), caret.center().x(), caret.center().y());
-        const auto* audio = window_->findChild<AudioController*>();
-        if (failure_.isEmpty() &&
-            (audio == nullptr || expected < 0.0 || std::abs(audio->position() - expected) > 1e-6)) {
-            failure_ = QStringLiteral("the down arrow left playback at %1 s, not at the caret's "
                                       "beat, %2 s")
                            .arg(audio != nullptr ? audio->position() : -1.0)
                            .arg(expected);

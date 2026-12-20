@@ -1532,8 +1532,8 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
                 edges.push_back({start, opening, 0, kBend, string});
                 bend = opening;
             }
-            edges.push_back(
-                {start, core::applyNoteVelocity(note.velocity, effects.velocity), key, kOn, string});
+            edges.push_back({start, core::applyNoteVelocity(note.velocity, effects.velocity), key,
+                             kOn, string});
             edges.push_back({end, 0, key, kOff, string});
             // The line, straight between its points, a step at a time while
             // the note sounds.

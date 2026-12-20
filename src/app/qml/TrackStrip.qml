@@ -22,6 +22,33 @@ RowLayout {
     readonly property bool hasPanAuto: info.mixLane?.pan !== undefined
     signal laneRequested(string parameter)
 
+    // A held pointer or a delayed click must never edit the next channel.
+    property ScoreDocument previewOwner: null
+    property int previewTrack: -1
+    function preview(v: real, p: real) {
+        previewOwner = document;
+        previewTrack = track;
+        document.previewTrackMix(track, v, p);
+    }
+    function commit(v: real, p: real) {
+        previewOwner = null;
+        document.setTrackMix(track, v, p, info.mute, info.solo);
+    }
+    function cancelGesture() {
+        if (!volume || !pan)
+            return;
+        volume.cancelGesture();
+        pan.cancelGesture();
+        if (previewOwner) {
+            const saved = previewOwner.tracks[previewTrack];
+            if (saved)
+                previewOwner.previewTrackMix(previewTrack, saved.volume, saved.pan);
+            previewOwner = null;
+        }
+    }
+    onDocumentChanged: cancelGesture()
+    onTrackChanged: cancelGesture()
+
     spacing: 5
 
     component MixToggle: AbstractButton {
@@ -157,9 +184,8 @@ RowLayout {
             tip: root.hasVolumeAuto
                  ? qsTranslate("TracksPane", "Volume at the start %1 %").arg(Math.round(value * 100))
                  : qsTranslate("TracksPane", "Volume %1 %").arg(Math.round(value * 100))
-            onPreview: v => root.document.previewTrackMix(root.track, v, pan.value)
-            onCommit: v => root.document.setTrackMix(root.track, v, pan.value,
-                                                      root.info.mute, root.info.solo)
+            onPreview: v => root.preview(v, pan.value)
+            onCommit: v => root.commit(v, pan.value)
         }
         AutomationDot {
             anchors.right: parent.right
@@ -190,9 +216,8 @@ RowLayout {
                      value < -0.005 ? qsTranslate("TracksPane", "Pan %1 % left").arg(Math.round(-value * 100))
                                     : value > 0.005 ? qsTranslate("TracksPane", "Pan %1 % right").arg(Math.round(value * 100))
                                                     : qsTranslate("TracksPane", "Pan centre"))
-            onPreview: v => root.document.previewTrackMix(root.track, volume.value, v)
-            onCommit: v => root.document.setTrackMix(root.track, volume.value, v,
-                                                      root.info.mute, root.info.solo)
+            onPreview: v => root.preview(volume.value, v)
+            onCommit: v => root.commit(volume.value, v)
         }
         AutomationDot {
             anchors.right: parent.right

@@ -377,7 +377,17 @@ Item {
     /// that opens, or a window that changes size, shows the title whole
     /// instead of zooming into the middle of what was in view.
     property bool heldAtTop: false
-    onZoomChanged: heldAtTop = atTop()
+    property bool keepCaretOnZoom: false
+    onZoomChanged: {
+        heldAtTop = atTop();
+        if (horizontal && !playing && document.caretPage >= 0) {
+            const point = caretPoint();
+            keepCaretOnZoom = point.x >= 0 && point.x <= list.width
+                              && point.y >= 0 && point.y <= list.height;
+        } else {
+            keepCaretOnZoom = false;
+        }
+    }
 
     // Each song keeps its place while another is shown (ADR-0160): where the
     // view's middle was, in pages, goes back to the middle when it shows again.
@@ -879,6 +889,12 @@ Item {
         zooming = false;
         if (heldAtTop)
             updateCentre();
+        if (horizontal && shownZoom === zoom) {
+            if (playing && followCursor)
+                follow();
+            else if (keepCaretOnZoom)
+                revealCaret(true);
+        }
     }
 
     // The pages, each where pageY() puts it. A page, and each band of it, is
@@ -921,9 +937,18 @@ Item {
             contentHeight = span;
         }
 
-        onContentYChanged: if (!root.horizontal) root.updateCentre()
-        onContentXChanged: if (root.horizontal) root.updateCentre()
-        onWidthChanged: if (root.horizontal) root.updateCentre()
+        onContentYChanged: {
+            if (!root.horizontal)
+                root.updateCentre();
+        }
+        onContentXChanged: {
+            if (root.horizontal)
+                root.updateCentre();
+        }
+        onWidthChanged: {
+            if (root.horizontal)
+                root.updateCentre();
+        }
         onHeightChanged: {
             if (height > 0) {
                 viewportHeight = height;

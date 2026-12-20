@@ -176,6 +176,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PlacesDialog.qml
     qml/Elevation.qml
     qml/ToolTipStyle.qml
+    qml/ScoreBarline.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EffectsPalette.qml
@@ -393,6 +394,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_note_tools.cpp
     src/score_document.hpp
     src/score_document.cpp
+    src/score_gestures.hpp
+    src/score_gestures.cpp
     src/document_set.hpp
     src/document_set.cpp
     src/measuring.hpp

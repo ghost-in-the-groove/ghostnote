@@ -1286,6 +1286,7 @@ signals:
     void sourceChanged();
     void statusChanged();
     void busyChanged();
+    void percussionRequested();
     void songChanged();
     /// Another song replaced the one being edited: a file was opened, or a new
     /// song made. Emitted before songChanged() and sequenceChanged(), with the

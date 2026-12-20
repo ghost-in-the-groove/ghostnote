@@ -181,3 +181,6 @@ that way, the sequencer and layout engine run them in hot loops
 
 Public headers live in `include/ghostnote/core/`, sources in `src/`, tests in
 `tests/core/`.
+## Percussion (ADR-0458)
+
+`percussion.hpp` describes strokes, families and kit settings. `percussion_edit.hpp` provides stroke entry, assignments, mix changes, extraction and the incremental index of written hits. The twelve familiar caret lanes remain stable.

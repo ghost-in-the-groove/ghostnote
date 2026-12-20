@@ -920,6 +920,9 @@ limits.
           the selected measures by name, and remove one
   - [x] The measure playback goes to after a repeat, an ending or a sign,
         outlined while the measure before it plays (ADR-0198)
+- [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
+      edit strokes from the staff, kit, pads or map, mix families and
+      extract them on request.
 - [ ] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

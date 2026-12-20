@@ -166,22 +166,25 @@ public:
     /// The kind of its effect `effect`, which it holds.
     [[nodiscard]] core::EffectKind kind(std::size_t effect) const noexcept;
 
-    /// The thread that prepares the song: its effect `effect`, which it
-    /// holds, for a chain made later to run in its place (adopt()). Never
-    /// touches what the audio thread runs.
-    [[nodiscard]] std::shared_ptr<detail::EffectProcessor> share(std::size_t effect) const noexcept;
+    /// The thread that prepares the song, before this chain runs: its effect
+    /// `effect` becomes effect `from` of `donor`, an older chain the audio
+    /// thread may be running, so that the sound it holds rings on once this
+    /// chain is handed over (ADR-0410, section 4). Taken only when both
+    /// chains run at the same rate and both effects are of the same kind,
+    /// made of the same (a delay's room for the tempo), and move alike (the
+    /// same parameters along lanes, the bypass along one or not); none keyed
+    /// by notes. The audio thread, running this chain first, takes from the
+    /// effects kept whether the chain they ran in was asleep. Returns false,
+    /// changing nothing, when it cannot take it. Allocates nothing, and
+    /// touches only its own members and the effect's count of owners: the
+    /// effect's values are handed over by set() as usual.
+    bool keep(std::size_t effect, const EffectChain& donor, std::size_t from);
 
-    /// The thread that prepares the song, before it runs: runs `kept` (of an
-    /// older chain the audio thread may be running, share()) in place of its
-    /// effect `effect`, which must be of the same kind and move as it does
-    /// (the same parameters along lanes, its bypass along one or not), so
-    /// that the sound it holds rings on once this chain is handed over
-    /// (ADR-0410, section 4). None that is keyed by notes is taken. The audio
-    /// thread, running it first, takes from the effects kept whether the
-    /// chain they ran in was asleep. Returns false, changing nothing, when
-    /// it cannot take it. Allocates nothing, and touches only its own
-    /// members: `kept`'s values are handed over by set() as usual.
-    bool adopt(std::size_t effect, std::shared_ptr<detail::EffectProcessor> kept);
+    /// As above for each of its effects, `effects` being those it was made
+    /// of: each takes the effect of `donor` with its identifier (ADR-0415),
+    /// none for one not yet numbered, and is handed its values in `effects`
+    /// (set()). Returns how many it took.
+    std::size_t keep(const EffectChain& donor, std::span<const core::Effect> effects);
 
     /// Audio thread: adds the nanoseconds each of its effects takes to run
     /// from now on to `spent` (one an effect, in order), until it is given
@@ -366,7 +369,7 @@ private:
     // Gives each effect that follows the tempo the tempo at the song's
     // `frame`, gliding to it or, with `snap`, at once.
     void takeTempo(std::int64_t frame, bool snap) noexcept;
-    // Audio thread, as it first runs after adopt(): asleep if every effect it
+    // Audio thread, as it first runs after keep(): asleep if every effect it
     // holds rested in the chain it last ran in, else awake, its silence
     // counted anew.
     void takeAdopted() noexcept;
@@ -374,7 +377,7 @@ private:
     void settle(bool asleep) noexcept;
 
     // Shared with an older chain when kept across a change of structure
-    // (adopt()); only the threads that make and free chains copy or drop them.
+    // (keep()); only the threads that make and free chains copy or drop them.
     std::vector<std::shared_ptr<detail::EffectProcessor>> effects_;
     // How its effects change during the song, by effect then parameter, and
     // the changes they come from (fits()); empty when none changes.
@@ -400,7 +403,7 @@ private:
     std::int64_t next_ = -1; // the song's frame after the last it ran, or -1
     std::int64_t quiet_ = 0; // silent frames at the end of the input so far
     bool asleep_ = true;
-    // It holds effects of an older chain (adopt()), whose sleep it takes when
+    // It holds effects of an older chain (keep()), whose sleep it takes when
     // it first runs (takeAdopted()).
     bool adopted_ = false;
     // Where each effect's time is added while its rig is measured; null

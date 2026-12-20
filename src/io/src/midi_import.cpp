@@ -1704,16 +1704,7 @@ Loudness loudnessOf(int velocity, const StaffLoudness& staff, std::size_t m) {
 }
 
 constexpr int notationVelocity(const Loudness& heard) noexcept {
-    int velocity = core::dynamicVelocity(heard.dynamic);
-    if (heard.accent == core::Accent::Accent) {
-        velocity += 16;
-    } else if (heard.accent == core::Accent::Marcato) {
-        velocity += 32;
-    }
-    if (heard.ghost) {
-        velocity -= 32;
-    }
-    return core::clampVelocity(velocity);
+    return core::accentedVelocity(core::dynamicVelocity(heard.dynamic), heard.accent, heard.ghost);
 }
 
 bool exactTickMatch(std::int64_t tick, std::int64_t ticksPerWhole, const Fraction& whole) noexcept {

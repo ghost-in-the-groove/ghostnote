@@ -2482,8 +2482,8 @@ Item {
                     anchors.bottom: parent.bottom
                     anchors.right: parent.right
                     spacing: 6
-                    Button { text: qsTr("Cancel"); onClicked: credits.close() }
-                    Button { text: qsTr("Apply"); onClicked: credits.applyText() }
+                    TextButton { text: qsTr("Cancel"); onClicked: credits.close() }
+                    TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
                 }
             }
         }

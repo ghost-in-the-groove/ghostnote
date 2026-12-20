@@ -344,6 +344,14 @@ writes songs.
 
 ### Editing
 
+- Select notes or switch to Write on the score. Shift-click adds to a
+  chord. Escape dismisses a preview or returns to Select.
+- Double-click a note to change its properties. Drag vertically to change
+  its pitch or horizontally to move it. Ctrl-drag copies the note, with
+  Shift for the whole chord. Drag measure numbers to select a passage.
+- Loop the selection, resize a measure at its barline and zoom around
+  the pointer. Double-click a heading to edit the printed lines.
+
 - Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,
   save favourites and insert a symbol with an optional diagram.

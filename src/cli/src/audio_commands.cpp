@@ -2244,8 +2244,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
 
     auto rendering = std::make_shared<RenderAudioOptions>();
     auto* renderAudio = app.add_subcommand(
-        "render-audio", "Play a song offline through the built-in synthesizer or a SoundFont, "
-                        "optionally into a WAV file (or one per track), and report its level");
+        "render-audio", "Measure a song offline or render a mix or stems to audio files");
     renderAudio->add_option("file", rendering->file, "A .ghost file or any file import reads")
         ->required();
     renderAudio->add_option("--out", rendering->out,
@@ -2389,8 +2388,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
         [&context, training] { context.exitCode = runTrainer(context.json, *training); });
 
     auto libraries = std::make_shared<LibraryOptions>();
-    auto* scan =
-        app.add_subcommand("sound-libraries", "Find local sound banks without loading samples");
+    auto* scan = app.add_subcommand("sound-libraries", "Find local sound banks");
     scan->add_flag("--only", libraries->only, "Skip default installation folders");
     scan->add_option("folders", libraries->folders, "Additional library folders");
     scan->callback(

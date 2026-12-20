@@ -2048,11 +2048,26 @@ ApplicationWindow {
                     AppMenu {
                         title: qsTr("Page heading")
                         enabled: window.hasScore
-                        AppMenuItem { text: qsTr("Title"); onTriggered: scoreView.editHeading(0) }
-                        AppMenuItem { text: qsTr("Subtitle"); onTriggered: scoreView.editHeading(1) }
-                        AppMenuItem { text: qsTr("Artist"); onTriggered: scoreView.editHeading(2) }
-                        AppMenuItem { text: qsTr("Words by"); onTriggered: scoreView.editHeading(4) }
-                        AppMenuItem { text: qsTr("Music by"); onTriggered: scoreView.editHeading(5) }
+                        AppMenuItem {
+                            text: qsTr("Title")
+                            onTriggered: scoreView.editHeading(0)
+                        }
+                        AppMenuItem {
+                            text: qsTr("Subtitle")
+                            onTriggered: scoreView.editHeading(1)
+                        }
+                        AppMenuItem {
+                            text: qsTr("Artist")
+                            onTriggered: scoreView.editHeading(2)
+                        }
+                        AppMenuItem {
+                            text: qsTr("Words by")
+                            onTriggered: scoreView.editHeading(4)
+                        }
+                        AppMenuItem {
+                            text: qsTr("Music by")
+                            onTriggered: scoreView.editHeading(5)
+                        }
                     }
                     AppMenuItem {
                         text: qsTr("Loop selection")

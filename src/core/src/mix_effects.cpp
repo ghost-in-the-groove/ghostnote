@@ -3,6 +3,7 @@
 // track's sends pass, and the edits of a chain.
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
@@ -1474,32 +1475,12 @@ std::unique_ptr<Command> moveEffect(const Song& song, ChainPlace place, std::siz
 
 std::unique_ptr<Command> bypassEffect(const Song& song, ChainPlace place, std::size_t index,
                                       bool bypassed) {
-    const std::vector<Effect>& now = song.effects(place);
-    checkIndex(now, index);
-    if (now[index].bypassed == bypassed) {
-        return nullptr;
-    }
-    std::vector<Effect> chain = now;
-    chain[index].bypassed = bypassed;
-    return edited(place, std::move(chain),
-                  std::string(bypassed ? edit_names::kBypassEffect : edit_names::kTurnEffectOn));
+    return bypassEffect(song, chainEffectAddress(song, place, index), bypassed);
 }
 
 std::unique_ptr<Command> setEffectParameter(const Song& song, ChainPlace place, std::size_t index,
                                             std::size_t parameter, double value) {
-    const std::vector<Effect>& now = song.effects(place);
-    checkIndex(now, index);
-    const std::span<const EffectParameter> parameters = effectParameters(now[index].kind);
-    if (parameter >= parameters.size()) {
-        throw std::out_of_range(
-            std::format("a {} has no parameter {}", nameOf(now[index].kind), parameter));
-    }
-    if (now[index].values[parameter] == value) {
-        return nullptr;
-    }
-    std::vector<Effect> chain = now;
-    chain[index].values[parameter] = value;
-    return edited(place, std::move(chain), std::string(edit_names::kChangeEffect));
+    return setEffectParameter(song, chainEffectAddress(song, place, index), parameter, value);
 }
 
 std::unique_ptr<Command> changeEffect(const Song& song, ChainPlace place, std::size_t index,

@@ -12,17 +12,23 @@ Fader {
     required property real stored
     property int design: MixerStyle.dial
     property bool example: false
+    property bool stacked: false
+    readonly property bool linearDial: design === 3
+    function openMenu() {
+        if (!example)
+            menu.createObject(root, { dial: true }).popup();
+    }
     Accessible.ignored: example
     Keys.onPressed: event => {
         if (!example && event.key === Qt.Key_Menu) {
-            menu.createObject(root, { dial: true }).popup();
+            root.openMenu();
             event.accepted = true;
         }
     }
     TapHandler {
         enabled: !root.example
         acceptedButtons: Qt.RightButton
-        onTapped: menu.createObject(root, { dial: true }).popup()
+        onTapped: root.openMenu()
     }
     Component { id: menu; MixerMenu {} }
     value: drag.pressed ? drag.shown : stored
@@ -42,22 +48,82 @@ Fader {
     background: Item {
         anchors.fill: parent
 
+        Item {
+            visible: root.linearDial
+            width: parent.width - 8
+            x: 4
+            height: root.stacked ? parent.height / 2 : parent.height
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: 3
+                radius: 1.5
+                color: Theme.gauge
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.min(0.5, root.position) * parent.width
+                width: Math.abs(root.position - 0.5) * parent.width
+                height: 3
+                color: root.tint
+            }
+            Repeater {
+                model: root.linearDial && MixerStyle.ticks ? 5 : 0
+                Rectangle {
+                    required property int index
+                    x: parent.width * index / 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: 7
+                    color: Theme.inkSoft
+                }
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                height: 9
+                width: 1
+                color: Theme.ink
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                x: root.position * parent.width - width / 2
+                width: 6
+                height: 14
+                radius: 2
+                color: root.tint
+                border.color: root.visualFocus ? root.tint : Theme.bar
+            }
+        }
         Repeater {
-            model: root.design === 2 ? 19 : 0
+            model: !root.linearDial && MixerStyle.ticks ? 9 : 0
+            Item {
+                required property int index
+                anchors.fill: parent
+                rotation: (index - 4) * 33.75
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 1
+                    height: 2
+                    color: Theme.inkSoft
+                }
+            }
+        }
+        Repeater {
+            model: root.design === 2 ? 21 : 0
             Rectangle {
                 required property int index
-                readonly property real angle: (index - 9) * 15
-                width: root.width * 0.075
+                readonly property real angle: (index - 10) * 13.5
+                width: root.width * 0.066
                 height: width
                 radius: width / 2
-                x: (root.width - width) / 2 + root.width * 0.41 * Math.sin(angle * Math.PI / 180)
-                y: (root.height - height) / 2 - root.height * 0.41 * Math.cos(angle * Math.PI / 180)
+                x: (root.width - width) / 2 + root.width * 0.37 * Math.sin(angle * Math.PI / 180)
+                y: (root.height - height) / 2 - root.height * 0.37 * Math.cos(angle * Math.PI / 180)
                 color: angle >= Math.min(0, root.turn) - 6 && angle <= Math.max(0, root.turn) + 6
                        ? root.tint : Theme.gauge
             }
         }
         Shape {
-            visible: root.design !== 2
+            visible: !root.linearDial && root.design !== 2
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
 
@@ -69,7 +135,7 @@ Fader {
                 PathAngleArc {
                     centerX: root.width / 2
                     centerY: root.height / 2
-                    radiusX: root.width * 0.39
+                    radiusX: root.width * 0.365
                     radiusY: radiusX
                     startAngle: 135
                     sweepAngle: 270
@@ -83,7 +149,7 @@ Fader {
                 PathAngleArc {
                     centerX: root.width / 2
                     centerY: root.height / 2
-                    radiusX: root.width * 0.39
+                    radiusX: root.width * 0.365
                     radiusY: radiusX
                     startAngle: -90
                     sweepAngle: root.turn
@@ -91,6 +157,7 @@ Fader {
             }
         }
         Rectangle {
+            visible: !root.linearDial
             anchors.horizontalCenter: parent.horizontalCenter
             width: 2
             height: 3
@@ -98,20 +165,30 @@ Fader {
         }
         Rectangle {
             anchors.centerIn: parent
+            visible: !root.linearDial
             width: root.width * (root.design === 1 ? 0.64 : 0.58)
             height: width
             radius: width / 2
-            color: root.design === 1 ? root.tint : Theme.pressed
-            border.color: root.visualFocus ? Theme.accentInk : Theme.line
-            border.width: root.visualFocus ? 2 : 1
+            color: root.design === 4 || root.design === 2 ? "transparent" : root.design === 1 ? root.tint
+                   : root.design === 5 ? Theme.graphite : Theme.pressed
+            border.color: root.visualFocus ? root.tint : root.design === 5 ? Theme.gauge : Theme.line
+            border.width: root.visualFocus ? 2 : root.design === 4 || root.design === 2 ? 0 : root.design === 5 ? 2 : 1
             rotation: root.turn
             Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 2
-                width: root.design === 2 ? 4 : 2
-                height: root.design === 2 ? width : parent.height * (root.design === 1 ? 0.4 : 0.27)
+                visible: root.design === 5
+                anchors.fill: parent
+                anchors.margins: 2
                 radius: width / 2
-                color: root.design === 1 ? Theme.desk : root.design === 2 ? root.tint : Theme.ink
+                color: Theme.graphite
+                border.color: Theme.graphiteLight
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 1
+                width: 2
+                height: root.design === 4 || root.design === 2 ? parent.height / 2 - 1 : parent.height * 0.27
+                radius: 1
+                color: root.design === 5 || root.design === 1 ? Theme.pearl : Theme.ink
             }
         }
     }
@@ -125,14 +202,30 @@ Fader {
         cursorShape: Qt.SizeAllCursor
         property real origin
         property real start
+        property real raw
+        onWheel: wheel => {
+            if (wheel.modifiers & Qt.ControlModifier || root.example) {
+                wheel.accepted = false;
+                return;
+            }
+            const step = wheel.modifiers & Qt.ShiftModifier ? 5 : 1;
+            const delta = Math.sign(wheel.angleDelta.y || wheel.angleDelta.x) * step;
+            root.commit(Math.max(-1, Math.min(1, (Math.round(root.value * 100) + delta) / 100)));
+        }
         onPressed: mouse => {
             origin = root.stored;
             shown = origin;
-            start = mouse.x - mouse.y;
+            raw = origin;
+            start = mouse.x - (root.linearDial ? 0 : mouse.y);
         }
         onPositionChanged: mouse => {
             if (pressed) {
-                shown = Math.max(-1, Math.min(1, origin + (mouse.x - mouse.y - start) / 80));
+                const pos = mouse.x - (root.linearDial ? 0 : mouse.y);
+                const fine = (mouse.modifiers & Qt.ShiftModifier) !== 0;
+                const speed = MixerStyle.sensitivity === 0 ? 0.006 : MixerStyle.sensitivity === 2 ? 0.021 : 0.0125;
+                raw = Math.max(-1, Math.min(1, raw + (pos - start) * speed * (fine ? 0.2 : 1)));
+                start = pos;
+                shown = !fine && MixerStyle.snap && Math.abs(raw) <= 0.03 ? 0 : raw;
                 root.preview(shown);
             }
         }

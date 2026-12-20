@@ -23,7 +23,7 @@ Disk. Nothing in this area writes to disk. The fonts are read from the app's res
 | PAINT-4 | A page not yet painted paints on every size change, and stale paints run to the end | cpu | low | S | done | `src/app/src/score_page.cpp:115` |
 | PAINT-3 | The playback cursor is driven by a 16 ms precise timer, not by the screen | cpu | low | M | partial | `src/app/src/audio_controller.cpp:36` |
 | PAINT-5 | Fonts and glyph outlines are rebuilt for every page paint, and font bytes are held twice | cpu | low | S | done | `src/app/src/score_painter.cpp:138` |
-| PAINT-6 | Every page of the song has a live delegate whose bindings run on each scroll and zoom frame | design | low | S | partial | `src/app/qml/ScoreView.qml:878` |
+| PAINT-6 | Every page of the song has a live delegate whose bindings run on each scroll and zoom frame | design | low | S | done | `src/app/qml/ScoreView.qml:845` |
 
 ### PAINT-1 · A page is one texture of up to 128 MiB, painted and held whole
 
@@ -165,7 +165,7 @@ Done on 2026-12-16 (`score_painter.cpp`). Each thread now keeps a bounded LRU ca
 
 Where: `src/app/qml/ScoreView.qml:857-881`.
 
-Axis, impact, effort, verdict: design, low, S, partial.
+Axis, impact, effort, verdict: design, low, S, done.
 
 Evidence:
 
@@ -185,6 +185,8 @@ Proposal: compute the loaded range once in the view (first and last loaded page,
 How to measure it: `qmlprofiler` on a scroll and on a zoom with Ctrl and the wheel in the 72-page "All tracks" view of the "Switching tracks" section and in the 126-page large song: binding evaluations and time per frame, before and after.
 
 Second reading: the code is as quoted (the block is QML, so the quote is fenced as such). `pageY()` and `pageExtent()` are constant-time lookups in `tops` (`ScoreView.qml:175-186`), so the cost is linear in pages, not worse. At the recorded page counts the cost is an estimate below what a person would notice; it is kept as a low finding because it is the one cost in the view that grows with the song, and marked partial because nothing measured asks for the change yet. Do it only if the profile at several hundred pages shows it.
+
+Done on 2026-12-20 (`ScoreView.qml`): `firstPageEndingAtOrAfter()` and `lastPageStartingAtOrBefore()` binary-search `tops` once in `list.loadedRange` (`Qt.point`), and `syncLoadedSheets()` updates `sheet.loaded` only on the pages entering or leaving `[firstLoadedPage, lastLoadedPage]` (while `sheet.arriving || sheet.loaded` gates `sheet.y`, `sheet.width`, `sheet.height` and `sheetLoader.active`). Scroll and zoom no longer evaluate per-delegate `active`, `y`, `width` or `height` bindings on unloaded pages. Measured on `tests/app/test_score_view_paint6.cpp` (`dev` build, offscreen `ScoreView` across 126-page and 501-page 10-track songs: 200 small scrolls, 200 full-song sweep scrolls, 60 synchronous `putZoom` steps): `qmlprofiler` `sheetLoader.active` binding evaluations dropped from `414,325` to `1,965` (-99.5 %), total QML bindings from `657,835` to `145,595` (-77.9 %), and total JS evaluations from `1,015,014` to `300,210` (-70.4 %); per-step wall time went from `2,885.5 us` / `8,002.2 us` small scroll and `156.8 ms` / `223.5 ms` zoom (126 / 501 pages) to `2,517.3 us` / `3,238.6 us` small scroll and `23.7 ms` / `25.8 ms` zoom (6.6x to 8.7x faster zoom).
 
 ## Already solved
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rig_strip.hpp"
 
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/rig.hpp>
 
 #include <algorithm>
@@ -29,7 +30,7 @@ std::size_t sourceKey(const core::Rig& rig, const core::RigCable& cable) {
 }
 
 bool routes(EffectKind kind) noexcept {
-    return kind == EffectKind::Split || kind == EffectKind::Mix;
+    return core::effectKindFacts(kind).routes;
 }
 
 // The points of the rig's list (0 before the first block, n after the last)
@@ -130,8 +131,7 @@ bool madeAtInput(const core::Rig& rig, const StripEntry& entry) {
     if (entry.parallel()) {
         return false;
     }
-    const EffectKind kind = rig.blocks[entry.block].effect.kind;
-    return kind == EffectKind::Octaver || kind == EffectKind::Whammy || kind == EffectKind::Gate;
+    return core::effectKindFacts(rig.blocks[entry.block].effect.kind).atRigInput;
 }
 
 void put(RigStrip& strip, StripSection section, std::vector<StripEntry>::iterator from,

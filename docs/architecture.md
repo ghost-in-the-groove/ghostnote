@@ -84,6 +84,9 @@ to the same meter hub as the effects panel. A display can clear its peak
 without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.
 Mixer appearance belongs to the user settings and never changes the song.
+The optional short label belongs to the track (ADR-0460). Changing it leaves
+the notation and playback sequence intact. Both panels read the same track
+data and commit edits through the document.
 
 ### Chord exploration
 
@@ -117,3 +120,6 @@ retired song (ADR-0294).
 Open question (milestone 4): on Linux, Qt's event loop does not service JUCE's
 message queue. Device-change notifications may need a dedicated JUCE message
 thread there. Tracked in ADR-0002.
+## Percussion (ADR-0458)
+
+Core owns the percussion catalogue, stroke identity, per-track kit and reversible commands. The Guitar Pro reader resolves source slots, the native format preserves them, and notation and playback consume the resolved strokes. The instrument panel reads the active kit and indexes shared measures only while open.

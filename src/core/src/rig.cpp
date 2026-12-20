@@ -5,6 +5,7 @@
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/parameter_scale.hpp>
 #include <ghostnote/core/placed_changes.hpp>
@@ -98,8 +99,7 @@ void checkBlock(const Rig& rig, std::size_t index) {
         }
     }
     const std::span<const EffectParameter> parameters = effectParameters(block.effect.kind);
-    if (!block.follows.empty() &&
-        (block.effect.kind == EffectKind::Split || block.effect.kind == EffectKind::Mix)) {
+    if (!block.follows.empty() && effectKindFacts(block.effect.kind).routes) {
         throw std::invalid_argument(
             std::format("block {}: a {} routes the sound and cannot follow a lane", block.id,
                         nameOf(block.effect.kind)));
@@ -522,6 +522,11 @@ bool playsAFile(const RigBlock& block) noexcept {
                                [](const AssetRef& file) { return file && !file->missing(); });
 }
 
+bool blockChangesSound(const RigBlock& block) noexcept {
+    return changesSound(block.effect) &&
+           (blockFiles(block.effect.kind).most == 0 || playsAFile(block));
+}
+
 const RigBlock* Rig::find(RigBlockId block) const noexcept {
     const auto found = std::ranges::find(blocks, block, &RigBlock::id);
     return found == blocks.end() ? nullptr : &*found;
@@ -546,7 +551,7 @@ const RigSnapshot* Rig::snapshot(std::uint8_t slot) const noexcept {
 }
 
 bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept {
-    if (kind == EffectKind::Split || kind == EffectKind::Mix) {
+    if (effectKindFacts(kind).routes) {
         return false;
     }
     // The octaver and the whammy pedal are read by the sound the notes make,
@@ -560,7 +565,7 @@ bool rigParameterMoves(EffectKind kind, std::size_t parameter) noexcept {
 }
 
 bool rigBlockSwitches(EffectKind kind) noexcept {
-    return kind != EffectKind::Split && kind != EffectKind::Mix && !madeAtSource(kind);
+    return !effectKindFacts(kind).routes && !madeAtSource(kind);
 }
 
 MacroDriver macroDriving(const Rig& rig, RigBlockId block, std::size_t parameter) noexcept {
@@ -1176,8 +1181,7 @@ std::unique_ptr<Command> followRigBlockLane(const Song& song, std::size_t track,
         throw std::out_of_range(
             std::format("a {} has no parameter {}", nameOf(target.effect.kind), parameter));
     }
-    if (source &&
-        (target.effect.kind == EffectKind::Split || target.effect.kind == EffectKind::Mix)) {
+    if (source && effectKindFacts(target.effect.kind).routes) {
         throw std::invalid_argument(std::format("a {} routes the sound and cannot follow a lane",
                                                 nameOf(target.effect.kind)));
     }

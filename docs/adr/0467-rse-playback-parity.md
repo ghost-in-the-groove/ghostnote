@@ -100,6 +100,24 @@ The reserved phrase and band change the fret position, slide interval,
 measure order and tempo. These six cases establish the first comparisons.
 Extend the table as each remaining family enters RSE-18 through RSE-20.
 
+For the dry case, render six seconds including the last rest. Use integer
+PCM and the same rate as the three local reference WAV files. For example,
+from the checkout with a 44.1 kHz reference and no export delay, run
+
+    python scripts/ghostnote.py cli -- --json render-audio build/rse/calibration/dry.gp --out build/rse/dry.wav --format wav24 --sample-rate 44100 --no-master --no-recording
+    python scripts/rse_compare.py build/rse/dry.wav take1.wav take2.wav take3.wav
+
+The first command uses the default CLI sound unless given a SoundFont or
+SFZ. The second reports differences from the median and the range across
+takes for every stroke, with one-based track, measure and note numbers.
+Onset and end use 3% of the stronger channel's peak in the one-second
+window. Level uses both channels over that window. Pitch uses the first
+clear autocorrelation peak between 180 and 550 Hz after the attack.
+The exit code is 1 for differences outside the proposed limits, missing
+or unmeasurable strokes and 2 for invalid input. A zero result covers
+these four measurements only. This probe assumes aligned isolated notes,
+so keep chords, different timings and processed tracks out of it.
+
 | Stage | First comparison | What a failure isolates |
 |---|---|---|
 | Dry note | Play E4 open, then on the second string in standard tuning. Repeat softly and loudly, then change pickup. | String, layer, attack, pitch, level and decay |

@@ -75,7 +75,8 @@ std::vector<MeasureSpan> changedMeasures(const Song& before, const Song& after) 
 
 // A track's own settings, its measures aside.
 bool sameSettings(const Track& a, const Track& b) {
-    if (a.name() != b.name() || !(a.instrument() == b.instrument()) || !(a.mix() == b.mix()) ||
+    if (a.name() != b.name() || a.shortName() != b.shortName() ||
+        !(a.instrument() == b.instrument()) || !(a.mix() == b.mix()) ||
         a.mixChanges() != b.mixChanges() || a.staffCount() != b.staffCount()) {
         return false;
     }

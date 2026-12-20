@@ -8,6 +8,7 @@
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
+#include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
 #include <atomic>
@@ -362,6 +363,8 @@ public:
     /// endRigPreview() could not at once. load() calls it too.
     void tidy() noexcept;
 
+    /// Audition one kit stroke on the built-in synth while stopped.
+    void previewDrum(int id, bool brushes) noexcept;
     /// Audio thread: writes the next frames to `left` and `right`, which have
     /// the same size.
     void render(std::span<float> left, std::span<float> right) noexcept override;
@@ -389,6 +392,9 @@ private:
 
     double sampleRate_;
     std::size_t maxBlockFrames_;
+    Synth drumPreview_{Timbre::Drums, sampleRate_, 8};
+    std::atomic<int> previewRequest_{-1};
+    bool ringingPreview_ = false;                     // audio thread
     double duration_ = 0.0;                           // control thread
     std::shared_ptr<const SoundBank> bank_;           // control thread
     std::shared_ptr<const CaptureSource> captures_{}; // control thread

@@ -226,6 +226,40 @@ Item {
             return 0;
         return (tops[page + 1] - tops[page]) * unit * shownZoom;
     }
+    /// The first page whose bottom is at or below `minY`, or pageCount when none.
+    function firstPageEndingAtOrAfter(minY: real): int {
+        const count = tops.length - 1;
+        if (count <= 0)
+            return 0;
+        if (pageY(count - 1) + pageExtent(count - 1) < minY)
+            return count;
+        let low = 0;
+        let high = count - 1;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (pageY(middle) + pageExtent(middle) >= minY)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return low;
+    }
+    /// The last page whose top is at or above `maxY`, or -1 when none.
+    function lastPageStartingAtOrBefore(maxY: real): int {
+        const count = tops.length - 1;
+        if (count <= 0 || pageY(0) > maxY)
+            return -1;
+        let low = 0;
+        let high = count - 1;
+        while (low < high) {
+            const middle = (low + high + 1) >> 1;
+            if (pageY(middle) <= maxY)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+        return low;
+    }
     /// The page `y` pixels from the top of the first is on, and how far down
     /// it (with the gap after it), in pages.
     function pagesAt(y: real): real {
@@ -993,6 +1027,39 @@ Item {
         // Keep the last valid loading range until its geometry settles.
         property real viewportHeight: 0
         readonly property real buffer: Math.min(root.pageHeight, viewportHeight)
+        property int loadedFirst: 0
+        property int loadedLast: -1
+        readonly property point loadedRange: Qt.point(
+            root.firstPageEndingAtOrAfter(contentY - buffer),
+            root.lastPageStartingAtOrBefore(contentY + viewportHeight + buffer))
+        readonly property int firstLoadedPage: loadedRange.x
+        readonly property int lastLoadedPage: loadedRange.y
+
+        function syncLoadedSheets(): void {
+            const first = loadedRange.x;
+            const last = loadedRange.y;
+            const count = sheets.count;
+            const oldFirst = Math.max(0, loadedFirst);
+            const oldLast = Math.min(count - 1, loadedLast);
+            for (let i = oldFirst; i <= oldLast; ++i) {
+                if (i < first || i > last) {
+                    const sheet = sheets.itemAt(i);
+                    if (sheet)
+                        sheet.loaded = false;
+                }
+            }
+            const newFirst = Math.max(0, first);
+            const newLast = Math.min(count - 1, last);
+            for (let i = newFirst; i <= newLast; ++i) {
+                const sheet = sheets.itemAt(i);
+                if (sheet && !sheet.loaded)
+                    sheet.loaded = true;
+            }
+            loadedFirst = first;
+            loadedLast = last;
+        }
+        onLoadedRangeChanged: syncLoadedSheets()
+        Component.onCompleted: syncLoadedSheets()
 
         anchors.fill: parent
         topMargin: 24
@@ -1100,6 +1167,7 @@ Item {
                     sheetSlots.remove(pageCount, sheetSlots.count - pageCount);
                 while (sheetSlots.count < pageCount)
                     sheetSlots.append({});
+                list.syncLoadedSheets();
             }
 
             onPageCountChanged: fit()
@@ -1120,11 +1188,13 @@ Item {
                 /// while there is none.
                 property var notePlace: ({})
 
-                y: root.pageY(index)
-                width: list.contentWidth
-                height: root.pageExtent(index)
-
                 readonly property bool arriving: root.pendingHold?.page === index
+                property bool loaded: false
+
+                y: loaded || arriving ? root.pageY(index) : 0
+                width: loaded || arriving ? list.contentWidth : 0
+                height: loaded || arriving ? root.pageExtent(index) : 0
+
                 function lastPainted(): Item {
                     if (!sheetLoader.item)
                         return null;
@@ -1152,8 +1222,7 @@ Item {
                 Loader {
                     id: sheetLoader
                     anchors.fill: parent
-                    active: sheet.arriving || sheet.y + sheet.height >= list.contentY - list.buffer
-                            && sheet.y <= list.contentY + list.viewportHeight + list.buffer
+                    active: sheet.arriving || sheet.loaded
                     sourceComponent: sheetContent
                 }
 

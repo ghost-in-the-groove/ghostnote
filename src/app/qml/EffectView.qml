@@ -87,7 +87,10 @@ Item {
         objectName: "saturationViewLoader"
         y: header.height
         width: parent.width
-        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5)) : 0
+        // The room the splits' display takes comes on top, while the sound is split.
+        height: active ? Math.max(170, Math.min(260, (root.height - header.height) * 0.5))
+                         + (item !== null ? item.splitsRoom : 0)
+                       : 0
         active: root.editor.openKind === "saturation"
         visible: active
         sourceComponent: SaturationView {

@@ -361,6 +361,8 @@ void RigEditor::sync() {
             // A block is its own identifier, whatever its effect's is.
             Row row = rowOf(block.effect);
             row.id = block.id;
+            // A cabinet or a capture with no file to play changes nothing.
+            row.audible = core::blockChangesSound(block);
             rows.push_back(row);
         }
     }

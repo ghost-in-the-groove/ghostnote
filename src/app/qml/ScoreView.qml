@@ -104,7 +104,7 @@ Item {
     readonly property bool atEnd: notesByClick && !playing && document && document.canExtendWriting
     onAtEndChanged: dismissedEnd = false
 
-    Button {
+    TextButton {
         objectName: "addMeasureTarget"
         z: 10
         visible: root.atEnd && !root.dismissedEnd
@@ -2512,8 +2512,8 @@ Item {
                     anchors.bottom: parent.bottom
                     anchors.right: parent.right
                     spacing: 6
-                    Button { text: qsTr("Cancel"); onClicked: credits.close() }
-                    Button { text: qsTr("Apply"); onClicked: credits.applyText() }
+                    TextButton { text: qsTr("Cancel"); onClicked: credits.close() }
+                    TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
                 }
             }
         }

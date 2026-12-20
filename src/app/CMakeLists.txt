@@ -251,6 +251,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MeterStrip.qml
     qml/EffectView.qml
     qml/CompressorView.qml
+    qml/CrossoverHandle.qml
     qml/SaturationView.qml
     qml/ReverbView.qml
     qml/DelayView.qml
@@ -341,6 +342,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/compressor_items.cpp
     src/saturation_editor.hpp
     src/saturation_editor.cpp
+    src/saturation_split_editor.hpp
+    src/saturation_split_editor.cpp
     src/saturation_items.hpp
     src/saturation_items.cpp
     src/reverb_editor.hpp

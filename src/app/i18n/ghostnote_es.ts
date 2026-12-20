@@ -1414,6 +1414,21 @@
     </message>
 </context>
 <context>
+    <name>CrossoverHandle</name>
+    <message>
+        <source>Drag it left or right, or use the arrows or the wheel; Enter types a frequency</source>
+        <translation>Arrástralo a izquierda o derecha, o usa las flechas o la rueda; Intro escribe una frecuencia</translation>
+    </message>
+    <message>
+        <source>2k or A4</source>
+        <translation>2k o A4</translation>
+    </message>
+    <message>
+        <source>Frequency, type a value</source>
+        <translation>Frecuencia, escribe un valor</translation>
+    </message>
+</context>
+<context>
     <name>DelayView</name>
     <message>
         <source>First repeat, time</source>
@@ -5540,10 +5555,6 @@
         <translation>Cruce agudo, %1</translation>
     </message>
     <message>
-        <source>Drag it left or right, or use the arrows or the wheel</source>
-        <translation>Arrástralo a izquierda o derecha, o usa las flechas o la rueda</translation>
-    </message>
-    <message>
         <source>%1 band gain, %2</source>
         <translation>Ganancia de la banda %1, %2</translation>
     </message>
@@ -8298,6 +8309,22 @@
     <message>
         <source>Harmonics added by the saturation</source>
         <translation>Armónicos que añade la saturación</translation>
+    </message>
+    <message>
+        <source>Bands of the saturation</source>
+        <translation>Bandas de la saturación</translation>
+    </message>
+    <message>
+        <source>The spectrum before and after it, split into bands by the splits across it; left and right pick the band whose curve shows</source>
+        <translation>El espectro antes y después, dividido en bandas por los cruces a lo largo; izquierda y derecha eligen la banda cuya curva se ve</translation>
+    </message>
+    <message>
+        <source>Low split, %1</source>
+        <translation>Cruce grave, %1</translation>
+    </message>
+    <message>
+        <source>High split, %1</source>
+        <translation>Cruce agudo, %1</translation>
     </message>
     <message>
         <source>Drive %1   Bends from %2 dB</source>

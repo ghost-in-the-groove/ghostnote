@@ -69,6 +69,8 @@ add_library(ghostnote_core STATIC
   src/fret_placement.cpp
   src/fretting.cpp
   src/instrument.cpp
+  src/percussion.cpp
+  src/percussion_edit.cpp
   src/lyrics.cpp
   src/measure.cpp
   src/measure_batch.cpp

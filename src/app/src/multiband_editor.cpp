@@ -22,15 +22,6 @@ bool isCrossover(int handle) noexcept {
     return handle == MultibandEditor::LowCrossover || handle == MultibandEditor::HighCrossover;
 }
 
-// Three significant figures, as a frequency is typed.
-double threeFigures(double value) noexcept {
-    if (value <= 0.0) {
-        return value;
-    }
-    const double scale = std::pow(10.0, std::floor(std::log10(value)) - 2.0);
-    return std::round(value / scale) * scale;
-}
-
 double tenth(double value) noexcept {
     return std::round(value * 10.0) / 10.0;
 }

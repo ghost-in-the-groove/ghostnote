@@ -86,6 +86,9 @@ Item {
         selectedTo: root.document?.hasSelection ? root.document.selectionLast : -1
         rangeTint: Qt.alpha(Theme.accent, 0.18)
         hues: Theme.trackHues
+        currentTrack: root.document ? root.document.caretTrack : -1
+        currentMeasure: root.document ? root.document.caretMeasure : -1
+        highlight: Qt.alpha(Theme.accent, 0.08)
         rowHeight: root.rowHeight
         scroll: root.scroll
     }

@@ -241,7 +241,14 @@ void forEachRigLane(Rigs& rigs, Visit&& visit) {
 
 std::size_t approximateBytes(const Track& track) noexcept {
     std::size_t bytes = sizeof(Track) + detail::heapBytes(track.name()) +
+                        detail::heapBytes(track.shortName()) +
                         detail::heapBytes(track.instrument().name);
+    if (const auto& kit = track.instrument().kit) {
+        bytes += sizeof(DrumKit) + detail::heapBytes(kit->sources);
+        for (const auto& item : kit->sources) {
+            bytes += detail::heapBytes(item.piece) + detail::heapBytes(item.technique);
+        }
+    }
     for (std::size_t s = 0; s < track.staffCount(); ++s) {
         const Staff& staff = track.staff(s);
         bytes += sizeof(Staff);

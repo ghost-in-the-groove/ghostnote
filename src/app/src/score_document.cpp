@@ -15,6 +15,7 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
 #include <ghostnote/core/section_passage.hpp>
@@ -2130,6 +2131,7 @@ QVariantList ScoreDocument::tracks() const {
         const int program = kit ? -1 : track.instrument().midiProgram;
         const bool visible = trackVisible(static_cast<int>(t));
         QVariantMap row{{QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
+                        {QStringLiteral("shortName"), qstring(track.shortName())},
                         {QStringLiteral("program"), program},
                         {QStringLiteral("sound"), soundName(program)},
                         {QStringLiteral("detail"), trackDetail(track)},
@@ -4228,13 +4230,13 @@ void ScoreDocument::edited() {
     }
 }
 
-void ScoreDocument::setTrackName(int track, const QString& name) {
+void ScoreDocument::setTrackName(int track, const QString& name, bool abbreviated) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
         return;
     }
     if (auto change = core::changeTrackName(document_->song(), static_cast<std::size_t>(track),
-                                            name.trimmed().toStdString())) {
+                                            name.trimmed().toStdString(), abbreviated)) {
         execute(std::move(change));
     }
 }
@@ -5316,7 +5318,18 @@ void ScoreDocument::typeDigit(int digit, core::EditSession::Clock::time_point at
         return;
     }
     if (onDrumStaff(document_->song(), session_.caret())) {
-        emit editFailed(tr("On drums, Enter adds or removes the lane's hit."));
+        if (digit == 0) {
+            emit percussionRequested();
+            return;
+        }
+        const auto lane = core::clampCaret(document_->song(), session_.caret()).string;
+        const int key = core::drumPieces()[static_cast<std::size_t>(lane - 1)].key;
+        const int id = core::drumChoice(key, digit);
+        if (id < 0) {
+            emit editFailed(tr("This piece has no such stroke. Press 0 to see the kit."));
+            return;
+        }
+        enter(core::enterDrum(document_->song(), session_.caret(), session_.input(), id, false));
         return;
     }
     if (!onStrings(document_->song(), session_.caret())) {
@@ -5828,7 +5841,7 @@ std::optional<core::RollNoteRef> ScoreDocument::resolveRollFocusRef() const {
         if (st.clef() == core::Clef::Percussion) {
             const auto pieces = core::drumPieces();
             if (c.string >= 1 && static_cast<std::size_t>(c.string - 1) < pieces.size() &&
-                beat.notes[n].pitch.midiNumber() ==
+                core::drumLaneKey(beat.notes[n]) ==
                     pieces[static_cast<std::size_t>(c.string - 1)].key) {
                 chosen = n;
                 break;
@@ -6618,7 +6631,7 @@ bool ScoreDocument::hasCustomSelectedVelocity() const {
         }
         const int key = pieces[static_cast<std::size_t>(c.string - 1)].key;
         return std::ranges::any_of(notes, [&](const core::Note& note) {
-            return note.pitch.midiNumber() == key && note.effects.velocity.isCustom();
+            return core::drumLaneKey(note) == key && note.effects.velocity.isCustom();
         });
     }
     return std::ranges::any_of(
@@ -6713,7 +6726,7 @@ std::vector<core::RollNoteRef> ScoreDocument::resolveRollTargets(bool* fromCaret
         if (staff.isFretted()) {
             match = note.position && note.position->string == c.string;
         } else if (drumKey) {
-            match = note.pitch.midiNumber() == *drumKey;
+            match = core::drumLaneKey(note) == *drumKey;
         }
         if (match) {
             refs.push_back({.track = c.track,
@@ -7203,7 +7216,7 @@ bool ScoreDocument::hasCustomSelectedTiming() const {
             if (c.string < 1 || static_cast<std::size_t>(c.string - 1) >= pieces.size()) {
                 return false;
             }
-            match = note.pitch.midiNumber() == pieces[static_cast<std::size_t>(c.string - 1)].key;
+            match = core::drumLaneKey(note) == pieces[static_cast<std::size_t>(c.string - 1)].key;
         }
         if (match && noteHasCustomTiming(song, {.track = c.track,
                                                 .staff = c.staff,

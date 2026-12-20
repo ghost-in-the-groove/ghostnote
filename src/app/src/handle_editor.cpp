@@ -4,10 +4,19 @@
 #include "effect_editor.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <span>
 
 namespace ghostnote::app {
+
+double threeFigures(double value) noexcept {
+    if (value <= 0.0) {
+        return value;
+    }
+    const double scale = std::pow(10.0, std::floor(std::log10(value)) - 2.0);
+    return std::round(value / scale) * scale;
+}
 
 HandleEditor::HandleEditor(core::EffectKind kind, QObject* parent) : QObject(parent), kind_(kind) {
     settle_.setSingleShot(true);
@@ -172,6 +181,24 @@ void HandleEditor::nudge(int handle, double steps, bool fine) {
     gesture_->settling = true;
     show(nudged(handle, gesture_->now, steps, fine));
     settle_.start();
+}
+
+bool HandleEditor::typeValue(int handle, const QString& text) {
+    if (!editor_ || shown_.empty() || !hasHandle(handle)) {
+        return false;
+    }
+    const std::size_t parameter = parameterOf(handle);
+    const double typed = editor_->parseValue(static_cast<int>(parameter), text);
+    if (std::isnan(typed)) {
+        return false;
+    }
+    if (gesture_) {
+        commit(); // what was being dragged is let go first
+    }
+    grab(handle);
+    show(std::clamp(typed, least(parameter), most(parameter)));
+    commit();
+    return true;
 }
 
 } // namespace ghostnote::app

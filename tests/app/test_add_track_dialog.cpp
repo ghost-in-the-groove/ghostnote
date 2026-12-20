@@ -290,14 +290,12 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     panels->dock(QStringLiteral("tracks"));
     REQUIRE(settle([&] { return !panels->tracks()->detached(); }));
 
-    // 5. Right inspector (SongPane Track tab): creation removed, trackRemoveButton kept.
-    window->setProperty("showSongPane", true);
-    QObject* songPane = nullptr;
-    REQUIRE(settle([&] {
-        songPane = window->findChild<QObject*>(QStringLiteral("songPane"));
-        return songPane != nullptr;
-    }));
-    songPane->setProperty("tab", 1);
+    // Track has its own rail button and opens without first opening Song.
+    auto* button = visualChild(window->contentItem(), QStringLiteral("trackPaneRailButton"));
+    REQUIRE(button != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    CHECK(panels->track()->open());
+    CHECK_FALSE(panels->song()->open());
     QQuickItem* trackPanel = nullptr;
     QQuickItem* removeBtn = nullptr;
     REQUIRE(settle([&] {

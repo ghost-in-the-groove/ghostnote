@@ -11,6 +11,10 @@ prepare X.Y.Z` turns Unreleased into a version's section
 The first preview: a tablature and score editor that opens, plays, edits and
 writes songs.
 
+### Interface
+
+- Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
+
 ### Chat
 
 - Open Chat from the right rail to ask about a passage or edit the score

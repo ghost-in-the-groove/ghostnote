@@ -3870,10 +3870,7 @@ void Startup::queueLowerPanel() {
             check(chain->add(QStringLiteral("eq")) && chain->add(QStringLiteral("compressor")),
                   "its Effects tab added no equaliser and compressor for the card");
         }
-        window_->setProperty("showSongPane", true);
-        if (auto* song = window_->findChild<QQuickItem*>(QStringLiteral("songPane"))) {
-            song->setProperty("tab", 1);
-        }
+        window_->findChild<PanelLayout*>()->show(QStringLiteral("track"));
         return true;
     });
     steps_.emplace_back([this, check] {
@@ -3944,7 +3941,7 @@ void Startup::queueLowerPanel() {
         }
         check(chain != nullptr && chain->count() == 0,
               "the effects added for the card were not undone");
-        window_->setProperty("showSongPane", false);
+        window_->findChild<PanelLayout*>()->hide(QStringLiteral("track"));
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         return true;
@@ -4423,20 +4420,13 @@ void Startup::queueTrackRow() {
         window_->setProperty("showSongPane", shown);
         return false;
     });
-    // Its Song tab lists no track; its Track tab, made the first time it
-    // shows, shows the caret's track alone.
+    // Song and Track are made independently, then retained across moves.
     steps_.emplace_back([this, check] {
         auto* pane = window_->findChild<QObject*>(QStringLiteral("songPane"));
         check(pane != nullptr, "the song panel is not kept once it closes");
-        // `--tuning` opens the song panel on the Track tab from the start.
-        check(findItem(window_->contentItem(), QStringLiteral("trackPanel")) == nullptr ||
-                  (pane != nullptr && pane->property("tab").toInt() == 1),
-              "the Track tab is made before it shows");
-        check(findItem(window_->contentItem(), QStringLiteral("trackRow")) == nullptr,
-              "the song panel still lists every track");
-        if (pane != nullptr) {
-            pane->setProperty("tab", 1);
-        }
+        check(pane && !pane->findChild<QObject*>(QStringLiteral("trackPanel")),
+              "Song created a second Track inspector");
+        window_->findChild<PanelLayout*>()->show(QStringLiteral("track"));
         return true;
     });
     steps_.emplace_back([this, state, check] {
@@ -4470,6 +4460,7 @@ void Startup::queueTrackRow() {
         check(field->property("text").toString() == state->trackName,
               "the field does not start with the track's name");
         field->setProperty("text", QStringLiteral("Renamed in the panel"));
+        QMetaObject::invokeMethod(field, "textEdited");
         QMetaObject::invokeMethod(field, "editingFinished");
         check(score_->trackNames().front() == QStringLiteral("Renamed in the panel"),
               "the name typed in the Track tab was not given to the track");

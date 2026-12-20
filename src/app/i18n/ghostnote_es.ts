@@ -5463,6 +5463,14 @@
         <source>At the bottom</source>
         <translation>Abajo</translation>
     </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
 </context>
 <context>
     <name>PanelRail</name>
@@ -7275,6 +7283,14 @@
     <message>
         <source>Pause the preview</source>
         <translation>Pausar la vista previa</translation>
+    </message>
+    <message>
+        <source>Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.</source>
+        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Diseño ▸ Ajustes de diseño para el papel.</translation>
+    </message>
+    <message>
+        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
+        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
     </message>
 </context>
 <context>

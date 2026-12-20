@@ -4325,6 +4325,7 @@ void Startup::queueLowerPanel() {
         int items = 0;
         int writes = 0;
         qint64 since = 0;
+        qint64 began = -1;
     };
     const auto figures = std::make_shared<BoardFigures>();
     steps_.emplace_back([this, figures] {
@@ -4353,9 +4354,25 @@ void Startup::queueLowerPanel() {
             }
             return found;
         };
+        // The count starts once the cables have held still for 200 ms (a slow
+        // runner may still be laying the board out); after 5 s it starts anyway,
+        // so a board that never settles still fails the check below.
+        const qint64 now = clock_.elapsed();
+        const int writes = cables->property("vertexWrites").toInt();
+        if (figures->began < 0) {
+            figures->began = now;
+            figures->writes = writes;
+            figures->since = now;
+        } else if (writes != figures->writes) {
+            figures->writes = writes;
+            figures->since = now;
+        }
+        if (now - figures->since < 200 && now - figures->began < 5000) {
+            again_ = true;
+            return false;
+        }
         figures->items = count(count, loader);
-        figures->writes = cables->property("vertexWrites").toInt();
-        figures->since = clock_.elapsed();
+        figures->since = now;
         return true;
     });
     steps_.emplace_back([this, check, figures] {

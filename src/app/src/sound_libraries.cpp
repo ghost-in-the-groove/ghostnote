@@ -17,7 +17,9 @@ SoundLibraries::SoundLibraries(QObject* parent)
     : QObject(parent), lane_(this, [this] { emit busyChanged(); }) {}
 
 SoundLibraries::~SoundLibraries() {
-    stop_.request_stop();
+    if (stop_) {
+        stop_->store(true, std::memory_order_relaxed);
+    }
 }
 
 void SoundLibraries::openLibrary(bool remember) {
@@ -55,20 +57,22 @@ void SoundLibraries::saveFolders() {
 }
 
 void SoundLibraries::rescan() {
-    stop_.request_stop();
-    stop_ = std::stop_source{};
+    if (stop_) {
+        stop_->store(true, std::memory_order_relaxed);
+    }
+    stop_ = std::make_shared<std::atomic<bool>>(false);
     lane_.request(
-        [folders = folders_, token = stop_.get_token()] {
+        [folders = folders_, token = stop_] {
             auto roots = audio::libraryRoots();
             for (const auto& folder : folders) {
                 roots.push_back(QFileInfo(folder).filesystemFilePath());
             }
-            const auto scan = audio::scanLibraries(roots, token);
+            const auto scan = audio::scanLibraries(roots, token.get());
             Result result;
             result.partial = scan.truncated || scan.unavailable != 0;
             result.entries.reserve(static_cast<qsizetype>(scan.entries.size()));
             for (const auto& entry : scan.entries) {
-                if (token.stop_requested()) {
+                if (token->load(std::memory_order_relaxed)) {
                     break;
                 }
                 const QFileInfo file(entry.path);

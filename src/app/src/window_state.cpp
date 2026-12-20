@@ -21,40 +21,15 @@ const QString kGroup = QStringLiteral("window");
 const QString kGeometry = QStringLiteral("geometry");
 const QString kMaximized = QStringLiteral("maximized");
 const QString kPanels = QStringLiteral("panels");
-const QString kLowerPanelHeightKey = QStringLiteral("lowerPanelHeight");
-const QString kLowerPanelFullWidth = QStringLiteral("lowerPanelFullWidth");
 const QString kLowerLanes = QStringLiteral("lowerLanes");
 const QString kLowerEffect = QStringLiteral("lowerEffect");
 const QString kLowerRig = QStringLiteral("lowerRig");
-const QString kInterfaceScale = QStringLiteral("interfaceScale");
-const QString kZoomFit = QStringLiteral("zoomFit");
 const QString kZoom = QStringLiteral("zoom");
-const QString kAppearance = QStringLiteral("appearance");
-const QString kLightTheme = QStringLiteral("lightTheme");
-const QString kDarkTheme = QStringLiteral("darkTheme");
-const QString kLightThemePage = QStringLiteral("lightThemePage");
-const QString kDarkThemePage = QStringLiteral("darkThemePage");
-// The dark page in dark themes, before the pages (ADR-0114, ADR-0289).
-const QString kDarkPage = QStringLiteral("darkPage");
-const QString kScoreStyle = QStringLiteral("scoreStyle");
-const QString kStaffStroke = QStringLiteral("staffStroke");
-const QString kContinuous = QStringLiteral("continuous");
-const QString kLayoutMarks = QStringLiteral("layoutMarks");
-const QString kDimInactiveVoices = QStringLiteral("dimInactiveVoices");
-const QString kTracksRowHeightKey = QStringLiteral("tracksRowHeight");
-// The compact toggle replaced by continuous row resizing.
-const QString kTracksCompact = QStringLiteral("tracksCompact");
-const QString kSecondDigit = QStringLiteral("secondDigit");
 
-// What the zoom may follow; anything else read back is the default.
-bool knownFit(const QString& fit) {
-    return fit.isEmpty() || fit == QStringLiteral("page") || fit == QStringLiteral("width");
-}
-
-// What the window's light or dark may be; anything else read back is the default.
-bool knownAppearance(const QString& appearance) {
-    return appearance == QStringLiteral("system") || appearance == QStringLiteral("light") ||
-           appearance == QStringLiteral("dark");
+// A key of the table as a settings key.
+QString keyOf(const preferences::Preference& preference) {
+    return QString::fromLatin1(preference.key.data(),
+                               static_cast<qsizetype>(preference.key.size()));
 }
 
 std::unique_ptr<QSettings> settingsAt(const QString& file) {
@@ -120,10 +95,7 @@ void WindowState::setAppWindow(QWindow* window) {
 }
 
 void WindowState::setZoomFit(const QString& fit) {
-    if (fit != zoomFit_ && knownFit(fit)) {
-        zoomFit_ = fit;
-        emit stateChanged();
-    }
+    setName(zoomFit_, "zoomFit", fit, &WindowState::stateChanged);
 }
 
 template <typename T>
@@ -134,14 +106,41 @@ void WindowState::set(T& member, const T& value, void (WindowState::*changed)())
     }
 }
 
-void WindowState::setInterfaceScale(int percent) {
-    if (percent == 90 || percent == 100 || percent == 110 || percent == 120) {
-        set(interfaceScale_, percent, &WindowState::interfaceScaleChanged);
+void WindowState::setNumber(int& member, std::string_view key, int value,
+                            void (WindowState::*changed)()) {
+    if (const auto accepted = preferences::get(key).acceptNumber(value)) {
+        set(member, *accepted, changed);
     }
 }
 
+void WindowState::setName(QString& member, std::string_view key, const QString& value,
+                          void (WindowState::*changed)()) {
+    const QByteArray name = value.toLatin1();
+    // Latin-1 turns a character it lacks into '?': a name of the table never has one.
+    if (name.size() == value.size() &&
+        preferences::get(key).acceptName(
+            std::string_view(name.constData(), static_cast<std::size_t>(name.size())))) {
+        set(member, value, changed);
+    }
+}
+
+void WindowState::setInterfaceScale(int percent) {
+    setNumber(interfaceScale_, "interfaceScale", percent, &WindowState::interfaceScaleChanged);
+}
+
 void WindowState::setLowerPanelHeight(int height) {
-    set(lowerPanelHeight_, height, &WindowState::lowerPanelHeightChanged);
+    setNumber(lowerPanelHeight_, "lowerPanelHeight", height, &WindowState::lowerPanelHeightChanged);
+}
+
+QVariantMap WindowState::preference(const QString& key) {
+    const QByteArray name = key.toLatin1();
+    const auto* found = preferences::find(
+        std::string_view(name.constData(), static_cast<std::size_t>(name.size())));
+    return found != nullptr ? preferences::describe(*found) : QVariantMap{};
+}
+
+QVariantList WindowState::preferences() {
+    return preferences::describeAll();
 }
 QString WindowState::scoreStyle() const {
     return QString::fromLatin1(engraving_.spec().name.data());
@@ -173,18 +172,14 @@ void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
 void WindowState::setTracksRowHeight(int height) {
-    set(tracksRowHeight_, std::clamp(height, kMinTracksRowHeight, kMaxTracksRowHeight),
-        &WindowState::tracksRowHeightChanged);
+    setNumber(tracksRowHeight_, "tracksRowHeight", height, &WindowState::tracksRowHeightChanged);
 }
 void WindowState::setSecondDigit(int milliseconds) {
-    set(secondDigit_, milliseconds, &WindowState::secondDigitChanged);
+    setNumber(secondDigit_, "secondDigit", milliseconds, &WindowState::secondDigitChanged);
 }
 
 void WindowState::setAppearance(const QString& appearance) {
-    if (appearance != appearance_ && knownAppearance(appearance)) {
-        appearance_ = appearance;
-        emit stateChanged();
-    }
+    setName(appearance_, "appearance", appearance, &WindowState::stateChanged);
 }
 
 void WindowState::read() {
@@ -194,51 +189,19 @@ void WindowState::read() {
     geometry_ = settings->value(kGeometry).toRect();
     maximized_ = settings->value(kMaximized, false).toBool();
     panels_ = settings->value(kPanels, panels_).toString();
-    lowerPanelHeight_ = std::clamp(settings->value(kLowerPanelHeightKey, lowerPanelHeight_).toInt(),
-                                   kLowestPanel, kHighestPanel);
-    lowerPanelFullWidth_ = settings->value(kLowerPanelFullWidth, lowerPanelFullWidth_).toBool();
     lowerLanes_ = settings->value(kLowerLanes, lowerLanes_).toString();
     lowerEffect_ = settings->value(kLowerEffect, lowerEffect_).toString();
     lowerRig_ = settings->value(kLowerRig, lowerRig_).toString();
-    const QString fit = settings->value(kZoomFit, zoomFit_).toString();
-    zoomFit_ = knownFit(fit) ? fit : QStringLiteral("page");
     zoom_ = settings->value(kZoom, zoom_).toDouble();
-    setInterfaceScale(settings->value(kInterfaceScale, 100).toInt());
-    const QString appearance = settings->value(kAppearance, appearance_).toString();
-    appearance_ = knownAppearance(appearance) ? appearance : QStringLiteral("system");
-    lightTheme_ = settings->value(kLightTheme, lightTheme_).toString();
-    darkTheme_ = settings->value(kDarkTheme, darkTheme_).toString();
-    lightThemePage_ = settings->value(kLightThemePage, lightThemePage_).toString();
-    darkThemePage_ =
-        settings->contains(kDarkThemePage)
-            ? settings->value(kDarkThemePage).toString()
-            : (settings->value(kDarkPage, true).toBool() ? QString() : QStringLiteral("white"));
-    setScoreStyle(settings->value(kScoreStyle, scoreStyle()).toString());
-    setStaffStroke(settings->value(kStaffStroke, staffStroke()).toString());
-    continuous_ = settings->value(kContinuous, continuous_).toBool();
-    layoutMarks_ = settings->value(kLayoutMarks, layoutMarks_).toBool();
-    dimInactiveVoices_ = settings->value(kDimInactiveVoices, dimInactiveVoices_).toBool();
-    if (settings->contains(kTracksRowHeightKey)) {
-        tracksRowHeight_ =
-            std::clamp(settings->value(kTracksRowHeightKey, kTracksRowHeight).toInt(),
-                       kMinTracksRowHeight, kMaxTracksRowHeight);
-    } else if (settings->contains(kTracksCompact)) {
-        tracksRowHeight_ = settings->value(kTracksCompact, true).toBool()
-                               ? kTracksRowHeight
-                               : kExpandedTracksRowHeight;
-    } else {
-        tracksRowHeight_ = kTracksRowHeight;
+    // What was kept is put through each preference's setter, which announces
+    // it alone; a key not kept leaves the value as it is.
+    for (const preferences::Preference& preference : preferences::kAll) {
+        const QVariant stored = settings->value(keyOf(preference));
+        if (stored.isValid()) {
+            setProperty(preference.key.data(), preferences::readBack(preference, stored));
+        }
     }
-    const int secondDigit = settings->value(kSecondDigit, secondDigit_).toInt();
-    secondDigit_ =
-        secondDigit == 0 || secondDigit == 700 || secondDigit == 1500 ? secondDigit : 700;
     emit geometryChanged();
-    emit lowerPanelHeightChanged();
-    emit continuousChanged();
-    emit layoutMarksChanged();
-    emit dimInactiveVoicesChanged();
-    emit tracksRowHeightChanged();
-    emit secondDigitChanged();
     emit stateChanged();
 }
 
@@ -255,28 +218,13 @@ void WindowState::save() const {
     }
     settings->setValue(kMaximized, maximized_);
     settings->setValue(kPanels, panels_);
-    settings->setValue(kLowerPanelHeightKey, lowerPanelHeight_);
-    settings->setValue(kLowerPanelFullWidth, lowerPanelFullWidth_);
     settings->setValue(kLowerLanes, lowerLanes_);
     settings->setValue(kLowerEffect, lowerEffect_);
     settings->setValue(kLowerRig, lowerRig_);
-    settings->setValue(kZoomFit, zoomFit_);
     settings->setValue(kZoom, zoom_);
-    settings->setValue(kInterfaceScale, interfaceScale_);
-    settings->setValue(kAppearance, appearance_);
-    settings->setValue(kLightTheme, lightTheme_);
-    settings->setValue(kDarkTheme, darkTheme_);
-    settings->setValue(kLightThemePage, lightThemePage_);
-    settings->setValue(kDarkThemePage, darkThemePage_);
-    settings->remove(kDarkPage);
-    settings->setValue(kScoreStyle, scoreStyle());
-    settings->setValue(kStaffStroke, staffStroke());
-    settings->setValue(kContinuous, continuous_);
-    settings->setValue(kLayoutMarks, layoutMarks_);
-    settings->setValue(kDimInactiveVoices, dimInactiveVoices_);
-    settings->setValue(kTracksRowHeightKey, tracksRowHeight_);
-    settings->remove(kTracksCompact);
-    settings->setValue(kSecondDigit, secondDigit_);
+    for (const preferences::Preference& preference : preferences::kAll) {
+        settings->setValue(keyOf(preference), property(preference.key.data()));
+    }
 }
 
 // Once the state is read and there is a window, the window goes back to

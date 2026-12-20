@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An effect's parameters at their defaults, and put back to them (ADR-0413).
-#include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -48,28 +48,7 @@ bool effectAtDefaults(const Effect& effect, std::span<const std::size_t> paramet
 
 std::unique_ptr<Command> resetEffect(const Song& song, ChainPlace place, std::size_t index,
                                      std::span<const std::size_t> parameters) {
-    const std::vector<Effect>& now = song.effects(place);
-    if (index >= now.size()) {
-        throw std::out_of_range(std::format("no effect {} in a chain of {}", index, now.size()));
-    }
-    const std::span<const EffectParameter> known = effectParameters(now[index].kind);
-    for (const std::size_t p : parameters) {
-        if (p >= known.size()) {
-            throw std::out_of_range(
-                std::format("a {} has no parameter {}", nameOf(now[index].kind), p));
-        }
-    }
-    if (effectAtDefaults(now[index], parameters)) {
-        return nullptr;
-    }
-    std::vector<Effect> chain = now;
-    everyPlace(known.size(), parameters, [&](std::size_t p) {
-        chain[index].values[p] = known[p].initial;
-        return true;
-    });
-    checkEffects(chain);
-    return std::make_unique<SetEffects>(place, std::move(chain),
-                                        std::string(edit_names::kResetEffect));
+    return resetEffect(song, chainEffectAddress(song, place, index), parameters);
 }
 
 } // namespace ghostnote::core

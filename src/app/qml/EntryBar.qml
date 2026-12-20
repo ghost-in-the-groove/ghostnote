@@ -102,8 +102,9 @@ Item {
                 height: 6
                 radius: 3
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 4
+                // Leave the upper corner free for the chord extension.
+                anchors.bottom: parent.bottom
+                anchors.margins: 3
                 color: Theme.accent
                 visible: iconTool.marked
             }

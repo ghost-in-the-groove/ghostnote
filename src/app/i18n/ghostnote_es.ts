@@ -1414,6 +1414,21 @@
     </message>
 </context>
 <context>
+    <name>CrossoverHandle</name>
+    <message>
+        <source>Drag it left or right, or use the arrows or the wheel; Enter types a frequency</source>
+        <translation>Arrástralo a izquierda o derecha, o usa las flechas o la rueda; Intro escribe una frecuencia</translation>
+    </message>
+    <message>
+        <source>2k or A4</source>
+        <translation>2k o A4</translation>
+    </message>
+    <message>
+        <source>Frequency, type a value</source>
+        <translation>Frecuencia, escribe un valor</translation>
+    </message>
+</context>
+<context>
     <name>DelayView</name>
     <message>
         <source>First repeat, time</source>
@@ -2120,6 +2135,14 @@
 <context>
     <name>EntryBar</name>
     <message>
+        <source>Kit</source>
+        <translation>Kit</translation>
+    </message>
+    <message>
+        <source>Percussion and shortcuts (0)</source>
+        <translation>Percusión y atajos (0)</translation>
+    </message>
+    <message>
         <source>Whole note</source>
         <translation>Redonda</translation>
     </message>
@@ -2198,10 +2221,6 @@
     <message>
         <source>Clear voice %1</source>
         <translation>Vaciar voz %1</translation>
-    </message>
-    <message>
-        <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
-        <translation>Notas con clic: un clic en un pentagrama pone ahí una nota; con Mayús se suma al acorde</translation>
     </message>
     <message>
         <source>Insert a rest</source>
@@ -2768,6 +2787,10 @@
 <context>
     <name>LowerPanel</name>
     <message>
+        <source>Percussion</source>
+        <translation>Percusión</translation>
+    </message>
+    <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
     </message>
@@ -2917,6 +2940,18 @@
     <message>
         <source>Lanes</source>
         <translation>Carriles</translation>
+    </message>
+    <message>
+        <source>Narrow track controls</source>
+        <translation>Estrechar controles de pista</translation>
+    </message>
+    <message>
+        <source>Widen track controls</source>
+        <translation>Ampliar controles de pista</translation>
+    </message>
+    <message>
+        <source>Compact track rows</source>
+        <translation>Compactar filas de pistas</translation>
     </message>
     <message>
         <source>Show track table</source>
@@ -5286,26 +5321,160 @@
     </message>
 </context>
 <context>
-    <name>MixerDialog</name>
+    <name>MixValue</name>
     <message>
-        <source>Mixer appearance</source>
-        <translation>Aspecto del mezclador</translation>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>C</source>
+        <comment>centre</comment>
+        <translation>C</translation>
+    </message>
+    <message>
+        <source>%1 L</source>
+        <translation>%1 I</translation>
+    </message>
+    <message>
+        <source>%1 R</source>
+        <translation>%1 D</translation>
     </message>
     <message>
         <source>Pan</source>
         <translation>Panorama</translation>
     </message>
     <message>
-        <source>Track meter</source>
-        <translation>Medidor de pista</translation>
+        <source>Volume</source>
+        <translation>Volumen</translation>
     </message>
     <message>
-        <source>Channels</source>
-        <translation>Canales</translation>
+        <source>Pan: −100 left, 0 centre, 100 right</source>
+        <translation>Panorama de −100 (izquierda) a 100 (derecha), con 0 en el centro</translation>
+    </message>
+    <message>
+        <source>Volume (%)</source>
+        <translation>Volumen (%)</translation>
+    </message>
+</context>
+<context>
+    <name>MixerDialog</name>
+    <message>
+        <source>Mixer appearance</source>
+        <translation>Aspecto del mezclador</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
     </message>
     <message>
         <source>Restore defaults</source>
         <translation>Restaurar valores predeterminados</translation>
+    </message>
+</context>
+<context>
+    <name>MixerMenu</name>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+</context>
+<context>
+    <name>MixerOptions</name>
+    <message>
+        <source>Show the louder channel. This does not change the sound.</source>
+        <translation>Muestra el nivel más alto de los dos canales. Solo cambia la visualización, sin afectar al sonido.</translation>
+    </message>
+    <message>
+        <source>Show left above right. This does not change the sound.</source>
+        <translation>Muestra el canal izquierdo arriba y el derecho abajo. Solo cambia la visualización, sin afectar al sonido.</translation>
+    </message>
+    <message>
+        <source>Signal meter</source>
+        <translation>Medidor de señal</translation>
+    </message>
+    <message>
+        <source>Meter display</source>
+        <translation>Visualización del medidor</translation>
+    </message>
+    <message>
+        <source>Volume control</source>
+        <translation>Control de volumen</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Acabado</translation>
+    </message>
+    <message>
+        <source>Hollow</source>
+        <translation>Hueco</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Relleno</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Diseño</translation>
+    </message>
+    <message>
+        <source>Sensitivity</source>
+        <translation>Sensibilidad</translation>
+    </message>
+    <message>
+        <source>Slow</source>
+        <translation>Lenta</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Show value</source>
+        <translation>Mostrar valor</translation>
+    </message>
+    <message>
+        <source>Reference marks</source>
+        <translation>Marcas de referencia</translation>
+    </message>
+    <message>
+        <source>Snap to centre</source>
+        <translation>Ajuste al centro</translation>
+    </message>
+    <message>
+        <source>Shift-drag for fine adjustment · Double-click to centre</source>
+        <translation>Mayús + arrastre para afinar · Doble clic para centrar</translation>
     </message>
 </context>
 <context>
@@ -5323,20 +5492,56 @@
         <translation>Puntos</translation>
     </message>
     <message>
-        <source>Continuous bar</source>
-        <translation>Barra continua</translation>
+        <source>Horizontal</source>
+        <translation>Horizontal</translation>
     </message>
     <message>
-        <source>Luminous dots</source>
-        <translation>Puntos luminosos</translation>
+        <source>Minimal</source>
+        <translation>Minimalista</translation>
     </message>
     <message>
-        <source>Combined</source>
-        <translation>Combinado</translation>
+        <source>Studio</source>
+        <translation>Estudio</translation>
     </message>
     <message>
-        <source>Stereo L/R</source>
-        <translation>Estéreo I/D</translation>
+        <source>Simple</source>
+        <translation>Simple</translation>
+    </message>
+    <message>
+        <source>LED</source>
+        <translation>LED</translation>
+    </message>
+    <message>
+        <source>Gradient</source>
+        <translation>Gradiente</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Zonas</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Fader</source>
+        <translation>Fader</translation>
+    </message>
+    <message>
+        <source>Marks</source>
+        <translation>Marcas</translation>
+    </message>
+    <message>
+        <source>Separate</source>
+        <translation>Separado</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
     </message>
 </context>
 <context>
@@ -5376,10 +5581,6 @@
     <message>
         <source>High crossover, %1</source>
         <translation>Cruce agudo, %1</translation>
-    </message>
-    <message>
-        <source>Drag it left or right, or use the arrows or the wheel</source>
-        <translation>Arrástralo a izquierda o derecha, o usa las flechas o la rueda</translation>
     </message>
     <message>
         <source>%1 band gain, %2</source>
@@ -5650,6 +5851,139 @@
     <message>
         <source>%1 percent</source>
         <translation>%1 por ciento</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionMap</name>
+    <message>
+        <source>All groups</source>
+        <translation>Todos los grupos</translation>
+    </message>
+    <message>
+        <source>Assign source…</source>
+        <translation>Asignar origen…</translation>
+    </message>
+    <message>
+        <source>Applies to this source throughout the track. The original MIDI number is kept.</source>
+        <translation>Se aplica a este origen en toda la pista. Se conserva el número MIDI original.</translation>
+    </message>
+    <message>
+        <source>Stroke or number</source>
+        <translation>Golpe o número</translation>
+    </message>
+    <message>
+        <source>All sounds</source>
+        <translation>Todos los sonidos</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>En uso</translation>
+    </message>
+    <message>
+        <source>Source kit</source>
+        <translation>Kit de origen</translation>
+    </message>
+    <message>
+        <source>General MIDI</source>
+        <translation>General MIDI</translation>
+    </message>
+    <message>
+        <source>Filter percussion</source>
+        <translation>Filtrar percusión</translation>
+    </message>
+    <message>
+        <source>Stroke → playback key</source>
+        <translation>Golpe → nota de reproducción</translation>
+    </message>
+    <message>
+        <source>No matching strokes</source>
+        <translation>No hay golpes coincidentes</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionMixer</name>
+    <message>
+        <source>Add hits to mix the kit.</source>
+        <translation>Añade golpes para mezclar el kit.</translation>
+    </message>
+    <message>
+        <source>M</source>
+        <translation>M</translation>
+    </message>
+    <message>
+        <source>Mute %1</source>
+        <translation>Silenciar %1</translation>
+    </message>
+    <message>
+        <source>S</source>
+        <translation>S</translation>
+    </message>
+    <message>
+        <source>Solo %1</source>
+        <translation>Solo de %1</translation>
+    </message>
+    <message>
+        <source>Volume of %1</source>
+        <translation>Volumen de %1</translation>
+    </message>
+    <message>
+        <source>Pan of %1</source>
+        <translation>Panorama de %1</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centro</translation>
+    </message>
+    <message>
+        <source>Extract…</source>
+        <translation>Extraer…</translation>
+    </message>
+    <message>
+        <source>Move this group to a separate track</source>
+        <translation>Mover este grupo a una pista aparte</translation>
+    </message>
+    <message>
+        <source>Extract percussion</source>
+        <translation>Extraer percusión</translation>
+    </message>
+    <message>
+        <source>Move %1 hits from %2 measures to a new %3 track? Voices %4. Shared effects will run on each track separately. You can undo this in one step.</source>
+        <translation>¿Mover %1 golpes de %2 compases a una nueva pista de %3? Voces %4. Los efectos compartidos se aplicarán a cada pista por separado. Puedes deshacerlo en un paso.</translation>
+    </message>
+</context>
+<context>
+    <name>PercussionPane</name>
+    <message>
+        <source>Kit</source>
+        <translation>Kit</translation>
+    </message>
+    <message>
+        <source>Pads</source>
+        <translation>Pads</translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation>Mapa</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Stroke %1</source>
+        <translation>Golpe %1</translation>
+    </message>
+    <message>
+        <source>Follow caret</source>
+        <translation>Seguir al cursor</translation>
+    </message>
+    <message>
+        <source>Brushes</source>
+        <translation>Escobillas</translation>
+    </message>
+    <message>
+        <source>Soften the snare on the built-in synthesizer</source>
+        <translation>Suaviza la caja en el sintetizador integrado</translation>
     </message>
 </context>
 <context>
@@ -8138,6 +8472,22 @@
         <translation>Armónicos que añade la saturación</translation>
     </message>
     <message>
+        <source>Bands of the saturation</source>
+        <translation>Bandas de la saturación</translation>
+    </message>
+    <message>
+        <source>The spectrum before and after it, split into bands by the splits across it; left and right pick the band whose curve shows</source>
+        <translation>El espectro antes y después, dividido en bandas por los cruces a lo largo; izquierda y derecha eligen la banda cuya curva se ve</translation>
+    </message>
+    <message>
+        <source>Low split, %1</source>
+        <translation>Cruce grave, %1</translation>
+    </message>
+    <message>
+        <source>High split, %1</source>
+        <translation>Cruce agudo, %1</translation>
+    </message>
+    <message>
         <source>Drive %1   Bends from %2 dB</source>
         <translation>Saturación %1   Se curva desde %2 dB</translation>
     </message>
@@ -8530,6 +8880,10 @@
             <numerusform>%n compás</numerusform>
             <numerusform>%n compases</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Short name</source>
+        <translation>Nombre corto</translation>
     </message>
     <message>
         <source>Shown as</source>
@@ -9311,10 +9665,6 @@
         <translation>Ver</translation>
     </message>
     <message>
-        <source>Mix</source>
-        <translation>Mezcla</translation>
-    </message>
-    <message>
         <source>Volume</source>
         <translation>Volumen</translation>
     </message>
@@ -9363,12 +9713,28 @@
         <translation>Añadir pista</translation>
     </message>
     <message>
-        <source>Change colour</source>
-        <translation>Cambiar color</translation>
+        <source>M / S</source>
+        <translation>M / S</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>Seleccionar %1</translation>
+    </message>
+    <message>
+        <source>%1 · Right-click to change colour</source>
+        <translation>%1 · Clic derecho para cambiar el color</translation>
+    </message>
+    <message>
+        <source>%1 · Double-click or press F2 to rename</source>
+        <translation>%1 · Doble clic o F2 para cambiar el nombre</translation>
     </message>
     <message>
         <source>Track name</source>
         <translation>Nombre de la pista</translation>
+    </message>
+    <message>
+        <source>Short name</source>
+        <translation>Nombre corto</translation>
     </message>
     <message>
         <source>Hide from score</source>
@@ -12934,6 +13300,441 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::PercussionEditor</name>
+    <message>
+        <source>High Q</source>
+        <translation>High Q</translation>
+    </message>
+    <message>
+        <source>Slap</source>
+        <translation>Palmada seca</translation>
+    </message>
+    <message>
+        <source>Ride choke</source>
+        <translation>Ride apagado</translation>
+    </message>
+    <message>
+        <source>Reverse cymbal</source>
+        <translation>Plato invertido</translation>
+    </message>
+    <message>
+        <source>Side stick (alternate)</source>
+        <translation>Aro (alternativo)</translation>
+    </message>
+    <message>
+        <source>Metronome</source>
+        <translation>Metrónomo</translation>
+    </message>
+    <message>
+        <source>Metronome bell</source>
+        <translation>Campana de metrónomo</translation>
+    </message>
+    <message>
+        <source>Acoustic kick</source>
+        <translation>Bombo acústico</translation>
+    </message>
+    <message>
+        <source>Kick</source>
+        <translation>Bombo</translation>
+    </message>
+    <message>
+        <source>Side stick</source>
+        <translation>Aro</translation>
+    </message>
+    <message>
+        <source>Snare</source>
+        <translation>Caja</translation>
+    </message>
+    <message>
+        <source>Hand clap</source>
+        <translation>Palmas</translation>
+    </message>
+    <message>
+        <source>Electric snare</source>
+        <translation>Caja eléctrica</translation>
+    </message>
+    <message>
+        <source>Low floor tom</source>
+        <translation>Tom de base grave</translation>
+    </message>
+    <message>
+        <source>Closed hi-hat</source>
+        <translation>Charles cerrado</translation>
+    </message>
+    <message>
+        <source>Floor tom</source>
+        <translation>Tom de base</translation>
+    </message>
+    <message>
+        <source>Hi-hat pedal</source>
+        <translation>Pisada de charles</translation>
+    </message>
+    <message>
+        <source>Low tom</source>
+        <translation>Tom grave</translation>
+    </message>
+    <message>
+        <source>Open hi-hat</source>
+        <translation>Charles abierto</translation>
+    </message>
+    <message>
+        <source>Mid tom</source>
+        <translation>Tom medio</translation>
+    </message>
+    <message>
+        <source>High-mid tom</source>
+        <translation>Tom medio agudo</translation>
+    </message>
+    <message>
+        <source>High crash</source>
+        <translation>Crash agudo</translation>
+    </message>
+    <message>
+        <source>High tom</source>
+        <translation>Tom agudo</translation>
+    </message>
+    <message>
+        <source>Ride</source>
+        <translation>Ride</translation>
+    </message>
+    <message>
+        <source>China</source>
+        <translation>China</translation>
+    </message>
+    <message>
+        <source>Ride bell</source>
+        <translation>Campana de ride</translation>
+    </message>
+    <message>
+        <source>Tambourine</source>
+        <translation>Pandereta</translation>
+    </message>
+    <message>
+        <source>Splash</source>
+        <translation>Splash</translation>
+    </message>
+    <message>
+        <source>Cowbell</source>
+        <translation>Cencerro</translation>
+    </message>
+    <message>
+        <source>Medium crash</source>
+        <translation>Crash medio</translation>
+    </message>
+    <message>
+        <source>Vibraslap</source>
+        <translation>Vibraslap</translation>
+    </message>
+    <message>
+        <source>Second ride</source>
+        <translation>Segundo ride</translation>
+    </message>
+    <message>
+        <source>High bongo</source>
+        <translation>Bongó agudo</translation>
+    </message>
+    <message>
+        <source>Low bongo</source>
+        <translation>Bongó grave</translation>
+    </message>
+    <message>
+        <source>Muted high conga</source>
+        <translation>Conga aguda apagada</translation>
+    </message>
+    <message>
+        <source>Open high conga</source>
+        <translation>Conga aguda abierta</translation>
+    </message>
+    <message>
+        <source>Low conga</source>
+        <translation>Conga grave</translation>
+    </message>
+    <message>
+        <source>High timbale</source>
+        <translation>Timbal agudo</translation>
+    </message>
+    <message>
+        <source>Low timbale</source>
+        <translation>Timbal grave</translation>
+    </message>
+    <message>
+        <source>High agogo</source>
+        <translation>Agogó agudo</translation>
+    </message>
+    <message>
+        <source>Low agogo</source>
+        <translation>Agogó grave</translation>
+    </message>
+    <message>
+        <source>Cabasa</source>
+        <translation>Cabasa</translation>
+    </message>
+    <message>
+        <source>Maracas</source>
+        <translation>Maracas</translation>
+    </message>
+    <message>
+        <source>Short whistle</source>
+        <translation>Silbido corto</translation>
+    </message>
+    <message>
+        <source>Long whistle</source>
+        <translation>Silbido largo</translation>
+    </message>
+    <message>
+        <source>Short guiro</source>
+        <translation>Güiro corto</translation>
+    </message>
+    <message>
+        <source>Long guiro</source>
+        <translation>Güiro largo</translation>
+    </message>
+    <message>
+        <source>Claves</source>
+        <translation>Claves</translation>
+    </message>
+    <message>
+        <source>High woodblock</source>
+        <translation>Caja china aguda</translation>
+    </message>
+    <message>
+        <source>Low woodblock</source>
+        <translation>Caja china grave</translation>
+    </message>
+    <message>
+        <source>Muted cuica</source>
+        <translation>Cuica apagada</translation>
+    </message>
+    <message>
+        <source>Open cuica</source>
+        <translation>Cuica abierta</translation>
+    </message>
+    <message>
+        <source>Muted triangle</source>
+        <translation>Triángulo apagado</translation>
+    </message>
+    <message>
+        <source>Open triangle</source>
+        <translation>Triángulo abierto</translation>
+    </message>
+    <message>
+        <source>Shaker</source>
+        <translation>Shaker</translation>
+    </message>
+    <message>
+        <source>Jingle bell</source>
+        <translation>Cascabel</translation>
+    </message>
+    <message>
+        <source>Bell tree</source>
+        <translation>Cortina de campanas</translation>
+    </message>
+    <message>
+        <source>Castanets</source>
+        <translation>Castañuelas</translation>
+    </message>
+    <message>
+        <source>Surdo</source>
+        <translation>Surdo</translation>
+    </message>
+    <message>
+        <source>Muted surdo</source>
+        <translation>Surdo apagado</translation>
+    </message>
+    <message>
+        <source>Rimshot</source>
+        <translation>Rimshot</translation>
+    </message>
+    <message>
+        <source>Half-open hi-hat</source>
+        <translation>Charles semiabierto</translation>
+    </message>
+    <message>
+        <source>Ride edge</source>
+        <translation>Borde de ride</translation>
+    </message>
+    <message>
+        <source>Splash choke</source>
+        <translation>Splash apagado</translation>
+    </message>
+    <message>
+        <source>China choke</source>
+        <translation>China apagado</translation>
+    </message>
+    <message>
+        <source>High crash choke</source>
+        <translation>Crash agudo apagado</translation>
+    </message>
+    <message>
+        <source>Medium crash choke</source>
+        <translation>Crash medio apagado</translation>
+    </message>
+    <message>
+        <source>Low cowbell</source>
+        <translation>Cencerro grave</translation>
+    </message>
+    <message>
+        <source>Low cowbell tip</source>
+        <translation>Punta en cencerro grave</translation>
+    </message>
+    <message>
+        <source>Cowbell tip</source>
+        <translation>Punta en cencerro</translation>
+    </message>
+    <message>
+        <source>High cowbell</source>
+        <translation>Cencerro agudo</translation>
+    </message>
+    <message>
+        <source>High cowbell tip</source>
+        <translation>Punta en cencerro agudo</translation>
+    </message>
+    <message>
+        <source>Muted high bongo</source>
+        <translation>Bongó agudo apagado</translation>
+    </message>
+    <message>
+        <source>High bongo slap</source>
+        <translation>Slap en bongó agudo</translation>
+    </message>
+    <message>
+        <source>Muted low bongo</source>
+        <translation>Bongó grave apagado</translation>
+    </message>
+    <message>
+        <source>Low bongo slap</source>
+        <translation>Slap en bongó grave</translation>
+    </message>
+    <message>
+        <source>Low conga slap</source>
+        <translation>Slap en conga grave</translation>
+    </message>
+    <message>
+        <source>Muted low conga</source>
+        <translation>Conga grave apagada</translation>
+    </message>
+    <message>
+        <source>High conga slap</source>
+        <translation>Slap en conga aguda</translation>
+    </message>
+    <message>
+        <source>Tambourine return</source>
+        <translation>Retorno de pandereta</translation>
+    </message>
+    <message>
+        <source>Tambourine roll</source>
+        <translation>Redoble de pandereta</translation>
+    </message>
+    <message>
+        <source>Tambourine hand</source>
+        <translation>Pandereta con mano</translation>
+    </message>
+    <message>
+        <source>Gran cassa</source>
+        <translation>Gran caja</translation>
+    </message>
+    <message>
+        <source>Piatti</source>
+        <translation>Platillos</translation>
+    </message>
+    <message>
+        <source>Piatti hand</source>
+        <translation>Platillos de mano</translation>
+    </message>
+    <message>
+        <source>Cabasa return</source>
+        <translation>Retorno de cabasa</translation>
+    </message>
+    <message>
+        <source>Left maraca return</source>
+        <translation>Retorno de maraca izquierda</translation>
+    </message>
+    <message>
+        <source>Right maraca</source>
+        <translation>Maraca derecha</translation>
+    </message>
+    <message>
+        <source>Right maraca return</source>
+        <translation>Retorno de maraca derecha</translation>
+    </message>
+    <message>
+        <source>Shaker return</source>
+        <translation>Retorno de shaker</translation>
+    </message>
+    <message>
+        <source>Bell tree return</source>
+        <translation>Retorno de cortina de campanas</translation>
+    </message>
+    <message>
+        <source>Thumb tap</source>
+        <translation>Golpe de pulgar</translation>
+    </message>
+    <message>
+        <source>Finger tap</source>
+        <translation>Golpe de dedo</translation>
+    </message>
+    <message>
+        <source>Alternate ride</source>
+        <translation>Ride alternativo</translation>
+    </message>
+    <message>
+        <source>Alternate ride bell</source>
+        <translation>Campana de ride alternativa</translation>
+    </message>
+    <message>
+        <source>Hi-hat</source>
+        <translation>Charles</translation>
+    </message>
+    <message>
+        <source>Toms</source>
+        <translation>Toms</translation>
+    </message>
+    <message>
+        <source>Crash</source>
+        <translation>Crash</translation>
+    </message>
+    <message>
+        <source>Bells</source>
+        <translation>Campanas</translation>
+    </message>
+    <message>
+        <source>Congas</source>
+        <translation>Congas</translation>
+    </message>
+    <message>
+        <source>Bongos</source>
+        <translation>Bongós</translation>
+    </message>
+    <message>
+        <source>Timbales</source>
+        <translation>Timbales</translation>
+    </message>
+    <message>
+        <source>Shakers</source>
+        <translation>Shakers</translation>
+    </message>
+    <message>
+        <source>Triangle</source>
+        <translation>Triángulo</translation>
+    </message>
+    <message>
+        <source>Auxiliary</source>
+        <translation>Auxiliares</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Otros</translation>
+    </message>
+    <message>
+        <source>Unmapped</source>
+        <translation>Sin asignar</translation>
+    </message>
+    <message>
+        <source>Cannot separate grace notes from their main beat.</source>
+        <translation>No se pueden separar las notas de adorno de su golpe principal.</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::PersonalTuningsModel</name>
     <message>
         <source>Your personal tunings could not be read (%1). The file is left as it is; the next change you save keeps it aside and starts a new one.</source>
@@ -14506,8 +15307,8 @@
         <translation>Esa afinación no puede tocar todas las notas de %1.</translation>
     </message>
     <message>
-        <source>On drums, Enter adds or removes the lane&apos;s hit.</source>
-        <translation>En la batería, Intro añade o quita el golpe del carril.</translation>
+        <source>This piece has no such stroke. Press 0 to see the kit.</source>
+        <translation>Esta pieza no tiene ese golpe. Pulsa 0 para ver el kit.</translation>
     </message>
     <message>
         <source>Frets are typed on a track with strings.</source>
@@ -14662,6 +15463,45 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::ScoreNotePicker</name>
+    <message>
+        <source>This position is occupied.</source>
+        <translation>Esta posición está ocupada.</translation>
+    </message>
+    <message>
+        <source>Drag the first note of the tie.</source>
+        <translation>Arrastra la primera nota de la ligadura.</translation>
+    </message>
+    <message>
+        <source>Choose a lane in the drum kit.</source>
+        <translation>Elige una línea del kit de batería.</translation>
+    </message>
+    <message>
+        <source> · String %1, fret %2</source>
+        <translation> · Cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>Choose a matching tuplet position.</source>
+        <translation>Elige una posición equivalente del grupo irregular.</translation>
+    </message>
+    <message>
+        <source>The whole note must fit before the end or a measure repeat.</source>
+        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
+    </message>
+    <message>
+        <source>Drop on the same staff.</source>
+        <translation>Suelta en el mismo pentagrama.</translation>
+    </message>
+    <message>
+        <source> · Measure %1 + %2 · Length %3</source>
+        <translation> · Compás %1 + %2 · Duración %3</translation>
+    </message>
+    <message>
+        <source>Copy %1 · </source>
+        <translation>Copiar %1 · </translation>
     </message>
 </context>
 <context>
@@ -15144,45 +15984,6 @@
     <message>
         <source>Keep the window&apos;s place, size, panels, zoom, page and view in this file instead of the settings, also with --smoke-test.</source>
         <translation>Guardar la posición, el tamaño, los paneles, el zoom, la página y la vista de la ventana en este archivo en lugar de en los ajustes, también con --smoke-test.</translation>
-    </message>
-</context>
-<context>
-    <name>ghostnote::app::ScoreNotePicker</name>
-    <message>
-        <source>This position is occupied.</source>
-        <translation>Esta posición está ocupada.</translation>
-    </message>
-    <message>
-        <source>Drag the first note of the tie.</source>
-        <translation>Arrastra la primera nota de la ligadura.</translation>
-    </message>
-    <message>
-        <source>Choose a lane in the drum kit.</source>
-        <translation>Elige una línea del kit de batería.</translation>
-    </message>
-    <message>
-        <source> · String %1, fret %2</source>
-        <translation> · Cuerda %1, traste %2</translation>
-    </message>
-    <message>
-        <source>Choose a matching tuplet position.</source>
-        <translation>Elige una posición equivalente del grupo irregular.</translation>
-    </message>
-    <message>
-        <source>The whole note must fit before the end or a measure repeat.</source>
-        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
-    </message>
-    <message>
-        <source>Drop on the same staff.</source>
-        <translation>Suelta en el mismo pentagrama.</translation>
-    </message>
-    <message>
-        <source> · Measure %1 + %2 · Length %3</source>
-        <translation> · Compás %1 + %2 · Duración %3</translation>
-    </message>
-    <message>
-        <source>Copy %1 · </source>
-        <translation>Copiar %1 · </translation>
     </message>
 </context>
 </TS>

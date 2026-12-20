@@ -150,4 +150,10 @@ struct MixLaneGeometry {
 /// Display name of parameter `paramIndex` of `kind`.
 [[nodiscard]] QString formatEffectParamName(core::EffectKind kind, std::size_t paramIndex);
 
+/// Whether the window names `kind` and each word of its parameters itself,
+/// rather than writing the identifier `ghostnote-cli` uses in title case:
+/// what the test that walks every kind holds a new kind to.
+[[nodiscard]] bool effectNamed(core::EffectKind kind) noexcept;
+[[nodiscard]] bool effectParamNamed(core::EffectKind kind, std::size_t paramIndex) noexcept;
+
 } // namespace ghostnote::app

@@ -150,7 +150,6 @@ Item {
         sourceComponent: RigBoard {
             objectName: "rigBoard"
             editor: root.editor
-            meters: root.meters
         }
     }
 

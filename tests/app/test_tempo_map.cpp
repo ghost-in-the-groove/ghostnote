@@ -401,6 +401,11 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     CHECK(graph->measureAtX(0.0) == 0);
     CHECK(graph->measureAtX(graph->width()) == document.measureCount() - 1);
 
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapAuditionButton")) == nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapEditor")) == nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapFit")) != nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapShowList")) != nullptr);
+
     // Jump to measure 3 (row 1, 0-based measure 2) through the popover action.
     REQUIRE(QMetaObject::invokeMethod(popover, "jumpToMeasure", Q_ARG(int, 2)));
     CHECK(document.caretMeasure() == 2);

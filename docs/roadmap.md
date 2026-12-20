@@ -840,9 +840,10 @@ limits.
       the score, not kept in the lane
 - [x] The notes, to edit: the written notes; every gesture one undo step and
       heard as it is made
-  - [x] No tools to switch: a click on an empty cell adds a note of the last
-        length used, a drag moves a bar in time and pitch, a drag of its end
-        changes its length, a key or the context menu removes it
+  - [x] A click on an empty cell adds a note of the last length used in Auto
+        or one cell on a fixed grid (1/4 to 1/64). Drag the body to move it
+        or the end to resize it. A vertical drag keeps the written onset.
+        A key or the context menu removes the note.
   - [x] Starts and lengths on a grid of written values, tuplets among them; the
         score writes the ties, rests and beams, and nothing is reinterpreted
         behind the player's back
@@ -1469,8 +1470,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [ ] Expert sections (the compressor's side chain, knee and lookahead, mid
         and side, the EQ's dynamic bands) folded, each marked with a reset when
         it is not at its defaults
-  - [ ] Presets opened into every setting, saved back or saved as the player's
-        own with tags; a chain of effects saved and opened whole too
+  - [x] Presets opened into every setting, saved back or saved as the player's
+        own with tags; a chain of effects saved and opened whole too (ADR-0457)
 - [x] The chain: effects after a track's sound and before its fader and pan,
       where the drive is (ADR-0203); a reverb bus and a delay bus every track
       sends to; a master chain before the output (ADR-0340)

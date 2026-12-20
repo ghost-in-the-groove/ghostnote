@@ -4207,3 +4207,28 @@ Measured on the 20-track 500-measure song (`160,000` notes) in `ghostnote_app_te
 | 20-track `128 MiB` `SoundBank` -> built-in | - | - | 284.57 / 269.75 MiB | 145.23 / 130.71 MiB | -139.34 / -139.04 MiB |
 
 Because `Player::tidy()` stays under `7.1 ms` even when tearing down 20 FluidSynth instances and a shared SoundFont on a 20-track song, deletion stays on the interface thread via the 100 ms single-shot `tidyTimer_` in `AudioController`.
+
+## Preset files (ADR-0457)
+
+**2026-12-19, `release` preset (`RelWithDebInfo`, MSVC 19.44, Windows 11, AMD Ryzen 9 5900X).**
+The `"preset files benchmarks"` rows of `tests/bench/bench_io.cpp`
+(`bench -- "[presets]"`), 100 samples, the mean.
+
+| Measured | Time |
+|---|---|
+| every preset file of Ghostnote's read (25 files, 5014 bytes) | 60 µs |
+| a player's folder of 100 presets listed (each file opened and read) | 10.3 ms |
+| a compressor preset's values, and those that differ from the playing ones | 12 ns |
+
+- **Ghostnote's files cost nothing after the first list**: they are read once
+  in a run, the first time any list asks, and kept (about 25 effects).
+- **The player's folder is read when its list first opens**, then kept until
+  a save or a deletion changes it: 10 ms for 100 files, almost all of it
+  opening the files, so a folder of a thousand would make that first open
+  felt (about 0.1 s). An index would be the remedy if folders grow that large.
+- **A preset heard before it is chosen costs the control thread well under a
+  microsecond**: its values compared with the playing ones (12 ns), then one
+  `Player::previewEffect()` (12 ns, above) for each value that differs; the
+  audio thread does what it does for a dragged knob.
+- Not measured: the popup's own QML (made on each open, a search field and a
+  list of at most a few dozen rows) and its first frame.

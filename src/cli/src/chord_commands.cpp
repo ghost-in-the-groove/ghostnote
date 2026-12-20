@@ -4,11 +4,14 @@
 #include <ghostnote/core/chord_description.hpp>
 #include <ghostnote/core/chord_identify.hpp>
 #include <ghostnote/core/chord_instrument.hpp>
+#include <ghostnote/core/chord_library.hpp>
 #include <ghostnote/core/chord_name.hpp>
 #include <ghostnote/core/chord_reverse.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
+#include <ghostnote/files/file_name.hpp>
+#include <ghostnote/io/chord_library_io.hpp>
 
 #include "chord_search_commands.hpp"
 #include "common.hpp"
@@ -17,6 +20,7 @@
 #include <charconv>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -38,6 +42,7 @@ struct ChordOptions {
     bool hasName = false;
     bool vocabulary = false;
     bool identify = false;
+    std::string libraryFile;
     std::vector<std::string> notes;
     std::string shape;
     std::string tuning;
@@ -347,6 +352,79 @@ int runChordVocabulary(bool json) {
     if (json) {
         out.endArray().endObject();
         std::cout << out.text() << '\n';
+    }
+    return kExitOk;
+}
+
+void writeStrings(JsonWriter& json, const std::vector<std::string>& values) {
+    json.beginArray();
+    for (const std::string& value : values) {
+        json.string(value);
+    }
+    json.endArray();
+}
+
+// A chord library file as the app keeps it (ADR-0459), read the way the app
+// reads it: the items it could not take are named, the others listed.
+int runChordLibrary(bool json, const std::string& file) {
+    const std::filesystem::path path = files::pathFromUtf8(file);
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        return fail(Failure{.message = std::format("no chord library file at {}", file),
+                            .hint = "pass the chord library's JSON file"});
+    }
+    auto loaded = io::loadChordLibrary(path, false);
+    if (!loaded) {
+        return fail(
+            Failure{.message = std::format("cannot read the chord library: {}", loaded.error()),
+                    .hint = "the app keeps such a file aside as .unreadable and "
+                            "starts a new one at the next change"});
+    }
+    const core::ChordLibrary& library = loaded->library;
+    if (json) {
+        JsonWriter out;
+        out.beginObject().field("file", file).key("items").beginArray();
+        for (const core::ChordLibraryItem& item : library.personalItems()) {
+            out.beginObject()
+                .field("id", item.id)
+                .field("name", item.name)
+                .field("chordSymbol", item.chordSymbol)
+                .key("relativeFrets");
+            if (item.relativeFrets) {
+                writeInts(out, *item.relativeFrets);
+            } else {
+                out.null();
+            }
+            out.field("tuning", item.tuning)
+                .field("stringCount", item.stringCount)
+                .field("capo", item.capo)
+                .field("favourite", item.favourite)
+                .key("tags");
+            writeStrings(out, item.tags);
+            out.endObject();
+        }
+        out.endArray().key("builtinFavourites");
+        writeStrings(out, library.builtinFavouriteIds());
+        out.key("problems");
+        writeStrings(out, loaded->problems);
+        out.endObject();
+        std::cout << out.text() << '\n';
+        return kExitOk;
+    }
+    for (const core::ChordLibraryItem& item : library.personalItems()) {
+        std::string frets;
+        for (const int fret : item.relativeFrets.value_or(std::vector<int>{})) {
+            frets += std::format("{}{}", frets.empty() ? "" : ",", fret);
+        }
+        std::cout << std::format("{:<24} {:<10} {:<16} {}{}\n", item.name, item.chordSymbol,
+                                 frets.empty() ? std::string("-") : frets, item.id,
+                                 item.favourite ? "  favourite" : "");
+    }
+    for (const std::string& id : library.builtinFavouriteIds()) {
+        std::cout << std::format("favourite built-in: {}\n", id);
+    }
+    for (const std::string& problem : loaded->problems) {
+        std::cout << std::format("left out: {}\n", problem);
     }
     return kExitOk;
 }
@@ -801,6 +879,15 @@ int runChord(bool json, const ChordOptions& options) {
     if (options.identify) {
         return runChordIdentify(json, options);
     }
+    if (!options.libraryFile.empty()) {
+        if (options.hasName || options.vocabulary || !options.songFile.empty()) {
+            return usageError(Failure{
+                .message = "cannot combine --library with a chord symbol, --song or --vocabulary",
+                .hint = "pass --library FILE alone",
+            });
+        }
+        return runChordLibrary(json, options.libraryFile);
+    }
     if (options.vocabulary && (options.hasName || !options.songFile.empty())) {
         return usageError(Failure{
             .message = "cannot combine --vocabulary with a chord symbol or --song",
@@ -851,6 +938,9 @@ void registerChordCommands(CLI::App& app, Context& context) {
             "name", options->name, "Chord symbol such as Cmaj7, C/E, Cadd9, G7b9, or C5");
         chordCommand->add_flag("--vocabulary", options->vocabulary,
                                "List the built-in chord vocabulary");
+        chordCommand->add_option("--library", options->libraryFile,
+                                 "List a chord library file: its personal chords, favourite "
+                                 "built-ins and the entries it could not take");
         chordCommand->add_flag("--identify", options->identify,
                                "Identify chords from --notes or from a --song beat or passage");
         chordCommand->add_option("--notes", options->notes,

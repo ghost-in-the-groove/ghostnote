@@ -1,0 +1,15 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "Warm tape",
+  "tags": [
+    "warm",
+    "tape"
+  ],
+  "effect": {
+    "kind": "saturation",
+    "drive": 8,
+    "style": "tape",
+    "tone": -10
+  }
+}

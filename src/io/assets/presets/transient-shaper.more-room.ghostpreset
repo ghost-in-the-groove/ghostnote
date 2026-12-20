@@ -1,0 +1,14 @@
+{
+  "format": "ghostnote-preset",
+  "formatVersion": 1,
+  "name": "More room",
+  "tags": [
+    "room",
+    "sustain"
+  ],
+  "effect": {
+    "kind": "transient-shaper",
+    "attack": -3,
+    "sustain": 6
+  }
+}

@@ -1493,10 +1493,10 @@ void Startup::queueLayoutIssues() {
 
 // A new song asked for in the window while a save is written (ADR-0107,
 // ADR-0160) opens beside the song saved at once, which is not asked to be
-// saved, and the save goes on; the new song, unchanged, closes without asking
-// and the saved one shows again. The steps after these edit a new song. What
-// a save writes and marks is checked in tests/app/test_score_saving.cpp
-// (ADR-0181).
+// saved; the new song, unchanged, closes without asking and the saved one
+// shows again. The steps after these edit a new song. That the save goes on
+// and the song is saved is checked in tests/app/test_document_set.cpp, what a
+// save writes and marks in tests/app/test_score_saving.cpp (ADR-0181).
 void Startup::queueSave() {
     const auto check = scenario(QStringLiteral("save"));
     steps_.emplace_back([this] {
@@ -1524,8 +1524,6 @@ void Startup::queueSave() {
         check(songs_->count() == 2 && songs_->current() != score_ &&
                   songs_->current()->song() != nullptr && !songs_->current()->modified(),
               "the new song asked for while saving did not open beside it");
-        check(*saved_ && score_->songTitle() == QStringLiteral("Waiting") && !score_->modified(),
-              "the song saved while a new one opened is not saved");
         QMetaObject::invokeMethod(window_, "closeSong");
         return false;
     });
@@ -1645,9 +1643,11 @@ void Startup::queueCrashAfterRecoveryCopy() {
     });
 }
 
-// The copy app.smoke_recovery_crash left (ADR-0106): offered at start,
-// recovered as the song it was with unsaved changes and no file, and offered
-// no more once this run's own copy holds the song. Prints "recovery: <title>".
+// The copy app.smoke_recovery_crash left (ADR-0106): offered at start in the
+// recovery dialog, which recovers it as the song it was. That the song has
+// its unsaved changes and no file, and that the copy is offered no more, is
+// checked in tests/app/test_document_set.cpp (ADR-0181). Prints
+// "recovery: <title>".
 void Startup::queueRecover() {
     const auto check = scenario(QStringLiteral("recovery"));
     steps_.emplace_back([this] {
@@ -1669,10 +1669,8 @@ void Startup::queueRecover() {
             again_ = true;
             return false;
         }
-        check(score_->songTitle() == QString::fromLatin1(kCrashedTitle) && score_->modified() &&
-                  score_->source().isEmpty(),
+        check(score_->songTitle() == QString::fromLatin1(kCrashedTitle),
               "the song recovered is not the song left");
-        check(score_->recoverable().isEmpty(), "the copy recovered is still offered");
         return false;
     });
 }
@@ -2374,17 +2372,17 @@ void Startup::queueMeasurePopup() {
     });
 }
 
-// Text tablature opened (ADR-0256): the reading options dialog shows what it
-// was read with, a beat of four columns chosen there reads it again as one
-// undo step ("Reading options"), and undo gives back the reading before. What
-// each option does to the song is checked in tests/io/test_text_tab.cpp and
-// tests/app/test_document_set.cpp.
+// Text tablature opened (ADR-0256): the reading options dialog opens, and a
+// beat of four columns chosen there reads the text again, undone for the
+// steps after. What the options do to the song, and their undo step, are
+// checked in
+// tests/app/test_document_set.cpp and tests/io/test_text_tab.cpp (ADR-0181).
 void Startup::queueReadingOptions() {
     const auto check = scenario(QStringLiteral("reading options"), Report::Now);
     const auto columns = [this] {
         return score_->readingOptions().value(QStringLiteral("beatColumns")).toInt();
     };
-    steps_.emplace_back([this, check, columns] {
+    steps_.emplace_back([this, check] {
         if (!score_->readable()) {
             return false;
         }
@@ -2395,7 +2393,6 @@ void Startup::queueReadingOptions() {
         }
         QMetaObject::invokeMethod(dialog, "open");
         check(dialog->property("visible").toBool(), "it did not open");
-        check(columns() == 0, "the text was not read with its rhythm guessed");
         QMetaObject::invokeMethod(dialog, "chooseBeatColumns", Q_ARG(int, 4));
         return true;
     });
@@ -2407,19 +2404,14 @@ void Startup::queueReadingOptions() {
             again_ = true;
             return false;
         }
-        if (score_->undoName() != ScoreDocument::tr("Reading options") && failure_.isEmpty()) {
-            failure_ =
-                QStringLiteral("reading options: the undo step is \"%1\"").arg(score_->undoName());
-        }
         check(columns() == 4, "the beat chosen did not take");
-        score_->undo();
+        score_->undo(); // the steps after read the song as it opened
         return true;
     });
-    steps_.emplace_back([this, check, columns] {
+    steps_.emplace_back([this] {
         if (!score_->readable()) {
             return false;
         }
-        check(columns() == 0, "undo did not give back the reading before");
         auto* dialog = window_->findChild<QObject*>(QStringLiteral("readingOptionsDialog"));
         if (dialog != nullptr) {
             QMetaObject::invokeMethod(dialog, "close");
@@ -5873,60 +5865,38 @@ void Startup::clickCursor() {
 }
 
 // The SoundFont given with `--soundfont` opens on a worker; once it has, the
-// window plays through it and prints its name. A file that is no SoundFont
-// then fails with a message and leaves it in place, and the built-in
-// synthesizer comes back.
+// window plays through it and prints its name: the window was given the sound
+// the command line names. A file that does not open, and the built-in
+// synthesizer coming back, are AudioController's, checked in
+// tests/app/test_sound_files.cpp (ADR-0181).
 void Startup::queueSoundFont() {
     const auto check = scenario(QStringLiteral("SoundFont"));
-    const auto opened = [this](AudioController* audio) {
+    steps_.emplace_back([this, check] {
+        auto* audio = window_->findChild<AudioController*>();
         if (audio == nullptr || audio->loadingSoundFont()) {
             again_ = true;
-            return false;
-        }
-        return true;
-    };
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
             return false;
         }
         std::printf("sound: %s\n", qPrintable(audio->soundFontName()));
         check(audio->soundFont() == options_.soundFont && audio->errorMessage().isEmpty(),
               QStringLiteral("%1 did not open: %2").arg(options_.soundFont, audio->errorMessage()));
-        audio->setSoundFont(options_.soundFont + QStringLiteral(".missing"));
-        return false;
-    });
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
-            return false;
-        }
-        check(!audio->errorMessage().isEmpty() && audio->soundFont() == options_.soundFont,
-              QStringLiteral("a missing file did not fail, or replaced the SoundFont"));
         audio->useBuiltinSound();
-        check(audio->soundFont().isEmpty() && audio->soundFontName().isEmpty(),
-              QStringLiteral("the built-in synthesizer did not come back"));
         return false;
     });
 }
 
 // The SFZ instruments given with `--guitar-sfz` and `--bass-sfz` open on a
-// worker; once they have, the window prints the sound of each track. A file
-// that is no instrument then fails with a message and leaves the basses' in
-// place; taking that away gives the basses the sound of the other tracks
-// again, and the built-in synthesizer comes back for all.
+// worker; once they have, the window prints the sound of each track: the
+// window was given the instruments the command line names. A file that is no
+// instrument, taking an instrument away and the built-in synthesizer coming
+// back are AudioController's, checked in tests/app/test_sound_files.cpp
+// (ADR-0181).
 void Startup::queueSfz() {
     const auto check = scenario(QStringLiteral("SFZ"));
-    const auto opened = [this](AudioController* audio) {
+    steps_.emplace_back([this, check] {
+        auto* audio = window_->findChild<AudioController*>();
         if (audio == nullptr || audio->loadingSoundFont()) {
             again_ = true;
-            return false;
-        }
-        return true;
-    };
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
             return false;
         }
         QStringList sounds;
@@ -5943,27 +5913,7 @@ void Startup::queueSfz() {
         check(audio->guitarSfz() == options_.guitarSfz && audio->bassSfz() == options_.bassSfz &&
                   audio->errorMessage().isEmpty(),
               QStringLiteral("the instruments did not open: %1").arg(audio->errorMessage()));
-        if (!options_.bassSfz.isEmpty()) {
-            audio->setSfz(QStringLiteral("basses"), options_.bassSfz + QStringLiteral(".missing"));
-        }
-        return false;
-    });
-    steps_.emplace_back([this, check, opened] {
-        auto* audio = window_->findChild<AudioController*>();
-        if (!opened(audio)) {
-            return false;
-        }
-        if (!options_.bassSfz.isEmpty()) {
-            check(!audio->errorMessage().isEmpty() && audio->bassSfz() == options_.bassSfz,
-                  QStringLiteral("a missing file did not fail, or replaced the instrument"));
-            audio->clearSfz(QStringLiteral("basses"));
-            check(audio->bassSfz().isEmpty() && audio->guitarSfz() == options_.guitarSfz,
-                  QStringLiteral("the basses' instrument did not go, or took the guitars'"));
-        }
         audio->useBuiltinSound();
-        check(audio->guitarSfz().isEmpty() && audio->bassSfz().isEmpty() &&
-                  audio->soundFont().isEmpty(),
-              QStringLiteral("the built-in synthesizer did not come back"));
         return false;
     });
 }

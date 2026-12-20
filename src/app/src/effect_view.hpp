@@ -44,6 +44,11 @@ struct EffectSection {
 /// A preset as the window names it (core::EffectPreset::name is the native
 /// format's), translated: "Compressor pedal" for the compressor's "pedal".
 [[nodiscard]] QString formatEffectPresetName(core::EffectKind kind, std::string_view name);
+/// The name of a preset file that comes with Ghostnote (ADR-0457) as the
+/// window writes it: the file's own name, translated; any other as it is.
+[[nodiscard]] QString formatPresetFileName(std::string_view name);
+/// Whether `name` is one of those the window translates.
+[[nodiscard]] bool knownPresetFileName(std::string_view name) noexcept;
 
 /// A name in a rig that comes with the program (ADR-0437): its title, a macro
 /// or a snapshot, translated; nothing for a name the window does not know.

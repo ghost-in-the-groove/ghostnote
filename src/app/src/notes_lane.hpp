@@ -145,6 +145,8 @@ struct NotesLanePlace {
     core::Fraction offset{};
     core::Fraction step{};
     int key = 60;
+    double x = 0.0; // Left edge in this played occurrence, including repeats.
+    double width = 0.0;
     friend bool operator==(const NotesLanePlace&, const NotesLanePlace&) = default;
 };
 
@@ -199,7 +201,7 @@ hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeig
                double edgeWidth = 6.0) noexcept;
 
 /// Zoom-aware rhythmic snap grid step for `sourceMeasure` as `played` shows it
-/// (halving `pulseLength()` down to `1/16` while each step stays >= 24 px, or
+/// (halving `pulseLength()` down to `1/64` while each step stays >= 24 px, or
 /// adapting to tuplets present in `sourceMeasure`). When `track` is omitted,
 /// tuplets across all tracks of `sourceMeasure` are considered.
 [[nodiscard]] core::Fraction notesLaneSnapStep(const PlayedTime& played, std::size_t sourceMeasure,
@@ -210,19 +212,23 @@ hitNoteBarZone(std::span<const NoteBar> bars, double x, double y, double rowHeig
 /// zoom- and tuplet-aware musical offset strictly below `measureLength` (and
 /// `>= 0`). When `roundNearest` is true, snaps to the nearest grid line; when
 /// false, floors to the start of the containing grid cell. When `track` is
-/// omitted, tuplets across all tracks of `measureIndex` are considered.
+/// omitted, tuplets across all tracks of `measureIndex` are considered. The
+/// mix lane keeps its sixteenth-note limit for straight beats.
 [[nodiscard]] MeasureSnap snapOffsetInMeasure(const core::Song& song, std::size_t measureIndex,
                                               double measureSeconds, double pixelsPerSecond,
                                               double share, bool roundNearest,
                                               std::optional<std::size_t> track = std::nullopt,
-                                              std::size_t staff = 0) noexcept;
+                                              std::size_t staff = 0,
+                                              core::Fraction straightMinimum = {1, 16}) noexcept;
 
 /// Maps `(x, y)` in view coordinates to its written source measure (via
 /// `core::repeatSource()`), zoom-snapped measure offset, snap grid step, and row
-/// MIDI key. Returns `std::nullopt` if out of bounds or invalid.
+/// MIDI key. A positive fixed step overrides zoom and tuplets.
+/// Returns `std::nullopt` if out of bounds or invalid.
 [[nodiscard]] std::optional<NotesLanePlace>
 notesLaneCellAt(const PlayedTime& time, std::span<const PitchRow> rows, double rowHeight,
-                double scrollY, double x, double y, std::size_t track = 0, std::size_t staff = 0);
+                double scrollY, double x, double y, std::size_t track = 0, std::size_t staff = 0,
+                core::Fraction fixedStep = {});
 
 /// Returns all attack notes in `(track, staff, voice)` across written
 /// non-repeat measures, ordered chronologically and ascending by MIDI pitch

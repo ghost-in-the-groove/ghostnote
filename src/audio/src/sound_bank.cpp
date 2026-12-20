@@ -11,9 +11,37 @@ namespace {
 
 class BuiltinSound final : public TrackSound {
 public:
-    BuiltinSound(Timbre timbre, double sampleRate) : synth_(timbre, sampleRate) {}
+    BuiltinSound(const core::Instrument& instrument, double sampleRate)
+        : synth_(timbreFor(instrument), sampleRate),
+          drums_(instrument.kind == core::InstrumentKind::Percussion) {
+        if (drums_) {
+            instrument_.kit = instrument.kit;
+        }
+        if (instrument_.kit) {
+            for (const auto& level : instrument_.kit->levels) {
+                stereo_ |= level.pan != 0;
+            }
+        }
+    }
+    bool stereo() const noexcept override { return stereo_; }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        if (stereo_) {
+            synth_.renderDrums(left, right);
+        } else {
+            render(left);
+        }
+    }
 
     void noteOn(int key, int velocity, Touch touch) noexcept override {
+        if (drums_) {
+            const auto mix = core::drumMix(instrument_, key);
+            if (!mix.mute && mix.volume > 0) {
+                synth_.strikeDrum(key, velocity, static_cast<float>(mix.volume) / 100.0f,
+                                  static_cast<float>(mix.pan) / 100.0f,
+                                  instrument_.kit && instrument_.kit->brushes);
+            }
+            return;
+        }
         synth_.noteOn(key, velocity, touch);
     }
     void noteOff(int key) noexcept override { synth_.noteOff(key); }
@@ -29,13 +57,16 @@ public:
 
 private:
     Synth synth_;
+    bool drums_;
+    bool stereo_ = false;
+    core::Instrument instrument_{};
 };
 
 class BuiltinBank final : public SoundBank {
 public:
     [[nodiscard]] std::unique_ptr<TrackSound> sound(const core::Instrument& instrument,
                                                     double sampleRate) const override {
-        return std::make_unique<BuiltinSound>(timbreFor(instrument), sampleRate);
+        return std::make_unique<BuiltinSound>(instrument, sampleRate);
     }
 
     [[nodiscard]] std::string soundName(const core::Instrument& instrument) const override {

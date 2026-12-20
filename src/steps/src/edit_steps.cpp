@@ -20,6 +20,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/parameter_text.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/preset_file.hpp>
 #include <ghostnote/core/refusal.hpp>
@@ -424,6 +425,10 @@ std::unique_ptr<Command> removeTrackStep(const Song& song, const Step& step) {
 std::unique_ptr<Command> renameTrackStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
     return changeTrackName(song, track, step.has(2) ? step.rest(2) : std::string());
+}
+
+std::unique_ptr<Command> shortNameStep(const Song& song, const Step& step) {
+    return changeTrackName(song, step.index(1), step.has(2) ? step.rest(2) : std::string(), true);
 }
 
 // track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
@@ -2734,6 +2739,53 @@ void durationStep(Document& doc, EditSession& session, const Step& step) {
     (void)session.setInput(doc, duration); // a beat takes any duration typing offers
 }
 
+void percussionStep(Document& doc, EditSession& session, const Step& step) {
+    requireCaret(doc.song(), session);
+    const auto track = session.caret().track;
+    const auto op = step.word(1);
+    if (op == "hit") {
+        const auto id = step.number<int>(2);
+        if (!isMidi(id)) {
+            throw StepSyntaxError("percussion: expected a key from 0 to 127");
+        }
+        enterAtCaret(doc, session,
+                     enterDrum(doc.song(), session.caret(), session.input(), id, false), step);
+        return;
+    }
+    std::unique_ptr<Command> edit;
+    const auto flagAt = [&](std::size_t i) {
+        const auto v = step.number<int>(i);
+        if (v < 0 || v > 1) {
+            throw StepSyntaxError("percussion: expected 0 or 1");
+        }
+        return v != 0;
+    };
+    if (op == "assign") {
+        edit = assignDrumSource(doc.song(), track, step.index(2), step.number<int>(3));
+    } else if (op == "brushes") {
+        edit = setBrushes(doc.song(), track, flagAt(2));
+    } else {
+        const auto index = step.index(2);
+        if (index >= kDrumGroups) {
+            throw StepSyntaxError("percussion: unknown group");
+        }
+        const auto group = static_cast<DrumGroup>(index);
+        if (op == "extract") {
+            edit = extractDrums(doc.song(), track, group, std::string(drumGroupName(group)));
+        } else if (op == "mix") {
+            edit = mixDrums(doc.song(), track, group,
+                            {.volume = step.number<int>(3),
+                             .pan = step.number<int>(4),
+                             .mute = flagAt(5),
+                             .solo = flagAt(6)});
+        } else {
+            throw StepSyntaxError("percussion: expected hit, assign, brushes, mix or extract");
+        }
+    }
+    if (edit) {
+        doc.execute(std::move(edit));
+    }
+}
 // drum [key]: the caret's lane, or that piece's
 void drumStep(Document& doc, EditSession& session, const Step& step) {
     if (step.has(1)) {
@@ -3357,7 +3409,7 @@ struct StepDeclaration {
     Section section = Section::None;
     std::size_t pathWord = 0;
     StepEffect effect = StepEffect::Edit;
-    std::array<std::string_view, 3> forms{};
+    std::array<std::string_view, 5> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
 };
 
@@ -3376,6 +3428,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"rename-track <i> [name]"},
      .run = &renameTrackStep},
+    {.verb = "short-name",
+     .section = Section::Song,
+     .forms = {"short-name <i> [name]"},
+     .run = &shortNameStep},
     {.verb = "track-colour",
      .section = Section::Song,
      .forms = {"track-colour <i> <#rrggbb>"},
@@ -3861,6 +3917,12 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Caret,
      .forms = {"insert-rest"},
      .run = &insertRestStep},
+    {.verb = "percussion",
+     .section = Section::Caret,
+     .forms = {"percussion hit <id>", "percussion extract <group>",
+               "percussion mix <group> <volume> <pan> <mute> <solo>", "percussion brushes <0|1>",
+               "percussion assign <source> <id>"},
+     .run = &percussionStep},
     {.verb = "drum", .section = Section::Caret, .forms = {"drum [key]"}, .run = &drumStep},
     {.verb = "effect",
      .section = Section::Techniques,

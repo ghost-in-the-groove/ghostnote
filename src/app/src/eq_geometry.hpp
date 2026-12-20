@@ -79,6 +79,10 @@ std::size_t appendSpectrum(std::vector<ArcVertex>& out,
 /// for 0 dB, 0.5 for the others).
 std::size_t appendEqGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double ratio);
 
+/// Only the frequencies' lines of that grid, for a display that has no gain
+/// axis worth marking (the saturation's splits, ADR-0465).
+std::size_t appendEqFrequencyGrid(std::vector<ArcVertex>& out, const EqAxes& axes, double ratio);
+
 /// The black keys of a piano from `top` to `top + height` along the
 /// frequency axis, each a rectangle of two triangles at its note's place
 /// (A4 at 440 Hz), as wide as a semitone; alpha 1. The white keys are what

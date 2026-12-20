@@ -1,0 +1,15 @@
+# Percussion identities and grouped extraction (ADR-0458).
+[[case]]
+name = 'percussion_edit'
+run = '--json edit --out {out}/percussion-mixed.ghost "add-track drum-kit" "append-measures 1" "caret 0 0 0" "percussion hit 42" "percussion hit 92" "percussion hit 44" "percussion hit 63" "percussion mix 9 75 -25 0 0" "percussion extract 9"'
+makes = 'percussion-mixed.ghost'
+
+[[case]]
+name = 'percussion_dump'
+run = '--json dump {out}/percussion-mixed.ghost'
+stdout = ['"drumArticulation":92', '"name":"Congas"', '"volume":75,"pan":-25']
+
+[[case]]
+name = 'percussion_catalogue'
+run = '--json instruments'
+stdout = ['"id":92,"name":"Half-open hi-hat","output":46','"id":110,"name":"High conga slap","output":63']

@@ -231,7 +231,7 @@ void insertNoteInCanonicalOrder(Beat& beat, Note note, const Track& track, const
     if (isDrumStaff(track, staff)) {
         const auto pieces = drumPieces();
         const auto laneOf = [&pieces](const Note& n) {
-            const auto found = std::ranges::find(pieces, n.pitch.midiNumber(), &DrumPiece::key);
+            const auto found = std::ranges::find(pieces, drumLaneKey(n), &DrumPiece::key);
             return static_cast<std::size_t>(found - pieces.begin());
         };
         const std::size_t lane = laneOf(note);
@@ -555,14 +555,13 @@ struct InsertOutcome {
     bool alreadyPresent = false;
 };
 
-InsertOutcome insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trackIdx,
-                                      std::size_t staffIdx, std::size_t voiceIdx,
-                                      std::size_t startMeasure, const Fraction& startOffset,
-                                      int midiKey, const Fraction& totalLength,
-                                      DurationHint preferredDuration,
-                                      const NoteEffects& attackEffects,
-                                      StringChoice preferredString, bool fingerLocked,
-                                      bool allowDuplicateMerge, std::optional<int> sourceFret) {
+InsertOutcome
+insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trackIdx,
+                        std::size_t staffIdx, std::size_t voiceIdx, std::size_t startMeasure,
+                        const Fraction& startOffset, int midiKey, const Fraction& totalLength,
+                        DurationHint preferredDuration, const NoteEffects& attackEffects,
+                        StringChoice preferredString, bool fingerLocked, bool allowDuplicateMerge,
+                        std::optional<int> sourceFret, const Note* samePitch = nullptr) {
     const Track& track = song.track(trackIdx);
     const Staff& staff = track.staff(staffIdx);
     Caret outCaret{.track = trackIdx,
@@ -802,6 +801,9 @@ InsertOutcome insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, st
         const auto makeNote = [&](bool isAttack) {
             return Note{.pitch = spelled,
                         .position = planPositions[i],
+                        .drumArticulation =
+                            samePitch ? samePitch->drumArticulation : std::uint8_t{},
+                        .drumSource = samePitch ? samePitch->drumSource : std::uint8_t{},
                         .effects = isAttack ? sliceAttackEffects
                                             : continuationNoteEffects(sliceAttackEffects)};
         };
@@ -874,7 +876,7 @@ int noteCaretString(const Track& track, const Staff& staff, const Note& note) {
         return note.position->string;
     }
     if (isDrumStaff(track, staff)) {
-        return drumLaneFor(note.pitch.midiNumber());
+        return drumLaneFor(drumLaneKey(note));
     }
     return 1;
 }
@@ -1295,6 +1297,8 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
             if (posInM.has) {
                 note.position = posInM.value;
             }
+            note.drumArticulation = headNote.drumArticulation;
+            note.drumSource = headNote.drumSource;
             note.effects = isHead ? headNote.effects : continuationNoteEffects(headNote.effects);
             Beat part;
             if (k == 0 && hasPreservedAttack) {
@@ -1523,7 +1527,8 @@ Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasu
 
     const InsertOutcome outcome = insertNoteIntoWorkspace(
         song, ws, ref.track, ref.staff, ref.voice, toMeasure, toOffset, toMidiKey, totalLen,
-        singleDuration, movedEffects, preferredString, fingerLocked, true, sourceFret);
+        singleDuration, movedEffects, preferredString, fingerLocked, true, sourceFret,
+        currentMidiKey == toMidiKey ? &oldNote : nullptr);
     if (outcome.refused) {
         return refuse(baseCaret, *outcome.refused);
     }

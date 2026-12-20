@@ -197,6 +197,11 @@ struct RigBlock {
 /// Whether `block` has a file that can be played.
 [[nodiscard]] bool playsAFile(const RigBlock& block) noexcept;
 
+/// Whether `block` changes the sound: changesSound() of its effect, and, for a
+/// kind that plays files (blockFiles()), a file it can play too: a cabinet or
+/// a capture with none passes the sound as it does switched off (ADR-0447).
+[[nodiscard]] bool blockChangesSound(const RigBlock& block) noexcept;
+
 /// One parameter a macro drives (ADR-0410, section 2): the macro's value, 0
 /// to 1, takes the parameter from `from` to `to` in a straight line. `to`
 /// below `from` inverts the macro. The parameter glides

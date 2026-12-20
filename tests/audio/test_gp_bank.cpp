@@ -75,32 +75,52 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
         REQUIRE((*sink)->finish());
     }
     const auto path = folder / "Original.GP7BANK";
+    std::string recording;
     {
         std::ifstream in(ogg, std::ios::binary);
-        put(path, archive(kMap, std::string(std::istreambuf_iterator<char>(in), {})));
+        recording.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>{});
     }
     fs::remove(ogg);
-    const auto bank = audio::openSampleBank(path);
-    INFO((bank ? std::string{} : bank.error()));
-    REQUIRE(bank);
-    CHECK((*bank)->sampleCount() == 1);
-    CHECK((*bank)->name() == "Original");
-    CHECK(fs::remove(path));
-    CHECK(fs::is_empty(folder));
-    const auto sound = (*bank)->sound(
-        {.kind = ghostnote::core::InstrumentKind::Fretted, .midiProgram = 27}, 44100);
-    for (const int string : {0, 1, 2, 7}) {
-        sound->reset();
-        sound->noteOnString(45, 96, audio::Touch::Normal, string);
-        std::array<float, 1024> out{};
-        sound->render(out);
-        CHECK(std::ranges::any_of(out, [](float x) { return std::abs(x) > 0.001f; }));
-        CHECK(sound->activeVoices() == 1);
+    SECTION("A kick drum uses the pedal hit at every pitch") {
+        put(path, archive(R"(<SoundBank type="kickDrum"><SamplesTree>
+<Node class="pedal"><Node class="hit"><Samples>
+<Sample midi="-1"><Wave file="note.ogg"/></Sample>
+</Samples></Node></Node></SamplesTree></SoundBank>)",
+                          recording));
+        const auto kick = audio::openSampleBank(path);
+        REQUIRE(kick);
+        const auto& hits = (*kick)->program().regions;
+        REQUIRE(hits.size() == 1);
+        CHECK(hits.front().loopMode == audio::SfzLoopMode::OneShot);
+        CHECK(hits.front().pitchKeytrack == 0);
+        CHECK(hits.front().loKey == 0);
+        CHECK(hits.front().hiKey == 127);
     }
-    const auto& regions = (*bank)->program().regions;
-    CHECK(std::ranges::any_of(regions, [](const auto& r) {
-        return r.hiVel < 127 && r.volume == -3 && !r.ccRanges.empty() && r.ccRanges.front().lo == 1;
-    }));
+    SECTION("A fretted instrument selects just one attack for each string") {
+        put(path, archive(kMap, recording));
+        const auto bank = audio::openSampleBank(path);
+        INFO((bank ? std::string{} : bank.error()));
+        REQUIRE(bank);
+        CHECK((*bank)->sampleCount() == 1);
+        CHECK((*bank)->name() == "Original");
+        CHECK(fs::remove(path));
+        CHECK(fs::is_empty(folder));
+        const auto sound = (*bank)->sound(
+            {.kind = ghostnote::core::InstrumentKind::Fretted, .midiProgram = 27}, 44100);
+        for (const int string : {0, 1, 2, 7}) {
+            sound->reset();
+            sound->noteOnString(45, 96, audio::Touch::Normal, string);
+            std::array<float, 1024> out{};
+            sound->render(out);
+            CHECK(std::ranges::any_of(out, [](float x) { return std::abs(x) > 0.001f; }));
+            CHECK(sound->activeVoices() == 1);
+        }
+        const auto& regions = (*bank)->program().regions;
+        CHECK(std::ranges::any_of(regions, [](const auto& r) {
+            return r.hiVel < 127 && r.volume == -3 && !r.ccRanges.empty() &&
+                   r.ccRanges.front().lo == 1;
+        }));
+    }
 }
 
 TEST_CASE("GP bank: unsupported or broken archives never read external samples",

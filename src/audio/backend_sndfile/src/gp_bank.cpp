@@ -209,8 +209,8 @@ int velocity(std::string_view marking) {
     return it == kMarks.end() ? 80 : kVelocity[static_cast<std::size_t>(it - kMarks.begin())];
 }
 
-bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, int depth, bool bass,
-             std::size_t& remaining) {
+bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, int depth,
+             std::string_view type, std::size_t& remaining) {
     if (depth > 8) {
         return false;
     }
@@ -262,9 +262,13 @@ bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, i
         const std::string_view kind = child.attribute("class").value();
         // Keep one coherent attack per key and velocity. Never stack every
         // microphone or pick direction on a single note.
-        if (kind == "harmonic" || kind == "slap" || kind == "pop" || kind == "pedal") {
+        // A kick's ordinary hit is played with the pedal. On hi-hats the
+        // pedal is an alternate articulation to the stick hit.
+        if (kind == "harmonic" || kind == "slap" || kind == "pop" ||
+            (kind == "pedal" && type != "kickDrum")) {
             continue;
         }
+        const bool bass = type.ends_with("Bass");
         int score = priority;
         if (kind == "pick") {
             score += bass ? 10 : 50;
@@ -279,7 +283,7 @@ bool collect(pugi::xml_node parent, Strings& strings, int count, int priority, i
         if (kind == "sustain" || kind == "hit") {
             score += 20;
         }
-        if (!collect(child, strings, count, score, depth + 1, bass, remaining)) {
+        if (!collect(child, strings, count, score, depth + 1, type, remaining)) {
             return false;
         }
     }
@@ -355,9 +359,7 @@ std::expected<std::shared_ptr<const SfzBank>, std::string> load(const fs::path& 
     }
     Strings strings;
     std::size_t remaining = kMaxEntries;
-    if (count > 16 ||
-        !collect(bank.child("SamplesTree"), strings, count, 0, 0, type.ends_with("Bass"),
-                 remaining) ||
+    if (count > 16 || !collect(bank.child("SamplesTree"), strings, count, 0, 0, type, remaining) ||
         strings.empty()) {
         return std::unexpected("Guitar Pro: unsupported sample layout");
     }

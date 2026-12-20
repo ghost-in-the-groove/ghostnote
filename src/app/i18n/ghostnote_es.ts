@@ -8131,6 +8131,45 @@
     </message>
 </context>
 <context>
+    <name>ScoreBarline</name>
+    <message>
+        <source>Start the next system here</source>
+        <translation>Iniciar aquí el siguiente sistema</translation>
+    </message>
+    <message>
+        <source>Keep together if space allows</source>
+        <translation>Mantener juntos si caben</translation>
+    </message>
+    <message>
+        <source>Start a new system here</source>
+        <translation>Iniciar aquí un sistema nuevo</translation>
+    </message>
+    <message>
+        <source>Start a new page here</source>
+        <translation>Iniciar aquí una página nueva</translation>
+    </message>
+    <message>
+        <source>Remove break</source>
+        <translation>Quitar salto</translation>
+    </message>
+    <message>
+        <source>Keep selected measures together</source>
+        <translation>Mantener juntos los compases seleccionados</translation>
+    </message>
+    <message>
+        <source>Measures per system</source>
+        <translation>Compases por sistema</translation>
+    </message>
+    <message>
+        <source>Restore automatic breaks</source>
+        <translation>Restablecer los saltos automáticos</translation>
+    </message>
+    <message>
+        <source>Loop selected measures</source>
+        <translation>Repetir en bucle los compases seleccionados</translation>
+    </message>
+</context>
+<context>
     <name>ScoreOrientationMenu</name>
     <message>
         <source>Horizontal</source>
@@ -8294,6 +8333,14 @@
     <message>
         <source>Remove the text</source>
         <translation>Quitar el texto</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
     </message>
 </context>
 <context>

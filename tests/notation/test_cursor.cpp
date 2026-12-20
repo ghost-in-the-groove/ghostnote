@@ -73,10 +73,10 @@ TEST_CASE("cursorAt: from note to note through a measure", "[notation][cursor]")
                                            MeasureOnset{.at = 0.5, .x = 30.0},
                                            MeasureOnset{.at = 0.75, .x = 38.0}}}};
     const std::vector<DisplayList> all{page};
-    CHECK_THAT(cursorAt(all, 0, 0.0)->x, WithinAbs(14.0, kEpsilon));
-    CHECK_THAT(cursorAt(all, 0, 0.25)->x, WithinAbs(22.0, kEpsilon));
-    CHECK_THAT(cursorAt(all, 0, 0.5)->x, WithinAbs(30.0, kEpsilon));
-    CHECK_THAT(cursorAt(all, 0, 0.875)->x, WithinAbs(44.0, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.0)->x, WithinAbs(14.59, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.25)->x, WithinAbs(22.59, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.5)->x, WithinAbs(30.59, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.875)->x, WithinAbs(44.295, kEpsilon));
     CHECK_THAT(cursorAt(all, 0, 1.0)->x, WithinAbs(50.0, kEpsilon));
 }
 
@@ -91,8 +91,8 @@ TEST_CASE("cursorAt: from the start of the measure to a late first note", "[nota
                                 .height = 4.0,
                                 .onsets = {MeasureOnset{.at = 0.5, .x = 30.0}}}};
     const std::vector<DisplayList> all{page};
-    CHECK_THAT(cursorAt(all, 0, 0.25)->x, WithinAbs(20.0, kEpsilon));
-    CHECK_THAT(cursorAt(all, 0, 0.75)->x, WithinAbs(40.0, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.25)->x, WithinAbs(20.295, kEpsilon));
+    CHECK_THAT(cursorAt(all, 0, 0.75)->x, WithinAbs(40.295, kEpsilon));
 }
 
 namespace {

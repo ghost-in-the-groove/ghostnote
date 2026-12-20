@@ -105,8 +105,13 @@ class EffectEditor : public QAbstractListModel {
 
     // ---- Presets and A/B in the header (ADR-0413, sections 6 and 7; ADR-0457) ----
     /// Whether the header offers presets and A/B for the effects of this
-    /// editor (a chain's; a rig's blocks later).
+    /// editor (a chain's, a rig's blocks').
     Q_PROPERTY(bool presetsOffered READ presetsOffered CONSTANT)
+    /// Whether the player may keep their own defaults for a kind of effect
+    /// here (a rig's blocks): the presets popup then offers it.
+    Q_PROPERTY(bool defaultsOffered READ defaultsOffered CONSTANT)
+    /// Whether the player has an own default for the open effect's kind.
+    Q_PROPERTY(bool openHasDefault READ openHasDefault NOTIFY presetChanged)
     /// The preset chosen last into the open effect, as the window writes its
     /// name; empty when none was since it opened.
     Q_PROPERTY(QString openPreset READ openPreset NOTIFY presetChanged)
@@ -258,6 +263,8 @@ public:
 
     // ---- Presets and A/B (ADR-0413, sections 6 and 7; ADR-0457) ------------------
     [[nodiscard]] virtual bool presetsOffered() const { return false; }
+    [[nodiscard]] virtual bool defaultsOffered() const { return false; }
+    [[nodiscard]] bool openHasDefault() const;
     [[nodiscard]] QString openPreset() const;
     [[nodiscard]] bool openPresetMine() const;
     [[nodiscard]] bool openPresetEdited() const;
@@ -287,6 +294,14 @@ public:
     Q_INVOKABLE bool savePresetAs(const QString& name, const QString& tags);
     /// Deletes the player's preset `row` of the last list.
     Q_INVOKABLE bool removePreset(int row);
+    /// Makes the open effect's every setting the player's own default for its
+    /// kind: the player's preset of the kind tagged "default", written over the
+    /// one there is, else a new one. Returns whether it was written; why not
+    /// goes to presetFailed().
+    Q_INVOKABLE bool saveDefault();
+    /// Gives up the player's own default for the open effect's kind (the
+    /// file is deleted). Returns whether there was one.
+    Q_INVOKABLE bool clearDefault();
 
     /// Switches the open effect between A and B: its values and the other
     /// setting swap, one "Change effect"; the first switch keeps the values

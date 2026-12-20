@@ -4,14 +4,18 @@
 #include <ghostnote/core/chord_filters.hpp>
 #include <ghostnote/core/chord_instrument.hpp>
 #include <ghostnote/core/chord_rank.hpp>
+#include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 using ghostnote::core::ChordAnalysis;
 using ghostnote::core::ChordBrowsePage;
@@ -172,4 +176,50 @@ TEST_CASE(
     CHECK(dPage.status == ChordSearchStatus::UnsupportedInstrument);
     CHECK(dPage.cards.empty());
     CHECK_FALSE(dPage.limitation.empty());
+}
+
+TEST_CASE("core.chordSearchPlaceAt reads the strings other voices hold and the key's spelling",
+          "[core][chord][browser]") {
+    using ghostnote::core::Beat;
+    using ghostnote::core::Caret;
+    using ghostnote::core::Duration;
+    using ghostnote::core::FretPosition;
+    using ghostnote::core::Note;
+    using ghostnote::core::NoteValue;
+    using ghostnote::core::Pitch;
+    using ghostnote::core::Step;
+
+    Song song = makeGuitarSong();
+    // Voice 2 holds string 6 over the whole first measure.
+    song.track(0).staff(0).measure(0).voices[1].beats.push_back(Beat{
+        .duration = Duration{NoteValue::Whole},
+        .notes = {Note{.pitch = Pitch(Step::E, 0, 2),
+                       .position = FretPosition{.string = 6, .fret = 0}}},
+    });
+
+    const ghostnote::core::ChordSearchPlace first =
+        ghostnote::core::chordSearchPlaceAt(song, Caret{.voice = 0});
+    CHECK(first.reservedStrings == std::vector<int>{6});
+    CHECK(first.spelling == SpellingPreference::Sharps);
+    REQUIRE(first.instrument.tuning);
+    CHECK(first.instrument.tuning->stringCount() == 6);
+
+    // The voice that holds the string may use it, and the next measure is free.
+    CHECK(ghostnote::core::chordSearchPlaceAt(song, Caret{.voice = 1}).reservedStrings.empty());
+    CHECK(ghostnote::core::chordSearchPlaceAt(song, Caret{.measure = 1}).reservedStrings.empty());
+
+    // The search leaves the reserved string out, as the app does.
+    const std::optional<ChordAnalysis> chord = ghostnote::core::describeChordName("C");
+    REQUIRE(chord);
+    const ChordBrowsePage page = ghostnote::core::browseChordPositions(
+        first.instrument, *chord, ghostnote::core::chordFilterPreset(ChordDifficulty::Advanced), {},
+        first.reservedStrings, first.spelling);
+    REQUIRE_FALSE(page.cards.empty());
+    CHECK(std::ranges::all_of(
+        page.cards, [](const ChordPositionCard& card) { return card.shapeText.front() == 'x'; }));
+
+    CHECK_THROWS_AS(ghostnote::core::chordSearchPlaceAt(song, Caret{.track = 3}),
+                    std::out_of_range);
+    CHECK_THROWS_AS(ghostnote::core::chordSearchPlaceAt(song, Caret{.measure = 9}),
+                    std::out_of_range);
 }

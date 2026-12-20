@@ -167,14 +167,15 @@ struct EffectPreset {
                                                        std::size_t index, std::size_t preset);
 
 // ---- The same for a rig's blocks (ADR-0441, section 10.4). A block is an
-// effect, so its values, its macros and its presets are an effect's; each of
+// effect, so its values, its macros and its presets are an effect's, edited
+// by the same verbs at its address (effect_address.hpp, ADR-0464); each of
 // these is one SetRigs, throws std::out_of_range for a missing track, rig,
 // block, parameter, macro or preset, and is null when nothing would change.
 
 /// Sets the parameters `values` of block `block` of rig `rig` of track
-/// `track` as one edit, named `name` ("Change block" for a knob). A value out
-/// of the parameter's range is refused, naming the range, as
-/// setRigBlockParameter() does (std::invalid_argument).
+/// `track` as one edit, named `name` ("Change block" for a knob), each value
+/// held to what its parameter allows, as setEffectParameters() holds a chain
+/// effect's.
 [[nodiscard]] std::unique_ptr<Command>
 setRigBlockParameters(const Song& song, std::size_t track, RigId rig, RigBlockId block,
                       std::span<const ParameterValue> values,

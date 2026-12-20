@@ -8,6 +8,7 @@
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/core/tuplet_group.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -1618,9 +1619,9 @@ private:
         return onset;
     }
 
-    /// Tuplet brackets: consecutive beats of one tuplet, closed when they fill
-    /// `normal` times their shortest note value (three triplet eighths, a
-    /// triplet quarter and eighth...), when the tuplet changes or at the end.
+    /// Tuplet brackets: consecutive beats of one tuplet, closed where the shared
+    /// rule says (TupletGroupCloser, ADR-0461), when the tuplet changes or at
+    /// the end.
     void markTuplets(const Voice& voice) {
         tuplets_.assign(voice.beats.size(), 0);
         for (std::size_t i = 0; i < voice.beats.size();) {
@@ -1630,14 +1631,11 @@ private:
                 continue;
             }
             const std::size_t first = i;
-            Fraction filled;
-            Fraction shortest = noteValueLength(voice.beats[i].duration.value());
+            TupletGroupCloser closer;
             while (i < voice.beats.size() && voice.beats[i].duration.tuplet() == tuplet) {
-                const Duration& duration = voice.beats[i].duration;
-                filled += duration.length();
-                shortest = std::min(shortest, noteValueLength(duration.value()));
+                const bool closes = closer.add(voice.beats[i].duration);
                 ++i;
-                if (filled >= Fraction(tuplet.normal()) * shortest) {
+                if (closes) {
                     break;
                 }
             }

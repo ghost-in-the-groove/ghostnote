@@ -244,17 +244,6 @@ Rectangle {
         }
     }
 
-    IconButton {
-        id: settings
-
-        objectName: "entryOptions"
-        x: root.groupX(-1)
-        anchors.verticalCenter: parent.verticalCenter
-        nightBar: true
-        iconPath: Icons.more
-        tip: qsTr("Customize entry tools")
-        onClicked: options.open()
-    }
     Sheet {
         id: options
 
@@ -921,5 +910,17 @@ Rectangle {
                 onClicked: root.measureRequested()
             }
         }
+    }
+
+    IconButton {
+        id: settings
+
+        objectName: "entryOptions"
+        x: root.groupX(-1)
+        anchors.verticalCenter: parent.verticalCenter
+        nightBar: true
+        iconPath: Icons.more
+        tip: qsTr("Customize entry tools")
+        onClicked: options.open()
     }
 }

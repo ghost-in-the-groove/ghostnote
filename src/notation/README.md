@@ -44,3 +44,7 @@ compare it there (ADR-0052, ADR-0396).
 
 Public headers live in `include/ghostnote/notation/`, sources in `src/`, tests in
 `tests/notation/`.
+
+The first page emits one credit item per printed line, up to 32 per field.
+Words and music share a baseline and the deeper column sets the top of
+the music. The score and PDF use the same positions.

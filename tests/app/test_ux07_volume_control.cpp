@@ -765,6 +765,15 @@ TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting p
     REQUIRE(mute);
     REQUIRE(muted);
     REQUIRE(findItem(rig.tracksPane, QStringLiteral("rowEffectsButton")));
+    auto* eye = findItem(rig.songPane, QStringLiteral("songTrackVisibleButton"));
+    REQUIRE(eye);
+    rig.score.showAllTracks();
+    CHECK(eye->isEnabled());
+    rig.score.setTrackVisible(1, false);
+    CHECK_FALSE(eye->isEnabled());
+    rig.score.showAllTracks();
+    CHECK(eye->isEnabled());
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
     const auto original = rig.score.song()->track(0).mix();
     REQUIRE(QMetaObject::invokeMethod(pan, "preview", Q_ARG(double, -0.5)));
     CHECK(rig.score.song()->track(0).mix() == original);

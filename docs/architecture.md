@@ -79,7 +79,8 @@ The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The piano roll reuses its pitch rows
 for both the keyboard and the labels inside notes. Visual grips leave the
 hit regions and the mapping from played time to score positions unchanged.
-The track rows and stereo master subscribe
+The Track inspector and mixer rows share one strip. Previews and commits
+target the same document channel. The strip and stereo master subscribe
 to the same meter hub as the effects panel. A display can clear its peak
 without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.

@@ -47,7 +47,13 @@ Rectangle {
     /// the notation or the tablature and the command bar's track picker.
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
-    readonly property var info: trackMade ? (document.tracks[trackIndex] ?? ({})) : ({})
+    readonly property var info: {
+        if (!trackMade)
+            return {};
+        // Visibility can change without an edit or a move of the caret.
+        void document.visibleTrackCount;
+        return document.tracks[trackIndex] ?? {};
+    }
     /// How many tracks the song has.
     readonly property int trackCount: trackMade ? document.tracks.length : 0
 
@@ -96,6 +102,7 @@ Rectangle {
         if (write && editOwner && (tab === 0 || editOwner.tracks.length === editCount))
             write(editOwner, editTrack, editText);
         editOwner = null;
+        editText = "";
     }
 
     onDocumentChanged: {
@@ -547,10 +554,7 @@ Rectangle {
                         selectedTextColor: Theme.ink
                         placeholderTextColor: Theme.inkSoft
                         Accessible.name: qsTr("Notes")
-                        onTextChanged: {
-                            if (activeFocus && text !== (fields.songCredits[8] ?? ""))
-                                root.remember(text, (doc, track, value) => doc.setCredit(8, value));
-                        }
+                        onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(8, value))
                         onEditingFinished: root.finish()
 
                         Text {
@@ -625,7 +629,6 @@ Rectangle {
                     }
                 }
             }
-
         }
 
         // The Track tab: the track under the caret, in sections one under

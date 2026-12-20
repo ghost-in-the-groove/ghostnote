@@ -315,6 +315,11 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
                 document: host.document
                 editor: host.editor
                 view: scoreView
+                onLayoutSettingsRequested: paperDialog.open()
+            }
+            LayoutSettingsDialog {
+                id: paperDialog
+                document: host.document
             }
         }
     )",
@@ -441,6 +446,25 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     clickButton(settingsButton);
     waitUntil([&] { return !popup->property("visible").toBool(); });
     CHECK(spy.layoutSettingsCount == 1);
+
+    // Paper edits stay in the draft until accepted, then undo in one step.
+    auto* dialog = findObject(host, QStringLiteral("layoutSettingsDialog"));
+    REQUIRE(dialog);
+    waitUntil([&] { return dialog->property("opened").toBool(); });
+    REQUIRE(dialog->property("opened").toBool());
+    auto* picker = findObject(dialog, QStringLiteral("layoutOrientationPicker"));
+    REQUIRE(picker);
+    CHECK(picker->property("currentIndex").toInt() == 1);
+    const auto landscape = song.score.layoutSettings();
+    REQUIRE(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, 0)));
+    CHECK_FALSE(dialog->property("landscape").toBool());
+    CHECK(song.score.layoutSettings() == landscape);
+    REQUIRE(QMetaObject::invokeMethod(dialog, "accept"));
+    CHECK(song.score.layoutSettings().value(QStringLiteral("paperWidth")).toDouble() == 210.0);
+    CHECK(song.score.layoutSettings().value(QStringLiteral("paperHeight")).toDouble() == 297.0);
+    song.score.undo();
+    CHECK(song.score.layoutSettings() == landscape);
+    CHECK(view->property("horizontal").toBool());
 
     INFO(warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(warnings.isEmpty());

@@ -8,13 +8,16 @@
 
 #include "meter_bars_item.hpp"
 #include "saturation_editor.hpp"
+#include "saturation_split_editor.hpp"
 #include <QColor>
 #include <QMetaObject>
 #include <QPointer>
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstdint>
 #include <limits>
+#include <vector>
 
 namespace ghostnote::app {
 
@@ -120,6 +123,57 @@ private:
     QColor fundamental_{0x80, 0x80, 0x80, 0x80};
     bool staticDirty_ = true;
     bool barsDirty_ = true;
+};
+
+/// The bands of a saturation's split as columns between the splits, the one
+/// whose curve the view shows marked, over the frequency grid (QML
+/// `SaturationSplits`); the spectrum behind it is the equaliser's, and the
+/// handles that drag the splits are the view's. All scene-graph geometry from
+/// multiband_geometry; it paints again only when the editor's values or its
+/// size change, and nothing runs while it is hidden.
+class SaturationSplitsItem : public QQuickItem {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(SaturationSplits)
+    Q_PROPERTY(ghostnote::app::SaturationSplitEditor* editor READ editor WRITE setEditor NOTIFY
+                   editorChanged)
+    Q_PROPERTY(QColor grid READ grid WRITE setGrid NOTIFY paletteChanged)
+    /// The columns of the bands, and of the one picked.
+    Q_PROPERTY(QColor region READ region WRITE setRegion NOTIFY paletteChanged)
+    Q_PROPERTY(QColor picked READ picked WRITE setPicked NOTIFY paletteChanged)
+    Q_PROPERTY(QColor split READ split WRITE setSplit NOTIFY paletteChanged)
+
+public:
+    explicit SaturationSplitsItem(QQuickItem* parent = nullptr);
+
+    [[nodiscard]] SaturationSplitEditor* editor() const noexcept { return editor_; }
+    void setEditor(SaturationSplitEditor* editor);
+    [[nodiscard]] QColor grid() const { return grid_; }
+    void setGrid(const QColor& colour);
+    [[nodiscard]] QColor region() const { return region_; }
+    void setRegion(const QColor& colour);
+    [[nodiscard]] QColor picked() const { return picked_; }
+    void setPicked(const QColor& colour);
+    [[nodiscard]] QColor split() const { return split_; }
+    void setSplit(const QColor& colour);
+    /// How many times it built its geometry, for the tests and benchmarks.
+    [[nodiscard]] std::uint64_t paints() const noexcept { return paints_; }
+
+signals:
+    void editorChanged();
+    void paletteChanged();
+
+protected:
+    QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData* data) override;
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+
+private:
+    QPointer<SaturationSplitEditor> editor_;
+    std::vector<QMetaObject::Connection> connections_;
+    QColor grid_{0x80, 0x80, 0x80, 0x40};
+    QColor region_{0xff, 0xff, 0xff, 0x10};
+    QColor picked_{0xff, 0xff, 0xff, 0x24};
+    QColor split_{Qt::white};
+    std::uint64_t paints_ = 0;
 };
 
 } // namespace ghostnote::app

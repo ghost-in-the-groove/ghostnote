@@ -193,8 +193,46 @@ public:
         return firstError[0] == '\0'; // FluidSynth says when a sample cannot be read
     }
 
+    void configureDrums(const core::Instrument& instrument) noexcept {
+        static_assert(core::kDrumGroups <= kChannels);
+        kit_.kit = instrument.kit;
+        if (!kit_.kit) {
+            return;
+        }
+        for (std::size_t i = 0; i < core::kDrumGroups; ++i) {
+            const auto& level = kit_.kit->levels[i];
+            if (level.pan != 0) {
+                fluid_synth_cc(synth_.get(), static_cast<int>(i), 10,
+                               (level.pan + 100) * 127 / 200);
+            }
+            if (level.volume != 100) {
+                fluid_synth_cc(synth_.get(), static_cast<int>(i), 11, level.volume * 127 / 100);
+            }
+        }
+    }
     void noteOn(int key, int velocity, Touch touch) noexcept override {
-        const int c = pick(rangeFor(touch));
+        int c = 0;
+        if (drums_) {
+            const auto hit = core::drumSound(key);
+            c = static_cast<int>(hit.group);
+            const auto level = core::drumMix(kit_, key);
+            if (level.mute || level.volume == 0) {
+                return;
+            }
+            if (core::drumChoke(key)) {
+                fluid_synth_noteoff(synth_.get(), c, hit.output);
+                return;
+            }
+            if (key == 42 || key == 44 || key == 92) {
+                fluid_synth_noteoff(synth_.get(), c, 46);
+            }
+            if (key == 80) {
+                fluid_synth_noteoff(synth_.get(), c, 81);
+            }
+            key = hit.output;
+        } else {
+            c = pick(rangeFor(touch));
+        }
         Channel& channel = channels_[static_cast<std::size_t>(c)];
         if (channel.cents != 0.0) {
             bend(c, 0.0); // a new note starts at its key
@@ -368,6 +406,7 @@ private:
     SynthPtr synth_;
     double sampleRate_;
     bool drums_;
+    core::Instrument kit_{};
     std::array<ChannelRange, kGroups> groups_;
     std::array<Channel, kChannels> channels_{};
     std::uint64_t struck_ = 0;
@@ -497,6 +536,9 @@ std::unique_ptr<TrackSound> SoundFont::sound(const core::Instrument& instrument,
         auto made =
             std::make_unique<FluidSound>(loaded_, *std::move(synth), sampleRate, drums, groups);
         if (made->select(presets)) {
+            if (drums) {
+                made->configureDrums(instrument);
+            }
             return made;
         }
     }

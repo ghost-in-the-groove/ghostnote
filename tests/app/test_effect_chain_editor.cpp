@@ -4,6 +4,7 @@
 // step of core's edits that the song keeps; the cards of the others staying
 // while one changes; the card chosen staying on its effect; the caret's
 // track's chain, a bus's and the master's; and a chain of 16 refused.
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
@@ -245,11 +246,11 @@ TEST_CASE("effects chain: a chain of 16 takes no more, and says why", "[app][eff
     CHECK_FALSE(refused.isEmpty());
     CHECK(trackChain(score).size() == 16);
 
-    // The kinds the Add menu lists: every one a chain takes (not the
-    // cabinet, the split, the mix, the capture, the gate, the octaver and the
-    // whammy pedal, which sit only in a rig), each with a name.
+    // The kinds the Add menu lists: every one a chain takes (core's row of
+    // each kind says which; not the ones that sit only in a rig), each with a
+    // name.
     const QVariantList kinds = EffectChainEditor::kinds();
-    CHECK(kinds.size() == static_cast<qsizetype>(ghostnote::core::kEnumCount<EffectKind>) - 7);
+    CHECK(static_cast<std::size_t>(kinds.size()) == ghostnote::core::chainKindCount());
     for (const QVariant& kind : kinds) {
         CHECK(kind.toMap().value(QStringLiteral("kind")).toString() != QStringLiteral("cabinet"));
     }

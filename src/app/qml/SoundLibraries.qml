@@ -97,7 +97,9 @@ ColumnLayout {
                 PlainLabel {
                     Layout.fillWidth: true
                     color: Theme.ink
-                    text: row.modelData.name
+                    text: row.modelData.version.length > 0
+                          ? row.modelData.name + " · " + row.modelData.version
+                          : row.modelData.name
                     elide: Text.ElideMiddle
                     font.pixelSize: Theme.fontBody
                 }

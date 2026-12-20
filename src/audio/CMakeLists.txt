@@ -19,6 +19,7 @@ add_library(ghostnote_audio STATIC
   src/gate.cpp
   src/equalizer.cpp
   src/limiter.cpp
+  src/library_scan.cpp
   src/modulation.cpp
   src/multiband.cpp
   src/rotary.cpp

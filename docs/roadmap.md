@@ -2426,7 +2426,9 @@ passes.
 - [ ] **RSE-04** Find Guitar Pro's standard library automatically and scan
       user-selected folders in the background. List sets, versions and
       duplicates through the CLI without decoding audio. Check a moved
-      library and an incremental rescan.
+      library and an incremental rescan. `sound-libraries` lists candidates
+      by file name. Set and version inspection awaits the access review
+      outcome for direct reading.
 - [ ] **RSE-05** Resolve a set from its JSON description. Read the
       `AMARCHIVE` directory and `Samples.xml` inside a `.gp7bank` in place.
       Fuzz the reader with generated archives. Reject invalid ranges,

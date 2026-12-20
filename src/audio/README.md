@@ -1,5 +1,11 @@
 # ghostnote_audio / ghostnote_audio_juce / ghostnote_audio_fluid / ghostnote_audio_nam / ghostnote_audio_sndfile
 
+`scanLibraries()` (RSE-04) lists candidate files on a worker without
+reading their contents. It skips symbolic links and overlapping directories,
+stopping at depth 8, 50,000 visits or 4,096 candidates. Inspect
+`truncated` and `unavailable` before treating a result as complete. A
+`.gp7bank` entry signals installation only (ADR-0467).
+
 Five targets with different rules:
 
 | Target | Files | May depend on | Must not include |

@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The score view's viewport rules, tested through ScoreView itself (ADR-0463):
+// when the caret parks playback and hides the cursor, and when the view
+// follows the cursor. The smoke test keeps only what needs the real window:
+// the keys, the wheel and the click (ADR-0181).
+#include "caret_editor.hpp"
+#include "score_document.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMetaObject>
+#include <QObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <memory>
+
+using ghostnote::app::CaretEditor;
+using ghostnote::app::ScoreDocument;
+
+namespace {
+
+template <typename Done>
+bool settle(Done done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+    }
+    return done();
+}
+
+// Stands in for the audio controller: a seek the view asks for moves the
+// cursor at once, while the view is parking (what Main.qml's seek does).
+class Transport : public QObject {
+    Q_OBJECT
+public:
+    explicit Transport(QQuickItem* view) : view_(view) {}
+    [[nodiscard]] int requests() const { return requests_; }
+public slots:
+    void seek(double seconds) {
+        ++requests_;
+        view_->setProperty("cursorSeconds", seconds);
+    }
+
+private:
+    QQuickItem* view_;
+    int requests_ = 0;
+};
+
+void shown(QQuickItem* item, const char* name, QList<QQuickItem*>& found) {
+    if (item == nullptr || !item->isVisible()) {
+        return;
+    }
+    if (item->objectName() == QLatin1StringView(name)) {
+        found.append(item);
+    }
+    for (QQuickItem* child : item->childItems()) {
+        shown(child, name, found);
+    }
+}
+
+// A ScoreView of its own in a window that is never shown.
+class Viewport {
+public:
+    explicit Viewport(const QSizeF& size, int measures = 0) {
+        editor.setDocument(&document);
+        document.newSong(QStringLiteral("electric-guitar"));
+        if (measures > 0) {
+            document.setMeasureCount(measures);
+        }
+        REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
+        window.resize(size.toSize());
+        QQmlComponent component(&engine);
+        component.loadFromModule("Ghostnote.App", "ScoreView");
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        object.reset(component.createWithInitialProperties(
+            {{QStringLiteral("document"), QVariant::fromValue(&document)},
+             {QStringLiteral("editor"), QVariant::fromValue(&editor)},
+             {QStringLiteral("fit"), QString()}}));
+        view = qobject_cast<QQuickItem*>(object.get());
+        REQUIRE(view);
+        view->setParentItem(window.contentItem());
+        view->setSize(size);
+        REQUIRE(settle([&] { return !document.busy() && !settling(); }));
+        pages = view->findChild<QQuickItem*>(QStringLiteral("pages"));
+        REQUIRE(pages);
+        transport = std::make_unique<Transport>(view);
+        QObject::connect(view, SIGNAL(seekRequested(double)), transport.get(), SLOT(seek(double)));
+    }
+
+    [[nodiscard]] bool flag(const char* name) const { return view->property(name).toBool(); }
+    [[nodiscard]] bool settling() const { return flag("settling"); }
+    [[nodiscard]] double cursorSeconds() const { return view->property("cursorSeconds").toReal(); }
+    [[nodiscard]] double scroll() const { return pages->property("contentY").toReal(); }
+
+    // Playback moved by something else than the caret, as the transport does.
+    void moveTransport(double seconds) { view->setProperty("cursorSeconds", seconds); }
+    void touch() { QMetaObject::invokeMethod(view, "touched"); }
+    void scrolledByHand() { QMetaObject::invokeMethod(view, "scrolledByHand"); }
+    void scrollTo(double y) { pages->setProperty("contentY", y); }
+
+    // Where the caret puts playback: the middle of its box, in seconds.
+    [[nodiscard]] double caretSeconds() const {
+        const QRectF caret = document.caretRect();
+        return document.secondsAt(document.caretPage(), caret.center().x(), caret.center().y());
+    }
+    // The shade drawn on the pages: its box, or an empty one when none shows
+    // or several do.
+    [[nodiscard]] QRectF shade() const {
+        QList<QQuickItem*> shades;
+        shown(view, "measureShade", shades);
+        return shades.size() == 1 ? shades.front()->property("box").toRectF() : QRectF();
+    }
+    [[nodiscard]] QRectF caretMeasureBox() const {
+        return document.measureBox(document.caretPage(), document.caretMeasure());
+    }
+    // Where the playback cursor is in the view's pixels; empty when hidden.
+    [[nodiscard]] QRectF cursor() const {
+        auto* playhead = view->findChild<QQuickItem*>(QStringLiteral("playhead"));
+        if (playhead == nullptr || !playhead->isVisible()) {
+            return {};
+        }
+        return playhead->mapRectToItem(view,
+                                       QRectF(0.0, 0.0, playhead->width(), playhead->height()));
+    }
+    [[nodiscard]] bool inView() const {
+        const QRectF at = cursor();
+        return !at.isEmpty() && at.top() >= 0.0 && at.bottom() <= view->height();
+    }
+    // The first measure of system `system` of page `page`; -1 when none.
+    [[nodiscard]] int measureOf(int page, std::size_t system) const {
+        const auto list = document.page(page);
+        return list && list->systems.size() > system
+                   ? static_cast<int>(list->systems[system].firstMeasure)
+                   : -1;
+    }
+    [[nodiscard]] double startOf(int page, std::size_t system) const {
+        return document.measureStart(measureOf(page, system));
+    }
+    // Playback that plays moves the cursor at every tick: here to `seconds`,
+    // and the view's scrolling to it is waited for.
+    bool playTo(double seconds) {
+        moveTransport(seconds);
+        return settle([&] { return !settling(); });
+    }
+
+    ScoreDocument document;
+    CaretEditor editor;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QObject> object;
+    QQuickItem* view = nullptr;
+    QQuickItem* pages = nullptr;
+    std::unique_ptr<Transport> transport;
+};
+
+} // namespace
+
+TEST_CASE("Score view: a touch parks playback at the caret and hides the cursor",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0));
+    v.moveTransport(v.document.duration() / 2.0);
+    REQUIRE(v.flag("cursorShown"));
+    REQUIRE_FALSE(v.flag("cursorParked"));
+
+    SECTION("playback goes to the caret's beat and its measure is shaded") {
+        v.touch();
+        CHECK(v.transport->requests() == 1);
+        CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("parking"));
+        CHECK_FALSE(v.flag("cursorShown"));
+        const QRectF expected = v.caretMeasureBox();
+        REQUIRE_FALSE(expected.isEmpty());
+        CHECK(v.shade() == expected);
+    }
+    SECTION("a caret that moves takes playback and the shade with it") {
+        v.touch();
+        const double first = v.cursorSeconds();
+        const QRectF firstShade = v.shade();
+        v.document.moveCaret(ScoreDocument::CaretMove::NextMeasure);
+        v.touch();
+        CHECK(v.cursorSeconds() > first);
+        CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+        CHECK(v.shade() == v.caretMeasureBox());
+        CHECK(v.shade() != firstShade);
+        CHECK_FALSE(v.flag("cursorShown"));
+        // Down a string is the same beat: playback stays, the cursor stays hidden.
+        const double beat = v.cursorSeconds();
+        v.document.moveCaret(ScoreDocument::CaretMove::StringDown);
+        v.touch();
+        CHECK(std::abs(v.cursorSeconds() - beat) < 1e-6);
+        CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+        CHECK_FALSE(v.flag("cursorShown"));
+    }
+    SECTION("parkAtCaret is a touch without waiting for a layout") {
+        QMetaObject::invokeMethod(v.view, "parkAtCaret");
+        CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("parkPending"));
+    }
+    SECTION("the caret's cell frames what it marks and never covers it (ADR-0173)") {
+        v.touch();
+        QList<QQuickItem*> cells;
+        shown(v.view, "caretCell", cells);
+        REQUIRE(cells.size() == 1);
+        const QColor fill = cells.front()->property("color").value<QColor>();
+        const auto* border = cells.front()->property("border").value<QObject*>();
+        REQUIRE(border != nullptr);
+        const double line = border->property("width").toDouble();
+        CHECK(fill.alpha() == 0);
+        CHECK(line >= 1.0);
+        CHECK(line <= 2.0);
+    }
+    SECTION("playback that plays is left alone") {
+        v.view->setProperty("playing", true);
+        const double playing = v.cursorSeconds();
+        v.touch();
+        QMetaObject::invokeMethod(v.view, "parkAtCaret");
+        CHECK(v.transport->requests() == 0);
+        CHECK(v.cursorSeconds() == playing);
+        CHECK_FALSE(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("parkPending"));
+        CHECK(v.flag("cursorShown"));
+    }
+}
+
+TEST_CASE("Score view: playback moved by something else shows the cursor again",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0));
+    v.moveTransport(v.document.duration() / 2.0);
+    v.touch();
+    REQUIRE(v.flag("cursorParked"));
+    REQUIRE_FALSE(v.flag("cursorShown"));
+    const double parked = v.cursorSeconds();
+
+    SECTION("by the transport") {
+        v.moveTransport(parked + 1.0);
+        CHECK_FALSE(v.flag("cursorParked"));
+        CHECK(v.flag("cursorShown"));
+    }
+    SECTION("but not by a device that opens and tells the same place to within a frame") {
+        v.moveTransport(parked + 0.0005);
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("cursorShown"));
+    }
+    SECTION("by playback that starts") {
+        v.view->setProperty("playing", true);
+        CHECK_FALSE(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("parkPending"));
+        CHECK(v.flag("cursorShown"));
+    }
+}
+
+TEST_CASE("Score view: an edit hides the cursor and leaves playback where it is",
+          "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0));
+    const double at = v.document.duration() / 2.0;
+    v.moveTransport(at);
+    REQUIRE(v.flag("cursorShown"));
+
+    SECTION("from a panel") {
+        v.document.typeDigit(5);
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        CHECK(v.transport->requests() == 0);
+        CHECK(v.cursorSeconds() == at);
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("cursorShown"));
+        CHECK(v.shade() == v.caretMeasureBox());
+    }
+    SECTION("by an undo or a redo") {
+        v.document.typeDigit(5);
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        v.moveTransport(at + 1.0);
+        REQUIRE(v.flag("cursorShown"));
+        v.document.undo();
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("cursorShown"));
+        v.moveTransport(at + 2.0);
+        REQUIRE(v.flag("cursorShown"));
+        v.document.redo();
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("cursorShown"));
+        CHECK(v.cursorSeconds() == at + 2.0);
+        CHECK(v.transport->requests() == 0);
+    }
+    SECTION("while playing it changes nothing") {
+        v.view->setProperty("playing", true);
+        v.document.typeDigit(5);
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        CHECK_FALSE(v.flag("cursorParked"));
+        CHECK(v.flag("cursorShown"));
+    }
+    SECTION("a touch made while the edit is laid out goes to the caret once it is") {
+        v.document.typeDigit(5);
+        REQUIRE(v.document.busy());
+        v.touch();
+        CHECK(v.flag("parkPending"));
+        REQUIRE(settle([&] { return !v.document.busy(); }));
+        CHECK(std::abs(v.cursorSeconds() - v.caretSeconds()) < 1e-6);
+        CHECK(v.flag("cursorParked"));
+        CHECK_FALSE(v.flag("cursorShown"));
+    }
+}
+
+TEST_CASE("Score view: it follows the cursor, unless it is held", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 480.0), 300);
+    REQUIRE(v.document.pageCount() >= 3);
+    REQUIRE(v.measureOf(1, 2) >= 0);
+    v.view->setProperty("followCursor", true);
+    v.view->setProperty("playing", true);
+    v.moveTransport(0.0);
+    REQUIRE(settle([&] { return !v.settling(); }));
+    REQUIRE(v.inView());
+    const double far = v.startOf(1, 1);
+
+    SECTION("playback going far away brings its system into view, shaded") {
+        REQUIRE(v.playTo(far));
+        CHECK(v.inView());
+        // Every tick it goes on moves the cursor a little: it stays in view.
+        for (int tick = 1; tick <= 40; ++tick) {
+            v.moveTransport(far + tick * 0.01);
+            QCoreApplication::processEvents();
+        }
+        REQUIRE(settle([&] { return !v.settling(); }));
+        CHECK(v.inView());
+        const double position = v.cursorSeconds();
+        const int playing = v.document.measureAt(position);
+        const int page = v.document.cursorAt(position).value(QStringLiteral("page")).toInt();
+        const QRectF expected = v.document.measureBox(page, playing);
+        REQUIRE_FALSE(expected.isEmpty());
+        CHECK(v.shade() == expected);
+    }
+    SECTION("with following off the view stays where it is, and goes to the cursor once on") {
+        v.view->setProperty("followCursor", false);
+        const double scrolled = v.scroll();
+        REQUIRE(v.playTo(v.startOf(v.document.pageCount() - 1, 0)));
+        CHECK(std::abs(v.scroll() - scrolled) < 0.5);
+        CHECK_FALSE(v.inView());
+        v.view->setProperty("followCursor", true);
+        REQUIRE(settle([&] { return !v.settling(); }));
+        CHECK(v.inView());
+    }
+    SECTION("a scroll by hand holds it in the cursor's system and for the pause") {
+        REQUIRE(v.playTo(far));
+        REQUIRE(v.inView());
+        v.scrolledByHand();
+        v.scrollTo(v.pages->property("originY").toDouble() -
+                   v.pages->property("topMargin").toDouble());
+        REQUIRE_FALSE(v.inView());
+        const double held = v.scroll();
+        CHECK(v.flag("heldByHand"));
+
+        // The same system: the view stays, in the pause and after it.
+        REQUIRE(v.playTo(far + 0.05));
+        CHECK(v.scroll() == held);
+        // Another system within the pause: the view still stays.
+        REQUIRE(v.playTo(v.startOf(1, 2)));
+        CHECK(v.scroll() == held);
+        // The pause is over (the time of the scroll put back by it), and
+        // playback is in that system still: the view stays.
+        v.view->setProperty("scrolledByHandAt", 0);
+        REQUIRE(v.playTo(v.startOf(1, 2) + 0.05));
+        CHECK(v.scroll() == held);
+        // Into another system: the view comes back to it.
+        REQUIRE(v.playTo(v.startOf(1, 1)));
+        CHECK(v.inView());
+        CHECK_FALSE(v.flag("heldByHand"));
+    }
+    SECTION("playback that starts goes to the cursor whatever was scrolled by hand") {
+        REQUIRE(v.playTo(far));
+        v.view->setProperty("playing", false);
+        v.scrolledByHand();
+        v.scrollTo(v.pages->property("originY").toDouble() -
+                   v.pages->property("topMargin").toDouble());
+        REQUIRE_FALSE(v.inView());
+        v.view->setProperty("playing", true);
+        REQUIRE(settle([&] { return !v.settling(); }));
+        CHECK(v.inView());
+        CHECK_FALSE(v.flag("heldByHand"));
+    }
+}
+
+#include "test_score_view_viewport.moc"

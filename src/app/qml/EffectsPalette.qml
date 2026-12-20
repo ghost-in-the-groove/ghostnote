@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The writing tools palette, docked at the left of the score: three switchable
-// groups (Entry, Expression, Measure and structure), a compact frequent-actions
-// bar that stays visible, and collapsible sections that summarise active state
-// when folded. A tile is lit while the caret has what it sets, and tiles with
-// shortcuts show them in their corners or tooltips. It never takes the keyboard
-// from the score unless navigated to with Tab, and never covers it.
+// The left palette keeps expression and measure tools beside the score.
+// Entry controls live in the toolbar above the score.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -18,13 +14,6 @@ Rectangle {
 
     /// Whether the palette shows; the window slides it in and out.
     property bool opened: true
-    /// Whether a click on a staff of notation puts a note (ADR-0200).
-    property bool notesByClick: false
-    /// Whether inactive voices are dimmed on the score and piano roll.
-    property bool dimInactiveVoices: true
-    /// The writing group currently highlighted in the switcher ("entry",
-    /// "expression", or "measure").
-    property string activeGroup: "expression"
     /// Its width while it shows: six tiles and their margins.
     readonly property real fullWidth: 236
     readonly property real tileHeight: Theme.tool
@@ -32,10 +21,7 @@ Rectangle {
     /// Whether its groups have been made: once it has shown.
     property bool made: false
 
-    signal notesByClickRequested
-    signal dimInactiveVoicesToggled
     signal measureRequested
-    signal chordRequested
     signal textRequested
     signal lyricsRequested
 
@@ -51,11 +37,6 @@ Rectangle {
     function close() {
         opened = false;
     }
-    function switchToGroup(name: string) {
-        activeGroup = name;
-        if (panelLoader.status === Loader.Ready && panelLoader.item)
-            panelLoader.item.switchToGroup(name);
-    }
 
     // A bend or dive amount as printed: quarter steps as fraction characters,
     // drawn at the size of the digits beside them ("1 1/2" becomes a 1 and a
@@ -65,17 +46,6 @@ Rectangle {
         return text.replace(/ ?1\/4/g, "¼").replace(/ ?1\/2/g, "½")
                    .replace(/ ?3\/4/g, "¾").replace(/^-/, "−");
     }
-
-    // Note values from the music font's metronome marks, longest first.
-    readonly property var noteValues: [
-        { value: 1, symbol: "", shortName: qsTr("Whole"), tip: qsTranslate("EntryBar", "Whole note") },
-        { value: 2, symbol: "", shortName: qsTr("Half"), tip: qsTranslate("EntryBar", "Half note") },
-        { value: 4, symbol: "", shortName: qsTr("Quarter"), tip: qsTranslate("EntryBar", "Quarter note") },
-        { value: 8, symbol: "", shortName: qsTr("Eighth"), tip: qsTranslate("EntryBar", "Eighth note") },
-        { value: 16, symbol: "", shortName: qsTr("16th"), tip: qsTranslate("EntryBar", "16th note") },
-        { value: 32, symbol: "", shortName: qsTr("32nd"), tip: qsTranslate("EntryBar", "32nd note") },
-        { value: 64, symbol: "", shortName: qsTr("64th"), tip: qsTranslate("EntryBar", "64th note") }
-    ]
 
     // The keyed effects, in the order of core::NoteEffect: each drawn as the
     // score writes it, lettered as it does, or its sign in the music font.
@@ -99,28 +69,6 @@ Rectangle {
     readonly property bool hasCaret: document.caretPage >= 0
 
     // Live summaries shown when a group is folded.
-    readonly property string entrySummary: {
-        const parts = [];
-        const val = noteValues.find(entry => entry.value === document.inputValue);
-        if (val)
-            parts.push(val.shortName);
-        if (document.inputDotted)
-            parts.push(qsTr("Dotted"));
-        if (document.inputTuplet > 0)
-            parts.push(qsTr("%1-tuplet").arg(document.inputTuplet));
-        parts.push(qsTr("V%1").arg(document.caretVoice));
-        if ((editor.caretEffects & 1) !== 0)
-            parts.push(editor.effectName(0));
-        if (editor.caretChord.length > 0)
-            parts.push(editor.caretChord);
-        if (notesByClick)
-            parts.push(qsTr("Write"));
-        return parts.join(" · ");
-    }
-    readonly property bool entryMarked: document.inputDotted || document.inputTuplet > 0
-                                        || document.caretVoice > 1 || (editor.caretEffects & 1) !== 0
-                                        || editor.caretChord.length > 0 || notesByClick
-
     readonly property string harmonicSummary: editor.caretHarmonic > 0
                                             ? editor.harmonicName(editor.caretHarmonic) : ""
     readonly property string phrasingSummary: {
@@ -151,7 +99,7 @@ Rectangle {
             return "";
         const parts = [];
         const effects = editor.caretEffects;
-        for (let i = 1; i < editor.effectCount; ++i) {
+        for (let i = 0; i < editor.effectCount; ++i) {
             if ((effects & (1 << i)) === 0)
                 continue;
             if (i === 2 && editor.caretSlideOut > 0)
@@ -201,7 +149,7 @@ Rectangle {
         parts.push(editor.dynamicName(editor.caretDynamic));
         return parts.join(" · ");
     }
-    readonly property bool expressionMarked: (editor.caretEffects & ~1) !== 0
+    readonly property bool expressionMarked: editor.caretEffects !== 0
                                              || editor.caretBendForm > 0 || editor.caretSlideIn > 0
                                              || editor.caretSlideOut > 0 || editor.caretHarmonic > 0
                                              || editor.caretVibrato > 0 || editor.caretAccent > 0
@@ -379,110 +327,6 @@ Rectangle {
         }
     }
 
-    component TupletSymbol: Item {
-        required property int number
-        required property color ink
-
-        Icon {
-            anchors.fill: parent
-            path: Icons.tupletBracket
-            color: parent.ink
-            lineWidth: 1.6
-        }
-        MusicSymbol {
-            anchors.centerIn: parent
-            symbol: String.fromCharCode(0xE880 + parent.number)
-            size: parent.width
-            color: parent.ink
-        }
-    }
-
-    component TupletItem: AppMenuItem {
-        id: tupletChoice
-        required property int actual
-
-        leftPadding: 54
-        TupletSymbol {
-            x: 25
-            anchors.verticalCenter: parent.verticalCenter
-            width: 24
-            height: width
-            number: tupletChoice.actual
-            ink: tupletChoice.chosen ? Theme.accentInk : Theme.ink
-        }
-        chosen: root.document.inputTuplet === actual
-        onTriggered: root.document.setInputTuplet(actual)
-    }
-
-    component VoiceItem: AppMenuItem {
-        required property int voice
-
-        keys: KeyNames.native("Alt+" + voice)
-        text: qsTr("Voice %1").arg(voice)
-        chosen: root.document.caretVoice === voice
-        onTriggered: root.document.setCaretVoice(voice)
-    }
-
-    // A tab in the three-group switcher at the top of the palette.
-    component GroupTab: AbstractButton {
-        id: groupTab
-
-        HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-
-        required property string groupId
-        required property string fullTitle
-        property Item previousTab: null
-        property Item nextTab: null
-        readonly property bool active: root.activeGroup === groupId
-
-        height: 26
-        padding: 4
-        focusPolicy: Qt.TabFocus
-        hoverEnabled: true
-        Accessible.role: Accessible.PageTab
-        Accessible.name: fullTitle
-        Accessible.selected: active
-        Keys.onReturnPressed: clicked()
-        Keys.onEnterPressed: clicked()
-        Keys.onLeftPressed: event => {
-            if (previousTab) {
-                previousTab.forceActiveFocus(Qt.TabFocusReason);
-                previousTab.clicked();
-                event.accepted = true;
-            }
-        }
-        Keys.onRightPressed: event => {
-            if (nextTab) {
-                nextTab.forceActiveFocus(Qt.TabFocusReason);
-                nextTab.clicked();
-                event.accepted = true;
-            }
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSmall - 1
-            color: groupTab.active ? Theme.accentWash
-                                   : groupTab.hovered ? Theme.hover : "transparent"
-            border.width: groupTab.visualFocus ? 2 : groupTab.active ? 1 : 0
-            border.color: groupTab.visualFocus ? Theme.accentInk : Qt.alpha(Theme.accentInk, 0.45)
-        }
-
-        contentItem: Label {
-            text: groupTab.text
-            textFormat: Text.PlainText
-            font.pixelSize: Theme.fontSmall
-            font.weight: groupTab.active ? Font.DemiBold : Font.Normal
-            color: groupTab.active ? Theme.accentInk : Theme.ink
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-
-        ToolTip.visible: hovered
-        ToolTip.delay: Theme.tipDelay
-        ToolTip.text: fullTitle
-    }
-
     // A named group that folds: its heading hides or shows its rows and
     // summarises active state when folded.
     component Group: Column {
@@ -497,8 +341,6 @@ Rectangle {
         property string headerObjectName: ""
         property string summaryObjectName: ""
         default property alias rows: body.data
-
-        signal openedByUser
 
         width: parent ? parent.width : 0
         spacing: group.primary ? 4 : 2
@@ -525,11 +367,7 @@ Rectangle {
             Accessible.description: group.open ? "" : group.summary
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
-            onClicked: {
-                group.open = !group.open;
-                if (group.open)
-                    group.openedByUser();
-            }
+            onClicked: group.open = !group.open
 
             background: Rectangle {
                 radius: Theme.radiusSmall
@@ -674,165 +512,15 @@ Rectangle {
     // The groups are made when the palette first shows: a window without a
     // score has no use for a hundred tiles.
     Loader {
-        id: panelLoader
-
         anchors.fill: parent
         anchors.rightMargin: 1
         active: root.made
 
         sourceComponent: Item {
-            id: panelBody
-
-            function switchToGroup(name: string) {
-                root.activeGroup = name;
-                entryGroup.open = (name === "entry");
-                expressionGroup.open = (name === "expression");
-                measureGroup.open = (name === "measure");
-                flick.contentY = 0;
-            }
-
-            Column {
-                id: topHeader
-
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.topMargin: 8
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 6
-
-                // Easy three-group switcher, always visible at the top.
-                Rectangle {
-                    id: groupSwitcher
-
-                    objectName: "writingGroupSwitcher"
-                    width: parent.width
-                    height: 30
-                    radius: Theme.radiusSmall
-                    color: Theme.hover
-                    border.width: 1
-                    border.color: Theme.line
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        spacing: 2
-
-                        readonly property real tabWidth: Math.max(24, (width - 4) / 3)
-
-                        GroupTab {
-                            id: entryGroupTab
-
-                            objectName: "entryGroupTab"
-                            groupId: "entry"
-                            width: parent.tabWidth
-                            text: qsTr("Entry")
-                            fullTitle: qsTr("Entry")
-                            previousTab: measureGroupTab
-                            nextTab: expressionGroupTab
-                            onClicked: panelBody.switchToGroup("entry")
-                        }
-                        GroupTab {
-                            id: expressionGroupTab
-
-                            objectName: "expressionGroupTab"
-                            groupId: "expression"
-                            width: parent.tabWidth
-                            text: qsTr("Expression")
-                            fullTitle: qsTr("Expression")
-                            previousTab: entryGroupTab
-                            nextTab: measureGroupTab
-                            onClicked: panelBody.switchToGroup("expression")
-                        }
-                        GroupTab {
-                            id: measureGroupTab
-
-                            objectName: "measureGroupTab"
-                            groupId: "measure"
-                            width: parent.tabWidth
-                            text: qsTr("Measure")
-                            fullTitle: qsTr("Measure and structure")
-                            previousTab: expressionGroupTab
-                            nextTab: entryGroupTab
-                            onClicked: panelBody.switchToGroup("measure")
-                        }
-                    }
-                }
-
-                // Frequent actions kept visible regardless of which group is folded.
-                Flow {
-                    id: frequentRow
-
-                    objectName: "frequentActionsRow"
-                    width: parent.width
-                    spacing: 4
-                    enabled: root.hasCaret
-                    opacity: enabled ? 1.0 : 0.38
-
-                    IconTile {
-                        objectName: "frequentNotesByClick"
-                        path: Icons.notesByClick
-                        active: root.notesByClick
-                        tip: qsTranslate("EntryBar", "Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord")
-                        keys: KeyMap.labels["edit.notesByClick"] ?? ""
-                        onClicked: root.notesByClickRequested()
-                    }
-                    SymbolTile {
-                        objectName: "frequentRest"
-                        symbol: ""
-                        size: 20
-                        tip: qsTranslate("EntryBar", "Insert a rest")
-                        keys: "R / " + KeyNames.native("Ins")
-                        Accessible.role: Accessible.Button
-                        onClicked: root.editor.insertRest()
-                    }
-                    SymbolTile {
-                        objectName: "frequentDot"
-                        symbol: ""
-                        size: 28
-                        active: root.document.inputDotted
-                        tip: qsTr("Dotted")
-                        keys: "."
-                        onClicked: root.document.toggleDot()
-                    }
-                    IconTile {
-                        objectName: "frequentTie"
-                        path: Icons.tie
-                        active: (root.editor.caretEffects & 1) !== 0
-                        tip: root.editor.effectName(0)
-                        keys: root.editor.effectKey(0)
-                        onClicked: root.editor.toggleEffect(0)
-                    }
-                    IconTile {
-                        objectName: "frequentChord"
-                        path: Icons.chord
-                        active: root.editor.caretChord.length > 0
-                        tip: qsTranslate("EntryBar", "Chord symbol")
-                        keys: KeyMap.labels["edit.chord"] ?? ""
-                        onClicked: root.chordRequested()
-                    }
-                    IconTile {
-                        objectName: "frequentMeasure"
-                        path: Icons.measure
-                        tip: qsTranslate("EntryBar", "Measure: signatures, insert, delete")
-                        keys: KeyMap.labels["edit.measure"] ?? ""
-                        Accessible.role: Accessible.Button
-                        onClicked: root.measureRequested()
-                    }
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: Theme.line
-                }
-            }
-
             Flickable {
                 id: flick
 
-                anchors.top: topHeader.bottom
+                anchors.top: parent.top
                 anchors.topMargin: 4
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -870,364 +558,15 @@ Rectangle {
                         enabled: root.hasCaret
                         opacity: enabled ? 1.0 : 0.38
 
-                        // ---- 1. Entry ----------------------------------------------------
                         Group {
-                            id: entryGroup
-
-                            objectName: "entryGroup"
-                            headerObjectName: "entryGroupHeader"
-                            summaryObjectName: "entryGroupSummary"
-                            primary: true
-                            divided: false
-                            title: qsTr("Entry")
-                            summary: root.entrySummary
-                            marked: root.entryMarked
-                            onOpenedByUser: root.activeGroup = "entry"
-
-                            // Note values (Whole .. 64th).
-                            Tiles {
-                                Repeater {
-                                    model: root.noteValues
-
-                                    delegate: SymbolTile {
-                                        required property var modelData
-
-                                        objectName: "entryValue" + modelData.value
-                                        symbol: modelData.symbol
-                                        size: 22
-                                        active: root.document.inputValue === modelData.value
-                                        tip: qsTranslate("EntryBar", "%1 (+ longer, - shorter)").arg(modelData.tip)
-                                        Accessible.role: Accessible.RadioButton
-                                        onClicked: root.document.setInputValue(modelData.value)
-                                    }
-                                }
-                            }
-
-                            // Rest, dot, tuplet, delete.
-                            Tiles {
-                                SymbolTile {
-                                    objectName: "entryRestTile"
-                                    symbol: ""
-                                    size: 20
-                                    tip: qsTranslate("EntryBar", "Insert a rest")
-                                    keys: "R / " + KeyNames.native("Ins")
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.editor.insertRest()
-                                }
-                                SymbolTile {
-                                    objectName: "entryDotTile"
-                                    symbol: ""
-                                    size: 28
-                                    active: root.document.inputDotted
-                                    tip: qsTr("Dotted")
-                                    keys: "."
-                                    onClicked: root.document.toggleDot()
-                                }
-                                Tile {
-                                    id: tupletTile
-
-                                    readonly property bool on: root.document.inputTuplet > 0
-
-                                    objectName: "entryTupletTile"
-                                    active: on
-                                    tip: qsTr("Triplet")
-                                    keys: KeyNames.native("Ctrl+3")
-                                    onClicked: root.document.setInputTuplet(on ? 0 : 3)
-
-                                    contentItem: Item {
-                                        TupletSymbol {
-                                            anchors.centerIn: parent
-                                            width: 22
-                                            height: width
-                                            number: tupletTile.on ? root.document.inputTuplet : 3
-                                            ink: tupletTile.ink
-                                        }
-                                    }
-                                }
-                                IconTile {
-                                    id: tupletMenuBtn
-
-                                    objectName: "entryTupletMenuBtn"
-                                    implicitWidth: 20
-                                    path: Icons.chevronDown
-                                    tip: qsTr("Other tuplets (%1 to %2)")
-                                         .arg(KeyNames.native("Ctrl+2")).arg(KeyNames.native("Ctrl+9"))
-                                    Accessible.role: Accessible.Button
-                                    onClicked: tupletMenu.popup(tupletTile, 0, tupletTile.height + 6)
-
-                                    AppMenu {
-                                        id: tupletMenu
-
-                                        TupletItem {
-                                            actual: 2
-                                            text: qsTranslate("EntryBar", "Duplet (2 in the time of 3)")
-                                        }
-                                        TupletItem {
-                                            actual: 3
-                                            text: qsTranslate("EntryBar", "Triplet (3 in the time of 2)")
-                                        }
-                                        TupletItem {
-                                            actual: 4
-                                            text: qsTranslate("EntryBar", "Quadruplet (4 in the time of 3)")
-                                        }
-                                        TupletItem {
-                                            actual: 5
-                                            text: qsTranslate("EntryBar", "Quintuplet (5 in the time of 4)")
-                                        }
-                                        TupletItem {
-                                            actual: 6
-                                            text: qsTranslate("EntryBar", "Sextuplet (6 in the time of 4)")
-                                        }
-                                        TupletItem {
-                                            actual: 7
-                                            text: qsTranslate("EntryBar", "Septuplet (7 in the time of 4)")
-                                        }
-                                        TupletItem {
-                                            actual: 9
-                                            text: qsTranslate("EntryBar", "Nonuplet (9 in the time of 8)")
-                                        }
-                                        AppMenuSeparator {}
-                                        AppMenuItem {
-                                            text: qsTranslate("EntryBar", "No tuplet")
-                                            enabled: tupletTile.on
-                                            onTriggered: root.document.setInputTuplet(0)
-                                        }
-                                    }
-                                }
-                                IconTile {
-                                    objectName: "entryDeleteTile"
-                                    path: Icons.trash
-                                    tip: qsTranslate("EntryBar", "Delete the note (%1); the beat with %2")
-                                         .arg(KeyNames.native("Del")).arg(KeyNames.native("Ctrl+Del"))
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.editor.deleteAtCaret()
-                                }
-                            }
-
-                            // Voices 1 to 4, show all voices, voice actions.
-                            Tiles {
-                                Repeater {
-                                    model: 4
-
-                                    delegate: Tile {
-                                        id: voiceTile
-
-                                        required property int index
-
-                                        readonly property int voiceNum: index + 1
-                                        readonly property bool occupied: (root.document.caretOccupiedVoices & (1 << index)) !== 0
-                                        readonly property color hue: Theme.voiceHue(voiceNum, false)
-
-                                        objectName: "paletteVoiceBtn" + voiceNum
-                                        implicitWidth: 26
-                                        active: root.document.caretVoice === voiceNum
-                                        tip: qsTranslate("EntryBar", "Voice %1").arg(voiceNum)
-                                        keys: KeyNames.native("Alt+" + voiceNum)
-                                        Accessible.role: Accessible.RadioButton
-                                        onClicked: root.document.setCaretVoice(voiceNum)
-
-                                        background: Rectangle {
-                                            radius: Theme.radiusSmall
-                                            color: voiceTile.pressed ? Theme.pressed
-                                                   : voiceTile.active ? Qt.alpha(voiceTile.hue, 0.22)
-                                                   : voiceTile.hovered ? Theme.hover : "transparent"
-                                            border.width: voiceTile.visualFocus ? 2 : voiceTile.active ? 1 : 0
-                                            border.color: voiceTile.visualFocus ? Theme.accentInk : Qt.alpha(voiceTile.hue, 0.65)
-                                        }
-
-                                        contentItem: Item {
-                                            Label {
-                                                anchors.centerIn: parent
-                                                anchors.verticalCenterOffset: -2
-                                                text: voiceTile.voiceNum.toString()
-                                                textFormat: Text.PlainText
-                                                font.pixelSize: Theme.fontSmall
-                                                font.weight: voiceTile.active ? Font.Bold : Font.Medium
-                                                font.features: {"tnum": 1}
-                                                color: voiceTile.active ? voiceTile.hue
-                                                       : voiceTile.occupied ? Theme.ink : Theme.inkSoft
-                                            }
-                                            Rectangle {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                anchors.bottom: parent.bottom
-                                                anchors.bottomMargin: 4
-                                                width: 4
-                                                height: 4
-                                                radius: 2
-                                                color: voiceTile.hue
-                                                visible: voiceTile.occupied
-                                            }
-                                        }
-                                    }
-                                }
-                                Tile {
-                                    id: allVoicesTile
-
-                                    objectName: "paletteAllVoicesBtn"
-                                    implicitWidth: 26
-                                    active: !root.dimInactiveVoices
-                                    tip: active ? qsTranslate("EntryBar", "Showing all voices: click to dim the others")
-                                                : qsTranslate("EntryBar", "Show all voices")
-                                    keys: KeyMap.labels["view.allVoices"] ?? ""
-                                    onClicked: root.dimInactiveVoicesToggled()
-
-                                    contentItem: Item {
-                                        Grid {
-                                            anchors.centerIn: parent
-                                            columns: 2
-                                            spacing: 2
-
-                                            Repeater {
-                                                model: 4
-
-                                                Rectangle {
-                                                    required property int index
-
-                                                    width: 5
-                                                    height: 5
-                                                    radius: 2.5
-                                                    color: Theme.voiceHue(index + 1, false)
-                                                    opacity: allVoicesTile.active ? 1.0 : 0.45
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                IconTile {
-                                    id: voiceActionsTile
-
-                                    objectName: "paletteVoiceActionsBtn"
-                                    implicitWidth: 22
-                                    path: Icons.chevronDown
-                                    tip: qsTranslate("EntryBar", "Voice actions")
-                                    Accessible.role: Accessible.Button
-                                    onClicked: voiceMenu.popup(voiceActionsTile, 0, voiceActionsTile.height + 6)
-
-                                    AppMenu {
-                                        id: voiceMenu
-
-                                        readonly property int voice: root.document.caretVoice
-                                        readonly property int occupied: root.document.caretOccupiedVoices
-                                        readonly property bool hasOccupiedInCurrent: (occupied & (1 << (voice - 1))) !== 0
-
-                                        VoiceItem { voice: 1 }
-                                        VoiceItem { voice: 2 }
-                                        VoiceItem { voice: 3 }
-                                        VoiceItem { voice: 4 }
-                                        AppMenuSeparator {}
-                                        AppMenuItem {
-                                            command: "edit.swapVoices12"
-                                            text: qsTranslate("EntryBar", "Swap voices 1 and 2")
-                                            enabled: (voiceMenu.occupied & 3) !== 0
-                                            onTriggered: root.document.swapVoices(1, 2)
-                                        }
-                                        AppMenu {
-                                            title: qsTranslate("EntryBar", "Move voice %1 to").arg(voiceMenu.voice)
-                                            enabled: voiceMenu.hasOccupiedInCurrent
-
-                                            AppMenuItem {
-                                                text: qsTranslate("EntryBar", "Voice 1")
-                                                enabled: voiceMenu.voice !== 1
-                                                onTriggered: root.document.moveCaretVoiceTo(1)
-                                            }
-                                            AppMenuItem {
-                                                text: qsTranslate("EntryBar", "Voice 2")
-                                                enabled: voiceMenu.voice !== 2
-                                                onTriggered: root.document.moveCaretVoiceTo(2)
-                                            }
-                                            AppMenuItem {
-                                                text: qsTranslate("EntryBar", "Voice 3")
-                                                enabled: voiceMenu.voice !== 3
-                                                onTriggered: root.document.moveCaretVoiceTo(3)
-                                            }
-                                            AppMenuItem {
-                                                text: qsTranslate("EntryBar", "Voice 4")
-                                                enabled: voiceMenu.voice !== 4
-                                                onTriggered: root.document.moveCaretVoiceTo(4)
-                                            }
-                                        }
-                                        AppMenuItem {
-                                            command: "edit.clearVoice"
-                                            text: qsTranslate("EntryBar", "Clear voice %1").arg(voiceMenu.voice)
-                                            enabled: voiceMenu.hasOccupiedInCurrent
-                                            onTriggered: root.document.clearCaretVoice()
-                                        }
-                                        AppMenuSeparator {}
-                                        AppMenuItem {
-                                            command: "view.allVoices"
-                                            text: qsTranslate("EntryBar", "Show all voices")
-                                            chosen: !root.dimInactiveVoices
-                                            onTriggered: root.dimInactiveVoicesToggled()
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Chords, ties and accidentals (sharp / flat pitch shift).
-                            Tiles {
-                                IconTile {
-                                    objectName: "entryChordTile"
-                                    path: Icons.chord
-                                    active: root.editor.caretChord.length > 0
-                                    tip: qsTranslate("EntryBar", "Chord symbol")
-                                    keys: KeyMap.labels["edit.chord"] ?? ""
-                                    onClicked: root.chordRequested()
-                                }
-                                IconTile {
-                                    objectName: "entryNotesByClickTile"
-                                    path: Icons.notesByClick
-                                    active: root.notesByClick
-                                    tip: qsTranslate("EntryBar", "Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord")
-                                    keys: KeyMap.labels["edit.notesByClick"] ?? ""
-                                    onClicked: root.notesByClickRequested()
-                                }
-                                IconTile {
-                                    objectName: "entryTieTile"
-                                    path: Icons.tie
-                                    active: (root.editor.caretEffects & 1) !== 0
-                                    tip: qsTr("%1 (%2)").arg(root.editor.effectName(0)).arg(root.editor.effectKey(0))
-                                    onClicked: root.editor.toggleEffect(0)
-                                }
-                                Gap {}
-                                SymbolTile {
-                                    objectName: "entrySharpTile"
-                                    symbol: "\uE262"
-                                    size: 20
-                                    enabled: root.editor.caretPitched || root.document.hasSelection
-                                    tip: qsTr("Raise a semitone (sharp)")
-                                    keys: KeyNames.native("Alt+Up")
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.document.hasSelection
-                                               ? root.document.transposeSelection(1)
-                                               : root.editor.shiftPitch(1)
-                                }
-                                SymbolTile {
-                                    objectName: "entryFlatTile"
-                                    symbol: "\uE260"
-                                    size: 20
-                                    enabled: root.editor.caretPitched || root.document.hasSelection
-                                    tip: qsTr("Lower a semitone (flat)")
-                                    keys: KeyNames.native("Alt+Down")
-                                    Accessible.role: Accessible.Button
-                                    onClicked: root.document.hasSelection
-                                               ? root.document.transposeSelection(-1)
-                                               : root.editor.shiftPitch(-1)
-                                }
-                            }
-                        }
-
-                        // ---- 2. Expression -----------------------------------------------
-                        Group {
-                            id: expressionGroup
-
                             objectName: "expressionGroup"
                             headerObjectName: "expressionGroupHeader"
                             summaryObjectName: "expressionGroupSummary"
                             primary: true
+                            divided: false
                             title: qsTr("Expression")
                             summary: root.expressionSummary
                             marked: root.expressionMarked
-                            onOpenedByUser: root.activeGroup = "expression"
 
                             Group {
                                 divided: false
@@ -1288,6 +627,31 @@ Rectangle {
                                                 }
                                             }
                                         }
+                                    }
+                                    Gap {}
+                                    SymbolTile {
+                                        objectName: "raisePitchTile"
+                                        symbol: "\uE262"
+                                        size: 20
+                                        enabled: root.editor.caretPitched || root.document.hasSelection
+                                        tip: qsTr("Raise a semitone (sharp)")
+                                        keys: KeyNames.native("Alt+Up")
+                                        Accessible.role: Accessible.Button
+                                        onClicked: root.document.hasSelection
+                                                   ? root.document.transposeSelection(1)
+                                                   : root.editor.shiftPitch(1)
+                                    }
+                                    SymbolTile {
+                                        objectName: "lowerPitchTile"
+                                        symbol: "\uE260"
+                                        size: 20
+                                        enabled: root.editor.caretPitched || root.document.hasSelection
+                                        tip: qsTr("Lower a semitone (flat)")
+                                        keys: KeyNames.native("Alt+Down")
+                                        Accessible.role: Accessible.Button
+                                        onClicked: root.document.hasSelection
+                                                   ? root.document.transposeSelection(-1)
+                                                   : root.editor.shiftPitch(-1)
                                     }
                                 }
                             }
@@ -1771,10 +1135,7 @@ Rectangle {
                             }
                         }
 
-                        // ---- 3. Measure and structure ------------------------------------
                         Group {
-                            id: measureGroup
-
                             objectName: "measureGroup"
                             headerObjectName: "measureGroupHeader"
                             summaryObjectName: "measureGroupSummary"
@@ -1782,7 +1143,6 @@ Rectangle {
                             title: qsTr("Measure and structure")
                             summary: root.measureSummary
                             marked: root.measureMarked
-                            onOpenedByUser: root.activeGroup = "measure"
 
                             Tiles {
                                 IconTile {

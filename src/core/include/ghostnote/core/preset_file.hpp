@@ -61,8 +61,9 @@ struct PresetFile {
 /// Throws std::invalid_argument unless `preset` is one a file may hold: a
 /// name of 1 to kMaxPresetName bytes, its tags as presetTags() keeps them;
 /// one effect, or one to kMaxEffects for a chain; no kind that sits only in
-/// a rig (onlyInRig()); no identifier and no changes during the song; every
-/// value one its parameter allows (checkEffects()).
+/// a rig (onlyInRig()) in a chain preset (one effect's may be a rig block's);
+/// no identifier and no changes during the song; every value one its
+/// parameter allows (checkEffects()).
 void checkPresetFile(const PresetFile& preset);
 
 /// The preset of `effect`'s every setting, named `name` with `tags`: its

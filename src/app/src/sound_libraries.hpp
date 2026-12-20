@@ -8,7 +8,8 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
-#include <stop_token>
+#include <atomic>
+#include <memory>
 
 namespace ghostnote::app {
 
@@ -48,7 +49,7 @@ private:
     bool remember_ = false;
     QStringList folders_;
     Result result_;
-    std::stop_source stop_;
+    std::shared_ptr<std::atomic<bool>> stop_;
     JobLane<Result> lane_;
 };
 

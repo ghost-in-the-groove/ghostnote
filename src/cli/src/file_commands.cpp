@@ -640,8 +640,9 @@ void addFileCommands(CLI::App& app, Context& context) {
                                  "List the personal song templates of this folder of "
                                  ".ghosttemplate files (or of one file), as the app keeps them, "
                                  "instead of the built-in ones");
-    templatesCommand->callback(
-        [&context, templatesLibrary] { context.exitCode = runTemplates(context.json, *templatesLibrary); });
+    templatesCommand->callback([&context, templatesLibrary] {
+        context.exitCode = runTemplates(context.json, *templatesLibrary);
+    });
 }
 
 } // namespace ghostnote::cli

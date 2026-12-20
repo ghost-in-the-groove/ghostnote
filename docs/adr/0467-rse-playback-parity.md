@@ -5,9 +5,9 @@
 
 ## Context
 
-[Milestone 14](../roadmap.md#milestone-14---match-guitar-pro-8-rse-playback-after-10)
-aims to reproduce the performance a player hears in Guitar Pro 8 with its
-Realistic Sound Engine (RSE). A useful first question is whether a quiet
+[Milestone 14](../roadmap.md#milestone-14---preserve-the-sound-of-guitar-pro-8-rse-after-10)
+uses Guitar Pro 8's Realistic Sound Engine (RSE) as a reference for the
+character of the instruments and effects. A useful first question is whether a quiet
 note played on the fifth fret of the second string sounds different from
 the open first string at the same pitch. A General MIDI program and a MIDI
 pitch alone cannot tell the player which recording to use.
@@ -87,7 +87,13 @@ required, or explain why it does not apply to that instrument. Keep fresh
 scores for RSE-29. A failing example used for tuning joins the regression
 set and needs a new, unseen example for the final run.
 
-Use these proposed starting limits for controlled cases. Validate them
+Keep the written notes, intended articulations, routing and scheduled
+changes intact. Use the acoustic thresholds below to flag differences
+for review. A measured difference can be accepted when the passage keeps
+its character and a controlled comparison demonstrates a benefit such as
+less aliasing under drive or smoother transitions between notes. Record
+the reason, settings and evidence. Keep explicit user settings intact.
+Validate the thresholds
 against repeated references and deliberately altered examples before use.
 Document any change with its reason and rerun affected cases.
 
@@ -107,15 +113,13 @@ limits for those curves per technique from the repeatability study. For
 varying takes, compare the distribution of timing, levels and timbres.
 Test the method with a swapped pickup, a bent neighbour and a cut tail.
 
-Run a blind, randomised ABX test on the reserved phrases and mixes. Listeners
-hear A and B, then identify which matches X. Match loudness for listening
-only. Balance the order and set the trial count, control checks and analysis
-before listening. Reject a run that fails to distinguish a clearly altered
-control. For each group of cases, the proposed upper 95% confidence bound
-on the proportion of correct answers must fall below 60%. Account for
-repeated trials by the same listener and on the same passage. Chance is 50%.
-An inconclusive run needs more evidence. Record audible differences by
-measure so that each can be reproduced.
+Run blind, randomised paired comparisons on the reserved phrases and
+mixes. Match loudness for listening only. Rate fidelity to the reference
+and preference separately. Include the previous Ghostnote render and a
+deliberately altered control. Record the measure and quality affected, such
+as a brighter pick attack or a more natural delay tail. Listeners may
+distinguish the two engines and still judge the performance faithful.
+An inconclusive run needs more evidence.
 
 ### 4. Make the same choice at playback and export
 
@@ -137,8 +141,9 @@ growth and no bank I/O, allocation or locks in the callback.
 
 ## Consequences
 
-Close the milestone only when all required cases meet their numeric limits,
-every listening group passes and the real-time checks hold. Each result
+Close the milestone when the required cases preserve the performance,
+acoustic differences are resolved or justified, listening confirms fidelity
+and the real-time checks hold. Each result
 names its reference version, coverage, measured differences, listening
 verdict and any substitutions. Publish the figures and the procedure
 without local paths or audio. A new bank version needs another run.

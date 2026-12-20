@@ -17,6 +17,8 @@ struct ChordSearchCliOptions {
     std::size_t track = 1;
     std::size_t staff = 1;
     std::size_t measure = 1;
+    std::optional<std::size_t> beat;
+    std::size_t voice = 1;
     int maxFret = 24;
     std::string preset = "intermediate";
     std::optional<int> minFret;

@@ -1665,7 +1665,7 @@ it still needs headless and its pull requests in order: ADR-0441.
         switched without a gap or a click (ADR-0432)
   - [x] The song's processor load and the dropouts counted in the status bar,
         only while the song has a rig and plays (ADR-0441, section 8)
-  - [ ] A bypassed pedal costs nothing; a parallel path's cost shown when it is
+  - [x] A bypassed pedal costs nothing; a parallel path's cost shown when it is
         made
   - [ ] A block that will not fit greyed out with the reason in the "+" menus,
         the bar of blocks and the browser (waits for a per-kind cost before a

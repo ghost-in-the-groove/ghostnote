@@ -166,7 +166,7 @@ struct Rig::CostRing {
 struct Rig::Router {
     static constexpr std::uint32_t kNever = static_cast<std::uint32_t>(-1);
 
-    Router(const core::Effect& effect, double sampleRate) : rate(sampleRate) {
+    Router(const core::Effect& effect, double sampleRate) : rate(sampleRate), off(effect.bypassed) {
         for (std::atomic<double>& one : held) {
             one.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         }
@@ -223,6 +223,60 @@ struct Rig::Router {
         });
     }
 
+    // Audio thread: prepares any new split values and returns whether it still
+    // computes (active, or gliding into bypass).
+    bool prepareSplit() noexcept {
+        using P = core::SplitParameter;
+        if (bool snap = false; fresh(snap)) {
+            off = bypassed.load(std::memory_order_relaxed);
+            const auto nextMode = off ? core::SplitMode::Both
+                                      : static_cast<core::SplitMode>(
+                                            std::clamp<long>(std::lround(value(P::kMode)), 0, 2));
+            if (nextMode == core::SplitMode::Frequency && mode != core::SplitMode::Frequency) {
+                reset();
+            }
+            mode = nextMode;
+            const double balance = off ? 0.0 : value(P::kBalance) / 100.0;
+            const bool shares = nextMode == core::SplitMode::Balance;
+            gains[0].retune(shares ? (1.0 - balance) / 2.0 : 1.0, snap);
+            gains[1].retune(shares ? (1.0 + balance) / 2.0 : 1.0, snap);
+            if (!off) {
+                cut.tune(value(P::kCrossover), rate);
+            }
+        }
+        return !off || gains[0].gliding() || gains[1].gliding();
+    }
+
+    // Audio thread: prepares any new mix values and returns whether it still
+    // computes (active, or gliding into bypass).
+    bool prepareMix(std::uint8_t used, const std::array<bool, kMixInputs>& intoWide) noexcept {
+        using P = core::MixBlockParameter;
+        if (bool snap = false; fresh(snap)) {
+            off = bypassed.load(std::memory_order_relaxed);
+            for (std::size_t port = 0; port < kMixInputs; ++port) {
+                const double level = off ? 1.0 : std::pow(10.0, value(P::level(port)) / 20.0);
+                const double pan = off ? 0.0 : value(P::pan(port)) / 100.0;
+                // A mono input shared so that its sides add up to it; a stereo
+                // one's other side turned down.
+                const bool wide = intoWide[port];
+                const double toLeft = wide ? std::min(1.0, 1.0 - pan) : (1.0 - pan) / 2.0;
+                const double toRight = wide ? std::min(1.0, 1.0 + pan) : (1.0 + pan) / 2.0;
+                gains[2 * port].retune(level * toLeft, snap);
+                gains[(2 * port) + 1].retune(level * toRight, snap);
+            }
+        }
+        if (!off) {
+            return true;
+        }
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            if ((used & (1U << port)) != 0 &&
+                (gains[2 * port].gliding() || gains[(2 * port) + 1].gliding())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::array<std::atomic<double>, 2 * kMixInputs> values{};
     std::array<std::atomic<double>, 2 * kMixInputs> held{};
     std::atomic<bool> bypassed{false};
@@ -230,6 +284,7 @@ struct Rig::Router {
     // The audio thread's.
     std::uint32_t taken = kNever;
     double rate = 0.0;
+    bool off = false;
     core::SplitMode mode = core::SplitMode::Both;
     detail::Cut cut{};
     std::array<detail::CrossoverState, 2> sides{};
@@ -1146,23 +1201,7 @@ void Rig::gather(Step& step, std::uint8_t port, std::size_t n) noexcept {
 }
 
 void Rig::runSplit(Step& step, std::size_t n) noexcept {
-    using P = core::SplitParameter;
     Router& router = *step.router;
-    if (bool snap = false; router.fresh(snap)) {
-        const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
-        const auto mode = bypassed ? core::SplitMode::Both
-                                   : static_cast<core::SplitMode>(std::clamp<long>(
-                                         std::lround(router.value(P::kMode)), 0, 2));
-        if (mode == core::SplitMode::Frequency && router.mode != core::SplitMode::Frequency) {
-            router.reset();
-        }
-        router.mode = mode;
-        const double balance = router.value(P::kBalance) / 100.0;
-        const bool shares = mode == core::SplitMode::Balance;
-        router.gains[0].retune(shares ? (1.0 - balance) / 2.0 : 1.0, snap);
-        router.gains[1].retune(shares ? (1.0 + balance) / 2.0 : 1.0, snap);
-        router.cut.tune(router.value(P::kCrossover), router.rate);
-    }
     const std::span<float> left = leftOf(step.buffer, n);
     const std::span<float> right = step.wide ? rightOf(step.buffer, n) : std::span<float>();
     std::span<float> secondLeft;
@@ -1170,6 +1209,15 @@ void Rig::runSplit(Step& step, std::size_t n) noexcept {
     if (step.split2) {
         secondLeft = leftOf(step.second, n);
         secondRight = step.wide ? rightOf(step.second, n) : std::span<float>();
+    }
+    if (router.off && !router.gains[0].gliding() && !router.gains[1].gliding()) {
+        if (step.split2) {
+            std::ranges::copy(left, secondLeft.begin());
+            if (step.wide) {
+                std::ranges::copy(right, secondRight.begin());
+            }
+        }
+        return;
     }
     if (router.mode == core::SplitMode::Frequency) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -1207,25 +1255,47 @@ void Rig::runSplit(Step& step, std::size_t n) noexcept {
 }
 
 void Rig::runMix(Step& step, std::size_t n) noexcept {
-    using P = core::MixBlockParameter;
     Router& router = *step.router;
-    if (bool snap = false; router.fresh(snap)) {
-        const bool bypassed = router.bypassed.load(std::memory_order_relaxed);
-        for (std::size_t port = 0; port < kMixInputs; ++port) {
-            const double level =
-                bypassed ? 1.0 : std::pow(10.0, router.value(P::level(port)) / 20.0);
-            const double pan = bypassed ? 0.0 : router.value(P::pan(port)) / 100.0;
-            // A mono input shared so that its sides add up to it; a stereo
-            // one's other side turned down.
-            const bool wide = step.intoWide[port];
-            const double toLeft = wide ? std::min(1.0, 1.0 - pan) : (1.0 - pan) / 2.0;
-            const double toRight = wide ? std::min(1.0, 1.0 + pan) : (1.0 + pan) / 2.0;
-            router.gains[2 * port].retune(level * toLeft, snap);
-            router.gains[(2 * port) + 1].retune(level * toRight, snap);
-        }
-    }
     const std::span<float> left = leftOf(step.buffer, n);
     const std::span<float> right = rightOf(step.buffer, n);
+    bool gliding = false;
+    if (router.off) {
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            if ((step.used & (1U << port)) != 0 &&
+                (router.gains[2 * port].gliding() || router.gains[(2 * port) + 1].gliding())) {
+                gliding = true;
+                break;
+            }
+        }
+    }
+    if (router.off && !gliding) {
+        bool first = true;
+        for (std::size_t port = 0; port < kMixInputs; ++port) {
+            if ((step.used & (1U << port)) == 0) {
+                continue;
+            }
+            const bool wide = step.intoWide[port];
+            if (first) {
+                first = false;
+                if (!wide) {
+                    widen(left, right);
+                }
+                continue;
+            }
+            const std::span<const float> fromLeft = leftOf(step.into[port], n);
+            if (wide) {
+                sum(left, fromLeft);
+                sum(right, rightOf(step.into[port], n));
+            } else {
+                for (std::size_t i = 0; i < n; ++i) {
+                    const float half = 0.5f * fromLeft[i];
+                    left[i] += half;
+                    right[i] += half;
+                }
+            }
+        }
+        return;
+    }
     bool first = true;
     for (std::size_t port = 0; port < kMixInputs; ++port) {
         if ((step.used & (1U << port)) == 0) {
@@ -1282,14 +1352,18 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
             if (taps_ != nullptr) {
                 copyAround(step, false, n);
             }
-            const auto start = timing_ != nullptr ? std::chrono::steady_clock::now()
-                                                  : std::chrono::steady_clock::time_point{};
+            const bool active = step.op == Op::Split
+                                    ? step.router->prepareSplit()
+                                    : step.router->prepareMix(step.used, step.intoWide);
+            const auto start = (timing_ != nullptr && active)
+                                   ? std::chrono::steady_clock::now()
+                                   : std::chrono::steady_clock::time_point{};
             if (step.op == Op::Split) {
                 runSplit(step, n);
             } else {
                 runMix(step, n);
             }
-            if (timing_ != nullptr) {
+            if (timing_ != nullptr && active) {
                 spent_[step.first] +=
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                    std::chrono::steady_clock::now() - start)
@@ -1298,7 +1372,7 @@ void Rig::runPlan(std::span<float> left, std::span<float> right, Run&& run) noex
             if (taps_ != nullptr) {
                 copyAround(step, true, n);
             }
-            if (step.op == Op::Mix) {
+            if (step.op == Op::Mix && !step.router->off) {
                 const std::uint64_t over = detail::overFullScale(leftOf(step.buffer, n)) +
                                            detail::overFullScale(rightOf(step.buffer, n));
                 if (over != 0) {

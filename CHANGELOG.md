@@ -118,16 +118,14 @@ writes songs.
   from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
-- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
-  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
-  points, beat units and gradual transitions with validation and initial-tempo
-  preservation.
-- Interactive tempo curve drawing and passage audition in `TempoMapGraph` and
-  `TempoMapPopover.qml`: double-click to add points, drag points horizontally
-  between neighbors or vertically in BPM with zero-rebuild live preview and
-  single-undo commit, choose `Hold` or `Gradual to next` (`accel.` / `rit.`,
-  final point holding until a later point exists), and audition directly from
-  the popover.
+- Right-click the song timeline to choose Waveform, Dynamics, Sections or
+  Measures and switch compact display on or off.
+- Reorder and hide groups of entry tools. The dynamic selector shows the
+  level in the current voice and changes that voice alone.
+- Click the tempo readout to resize and zoom the written tempo map. Add points
+  directly on the graph, drag to edit, seek on the measure ruler and use the
+  point list for precise BPM, beat unit and gradual transitions. The main
+  playback button and Space work while the map is open.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or

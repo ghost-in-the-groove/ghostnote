@@ -98,6 +98,11 @@ TempoMapSnapshot buildTempoMapSnapshot(const core::Song& song) {
         maxBpm = std::max(maxBpm, point.bpm);
         if (i + 1 < snapshot.points.size()) {
             const TempoMapPoint& next = snapshot.points[i + 1];
+            if (point.gradual) {
+                const double end = point.bpm * next.wholesPerSecond / point.wholesPerSecond;
+                minBpm = std::min(minBpm, end);
+                maxBpm = std::max(maxBpm, end);
+            }
             if (next.position > point.position) {
                 point.transition = classifyTempoTransition(point.gradual, point.wholesPerSecond,
                                                            next.wholesPerSecond);
@@ -121,17 +126,12 @@ int activeTempoPointIndex(const TempoMapSnapshot& snapshot, int measure) noexcep
     }
     const int target =
         snapshot.measureCount > 0 ? std::min(measure, snapshot.measureCount - 1) : measure;
-    int active = 0;
-    for (std::size_t i = 0; i < snapshot.points.size(); ++i) {
-        const TempoMapPoint& point = snapshot.points[i];
-        if (point.measure < target ||
-            (point.measure == target && point.offset == core::Fraction{})) {
-            active = static_cast<int>(i);
-        } else {
-            break;
-        }
-    }
-    return active;
+    const auto after = std::partition_point(
+        snapshot.points.begin(), snapshot.points.end(), [target](const TempoMapPoint& point) {
+            return point.measure < target ||
+                   (point.measure == target && point.offset == core::Fraction{});
+        });
+    return std::max(0, static_cast<int>(after - snapshot.points.begin()) - 1);
 }
 
 const TempoMapPoint* tempoPointAtMeasure(const TempoMapSnapshot& snapshot, int measure) noexcept {
@@ -377,8 +377,9 @@ TempoMapSnapshot applyTempoDragPreview(const TempoMapSnapshot& snapshot,
 
 std::vector<TempoCurveSegment> buildTempoCurveSegments(const TempoMapSnapshot& snapshot,
                                                        const TempoDragPreview& preview) {
-    const TempoMapSnapshot effective =
-        preview.active ? applyTempoDragPreview(snapshot, preview) : snapshot;
+    const auto moved =
+        preview.active ? applyTempoDragPreview(snapshot, preview) : TempoMapSnapshot{};
+    const auto& effective = preview.active ? moved : snapshot;
     std::vector<TempoCurveSegment> segments;
     segments.reserve(effective.points.size());
     for (std::size_t i = 0; i < effective.points.size(); ++i) {
@@ -386,7 +387,9 @@ std::vector<TempoCurveSegment> buildTempoCurveSegments(const TempoMapSnapshot& s
         const bool hasNext = i + 1 < effective.points.size();
         const double endPos = hasNext ? effective.points[i + 1].position : effective.totalLength;
         const bool isRamp = hasNext && cur.transition != TempoTransition::Hold;
-        const double endBpm = isRamp ? effective.points[i + 1].bpm : cur.bpm;
+        const double endBpm =
+            isRamp ? cur.bpm * effective.points[i + 1].wholesPerSecond / cur.wholesPerSecond
+                   : cur.bpm;
         const bool isPreviewSeg = preview.active && (static_cast<int>(i) == preview.pointIndex ||
                                                      static_cast<int>(i + 1) == preview.pointIndex);
         segments.push_back(TempoCurveSegment{

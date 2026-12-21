@@ -72,6 +72,23 @@ Item {
         }
     }
 
+    // Clears every clip light (input and blocks) from the keyboard as well as
+    // Sound > Rig.
+    TextButton {
+        id: clearClipsButton
+
+        objectName: "rigClearClips"
+        visible: root.editor.hasRig && root.editor.costs.anyClipped
+        anchors.right: boardButton.left
+        anchors.rightMargin: 6
+        y: 4
+        implicitHeight: boardButton.implicitHeight
+        kind: "danger"
+        text: qsTr("Clear clips")
+        Accessible.name: qsTr("Clear the clip lights")
+        onClicked: root.editor.costs.clearClips()
+    }
+
     // The door between the strip and the board: "Edit rig" and back.
     TextButton {
         id: boardButton
@@ -97,6 +114,7 @@ Item {
         x: 10
         y: 6
         width: parent.width - 20 - (boardButton.visible ? boardButton.width + 8 : 0)
+               - (clearClipsButton.visible ? clearClipsButton.width + 6 : 0)
         height: item ? item.implicitHeight : 0
         active: root.editor.hasRig
         visible: active

@@ -2,16 +2,48 @@
 // How the Rig tab's quick view lays a rig out (ADR-0441, section 3): every
 // block of every built-in rig in exactly one card, by where it stands; the
 // amp and the cabinet in their sections; a stretch of paths as one entry.
+#include <ghostnote/audio/audio_source.hpp>
+#include <ghostnote/audio/block_timer.hpp>
+#include <ghostnote/audio/output_device.hpp>
+#include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
+#include <ghostnote/core/song.hpp>
 
+#include "accessible_controls.hpp"
+#include "audio_controller.hpp"
+#include "rig_board_model.hpp"
+#include "rig_costs.hpp"
+#include "rig_editor.hpp"
 #include "rig_strip.hpp"
+#include "score_document.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMetaObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQmlError>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -179,4 +211,391 @@ TEST_CASE("rig strip: a stretch of paths is one entry with its paths and routers
     // A stretch has no card of its own to put a block before but its first.
     CHECK(strip.placeOf(1)->entry == 1);
     CHECK_FALSE(strip.placeOf(2).has_value());
+}
+
+namespace {
+
+template <typename Done>
+bool settle(Done done, int timeoutMs = 5000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    return done();
+}
+
+void pump(int ms) {
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < ms) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+}
+
+QQuickItem* findItem(QQuickItem* item, const QString& name) {
+    if (item == nullptr || item->objectName() == name) {
+        return item;
+    }
+    for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = findItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+class FakeDevice final : public ghostnote::audio::OutputDevice {
+public:
+    float play(double seconds) {
+        if (source_ == nullptr) {
+            return 0.0f;
+        }
+        auto frames = static_cast<std::size_t>(std::lround(seconds * rate_.load()));
+        std::vector<float> left(256);
+        std::vector<float> right(256);
+        float peak = 0.0f;
+        while (frames > 0) {
+            const std::size_t count = std::min(frames, left.size());
+            const auto started = std::chrono::steady_clock::now();
+            source_->render(std::span(left.data(), count), std::span(right.data(), count));
+            if (source_->wasActive()) {
+                const auto elapsed = std::chrono::steady_clock::now() - started;
+                timing_.record(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed),
+                               rate_.load(), count);
+            }
+            for (const float sample : std::span(left).first(count)) {
+                peak = std::max(peak, std::abs(sample));
+            }
+            frames -= count;
+        }
+        return peak;
+    }
+
+    std::expected<void, std::string>
+    open(const ghostnote::audio::OutputDeviceChoice& device) override {
+        const std::scoped_lock lock(mutex_);
+        rate_.store(48000.0);
+        timing_.setFormat(48000.0, 256);
+        name_ = device.isDefault() ? std::string("Default") : device.name;
+        open_ = true;
+        return {};
+    }
+    std::vector<ghostnote::audio::OutputDeviceInfo> outputDevices() override { return {}; }
+    [[nodiscard]] std::string deviceDescription() const override {
+        return open_ ? "Fake / " + name_ : std::string();
+    }
+    [[nodiscard]] double sampleRate() const override { return open_ ? rate_.load() : 0.0; }
+    void setSource(ghostnote::audio::AudioSource* source) override { source_ = source; }
+    void playTone(double, double) noexcept override {}
+    void stop() noexcept override {}
+    [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override {
+        return timing_.snapshot();
+    }
+    void resetBlockTiming() noexcept override {
+        timing_.reset();
+        if (open_) {
+            timing_.setFormat(rate_.load(), 256);
+        }
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::atomic<double> rate_{48000.0};
+    std::string name_;
+    bool open_ = false;
+    ghostnote::audio::AudioSource* source_ = nullptr;
+    ghostnote::audio::BlockTimer timing_;
+};
+
+class ScaledSound final : public ghostnote::audio::TrackSound {
+public:
+    ScaledSound(std::unique_ptr<ghostnote::audio::TrackSound> inner, float factor)
+        : inner_(std::move(inner)), factor_(factor) {}
+    void noteOn(int key, int velocity, ghostnote::audio::Touch touch) noexcept override {
+        inner_->noteOn(key, velocity, touch);
+    }
+    void noteOff(int key) noexcept override { inner_->noteOff(key); }
+    void glide(int key, double cents, double seconds) noexcept override {
+        inner_->glide(key, cents, seconds);
+    }
+    void changeProgram(int program) noexcept override { inner_->changeProgram(program); }
+    void releaseAll() noexcept override { inner_->releaseAll(); }
+    void reset() noexcept override { inner_->reset(); }
+    void render(std::span<float> out) noexcept override {
+        std::vector<float> own(out.size(), 0.0f);
+        inner_->render(own);
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i] += factor_ * own[i];
+        }
+    }
+    [[nodiscard]] std::size_t activeVoices() const noexcept override {
+        return inner_->activeVoices();
+    }
+
+private:
+    std::unique_ptr<ghostnote::audio::TrackSound> inner_;
+    float factor_;
+};
+
+class ScaledBank final : public ghostnote::audio::SoundBank {
+public:
+    explicit ScaledBank(float factor) : factor_(factor) {}
+    [[nodiscard]] std::unique_ptr<ghostnote::audio::TrackSound>
+    sound(const ghostnote::core::Instrument& instrument, double rate) const override {
+        return std::make_unique<ScaledSound>(
+            ghostnote::audio::builtinBank()->sound(instrument, rate), factor_);
+    }
+    [[nodiscard]] std::string
+    soundName(const ghostnote::core::Instrument& instrument) const override {
+        return ghostnote::audio::builtinBank()->soundName(instrument);
+    }
+
+private:
+    float factor_;
+};
+
+Rig gainRig(const std::string& name, double trimDb, double blockGainDb) {
+    Rig held{.id = 1, .name = name, .trim = trimDb};
+    Effect gain = Effect::of(EffectKind::Utility);
+    gain.values[ghostnote::core::UtilityParameter::kGain] = blockGainDb;
+    held.blocks.push_back(RigBlock{.id = 1, .effect = gain});
+    held.nextBlock = 2;
+    return held;
+}
+
+struct RigPaneHarness {
+    std::unique_ptr<FakeDevice> made = std::make_unique<FakeDevice>();
+    FakeDevice& device = *made;
+    ghostnote::app::ScoreDocument score;
+    ::AudioController audio;
+    ghostnote::app::RigEditor editor;
+    QQmlEngine engine;
+    QQuickWindow window;
+    QStringList warnings;
+    std::unique_ptr<QObject> paneObject;
+    QQuickItem* pane = nullptr;
+
+    explicit RigPaneHarness(float bankFactor, Rig held)
+        : audio([this] { return std::move(made); }) {
+        QObject::connect(
+            &engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError>& list) {
+                for (const auto& error : list) {
+                    if (!error.toString().contains(
+                            QStringLiteral("The current style does not support customization"))) {
+                        warnings.append(error.toString());
+                    }
+                }
+            });
+        audio.setSoundBank(std::make_shared<ScaledBank>(bankFactor));
+        score.newSong(QStringLiteral("electric-guitar"));
+        audio.setDocument(&score);
+        REQUIRE(settle([this] { return !score.busy() && score.sequence() != nullptr; }));
+        const auto before = score.sequence();
+        score.typeDigit(5);
+        REQUIRE(settle([this, &before] {
+            return !score.busy() && score.sequence() != before &&
+                   !score.sequence()->trackEvents(0).empty();
+        }));
+        editor.setDocument(&score);
+        editor.setAudio(&audio);
+        REQUIRE(editor.chooseRig(std::move(held)).has_value());
+        REQUIRE(settle([this] { return !score.busy(); }));
+
+        window.resize(960, 260);
+        QQmlComponent component(&engine);
+        component.loadFromModule("Ghostnote.App", "RigPane");
+        INFO(component.errorString().toStdString());
+        REQUIRE(component.isReady());
+        paneObject.reset(component.createWithInitialProperties(
+            {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+             {QStringLiteral("trackName"), QStringLiteral("Electric Guitar")},
+             {QStringLiteral("width"), 960},
+             {QStringLiteral("height"), 260}}));
+        pane = qobject_cast<QQuickItem*>(paneObject.get());
+        REQUIRE(pane != nullptr);
+        pane->setParentItem(window.contentItem());
+        window.show();
+        REQUIRE(settle([this] { return editor.costs()->wanted(); }));
+    }
+
+    void startAndPlay(double seconds = 0.3, int pumpMs = 350) {
+        audio.togglePlayback();
+        REQUIRE(settle([this] { return !audio.openingDevice() && audio.playingSong(); }));
+        audio.seek(0.0);
+        device.play(seconds);
+        pump(pumpMs);
+    }
+
+    void playAgain(double seconds = 0.3, int pumpMs = 350) {
+        audio.seek(0.0);
+        device.play(seconds);
+        pump(pumpMs);
+    }
+};
+
+} // namespace
+
+TEST_CASE("RigPane shows matched level, mismatch reason and input clip across strip and board",
+          "[app][rig][level][clips]") {
+    SECTION("Matched instrument level updates live during playback in both strip and board") {
+        RigPaneHarness ui(1.0f, gainRig("Open", 0.0, 0.0));
+        ui.startAndPlay();
+        REQUIRE(settle([&] {
+            ui.playAgain(0.2, 260);
+            return ui.editor.costs()->levelText().startsWith(QStringLiteral("Level in: "));
+        }));
+        CHECK(ui.editor.costs()->levelWhy().isEmpty());
+        CHECK(ui.editor.costs()->levelTip().contains(QStringLiteral("matched")));
+
+        auto* stripLevel = findItem(ui.pane, QStringLiteral("rigLevelText"));
+        auto* stripWhy = findItem(ui.pane, QStringLiteral("rigLevelWhy"));
+        auto* stripClip = findItem(ui.pane, QStringLiteral("rigInputClip"));
+        REQUIRE(stripLevel != nullptr);
+        REQUIRE(stripWhy != nullptr);
+        REQUIRE(stripClip != nullptr);
+        CHECK(stripLevel->isVisible());
+        CHECK(stripLevel->property("text").toString().startsWith(QStringLiteral("Level in: ")));
+        CHECK_FALSE(stripWhy->isVisible());
+        CHECK_FALSE(stripClip->isVisible());
+
+        ghostnote::app::AccessibleControls accessible;
+        accessible.walk(ui.pane);
+        INFO(accessible.problems().join(QLatin1Char('\n')).toStdString());
+        CHECK(accessible.problems().isEmpty());
+
+        ui.editor.setBoard(true);
+        REQUIRE(settle(
+            [&] { return findItem(ui.pane, QStringLiteral("rigBoardLevelText")) != nullptr; }));
+        auto* boardLevel = findItem(ui.pane, QStringLiteral("rigBoardLevelText"));
+        auto* boardWhy = findItem(ui.pane, QStringLiteral("rigBoardLevelWhy"));
+        auto* boardCost = findItem(ui.pane, QStringLiteral("rigBoardCostText"));
+        auto* boardClip = findItem(ui.pane, QStringLiteral("rigBoardInputClip"));
+        REQUIRE(boardLevel != nullptr);
+        REQUIRE(boardWhy != nullptr);
+        REQUIRE(boardCost != nullptr);
+        REQUIRE(boardClip != nullptr);
+        CHECK(boardLevel->isVisible());
+        CHECK(boardLevel->property("text").toString() == stripLevel->property("text").toString());
+        CHECK(boardCost->isVisible());
+        CHECK_FALSE(boardWhy->isVisible());
+        CHECK_FALSE(boardClip->isVisible());
+
+        accessible.walk(ui.pane);
+        INFO(accessible.problems().join(QLatin1Char('\n')).toStdString());
+        CHECK(accessible.problems().isEmpty());
+        INFO(ui.warnings.join(QLatin1Char('\n')).toStdString());
+        CHECK(ui.warnings.isEmpty());
+    }
+
+    SECTION("Probe limit and silent sound show their reasons in both strip and board") {
+        RigPaneHarness faint(1.0e-3f, gainRig("Quiet", 0.0, 0.0));
+        faint.startAndPlay();
+        REQUIRE(settle([&] {
+            faint.playAgain(0.2, 260);
+            return !faint.editor.costs()->levelWhy().isEmpty();
+        }));
+        CHECK(faint.editor.costs()->levelText() == QStringLiteral("Level in: 30.0 dB"));
+        CHECK(faint.editor.costs()->levelWhy() ==
+              QStringLiteral("The instrument does not reach the level the amp was made for."));
+        CHECK(faint.editor.costs()->levelTip().contains(QStringLiteral("30 dB limit")));
+
+        auto* stripWhy = findItem(faint.pane, QStringLiteral("rigLevelWhy"));
+        REQUIRE(stripWhy != nullptr);
+        CHECK(stripWhy->isVisible());
+        CHECK(stripWhy->property("text").toString() == faint.editor.costs()->levelWhy());
+
+        faint.editor.setBoard(true);
+        REQUIRE(settle(
+            [&] { return findItem(faint.pane, QStringLiteral("rigBoardLevelWhy")) != nullptr; }));
+        auto* boardLevel = findItem(faint.pane, QStringLiteral("rigBoardLevelText"));
+        auto* boardWhy = findItem(faint.pane, QStringLiteral("rigBoardLevelWhy"));
+        REQUIRE(boardLevel != nullptr);
+        REQUIRE(boardWhy != nullptr);
+        CHECK(boardLevel->property("text").toString() == QStringLiteral("Level in: 30.0 dB"));
+        CHECK(boardWhy->isVisible());
+        CHECK(boardWhy->property("text").toString() == faint.editor.costs()->levelWhy());
+
+        RigPaneHarness silent(0.0f, gainRig("Silent", 0.0, 0.0));
+        silent.startAndPlay();
+        REQUIRE(settle([&] {
+            silent.playAgain(0.2, 260);
+            return silent.editor.costs()->levelText() == QStringLiteral("Level in: silent");
+        }));
+        CHECK(silent.editor.costs()->levelWhy() ==
+              QStringLiteral("The track's sound is silent, so there is no level to set."));
+        auto* silentStripWhy = findItem(silent.pane, QStringLiteral("rigLevelWhy"));
+        REQUIRE(silentStripWhy != nullptr);
+        CHECK(silentStripWhy->isVisible());
+        CHECK(silentStripWhy->property("text").toString() == silent.editor.costs()->levelWhy());
+    }
+
+    SECTION("Input and block clip lights appear and clear in strip, board and keyboard button") {
+        RigPaneHarness hot(1.0f, gainRig("Hot", 24.0, 24.0));
+        hot.startAndPlay();
+        REQUIRE(settle([&] {
+            hot.playAgain(0.3, 260);
+            return hot.editor.costs()->inputClipped() && hot.editor.costs()->anyClipped();
+        }));
+
+        auto* stripInputClip = findItem(hot.pane, QStringLiteral("rigInputClip"));
+        auto* clearButton = findItem(hot.pane, QStringLiteral("rigClearClips"));
+        REQUIRE(stripInputClip != nullptr);
+        REQUIRE(clearButton != nullptr);
+        CHECK(stripInputClip->isVisible());
+        CHECK(clearButton->isVisible());
+        CHECK(clearButton->activeFocusOnTab());
+        CHECK(clearButton->property("text").toString() == QStringLiteral("Clear clips"));
+
+        ghostnote::app::AccessibleControls accessible;
+        accessible.walk(hot.pane);
+        INFO(accessible.problems().join(QLatin1Char('\n')).toStdString());
+        CHECK(accessible.problems().isEmpty());
+
+        // Clicking the input clip light clears only the input clip.
+        QMetaObject::invokeMethod(stripInputClip, "cleared");
+        QCoreApplication::processEvents();
+        CHECK_FALSE(hot.editor.costs()->inputClipped());
+        CHECK_FALSE(stripInputClip->isVisible());
+        CHECK(hot.editor.costs()->anyClipped());
+        CHECK(clearButton->isVisible());
+
+        // Clip again, then inspect and clear on the board.
+        REQUIRE(settle([&] {
+            hot.playAgain(0.3, 260);
+            return hot.editor.costs()->inputClipped();
+        }));
+        hot.editor.setBoard(true);
+        REQUIRE(settle(
+            [&] { return findItem(hot.pane, QStringLiteral("rigBoardInputClip")) != nullptr; }));
+        auto* boardInputClip = findItem(hot.pane, QStringLiteral("rigBoardInputClip"));
+        auto* boardModel =
+            hot.pane->findChild<ghostnote::app::RigBoardModel*>(QStringLiteral("rigBoardModel"));
+        REQUIRE(boardInputClip != nullptr);
+        REQUIRE(boardModel != nullptr);
+        CHECK(boardInputClip->isVisible());
+        CHECK(boardModel->data(boardModel->index(0), ghostnote::app::RigBoardModel::ClippedRole)
+                  .toBool());
+        CHECK(boardModel->data(boardModel->index(0), ghostnote::app::RigBoardModel::ClipTipRole)
+                  .toString()
+                  .contains(QStringLiteral("Lower the trim")));
+
+        accessible.walk(hot.pane);
+        INFO(accessible.problems().join(QLatin1Char('\n')).toStdString());
+        CHECK(accessible.problems().isEmpty());
+
+        QMetaObject::invokeMethod(boardInputClip, "cleared");
+        QCoreApplication::processEvents();
+        CHECK_FALSE(hot.editor.costs()->inputClipped());
+        CHECK_FALSE(boardInputClip->isVisible());
+
+        // The keyboard-reachable Clear clips button clears every remaining light.
+        hot.audio.togglePlayback();
+        REQUIRE(settle([&] { return !hot.audio.playingSong(); }));
+        QMetaObject::invokeMethod(clearButton, "click");
+        QCoreApplication::processEvents();
+        CHECK_FALSE(hot.editor.costs()->anyClipped());
+        CHECK_FALSE(clearButton->isVisible());
+    }
 }

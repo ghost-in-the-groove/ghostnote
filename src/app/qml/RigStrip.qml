@@ -236,7 +236,8 @@ Item {
                             objectName: "rigLevel"
                             visible: section.index === 0 && !root.viewing && root.editor.costs.wanted
                                      && (root.editor.costs.levelText.length > 0
-                                         || root.editor.costs.rigText.length > 0)
+                                         || root.editor.costs.rigText.length > 0
+                                         || root.editor.costs.inputClipped)
                             width: visible ? 150 : 0
                             height: root.cardHeight
 
@@ -250,10 +251,20 @@ Item {
 
                                     PlainLabel {
                                         objectName: "rigLevelText"
+                                        visible: text.length > 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.editor.costs.levelText
                                         font.pixelSize: Theme.fontCaption
-                                        color: Theme.inkSoft
+                                        color: root.editor.costs.levelWhy.length > 0 ? Theme.inkSoft
+                                                                                     : Theme.ink
+
+                                        HoverHandler {
+                                            id: levelHover
+                                        }
+                                        ToolTip.visible: levelHover.hovered
+                                                         && root.editor.costs.levelTip.length > 0
+                                        ToolTip.delay: Theme.tipDelay
+                                        ToolTip.text: root.editor.costs.levelTip
                                     }
                                     ClipLight {
                                         objectName: "rigInputClip"
@@ -265,6 +276,8 @@ Item {
                                     }
                                 }
                                 PlainLabel {
+                                    id: levelWhyLabel
+
                                     objectName: "rigLevelWhy"
                                     visible: text.length > 0
                                     width: parent.width
@@ -274,6 +287,13 @@ Item {
                                     text: root.editor.costs.levelWhy
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.dangerInk
+
+                                    HoverHandler {
+                                        id: levelWhyHover
+                                    }
+                                    ToolTip.visible: levelWhyHover.hovered && levelWhyLabel.truncated
+                                    ToolTip.delay: Theme.tipDelay
+                                    ToolTip.text: levelWhyLabel.text
                                 }
                                 PlainLabel {
                                     objectName: "rigCostText"

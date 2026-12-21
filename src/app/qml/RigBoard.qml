@@ -32,7 +32,8 @@ Item {
     /// The track's hue.
     readonly property color tint: editor.track >= 0 ? Theme.trackHue(editor.track) : Theme.accent
     /// The scroll bars take room only when there is more than fits.
-    readonly property real boardRoom: Math.max(0, height - 8 - bar.height)
+    readonly property real topRoom: levelRow.visible ? levelRow.height + 4 : 0
+    readonly property real boardRoom: Math.max(0, height - 8 - topRoom - bar.height)
     readonly property alias model: board
     readonly property alias dragger: drag
 
@@ -208,12 +209,88 @@ Item {
         }
     }
 
+    // The level arriving at the rig, its clip light, any mismatch or probe
+    // limit reason, and the rig's cost (ADR-0441, section 8).
+    Row {
+        id: levelRow
+
+        objectName: "rigBoardLevel"
+        visible: root.editor.costs.wanted
+                 && (!root.viewing || root.editor.costs.levelWhy.length > 0
+                     || root.editor.costs.inputClipped)
+                 && (root.editor.costs.levelText.length > 0
+                     || root.editor.costs.rigText.length > 0
+                     || root.editor.costs.inputClipped)
+        x: 10
+        y: 4
+        width: Math.max(0, parent.width - 20)
+        height: visible ? Math.max(18, boardLevelLabel.implicitHeight,
+                                   boardCostLabel.implicitHeight,
+                                   boardWhyLabel.implicitHeight) : 0
+        spacing: 8
+
+        PlainLabel {
+            id: boardLevelLabel
+
+            objectName: "rigBoardLevelText"
+            visible: text.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.editor.costs.levelText
+            font.pixelSize: Theme.fontCaption
+            color: root.editor.costs.levelWhy.length > 0 ? Theme.inkSoft : Theme.ink
+
+            HoverHandler {
+                id: boardLevelHover
+            }
+            ToolTip.visible: boardLevelHover.hovered && root.editor.costs.levelTip.length > 0
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: root.editor.costs.levelTip
+        }
+        ClipLight {
+            objectName: "rigBoardInputClip"
+            visible: root.editor.costs.revision >= 0 && root.editor.costs.inputClipped
+            anchors.verticalCenter: parent.verticalCenter
+            tip: root.editor.costs.clipTipOf(0)
+            onCleared: root.editor.costs.clearClip(0)
+        }
+        PlainLabel {
+            id: boardCostLabel
+
+            objectName: "rigBoardCostText"
+            visible: text.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.editor.costs.rigText.length > 0
+                  ? qsTr("Rig: %1").arg(root.editor.costs.rigText) : ""
+            font.pixelSize: Theme.fontCaption
+            color: Theme.inkSoft
+        }
+        PlainLabel {
+            id: boardWhyLabel
+
+            objectName: "rigBoardLevelWhy"
+            visible: text.length > 0
+            width: Math.max(0, levelRow.width - x)
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: root.editor.costs.levelWhy
+            font.pixelSize: Theme.fontCaption
+            color: Theme.dangerInk
+
+            HoverHandler {
+                id: boardWhyHover
+            }
+            ToolTip.visible: boardWhyHover.hovered && boardWhyLabel.truncated
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: boardWhyLabel.text
+        }
+    }
+
     Flickable {
         id: scroller
 
         objectName: "rigBoardScroller"
         x: 10
-        y: 4
+        y: 4 + root.topRoom
         width: parent.width - 20
         height: root.viewing ? Math.min(board.contentHeight + 8, root.boardRoom * 0.5)
                              : root.boardRoom

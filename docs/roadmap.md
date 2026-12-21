@@ -1834,7 +1834,10 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [ ] Measured again on an idle machine and on the reference machine (the
         first figures were taken under other builds' load, good to about
         20 %), then inside Ghostnote's chain on its own songs (done idle and
-        inside the chain, on a guitar note; its own songs are left)
+        inside the chain, on a guitar note; corpus songs `guitar-techniques.gp`
+        and `rig-chain.gp` benchmarked in `tests/bench/bench_captures.cpp` and
+        recorded in `docs/performance.md` on the reference machine, under
+        background CPU load — an idle reference-machine rerun is left)
   - [x] Light first (ADR-0212): A2-Lite by default; one door deeper a single
         "Quality" control (Automatic, Light, Full), Automatic playing Full on
         as many tracks as a processor budget timed once on the player's

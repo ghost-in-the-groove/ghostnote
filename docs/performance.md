@@ -1516,6 +1516,91 @@ else was building. The resamplers around a capture at 44.1 kHz cost
 expected. A sleeping capture costs nothing: the chain stops calling it
 after its settle time of silence.
 
+**2026-12-20, captures inside full song chains (`[capture-song]`).** Same
+reference machine (AMD Ryzen 9 5900X, 12 cores / 24 threads, 32 GB RAM,
+Windows 11 Home 10.0.26300, MSVC 19.44.35230.0, `release` preset
+`RelWithDebInfo` with `/O2 /Ob1 /DNDEBUG`), running
+`ghostnote_benchmarks.exe "[capture]"` while holding the build slot (no other
+C++ build ran). **Not an idle run:** post-reboot background processes kept CPU
+load around 33 % busy (`LoadPercentage` 80–84 %, clock reported at 3701 MHz),
+so even the unchanged 1-second `[capture]` baseline ran ~1.4–1.9× slower than
+on 2026-12-11 (at 48 kHz, mean: A1 Nano 29.2 ms, A1 Feather 37.4 ms, A1 Lite
+83.1 ms, A1 Standard 118.1 ms, A2-Lite 29.8 ms, A2-Full 124.1 ms; at 44.1 kHz:
+41.7, 57.5, 95.4, 126.8, 33.4, 130.3 ms; prepare A1 Standard for 44.1 kHz:
+37.7 ms). Treat the absolute percentages below as loaded upper bounds; rerun
+on a quiet reference machine for idle absolute figures.
+
+*Solo corpus song: `tests/corpus/gp/guitar-techniques.gp`* (1 electric guitar
+track, 3 measures, 14.85 s with repeats; `Overdrive -> [variant] -> Cabinet
+(synthetic 300 ms 24-bit IR) -> Reverb`; `audio::Player`, single thread,
+128-frame blocks, 1 warm-up + 5 timed runs; each `Player` retained while
+measuring `PrivateUsage` delta):
+
+| Rate | Variant | Min (share of core) | Mean (share) | Load (+private MiB) | Render delta | Sleep after end (silent cost) |
+|---|---|---|---|---|---|---|
+| 48 kHz | no capture | 236.5 ms (1.59 %) | 260.6 ms (1.75 %) | 3.9 ms (+1.32 MiB) | +0.00 MiB | 4.02 s (0.041 ms/s) |
+| 48 kHz | built-in Amp | 305.8 ms (2.06 %) | 328.8 ms (2.21 %) | 1.2 ms (+1.43 MiB) | +0.00 MiB | 4.13 s (0.034 ms/s) |
+| 48 kHz | A2-Lite | 681.8 ms (4.59 %) | 742.6 ms (5.00 %) | 15.0 ms (+1.43 MiB) | +0.00 MiB | 3.87 s (0.041 ms/s) |
+| 48 kHz | A2-Full | 2127.5 ms (14.33 %) | 2216.1 ms (14.92 %) | 59.7 ms (+2.47 MiB) | +0.00 MiB | 3.95 s (0.041 ms/s) |
+| 48 kHz | A1 Standard | 2162.0 ms (14.56 %) | 2211.7 ms (14.89 %) | 40.8 ms (+2.21 MiB) | +0.00 MiB | 3.97 s (0.041 ms/s) |
+| 44.1 kHz | no capture | 244.6 ms (1.65 %) | 244.9 ms (1.65 %) | 16.0 ms (+1.62 MiB) | +0.00 MiB | 3.97 s (0.038 ms/s) |
+| 44.1 kHz | built-in Amp | 305.5 ms (2.06 %) | 307.0 ms (2.07 %) | 1.2 ms (+1.61 MiB) | +0.00 MiB | 4.09 s (0.040 ms/s) |
+| 44.1 kHz | A2-Lite | 777.1 ms (5.23 %) | 788.9 ms (5.31 %) | 15.1 ms (+1.23 MiB) | +0.00 MiB | 3.82 s (0.037 ms/s) |
+| 44.1 kHz | A2-Full | 1862.6 ms (12.54 %) | 2054.5 ms (13.84 %) | 59.6 ms (+2.25 MiB) | +0.00 MiB | 3.90 s (0.021 ms/s) |
+| 44.1 kHz | A1 Standard | 2044.2 ms (13.77 %) | 2129.4 ms (14.34 %) | 40.9 ms (+1.93 MiB) | +0.00 MiB | 3.89 s (0.022 ms/s) |
+
+*Multi-track corpus song: `tests/corpus/gp/rig-chain.gp`* (7 tracks, 4
+measures, 8.00 s; 3 tracks with `Amp`, 4 `Amp` blocks replaced with the capture
+and the synthetic IR attached to every cabinet, inserting one after an `Amp` or
+capture where the imported rig lacked one; `audio::Player`, single thread,
+128-frame blocks, 1 warm-up + 3 timed runs):
+
+| Rate | Variant | Min (share of core) | Mean (share) | Load (+private MiB) | Render delta | Sleep after end (silent cost) |
+|---|---|---|---|---|---|---|
+| 48 kHz | built-in Amp | 353.7 ms (4.42 %) | 417.2 ms (5.22 %) | 13.0 ms (+4.19 MiB) | +0.00 MiB | 4.61 s (0.195 ms/s) |
+| 48 kHz | A2-Lite | 1144.6 ms (14.31 %) | 1155.3 ms (14.44 %) | 61.4 ms (+4.82 MiB) | +0.00 MiB | 4.44 s (0.192 ms/s) |
+| 48 kHz | A2-Full | 3557.4 ms (44.47 %) | 3592.9 ms (44.91 %) | 247.5 ms (+6.84 MiB) | +0.00 MiB | 4.55 s (0.183 ms/s) |
+| 48 kHz | A1 Standard | 3353.1 ms (41.91 %) | 3431.0 ms (42.89 %) | 162.1 ms (+7.64 MiB) | +0.00 MiB | 4.54 s (0.191 ms/s) |
+| 44.1 kHz | built-in Amp | 405.4 ms (5.07 %) | 406.2 ms (5.08 %) | 38.5 ms (+4.45 MiB) | +0.00 MiB | 4.62 s (0.163 ms/s) |
+| 44.1 kHz | A2-Lite | 987.8 ms (12.35 %) | 1107.1 ms (13.84 %) | 61.8 ms (+4.11 MiB) | +0.00 MiB | 4.44 s (0.179 ms/s) |
+| 44.1 kHz | A2-Full | 3543.2 ms (44.29 %) | 3617.0 ms (45.21 %) | 251.3 ms (+5.97 MiB) | +0.00 MiB | 4.55 s (0.179 ms/s) |
+| 44.1 kHz | A1 Standard | 3378.8 ms (42.23 %) | 3494.1 ms (43.68 %) | 164.2 ms (+7.62 MiB) | +0.00 MiB | 4.54 s (0.178 ms/s) |
+
+*Offline export: `OfflineRenderer` on `rig-chain.gp`* (48 kHz, default
+`threads = 0`, 2 s tail = 10.00 s rendered, 1 warm-up + 3 timed runs):
+
+| Variant | Min (speed vs realtime) | Mean (speed vs realtime) |
+|---|---|---|
+| built-in Amp | 218.9 ms (45.7×) | 241.2 ms (41.5×) |
+| A2-Lite | 427.2 ms (23.4×) | 513.3 ms (19.5×) |
+| A2-Full | 1375.7 ms (7.3×) | 1447.9 ms (6.9×) |
+| A1 Standard | 1097.0 ms (9.1×) | 1191.4 ms (8.4×) |
+
+*Isolated capture-rig silence sleep* (1 s guitar then silence, 128-frame
+blocks): at 48 kHz, A2-Lite and A2-Full slept after 138.7 ms (0.090 and
+0.088 ms/s while asleep) and A1 Standard after 90.7 ms (0.106 ms/s); at
+44.1 kHz, A2-Lite and A2-Full slept after 148.0 ms (0.097 and 0.053 ms/s) and
+A1 Standard after 98.7 ms (0.097 ms/s).
+
+What it shows:
+
+- Relative to `no capture` / `built-in Amp` in the same loaded run, A2-Lite
+  remains ~4× cheaper than A2-Full and A1 Standard on both corpus songs (on
+  `guitar-techniques.gp` at 48 kHz: +3.0 % vs +12.7 % and +13.0 % core over
+  `no capture`; on `rig-chain.gp` across 3 captured tracks: +9.9 % vs +40.1 %
+  and +37.5 % core over `built-in Amp`).
+- Every timed `Player` render pass showed `+0.00 MiB` private commit delta
+  after warm-up across all variants and rates. Per-allocation hook checking is
+  not available in MSVC release builds (`_CrtSetAllocHook` is debug-CRT only),
+  so zero audio-thread heap allocation remains covered by the ADR-0212 check.
+- `PrivateUsage` on `load()` fluctuates at the sub-MiB level due to CRT heap
+  pooling across sequential `Player` instances, and the first `load()` at
+  44.1 kHz showed background scheduling spikes (16.0 ms / 38.5 ms vs 1.2 ms
+  immediately after).
+- Both corpus songs slept cleanly after their reverb tails (~3.8–4.1 s on
+  `guitar-techniques.gp`, ~4.4–4.6 s on `rig-chain.gp`), dropping playback cost
+  to 0.02–0.20 ms/s; the capture blocks themselves sleep within 91–148 ms.
+
 ## The probe of the level into a rig
 
 When a song is prepared, each instrument a rig plays is probed once (ADR-0410,

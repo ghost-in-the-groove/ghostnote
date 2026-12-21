@@ -2145,7 +2145,7 @@ Start a song from an instrument, an ensemble or a personal setup. See the
 - [x] [IT-09](editor-plan.md#it-09-save-personal-tunings) Save personal tunings
 - [x] [IT-10](editor-plan.md#it-10-define-what-a-song-template-carries) Define what a song template carries
 - [x] [IT-11](editor-plan.md#it-11-create-songs-from-built-in-templates) Create songs from built-in templates
-- [ ] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates
+- [x] [IT-12](editor-plan.md#it-12-save-and-manage-personal-templates) Save and manage personal templates
 
 ## Milestone 9E - Chord explorer and harmony
 

@@ -40,6 +40,9 @@ class SongTemplateChooser : public QObject {
     Q_PROPERTY(QString lastMessage READ lastMessage NOTIFY feedbackChanged)
     Q_PROPERTY(QStringList lastWarnings READ lastWarnings NOTIFY feedbackChanged)
     Q_PROPERTY(QString pendingReplaceId READ pendingReplaceId NOTIFY feedbackChanged)
+    Q_PROPERTY(QString lastSavedTemplateId READ lastSavedTemplateId NOTIFY feedbackChanged)
+    Q_PROPERTY(bool hasSourceSong READ hasSourceSong NOTIFY sourceSongChanged)
+    Q_PROPERTY(QString sourceSongTitle READ sourceSongTitle NOTIFY sourceSongChanged)
 
 public:
     explicit SongTemplateChooser(QObject* parent = nullptr);
@@ -63,6 +66,15 @@ public:
     [[nodiscard]] QString lastMessage() const { return lastMessage_; }
     [[nodiscard]] QStringList lastWarnings() const { return lastWarnings_; }
     [[nodiscard]] QString pendingReplaceId() const { return pendingReplaceId_; }
+    [[nodiscard]] QString lastSavedTemplateId() const { return lastSavedTemplateId_; }
+    [[nodiscard]] bool hasSourceSong() const noexcept { return sourceSong_.has_value(); }
+    [[nodiscard]] QString sourceSongTitle() const;
+
+    /// Attaches a snapshot of an open song and its presentation hints so QML
+    /// can preview, save, and replace personal templates without mutating the
+    /// open document.
+    void setSourceSong(core::Song source, core::TemplateViewHints viewHints = {});
+    Q_INVOKABLE void clearSourceSong();
 
     /// Direct blank-song path independent of presets.
     [[nodiscard]] core::Song createBlankSong() const;
@@ -98,6 +110,20 @@ public:
     /// Overrides the atomic writer used when persisting templates (for tests).
     void setAtomicWriterForTesting(io::AtomicTemplateWriter writer);
 
+    Q_INVOKABLE [[nodiscard]] QVariantMap
+    previewSourceSong(bool includeEnsemble, bool includeScoreSetup, bool includeStructure,
+                      bool includeSound, bool includeMusic, const QString& name,
+                      const QString& description = {}) const;
+    Q_INVOKABLE bool saveSourceSong(const QString& name, bool includeEnsemble,
+                                    bool includeScoreSetup, bool includeStructure,
+                                    bool includeSound, bool includeMusic,
+                                    const QString& description = {}, bool confirmReplace = false);
+    Q_INVOKABLE bool replaceFromSourceSong(const QString& id, bool includeEnsemble,
+                                           bool includeScoreSetup, bool includeStructure,
+                                           bool includeSound, bool includeMusic,
+                                           const QString& description = {},
+                                           bool confirmReplace = false);
+
     Q_INVOKABLE bool reload();
     Q_INVOKABLE [[nodiscard]] QVariantMap previewTemplate(const QString& templateId) const;
     Q_INVOKABLE QVariantMap instantiateSummary(const QString& templateId);
@@ -113,20 +139,27 @@ signals:
     void selectionChanged();
     void errorChanged();
     void feedbackChanged();
+    void sourceSongChanged();
 
 private:
+    struct SourceSongSnapshot {
+        core::Song song;
+        core::TemplateViewHints viewHints{};
+    };
+
     [[nodiscard]] bool persistenceEnabled() const noexcept;
     [[nodiscard]] std::filesystem::path resolvedStorageDirectory() const;
     [[nodiscard]] std::filesystem::path targetPathForId(std::string_view id) const;
     bool commitSave(core::PersonalTemplateLibrary candidate,
                     const core::PersonalTemplateOperationResult& result);
     void setFeedback(const QString& error, const QString& message, const QStringList& warnings = {},
-                     const QString& replaceId = {});
+                     const QString& replaceId = {}, const QString& savedId = {});
 
     core::PersonalTemplateLibrary library_{};
     std::unordered_map<std::string, std::filesystem::path> filePaths_{};
     std::vector<io::TemplateFileProblem> issues_{};
     io::AtomicTemplateWriter atomicWriter_{};
+    std::optional<SourceSongSnapshot> sourceSong_{};
     bool remember_ = false;
     QString storageDirectory_{};
     QString selectedTemplateId_{QStringLiteral("blank-score")};
@@ -134,6 +167,7 @@ private:
     QString lastMessage_{};
     QStringList lastWarnings_{};
     QString pendingReplaceId_{};
+    QString lastSavedTemplateId_{};
 };
 
 } // namespace ghostnote::app

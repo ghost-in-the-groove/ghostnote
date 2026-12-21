@@ -9522,6 +9522,126 @@
         <source>Confirm remove</source>
         <translation>Confirmar eliminación</translation>
     </message>
+    <message>
+        <source>None</source>
+        <translation>Ninguno</translation>
+    </message>
+    <message>
+        <source>Ensemble</source>
+        <translation>Conjunto</translation>
+    </message>
+    <message>
+        <source>Score setup</source>
+        <translation>Configuración de partitura</translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>Estructura</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Música</translation>
+    </message>
+    <message>
+        <source>Save song as template</source>
+        <translation>Guardar canción como plantilla</translation>
+    </message>
+    <message>
+        <source>Templates</source>
+        <translation>Plantillas</translation>
+    </message>
+    <message>
+        <source>Save as template</source>
+        <translation>Guardar como plantilla</translation>
+    </message>
+    <message>
+        <source>Open song: %1</source>
+        <translation>Canción abierta: %1</translation>
+    </message>
+    <message>
+        <source>Includes: %1</source>
+        <translation>Incluye: %1</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Reemplazar</translation>
+    </message>
+    <message>
+        <source>Replace personal template &quot;%1&quot; with the open song? Existing songs created from it will not change.</source>
+        <translation>¿Reemplazar la plantilla personal «%1» con la canción abierta? Las canciones ya creadas con ella no cambiarán.</translation>
+    </message>
+    <message>
+        <source>Tracks, instruments, names, strings, capo, colours and icons</source>
+        <translation>Pistas, instrumentos, nombres, cuerdas, cejilla, colores e iconos</translation>
+    </message>
+    <message>
+        <source>Key, time, initial tempo, paper, spacing and starting view hints</source>
+        <translation>Tonalidad, compás, tempo inicial, papel, espaciado y vista inicial</translation>
+    </message>
+    <message>
+        <source>Empty measures, section boundaries, meter and tempo changes</source>
+        <translation>Compases vacíos, límites de sección y cambios de compás y tempo</translation>
+    </message>
+    <message>
+        <source>Mix, routing, effects and portable preset values</source>
+        <translation>Mezcla, encaminamiento, efectos y ajustes portables</translation>
+    </message>
+    <message>
+        <source>Written notes, rests, lyrics, chord symbols and repeat signs</source>
+        <translation>Notas escritas, silencios, letra, cifrados y signos de repetición</translation>
+    </message>
+    <message>
+        <source>Replacement preview: Key %1 · Time %2 · %3 BPM · %4 measures · %5</source>
+        <translation>Vista previa de reemplazo: Tonalidad %1 · Compás %2 · %3 BPM · %4 compases · %5</translation>
+    </message>
+    <message>
+        <source>Confirm replace</source>
+        <translation>Confirmar reemplazo</translation>
+    </message>
+    <message>
+        <source>Open a song first to save it as a template.</source>
+        <translation>Abre primero una canción para guardarla como plantilla.</translation>
+    </message>
+    <message>
+        <source>Template name</source>
+        <translation>Nombre de la plantilla</translation>
+    </message>
+    <message>
+        <source>Template description</source>
+        <translation>Descripción de la plantilla</translation>
+    </message>
+    <message>
+        <source>Description (optional)</source>
+        <translation>Descripción (opcional)</translation>
+    </message>
+    <message>
+        <source>What to carry from the song</source>
+        <translation>Qué incluir de la canción</translation>
+    </message>
+    <message>
+        <source>Document identity excluded: title, credits, source path, undo history and linked recordings are never saved in a template.</source>
+        <translation>Identidad del documento excluida: el título, los créditos, la ruta de origen, el historial de deshacer y las grabaciones enlazadas nunca se guardan en una plantilla.</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Vista previa: %1</translation>
+    </message>
+    <message>
+        <source>Untitled template</source>
+        <translation>Plantilla sin título</translation>
+    </message>
+    <message>
+        <source>Save template</source>
+        <translation>Guardar plantilla</translation>
+    </message>
+    <message>
+        <source>A personal template named &quot;%1&quot; already exists. Replace it? Existing songs created from it will not change.</source>
+        <translation>Ya existe una plantilla personal llamada «%1». ¿Reemplazarla? Las canciones ya creadas con ella no cambiarán.</translation>
+    </message>
 </context>
 <context>
     <name>SoundLibraries</name>
@@ -16151,6 +16271,14 @@
     <message>
         <source>The unreadable template file was kept as %1.</source>
         <translation>El archivo de plantilla ilegible se guardó como %1.</translation>
+    </message>
+    <message>
+        <source>Open a song first to save it as a template.</source>
+        <translation>Abre primero una canción para guardarla como plantilla.</translation>
+    </message>
+    <message>
+        <source>Open a song first to replace a personal template.</source>
+        <translation>Abre primero una canción para reemplazar una plantilla personal.</translation>
     </message>
 </context>
 <context>

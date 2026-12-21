@@ -60,6 +60,7 @@ add_library(ghostnote_core STATIC
   src/effect_address.cpp
   src/effect_defaults.cpp
   src/effect_macros.cpp
+  src/heard_effects.cpp
   src/effects.cpp
   src/duration_split.cpp
   src/entry.cpp

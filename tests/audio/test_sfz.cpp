@@ -167,6 +167,24 @@ TEST_CASE("SFZ: an include that cannot be read is an error naming it", "[audio][
     CHECK(program.error().find("missing.sfz") != std::string::npos);
 }
 
+TEST_CASE("SFZ: a file included many times is read once and counted once", "[audio][sfz]") {
+    // A full drum kit includes a few hundred maps from many more lines.
+    std::string text;
+    for (int i = 0; i < 600; ++i) {
+        text += "#include \"map.sfz\"\n";
+    }
+    int reads = 0;
+    const auto program = parseSfz(
+        text, [&](std::string_view name) -> std::expected<std::string, std::string> {
+            ++reads;
+            CHECK(name == "map.sfz");
+            return std::string("<region> sample=a.wav\n");
+        });
+    REQUIRE(program.has_value());
+    CHECK(program->regions.size() == 600);
+    CHECK(reads == 1);
+}
+
 TEST_CASE("SFZ: an include of itself stops instead of looping forever", "[audio][sfz]") {
     const auto program =
         parseSfz("#include \"self.sfz\"\n", files({{"self.sfz", "#include \"self.sfz\"\n"}}));
@@ -626,23 +644,32 @@ TEST_CASE("SFZ: preprocessing budgets cap include count, line length and total b
     using ghostnote::audio::detail::parseSfzBounded;
     using ghostnote::audio::detail::SfzParseBudget;
 
-    // Flat fan-out of 257 includes at depth 1 (under depth limit 16) is refused fast.
+    // Flat fan-out of 4097 includes at depth 1 (under depth limit 16) is refused fast.
     std::string manyIncludes;
-    for (int i = 0; i < 257; ++i) {
+    for (int i = 0; i < 4097; ++i) {
         manyIncludes += "#include \"leaf.sfz\"\n";
     }
     const auto startedInc = std::chrono::steady_clock::now();
-    const auto fanOut = parseSfz(manyIncludes, files({{"leaf.sfz", "<region> sample=a.wav\n"}}));
+    const auto fanOut = parseSfz(manyIncludes, files({{"leaf.sfz", "// empty\n"}}));
     CHECK(std::chrono::steady_clock::now() - startedInc < std::chrono::seconds(1));
     CHECK_FALSE(fanOut.has_value());
 
+    // The lines that include and the files they reach are counted apart.
     SfzParseBudget incBudget;
+    incBudget.maxIncludeLines = 3;
     incBudget.maxIncludeFiles = 2;
-    CHECK(parseSfzBounded("#include \"a.sfz\"\n#include \"a.sfz\"\n",
-                          files({{"a.sfz", "<region> sample=a.wav\n"}}), incBudget)
+    const auto twoFiles = files({{"a.sfz", "<region> sample=a.wav\n"},
+                                 {"b.sfz", "<region> sample=b.wav\n"},
+                                 {"c.sfz", "<region> sample=c.wav\n"}});
+    CHECK(parseSfzBounded("#include \"a.sfz\"\n#include \"b.sfz\"\n#include \"a.sfz\"\n",
+                          twoFiles, incBudget)
               .has_value());
-    CHECK_FALSE(parseSfzBounded("#include \"a.sfz\"\n#include \"a.sfz\"\n#include \"a.sfz\"\n",
-                                files({{"a.sfz", "<region> sample=a.wav\n"}}), incBudget)
+    CHECK_FALSE(parseSfzBounded("#include \"a.sfz\"\n#include \"b.sfz\"\n#include \"c.sfz\"\n",
+                                twoFiles, incBudget)
+                    .has_value());
+    CHECK_FALSE(parseSfzBounded("#include \"a.sfz\"\n#include \"a.sfz\"\n#include "
+                                "\"a.sfz\"\n#include \"a.sfz\"\n",
+                                twoFiles, incBudget)
                     .has_value());
 
     // Excessive single line length is refused fast.

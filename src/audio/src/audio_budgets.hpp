@@ -30,7 +30,12 @@ inline constexpr std::size_t kMaxDecodedSamples = std::size_t{64} << 20U;
 /// Preprocessing, parsing, and sample-loading limits for SFZ instruments (SEC-7, SEC-8).
 struct SfzBudget {
     int maxIncludeDepth = 16;
-    std::size_t maxIncludeFiles = 256;
+    /// Distinct files reached; the full drum kits of ADR-0473's reference set
+    /// reach 309 and 388.
+    std::size_t maxIncludeFiles = 1024;
+    /// `#include` lines followed, a file included twice counting twice; those
+    /// kits follow 528 and 677.
+    std::size_t maxIncludeLines = 4096;
     std::size_t maxPreprocessedBytes = std::size_t{32} << 20U; // 32 MiB
     std::size_t maxLineLength = 65536;                         // 64 KiB
     std::size_t maxDefines = 4096;

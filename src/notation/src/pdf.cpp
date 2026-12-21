@@ -4,9 +4,8 @@
 // y down, as display lists measure; glyphs are form XObjects of their
 // outlines; texts use the standard Type 1 fonts.
 #include <ghostnote/core/parallel.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/pdf.hpp>
-
-#include "ink.hpp"
 
 #include <array>
 #include <charconv>
@@ -24,8 +23,6 @@
 namespace ghostnote::notation {
 
 namespace {
-
-constexpr double kKnockoutPad = 0.08; // of a text's size, around a knocked-out text
 
 // Appends `value` with at most four decimals, no trailing zeros and no "-0".
 // Pages hold hundreds of thousands of numbers, so this avoids std::format.
@@ -155,8 +152,6 @@ std::string_view fontName(TextFace face) {
     return "F1";
 }
 
-using detail::textLeft;
-
 // The drawing operators of one page, keeping the line state it last set.
 class Content {
 public:
@@ -216,28 +211,21 @@ void putPath(std::string& out, std::initializer_list<Point> points, std::string_
     out += op;
 }
 
-void writeCurve(Content& content, const CurveItem& curve) {
+void writeCurve(Content& content, const CurveItem& curve, double thickness) {
     std::string& ops = content.ops();
-    if (curve.thickness <= curve.endThickness) {
+    const auto lens = curveLens(curve, thickness);
+    if (!lens) {
         content.roundJoin(false);
-        content.lineWidth(curve.thickness);
+        content.lineWidth(thickness);
         putPath(ops, {curve.from}, "m ");
         putPath(ops, {curve.control1, curve.control2, curve.to}, "c S\n");
         return;
     }
-    // A lens, as the SVG writer draws it: the control points moved up and down
-    // so that the middle gets `thickness`, stroked with the end thickness.
-    const double offset = (curve.thickness - curve.endThickness) / 1.5;
-    const auto moved = [](const Point& p, double by) {
-        return Point{p.x, p.y + by};
-    };
     content.roundJoin(true);
     content.lineWidth(curve.endThickness);
     putPath(ops, {curve.from}, "m ");
-    putPath(ops, {moved(curve.control1, -offset / 2), moved(curve.control2, -offset / 2), curve.to},
-            "c ");
-    putPath(ops, {moved(curve.control2, offset / 2), moved(curve.control1, offset / 2), curve.from},
-            "c h B\n");
+    putPath(ops, {lens->upper1, lens->upper2, curve.to}, "c ");
+    putPath(ops, {lens->lower1, lens->lower2, curve.from}, "c h B\n");
 }
 
 // The outline of a glyph as a form XObject's path, in staff spaces, y up.
@@ -305,11 +293,8 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
     }
     content.dash(0.0);
     for (const BeamItem& beam : page.beams) {
-        const double half = options.style.beamWidth(beam.thickness) / 2;
-        const std::array<Point, 4> corners{
-            Point{beam.left.x, beam.left.y - half}, Point{beam.right.x, beam.right.y - half},
-            Point{beam.right.x, beam.right.y + half}, Point{beam.left.x, beam.left.y + half}};
-        content.polygon(corners);
+        const BeamQuad quad = beamQuad(beam, options.style.beamWidth(beam.thickness));
+        content.polygon(quad.corners);
     }
     for (const GlyphItem& item : page.glyphs) {
         if (glyphs.contains(item.glyph)) {
@@ -342,20 +327,16 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
         }
         const double left = textLeft(text);
         if (text.knockout) {
-            const double pad = kKnockoutPad * text.size;
-            ops += std::format("1 g {} {} {} {} re f 0 g\n", number(left - pad),
-                               number(text.origin.y - capHeight(text.size) - pad),
-                               number(textWidth(text) + 2 * pad),
-                               number(capHeight(text.size) + 2 * pad));
+            const Rect box = textKnockoutBox(left, text.origin.y, textWidth(text), text.size);
+            ops += std::format("1 g {} {} {} {} re f 0 g\n", number(box.x), number(box.y),
+                               number(box.width), number(box.height));
         }
         ops += std::format("BT /{} 1 Tf {} 0 0 {} {} {} Tm {} Tj ET\n", fontName(text.face),
                            number(text.size), number(-text.size), number(left),
                            number(text.origin.y), literal(text.text));
     }
     for (const CurveItem& curve : page.curves) {
-        auto styled = curve;
-        styled.thickness = options.style.curveWidth(curve);
-        writeCurve(content, styled);
+        writeCurve(content, curve, options.style.curveWidth(curve));
     }
     for (const PolygonItem& polygon : page.polygons) {
         content.polygon(polygon.points);

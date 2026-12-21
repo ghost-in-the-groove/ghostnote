@@ -8,6 +8,7 @@ add_library(ghostnote_notation STATIC
   src/score_notes.cpp
   src/caret.cpp
   src/cursor.cpp
+  src/display_geometry.cpp
   src/display_list.cpp
   src/drum_map.cpp
   src/font_outlines.cpp

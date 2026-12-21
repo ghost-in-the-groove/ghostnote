@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/symbol.hpp>
-
-#include "ink.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,15 +23,6 @@ struct Piece {
     Rect box;
     SymbolNumber symbol = 0;
 };
-
-Rect around(Point a, Point b, double margin) {
-    const double left = std::min(a.x, b.x) - margin;
-    const double top = std::min(a.y, b.y) - margin;
-    return {.x = left,
-            .y = top,
-            .width = std::max(a.x, b.x) + margin - left,
-            .height = std::max(a.y, b.y) + margin - top};
-}
 
 Rect united(const Rect& a, const Rect& b) {
     const double left = std::min(a.x, b.x);
@@ -67,7 +57,7 @@ std::vector<Piece> piecesOf(const DisplayList& list, std::span<const Role> roles
         if (!wanted(roles, glyph.role)) {
             continue;
         }
-        const Rect ink = detail::glyphInk(glyph, font);
+        const Rect ink = glyphInk(glyph, font);
         if (ink.width <= 0.0 || ink.height <= 0.0) {
             continue;
         }
@@ -77,30 +67,30 @@ std::vector<Piece> piecesOf(const DisplayList& list, std::span<const Role> roles
         if (!wanted(roles, text.role) || text.text.empty()) {
             continue;
         }
-        pieces.push_back({text.role, text.measure, detail::textInk(text), text.symbol});
+        pieces.push_back({text.role, text.measure, textInk(text), text.symbol});
     }
     for (const LineItem& line : list.lines) {
         if (wanted(roles, line.role)) {
-            pieces.push_back({line.role, line.measure,
-                              around(line.from, line.to, line.thickness / 2.0), line.symbol});
+            pieces.push_back({line.role, line.measure, itemInk(line), line.symbol});
+        }
+    }
+    if (wanted(roles, Role::Beam)) {
+        for (const BeamItem& beam : list.beams) {
+            pieces.push_back({Role::Beam, beam.measure, itemInk(beam)});
         }
     }
     for (const CurveItem& curve : list.curves) {
         if (wanted(roles, curve.role)) {
-            pieces.push_back({curve.role, curve.measure,
-                              united(around(curve.from, curve.control1, 0.0),
-                                     around(curve.control2, curve.to, 0.0))});
+            pieces.push_back({curve.role, curve.measure, itemInk(curve)});
         }
     }
     for (const PolygonItem& polygon : list.polygons) {
-        if (!wanted(roles, polygon.role) || polygon.points.empty()) {
+        if (!wanted(roles, polygon.role)) {
             continue;
         }
-        Rect box = around(polygon.points.front(), polygon.points.front(), 0.0);
-        for (const Point& corner : polygon.points) {
-            box = united(box, around(corner, corner, 0.0));
+        if (const auto box = itemInk(polygon)) {
+            pieces.push_back({polygon.role, polygon.measure, *box});
         }
-        pieces.push_back({polygon.role, polygon.measure, box});
     }
     return pieces;
 }

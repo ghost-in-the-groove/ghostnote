@@ -10,11 +10,11 @@
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
-#include "ink.hpp"
 #include "measure_context.hpp"
 
 #include <algorithm>
@@ -35,6 +35,10 @@ class Staff;
 } // namespace ghostnote::core
 
 namespace ghostnote::notation::detail {
+
+using notation::kTextAscent;
+using notation::kTextDescent;
+using notation::textLeft;
 
 // ---- Staff positions ---------------------------------------------------------------
 
@@ -186,7 +190,9 @@ struct Extents {
 void measureExtents(DisplayList& list, const EngravingFont& font, double staffHeight);
 
 /// Moves every item and box of `list` right by `dx` and down by `dy`.
-void shift(DisplayList& list, double dx, double dy);
+inline void shift(DisplayList& list, double dx, double dy) {
+    shiftDisplayList(list, dx, dy);
+}
 
 /// Appends the items and boxes of `from` to `to`.
 void append(DisplayList& to, DisplayList&& from);
@@ -194,7 +200,9 @@ void append(DisplayList& to, DisplayList&& from);
 /// Appends copies of the items and boxes of `from` to `to`, moved right by `dx`
 /// and down by `dy`: what shift() and append() give, in one pass and leaving
 /// `from` as it is.
-void appendShifted(DisplayList& to, const DisplayList& from, double dx, double dy);
+inline void appendShifted(DisplayList& to, const DisplayList& from, double dx, double dy) {
+    appendShiftedDisplayList(to, from, dx, dy);
+}
 
 /// Makes room in `to` for the items and boxes of every list of `from` besides
 /// its own.

@@ -47,6 +47,14 @@ double ScoreStyle::width(const LineItem& line) const noexcept {
     return line.thickness;
 }
 
+double ScoreStyle::width(const LineItem& line, bool lightPaper) const noexcept {
+    if (lightPaper && *this == ScoreStyle{} && line.role == Role::StaffLine &&
+        line.thickness == spec().staff) {
+        return line.thickness * (0.11 / 0.13);
+    }
+    return width(line);
+}
+
 std::array<Point, 2> ScoreStyle::staffControls(const LineItem& line) noexcept {
     const double span = line.to.x - line.from.x;
     const double bend = std::min(.15, std::abs(span) * .012);

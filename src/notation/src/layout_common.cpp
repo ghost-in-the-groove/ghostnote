@@ -113,38 +113,33 @@ Extents inkExtents(const DisplayList& list, const EngravingFont& font, double st
     const double half = font.defaults().staffLineThickness / 2;
     double top = -half;
     double bottom = staffHeight + half;
-    const auto cover = [&](double y) {
-        top = std::min(top, y);
-        bottom = std::max(bottom, y);
+    const auto cover = [&](YRange range) {
+        top = std::min(top, range.top);
+        bottom = std::max(bottom, range.bottom);
     };
     for (const GlyphItem& item : list.glyphs) {
-        const BoundingBox& box = font.metrics(item.glyph).box;
-        cover(item.origin.y - box.northEast.y * item.scale);
-        cover(item.origin.y - box.southWest.y * item.scale);
+        cover(itemYRange(item, font));
     }
     for (const LineItem& item : list.lines) {
-        cover(item.from.y);
-        cover(item.to.y);
+        // Keep historical centerline extents so vertical layout and snapshots stay unchanged.
+        cover({std::min(item.from.y, item.to.y), std::max(item.from.y, item.to.y)});
     }
     for (const BeamItem& item : list.beams) {
-        cover(item.left.y - item.thickness / 2);
-        cover(item.right.y - item.thickness / 2);
-        cover(item.left.y + item.thickness / 2);
-        cover(item.right.y + item.thickness / 2);
+        cover(itemYRange(item));
     }
     for (const TextItem& item : list.texts) {
-        cover(item.origin.y - kTextAscent * item.size);
-        cover(item.origin.y + kTextDescent * item.size);
+        cover(itemYRange(item));
     }
     for (const CurveItem& item : list.curves) {
-        // A Bézier curve stays inside the hull of its control points.
-        for (const Point& point : {item.from, item.control1, item.control2, item.to}) {
-            cover(point.y);
-        }
+        // Keep historical control-point hull extents so layout spacing and snapshots stay
+        // unchanged.
+        const auto [minY, maxY] =
+            std::minmax({item.from.y, item.control1.y, item.control2.y, item.to.y});
+        cover({minY, maxY});
     }
     for (const PolygonItem& item : list.polygons) {
-        for (const Point& point : item.points) {
-            cover(point.y);
+        if (const auto range = itemYRange(item)) {
+            cover(*range);
         }
     }
     return {.top = top, .bottom = bottom};
@@ -158,6 +153,13 @@ Extents inkExtents(const DisplayList& list, const EngravingFont& font, double st
     const auto cover = [&](double y) {
         top = std::min(top, y);
         bottom = std::max(bottom, y);
+    };
+    const auto coverRange = [&](YRange range) {
+        top = std::min(top, range.top);
+        bottom = std::max(bottom, range.bottom);
+    };
+    const auto overlapsX = [left, right](const Rect& box) {
+        return box.x + box.width >= left && box.x <= right;
     };
     // A straight edge from `from` to `to`: where it lies over [left, right].
     const auto edge = [&](Point from, Point to, double reach) {
@@ -184,13 +186,10 @@ Extents inkExtents(const DisplayList& list, const EngravingFont& font, double st
         }
     };
     for (const GlyphItem& item : list.glyphs) {
-        const BoundingBox& box = font.metrics(item.glyph).box;
-        if (item.origin.x + box.northEast.x * item.scale < left ||
-            item.origin.x + box.southWest.x * item.scale > right) {
-            continue;
+        const Rect box = glyphInk(item, font);
+        if (overlapsX(box)) {
+            coverRange({box.y, box.y + box.height});
         }
-        cover(item.origin.y - box.northEast.y * item.scale);
-        cover(item.origin.y - box.southWest.y * item.scale);
     }
     for (const LineItem& item : list.lines) {
         edge(item.from, item.to, item.thickness / 2);
@@ -200,12 +199,10 @@ Extents inkExtents(const DisplayList& list, const EngravingFont& font, double st
     }
     for (const TextItem& item : list.texts) {
         const double width = textWidth(item);
-        const double from = textLeft(item);
-        if (from + width < left || from > right) {
-            continue;
+        const double from = textLeft(item.origin.x, width, item.align);
+        if (from + width >= left && from <= right) {
+            coverRange(itemYRange(item));
         }
-        cover(item.origin.y - kTextAscent * item.size);
-        cover(item.origin.y + kTextDescent * item.size);
     }
     for (const CurveItem& item : list.curves) {
         const auto [low, high] =
@@ -213,20 +210,14 @@ Extents inkExtents(const DisplayList& list, const EngravingFont& font, double st
         if (high < left || low > right) {
             continue;
         }
-        for (const Point& point : {item.from, item.control1, item.control2, item.to}) {
-            cover(point.y);
-        }
+        const auto [minY, maxY] =
+            std::minmax({item.from.y, item.control1.y, item.control2.y, item.to.y});
+        coverRange({minY, maxY});
     }
     for (const PolygonItem& item : list.polygons) {
-        if (item.points.empty()) {
-            continue;
-        }
-        const auto [low, high] = std::ranges::minmax(item.points, {}, &Point::x);
-        if (high.x < left || low.x > right) {
-            continue;
-        }
-        for (const Point& point : item.points) {
-            cover(point.y);
+        const auto box = itemInk(item);
+        if (box && overlapsX(*box)) {
+            coverRange({box->y, box->y + box->height});
         }
     }
     return {.top = top, .bottom = bottom};
@@ -236,63 +227,6 @@ void measureExtents(DisplayList& list, const EngravingFont& font, double staffHe
     const Extents extents = inkExtents(list, font, staffHeight);
     list.top = extents.top;
     list.bottom = extents.bottom;
-}
-
-void shift(DisplayList& list, double dx, double dy) {
-    if (dx == 0.0 && dy == 0.0) {
-        return;
-    }
-    const auto move = [dx, dy](Point& point) {
-        point.x += dx;
-        point.y += dy;
-    };
-    for (GlyphItem& item : list.glyphs) {
-        move(item.origin);
-    }
-    for (LineItem& item : list.lines) {
-        move(item.from);
-        move(item.to);
-    }
-    for (BeamItem& item : list.beams) {
-        move(item.left);
-        move(item.right);
-    }
-    for (TextItem& item : list.texts) {
-        move(item.origin);
-    }
-    for (CurveItem& item : list.curves) {
-        move(item.from);
-        move(item.control1);
-        move(item.control2);
-        move(item.to);
-    }
-    for (PolygonItem& item : list.polygons) {
-        for (Point& point : item.points) {
-            move(point);
-        }
-    }
-    for (SystemBox& system : list.systems) {
-        system.x += dx;
-        system.y += dy;
-        system.top += dy;
-        system.bottom += dy;
-    }
-    for (StaffBox& staff : list.staves) {
-        staff.x += dx;
-        staff.y += dy;
-    }
-    for (MeasureBox& measure : list.measures) {
-        measure.x += dx;
-        measure.y += dy;
-        for (MeasureOnset& onset : measure.onsets) {
-            onset.x += dx;
-        }
-    }
-    for (ColumnBox& column : list.columns) {
-        column.x += dx;
-    }
-    list.top += dy;
-    list.bottom += dy;
 }
 
 void append(DisplayList& to, DisplayList&& from) {
@@ -314,64 +248,6 @@ void append(DisplayList& to, DisplayList&& from) {
     move(to.texts, from.texts);
     move(to.curves, from.curves);
     move(to.polygons, from.polygons);
-    to.voiceMask |= from.voiceMask;
-}
-
-void appendShifted(DisplayList& to, const DisplayList& from, double dx, double dy) {
-    // Like shift(), nothing is added when nothing moves.
-    const bool still = dx == 0.0 && dy == 0.0;
-    const auto copy = [still](auto& into, const auto& items, auto&& move) {
-        if (still) {
-            into.insert(into.end(), items.begin(), items.end());
-            return;
-        }
-        for (const auto& item : items) {
-            move(into.emplace_back(item));
-        }
-    };
-    const auto point = [dx, dy](Point& at) {
-        at.x += dx;
-        at.y += dy;
-    };
-    copy(to.systems, from.systems, [dx, dy](SystemBox& system) {
-        system.x += dx;
-        system.y += dy;
-        system.top += dy;
-        system.bottom += dy;
-    });
-    copy(to.staves, from.staves, [dx, dy](StaffBox& staff) {
-        staff.x += dx;
-        staff.y += dy;
-    });
-    copy(to.measures, from.measures, [dx, dy](MeasureBox& measure) {
-        measure.x += dx;
-        measure.y += dy;
-        for (MeasureOnset& onset : measure.onsets) {
-            onset.x += dx;
-        }
-    });
-    copy(to.columns, from.columns, [dx](ColumnBox& column) { column.x += dx; });
-    copy(to.glyphs, from.glyphs, [&point](GlyphItem& item) { point(item.origin); });
-    copy(to.lines, from.lines, [&point](LineItem& item) {
-        point(item.from);
-        point(item.to);
-    });
-    copy(to.beams, from.beams, [&point](BeamItem& item) {
-        point(item.left);
-        point(item.right);
-    });
-    copy(to.texts, from.texts, [&point](TextItem& item) { point(item.origin); });
-    copy(to.curves, from.curves, [&point](CurveItem& item) {
-        point(item.from);
-        point(item.control1);
-        point(item.control2);
-        point(item.to);
-    });
-    copy(to.polygons, from.polygons, [&point](PolygonItem& item) {
-        for (Point& at : item.points) {
-            point(at);
-        }
-    });
     to.voiceMask |= from.voiceMask;
 }
 

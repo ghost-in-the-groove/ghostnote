@@ -6,6 +6,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
@@ -15,15 +16,6 @@
 #include <vector>
 
 namespace ghostnote::notation {
-
-/// A rectangle in a display list's coordinates: staff spaces, y down.
-struct Rect {
-    double x = 0.0;
-    double y = 0.0;
-    double width = 0.0;
-    double height = 0.0;
-    friend bool operator==(const Rect&, const Rect&) = default;
-};
 
 /// Where `caret` shows on `list`, laid out from `song`: on its string, centred
 /// over the fret number, on a tablature staff; on its lane, where the drum map

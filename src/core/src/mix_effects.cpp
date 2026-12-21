@@ -6,6 +6,7 @@
 #include <ghostnote/core/effect_address.hpp>
 #include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -1409,10 +1410,12 @@ std::optional<Fraction> tempoSyncLength(TempoSync sync) noexcept {
 }
 
 void checkSends(const TrackSends& sends) {
-    // Written so that NaN fails too.
-    if (!(sends.reverb >= 0.0 && sends.reverb <= 1.0) ||
-        !(sends.delay >= 0.0 && sends.delay <= 1.0)) {
-        throw std::invalid_argument("a send must be from 0 to 1");
+    for (const MixParameter parameter : {MixParameter::ReverbSend, MixParameter::DelaySend}) {
+        const MixParameterFacts& row = mixParameterFacts(parameter);
+        if (!row.accepts(sends.*row.inSends)) {
+            throw std::invalid_argument(
+                std::format("a send must be from {} to {}", row.low, row.high));
+        }
     }
 }
 

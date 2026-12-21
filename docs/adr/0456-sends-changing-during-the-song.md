@@ -109,7 +109,28 @@ changes (`send change:` lines, and `"changes"` under `"sends"` in `--json`);
 `sequence --json` gives them in `"mixPoints"` as `"reverb-send"` and
 `"delay-send"`.
 
-### 7. Not done
+### 7. What a mix parameter is, said once
+
+Adding the two sends meant adding a case to eight `switch`es on
+`MixParameter`, and the range 0 to 1 was written four times (the song, the
+validator, the native reader, the track's own sends). `MixParameterFacts`
+(`mix_parameter_facts.hpp`, `mixParameterFacts()`) is now one `constexpr` row
+per parameter in core: its range (`low`, `high`) and whether it takes only
+whole numbers or may move gradually, its `MixRole` (a level of the fader, a
+send, or the sound: what `hasLevelChanges()` and `hasSendChanges()` mean) and
+where its value stands before the first change (`TrackMix`'s or `TrackSends`'
+member, or the instrument's program). A parameter without a row, or out of
+order, does not compile. The song's refusal, the validator, `startValue()`,
+`settleMixChanges()`, the native reader, the track's own mix and sends
+(`checkMix()`, `checkSends()`), the MIDI and Guitar Pro readers' clamps and the
+window's lane height and rounding read the row. What stays in the formats is
+what is theirs: a MIDI controller's number and scale (`controllerOf()`,
+`mixValueOf()`) and the lists of which parameters a format writes. One test
+walks every parameter (`core.mix parameters`, and the native format's round
+trip at both ends of each range). A new parameter is a row, a name and the
+formats' own cases.
+
+### 8. Not done
 
 - MusicXML holds no send, so a send change is not written to it (as a send is
   not).

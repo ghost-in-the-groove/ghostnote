@@ -4,6 +4,7 @@
 // measures (ADR-0051) is checked once while it stays among the recent ones.
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
@@ -201,16 +202,12 @@ template <typename Enum>
 }
 
 [[noreturn]] void failMixValue(const Context& ctx, MixParameter param, double value) {
-    if (param == MixParameter::Volume) {
-        failMsg(ctx, std::format("mix volume {} outside 0..1", value));
+    const MixParameterFacts& row = mixParameterFacts(param);
+    if (!row.accepts(value)) {
+        failMsg(ctx,
+                std::format("mix {} {} outside {}..{}", nameOf(param), value, row.low, row.high));
     }
-    if (param == MixParameter::Pan) {
-        failMsg(ctx, std::format("mix pan {} outside -1..1", value));
-    }
-    if (param != MixParameter::Program) {
-        failMsg(ctx, std::format("mix send {} outside 0..1", value));
-    }
-    failMsg(ctx, "invalid program mix change");
+    failMsg(ctx, std::format("invalid {} mix change", nameOf(param)));
 }
 
 [[noreturn]] void failTimeSignature(const Context& ctx, int num, int den) {
@@ -238,11 +235,15 @@ template <typename Enum>
     if (!inClosedRange(inst.writtenOffset, -kMidiMax, kMidiMax)) {
         failMsg(ctx, std::format("writtenOffset {} out of range", inst.writtenOffset));
     }
-    const TrackMix& mix = track.mix();
-    if (!std::isfinite(mix.volume) || mix.volume < 0.0 || mix.volume > 1.0) {
-        failMsg(ctx, std::format("volume {} outside 0..1", mix.volume));
+    for (const MixParameter parameter : {MixParameter::Volume, MixParameter::Pan}) {
+        const MixParameterFacts& row = mixParameterFacts(parameter);
+        const double value = track.mix().*row.inMix;
+        if (!row.accepts(value)) {
+            failMsg(ctx, std::format("{} {} outside {}..{}", nameOf(parameter), value, row.low,
+                                     row.high));
+        }
     }
-    failMsg(ctx, std::format("pan {} outside -1..1", mix.pan));
+    failMsg(ctx, "invalid track mix");
 }
 
 [[noreturn]] void failStaffHeader(const Context& ctx, const Staff& staff, std::size_t measures) {
@@ -490,27 +491,10 @@ void checkMixChanges(const Context& ctx, const Track& track, const Song& song) {
             change.offset.denominator() > kMaxOffsetDenominator) {
             failOffset(ctx, change.offset, cachedLength);
         }
-        switch (change.parameter) {
-        case MixParameter::Volume:
-        case MixParameter::ReverbSend:
-        case MixParameter::DelaySend:
-            if (!std::isfinite(change.value) || change.value < 0.0 || change.value > 1.0) {
-                failMixValue(ctx, change.parameter, change.value);
-            }
-            break;
-        case MixParameter::Pan:
-            if (!std::isfinite(change.value) || change.value < -1.0 || change.value > 1.0) {
-                failMixValue(ctx, change.parameter, change.value);
-            }
-            break;
-        case MixParameter::Program:
-            if (!std::isfinite(change.value) || change.value < 0.0 ||
-                change.value > static_cast<double>(kMidiMax) ||
-                change.value != std::floor(change.value) || change.gradual ||
-                track.instrument().kind == InstrumentKind::Percussion) {
-                failMixValue(ctx, change.parameter, change.value);
-            }
-            break;
+        const MixParameterFacts& row = mixParameterFacts(change.parameter);
+        if (!row.accepts(change.value) || (change.gradual && !row.mayBeGradual) ||
+            (row.role == MixRole::Sound && track.instrument().kind == InstrumentKind::Percussion)) {
+            failMixValue(ctx, change.parameter, change.value);
         }
         if (i > 0 && !mixChangeBefore(changes[i - 1], change)) {
             failMsg(ctx, "mix changes are out of order or duplicated");
@@ -673,11 +657,9 @@ void checkTracks(Context& ctx, const Song& song) {
         if (!validEnum(inst.kind, InstrumentKind::Pitched)) {
             failMsg(ctx, "has an unknown enum value");
         }
-        const TrackMix& mix = track.mix();
         const bool badHeader = !isMidi(inst.midiProgram) ||
                                !inClosedRange(inst.writtenOffset, -kMidiMax, kMidiMax) ||
-                               !std::isfinite(mix.volume) || mix.volume < 0.0 || mix.volume > 1.0 ||
-                               !std::isfinite(mix.pan) || mix.pan < -1.0 || mix.pan > 1.0;
+                               !mixAccepted(track.mix());
         if (badHeader) {
             failTrackHeader(ctx, track);
         }

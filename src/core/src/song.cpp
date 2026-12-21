@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/placed_changes.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -390,13 +391,7 @@ void Track::setMidiProgram(int program) {
 }
 
 void Track::setMix(const TrackMix& mix) {
-    // Written so that NaN fails too.
-    if (!(mix.volume >= 0.0 && mix.volume <= 1.0)) {
-        throw std::invalid_argument("Track: volume must be from 0 to 1");
-    }
-    if (!(mix.pan >= -1.0 && mix.pan <= 1.0)) {
-        throw std::invalid_argument("Track: pan must be from -1 to 1");
-    }
+    checkMix(mix);
     mix_ = mix;
 }
 
@@ -556,34 +551,18 @@ void Song::swapMixChanges(std::size_t index, std::vector<MixChange>& changes) {
             throw std::invalid_argument(
                 std::format("Song: a mix change outside measure {}", change.measure + 1));
         }
-        // Written so that NaN fails too.
-        switch (change.parameter) {
-        case MixParameter::Volume:
-            if (!(change.value >= 0.0 && change.value <= 1.0)) {
-                throw std::invalid_argument("Song: volume must be from 0 to 1");
-            }
-            break;
-        case MixParameter::Pan:
-            if (!(change.value >= -1.0 && change.value <= 1.0)) {
-                throw std::invalid_argument("Song: pan must be from -1 to 1");
-            }
-            break;
-        case MixParameter::ReverbSend:
-        case MixParameter::DelaySend:
-            if (!(change.value >= 0.0 && change.value <= 1.0)) {
-                throw std::invalid_argument("Song: a send must be from 0 to 1");
-            }
-            break;
-        case MixParameter::Program:
-            if (!(change.value >= 0.0 && change.value <= 127.0) ||
-                change.value != std::floor(change.value) || change.gradual) {
-                throw std::invalid_argument(
-                    "Song: a program change is a General MIDI program from 0 to 127, at once");
-            }
-            if (target.instrument().kind == InstrumentKind::Percussion) {
-                throw std::invalid_argument("Song: a drum track plays the kit, not a program");
-            }
-            break;
+        const MixParameterFacts& row = mixParameterFacts(change.parameter);
+        if (!row.accepts(change.value) || (change.gradual && !row.mayBeGradual)) {
+            throw std::invalid_argument(
+                row.role == MixRole::Sound
+                    ? std::format("Song: a program change is a General MIDI program from {} to "
+                                  "{}, at once",
+                                  row.low, row.high)
+                    : std::format("Song: {} must be from {} to {}", nameOf(change.parameter),
+                                  row.low, row.high));
+        }
+        if (row.role == MixRole::Sound && target.instrument().kind == InstrumentKind::Percussion) {
+            throw std::invalid_argument("Song: a drum track plays the kit, not a program");
         }
         if (i > 0 && !mixChangeBefore(changes[i - 1], change)) {
             throw std::invalid_argument(

@@ -3,6 +3,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/io/midi.hpp>
 
 #include "archive.hpp"
@@ -110,22 +111,18 @@ struct Source {
     std::vector<std::pair<std::int64_t, core::Tuning>> retunings{}; // by tick
 };
 
-// A controller's value as TrackMix holds it: volume / 127; pan with 64 the
+// A controller's value as the model holds it: volume / 127; pan with 64 the
 // centre, 1 (or 0) hard left and 127 hard right; a send is its controller / 127
-// (a level, ADR-0347). A program is itself.
+// (a level, ADR-0347); in the parameter's range (core::mixParameterFacts()). A
+// program is itself.
 double mixValueOf(core::MixParameter parameter, int value) {
-    switch (parameter) {
-    case core::MixParameter::Volume:
-        return static_cast<double>(value) / 127.0;
-    case core::MixParameter::Pan:
-        return std::clamp(static_cast<double>(value - 64) / 63.0, -1.0, 1.0);
-    case core::MixParameter::ReverbSend:
-    case core::MixParameter::DelaySend:
-        return std::clamp(static_cast<double>(value) / 127.0, 0.0, 1.0);
-    case core::MixParameter::Program:
-        break;
+    const core::MixParameterFacts& row = core::mixParameterFacts(parameter);
+    if (row.role == core::MixRole::Sound) {
+        return static_cast<double>(value);
     }
-    return static_cast<double>(value);
+    const double raw = parameter == core::MixParameter::Pan ? static_cast<double>(value - 64) / 63.0
+                                                            : static_cast<double>(value) / 127.0;
+    return std::clamp(raw, row.low, row.high);
 }
 
 template <typename T>

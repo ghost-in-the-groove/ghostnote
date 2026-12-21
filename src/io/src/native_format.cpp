@@ -3,6 +3,7 @@
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/rig_library.hpp>
@@ -2965,13 +2966,15 @@ private:
                 // Exactly one of the parameters' keys, by the parameter's name.
                 std::optional<MixParameter> parameter;
                 double value = 0.0;
-                for (const MixParameter candidate :
-                     {MixParameter::Volume, MixParameter::Pan, MixParameter::ReverbSend,
-                      MixParameter::DelaySend}) {
-                    const double low = candidate == MixParameter::Pan ? -1.0 : 0.0;
+                for (std::size_t p = 0; p < kEnumCount<MixParameter>; ++p) {
+                    const auto candidate = static_cast<MixParameter>(p);
+                    const core::MixParameterFacts& row = core::mixParameterFacts(candidate);
+                    if (row.role == core::MixRole::Sound) {
+                        continue; // a program change has its own list
+                    }
                     const std::string key(nameOf(candidate));
                     if (const std::optional<double> found =
-                            optionalNumberIn(entry, key.c_str(), low, 1.0)) {
+                            optionalNumberIn(entry, key.c_str(), row.low, row.high)) {
                         if (parameter) {
                             parameter.reset();
                             break;
@@ -2993,16 +2996,19 @@ private:
         }
         if (programs != nullptr) {
             Scope where(*this, "programChanges");
+            const MixParameterFacts& program = mixParameterFacts(MixParameter::Program);
             forEach(programs, [&](std::size_t, yyjson_val* entry) {
                 if (!yyjson_is_obj(entry)) {
                     fail("expected an object");
                 }
                 const auto m = static_cast<std::size_t>(integer(entry, "measure", 0, last));
-                changes.push_back(MixChange{
-                    .measure = m,
-                    .offset = offset(entry),
-                    .parameter = MixParameter::Program,
-                    .value = static_cast<double>(integer(entry, "program", 0, core::kMidiMax))});
+                changes.push_back(
+                    MixChange{.measure = m,
+                              .offset = offset(entry),
+                              .parameter = MixParameter::Program,
+                              .value = static_cast<double>(
+                                  integer(entry, "program", static_cast<std::int64_t>(program.low),
+                                          static_cast<std::int64_t>(program.high)))});
             });
         }
         Scope where(*this, entries != nullptr ? "mixChanges" : "programChanges");

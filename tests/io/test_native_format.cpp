@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/commands.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
+#include <ghostnote/core/names.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/io/native_format.hpp>
 
@@ -651,6 +653,42 @@ TEST_CASE("Send changes are written by the name of the send they set (ADR-0456)"
           std::string::npos);
     CHECK(error(R"([{"measure":0,"reverb-send":0.5},{"measure":0,"reverb-send":1}])")
               .find("two reverb-send changes") != std::string::npos);
+}
+
+TEST_CASE("Every mix parameter's change survives the native format at both ends of its range",
+          "[io][native]") {
+    for (std::size_t p = 0; p < core::kEnumCount<core::MixParameter>; ++p) {
+        const auto parameter = static_cast<core::MixParameter>(p);
+        const core::MixParameterFacts& row = core::mixParameterFacts(parameter);
+        CAPTURE(core::nameOf(parameter));
+        core::Song song;
+        song.addTrack(preset("piano"));
+        song.appendMeasures(2);
+        song.setMixChanges(0, {{.measure = 0,
+                                .offset = core::Fraction(1, 2),
+                                .parameter = parameter,
+                                .value = row.low},
+                               {.measure = 1, .parameter = parameter, .value = row.high}});
+        const auto loaded = songFromJson(songToJson(song));
+        REQUIRE(loaded.has_value());
+        CHECK(loaded->track(0).mixChanges() == song.track(0).mixChanges());
+
+        // A step past either end is refused when the file is read.
+        const auto refused = [&](double value) {
+            const std::string change =
+                row.role == core::MixRole::Sound
+                    ? std::format(R"("programChanges":[{{"measure":0,"program":{}}}])", value)
+                    : std::format(R"("mixChanges":[{{"measure":0,"{}":{}}}])",
+                                  core::nameOf(parameter), value);
+            const std::string text =
+                R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"tracks":[)"
+                R"({"name":"P","instrument":{"kind":"pitched"},)" +
+                change + R"(,"staves":[{"clef":"treble"}]}]})";
+            return !songFromJson(text).has_value();
+        };
+        CHECK(refused(row.low - 1.0));
+        CHECK(refused(row.high + 1.0));
+    }
 }
 
 TEST_CASE("Program changes are written apart from the volume and pan changes", "[io][native]") {

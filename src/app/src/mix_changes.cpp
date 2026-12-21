@@ -2,6 +2,7 @@
 #include "mix_changes.hpp"
 
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 
 #include <QPointF>
@@ -23,7 +24,9 @@ namespace {
 /// Where `value` of `parameter` stands on its lane, from the top: volume up
 /// from the bottom, pan up for left.
 double laneHeight(core::MixParameter parameter, double value) {
-    return parameter == core::MixParameter::Volume ? 1.0 - value : (1.0 + value) / 2.0;
+    const core::MixParameterFacts& row = core::mixParameterFacts(parameter);
+    const double unit = (value - row.low) / (row.high - row.low);
+    return parameter == core::MixParameter::Volume ? 1.0 - unit : unit;
 }
 
 } // namespace
@@ -31,8 +34,8 @@ double laneHeight(core::MixParameter parameter, double value) {
 std::optional<core::MixParameter> laneParameter(const QString& name) {
     const std::optional<core::MixParameter> parameter =
         core::parseName<core::MixParameter>(name.toStdString());
-    if (parameter == core::MixParameter::Program) {
-        return std::nullopt; // no lane for them: the score draws the sound
+    if (parameter && core::mixParameterFacts(*parameter).role == core::MixRole::Sound) {
+        return std::nullopt; // no lane for it: the score draws the sound
     }
     return parameter;
 }
@@ -88,8 +91,8 @@ std::optional<std::size_t> mixChangeIn(const core::Song& song, std::size_t track
 }
 
 double mixValue(core::MixParameter parameter, double value) {
-    const double low = parameter == core::MixParameter::Pan ? -1.0 : 0.0;
-    return std::round(std::clamp(value, low, 1.0) * 100.0) / 100.0;
+    const core::MixParameterFacts& row = core::mixParameterFacts(parameter);
+    return std::round(std::clamp(value, row.low, row.high) * 100.0) / 100.0;
 }
 
 std::vector<core::MixChange> withMixAt(const core::Song& song, std::size_t track,

@@ -206,7 +206,7 @@ folder. Stopping it closes existing connections and removes its file.
 | `qml/Icons.qml` | The interface's icons, one family of line drawings on a 24 x 24 grid, each an SVG path that `Icon.qml` draws at one size and one width. |
 | `qml/Scroll.qml` | The scroll bar of the panels and the lists: slim, shown whenever there is more than fits. |
 | `qml/Logo.qml` | The Ghostnote logo, drawn as shapes (ADR-0227): two quarter rests, the eyes of the Ghost in the Groove ghost, between the engraved parentheses of a ghost note, the app icon's drawing without its tile. `color` paints the eyes and the name, `bracketColor` the parentheses, drawn thinner when they are light; `named: false` leaves out the name, which otherwise follows the mark with its letters drawn from the Fraunces typeface. |
-| `qml/PublisherLogo.qml` | The ghost of Ghost in the Groove, the publisher, in one `color`, its eyes the logo's two quarter rests cut out of it (ADR-0227); the About dialog shows it beside the copyright. |
+| `qml/PublisherLogo.qml` | The ghost of Ghost in the Groove, with two quarter rests for eyes (ADR-0227). It appears in About and in the chat panel. |
 | `qml/Elevation.qml` | The shadow under what floats over the score (menus, popups, errors). |
 | `qml/IconButton.qml` | A square tool button with soft corners showing an icon (`Icon.qml`), with a tooltip that ends with its `keys` when it has some; checked, it shows in the accent; `nightBar` gives it the command bar's colours; the Tab key reaches it, and a click leaves the keyboard where it was. |
 | `qml/SignatureFields.qml` | Time signature, key signature and mode fields, shared by the song panel, the measure popup and the card of a symbol, which shows the one it is for (`showTime`, `showKey`). |
@@ -482,12 +482,15 @@ keychain the key lasts for this run.
 View ▸ Chat actions lists the conversation controls. Bind them like the
 other menu commands in Keys. When a sentence matches no command, the
 palette offers **Ask in the chat**. Enter copies the words into the
-composer for review. Only Send starts the turn.
+composer for review. A starter question also fills the draft for editing.
+Without a service, Enter on a draft opens the picker. Choosing a service
+keeps the draft. Press Enter or Send to submit it, or Shift+Enter for a new line.
 
-The service picker lives next to Send. **Local or other model** opens
-discovered servers, OpenCode and the custom connection form. The plus
-button selects the context and the eye previews what the message includes.
-The starter questions fill the draft for review.
+The service picker stays beside Send. **Local or other model** opens
+discovered servers, OpenCode and the custom connection form. Above the
+draft, choose the context, preview it with the eye or use @ to name a
+track, section or measure. Scroll up to read older messages while replies
+arrive. **Latest message** resumes following the conversation.
 
 When a note edit asks for permission, **Original** and **Proposal** compare
 the first changed staff, up to four adjacent measures and 256 notes per

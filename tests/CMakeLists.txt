@@ -150,6 +150,7 @@ if(TARGET ghostnote)
   ghostnote_add_unit_tests(app MAIN app/main.cpp
     LIBRARIES ghostnote_app_qml ghostnote_app_qmlplugin ghostnote_app_icon
     DL_PATHS "$<TARGET_FILE_DIR:Qt6::Core>")
+  target_sources(ghostnote_app_tests PRIVATE chat/panel.cpp)
   # Catch2 registers these cases at test time. Apply their scheduling rules afterwards.
   set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake"

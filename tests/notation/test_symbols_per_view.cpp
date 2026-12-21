@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -41,6 +42,7 @@ using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Trill;
 using ghostnote::core::Tuning;
+using ghostnote::notation::capHeight;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::EngravingFont;
@@ -231,8 +233,10 @@ TEST_CASE("Symbols per view: articulations over the tablature only when it stand
     CHECK_THAT(centre(wedge), WithinAbs(frets[3].origin.x, 1e-6));
     CHECK(bottom(dot) < 0.0);
     CHECK(bottom(accent) < top(dot));
-    // Clear of a number on the top string, whose digits reach over the staff.
-    CHECK(bottom(line) < bottom(dot));
+    // All on one baseline, clear of a number on the top string, whose digits
+    // reach over the staff.
+    CHECK_THAT(bottom(line), WithinAbs(bottom(dot), 1e-6));
+    CHECK(bottom(line) < frets[1].origin.y - capHeight(frets[1].size));
 
     // With the standard notation over it, that staff has them.
     const DisplayList both = bothViews(song);
@@ -260,14 +264,19 @@ TEST_CASE("Symbols per view: articulations keep clear of arcs, prebends and ferm
     const auto marks = glyphs(list, Role::Articulation);
     REQUIRE(marks.size() == 4);
     const auto letters = texts(list, Role::Technique);
-    REQUIRE(contents(letters) == std::vector<std::string>{"H"});
+    REQUIRE(contents(letters) == std::vector<std::string>{"h"});
+    // The hammer-on's arc rises from the top string: the marks clear it.
+    std::vector<CurveItem> arcs;
+    std::ranges::copy_if(list.curves, std::back_inserter(arcs),
+                         [](const CurveItem& item) { return item.role == Role::Slur; });
+    REQUIRE(arcs.size() == 1);
+    const double crest = arcs[0].from.y + (arcs[0].control1.y - arcs[0].from.y) * 0.75;
     for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
-        CHECK(bottom(marks[i]) < letters[0].origin.y - 0.7 * letters[0].size);
+        CHECK(bottom(marks[i]) < crest);
     }
     const auto frets = texts(list, Role::FretNumber);
     REQUIRE(frets.size() == 4);
     CHECK(right(marks[2]) < frets[2].origin.x); // the prebend's line rises from the number
-    CHECK(bottom(marks[3]) > bottom(marks[0])); // no arc there
     const auto fermatas = glyphs(list, Role::Fermata);
     REQUIRE(fermatas.size() == 1);
     CHECK(bottom(fermatas[0]) < top(marks[3]));
@@ -308,17 +317,18 @@ TEST_CASE("Symbols per view: an ornament is written once, the tablature adding i
                               {ornamented(Ornament::UpperMordent)},
                               {ornamented(Ornament::Turn)},
                               {ornamented(Ornament::InvertedTurn)}});
-    const std::vector<std::string> frets{"(3)", "(7)", "(7 3)", "(3 7)"};
 
     const DisplayList alone = tabAlone(song);
     CHECK(glyphs(alone, Role::Technique).size() == 4);
-    CHECK(contents(texts(alone, Role::Technique)) == frets);
+    // Over the sign, which says what they are.
+    CHECK(contents(texts(alone, Role::Technique)) ==
+          std::vector<std::string>{"3", "7", "7 3", "3 7"});
 
     const DisplayList both = bothViews(song);
     CHECK(glyphs(both, Role::Ornament).size() == 4);
     CHECK(glyphs(both, Role::Technique).empty());
     const auto labels = texts(both, Role::Technique);
-    CHECK(contents(labels) == frets);
+    CHECK(contents(labels) == std::vector<std::string>{"(3)", "(7)", "(7 3)", "(3 7)"});
     for (const TextItem& label : labels) {
         CHECK(label.origin.y < both.staves[1].y);
     }
@@ -343,7 +353,7 @@ TEST_CASE("Symbols per view: the frets of close ornaments do not run into each o
     for (const DisplayList& list : {tabAlone(song), bothViews(song)}) {
         const auto labels = texts(list, Role::Technique);
         for (std::size_t i = 1; i < labels.size(); ++i) {
-            // "(14 10)" is over five digits wide.
+            // "14 10" is over five digits wide.
             CHECK(labels[i].origin.x - labels[i - 1].origin.x > 2.5 * labels[i].size);
         }
     }

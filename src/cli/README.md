@@ -115,6 +115,7 @@ ghostnote-cli [--json] sfz [--no-samples] <FILE.sfz>              # what Ghostno
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
                            [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
+                           [--symbols SYMBOL=DRAWING,...]
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
@@ -439,7 +440,13 @@ as the notation engine does (ADR-0012, ADR-0013), from measure `--first`
 (`--view tab`, fretted staves only) or both, notation above tablature.
 `--tracks` takes whole tracks instead (every staff of each, tablature only where
 a staff has a tuning); `--track-view 0=tab,2=both` shows some of them another
-way than `--view`, as each track of the app shows its own way (ADR-0418). `--layout line` (the default) puts the measures on one
+way than `--view`, as each track of the app shows its own way (ADR-0418).
+`--symbols` chooses the drawing of the symbols that have several (ADR-0476):
+`vibrato` (`string`, `above`), `bend` (`height`, `level`), `legato` (`letter`,
+`arc`), `slide` (`straight`, `curved`), `tie` (`number`, `arc`), `ornament`
+(`fret`, `sign`), `palm-mute` (`bar`, `dashes`, `sleeve`), `let-ring` (`line`,
+`arcs`) and `stroke` (`signs`, `arrows`), the first of each unless given;
+`"symbols"` then says what each is drawn as. `--layout line` (the default) puts the measures on one
 line at their natural spacing; `--layout page` breaks them into systems on
 pages of the song's layout settings (ADR-0153), or of `--paper` with staff
 spaces `--staff-space` mm apart and `--margin` mm margins where those are

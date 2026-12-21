@@ -5,6 +5,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/notation/symbol_drawings.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,7 @@ struct StaffSelection {
     std::size_t staff = 0;
     StaffView view = StaffView::Standard;
     TabRhythm tabRhythm = TabRhythm::Auto;
+    SymbolDrawings drawings{}; ///< the reader's (ADR-0476), one for every staff they see
     friend bool operator==(const StaffSelection&, const StaffSelection&) = default;
 };
 

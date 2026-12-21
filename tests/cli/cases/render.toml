@@ -131,12 +131,12 @@ exit = 2
 [[case]]
 name = 'render_tab'
 run = '--json render {corpus}/gp/guitar-techniques.gp --view tab'
-stdout = '"view":"tab",.*"notehead":0,"accidental":0,"dot":1,"stem":11,"flag":1,"beam":1,"rest":1,"fretNumber":12,"tie":0,"slur":1,"technique":4,"bend":3,"slide":1,"vibrato":6,.*"staves":\[{"track":0,"staff":0,"view":"tablature","x":0,"y":0,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\].*"texts":\[{"text":"0","role":"fretNumber",.*{"text":"<12>",.*{"text":"P\.M\.",.*{"text":"full","role":"bend"'
+stdout = '"view":"tab",.*"notehead":0,"accidental":0,"dot":1,"stem":11,"flag":1,"beam":1,"rest":1,"fretNumber":12,"tie":1,"slur":1,"technique":4,"bend":4,"slide":2,"vibrato":6,.*"staves":\[{"track":0,"staff":0,"view":"tablature","x":0,"y":0,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\].*"texts":\[{"text":"0","role":"fretNumber",.*{"text":"<12>",.*{"text":"P\.M\.",.*{"text":"1","role":"bend"'
 
 [[case]]
 name = 'render_both'
 run = '--json render {corpus}/gp/guitar-techniques.gp --view both'
-stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":1,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
+stdout = '"notehead":12,.*"rest":1,"fretNumber":12,"tie":2,.*"articulation":2,"measureNumber":0,"credit":0,"trackName":0,"repeat":9,"volta":7,"tuplet":1,"tempo":4,"dynamic":3,"navigation":0,"section":0,"brace":0,"arpeggio":0,"hairpin":4,"chord":55,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0},"systems":\[{"firstMeasure":0,"measureCount":3,"x":0,"y":0,.*"staves":\[{"track":0,"staff":0,"view":"standard","x":0,"y":0,"width":[1-9][0-9.]*,"height":4,"lines":5},{"track":0,"staff":0,"view":"tablature","x":0,"y":[1-9][0-9.]*,"width":[1-9][0-9.]*,"height":7\.5,"lines":6}\]'
 
 [[case]]
 name = 'render_tab_svg'
@@ -485,6 +485,18 @@ makes = 'cli-tab-rhythm.ghost'
 name = 'render_track_tab_rhythm_two_tracks'
 run = '--json render {out}/cli-tab-rhythm.ghost --tracks all --view both --track-tab-rhythm 0=show,1=hide --layout page --issues'
 stdout = '"tabRhythm":"auto","tabRhythms":\[{"track":0,"staff":0,"choice":"show","shown":true},{"track":1,"staff":0,"choice":"hide","shown":false}\].*"issues":\[\]'
+
+# How the symbols with several drawings are drawn (ADR-0476), each reported.
+[[case]]
+name = 'render_symbols'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbols palm-mute=dashes,legato=arc'
+stdout = '"symbols":{"vibrato":"string","bend":"height","legato":"arc","slide":"straight","tie":"number","ornament":"fret","palm-mute":"dashes","let-ring":"line","stroke":"signs"}'
+
+[[case]]
+name = 'render_symbols_unknown'
+run = 'render {corpus}/gp/guitar-techniques.gp --view tab --symbols vibrato=wavy'
+exit = 2
+stderr = '--symbols: not SYMBOL=DRAWING,\.\.\. as in vibrato=string\|above, .*palm-mute=bar\|dashes\|sleeve.*: vibrato=wavy'
 
 [[case]]
 name = 'render_track_tab_rhythm_needs_tracks'

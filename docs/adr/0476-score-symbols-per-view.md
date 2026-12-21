@@ -42,6 +42,32 @@ Players also asked to choose how a symbol is drawn and its colour.
   turn names two, in the order they are played. A fret under the open string is
   not written, nor one that would run into the next ornament.
 
+**How they are drawn.** The first drawing of each is what a reader who chose
+nothing sees:
+
+| Symbol | Drawings |
+|---|---|
+| Vibrato | A wave of the string itself; a wave over the staff |
+| Bend | An arrow the higher the farther the string is bent; arrows that end level |
+| Hammer-on, pull-off | "h" or "p" between the numbers and an arc; the arc |
+| Slide into or out of a note | Straight; curved |
+| Tie | The tied number, small, and the tie; the tie |
+| Mordent, turn | The sign with its frets over it; the sign |
+| Palm mute | "P.M." once and a bar; a dashed line; a sleeve round the numbers |
+| Let ring | Its words and a line that opens at the end; an open arc from each note |
+| Pick stroke | The signs of a bow; arrows |
+
+A symbol with one good drawing (the whammy bar, a trill, a harmonic, an
+articulation) offers no choice. A wave of the string needs room beside the number
+and nothing else leaving it: with a bend, a slide or a hammer-on, or on a short
+note, it goes over the staff.
+
+**The marks over a tablature share heights.** Each kind keeps one baseline along
+a line, on the lowest height where its marks clear those of the kinds under it.
+Fixed lanes gave a "P.M." and a pick stroke at the other end of the line two
+heights of their own, and pushed the staves apart. This replaces the lanes and
+the dashed runs of ADR-0190 on tablature.
+
 **One choice serves the three views.** The drawing of a symbol and its colour are
 preferences of the application, not of the song: the same file reads alike to the
 person who opens it, whoever wrote it. A drawing that needs a string (a wave along

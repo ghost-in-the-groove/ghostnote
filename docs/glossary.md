@@ -28,6 +28,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | muelle | spring | `Spring` | The space after a column of notes: an ideal length and the least its ink needs (ADR-0014) |
 | créditos | credits | `Role::Credit` | Title, subtitle, artist, words and music by, copyright and page numbers |
 | lista de visualización | display list | `DisplayList` | What layout produces: glyphs, lines, beams, text and curves in staff spaces (ADR-0012) |
+| fila de técnicas | technique row | `Row`, `TechniqueRows` | Marks of one kind over a tablature, on one baseline; rows share a height where their marks do not meet (ADR-0476) |
+| dibujo de un símbolo | symbol drawing | `SymbolDrawings`, `kSymbolChoices` | One of the ways a symbol can be drawn, such as a vibrato as a wave of its string or over the staff; a preference of the reader, not part of the song (ADR-0476) |
 | carril de técnicas | technique lane | `Lane` | Band above a staff for palm mute, let ring, vibrato... (ADR-0013) |
 | clave | clef | `Clef` | A staff's clef; a measure can change it until the next change, `Staff::clefAt()` (ADR-0087) |
 | compás (unidad) | measure | `Measure` | Not "bar"; one staff's content |

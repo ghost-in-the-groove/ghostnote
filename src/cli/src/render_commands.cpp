@@ -19,6 +19,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 #include <ghostnote/notation/symbol.hpp>
+#include <ghostnote/notation/symbol_drawings.hpp>
 
 #include "common.hpp"
 #include <CLI/CLI.hpp>
@@ -60,6 +61,8 @@ struct RenderOptions {
     // TRACK=VIEW: a track of `tracks` shown another way than `view` (ADR-0418).
     std::vector<std::string> trackViews;
     std::string tabRhythm = "auto";
+    // SYMBOL=DRAWING: how the symbols with several drawings are drawn (ADR-0476).
+    std::string symbols;
     // TRACK=MODE: a track of `tracks` with another tab rhythm mode than `tabRhythm` (SE-21).
     std::vector<std::string> trackTabRhythms;
     std::string layout = "line";
@@ -584,6 +587,18 @@ constexpr std::string_view tabRhythmName(notation::TabRhythm mode) noexcept {
     return "auto";
 }
 
+// "vibrato=string|above, bend=height|level...".
+std::string symbolChoicesHelp() {
+    std::string text;
+    for (const notation::SymbolChoice& choice : notation::kSymbolChoices) {
+        text += std::format("{}{}=", text.empty() ? "" : ", ", choice.symbol);
+        for (const std::string_view drawing : choice.drawings()) {
+            text += std::format("{}{}", text.ends_with('=') ? "" : "|", drawing);
+        }
+    }
+    return text;
+}
+
 // The staves to lay out, or a usage error.
 std::expected<std::vector<notation::StaffSelection>, std::string>
 selectStaves(const core::Song& song, const RenderOptions& options) {
@@ -734,12 +749,20 @@ int runRender(bool json, RenderOptions options) {
     if (!song) {
         return fail(song.error());
     }
-    const auto selection = selectStaves(*song, options);
+    auto selection = selectStaves(*song, options);
     if (!selection) {
         return usageError(selection.error());
     }
     if (selection->empty()) {
         return usageError("no staves to render");
+    }
+    const auto drawings = notation::SymbolDrawings::parse(options.symbols);
+    if (!drawings) {
+        return usageError(std::format("--symbols: not SYMBOL=DRAWING,... as in {}: {}",
+                                      symbolChoicesHelp(), options.symbols));
+    }
+    for (notation::StaffSelection& staff : *selection) {
+        staff.drawings = *drawings;
     }
     // The measure layouts the pages read (ADR-0152), for the issues.
     const core::MeasureLayouts& stored = song->measureLayouts(notation::layoutScope(*selection));
@@ -908,6 +931,13 @@ int runRender(bool json, RenderOptions options) {
         if (options.fitStaves) {
             out.field("staffSpace", staffSpace);
         }
+        if (!options.symbols.empty()) {
+            out.key("symbols").beginObject();
+            for (const notation::SymbolChoice& choice : notation::kSymbolChoices) {
+                out.field(choice.symbol, drawings->chosen(choice.symbol));
+            }
+            out.endObject();
+        }
         if (options.tabRhythm != "auto" || !options.trackTabRhythms.empty()) {
             out.field("tabRhythm", options.tabRhythm);
             out.key("tabRhythms").beginArray();
@@ -1057,14 +1087,15 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->add_option("--track-view", options->trackViews,
                          "TRACK=VIEW: a track of --tracks shown another way than --view")
             ->delimiter(',');
-        render
-            ->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm: auto, show or hide")
+        render->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm")
             ->check(CLI::IsMember({"auto", "show", "hide"}))
             ->capture_default_str();
         render
             ->add_option("--track-tab-rhythm", options->trackTabRhythms,
                          "TRACK=MODE: tab rhythm for a track of --tracks")
             ->delimiter(',');
+        render->add_option("--symbols", options->symbols,
+                           "SYMBOL=DRAWING,... for the symbols with several, as vibrato=above");
         render
             ->add_option("--layout", options->layout,
                          "line (one line, natural spacing), page (systems on pages), scroll "
@@ -1073,29 +1104,26 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->capture_default_str();
         render
             ->add_option("--paper", options->paper,
-                         "Page size: a4 or letter (default: the song's layout settings, A4 unless "
-                         "set)")
+                         "Page size (default: the song's, A4 unless set)")
             ->check(CLI::IsMember({"a4", "letter"}));
         render
             ->add_option("--staff-space", options->staffSpace,
                          "Staff space in mm (default: the song's, 1.75 unless set)")
             ->check(CLI::Range(0.5, 10.0));
-        render->add_flag("--fit-staves", options->fitStaves,
-                         "Shrink the staff space, as the app does, to fit two systems a page and "
-                         "each measure in the page's width");
+        render->add_flag(
+            "--fit-staves", options->fitStaves,
+            "Shrink the staff space to fit two systems a page and a measure in its width");
         render
             ->add_option("--margin", options->margin,
                          "Page margins in mm (default: the song's, 15 unless set)")
             ->check(CLI::Range(0.0, 100.0));
         render
             ->add_option("--width", options->width,
-                         "Width of the scroll and strips layouts in staff spaces (default: the "
-                         "paper's)")
+                         "Width of scroll and strips in staff spaces (default: the paper's)")
             ->check(CLI::PositiveNumber);
         render
             ->add_option("--strip-height", options->stripHeight,
-                         "Height of the strips layout's strips in staff spaces (default: the "
-                         "paper's)")
+                         "Height of a strip in staff spaces (default: the paper's)")
             ->check(CLI::PositiveNumber);
         render->add_option("--measures-per-system", options->measuresPerSystem,
                            "Measures in every system (default: as many as space evenly)");

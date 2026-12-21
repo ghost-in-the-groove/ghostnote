@@ -11,6 +11,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 
 #include "layout_common.hpp"
+#include "technique_rows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1140,7 +1141,7 @@ std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
         }
         writers.push_back(makeTabWriter(song, selection.track, selection.staff, font,
                                         !shows(selection, StaffView::Standard),
-                                        showsTabRhythm(selection, staves)));
+                                        showsTabRhythm(selection, staves), selection.drawings));
     }
     return writers;
 }

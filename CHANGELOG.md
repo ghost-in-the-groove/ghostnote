@@ -141,6 +141,9 @@ writes songs.
   and single-staff instruments, up to four voices per staff.
 - Tablature shown alone writes accents, staccato, tenuto, marcato and breath
   marks. A tied note has its tie, and only a ghost note is in parentheses.
+- Tablature draws the vibrato on its string, bends that rise as far as the
+  string is bent, a solid bar over palm mutes and a line that opens over notes
+  that ring. Marks that do not meet share a height, so staves sit closer.
 - A mordent or a turn on tablature names the frets it goes to. With standard
   notation over it, tablature writes just the frets of trills, mordents and turns.
 - Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON

@@ -75,6 +75,11 @@ also decides the tests `check --changed` runs.
 - **Headless first** (ADR-0003). Every feature is reachable from `ghostnote-cli` and
   verifiable by tests without a screen or speakers.
 
+The command bar samples note velocities from the played sequence on a
+sequence or width change. Playback moves a clip over the cached profile.
+The tempo graph places points in written time and maps ruler clicks back
+to the first played occurrence. Drag previews stay in the view until release.
+
 The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The piano roll reuses its pitch rows
 for both the keyboard and the labels inside notes. Visual grips leave the

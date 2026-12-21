@@ -69,6 +69,8 @@ class CaretEditor : public QObject {
     Q_PROPERTY(int caretPluck READ caretPluck NOTIFY caretChanged)
     Q_PROPERTY(QString caretFingeringLabel READ caretFingeringLabel NOTIFY caretChanged)
     Q_PROPERTY(QString caretPluckLabel READ caretPluckLabel NOTIFY caretChanged)
+    Q_PROPERTY(int voiceDynamic READ voiceDynamic NOTIFY caretChanged)
+    Q_PROPERTY(bool hasVoiceDynamic READ hasVoiceDynamic NOTIFY caretChanged)
     Q_PROPERTY(int caretDynamic READ caretDynamic NOTIFY caretChanged)
     Q_PROPERTY(int caretHarmonic READ caretHarmonic NOTIFY caretChanged)
     Q_PROPERTY(int caretTremolo READ caretTremolo NOTIFY caretChanged)
@@ -302,6 +304,10 @@ public:
     Q_INVOKABLE void nextPluck();
     /// The dynamic at the caret (ADR-0047), numbered as core::Dynamic (0 ppp
     /// to 7 fff): the notes there, or the last ones struck before them.
+    [[nodiscard]] int voiceDynamic() const;
+    [[nodiscard]] bool hasVoiceDynamic() const;
+    Q_INVOKABLE void setVoiceDynamic(int level);
+    Q_INVOKABLE void clearVoiceDynamic();
     [[nodiscard]] int caretDynamic() const;
     /// Sets a dynamic from the caret's notes to the next change of dynamic, as
     /// one undo step ("Change dynamic").

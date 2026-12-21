@@ -1,16 +1,93 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The song as one string along the lower edge of the command bar: what has
-// played is lit, the measure playing rides it as a fret number rides a string
-// of tablature, the measures are ticks, the sections inlays and the A-B loop
-// a band; a taller tick stands at the caret's measure. A click or a drag
-// moves playback there; from the keyboard, Left and Right move it a measure,
-// Home and End to the ends.
+// A seekable overview of the played song, including section names and A-B loop handles.
+import QtCore as Core
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 
 Item {
     id: root
+
+    property ScoreDocument document: null
+    property bool remember: false
+    property int mode: 0
+    property bool compact: true
+    property bool labels: true
+    property bool numbers: false
+    property bool highlight: true
+
+    Loader {
+        id: store
+
+        active: root.remember
+        sourceComponent: Core.Settings {
+            category: "SongTimeline"
+            property int mode: 0
+            property bool compact: true
+            property bool labels: true
+            property bool numbers: false
+            property bool highlight: true
+        }
+        onLoaded: {
+            root.mode = Math.max(0, Math.min(3, item.mode));
+            root.compact = item.compact;
+            root.labels = item.labels;
+            root.numbers = item.numbers;
+            root.highlight = item.highlight;
+        }
+    }
+
+    AppMenu {
+        id: options
+        objectName: "timelineOptions"
+        AppMenuItem { text: qsTr("Waveform"); chosen: root.mode === 0; onTriggered: root.mode = 0 }
+        AppMenuItem { text: qsTr("Dynamics"); chosen: root.mode === 1; onTriggered: root.mode = 1 }
+        AppMenuItem { text: qsTr("Sections"); chosen: root.mode === 2; onTriggered: root.mode = 2 }
+        AppMenuItem { text: qsTr("Measures"); chosen: root.mode === 3; onTriggered: root.mode = 3 }
+        AppMenuSeparator {}
+        AppMenuItem { text: qsTr("Compact"); chosen: root.compact; onTriggered: root.compact = !root.compact }
+        AppMenuItem {
+            text: qsTr("Section names")
+            chosen: root.labels
+            onTriggered: {
+                root.labels = !root.labels;
+                if (!root.labels)
+                    root.numbers = false;
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Number sections")
+            chosen: root.numbers
+            onTriggered: {
+                root.numbers = !root.numbers;
+                if (root.numbers)
+                    root.labels = true;
+            }
+        }
+        AppMenuItem {
+            text: qsTr("Highlight played part")
+            chosen: root.highlight
+            onTriggered: root.highlight = !root.highlight
+        }
+        AppMenuSeparator {}
+        AppMenuItem {
+            text: qsTr("Restore defaults")
+            onTriggered: {
+                root.mode = 0;
+                root.labels = root.compact = root.highlight = true;
+                root.numbers = false;
+            }
+        }
+        onClosed: {
+            if (store.item) {
+                store.item.mode = root.mode;
+                store.item.compact = root.compact;
+                store.item.numbers = root.numbers;
+                store.item.labels = root.labels;
+                store.item.highlight = root.highlight;
+            }
+        }
+    }
 
     /// Where playback stands and how long the song lasts, in seconds.
     property real position: 0
@@ -98,7 +175,7 @@ Item {
     readonly property real insetStart: Math.max(inset, startClear + 13)
     readonly property real reach: Math.max(1, width - insetStart - inset)
     /// The middle of the string, from the top of this item.
-    readonly property real lineY: height / 2
+    readonly property real lineY: (height + sectionHeight) / 2
 
     function xAt(seconds: real): real {
         return insetStart + reach * Math.max(0, Math.min(1, seconds / span));
@@ -309,10 +386,8 @@ Item {
             clearLoopPreview();
     }
 
-    // The string sits astride the toolbar edge. Keep its lower hit area clear
-    // of the entry tools and extend upwards into the section lane.
-    readonly property real sectionHeight: enabled ? Theme.fontCaption + 9 : 0
-    implicitHeight: 14
+    readonly property real sectionHeight: enabled && labels ? (compact ? 12 : 20) : 0
+    implicitHeight: compact ? (labels ? 24 : 14) : 64
     // Tab reaches it (ADR-0235).
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
@@ -343,35 +418,58 @@ Item {
         visible: root.activeFocus
     }
 
-    // The string, thicker under the pointer.
-    Rectangle {
-        id: string
+    readonly property bool needsProfile: enabled && mode < 2 && document !== null
+    onNeedsProfileChanged: resample.restart()
+    Timer {
+        id: resample
+        interval: 50
+        onTriggered: profile.levels = root.needsProfile
+                     ? profile.sample(root.document, Math.ceil(root.reach / 3)) : []
+    }
+    Connections {
+        target: root.document
+        function onSequenceChanged() { resample.restart(); }
+    }
+    onDocumentChanged: resample.restart()
+    onReachChanged: resample.restart()
+    Item {
+        x: root.insetStart
+        y: root.sectionHeight
+        width: root.reach
+        height: Math.max(1, root.height - y)
+        visible: root.enabled
 
-        property real thickness: area.containsMouse || area.pressed ? 4 : 2
-
-        width: parent.width
-        y: root.lineY - height / 2
-        height: thickness
-        color: Qt.alpha(Theme.lilac, 0.5)
-
-        Behavior on thickness {
-            NumberAnimation {
-                duration: Theme.quick
-                easing.type: Easing.OutCubic
+        SongProfile {
+            id: profile
+            anchors.fill: parent
+            mode: root.mode
+            ink: Qt.alpha(Theme.pearl, 0.4)
+        }
+        Item {
+            visible: root.highlight
+            clip: true
+            width: parent.width * Math.min(1, root.position / root.span)
+            height: parent.height
+            SongProfile {
+                width: root.reach
+                height: parent.height
+                levels: profile.levels
+                mode: root.mode
+                ink: Theme.lilac
             }
         }
     }
 
     // A tick where each measure starts.
     Repeater {
-        model: root.enabled ? root.ticks : []
+        model: root.enabled && root.mode === 3 ? root.ticks : []
 
         delegate: Rectangle {
             required property real modelData
             required property int index
 
             x: Math.round(root.xAt(modelData))
-            y: root.lineY - height
+            y: root.lineY - height / 2
             width: 1
             height: (index + 1) % 4 === 0 ? 11 : 6
             color: Qt.alpha(Theme.lilac, 0.55)
@@ -389,15 +487,6 @@ Item {
         height: 12
         radius: 1
         color: Theme.pearl
-    }
-
-    // What has played.
-    Rectangle {
-        visible: root.enabled && root.moved
-        width: root.xAt(root.position)
-        y: string.y
-        height: string.height
-        color: Theme.lilac
     }
 
     // The A-B loop: A to B, or a mark at A while B is still to come.
@@ -421,7 +510,7 @@ Item {
         id: timeMarks
 
         readonly property real step: Math.max(1, Math.ceil(root.duration * 100 / root.reach))
-        model: root.enabled && !root.sections.length ? Math.floor(root.duration / step) : 0
+        model: root.enabled && root.labels && !root.sections.length ? Math.floor(root.duration / step) : 0
 
         delegate: PlainLabel {
             required property int index
@@ -429,7 +518,7 @@ Item {
             objectName: "timeMark" + index
             readonly property real seconds: index * timeMarks.step
             x: root.xAt(seconds)
-            y: root.lineY - root.sectionHeight - 11
+            y: 0
             text: root.clock(seconds)
             font.pixelSize: Theme.fontCaption
             color: Theme.pearlSoft
@@ -450,20 +539,37 @@ Item {
                                          ? root.xAt(root.sections[index + 1].seconds)
                                          : root.width - root.inset
 
-            x: root.xAt(modelData.seconds) - width / 2
-            y: root.lineY - height / 2
-            width: 6
-            height: 6
-            radius: 3
-            color: Theme.pearl
+            x: root.xAt(modelData.seconds)
+            y: 0
+            width: 1
+            height: root.height
+            color: Theme.nightLine
+
+            Rectangle {
+                visible: root.mode === 2
+                x: 2
+                y: root.sectionHeight
+                height: Math.max(1, root.height - y - 1)
+                width: Math.max(0, section.endX - section.x - 4)
+                radius: 2
+                color: Qt.alpha(Theme.pearl, 0.13)
+                Rectangle {
+                    visible: root.highlight
+                    width: Math.min(parent.width, Math.max(0, root.xAt(root.position) - section.x - 2))
+                    height: parent.height
+                    radius: 2
+                    color: Qt.alpha(Theme.lilac, 0.45)
+                }
+            }
 
             PlainLabel {
                 objectName: "sectionName" + section.index
-                x: section.width / 2
-                y: -root.sectionHeight - 8
-                width: Math.max(0, section.endX - section.x - x - 6)
-                visible: width >= Theme.fontCaption * 2
-                text: section.modelData.name
+                x: 5
+                y: 0
+                width: Math.max(0, section.endX - section.x - x - 4)
+                visible: root.labels && width >= Theme.fontCaption * 2
+                text: (root.numbers ? (root.measureAtSeconds(section.modelData.seconds) + 1) + " · " : "")
+                      + section.modelData.name
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 font.pixelSize: Theme.fontCaption
@@ -472,32 +578,18 @@ Item {
         }
     }
 
-    // The measure at the position, on the string: outlined while the song
-    // stands at its start, filled once playback has moved.
     Rectangle {
-        readonly property bool lit: root.moved || area.pressed
-
-        visible: root.enabled && root.marker.length > 0
-        x: Math.round(root.xAt(root.position) - width / 2)
-        y: Math.round(root.lineY - height / 2)
-        width: Math.max(22, markerLabel.implicitWidth + 10)
-        height: 14
-        radius: 4
-        color: lit ? Theme.accent : Theme.night
-        border.width: lit ? 0 : 1
-        border.color: Theme.lilac
-
-        Label {
-            id: markerLabel
-
-            anchors.centerIn: parent
-            text: root.marker
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.features: {
-                "tnum": 1
-            }
-            color: parent.lit ? Theme.accentText : Theme.lilac
+        visible: root.enabled
+        x: root.xAt(root.position) - 1
+        width: 2
+        height: root.height
+        color: Theme.lilac
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 6
+            height: 6
+            rotation: 45
+            color: Theme.lilac
         }
     }
 
@@ -538,22 +630,26 @@ Item {
         id: area
 
         anchors.fill: parent
-        anchors.topMargin: -root.sectionHeight - 5
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         enabled: root.enabled
         hoverEnabled: true
         preventStealing: true
         // The name jumps to the section start. Dragging or clicking on
         // the string itself still seeks to the exact pointer position.
         function overNames(pointerY: real): bool {
-            return pointerY + area.y < root.lineY - 12;
+            return pointerY < root.sectionHeight;
         }
         onPressed: mouse => {
+            if (mouse.button === Qt.RightButton) {
+                options.popup(root, mouse.x, mouse.y);
+                return;
+            }
             const seconds = root.secondsAt(mouse.x);
             const mark = overNames(mouse.y) ? root.sectionAt(seconds) : null;
             root.seekRequested(mark ? mark.seconds : seconds);
         }
         onPositionChanged: mouse => {
-            if (pressed)
+            if (pressedButtons & Qt.LeftButton)
                 root.seekRequested(root.secondsAt(mouse.x));
         }
     }

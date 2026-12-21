@@ -1625,6 +1625,7 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] The meters shown in the lower panel (the strip at the end of the
         Effects tab's chain, ADR-0413; the utility's own view too, ADR-0449)
   - [x] Effects console with linked channel strips, returns, stereo meters,
+        score navigation, triangular pan controls, independent side racks,
         a collapsible inspector and editable automation for the track mix,
         sends and effect parameters
   - [x] Instrument icons chosen per track and shared across the console,

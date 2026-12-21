@@ -849,6 +849,15 @@ Rectangle {
                         height: 14
                         color: Theme.line
                     }
+                    ConsoleButton {
+                        id: previousPart
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: toolRow.chooserRoom >= 174 && effectsPaneLoader.item?.mode === 0
+                        path: Icons.chevronRight
+                        contentItem.rotation: 180
+                        hint: qsTr("Previous track (←)")
+                        onClicked: effectsPaneLoader.item.walk(-1)
+                    }
                     Picker {
                         id: chainPicker
                         readonly property var chains: ["track", "reverb", "delay", "master"]
@@ -868,7 +877,8 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         // 180 px when there is room, less beside the window's
                         // own buttons in a narrow panel.
-                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom))
+                        implicitWidth: Math.max(40, Math.min(180, toolRow.chooserRoom
+                            - (previousPart.visible ? previousPart.width + nextPart.width + 12 : 0)))
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
@@ -882,6 +892,14 @@ Rectangle {
                             root.effects.chain = chains[index];
                         }
                         Accessible.name: qsTr("Chain of effects")
+                    }
+                    ConsoleButton {
+                        id: nextPart
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: previousPart.visible
+                        path: Icons.chevronRight
+                        hint: qsTr("Next track (→)")
+                        onClicked: effectsPaneLoader.item.walk(1)
                     }
                 }
             }

@@ -3141,8 +3141,62 @@ void Startup::queueLowerPanel() {
                       "typed track volume did not undo");
             }
         }
-        // The Effects tab, and an effect added as Sound > Effects adds it.
+        // Two independent side racks, with the score following an explicit track selection.
+        score_->addTrack(QStringLiteral("electric-guitar"));
         setLowerPanel("tab", QStringLiteral("effects"));
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
+        if (!console || !findItem(console, QStringLiteral("consoleChannel1"))) {
+            again_ = true;
+            return false;
+        }
+        const auto key = [this, console](Qt::Key code) {
+            console->forceActiveFocus();
+            QKeyEvent event(QEvent::KeyPress, code, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &event);
+        };
+        const auto open = [console](int n) {
+            auto* strip = findItem(console, QStringLiteral("consoleChannel%1").arg(n));
+            return strip && strip->property("sideOpen").toBool();
+        };
+        const auto choose = [console](int n) {
+            auto* button = findItem(console, QStringLiteral("consoleSelect%1").arg(n));
+            return button && QMetaObject::invokeMethod(button, "click");
+        };
+        const auto measure = score_->caretMeasure();
+        check(!open(0) && !open(1) && !console->property("inspecting").toBool(),
+              "the console did not start folded");
+        check(choose(0) && score_->caretTrack() == 0, "the first channel did not show its part");
+        key(Qt::Key_R);
+        check(open(0) && !open(1), "R did not open only the first channel");
+        if (auto* pan = findItem(console, QStringLiteral("consolePan0"))) {
+            const double initial = score_->song()->track(0).mix().pan;
+            pan->forceActiveFocus();
+            QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &right);
+            QKeyEvent release(QEvent::KeyRelease, Qt::Key_Right, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &release);
+            const double changed = score_->song()->track(0).mix().pan;
+            check(changed > initial && score_->caretTrack() == 0,
+                  "an arrow in the pan field did not adjust only the pan");
+            if (changed != initial) {
+                score_->undo();
+                check(score_->song()->track(0).mix().pan == initial, "pan did not undo");
+            }
+        }
+        check(choose(1) && score_->caretTrack() == 1 && score_->caretMeasure() == measure,
+              "changing channel did not keep the measure in the new part");
+        key(Qt::Key_R);
+        check(open(0) && open(1), "opening the second rack closed the first");
+        key(Qt::Key_R);
+        check(open(0) && !open(1), "R folded an unrelated channel");
+        key(Qt::Key_Left);
+        check(score_->caretTrack() == 0, "Left did not select the previous part");
+        key(Qt::Key_Escape);
+        check(!open(0), "Escape left the selected rack open");
+        score_->undo(); // the extra track
         return true;
     });
     steps_.emplace_back([this, check] {
@@ -3158,6 +3212,34 @@ void Startup::queueLowerPanel() {
               "its Effects tab has no chain, or not an empty one");
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("compressor")), "its Effects tab added no effect");
+            auto* side = findItem(console, QStringLiteral("consoleSideToggle"));
+            if (side) {
+                QMetaObject::invokeMethod(side, "click");
+                auto* controls = findItem(console, QStringLiteral("consoleSideControls0"));
+                check(controls && controls->isVisible() && controls->height() > 0,
+                      "the side rack did not show compressor parameters");
+                auto* threshold = findItem(console, QStringLiteral("consoleParameter0_0"));
+                check(threshold != nullptr, "the side rack has no threshold slider");
+                if (threshold && chain->count() == 1) {
+                    const auto value = [this] {
+                        return score_->song()->track(0).effects().front().values.front();
+                    };
+                    const double initial = value();
+                    threshold->forceActiveFocus();
+                    QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window_, &right);
+                    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Right, Qt::NoModifier);
+                    QCoreApplication::sendEvent(window_, &release);
+                    check(value() != initial, "the side rack did not edit the effect");
+                    if (value() != initial) {
+                        score_->undo();
+                        check(value() == initial, "side rack edit did not undo");
+                    }
+                }
+                QMetaObject::invokeMethod(side, "click");
+            }
+            check(side && findItem(console, QStringLiteral("consolePan0")),
+                  "the console has no rack switch or pan field");
         }
         auto* inspector = findItem(console, QStringLiteral("consoleInspectorToggle"));
         auto* automation = findItem(console, QStringLiteral("consoleAutomationToggle"));

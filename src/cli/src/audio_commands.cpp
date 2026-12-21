@@ -5,6 +5,7 @@
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/export_request.hpp>
 #include <ghostnote/audio/flac_reader.hpp>
+#include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/microphone_input.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
@@ -1851,6 +1852,44 @@ struct SoundFontOptions {
     std::string file;
 };
 
+struct LibraryOptions {
+    bool only = false;
+    std::vector<std::string> folders;
+};
+
+int runLibraries(bool json, const LibraryOptions& options) {
+    auto roots = options.only ? std::vector<std::filesystem::path>{} : audio::libraryRoots();
+    for (const auto& folder : options.folders) {
+        roots.push_back(files::pathFromUtf8(folder));
+    }
+    const auto scan = audio::scanLibraries(roots);
+    if (json) {
+        JsonWriter out;
+        out.beginObject()
+            .field("unavailable", scan.unavailable)
+            .field("truncated", scan.truncated)
+            .key("entries")
+            .beginArray();
+        for (const auto& entry : scan.entries) {
+            out.beginObject()
+                .field("format", entry.format)
+                .field("file", files::utf8(entry.path))
+                .field("discoveryOnly", entry.format == "gp7bank")
+                .endObject();
+        }
+        out.endArray().endObject();
+        std::cout << out.text() << '\n';
+    } else {
+        for (const auto& entry : scan.entries) {
+            std::cout << entry.format << '\t' << files::utf8(entry.path)
+                      << (entry.format == "gp7bank" ? " (discovery only)" : "") << '\n';
+        }
+        std::cout << std::format("{} candidates, {} unavailable{}\n", scan.entries.size(),
+                                 scan.unavailable, scan.truncated ? " (partial scan)" : "");
+    }
+    return kExitOk;
+}
+
 int runSoundFont(bool json, const SoundFontOptions& options) {
     const auto font = audio::SoundFont::open(options.file);
     if (!font) {
@@ -2205,8 +2244,7 @@ void addAudioCommands(CLI::App& app, Context& context) {
 
     auto rendering = std::make_shared<RenderAudioOptions>();
     auto* renderAudio = app.add_subcommand(
-        "render-audio", "Play a song offline through the built-in synthesizer or a SoundFont, "
-                        "optionally into a WAV file (or one per track), and report its level");
+        "render-audio", "Measure a song offline or render a mix or stems to audio files");
     renderAudio->add_option("file", rendering->file, "A .ghost file or any file import reads")
         ->required();
     renderAudio->add_option("--out", rendering->out,
@@ -2348,6 +2386,13 @@ void addAudioCommands(CLI::App& app, Context& context) {
     attachRecordingOptionsLazily(trainerCommand, training);
     trainerCommand->callback(
         [&context, training] { context.exitCode = runTrainer(context.json, *training); });
+
+    auto libraries = std::make_shared<LibraryOptions>();
+    auto* scan = app.add_subcommand("sound-libraries", "Find local sound banks");
+    scan->add_flag("--only", libraries->only, "Skip default installation folders");
+    scan->add_option("folders", libraries->folders, "Additional library folders");
+    scan->callback(
+        [&context, libraries] { context.exitCode = runLibraries(context.json, *libraries); });
 
     auto font = std::make_shared<SoundFontOptions>();
     auto* soundFont =

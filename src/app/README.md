@@ -2,6 +2,12 @@
 
 Qt Quick / QML user interface.
 
+Preferences > Audio > Find sound libraries opens `SoundLibraries.qml`.
+Its `LibraryDiscovery` (`src/sound_libraries.hpp`) lists candidates on
+a worker only while requested. Extra folders live in application settings.
+Selecting a SoundFont or SFZ uses the usual playback controls. A Guitar
+Pro bank is identified by its extension and cannot be selected (ADR-0467).
+
 - **May depend on:** Qt, every Ghostnote module. **Must not include:** JUCE (go through
   `ghostnote::audio_juce`'s plain C++ API).
 - QML lives in `qml/`, C++ glue (QObjects exposed to QML) in `src/`.

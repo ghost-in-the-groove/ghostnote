@@ -2648,6 +2648,22 @@ AppDialog {
                 title: qsTr("Sound sources")
             }
 
+            TextButton {
+                id: libraryButton
+                objectName: "browseSoundLibraries"
+                checkable: true
+                text: checked ? qsTr("Hide sound libraries") : qsTr("Find sound libraries")
+            }
+
+            Loader {
+                Layout.fillWidth: true
+                active: libraryButton.checked
+                visible: active
+                sourceComponent: SoundLibraries {
+                    playback: root.playback
+                }
+            }
+
             PreferenceRow {
                 prefId: "soundFont"
                 title: qsTr("SoundFont")

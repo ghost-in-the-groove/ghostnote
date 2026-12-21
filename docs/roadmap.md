@@ -2107,7 +2107,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
 - [x] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
 - [x] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
-- [ ] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
+- [x] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
 - [ ] [SE-07](editor-plan.md#se-07-select-a-range-from-the-measure-numbers) Select a range from the measure numbers
 - [ ] [SE-08](editor-plan.md#se-08-duplicate-by-dragging-a-copy) Duplicate by dragging a copy
 - [ ] [SE-09](editor-plan.md#se-09-play-and-adjust-a-loop-from-the-selection) Play and adjust a loop from the selection

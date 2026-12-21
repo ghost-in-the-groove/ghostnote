@@ -15569,6 +15569,22 @@
         <source> · String %1, fret %2</source>
         <translation> · Cuerda %1, traste %2</translation>
     </message>
+    <message>
+        <source>Choose a matching tuplet position.</source>
+        <translation>Elige una posición equivalente del grupo irregular.</translation>
+    </message>
+    <message>
+        <source>The whole note must fit before the end or a measure repeat.</source>
+        <translation>La nota entera debe caber antes del final o de una repetición de compás.</translation>
+    </message>
+    <message>
+        <source>Drop on the same staff.</source>
+        <translation>Suelta en el mismo pentagrama.</translation>
+    </message>
+    <message>
+        <source> · Measure %1 + %2 · Length %3</source>
+        <translation> · Compás %1 + %2 · Duración %3</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::SongTemplateChooser</name>

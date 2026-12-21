@@ -5,6 +5,7 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
@@ -213,16 +214,53 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             key += steps;
         }
     } else {
-        if (apply) {
-            drop(document, page, from, to, false);
+        auto current = document->caret();
+        current.voice = ref.voice;
+        const auto* font = ScoreDocument::musicFont();
+        if (!font) {
+            return {};
         }
-        return {};
+        const auto target =
+            notation::caretAt(*document->page(page), song, {to.x(), to.y()}, current, *font);
+        if (!target || target->track != ref.track || target->staff != ref.staff) {
+            return reject(tr("Drop on the same staff."));
+        }
+        measure = target->measure;
+        const auto& voice = staff.measure(measure).voices[ref.voice];
+        offset = target->beat < voice.beats.size() ? voice.startOf(target->beat) : voice.length();
+        if (target->beat < voice.beats.size() && !voice.beats[target->beat].isRest() &&
+            (measure != ref.measure || offset != note->offset)) {
+            return reject(tr("This position is occupied."));
+        }
+        if (beat.duration.tuplet() != core::Tuplet{} &&
+            (target->beat >= voice.beats.size() ||
+             voice.beats[target->beat].duration != beat.duration)) {
+            return reject(tr("Choose a matching tuplet position."));
+        }
     }
     if (!core::isMidi(key)) {
         return reject(ScoreDocument::refusalText(core::Refusal::OutOfRange));
     }
     if (measure == ref.measure && offset == note->offset && key == note->key) {
         return {};
+    }
+    const auto length =
+        core::TieChains(song, staff, ref.voice).lengthFrom({ref.measure, ref.beat, ref.note});
+    auto remaining = length + offset;
+    for (auto at = measure; remaining > core::Fraction{}; ++at) {
+        if (at >= song.measureCount() || staff.measure(at).repeat != core::MeasureRepeat::None) {
+            return reject(tr("The whole note must fit before the end or a measure repeat."));
+        }
+        const auto capacity = song.measureHeader(at).timeSignature.measureLength();
+        if (at == measure && offset >= capacity) {
+            return reject(tr("This position is occupied."));
+        }
+        remaining = remaining - capacity;
+    }
+    if (vertical && std::ranges::any_of(beat.notes, [key](const auto& other) {
+            return other.pitch.midiNumber() == key;
+        })) {
+        return reject(tr("This position is occupied."));
     }
     try {
         auto entry = core::moveRollNote(song, ref, measure, offset, key);
@@ -246,6 +284,12 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
                 return reject(ScoreDocument::refusalText(core::Refusal::NoString));
             }
             label += tr(" · String %1, fret %2").arg(entry.caret.string).arg(*fret);
+        }
+        if (!vertical) {
+            label += tr(" · Measure %1 + %2 · Length %3")
+                         .arg(measure + 1)
+                         .arg(QString::fromStdString(offset.toString()),
+                              QString::fromStdString(length.toString()));
         }
         if (apply) {
             document->endTyping();

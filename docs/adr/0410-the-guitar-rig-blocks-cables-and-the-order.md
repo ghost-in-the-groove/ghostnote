@@ -216,8 +216,11 @@ processor weighs it, `madeAs()`), and a block keyed by the notes (a gate, which 
 and its lead as the rig was made). A track whose sound is made anew for
 its layers (section 7) lends its rigs' blocks too; a track whose sound
 changed otherwise does not. Rig changes during the song (ADR-0432) are
-matched rig by rig. The mixer's chains (ADR-0340) are still kept only
-whole.
+matched rig by rig. A track's chain (ADR-0340) made anew keeps its effects
+by the same rule (`EffectChain::keep()`), on the same path: the player hands
+the chain it played to the new one as it hands a rig; the send buses' and
+the master's chains keep theirs from the buses the player last loaded
+(ADR-0340).
 
 Why it is safe, thread by thread:
 

@@ -30,7 +30,8 @@ namespace ghostnote::audio {
 
 namespace detail {
 struct TrackLayers;
-}
+class Buses;
+} // namespace detail
 
 class Player;
 class RecordingStream;
@@ -413,6 +414,9 @@ private:
     // prepare songs.
     std::shared_ptr<InputLevels> levels_ = std::make_shared<InputLevels>();
     std::vector<KeptSound> kept_; // control thread: each track's sound
+    // Control thread: the buses of the song last loaded, from which the next
+    // song's keep the effects an edit leaves in place (ADR-0340).
+    std::shared_ptr<const detail::Buses> keptBuses_;
 
     Loaded* latest_ = nullptr; // control thread: the song last loaded
     // The rigs timed (measureRig()), by track and identifier.

@@ -236,8 +236,19 @@ roll's work there has landed.
 - Every later effect is a processor and a row of parameters: the model, the
   format, the undo, the steps, the `effects` listing, playback, the render
   and stems need no new code for it.
-- A structure edit reloads the song in the player (its tails cut, as any
-  sound change cuts the notes); a value edit, a bypass and a send move live.
+- A structure edit reloads the song in the player; a value edit, a bypass
+  and a send move live. Amended: a track's chain made anew by a reload keeps
+  the processors of the effects the edit left in place, by identifier and
+  kind, so their tails ring on (`EffectChain::keep()`, ADR-0410 section 4);
+  an effect of another kind, or one taken out, starts silent. The send
+  buses' and the master's chains do the same: the player keeps the buses of
+  the song it loaded last (shared, by pointer, with the song that holds
+  them) and the worker makes the next song's from them, each chain keeping
+  its place's effects and the master the line that delays the clicks past
+  it. A bus the new song does not use keeps nothing. Only the audio thread
+  runs a processor or the line, and it runs one song's buses a block, so no
+  two songs run them at once; the offline render makes its own and never
+  shares the player's.
 - The app gets no interface for effects in this ADR's first pull request:
   songs that hold chains play them in the app, and the chain's interface
   wires `Player::updateEffects()` to the gestures that move a value.

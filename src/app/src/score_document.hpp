@@ -212,6 +212,7 @@ class ScoreDocument : public QObject {
     /// The caret's track, from 0; -1 without a caret (the lower panel shows it,
     /// ADR-0265).
     Q_PROPERTY(int caretTrack READ caretTrack NOTIFY caretChanged)
+    Q_PROPERTY(bool canExtendWriting READ canExtendWriting NOTIFY caretChanged)
     Q_PROPERTY(int caretMeasure READ caretMeasure NOTIFY caretChanged)
     Q_PROPERTY(int caretVoice READ caretVoice NOTIFY caretChanged)
     Q_PROPERTY(int caretOccupiedVoices READ caretOccupiedVoices NOTIFY caretChanged)
@@ -1011,6 +1012,8 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y) const;
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.
+    [[nodiscard]] bool canExtendWriting() const;
+    Q_INVOKABLE bool extendWriting(bool clicked);
     Q_INVOKABLE void caretToMeasure(int measure);
     /// Types a digit: a fret on the caret's string. A second digit within
     /// kTwoDigitMilliseconds on the same caret makes a two-digit fret, as one

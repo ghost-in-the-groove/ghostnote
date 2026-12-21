@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "song_extend_model.hpp"
+#include "songs_to_edit.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -73,4 +74,24 @@ TEST_CASE("SongExtendModel enforces preference, auto-repeat, dismissal, click ta
 
     doc.undo();
     REQUIRE(doc.song().measureCount() == 1);
+}
+
+TEST_CASE("Write advance extends the last full voice exactly once through the score",
+          "[app][song_extend]") {
+    ghostnote::app::testing::SongToEdit fixture("new");
+    auto& score = fixture.score;
+    const auto last = fixture.opened.measureCount() - 1;
+    auto ready = makeReadyDocument();
+    REQUIRE(score.executeEdit(
+        std::make_unique<ReplaceMeasure>(0, 0, last, ready.song().track(0).staff(0).measure(0))));
+    REQUIRE_FALSE(score.canExtendWriting());
+    score.caretToMeasure(static_cast<int>(last));
+    REQUIRE(score.canExtendWriting());
+    REQUIRE(score.extendWriting(false));
+    REQUIRE_FALSE(score.extendWriting(false));
+    REQUIRE(fixture.laidOut());
+    CHECK(score.editedSong()->measureCount() == last + 2);
+    score.undo();
+    REQUIRE(fixture.laidOut());
+    CHECK(score.editedSong()->measureCount() == last + 1);
 }

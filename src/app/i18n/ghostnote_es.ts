@@ -6704,6 +6704,14 @@
         <source>Show separate pages or one continuous sheet.</source>
         <translation>Muestra páginas separadas o una hoja continua.</translation>
     </message>
+    <message>
+        <source>Press Right on the last beat of a complete song to add one measure.</source>
+        <translation>Pulsa Derecha en el último pulso del compás final completo para añadir un compás.</translation>
+    </message>
+    <message>
+        <source>Extend song in Write</source>
+        <translation>Ampliar canción al escribir</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -8889,6 +8897,10 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Add measure</source>
+        <translation>Añadir compás</translation>
     </message>
 </context>
 <context>

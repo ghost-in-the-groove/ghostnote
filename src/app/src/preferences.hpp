@@ -142,6 +142,7 @@ inline constexpr std::array kAll{
     text("darkThemePage", "appearance"),
     numbers("interfaceScale", "appearance", 100, kInterfaceScales),
     numbers("secondDigit", "editor", 700, kSecondDigitTimes),
+    flag("extendOnWriteAdvance", "editor", false),
     names("scoreStyle", "score", "Bravura", kFaceNames),
     names("staffStroke", "score", "auto", notation::kStaffStrokes),
     flag("continuous", "score", false),

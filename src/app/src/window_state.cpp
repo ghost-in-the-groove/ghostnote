@@ -174,6 +174,10 @@ void WindowState::setLayoutMarks(bool on) {
 void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
+
+void WindowState::setExtendOnWriteAdvance(bool on) {
+    set(extendOnWriteAdvance_, on, &WindowState::extendOnWriteAdvanceChanged);
+}
 void WindowState::setTracksRowHeight(int height) {
     setNumber(tracksRowHeight_, "tracksRowHeight", height, &WindowState::tracksRowHeightChanged);
 }

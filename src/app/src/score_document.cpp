@@ -2693,13 +2693,24 @@ void ScoreDocument::setColumnRoom(int column, int quarters) {
                 .command);
 }
 
+int ScoreDocument::spacingAt(int measure) const {
+    if (!document_ || measure < 0 || measure >= measureCount()) {
+        return core::MeasureLayout::kDefaultSpacing;
+    }
+    return document_->song().measureLayout(shownScope(), static_cast<std::size_t>(measure)).spacing;
+}
+
 void ScoreDocument::setMeasureSpacing(int percent) {
-    if (!document_ || !core::hasCaret(document_->song())) {
+    setSpacingAt(caretMeasure(), percent);
+}
+void ScoreDocument::setSpacingAt(int measure, int percent) {
+    if (!document_ || !core::hasCaret(document_->song()) || measure < 0 ||
+        measure >= measureCount()) {
         return;
     }
     const auto spacing = static_cast<std::uint8_t>(std::clamp(
         percent, int{core::MeasureLayout::kMinSpacing}, int{core::MeasureLayout::kMaxSpacing}));
-    const std::array spacings{std::pair{session_.caret().measure, spacing}};
+    const std::array spacings{std::pair{static_cast<std::size_t>(measure), spacing}};
     execute(core::changeMeasureSpacing(document_->song(), shownScope(), spacings));
 }
 
@@ -2710,7 +2721,7 @@ std::unique_ptr<core::Command> ScoreDocument::previewCommand() const {
     const core::Song& song = document_->song();
     if (preview_->spacing) {
         const std::array spacings{
-            std::pair{session_.caret().measure, static_cast<std::uint8_t>(preview_->value)}};
+            std::pair{preview_->measure, static_cast<std::uint8_t>(preview_->value)}};
         return core::changeMeasureSpacing(song, shownScope(), spacings);
     }
     return core::setColumnRoom(song, session_.caret(), preview_->start, visibleTrackIndices(song),
@@ -2736,13 +2747,19 @@ void ScoreDocument::previewRoom(int column, int quarters) {
 }
 
 void ScoreDocument::previewSpacing(int percent) {
-    if (!document_ || !core::hasCaret(document_->song())) {
+    previewSpacingAt(caretMeasure(), percent);
+}
+void ScoreDocument::previewSpacingAt(int measure, int percent) {
+    if (!document_ || !core::hasCaret(document_->song()) || measure < 0 ||
+        measure >= measureCount()) {
         return;
     }
     const LayoutPreview wanted{.spacing = true,
+                               .measure = static_cast<std::size_t>(measure),
                                .value = std::clamp(percent, int{core::MeasureLayout::kMinSpacing},
                                                    int{core::MeasureLayout::kMaxSpacing})};
-    if (preview_ && preview_->spacing && preview_->value == wanted.value) {
+    if (preview_ && preview_->spacing && preview_->measure == wanted.measure &&
+        preview_->value == wanted.value) {
         return;
     }
     preview_ = wanted;

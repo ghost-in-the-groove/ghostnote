@@ -632,6 +632,9 @@ public:
     Q_INVOKABLE void setColumnRoom(int column, int quarters);
     /// Spaces the caret's measure `percent`, as one undo step.
     Q_INVOKABLE void setMeasureSpacing(int percent);
+    Q_INVOKABLE int spacingAt(int measure) const;
+    Q_INVOKABLE void setSpacingAt(int measure, int percent);
+    Q_INVOKABLE void previewSpacingAt(int measure, int percent);
     /// Shows column `column` of the caret's measure with `quarters` quarter
     /// staff spaces of room, or the caret's measure spaced `percent`, without
     /// editing the song: a copy of it that shares every measure but the one
@@ -1536,6 +1539,7 @@ private:
     /// spacing; `value` in quarter staff spaces or percent.
     struct LayoutPreview {
         bool spacing = false;
+        std::size_t measure = 0;
         core::Fraction start{};
         int value = 0;
     };

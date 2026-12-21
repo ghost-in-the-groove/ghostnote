@@ -514,3 +514,5 @@ SE-07. Drag a measure number or Shift-click another number to extend a range. Th
 SE-08. Ctrl or Alt with a drag copies the note. Hold Shift too for its chord. Drag a selected measure number with Ctrl to insert the range before the destination without replacing the clipboard.
 
 SE-09. The transport loop button uses the selection when no loop is active. The Edit menu also offers Loop selection. Timeline handles use played occurrences, leaving named loops unchanged.
+
+SE-10. A barline previews and commits its own spacing without changing the selection. Use arrows to step, Home or double-click to reset and the context menu for a percentage.

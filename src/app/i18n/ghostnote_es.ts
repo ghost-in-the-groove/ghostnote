@@ -8632,6 +8632,18 @@
         <source>Loop selected measures</source>
         <translation>Repetir en bucle los compases seleccionados</translation>
     </message>
+    <message>
+        <source>Apply width (%1%)</source>
+        <translation>Aplicar ancho (%1%)</translation>
+    </message>
+    <message>
+        <source>Width of measure %1</source>
+        <translation>Ancho del compás %1</translation>
+    </message>
+    <message>
+        <source>Measure width (%)</source>
+        <translation>Ancho del compás (%)</translation>
+    </message>
 </context>
 <context>
     <name>ScoreOrientationMenu</name>

@@ -185,6 +185,7 @@ class ScoreDocument : public QObject {
     /// The General MIDI sounds by family, for the menus that change a
     /// track's (ADR-0206): [{name, programs: [{program, name}]}].
     Q_PROPERTY(QVariantList generalMidiSounds READ generalMidiSounds CONSTANT)
+    Q_PROPERTY(QVariantList instrumentIcons READ instrumentIcons CONSTANT)
     Q_PROPERTY(QVariantList tuningPresets READ tuningPresets CONSTANT)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -557,6 +558,8 @@ public:
     /// The instrument catalogue grouped into its nine families in display order.
     [[nodiscard]] static QVariantList instrumentFamilies();
     [[nodiscard]] static QVariantList generalMidiSounds();
+    /// Every instrument icon in the icon library: [{id, name}].
+    [[nodiscard]] static QVariantList instrumentIcons();
     /// The tuning presets (ADR-0046): id, name and notes, the open strings
     /// from the lowest ("E2 A2 D3 G3 B3 E4").
     [[nodiscard]] static QVariantList tuningPresets();
@@ -724,6 +727,15 @@ public:
     Q_INVOKABLE void setMeasureCount(int count);
     /// Adds a track of an instrument preset at the end and shows it.
     Q_INVOKABLE void addTrack(const QString& presetId);
+    /// Adds a track of an instrument preset with initial setup (`name`,
+    /// `midiProgram`, `view`, `icon`, `colour`, `tuning`) as one undo step.
+    Q_INVOKABLE void addConfiguredTrack(const QString& presetId, const QVariantMap& setup);
+    /// The colour the next added track receives by default (ADR-0419).
+    Q_INVOKABLE [[nodiscard]] QColor nextTrackColour() const;
+    /// Parses `text` as a preset id or open-string tuning, optionally requiring
+    /// `requiredStrings`: `{valid, preset, notes, stringCount, error}`.
+    Q_INVOKABLE [[nodiscard]] QVariantMap resolveTuning(const QString& text,
+                                                        int requiredStrings = 0) const;
     /// Removes a track; the last track of a song cannot be removed.
     Q_INVOKABLE void removeTrack(int index);
     /// Gives a track another name, with the spaces round it taken off, as one
@@ -1577,6 +1589,8 @@ private:
     /// How each track of the song shows, by index (ADR-0418); they follow
     /// the tracks as they move (followMoves()).
     std::vector<notation::TrackView> trackViews_;
+    std::optional<notation::TrackView> pendingAddedView_;
+    std::vector<std::pair<std::uint64_t, notation::TrackView>> addedTrackViews_;
     /// How each track draws rhythm on tablature, by index (SE-21); follows the
     /// tracks as they move (followMoves()).
     std::vector<notation::TabRhythm> trackTabRhythms_;

@@ -111,6 +111,13 @@ TEST_CASE("Instrument catalogue groups every preset once across all nine familie
     CHECK(idsOf(flat) == seenOrder);
     CHECK(ScoreDocument::instrumentFamilies() == families);
     CHECK(ScoreDocument::instrumentPresets() == flat);
+    CHECK_FALSE(ScoreDocument::instrumentIcons().isEmpty());
+    CHECK(instrumentCataloguePreset(u"six-string-bass")
+              .value(QStringLiteral("tuningFamily"))
+              .toString() == QStringLiteral("bass"));
+    CHECK(instrumentCataloguePreset(u"seven-string-guitar")
+              .value(QStringLiteral("tuningFamily"))
+              .toString() == QStringLiteral("guitar"));
 }
 
 TEST_CASE("Instrument catalogue exposes real defaults for bass, 7-string guitar, piano and drums",
@@ -359,7 +366,8 @@ TEST_CASE("AddTrackDialog exposes all nine catalogue families without QML warnin
     QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError>& list) {
         for (const QQmlError& error : list) {
             const QString text = error.toString();
-            if (text.contains(QStringLiteral("Scroll.qml")) &&
+            if ((text.contains(QStringLiteral("Scroll.qml")) ||
+                 text.contains(QStringLiteral("Picker.qml"))) &&
                 text.contains(QStringLiteral("does not support customization"))) {
                 continue;
             }

@@ -1623,6 +1623,7 @@ ApplicationWindow {
             parent: window.contentItem
             anchors.centerIn: parent
             document: score
+            playback: audio
             remember: window.rememberSettings
         }
     }

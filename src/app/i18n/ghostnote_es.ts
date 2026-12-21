@@ -58,6 +58,10 @@
         <source>Recent</source>
         <translation>Recientes</translation>
     </message>
+    <message>
+        <source>Invalid tuning.</source>
+        <translation>Afinación no válida.</translation>
+    </message>
     <message numerus="yes">
         <source>%1 · %n string(s) · %2</source>
         <translation>
@@ -131,6 +135,131 @@
         <source>Instruments you add appear here automatically.</source>
         <translation>Los instrumentos que añadas aparecen aquí automáticamente.</translation>
     </message>
+    <message>
+        <source>Select an instrument to preview and configure it.</source>
+        <translation>Selecciona un instrumento para escucharlo y configurarlo.</translation>
+    </message>
+    <message>
+        <source>Preview appearance and choose colour</source>
+        <translation>Previsualizar aspecto y elegir color</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+    <message>
+        <source>Audition</source>
+        <translation>Escuchar</translation>
+    </message>
+    <message>
+        <source>Stop instrument preview</source>
+        <translation>Detener vista previa del instrumento</translation>
+    </message>
+    <message>
+        <source>Audition instrument</source>
+        <translation>Escuchar instrumento</translation>
+    </message>
+    <message>
+        <source>Stop score playback to audition a new instrument</source>
+        <translation>Detén la reproducción de la partitura para escuchar un nuevo instrumento</translation>
+    </message>
+    <message>
+        <source>Stop the instrument preview</source>
+        <translation>Detener la vista previa del instrumento</translation>
+    </message>
+    <message>
+        <source>Hear a short preview of this instrument</source>
+        <translation>Escuchar una breve vista previa de este instrumento</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Track name</source>
+        <translation>Nombre de la pista</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>Drum kit (percussion)</source>
+        <translation>Batería (percusión)</translation>
+    </message>
+    <message>
+        <source>Source: %1</source>
+        <translation>Fuente: %1</translation>
+    </message>
+    <message>
+        <source>Initial view</source>
+        <translation>Vista inicial</translation>
+    </message>
+    <message>
+        <source>Notation</source>
+        <translation>Notación</translation>
+    </message>
+    <message>
+        <source>Tablature</source>
+        <translation>Tablatura</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Ambas</translation>
+    </message>
+    <message>
+        <source>Show standard notation</source>
+        <translation>Mostrar notación estándar</translation>
+    </message>
+    <message>
+        <source>Show tablature only</source>
+        <translation>Mostrar solo tablatura</translation>
+    </message>
+    <message>
+        <source>Tablature is only for fretted instruments</source>
+        <translation>La tablatura es solo para instrumentos con trastes</translation>
+    </message>
+    <message>
+        <source>Show notation and tablature</source>
+        <translation>Mostrar notación y tablatura</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Icono</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Track colour %1</source>
+        <translation>Color de la pista %1</translation>
+    </message>
+    <message>
+        <source>Choose track colour</source>
+        <translation>Elegir color de la pista</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Afinación</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <comment>a colour&apos;s name and its code</comment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Track colour</source>
+        <translation>Color de la pista</translation>
+    </message>
+    <message>
+        <source>Colour code</source>
+        <translation>Código de color</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>Usar</translation>
+    </message>
 </context>
 <context>
     <name>AudioController</name>
@@ -192,6 +321,41 @@
             <numerusform>No se pudo leer %n muestra del instrumento SFZ</numerusform>
             <numerusform>No se pudieron leer %n muestras del instrumento SFZ</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Drum kit</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Loading sound bank… You can add the track now; sound will be ready once loading finishes.</source>
+        <translation>Cargando banco de sonidos… Puedes añadir la pista ahora; el sonido estará listo cuando termine de cargarse.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sample(s) of “%1” could not be read. You can still add the track and write notation.</source>
+        <translation>
+            <numerusform>No se pudo leer %n muestra de «%1». Aún puedes añadir la pista y escribir notación.</numerusform>
+            <numerusform>No se pudieron leer %n muestras de «%1». Aún puedes añadir la pista y escribir notación.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>“%1” is missing from %2; playback will fall back to “%3”. You can still add the track and write notation.</source>
+        <translation>Falta «%1» en %2; la reproducción usará «%3» como respaldo. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
+        <source>Sound bank</source>
+        <translation>Banco de sonidos</translation>
+    </message>
+    <message>
+        <source>Built-in synthesizer</source>
+        <translation>Sintetizador integrado</translation>
+    </message>
+    <message>
+        <source>No SoundFont is loaded for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont cargado para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
+    </message>
+    <message>
+        <source>No SoundFont is active for “%1”; playback uses the built-in %2 synthesizer. You can still add the track and write notation.</source>
+        <translation>No hay ningún SoundFont activo para «%1»; la reproducción usa el sintetizador integrado de %2. Aún puedes añadir la pista y escribir notación.</translation>
     </message>
 </context>
 <context>
@@ -12363,6 +12527,158 @@
         <source>Sound Effects</source>
         <translation>Efectos de sonido</translation>
     </message>
+    <message>
+        <source>Electric guitar</source>
+        <translation>Guitarra eléctrica</translation>
+    </message>
+    <message>
+        <source>Distortion guitar</source>
+        <translation>Guitarra con distorsión</translation>
+    </message>
+    <message>
+        <source>Jazz guitar</source>
+        <translation>Guitarra de jazz</translation>
+    </message>
+    <message>
+        <source>Acoustic guitar</source>
+        <translation>Guitarra acústica</translation>
+    </message>
+    <message>
+        <source>Classical guitar</source>
+        <translation>Guitarra clásica</translation>
+    </message>
+    <message>
+        <source>7-string guitar</source>
+        <translation>Guitarra de 7 cuerdas</translation>
+    </message>
+    <message>
+        <source>8-string guitar</source>
+        <translation>Guitarra de 8 cuerdas</translation>
+    </message>
+    <message>
+        <source>Electric bass</source>
+        <translation>Bajo eléctrico</translation>
+    </message>
+    <message>
+        <source>5-string bass</source>
+        <translation>Bajo de 5 cuerdas</translation>
+    </message>
+    <message>
+        <source>6-string bass</source>
+        <translation>Bajo de 6 cuerdas</translation>
+    </message>
+    <message>
+        <source>Fretless bass</source>
+        <translation>Bajo sin trastes</translation>
+    </message>
+    <message>
+        <source>Ukulele</source>
+        <translation>Ukelele</translation>
+    </message>
+    <message>
+        <source>Mandolin</source>
+        <translation>Mandolina</translation>
+    </message>
+    <message>
+        <source>Lute</source>
+        <translation>Laúd</translation>
+    </message>
+    <message>
+        <source>Lyre</source>
+        <translation>Lira</translation>
+    </message>
+    <message>
+        <source>Harp</source>
+        <translation>Arpa</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Cymbal</source>
+        <translation>Platillo</translation>
+    </message>
+    <message>
+        <source>Tom</source>
+        <translation>Timbal</translation>
+    </message>
+    <message>
+        <source>Drum machine</source>
+        <translation>Caja de ritmos</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>Campana</translation>
+    </message>
+    <message>
+        <source>Chimes</source>
+        <translation>Carrillón</translation>
+    </message>
+    <message>
+        <source>Claves</source>
+        <translation>Claves</translation>
+    </message>
+    <message>
+        <source>Cowbell</source>
+        <translation>Cencerro</translation>
+    </message>
+    <message>
+        <source>Chromatic percussion</source>
+        <translation>Percusión cromática</translation>
+    </message>
+    <message>
+        <source>Taiko drum</source>
+        <translation>Taiko</translation>
+    </message>
+    <message>
+        <source>Electric piano</source>
+        <translation>Piano eléctrico</translation>
+    </message>
+    <message>
+        <source>Synthesizer</source>
+        <translation>Sintetizador</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voz</translation>
+    </message>
+    <message>
+        <source>Choir</source>
+        <translation>Coro</translation>
+    </message>
+    <message>
+        <source>String ensemble</source>
+        <translation>Conjunto de cuerdas</translation>
+    </message>
+    <message>
+        <source>Horn in F</source>
+        <translation>Trompa en fa</translation>
+    </message>
+    <message>
+        <source>Brass section</source>
+        <translation>Sección de metales</translation>
+    </message>
+    <message>
+        <source>Pan flute</source>
+        <translation>Flauta de Pan</translation>
+    </message>
+    <message>
+        <source>Alto saxophone</source>
+        <translation>Saxofón alto</translation>
+    </message>
+    <message>
+        <source>Tenor saxophone</source>
+        <translation>Saxofón tenor</translation>
+    </message>
+    <message>
+        <source>Baritone saxophone</source>
+        <translation>Saxofón barítono</translation>
+    </message>
+    <message>
+        <source>Soprano saxophone</source>
+        <translation>Saxofón soprano</translation>
+    </message>
 </context>
 <context>
     <name>ghostnote::app::InstrumentCatalogue</name>
@@ -15639,6 +15955,17 @@
     <message>
         <source>Text tablature (%1)</source>
         <translation>Tablatura de texto (%1)</translation>
+    </message>
+    <message>
+        <source>Enter open strings from the lowest, such as E2 A2 D3 G3 B3 E4.</source>
+        <translation>Introduce las cuerdas al aire de la más grave a la más aguda, p. ej., E2 A2 D3 G3 B3 E4.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This instrument has %n string(s), not %1.</source>
+        <translation>
+            <numerusform>Este instrumento tiene %n cuerda, no %1.</numerusform>
+            <numerusform>Este instrumento tiene %n cuerdas, no %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>The song has no loop named &quot;%1&quot;.</source>

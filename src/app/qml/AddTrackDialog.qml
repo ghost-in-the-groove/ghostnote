@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Searchable Add track dialog (IT-02): browse the nine instrument families,
-// toggle persisted favourites, recall recent choices, or search by bilingual
-// names and aliases with immediate keyboard focus and double-click protection.
+// Searchable Add track dialog (IT-02, IT-03): browse the nine instrument
+// families, toggle persisted favourites, recall recent choices, search by
+// bilingual names and aliases, audition the selected preset, and configure
+// name, sound, initial view, icon, colour and compatible tuning before adding.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -11,6 +12,7 @@ AppDialog {
     id: root
 
     required property ScoreDocument document
+    property AudioController playback: null
     property alias remember: choices.remember
     property alias settingsFile: choices.settingsFile
     readonly property alias instrumentChoices: choices
@@ -26,6 +28,19 @@ AppDialog {
     property int currentResultIndex: -1
     property string preservePresetId: ""
     property bool addPending: false
+
+    // Per-selection configuration draft (reset to IT-01 defaults on selection).
+    property string draftName: ""
+    property int draftProgram: 0
+    property int draftView: ScoreDocument.Both
+    property string draftIcon: ""
+    property color draftColour: "#4c78a8"
+    property string draftTuningPreset: ""
+    property string draftTuningNotes: ""
+    property string draftTuningFamily: ""
+    property int draftStringCount: 0
+    property string draftTuningError: ""
+    property int colourPaletteIndex: 0
 
     readonly property var sidebarCategories: {
         const list = [
@@ -196,6 +211,57 @@ AppDialog {
         return row && !row.isHeading ? row.preset : null;
     }
     readonly property string selectedPresetId: selectedEntry ? (selectedEntry.id ?? "") : ""
+    readonly property bool isPercussion: selectedEntry ? (selectedEntry.kind === "percussion") : false
+    readonly property bool isFretted: selectedEntry ? (selectedEntry.fretted === true) : false
+    readonly property bool isAuditioning: playback ? playback.instrumentAuditioning : false
+
+    readonly property var gmSoundList: {
+        if (!document)
+            return [];
+        const list = [];
+        for (const family of document.generalMidiSounds) {
+            const famName = family.name ?? "";
+            for (const item of (family.programs ?? [])) {
+                list.push({
+                    program: item.program,
+                    name: item.name,
+                    family: famName,
+                    label: item.name
+                });
+            }
+        }
+        return list;
+    }
+    readonly property var iconLibrary: document ? document.instrumentIcons : []
+    readonly property var iconPaths: iconLibrary.map(item => Icons.instrument(item.id))
+
+    readonly property var soundStatus: {
+        if (!selectedEntry || !playback)
+            return ({
+                        missing: false,
+                        usingBuiltin: false,
+                        loading: false,
+                        sourceName: "",
+                        resolvedSound: "",
+                        message: "",
+                        deviceError: ""
+                    });
+        void playback.soundFont;
+        void playback.guitarSfz;
+        void playback.bassSfz;
+        void playback.loadingSoundFont;
+        void playback.errorMessage;
+        return playback.instrumentSoundStatus(selectedEntry.kind ?? "", draftProgram);
+    }
+    readonly property string soundNoticeText: {
+        const msg = soundStatus.message ?? "";
+        const err = soundStatus.deviceError ?? "";
+        if (msg.length > 0 && err.length > 0)
+            return msg + "\n" + err;
+        return msg.length > 0 ? msg : err;
+    }
+
+    onSelectedEntryChanged: applyPresetDefaults(selectedEntry)
 
     function rebuildSearchIndex() {
         instrumentSearch.setCommands(allPresets.map(entry => ({
@@ -353,14 +419,103 @@ AppDialog {
         }
     }
 
+    function stopAudition() {
+        if (playback)
+            playback.stopInstrumentAudition();
+    }
+
+    function toggleAudition() {
+        if (!selectedEntry || !playback)
+            return;
+        if (playback.instrumentAuditioning) {
+            stopAudition();
+        } else {
+            playback.auditionInstrument(selectedEntry.kind ?? "", draftProgram, draftTuningNotes);
+        }
+    }
+
+    function applyPresetDefaults(entry) {
+        stopAudition();
+        if (!entry) {
+            draftName = "";
+            draftProgram = 0;
+            draftView = ScoreDocument.Standard;
+            draftIcon = "";
+            draftColour = document ? document.nextTrackColour() : "#4c78a8";
+            draftTuningPreset = "";
+            draftTuningNotes = "";
+            draftTuningFamily = "";
+            draftStringCount = 0;
+            draftTuningError = "";
+            return;
+        }
+        draftName = entry.name ?? "";
+        draftProgram = entry.midiProgram ?? 0;
+        draftView = entry.fretted ? ScoreDocument.Both : ScoreDocument.Standard;
+        draftIcon = entry.icon ?? "electric-guitar";
+        draftColour = document ? document.nextTrackColour() : "#4c78a8";
+        draftTuningPreset = entry.fretted ? (entry.tuningPreset ?? "") : "";
+        draftTuningNotes = entry.fretted ? (entry.tuningNotes ?? "") : "";
+        draftTuningFamily = entry.fretted ? (entry.tuningFamily ?? "") : "";
+        draftStringCount = entry.fretted ? (entry.stringCount ?? 0) : 0;
+        draftTuningError = "";
+    }
+
+    function chooseTuning(tuningText: string) {
+        if (!document || !isFretted)
+            return;
+        const resolved = document.resolveTuning(tuningText, draftStringCount);
+        if (!resolved.valid) {
+            draftTuningError = resolved.error ?? qsTr("Invalid tuning.");
+            return;
+        }
+        draftTuningError = "";
+        draftTuningPreset = resolved.preset ?? "";
+        draftTuningNotes = resolved.notes ?? "";
+        stopAudition();
+    }
+
+    function viewIndexFor(viewValue: int): int {
+        if (viewValue === ScoreDocument.Standard)
+            return 0;
+        if (viewValue === ScoreDocument.Tablature)
+            return 1;
+        return 2;
+    }
+
+    function viewForIndex(index: int): int {
+        if (index === 0)
+            return ScoreDocument.Standard;
+        if (index === 1)
+            return ScoreDocument.Tablature;
+        return ScoreDocument.Both;
+    }
+
     function addPreset(presetId: string) {
         if (addPending || !document || !presetId || presetId.length === 0)
             return;
         addPending = true;
+        stopAudition();
+        const useDraft = presetId === selectedPresetId;
+        const setup = useDraft ? ({
+                                      name: draftName,
+                                      midiProgram: draftProgram,
+                                      view: draftView,
+                                      icon: draftIcon,
+                                      colour: draftColour,
+                                      tuning: isFretted
+                                              ? (draftTuningPreset.length > 0 ? draftTuningPreset
+                                                                              : draftTuningNotes)
+                                              : ""
+                                  })
+                               : ({});
         const index = document.tracks.length;
         choices.recordRecent(presetId);
         close();
-        document.addTrack(presetId);
+        if (useDraft)
+            document.addConfiguredTrack(presetId, setup);
+        else
+            document.addTrack(presetId);
         if (document.tracks.length > index)
             added(index);
     }
@@ -408,7 +563,7 @@ AppDialog {
     title: qsTr("Add track")
     modal: true
     focus: true
-    width: Math.min(720, (parent ? parent.width : 720) - 48)
+    width: Math.min(920, (parent ? parent.width : 920) - 48)
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     onDocumentChanged: rebuildSearchIndex()
@@ -416,20 +571,27 @@ AppDialog {
 
     onOpened: {
         addPending = false;
+        stopAudition();
         configureButtons();
         categoryBeforeSearch = "";
         currentCategory = "all";
         if (searchField.text.length > 0)
             searchField.clear();
         selectFirstInstrument();
+        applyPresetDefaults(selectedEntry);
         Qt.callLater(() => searchField.forceActiveFocus());
     }
 
     onClosed: {
+        stopAudition();
+        if (colourPopup.opened)
+            colourPopup.close();
         categoryBeforeSearch = "";
         if (searchField.text.length > 0)
             searchField.clear();
     }
+
+    onRejected: stopAudition()
 
     onAccepted: addSelected()
 
@@ -530,15 +692,15 @@ AppDialog {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(200, Math.min(400,
-                                                           (root.parent ? root.parent.height : 640) - 260))
+            Layout.preferredHeight: Math.max(220, Math.min(440,
+                                                           (root.parent ? root.parent.height : 640) - 220))
             spacing: 12
 
             ListView {
                 id: categoryList
 
                 objectName: "addTrackFamilyList"
-                Layout.preferredWidth: Theme.scaled(168)
+                Layout.preferredWidth: Theme.scaled(150)
                 Layout.fillHeight: true
                 clip: true
                 model: root.sidebarCategories
@@ -672,6 +834,7 @@ AppDialog {
 
             Item {
                 Layout.fillWidth: true
+                Layout.minimumWidth: Theme.scaled(220)
                 Layout.fillHeight: true
 
                 ListView {
@@ -972,6 +1135,535 @@ AppDialog {
                     }
                 }
             }
+
+            Rectangle {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                color: Theme.line
+            }
+
+            Item {
+                id: configPane
+
+                objectName: "addTrackConfigPane"
+                Layout.preferredWidth: Math.min(Theme.scaled(300),
+                                                Math.max(Theme.scaled(220), root.availableWidth * 0.36))
+                Layout.fillHeight: true
+
+                PlainLabel {
+                    anchors.centerIn: parent
+                    width: parent.width - 16
+                    visible: root.selectedEntry === null
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Select an instrument to preview and configure it.")
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.inkSoft
+                    wrapMode: Text.Wrap
+                }
+
+                Flickable {
+                    anchors.fill: parent
+                    visible: root.selectedEntry !== null
+                    clip: true
+                    contentWidth: width
+                    contentHeight: configColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: Scroll {}
+
+                    ColumnLayout {
+                        id: configColumn
+
+                        width: Math.max(0, configPane.width - 12)
+                        spacing: 10
+
+                        // Header card: live track tile + preset summary + Audition button.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            TrackTile {
+                                id: previewTile
+
+                                objectName: "addTrackPreviewTile"
+                                Layout.alignment: Qt.AlignVCenter
+                                size: 42
+                                hue: Themes.shownTrackColour(root.draftColour)
+                                iconPath: Icons.instrument(root.draftIcon)
+                                trackName: root.draftName.length > 0
+                                           ? root.draftName
+                                           : (root.selectedEntry ? root.selectedEntry.name : "")
+                                Accessible.name: qsTr("Preview appearance and choose colour")
+                                onClicked: colourPopup.openFor(previewTile)
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: root.selectedEntry ? (root.selectedEntry.name ?? "") : ""
+                                    font.pixelSize: Theme.fontBody
+                                    font.weight: Font.DemiBold
+                                    color: Theme.ink
+                                    elide: Text.ElideRight
+                                }
+                                PlainLabel {
+                                    Layout.fillWidth: true
+                                    text: root.selectedEntry ? (root.selectedEntry.familyName ?? "") : ""
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            TextButton {
+                                id: auditionButton
+
+                                objectName: "addTrackAuditionButton"
+                                iconPath: root.isAuditioning ? Icons.pause : Icons.play
+                                text: root.isAuditioning ? qsTr("Stop") : qsTr("Audition")
+                                enabled: root.selectedEntry !== null
+                                         && (!root.playback || !root.playback.playingSong)
+                                Accessible.name: root.isAuditioning
+                                                 ? qsTr("Stop instrument preview")
+                                                 : qsTr("Audition instrument")
+                                ToolTip.visible: hovered || visualFocus
+                                ToolTip.delay: Theme.tipDelay
+                                ToolTip.text: root.playback && root.playback.playingSong
+                                              ? qsTr("Stop score playback to audition a new instrument")
+                                              : (root.isAuditioning
+                                                 ? qsTr("Stop the instrument preview")
+                                                 : qsTr("Hear a short preview of this instrument"))
+                                onClicked: root.toggleAudition()
+                            }
+                        }
+
+                        // Missing / fallback sound explanation without blocking creation.
+                        Rectangle {
+                            id: soundNotice
+
+                            objectName: "addTrackSoundNotice"
+                            Layout.fillWidth: true
+                            visible: root.soundNoticeText.length > 0
+                            implicitHeight: noticeLabel.implicitHeight + 14
+                            radius: Theme.radiusSmall
+                            color: Qt.alpha(Theme.warning, Theme.dark ? 0.16 : 0.12)
+                            border.width: 1
+                            border.color: Theme.warning
+
+                            PlainLabel {
+                                id: noticeLabel
+
+                                objectName: "addTrackSoundNoticeLabel"
+                                anchors.fill: parent
+                                anchors.margins: 7
+                                text: root.soundNoticeText
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
+                        }
+
+                        // Name
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            PlainLabel {
+                                text: qsTr("Name")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                            }
+                            Field {
+                                id: nameField
+
+                                objectName: "addTrackNameField"
+                                Layout.fillWidth: true
+                                text: root.draftName
+                                placeholderText: root.selectedEntry ? (root.selectedEntry.name ?? "") : ""
+                                Accessible.name: qsTr("Track name")
+                                onTextEdited: root.draftName = text
+                                onAccepted: root.addSelected()
+                            }
+                        }
+
+                        // Sound (General MIDI program or Drum kit)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            PlainLabel {
+                                text: qsTr("Sound")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                            }
+                            Picker {
+                                id: soundPicker
+
+                                objectName: "addTrackSoundPicker"
+                                Layout.fillWidth: true
+                                visible: !root.isPercussion
+                                filled: true
+                                model: root.gmSoundList
+                                textRole: "label"
+                                valueRole: "program"
+                                currentIndex: root.draftProgram
+                                Accessible.name: qsTr("Sound")
+                                onActivated: index => {
+                                    if (index >= 0 && index < root.gmSoundList.length) {
+                                        root.draftProgram = root.gmSoundList[index].program;
+                                        root.stopAudition();
+                                    }
+                                }
+                            }
+                            PlainLabel {
+                                objectName: "addTrackPercussionSound"
+                                Layout.fillWidth: true
+                                visible: root.isPercussion
+                                text: qsTr("Drum kit (percussion)")
+                                font.pixelSize: Theme.fontBody
+                                color: Theme.ink
+                                elide: Text.ElideRight
+                            }
+                            PlainLabel {
+                                objectName: "addTrackSoundSourceLabel"
+                                Layout.fillWidth: true
+                                visible: (root.soundStatus.sourceName ?? "").length > 0
+                                text: qsTr("Source: %1").arg(root.soundStatus.sourceName ?? "")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        // Initial view
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            PlainLabel {
+                                text: qsTr("Initial view")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                            }
+                            SegmentedControl {
+                                id: viewSelector
+
+                                objectName: "addTrackViewSelector"
+                                Layout.fillWidth: true
+                                sidePadding: 10
+                                labels: [qsTr("Notation"), qsTr("Tablature"), qsTr("Both")]
+                                enabledChoices: root.isFretted ? [true, true, true] : [true, false, false]
+                                hints: [
+                                    qsTr("Show standard notation"),
+                                    root.isFretted ? qsTr("Show tablature only")
+                                                   : qsTr("Tablature is only for fretted instruments"),
+                                    root.isFretted ? qsTr("Show notation and tablature")
+                                                   : qsTr("Tablature is only for fretted instruments")
+                                ]
+                                currentIndex: root.viewIndexFor(root.draftView)
+                                onActivated: index => {
+                                    root.draftView = root.viewForIndex(index);
+                                }
+                            }
+                        }
+
+                        // Icon & Colour
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                PlainLabel {
+                                    text: qsTr("Icon")
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.inkSoft
+                                }
+                                Picker {
+                                    id: iconPicker
+
+                                    objectName: "addTrackIconPicker"
+                                    Layout.fillWidth: true
+                                    filled: true
+                                    iconSolid: true
+                                    icons: root.iconPaths
+                                    model: root.iconLibrary
+                                    textRole: "name"
+                                    valueRole: "id"
+                                    currentIndex: Math.max(0, root.iconLibrary.findIndex(item => item.id === root.draftIcon))
+                                    Accessible.name: qsTr("Icon")
+                                    onActivated: index => {
+                                        if (index >= 0 && index < root.iconLibrary.length)
+                                            root.draftIcon = root.iconLibrary[index].id;
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.preferredWidth: Theme.scaled(108)
+                                spacing: 4
+
+                                PlainLabel {
+                                    text: qsTr("Colour")
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.inkSoft
+                                }
+                                AbstractButton {
+                                    id: colourButton
+
+                                    objectName: "addTrackColourButton"
+                                    Layout.fillWidth: true
+                                    implicitHeight: Theme.control
+                                    hoverEnabled: true
+                                    focusPolicy: Qt.TabFocus
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: qsTr("Track colour %1").arg(root.draftColour.toString())
+                                    ToolTip.visible: hovered || visualFocus
+                                    ToolTip.delay: Theme.tipDelay
+                                    ToolTip.text: qsTr("Choose track colour")
+                                    onClicked: colourPopup.openFor(colourButton)
+
+                                    HoverHandler {
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
+                                    background: Rectangle {
+                                        radius: Theme.radiusSmall
+                                        color: colourButton.down ? Theme.pressed
+                                                                 : colourButton.hovered ? Theme.hover : Theme.surface
+                                        border.width: colourButton.visualFocus ? 2 : 1
+                                        border.color: colourButton.visualFocus ? Theme.accentInk : Theme.line
+                                    }
+                                    contentItem: RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 6
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 16
+                                            Layout.preferredHeight: 16
+                                            radius: Theme.radiusSmall - 1
+                                            color: Themes.shownTrackColour(root.draftColour)
+                                            border.width: 1
+                                            border.color: Qt.alpha(Theme.ink, 0.25)
+                                        }
+                                        PlainLabel {
+                                            Layout.fillWidth: true
+                                            text: root.draftColour.toString().toUpperCase()
+                                            font.family: Theme.figures(Theme.fontSmall).family
+                                            font.pixelSize: Theme.fontSmall
+                                            color: Theme.ink
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Compatible tuning (fretted instruments only)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: root.isFretted
+                            spacing: 4
+
+                            PlainLabel {
+                                text: qsTr("Tuning")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                            }
+                            TuningPicker {
+                                id: tuningPicker
+
+                                objectName: "addTrackTuningPicker"
+                                Layout.fillWidth: true
+                                filled: true
+                                fixedStrings: true
+                                presets: root.document ? root.document.tuningPresets : []
+                                family: root.draftTuningFamily
+                                preset: root.draftTuningPreset
+                                notes: root.draftTuningNotes
+                                onSelected: tuning => root.chooseTuning(tuning)
+                            }
+                            PlainLabel {
+                                objectName: "addTrackTuningNotes"
+                                Layout.fillWidth: true
+                                text: root.draftTuningNotes
+                                visible: text.length > 0
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                                elide: Text.ElideRight
+                            }
+                            PlainLabel {
+                                objectName: "addTrackTuningError"
+                                Layout.fillWidth: true
+                                visible: root.draftTuningError.length > 0
+                                text: root.draftTuningError
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.dangerInk
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+    Sheet {
+        id: colourPopup
+
+        readonly property var palettes: Themes.trackPalettes
+        readonly property var palette: palettes[Math.min(root.colourPaletteIndex, palettes.length - 1)] ?? ({})
+
+        function openFor(from: Item) {
+            const target = root.Overlay.overlay ?? root.contentItem;
+            parent = target;
+            const pos = from.mapToItem(target, 0, from.height + 4);
+            x = Math.max(4, Math.min(pos.x, Math.max(4, target.width - width - 4)));
+            y = Math.max(4, Math.min(pos.y, Math.max(4, target.height - height - 4)));
+            customColourField.text = root.draftColour.toString();
+            open();
+        }
+
+        function choose(hex: string) {
+            root.draftColour = hex;
+            close();
+        }
+
+        objectName: "addTrackColourPopup"
+        width: 236
+        margins: 8
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        component ColourSwatch: AbstractButton {
+            id: swatch
+
+            required property string stored
+            required property color shown
+            property string name
+            readonly property bool chosen: Qt.colorEqual(stored, root.draftColour)
+
+            implicitWidth: 28
+            implicitHeight: 28
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: name.length > 0 ? name : stored
+            Accessible.checked: chosen
+            onClicked: colourPopup.choose(stored)
+            Keys.onReturnPressed: colourPopup.choose(stored)
+            Keys.onEnterPressed: colourPopup.choose(stored)
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: swatch.shown
+                border.width: swatch.visualFocus || swatch.chosen ? 2 : swatch.hovered ? 1 : 0
+                border.color: swatch.visualFocus ? Theme.accentInk : Theme.ink
+            }
+            contentItem: Icon {
+                visible: swatch.chosen
+                path: Icons.check
+                lineWidth: 2.4
+                color: Theme.tintText
+            }
+
+            ToolTip.visible: hovered && !swatch.pressed
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: name.length > 0
+                          ? qsTr("%1 · %2", "a colour's name and its code").arg(name).arg(stored)
+                          : stored
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            PlainLabel {
+                Layout.fillWidth: true
+                text: qsTr("Track colour")
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Repeater {
+                    model: colourPopup.palettes
+
+                    Chip {
+                        required property int index
+                        required property var modelData
+
+                        objectName: "addTrackPalette" + index
+                        text: modelData.name
+                        on: root.colourPaletteIndex === index
+                        implicitHeight: 24
+                        onClicked: root.colourPaletteIndex = index
+                    }
+                }
+            }
+
+            GridLayout {
+                objectName: "addTrackPaletteColours"
+                columns: 6
+                columnSpacing: 6
+                rowSpacing: 6
+
+                Repeater {
+                    model: (colourPopup.palette.colours ?? []).length
+
+                    ColourSwatch {
+                        required property int index
+
+                        stored: colourPopup.palette.colours[index]
+                        shown: colourPopup.palette.shown[index]
+                        name: colourPopup.palette.name
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Rectangle {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    radius: Theme.radiusSmall
+                    color: customColourField.acceptableInput
+                           ? Themes.shownTrackColour(customColourField.text) : "transparent"
+                    border.width: 1
+                    border.color: Theme.line
+                }
+                Field {
+                    id: customColourField
+
+                    objectName: "addTrackColourCode"
+                    Layout.fillWidth: true
+                    placeholderText: "#rrggbb"
+                    font.family: Theme.figures(Theme.fontBody).family
+                    validator: RegularExpressionValidator {
+                        regularExpression: /#?[0-9a-fA-F]{6}/
+                    }
+                    Accessible.name: qsTr("Colour code")
+                    onAccepted: colourPopup.choose(text.startsWith("#") ? text : "#" + text)
+                }
+                TextButton {
+                    objectName: "addTrackColourUseButton"
+                    text: qsTr("Use")
+                    enabled: customColourField.acceptableInput
+                    onClicked: customColourField.accepted()
+                }
+            }
+        }
+    }
     }
 }

@@ -34,6 +34,13 @@
             <numerusform>%n samples of the SFZ instrument could not be read</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n sample(s) of “%1” could not be read. You can still add the track and write notation.</source>
+        <translation>
+            <numerusform>%n sample of “%1” could not be read. You can still add the track and write notation.</numerusform>
+            <numerusform>%n samples of “%1” could not be read. You can still add the track and write notation.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>CommandPalette</name>
@@ -297,6 +304,13 @@
         <translation>
             <numerusform>%n note moved: the hand&apos;s shifts go from %1 to %2.</numerusform>
             <numerusform>%n notes moved: the hand&apos;s shifts go from %1 to %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This instrument has %n string(s), not %1.</source>
+        <translation>
+            <numerusform>This instrument has %n string, not %1.</numerusform>
+            <numerusform>This instrument has %n strings, not %1.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

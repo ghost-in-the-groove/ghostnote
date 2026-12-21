@@ -179,6 +179,25 @@ QString RigCosts::levelWhy() const {
                          : QString();
 }
 
+QString RigCosts::levelTip() const {
+    if (!haveLevel_) {
+        return {};
+    }
+    if (levelSilent_) {
+        return tr("The track's sound is silent, so there is no level to set.");
+    }
+    const QString probe = QString::number(probeDb_, 'f', 1);
+    const QString trim = QString::number(trimDb_, 'f', 1);
+    if (levelLimited_) {
+        return tr("The probe stopped at its 30 dB limit (%1 dB probe, %2 dB trim): the instrument "
+                  "does not reach the level the amp was made for.")
+            .arg(probe, trim);
+    }
+    return tr("Input gain into the rig (%1 dB probe, %2 dB trim), matched to the level the amp "
+              "and captures were made for.")
+        .arg(probe, trim);
+}
+
 // ---- Reading ----------------------------------------------------------------------------
 
 void RigCosts::note(bool different) {
@@ -198,6 +217,11 @@ void RigCosts::clear() {
     clipped_.clear();
     inputClipped_ = false;
     haveLevel_ = false;
+    levelDb_ = 0.0;
+    probeDb_ = 0.0;
+    trimDb_ = 0.0;
+    levelLimited_ = false;
+    levelSilent_ = false;
     note(had);
 }
 
@@ -319,20 +343,26 @@ void RigCosts::readClips(const AudioController& audio, const Placed& at) {
 void RigCosts::readLevel(const AudioController& audio, const Placed& at) {
     bool found = false;
     double db = 0.0;
+    double probeDb = 0.0;
+    double trimDb = 0.0;
     bool limited = false;
     bool silent = false;
     for (const audio::RigLevel& level : audio.rigLevels()) {
         if (level.track == at.track && level.rig == at.rig) {
             found = true;
-            db = (20.0 * std::log10(std::max(level.probe.gain, 1e-9))) + level.trimDb;
+            probeDb = 20.0 * std::log10(std::max(level.probe.gain, 1e-9));
+            trimDb = level.trimDb;
+            db = probeDb + trimDb;
             limited = level.probe.limited;
             silent = level.probe.silent;
         }
     }
-    if (found != haveLevel_ || db != levelDb_ || limited != levelLimited_ ||
-        silent != levelSilent_) {
+    if (found != haveLevel_ || db != levelDb_ || probeDb != probeDb_ || trimDb != trimDb_ ||
+        limited != levelLimited_ || silent != levelSilent_) {
         haveLevel_ = found;
         levelDb_ = db;
+        probeDb_ = probeDb;
+        trimDb_ = trimDb;
         levelLimited_ = limited;
         levelSilent_ = silent;
         note(true);
@@ -347,6 +377,7 @@ void RigCosts::tick() {
     }
     readCosts(*audio, *timed_);
     readClips(*audio, *timed_);
+    readLevel(*audio, *timed_);
 }
 
 void RigCosts::clearClip(int blockId) {

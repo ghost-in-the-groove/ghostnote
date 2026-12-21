@@ -8247,6 +8247,10 @@
         <source>Board of the rig %1</source>
         <translation>Tablero del rig %1</translation>
     </message>
+    <message>
+        <source>Rig: %1</source>
+        <translation>Rig: %1</translation>
+    </message>
 </context>
 <context>
     <name>RigBoardCard</name>
@@ -8501,6 +8505,14 @@
     <message>
         <source>Rig</source>
         <translation>Rig</translation>
+    </message>
+    <message>
+        <source>Clear clips</source>
+        <translation>Borrar saturación</translation>
+    </message>
+    <message>
+        <source>Clear the clip lights</source>
+        <translation>Borrar las luces de saturación</translation>
     </message>
     <message>
         <source>Quick view</source>
@@ -14876,6 +14888,14 @@
     <message>
         <source>The instrument does not reach the level the amp was made for.</source>
         <translation>El instrumento no llega al nivel para el que se hizo el ampli.</translation>
+    </message>
+    <message>
+        <source>The probe stopped at its 30 dB limit (%1 dB probe, %2 dB trim): the instrument does not reach the level the amp was made for.</source>
+        <translation>La sonda se detuvo en su límite de 30 dB (%1 dB de sonda, %2 dB de recorte): el instrumento no llega al nivel para el que se hizo el ampli.</translation>
+    </message>
+    <message>
+        <source>Input gain into the rig (%1 dB probe, %2 dB trim), matched to the level the amp and captures were made for.</source>
+        <translation>Ganancia de entrada al rig (%1 dB de sonda, %2 dB de recorte), ajustada al nivel para el que se hicieron el ampli y las capturas.</translation>
     </message>
 </context>
 <context>

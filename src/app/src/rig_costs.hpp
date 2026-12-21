@@ -46,6 +46,7 @@ class RigCosts : public QObject {
     /// empty when the instrument reaches the level the amp was made for.
     Q_PROPERTY(QString levelText READ levelText NOTIFY changed)
     Q_PROPERTY(QString levelWhy READ levelWhy NOTIFY changed)
+    Q_PROPERTY(QString levelTip READ levelTip NOTIFY changed)
 
 public:
     enum class Source : std::uint8_t { None, Predicted, Measured };
@@ -63,6 +64,7 @@ public:
     [[nodiscard]] bool anyClipped() const noexcept;
     [[nodiscard]] QString levelText() const;
     [[nodiscard]] QString levelWhy() const;
+    [[nodiscard]] QString levelTip() const;
 
     /// The share of one core block `id` takes (1.0 is all of it); none when it
     /// is not known (nothing read, or its kind is not timed on this machine yet).
@@ -131,6 +133,8 @@ private:
     bool inputClipped_ = false;
     bool haveLevel_ = false;
     double levelDb_ = 0.0; ///< the probe's gain and the trim, in dB
+    double probeDb_ = 0.0; ///< the probe's gain, in dB
+    double trimDb_ = 0.0;  ///< the player's own trim, in dB
     bool levelLimited_ = false;
     bool levelSilent_ = false;
     std::optional<Placed> timed_; ///< the rig the player is told to time

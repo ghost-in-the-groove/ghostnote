@@ -593,8 +593,9 @@ QVariant RigBoardModel::data(const QModelIndex& index, int role) const {
         return costs->source() != RigCosts::Source::None && (!share || *share >= 0.001);
     }
     case ClipTipRole:
-        return card.role == BoardRole::Block && editor_ != nullptr
-                   ? editor_->costs()->clipTipOf(static_cast<int>(card.id))
+        return card.role != BoardRole::Output && editor_ != nullptr
+                   ? editor_->costs()->clipTipOf(
+                         card.role == BoardRole::Block ? static_cast<int>(card.id) : 0)
                    : QString();
     case InRangeRole:
         return card.role == BoardRole::Block && rangeFrom_ >= 0 && card.row >= rangeFrom_ &&

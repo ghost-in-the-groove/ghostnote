@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Milestone 6 roadmap verification tests for the fretboard and keyboard view
 // in the lower panel (ADR-0377, ADR-0378).
+#include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/duration.hpp>
 #include <ghostnote/core/effects.hpp>
@@ -11,6 +12,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "audio_controller.hpp"
 #include "caret_editor.hpp"
 #include "instrument_view.hpp"
 #include "instrument_view_item.hpp"
@@ -39,12 +41,17 @@
 #include <QTemporaryDir>
 #include <QVariant>
 #include <QVariantList>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstddef>
+#include <expected>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace {
@@ -831,4 +838,238 @@ TEST_CASE("Roadmap M6: simple default, LowerPanel Show menu options, visual over
     CHECK(findObject(lowerPanel, QStringLiteral("lowerInstrumentShowLeftHanded"))
               ->property("chosen")
               .toBool());
+}
+
+namespace {
+
+class FakeAuditionDevice final : public ghostnote::audio::OutputDevice {
+public:
+    std::expected<void, std::string> open(const ghostnote::audio::OutputDeviceChoice&) override {
+        open_.store(true);
+        return {};
+    }
+    std::vector<ghostnote::audio::OutputDeviceInfo> outputDevices() override { return {}; }
+    [[nodiscard]] std::string deviceDescription() const override {
+        return open_.load() ? "Fake / Default" : std::string();
+    }
+    [[nodiscard]] double sampleRate() const override { return open_.load() ? 48000.0 : 0.0; }
+    void setSource(ghostnote::audio::AudioSource*) override {}
+    void playTone(double frequencyHz, double seconds) noexcept override {
+        lastToneHz_.store(frequencyHz);
+        lastToneSeconds_.store(seconds);
+        ++tones_;
+    }
+    void stop() noexcept override {}
+    [[nodiscard]] bool isPlaying() const noexcept override { return false; }
+    [[nodiscard]] ghostnote::audio::BlockTiming blockTiming() const override { return {}; }
+    void resetBlockTiming() noexcept override {}
+
+    [[nodiscard]] int tones() const { return tones_.load(); }
+    [[nodiscard]] double lastToneHz() const { return lastToneHz_.load(); }
+    [[nodiscard]] double lastToneSeconds() const { return lastToneSeconds_.load(); }
+
+private:
+    std::atomic<bool> open_{false};
+    std::atomic<int> tones_{0};
+    std::atomic<double> lastToneHz_{0.0};
+    std::atomic<double> lastToneSeconds_{0.0};
+};
+
+double midiToHz(int midi) {
+    return 440.0 * std::pow(2.0, (static_cast<double>(midi) - 69.0) / 12.0);
+}
+
+} // namespace
+
+TEST_CASE("Roadmap M6: fretboard and keyboard clicks add/remove in 1 undo step, audition via "
+          "AudioController, and handle open strings, capo, repeats, and playback safely",
+          "[app][instrument_view][roadmap]") {
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    CaretEditor& editor = loaded.editor;
+
+    FakeAuditionDevice* rawDevice = nullptr;
+    AudioController audio([&] {
+        auto dev = std::make_unique<FakeAuditionDevice>();
+        rawDevice = dev.get();
+        return dev;
+    });
+    audio.setDocument(&doc);
+
+    LowerLanes lanes;
+    lanes.syncWithDocument(&doc);
+    MeterHub meters;
+    QQuickWindow window;
+    window.resize(860, 260);
+    QQmlEngine engine;
+    QQmlComponent lowerComp(&engine);
+    lowerComp.loadFromModule("Ghostnote.App", "LowerPanel");
+    REQUIRE(lowerComp.isReady());
+
+    std::unique_ptr<QObject> lowerObj(lowerComp.createWithInitialProperties(
+        {{QStringLiteral("activeTab"), QStringLiteral("instrument")},
+         {QStringLiteral("document"), QVariant::fromValue(&doc)},
+         {QStringLiteral("lanes"), QVariant::fromValue(&lanes)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("width"), 860},
+         {QStringLiteral("height"), 240}}));
+    auto* lowerPanel = qobject_cast<QQuickItem*>(lowerObj.get());
+    REQUIRE(lowerPanel != nullptr);
+    lowerPanel->setParentItem(window.contentItem());
+    window.show();
+    REQUIRE(
+        settle([&] { return findItem(lowerPanel, QStringLiteral("instrumentView")) != nullptr; }));
+
+    // Wire LowerPanel::noteAuditionRequested to AudioController using the same rule as Main.qml.
+    QObject::connect(lowerPanel, SIGNAL(noteAuditionRequested(int)), &audio,
+                     SLOT(auditionMidi(int)));
+    // Wait until AudioController has opened the fake device or let auditionMidi open it.
+    auto* view =
+        qobject_cast<InstrumentView*>(findItem(lowerPanel, QStringLiteral("instrumentView")));
+    REQUIRE(view != nullptr);
+    REQUIRE(view->kind() == QStringLiteral("fretboard"));
+    REQUIRE(view->fretboard().fretSlots.size() > 7);
+    REQUIRE(view->fretboard().stringY.size() == 6);
+
+    // 1. Right-handed open string click (string 6 fret 0 => E2 = 40): adds note + auditions.
+    const QPointF openString6(view->fretboard().fretSlots[0].center(),
+                              view->fretboard().stringY[5]);
+    REQUIRE(sendLeftPress(*view, openString6));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice != nullptr && rawDevice->tones() == 1; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(40)).margin(0.05));
+    CHECK(rawDevice->lastToneSeconds() == Catch::Approx(0.18));
+    CHECK_FALSE(audio.playing());
+    {
+        const auto& notes = doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
+        REQUIRE(notes.size() == 1);
+        CHECK(notes[0].position->string == 6);
+        CHECK(notes[0].position->fret == 0);
+        CHECK(notes[0].pitch.midiNumber() == 40);
+    }
+
+    // 2. Right-handed fretted click (string 2 fret 3 => D4 = 62): adds to chord in 1 undo step.
+    const QPointF s2f3(view->fretboard().fretSlots[3].center(), view->fretboard().stringY[1]);
+    REQUIRE(sendLeftPress(*view, s2f3));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == 2; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(62)).margin(0.05));
+    {
+        const auto& notes = doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
+        REQUIRE(notes.size() == 2);
+        CHECK(notes[0].position->string == 2);
+        CHECK(notes[0].position->fret == 3);
+        CHECK(notes[1].position->string == 6);
+        CHECK(notes[1].position->fret == 0);
+    }
+
+    // 3. Click another fret on same string (string 2 fret 5 => E4 = 64): replaces in 1 undo step.
+    const QPointF s2f5(view->fretboard().fretSlots[5].center(), view->fretboard().stringY[1]);
+    REQUIRE(sendLeftPress(*view, s2f5));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == 3; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(64)).margin(0.05));
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].position->fret == 5);
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].position->fret == 3);
+
+    // 4. Click open string 6 again -> removes E2 in 1 undo step and auditions E2.
+    REQUIRE(sendLeftPress(*view, openString6));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == 4; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(40)).margin(0.05));
+    CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
+    REQUIRE(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes.size() == 1);
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    REQUIRE(doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes.size() == 2);
+
+    // 5. Capo = 2: behind capo ignored; clicking capo slot or nut adds/removes relative fret 0.
+    const QString tuningNotes = doc.trackTuning(0).value(QStringLiteral("notes")).toString();
+    doc.setTrackTuning(0, tuningNotes, 2, true);
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return view->fretboard().capo == 2; }));
+
+    const int tonesBeforeBehindCapo = rawDevice->tones();
+    const QPointF behindCapo(view->fretboard().fretSlots[1].center(), view->fretboard().stringY[0]);
+    sendLeftPress(*view, behindCapo);
+    pump(30);
+    CHECK(rawDevice->tones() == tonesBeforeBehindCapo);
+
+    // Click at capo slot (physical fret 2) on string 1 => relative fret 0, E4(64)+2 = F#4(66).
+    const QPointF atCapoS1(view->fretboard().fretSlots[2].center(), view->fretboard().stringY[0]);
+    REQUIRE(sendLeftPress(*view, atCapoS1));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeBehindCapo + 1; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(66)).margin(0.05));
+    {
+        const auto& notes = doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes;
+        REQUIRE(notes.size() >= 1);
+        CHECK(notes[0].position->string == 1);
+        CHECK(notes[0].position->fret == 0);
+        CHECK(notes[0].pitch.midiNumber() == 66);
+    }
+
+    // Click nut zone (slot 0) on string 1 => toggles relative fret 0 off in 1 undo step.
+    const QPointF nutS1(view->fretboard().fretSlots[0].center(), view->fretboard().stringY[0]);
+    REQUIRE(sendLeftPress(*view, nutS1));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeBehindCapo + 2; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(66)).margin(0.05));
+    CHECK(doc.undoName() == ScoreDocument::tr("Delete note"));
+
+    // 6. Left-handed open string click (capo 2, string 6 => F#2 = 42).
+    view->setOptionsState(QStringLiteral("left=1"));
+    REQUIRE(settle([&] { return view->fretboard().leftHanded; }));
+    const QPointF leftOpenS6(view->fretboard().fretSlots[0].center(), view->fretboard().stringY[5]);
+    const int tonesBeforeLeftOpen = rawDevice->tones();
+    REQUIRE(sendLeftPress(*view, leftOpenS6));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeLeftOpen + 1; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(42)).margin(0.05));
+
+    // 7. Repeated measure: clicking fretboard safely leaves score and undo history unchanged.
+    doc.insertMeasure(true);
+    REQUIRE(loaded.laidOut());
+    doc.caretToMeasure(1);
+    editor.setMeasureRepeat(1);
+    REQUIRE(loaded.laidOut());
+    const QString undoBeforeRepeat = doc.undoName();
+    const ghostnote::core::Song songBeforeRepeat = *doc.song();
+    sendLeftPress(*view, leftOpenS6);
+    pump(30);
+    CHECK(*doc.song() == songBeforeRepeat);
+    CHECK(doc.undoName() == undoBeforeRepeat);
+
+    // 8. Keyboard track click auditions through AudioController::auditionMidi.
+    doc.addTrack(QStringLiteral("piano"));
+    REQUIRE(loaded.laidOut());
+    doc.setCaretTrack(1);
+    REQUIRE(settle([&] { return view->kind() == QStringLiteral("keyboard"); }));
+    const QPointF c4Key = [&] {
+        const auto it =
+            std::ranges::find(view->keyboard().whiteKeys, 60, &ghostnote::app::KeyboardKey::midi);
+        REQUIRE(it != view->keyboard().whiteKeys.end());
+        return it->rect.center();
+    }();
+    const int tonesBeforeKey = rawDevice->tones();
+    REQUIRE(sendLeftPress(*view, c4Key));
+    REQUIRE(loaded.laidOut());
+    REQUIRE(settle([&] { return rawDevice->tones() == tonesBeforeKey + 1; }));
+    CHECK(rawDevice->lastToneHz() == Catch::Approx(midiToHz(60)).margin(0.05));
+
+    // 9. Playing state: clicking does not sound an audition tone or crash.
+    doc.setCaretTrack(0);
+    doc.caretToMeasure(0);
+    REQUIRE(settle([&] { return view->kind() == QStringLiteral("fretboard"); }));
+    audio.togglePlayback();
+    REQUIRE(settle([&] { return audio.playingSong(); }));
+    lowerPanel->setProperty("playing", true);
+    const int tonesWhilePlaying = rawDevice->tones();
+    sendLeftPress(*view, leftOpenS6);
+    pump(40);
+    CHECK(rawDevice->tones() == tonesWhilePlaying);
+    audio.stopPlayback();
+    lowerPanel->setProperty("playing", false);
 }

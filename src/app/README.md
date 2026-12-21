@@ -508,3 +508,5 @@ SE-04. Double-click a selected note to edit its own dynamics, accent, staccato a
 SE-05. Vertical drags lock the written time, check the destination string or drum lane and offer optional audition from Edit. Escape cancels the gesture.
 
 SE-06. Horizontal drags keep pitch fixed and show the measure, offset and tied duration. An occupied beat, partial tie or incompatible tuplet refuses the move.
+
+SE-07. Drag a measure number or Shift-click another number to extend a range. The viewport scrolls at its edges and the timeline shades each played occurrence of the selection.

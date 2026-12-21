@@ -25,6 +25,9 @@ class TrackOverview : public QQuickPaintedItem {
     Q_PROPERTY(QColor highlight MEMBER highlight_ NOTIFY displayChanged)
     Q_PROPERTY(double rowHeight MEMBER rowHeight_ NOTIFY displayChanged)
     Q_PROPERTY(double scroll MEMBER scroll_ NOTIFY displayChanged)
+    Q_PROPERTY(int selectedFrom MEMBER selectedFrom_ NOTIFY displayChanged)
+    Q_PROPERTY(int selectedTo MEMBER selectedTo_ NOTIFY displayChanged)
+    Q_PROPERTY(QColor rangeTint MEMBER rangeTint_ NOTIFY displayChanged)
 public:
     explicit TrackOverview(QQuickItem* parent = nullptr);
     [[nodiscard]] TimeAxis* axis() const { return axis_; }
@@ -49,6 +52,9 @@ private:
     QColor highlight_;
     double rowHeight_ = 0;
     double scroll_ = 0;
+    int selectedFrom_ = -1;
+    int selectedTo_ = -1;
+    QColor rangeTint_;
     std::weak_ptr<const audio::Sequence> indexed_;
     double longest_ = 0;
     std::vector<Range> ranges_;

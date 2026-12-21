@@ -18,6 +18,13 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     REQUIRE(box.isValid());
     CHECK(gestures.measureUnder(0, box.center().x(), box.center().y()) == 2);
     CHECK(gestures.measureUnder(-1, 0, 0) == -1);
+    const auto numbers = gestures.measureNumbers(0);
+    REQUIRE(numbers.size() >= 4);
+    const auto third = numbers.at(2).toMap();
+    CHECK(third.value(QStringLiteral("measure")).toInt() == 2);
+    CHECK(gestures.numberAt(0, box.x() + 0.5, box.y() - 1) == 2);
+    gestures.selectMeasure(score.measureCount() - 1, false);
+    CHECK(score.selectionFirst() == score.measureCount() - 1);
     gestures.selectMeasure(2, false);
     REQUIRE(score.hasSelection());
     CHECK(score.selectionFirst() == 2);

@@ -11,6 +11,33 @@
 
 namespace ghostnote::app {
 
+QVariantList ScoreGestures::measureNumbers(int page) const {
+    QVariantList result;
+    if (const auto list = document_ ? document_->page(page) : nullptr) {
+        result.reserve(static_cast<qsizetype>(list->measures.size()));
+        for (const auto& box : list->measures) {
+            result.push_back(QVariantMap{
+                {QStringLiteral("measure"), static_cast<int>(box.index)},
+                {QStringLiteral("x"), box.x},
+                {QStringLiteral("y"), box.y - 2.25},
+                {QStringLiteral("width"), std::min(4.0, static_cast<double>(box.width))}});
+        }
+    }
+    return result;
+}
+
+int ScoreGestures::numberAt(int page, double x, double y) const {
+    if (const auto list = document_ ? document_->page(page) : nullptr) {
+        for (const auto& box : list->measures) {
+            if (x >= box.x && x < box.x + std::min(4.0, static_cast<double>(box.width)) &&
+                y >= box.y - 2.25 && y < box.y) {
+                return static_cast<int>(box.index);
+            }
+        }
+    }
+    return -1;
+}
+
 int ScoreGestures::measureUnder(int page, double x, double y) const {
     const auto list = document_ ? document_->page(page) : nullptr;
     if (!list) {

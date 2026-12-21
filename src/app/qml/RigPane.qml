@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the lower panel's Rig tab shows (ADR-0441): the strip of the rig in
-// force at the caret's track, or, for a track with no rig, a line that says it
-// plays its instrument alone and the rigs that come with the program to start
-// from. The strip, or the board when the player edits the rig (ADR-0441, section
-// 6), the macros beside it and the row of snapshots over it are made only while
-// the track has a rig to show, and only the face that is shown.
+// The lower panel's Rig tab (ADR-0441). A track without a rig can start with
+// a built-in rig or the browser. The strip, patch board and free workspace
+// share the track's editor. Only the chosen view is instantiated.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -28,6 +25,7 @@ Item {
     // place of the song's goes with the browser (RigBrowser).
     Component.onDestruction: {
         if (root.editor) {
+            root.editor.direct = false;
             root.editor.browsing = false;
             root.editor.costs.wanted = false;
         }
@@ -38,7 +36,7 @@ Item {
     Binding {
         target: root.editor.costs
         property: "wanted"
-        value: root.visible && root.editor.hasRig
+        value: root.visible && root.editor.hasRig && !root.editor.freeView
         restoreMode: Binding.RestoreNone
     }
 
@@ -72,55 +70,54 @@ Item {
         }
     }
 
-    // Clears every clip light (input and blocks) from the keyboard as well as
-    // Sound > Rig.
-    TextButton {
-        id: clearClipsButton
-
-        objectName: "rigClearClips"
-        visible: root.editor.hasRig && root.editor.costs.anyClipped
-        anchors.right: boardButton.left
-        anchors.rightMargin: 6
-        y: 4
-        implicitHeight: boardButton.implicitHeight
-        kind: "danger"
-        text: qsTr("Clear clips")
-        Accessible.name: qsTr("Clear the clip lights")
-        onClicked: root.editor.costs.clearClips()
+    // The three views share a rig, its snapshots and its listening state.
+    property var canvas: null
+    property var portraits: ({})
+    RigLibrary {
+        id: library
+        editor: root.editor
+        onPortrait: (block, skin) => {
+            const updated = Object.assign({}, root.portraits)
+            updated[block] = skin
+            root.portraits = updated
+        }
+    }
+    Connections {
+        target: root.editor
+        function onPlaceChanged() {
+            root.canvas = null
+            root.portraits = ({})
+            library.close()
+        }
     }
 
-    // The door between the strip and the board: "Edit rig" and back.
-    TextButton {
-        id: boardButton
-
-        objectName: "rigBoardButton"
-        visible: root.editor.hasRig
-        anchors.right: parent.right
-        anchors.rightMargin: 10
-        y: 4
-        iconPath: root.editor.board ? Icons.strip : Icons.board
-        text: root.editor.board ? qsTr("Quick view") : qsTr("Edit rig")
-        Accessible.name: root.editor.board ? qsTr("Back to the quick view of the rig")
-                                           : qsTr("Edit the rig on its board")
-        onClicked: root.editor.board = !root.editor.board
-    }
-
-    // The row of snapshots, then the strip or the board with the macros beside
-    // it; made only while the track has a rig to show.
     Loader {
         id: snapshotsLoader
-
         objectName: "rigSnapshotsLoader"
-        x: 10
-        y: 6
-        width: parent.width - 20 - (boardButton.visible ? boardButton.width + 8 : 0)
-               - (clearClipsButton.visible ? clearClipsButton.width + 6 : 0)
+        width: parent.width
         height: item ? item.implicitHeight : 0
         active: root.editor.hasRig
         visible: active
-        sourceComponent: RigSnapshots {
-            objectName: "rigSnapshots"
+        sourceComponent: RigToolbar {
+            onCatalogRequested: library.open()
             editor: root.editor
+        }
+    }
+    Loader {
+        id: freeLoader
+        objectName: "rigWorkspaceLoader"
+        y: snapshotsLoader.height
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.editor.hasRig && root.editor.freeView
+        visible: active
+        sourceComponent: RigWorkspace {
+            portraits: root.portraits
+            editor: root.editor
+            meters: root.meters
+            onEffectsRequested: root.effectsRequested()
+            Component.onCompleted: Qt.callLater(resume, root.canvas)
+            Component.onDestruction: root.canvas = snapshot()
         }
     }
     Loader {
@@ -131,7 +128,7 @@ Item {
         y: strip.y
         width: active && item ? item.implicitWidth : 0
         height: strip.height
-        active: root.editor.hasRig && root.editor.macros.length > 0
+        active: root.editor.hasRig && !root.editor.freeView && root.editor.macros.length > 0
         visible: active
         sourceComponent: RigMacros {
             objectName: "rigMacros"
@@ -146,7 +143,7 @@ Item {
         y: snapshotsLoader.y + snapshotsLoader.height + 4
         width: parent.width - macrosLoader.width
         height: Math.max(0, parent.height - y)
-        active: root.editor.hasRig && !root.editor.board
+        active: root.editor.hasRig && !root.editor.board && !root.editor.freeView
         visible: active
         sourceComponent: RigStrip {
             objectName: "rigStrip"
@@ -177,7 +174,7 @@ Item {
         visible: !root.editor.hasRig
         x: 16
         y: 14
-        width: Math.min(parent.width - 32, 640)
+        width: Math.min(parent.width - 32, 980)
         spacing: 12
 
         PlainLabel {
@@ -198,6 +195,57 @@ Item {
             text: qsTr("Choose a rig…")
             Accessible.name: qsTr("Choose a rig for %1").arg(root.trackName)
             onClicked: root.editor.browse()
+        }
+
+        // A starting sound for the free view. The browser above also offers
+        // bass, acoustic and the player's saved rigs.
+        Row {
+            spacing: 10
+            visible: root.editor.ready && root.height >= y + height + 18 && parent.width > 460
+            Repeater {
+                model: !root.editor.hasRig && root.editor.ready ? root.editor.builtins.slice(0, 4) : []
+                delegate: AbstractButton {
+                    id: starter
+                    required property var modelData
+                    readonly property string skin: ({clean: "chime", crunch: "roar", lead: "bloom", metal: "forge"})[modelData.name] ?? "edge"
+                    width: Math.min(203, (root.width - 68) / 4)
+                    height: width * 0.39 + 36
+                    hoverEnabled: true
+                    Accessible.name: qsTr("Open %1 in free view").arg(modelData.title)
+                    ToolTip.visible: hovered
+                    ToolTip.delay: Theme.tipDelay
+                    ToolTip.text: Accessible.name
+                    background: Rectangle {
+                        color: RigIcons.panel
+                        radius: 8
+                        border.color: starter.hovered || starter.visualFocus ? RigIcons.mint : RigIcons.edge
+                    }
+                    contentItem: Item {
+                        Image {
+                            x: 8
+                            y: 7
+                            width: parent.width - 16
+                            height: width * 0.39
+                            fillMode: Image.PreserveAspectFit
+                            source: "../rig/" + starter.skin + "-mini.png"
+                            mipmap: true
+                        }
+                        PlainLabel {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 8
+                            text: starter.modelData.title
+                            color: RigIcons.silver
+                            font.bold: true
+                            font.pixelSize: Theme.fontBody
+                        }
+                    }
+                    onClicked: {
+                        if (root.editor.loadBuiltin(modelData.name))
+                            root.editor.freeView = true
+                    }
+                }
+            }
         }
     }
 

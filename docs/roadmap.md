@@ -1678,8 +1678,9 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
         sharing one oversampled section, measured and left out: it costs more
         or aliases more than a section for each (ADR-0410, section 4)
-- [ ] One rig, two faces (`docs/depth-study.md`): the quick view and the board
-      edit the same rig, kept with the song; switching changes nothing
+- [x] One rig across the quick view, board and free view. Switching views
+      preserves the song and its rig. The free view keeps the camera and
+      enclosure positions separate from audio routing.
 - [ ] The quick view, the default: a rig chosen by name from a short list
       (clean, crunch, lead, metal, bass, acoustic) and from a browser of tags
       (style, gain, processor cost), favourites, recent ones and search, heard

@@ -135,7 +135,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/ActionLabels.qml qml/PanelNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/ActionLabels.qml qml/RigIcons.qml qml/PanelNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -255,6 +255,18 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectChain.qml
     qml/EffectPresetPopup.qml
     qml/RigPane.qml
+    qml/RigIcons.qml
+    qml/RigToolbar.qml
+    qml/RigTool.qml
+    qml/RigWorkspace.qml
+    qml/RigSurface.qml
+    qml/RigHardware.qml
+    qml/RigDial.qml
+    qml/RigCable.qml
+    qml/RigCatalog.qml
+    qml/RigLibrary.qml
+    qml/RigMiniature.qml
+    qml/RigLayout.js
     qml/RigBrowserView.qml
     qml/RigStrip.qml
     qml/RigBoard.qml
@@ -303,6 +315,67 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TempoMapPopover.qml
     qml/TempoPlot.qml
     qml/TempoPointList.qml
+  RESOURCES
+    rig/american-dial.png
+    rig/american-off.png
+    rig/american-on.png
+    rig/american-mini.png
+    rig/bloom-mini.png
+    rig/british-mini.png
+    rig/chime-mini.png
+    rig/edge-mini.png
+    rig/forge-mini.png
+    rig/modern-mini.png
+    rig/roar-mini.png
+    rig/sunset-mini.png
+    rig/american.png
+    rig/bloom-dial.png
+    rig/bloom-off.png
+    rig/bloom-on.png
+    rig/bloom.png
+    rig/boost.png
+    rig/british-dial.png
+    rig/british-off.png
+    rig/british-on.png
+    rig/british.png
+    rig/cabinet.png
+    rig/chime-dial.png
+    rig/chime-off.png
+    rig/chime-on.png
+    rig/chime.png
+    rig/chorus.png
+    rig/comp.png
+    rig/delay.png
+    rig/edge-dial.png
+    rig/edge-off.png
+    rig/edge-on.png
+    rig/edge.png
+    rig/eq.png
+    rig/filter.png
+    rig/foot.png
+    rig/forge-dial.png
+    rig/forge-off.png
+    rig/forge-on.png
+    rig/forge.png
+    rig/grid.svg
+    rig/jack.png
+    rig/modern-dial.png
+    rig/modern-off.png
+    rig/modern-on.png
+    rig/modern.png
+    rig/pedal.png
+    rig/red.png
+    rig/reverb.png
+    rig/roar-dial.png
+    rig/roar-off.png
+    rig/roar-on.png
+    rig/roar.png
+    rig/small-dial.png
+    rig/sunset-dial.png
+    rig/sunset-off.png
+    rig/sunset-on.png
+    rig/sunset.png
+    rig/trem.png
   SOURCES
     src/accessible_controls.hpp
     src/accessible_controls.cpp
@@ -348,6 +421,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_chain_editor.cpp
     src/rig_editor.hpp
     src/rig_editor.cpp
+    src/rig_surface.cpp
     src/rig_browser.hpp
     src/sound_libraries.hpp
     src/sound_libraries.cpp

@@ -56,6 +56,15 @@ also decides the tests `check --changed` runs.
 | `src/cli` | `ghostnote-cli`, `ghostnote_cli_json` | Headless access to every feature and JSON output | 0+ |
 | `src/app` | `ghostnote`, `ghostnote_app_qml` (its QML module, which the app tests link, ADR-0390) | Qt Quick UI; paints the notation display list into page textures for the Qt scene graph, opens and lays out scores on worker threads (ADR-0015), saves, exports PDF and keeps recovery copies of unsaved songs on workers too (ADR-0106, ADR-0107); shares note selection and move commands between the score and piano roll, previews score gestures and pending popup choices before submitting document edits, enters notes and edits measures at a caret, toggles note effects and sets their kinds, bends and beat effects, selects, copies, pastes and transposes measures, also from one song open to another, a tab each (ADR-0160) (ADR-0031, ADR-0032, ADR-0033, ADR-0036, ADR-0038, ADR-0055, ADR-0056, ADR-0058, ADR-0060) | 0+ |
 
+## Rig views
+
+The strip, board and free workspace use the same `RigEditor`. Its free view
+identifies blocks by their song identifiers and draws the cables of the
+current rig. Moving an enclosure changes the view. Dropping it onto a wire
+uses the board's routing command. A circuit selects a built-in amp preset.
+A capture plays the NAM asset in its block, independent of the faceplate.
+The track keeps its selected instrument during both rig and direct auditions.
+
 ## Key decisions
 
 - **One model, many views.** Tablature, staff, piano roll and timeline read the

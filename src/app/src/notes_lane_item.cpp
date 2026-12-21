@@ -236,6 +236,11 @@ NotesLaneView::NotesLaneView(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
+    connect(this, &QQuickItem::visibleChanged, this, [this] {
+        if (!isVisible()) {
+            pendingCentre_ = true;
+        }
+    });
 }
 
 void NotesLaneView::setAxis(TimeAxis* axis) {
@@ -269,6 +274,7 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
     document_ = document;
     lastCaretTrack_ = currentTrack();
     lastKey_ = currentKey();
+    pendingCentre_ = true;
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
             lastCaretTrack_ = currentTrack();
@@ -279,6 +285,9 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
             const int trackNow = currentTrack();
             const core::KeySignature keyNow = currentKey();
             if (trackNow != lastCaretTrack_ || keyNow != lastKey_) {
+                if (trackNow != lastCaretTrack_) {
+                    pendingCentre_ = true;
+                }
                 lastCaretTrack_ = trackNow;
                 lastKey_ = keyNow;
                 invalidateRows();
@@ -288,6 +297,9 @@ void NotesLaneView::setDocument(ScoreDocument* document) {
             const int trackNow = currentTrack();
             const core::KeySignature keyNow = currentKey();
             if (trackNow != lastCaretTrack_ || keyNow != lastKey_) {
+                if (trackNow != lastCaretTrack_) {
+                    pendingCentre_ = true;
+                }
                 lastCaretTrack_ = trackNow;
                 lastKey_ = keyNow;
                 invalidateRows();
@@ -347,6 +359,7 @@ void NotesLaneView::setRowHeight(double rowHeight) {
     if (!std::isfinite(rowHeight)) {
         return;
     }
+    customRowHeight_ = true;
     const double clamped = std::max(kMinRowHeight, rowHeight);
     if (clamped == rowHeight_) {
         return;
@@ -596,10 +609,16 @@ void NotesLaneView::ensureRows() {
     if (pendingCentre_ && !rows_.empty() && height() > 0.0 && hasSongAndSequence()) {
         pendingCentre_ = false;
         const auto track = static_cast<std::size_t>(currentTrack());
-        const double target = notesLaneInitialScrollY(rows_, rowHeight_, height(), caretFocusKey(),
-                                                      *axis_->sequence(), track);
-        if (target != scrollY_) {
-            scrollY_ = target;
+        const NotesLaneInitialView view = notesLaneInitialView(
+            rows_, height(), caretFocusKey(), *axis_->sequence(), track,
+            customRowHeight_ ? std::optional<double>{rowHeight_} : std::nullopt);
+        if (view.rowHeight != rowHeight_) {
+            rowHeight_ = view.rowHeight;
+            emit rowHeightChanged();
+            emit scrollRangeChanged();
+        }
+        if (view.scrollY != scrollY_) {
+            scrollY_ = view.scrollY;
             emit scrollYChanged();
         }
     } else {
@@ -663,8 +682,16 @@ void NotesLaneView::centreOnCaret() {
     }
     pendingCentre_ = false;
     const auto track = static_cast<std::size_t>(currentTrack());
-    setScrollY(notesLaneInitialScrollY(rows_, rowHeight_, height(), caretFocusKey(),
-                                       *axis_->sequence(), track));
+    const NotesLaneInitialView view =
+        notesLaneInitialView(rows_, height(), caretFocusKey(), *axis_->sequence(), track,
+                             customRowHeight_ ? std::optional<double>{rowHeight_} : std::nullopt);
+    if (view.rowHeight != rowHeight_) {
+        rowHeight_ = view.rowHeight;
+        invalidateGeometry();
+        emit rowHeightChanged();
+        emit scrollRangeChanged();
+    }
+    setScrollY(view.scrollY);
 }
 
 void NotesLaneView::scrollVerticalBy(double deltaY) {
@@ -1106,6 +1133,7 @@ void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
             }
             invalidateGeometry();
         } else {
+            pendingCentre_ = true;
             hovering_ = false;
             insertionPreview_ = {};
             cancelDrag();

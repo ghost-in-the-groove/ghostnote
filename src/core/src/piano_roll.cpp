@@ -282,7 +282,8 @@ std::vector<ChainNote> collectForwardChain(const Song& song, const RollNoteRef& 
 }
 
 void removeChainFromWorkspace(MeasureWorkspace& ws, std::size_t voiceIdx,
-                              const std::vector<ChainNote>& chain) {
+                              const std::vector<ChainNote>& chain,
+                              bool clearBeatAnnotations = false) {
     // Process in reverse so erasing/modifying doesn't shift indices of earlier entries.
     for (std::size_t i = chain.size(); i-- > 0;) {
         const ChainNote& item = chain[i];
@@ -291,6 +292,12 @@ void removeChainFromWorkspace(MeasureWorkspace& ws, std::size_t voiceIdx,
         if (beat.notes.empty()) {
             beat.effects = restEffects(beat.effects);
             beat.graces.clear();
+            if (clearBeatAnnotations) {
+                beat.chord.reset();
+                beat.text.reset();
+                beat.lyrics.reset();
+                beat.room = 0;
+            }
         }
     }
 }
@@ -555,13 +562,94 @@ struct InsertOutcome {
     bool alreadyPresent = false;
 };
 
+void applyMovedBeatToNewBeat(Beat& dst, const Beat& src, const BeatEffects& carriedRest,
+                             bool hasCarriedRest) {
+    dst.effects = src.effects;
+    if (hasCarriedRest) {
+        if (dst.effects.hairpin == Hairpin::None) {
+            dst.effects.hairpin = carriedRest.hairpin;
+        }
+        if (dst.effects.fermata == Fermata::None) {
+            dst.effects.fermata = carriedRest.fermata;
+        }
+        dst.effects.slur = dst.effects.slur || carriedRest.slur;
+        if (dst.effects.ottava == Ottava::None) {
+            dst.effects.ottava = carriedRest.ottava;
+        }
+        if (dst.effects.pedal == Pedal::None) {
+            dst.effects.pedal = carriedRest.pedal;
+        }
+        if (dst.effects.wah == Wah::None) {
+            dst.effects.wah = carriedRest.wah;
+        }
+    }
+    dst.graces = src.graces;
+    dst.chord = src.chord;
+    dst.text = src.text;
+    dst.lyrics = src.lyrics;
+    dst.room = src.room;
+}
+
+void mergeMovedBeatOntoExisting(Beat& dst, const Beat& src) {
+    if (dst.effects.whammyBar.isEmpty()) {
+        dst.effects.whammyBar = src.effects.whammyBar;
+    }
+    if (dst.effects.pickStroke == PickStroke::None) {
+        dst.effects.pickStroke = src.effects.pickStroke;
+    }
+    if (dst.effects.strum == Strum::None) {
+        dst.effects.strum = src.effects.strum;
+    }
+    if (!dst.effects.tremoloPicking) {
+        dst.effects.tremoloPicking = src.effects.tremoloPicking;
+    }
+    if (dst.effects.bassTechnique == BassTechnique::None) {
+        dst.effects.bassTechnique = src.effects.bassTechnique;
+    }
+    if (dst.effects.hairpin == Hairpin::None) {
+        dst.effects.hairpin = src.effects.hairpin;
+    }
+    if (dst.effects.fermata == Fermata::None) {
+        dst.effects.fermata = src.effects.fermata;
+    }
+    dst.effects.slur = dst.effects.slur || src.effects.slur;
+    if (dst.effects.ottava == Ottava::None) {
+        dst.effects.ottava = src.effects.ottava;
+    }
+    if (dst.effects.pedal == Pedal::None) {
+        dst.effects.pedal = src.effects.pedal;
+    }
+    if (dst.effects.breath == Breath::None) {
+        dst.effects.breath = src.effects.breath;
+    }
+    if (dst.effects.wah == Wah::None) {
+        dst.effects.wah = src.effects.wah;
+    }
+    if (dst.graces.empty()) {
+        dst.graces = src.graces;
+    }
+    if (!dst.chord) {
+        dst.chord = src.chord;
+    }
+    if (!dst.text) {
+        dst.text = src.text;
+    }
+    if (!dst.lyrics) {
+        dst.lyrics = src.lyrics;
+    }
+    if (dst.room == 0) {
+        dst.room = src.room;
+    }
+}
+
 InsertOutcome
 insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trackIdx,
                         std::size_t staffIdx, std::size_t voiceIdx, std::size_t startMeasure,
                         const Fraction& startOffset, int midiKey, const Fraction& totalLength,
                         DurationHint preferredDuration, const NoteEffects& attackEffects,
                         StringChoice preferredString, bool fingerLocked, bool allowDuplicateMerge,
-                        std::optional<int> sourceFret, const Note* samePitch = nullptr) {
+                        std::optional<int> sourceFret, const Note* samePitch = nullptr,
+                        const Beat* movedWholeBeat = nullptr) {
     const Track& track = song.track(trackIdx);
     const Staff& staff = track.staff(staffIdx);
     Caret outCaret{.track = trackIdx,
@@ -752,6 +840,10 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
         if (!allowDuplicateMerge) {
             return {.caret = outCaret, .alreadyPresent = true};
         }
+        if (movedWholeBeat != nullptr) {
+            mergeMovedBeatOntoExisting(ws.edit(p0.measure).voices[voiceIdx].beats[p0.firstOverlap],
+                                       *movedWholeBeat);
+        }
         return {.caret = outCaret};
     }
 
@@ -816,6 +908,9 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
                 insertNoteInCanonicalOrder(beats[plan.firstOverlap], makeNote(!attackWritten),
                                            track, staff);
             }
+            if (!attackWritten && movedWholeBeat != nullptr) {
+                mergeMovedBeatOntoExisting(beats[plan.firstOverlap], *movedWholeBeat);
+            }
             attackWritten = true;
             continue;
         }
@@ -840,7 +935,14 @@ insertNoteIntoWorkspace(const Song& song, MeasureWorkspace& ws, std::size_t trac
         const std::size_t attackOffsetInInserted = inserted.size();
         for (const Duration& d : plan.sliceDurations) {
             Beat noteBeat{.duration = d, .notes = {makeNote(!attackWritten)}};
-            if (preserveFirstRestMetadata && inserted.empty()) {
+            if (movedWholeBeat != nullptr) {
+                if (!attackWritten) {
+                    applyMovedBeatToNewBeat(noteBeat, *movedWholeBeat, carriedRest,
+                                            preserveFirstRestMetadata && inserted.empty());
+                } else {
+                    noteBeat.effects = continuationBeatEffects(movedWholeBeat->effects);
+                }
+            } else if (preserveFirstRestMetadata && inserted.empty()) {
                 noteBeat.effects = carriedRest;
             }
             inserted.push_back(std::move(noteBeat));
@@ -1287,6 +1389,17 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
             return refuse(baseCaret, Refusal::NoString);
         }
 
+        Harmonic spanHarmonic = headNote.effects.harmonic;
+        if (staff.isFretted() && posInM.has &&
+            headNote.effects.harmonic.kind == HarmonicKind::Natural && lastChainNote.position) {
+            const std::optional<Harmonic> shiftedHarmonic = detail::movedHarmonic(
+                headNote.effects.harmonic, lastChainNote.position->fret, posInM.value.fret);
+            if (!shiftedHarmonic) {
+                return refuse(baseCaret, Refusal::NoNaturalHarmonic);
+            }
+            spanHarmonic = *shiftedHarmonic;
+        }
+
         std::vector<Beat> inserted;
         inserted.reserve(noteDurs.size() + trailDurs.size());
         for (std::size_t k = 0; k < noteDurs.size(); ++k) {
@@ -1300,6 +1413,9 @@ Entry resizeImpl(const Song& song, const RollNoteRef& ref, DurationHint newDurat
             note.drumArticulation = headNote.drumArticulation;
             note.drumSource = headNote.drumSource;
             note.effects = isHead ? headNote.effects : continuationNoteEffects(headNote.effects);
+            if (!isHead) {
+                note.effects.harmonic = spanHarmonic;
+            }
             Beat part;
             if (k == 0 && hasPreservedAttack) {
                 part = preservedAttack;
@@ -1522,13 +1638,16 @@ Entry moveRollNote(const Song& song, const RollNoteRef& ref, std::size_t toMeasu
     }
     const bool fingerLocked = oldNote.effects.fingering != Finger::None;
 
+    const std::optional<Beat> movedWholeBeat =
+        !chain.front().otherNotes ? std::optional<Beat>(srcVoice.beats[ref.beat]) : std::nullopt;
     MeasureWorkspace ws(song, ref.track, ref.staff);
-    removeChainFromWorkspace(ws, ref.voice, chain);
+    removeChainFromWorkspace(ws, ref.voice, chain, true);
 
     const InsertOutcome outcome = insertNoteIntoWorkspace(
         song, ws, ref.track, ref.staff, ref.voice, toMeasure, toOffset, toMidiKey, totalLen,
         singleDuration, movedEffects, preferredString, fingerLocked, true, sourceFret,
-        currentMidiKey == toMidiKey ? &oldNote : nullptr);
+        currentMidiKey == toMidiKey ? &oldNote : nullptr,
+        movedWholeBeat ? &*movedWholeBeat : nullptr);
     if (outcome.refused) {
         return refuse(baseCaret, *outcome.refused);
     }

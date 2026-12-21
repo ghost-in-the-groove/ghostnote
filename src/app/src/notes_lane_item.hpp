@@ -204,6 +204,7 @@ private:
     int gridDenominator_ = 0;
     double rowHeight_ = 14.0;
     double scrollY_ = 0.0;
+    bool customRowHeight_ = false;
     bool pendingCentre_ = true;
 
     QVariantList trackHues_;

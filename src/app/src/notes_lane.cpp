@@ -38,6 +38,10 @@ constexpr int kUnfoldedMaxMidi = 108; // C8
 constexpr int kFoldedEmptyLow = 60;   // C4
 constexpr int kFoldedEmptyHigh = 72;  // C5
 constexpr int kMiddleC = 60;
+constexpr double kDefaultRowHeight = 14.0;
+constexpr double kAutoMinRowHeight = 8.0;
+constexpr double kAutoMaxRowHeight = 22.0;
+constexpr double kMinRowHeightFloor = 6.0;
 constexpr double kWindowMarginSeconds = 1e-6;
 constexpr double kSnapStepMinPixels = 24.0;
 constexpr core::Fraction kShortestStraightStep(1, 64);
@@ -976,6 +980,71 @@ double notesLaneInitialScrollY(std::span<const PitchRow> rows, double rowHeight,
 
     const double centerY = (targetRow + 0.5) * rowHeight;
     return std::clamp(centerY - viewHeight * 0.5, 0.0, maxScroll);
+}
+
+NotesLaneInitialView notesLaneInitialView(std::span<const PitchRow> rows, double viewHeight,
+                                          std::optional<int> focusKey,
+                                          const audio::Sequence& sequence, std::size_t track,
+                                          std::optional<double> fixedRowHeight) {
+    const double fallbackHeight =
+        fixedRowHeight ? std::max(kMinRowHeightFloor, *fixedRowHeight) : kDefaultRowHeight;
+    if (rows.empty() || !(viewHeight > 0.0)) {
+        return {.rowHeight = fallbackHeight, .scrollY = 0.0};
+    }
+
+    const std::array<int, 128> keyToRow = buildKeyToRow(rows);
+    bool hasRange = false;
+    std::size_t minRow = rows.size();
+    std::size_t maxRow = 0;
+
+    if (rows.front().drum) {
+        hasRange = true;
+        minRow = 0;
+        maxRow = rows.size() - 1;
+    } else {
+        const auto includeKey = [&](int key) {
+            if (!core::isMidi(key)) {
+                return;
+            }
+            const int r = keyToRow[static_cast<std::size_t>(key)];
+            if (r >= 0) {
+                const auto rowIdx = static_cast<std::size_t>(r);
+                minRow = std::min(minRow, rowIdx);
+                maxRow = std::max(maxRow, rowIdx);
+                hasRange = true;
+            }
+        };
+        for (const audio::PlayedNote& note : sequence.notes()) {
+            if (note.track == track) {
+                includeKey(note.key);
+            }
+        }
+        if (focusKey) {
+            includeKey(*focusKey);
+        }
+    }
+
+    double rowHeight = fallbackHeight;
+    if (!fixedRowHeight && hasRange) {
+        const std::size_t spanRows = maxRow - minRow + 1;
+        const double padRows = rows.front().drum ? 0.5 : 2.0;
+        const double targetRows = static_cast<double>(spanRows) + padRows;
+        rowHeight = std::clamp(viewHeight / targetRows, kAutoMinRowHeight, kAutoMaxRowHeight);
+    }
+
+    const double contentHeight = static_cast<double>(rows.size()) * rowHeight;
+    const double maxScroll = std::max(0.0, contentHeight - viewHeight);
+    double scrollY = 0.0;
+    if (maxScroll > 0.0) {
+        if (hasRange && static_cast<double>(maxRow - minRow + 1) * rowHeight <= viewHeight) {
+            const double centerY = (0.5 * static_cast<double>(minRow + maxRow) + 0.5) * rowHeight;
+            scrollY = std::clamp(centerY - viewHeight * 0.5, 0.0, maxScroll);
+        } else {
+            scrollY =
+                notesLaneInitialScrollY(rows, rowHeight, viewHeight, focusKey, sequence, track);
+        }
+    }
+    return {.rowHeight = rowHeight, .scrollY = scrollY};
 }
 
 double maxNoteDuration(const audio::Sequence& sequence) noexcept {

@@ -91,6 +91,7 @@ FocusScope {
                 editor.pinnedTrack = -1;
             if (panel.atBottom && panel.docked && panel.height >= Theme.scaled(465))
                 panel.heightChosen(Theme.scaled(420));
+            panel.revealPartRequested();
         }
         forceActiveFocus(Qt.MouseFocusReason);
         Qt.callLater(reveal);
@@ -122,6 +123,8 @@ FocusScope {
                 panel.heightChosen(Theme.scaled(420));
             if (!sideTracks.includes(n))
                 sideTracks = sideTracks.concat(n);
+            if (editor.document.caretTrack === n)
+                panel.revealPartRequested();
         }
         forceActiveFocus(Qt.ShortcutFocusReason);
         Qt.callLater(reveal);
@@ -236,6 +239,8 @@ FocusScope {
             mode = 1;
         else if (editor.open >= 0)
             inspecting = true;
+        if (channel >= 0 && panel.docked && panel.atBottom)
+            panel.revealPartRequested();
     }
     Connections {
         target: root.editor

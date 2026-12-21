@@ -1651,7 +1651,7 @@
     </message>
     <message>
         <source>Pan</source>
-        <translation>Panorama</translation>
+        <translation>Paneo</translation>
     </message>
     <message>
         <source>Reverb send</source>
@@ -1736,16 +1736,52 @@
         <translation>Sat</translation>
     </message>
     <message>
-        <source>Limit</source>
-        <translation>Límite</translation>
-    </message>
-    <message>
         <source>Trans</source>
         <translation>Trans</translation>
     </message>
     <message>
         <source>Multi</source>
         <translation>Multi</translation>
+    </message>
+    <message>
+        <source>Lim</source>
+        <translation>Lim</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverb</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Delay</translation>
+    </message>
+    <message>
+        <source>Util</source>
+        <translation>Util</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Drive</translation>
+    </message>
+    <message>
+        <source>Dist</source>
+        <translation>Dist</translation>
+    </message>
+    <message>
+        <source>Cab</source>
+        <translation>Cab</translation>
+    </message>
+    <message>
+        <source>Trem</source>
+        <translation>Trém</translation>
+    </message>
+    <message>
+        <source>Flang</source>
+        <translation>Flang</translation>
+    </message>
+    <message>
+        <source>Oct</source>
+        <translation>Oct</translation>
     </message>
     <message>
         <source>%1 · Drag to move, Ctrl+drag to copy</source>
@@ -1832,6 +1868,32 @@
     </message>
 </context>
 <context>
+    <name>ConsolePan</name>
+    <message>
+        <source>Pan</source>
+        <translation>Paneo</translation>
+    </message>
+    <message>
+        <source>Double-click to centre · Right-click for automation</source>
+        <translation>Doble clic para centrar · Clic derecho para automatizar</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <translation>I</translation>
+    </message>
+    <message>
+        <source>R</source>
+        <translation>D</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleSideRack</name>
+    <message>
+        <source>Full editor</source>
+        <translation>Editor completo</translation>
+    </message>
+</context>
+<context>
     <name>ConsoleStrip</name>
     <message>
         <source>Enable chain</source>
@@ -1842,8 +1904,16 @@
         <translation>Desactivar cadena</translation>
     </message>
     <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
         <source>Add effect to %1</source>
         <translation>Añadir efecto a %1</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
     </message>
     <message>
         <source>Reverb</source>
@@ -1870,12 +1940,20 @@
         <translation>%1 · Ctrl+clic para vincular canales · Clic derecho para cambiar el icono</translation>
     </message>
     <message>
-        <source>Find tracks feeding this return</source>
-        <translation>Ver pistas que envían señal a este retorno</translation>
+        <source>Fold effects for %1 (R)</source>
+        <translation>Plegar efectos de %1 (R)</translation>
     </message>
     <message>
-        <source>Pan</source>
-        <translation>Panorama</translation>
+        <source>Show effects beside %1 (R)</source>
+        <translation>Mostrar efectos a la derecha de %1 (R)</translation>
+    </message>
+    <message>
+        <source>Open chain</source>
+        <translation>Abrir cadena</translation>
+    </message>
+    <message>
+        <source>Find tracks feeding this return</source>
+        <translation>Ver pistas que envían señal a este retorno</translation>
     </message>
     <message>
         <source>Solo · Ctrl+click to clear or recall solos</source>
@@ -2392,6 +2470,18 @@
         <translation>Mezcla</translation>
     </message>
     <message>
+        <source>Side</source>
+        <translation>Lateral</translation>
+    </message>
+    <message>
+        <source>Side effects rack for %1 (R)</source>
+        <translation>Efectos laterales de %1 (R)</translation>
+    </message>
+    <message>
+        <source>Choose a track to open its effects</source>
+        <translation>Selecciona una pista para abrir sus efectos</translation>
+    </message>
+    <message>
         <source>Automation</source>
         <translation>Automatización</translation>
     </message>
@@ -2430,6 +2520,18 @@
     <message>
         <source>Paste effect</source>
         <translation>Pegar efecto</translation>
+    </message>
+    <message>
+        <source>Fold all side racks</source>
+        <translation>Plegar todos los laterales</translation>
+    </message>
+    <message>
+        <source>Previous track (←)</source>
+        <translation>Pista anterior (←)</translation>
+    </message>
+    <message>
+        <source>Next track (→)</source>
+        <translation>Pista siguiente (→)</translation>
     </message>
     <message>
         <source>Reset all peaks</source>
@@ -3665,6 +3767,10 @@
         <translation>Rig %1, %2</translation>
     </message>
     <message>
+        <source>Previous track (←)</source>
+        <translation>Pista anterior (←)</translation>
+    </message>
+    <message>
         <source>Reverb bus</source>
         <translation>Bus de reverberación</translation>
     </message>
@@ -3679,6 +3785,10 @@
     <message>
         <source>Chain of effects</source>
         <translation>Cadena de efectos</translation>
+    </message>
+    <message>
+        <source>Next track (→)</source>
+        <translation>Pista siguiente (→)</translation>
     </message>
     <message>
         <source>Change icon</source>

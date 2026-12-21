@@ -4715,6 +4715,12 @@ ApplicationWindow {
                 dimInactiveVoices: windowState.dimInactiveVoices
                 tracksRowHeight: windowState.tracksRowHeight
                 onTracksRowHeightChosen: height => windowState.tracksRowHeight = height
+                // A new layout already reveals the caret. In a multi-track score
+                // or on the same part only the viewport needs to move.
+                onRevealPartRequested: {
+                    if (!playing && !score.busy)
+                        scoreView.revealCaret(true);
+                }
                 onNoteAuditionRequested: midi => caretEditor.caretOnDrums ? audio.auditionDrum(midi)
                                                                           : audio.auditionMidi(midi)
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1

@@ -36,6 +36,8 @@ Item {
         y: root.horizontal ? Math.min(15, parent.height * 0.4) : 0
         width: parent.width - (root.horizontal ? x : 22)
         height: root.horizontal ? Math.max(0, parent.height - y - 10) : parent.height - 22
+        readonly property bool scaleShown: !root.horizontal && height >= 122 && width >= 50
+        readonly property real rail: scaleShown ? Math.round(width * 0.23) : width / 2
         orientation: root.horizontal ? Qt.Horizontal : Qt.Vertical
         from: 0
         to: 1
@@ -67,7 +69,8 @@ Item {
         }
         background: Item {
             Rectangle {
-                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                x: root.horizontal ? 0 : slider.rail - width / 2
                 width: root.horizontal ? parent.width : 5
                 height: root.horizontal ? 4 : parent.height
                 color: Theme.desk
@@ -75,7 +78,7 @@ Item {
                 radius: 2
             }
             Repeater {
-                model: root.horizontal ? 0 : 9
+                model: root.horizontal || slider.scaleShown ? 0 : 9
                 Rectangle {
                     required property int index
                     x: parent.width / 2 + 8
@@ -85,11 +88,36 @@ Item {
                     color: Theme.faint
                 }
             }
+            Repeater {
+                model: !slider.scaleShown ? [] : root.bus ? [24, 12, 0, -12, -24, -36, -48]
+                    : root.channel === -3 ? [0, -6, -12, -24, -48] : [3, 0, -6, -12, -24, -48]
+                PlainLabel {
+                    required property int modelData
+                    readonly property real level: root.bus ? (modelData + 48) / 72
+                        : root.unity * Math.pow(10, modelData / 40)
+                    x: slider.rail + 8
+                    width: slider.width - x
+                    height: 12
+                    y: (slider.height - height) / 2 + (0.5 - level) * (slider.height - slider.handle.height)
+                    padding: 0
+                    text: (modelData > 0 ? "+" : "") + modelData
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: Math.min(Theme.fontCaption, 10)
+                    color: modelData === 0 ? Theme.ink : Theme.inkSoft
+                    Rectangle {
+                        width: Math.min(7, Math.max(0, parent.width - parent.implicitWidth - 3))
+                        height: 1
+                        y: parent.height / 2
+                        color: parent.color
+                    }
+                }
+            }
         }
         handle: Rectangle {
             width: root.horizontal ? 6 : 20
             height: root.horizontal ? Math.min(12, slider.height) : Math.min(24, slider.height / 2)
-            x: (root.horizontal ? slider.visualPosition : 0.5) * (slider.width - width)
+            x: root.horizontal ? slider.visualPosition * (slider.width - width) : slider.rail - width / 2
             y: (root.horizontal ? 0.5 : slider.visualPosition) * (slider.height - height)
             radius: 3
             border.color: slider.visualFocus || slider.pressed ? root.strip.hue : Theme.faint

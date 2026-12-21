@@ -3262,6 +3262,9 @@ void Startup::queueLowerPanel() {
         if (chain) {
             chain->setOpenId(0);
         }
+        // The racks can enlarge a compact dock. Restore the normal fixture for
+        // the chain and the later drag checks, whose geometry depends on it.
+        setLowerPanel("height", WindowState::kLowerPanelHeight);
         console->setProperty("mode", 1);
         return true;
     });

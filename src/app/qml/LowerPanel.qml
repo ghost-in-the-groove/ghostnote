@@ -58,6 +58,7 @@ Rectangle {
     signal fullWidthToggled
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
+    signal revealPartRequested()
     signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
     /// The window button asks for the tab in a window of its own.

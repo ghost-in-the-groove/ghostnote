@@ -26,7 +26,7 @@ Rectangle {
     readonly property real room: Math.max(0, height - cap - foot)
     readonly property bool mixing: desk.mixShown
     readonly property real mixHeight: !mixing ? 0 : sideOpen || !desk.effectsShown ? Math.max(0, room - sendHeight)
-        : tiny ? Math.min(room, 42)
+        : tiny ? Math.min(room, track && room >= 125 ? 72 : 42)
         : Math.min(room * 0.64, Math.max(Math.min(110, room * 0.55), room * 0.46))
     readonly property bool allOff: inserts.length > 0 && inserts.every(e => e.off)
     property var mix: ({})
@@ -75,10 +75,15 @@ Rectangle {
     }
 
     // Blank areas select the part. Controls above this area take their own gestures.
-    MouseArea {
+    ConsoleButton {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => root.desk.chooseTrack(root.channel, !!(mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier)))
+        hint: root.name
+        background: Rectangle {
+            color: parent.hovered ? Theme.hover : "transparent"
+            border.width: parent.visualFocus ? 2 : 0
+            border.color: root.hue
+        }
+        onTriggered: link => root.desk.chooseTrack(root.channel, link)
     }
     Rectangle { width: 1; height: parent.height; color: Theme.line }
     Rectangle { width: parent.width; height: 2; color: root.hue }
@@ -273,8 +278,27 @@ Rectangle {
                     height: root.tiny ? 12 : 10
                     width: parent.width - (root.tiny ? 3 : 0)
                     value: root.mix[send.modelData] ?? 0
-                    tip: send.modelData
-                    tint: Theme.accentInk
+                    tip: send.modelData === "reverb" ? qsTr("Reverb") : qsTr("Delay")
+                    tint: root.sideOpen ? root.hue : Theme.accentInk
+                    background: Rectangle {
+                        width: level.width
+                        height: 3
+                        y: (level.height - height) / 2
+                        color: Theme.desk
+                        Rectangle {
+                            width: level.position * parent.width
+                            height: parent.height
+                            color: level.tint
+                        }
+                    }
+                    handle: Rectangle {
+                        width: level.visualFocus ? 5 : 3
+                        height: level.height - 2
+                        x: (level.width - width) * level.position
+                        y: 1
+                        radius: 1
+                        color: level.visualFocus ? level.tint : Theme.ink
+                    }
                     onMoved: {
                         if (pressed)
                             root.desk.writeControl(root.channel, send.modelData, value, false);
@@ -308,12 +332,13 @@ Rectangle {
             id: balance
             width: parent.width
             height: active ? 32 : 0
-            active: root.track && !root.tiny && root.mixHeight >= 86
+            active: root.track && root.mixHeight >= (root.tiny ? 65 : 86)
             sourceComponent: ConsolePan { strip: root }
         }
         Row {
             id: switches
             y: balance.height
+            spacing: 2
             width: root.tiny ? 36 : parent.width
             height: root.track && root.mixHeight >= 36 ? 20 : 0
             visible: height > 0
@@ -322,11 +347,17 @@ Rectangle {
                 ConsoleButton {
                     required property string modelData
                     small: true
-                    width: switches.width / 2
+                    width: (switches.width - switches.spacing) / 2
                     height: switches.height
                     text: modelData === "solo" ? "S" : "M"
                     checked: root.mix[modelData] ?? false
                     tint: modelData === "solo" ? Theme.solo : Theme.dangerInk
+                    background: Rectangle {
+                        radius: Theme.radiusSmall
+                        color: parent.checked ? Qt.alpha(parent.tint, 0.3)
+                            : parent.hovered ? Theme.pressed : Theme.hover
+                        border.color: parent.visualFocus ? Theme.accentInk : "transparent"
+                    }
                     hint: modelData === "solo" ? qsTr("Solo · Ctrl+click to clear or recall solos") : qsTr("Mute")
                     onTriggered: link => {
                         if (link && modelData === "solo")
@@ -338,7 +369,7 @@ Rectangle {
             }
         }
         Loader {
-            y: root.tiny ? 0 : switches.y + switches.height + 2
+            y: root.tiny ? balance.height : switches.y + switches.height + 2
             width: parent.width
             height: Math.max(0, parent.height - y)
             active: root.mixing

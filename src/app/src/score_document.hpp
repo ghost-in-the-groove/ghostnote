@@ -1067,6 +1067,10 @@ public:
     }
     /// Inserts an empty measure before the caret's measure, or after it, with
     /// the signatures of the measure before it; the caret goes to it.
+    /// Modes in the batch dialog are insert before, insert after, duplicate last and repeat
+    /// selection.
+    Q_INVOKABLE int measureBatchTotal(int mode, int count) const;
+    Q_INVOKABLE bool applyMeasureBatch(int mode, int count);
     Q_INVOKABLE void insertMeasure(bool after);
     /// Removes the caret's measure; the last measure of a song stays.
     Q_INVOKABLE void removeMeasure();

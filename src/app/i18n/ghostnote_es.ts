@@ -4901,6 +4901,57 @@
         <source>Page heading</source>
         <translation>Encabezado de página</translation>
     </message>
+    <message>
+        <source>Repeat selection…</source>
+        <translation>Repetir selección…</translation>
+    </message>
+    <message>
+        <source>Duplicate last measure…</source>
+        <translation>Duplicar último compás…</translation>
+    </message>
+</context>
+<context>
+    <name>MeasureBatchDialog</name>
+    <message>
+        <source>Too many measures. Reduce the count.</source>
+        <translation>Demasiados compases. Reduce la cantidad.</translation>
+    </message>
+    <message>
+        <source>Measures after insertion: %1</source>
+        <translation>Compases tras insertar: %1</translation>
+    </message>
+    <message>
+        <source>Creates editable copies on every track without repeat signs.</source>
+        <translation>Crea copias editables en todas las pistas sin signos de repetición.</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>Copias</translation>
+    </message>
+    <message>
+        <source>Empty measures</source>
+        <translation>Compases vacíos</translation>
+    </message>
+    <message>
+        <source>Repeat measures %1–%2</source>
+        <translation>Repetir compases %1–%2</translation>
+    </message>
+    <message>
+        <source>Duplicate last measure</source>
+        <translation>Duplicar último compás</translation>
+    </message>
+    <message>
+        <source>Insert after measure %1</source>
+        <translation>Insertar después del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert before measure %1</source>
+        <translation>Insertar antes del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert measures</source>
+        <translation>Insertar compases</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -5371,6 +5422,14 @@
     <message>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>Insert several measures</source>
+        <translation>Insertar varios compases</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Más…</translation>
     </message>
 </context>
 <context>

@@ -47,6 +47,23 @@ reference cannot be measured, the case stays unverified. Keep vendor files,
 extracted samples and reference audio out of the repository, CI, project
 files and distributions.
 
+#### Reference configuration and access review (RSE-01, 2026-12-20)
+
+The first reference uses Guitar Pro 8.1.4-43 and Standard Soundbank
+2.0.0-9 on Windows. The version numbers come from the installed product
+records. The public [licence](https://www.guitar-pro.com/c/9-software-end-user-license-agreement)
+describes personal and professional use in section 1.1 and restrictions on
+components, data structures and settings in section 4. We found no grant
+for loading the supplied banks in another synthesizer. Apply these rules
+to this configuration and review other terms before adding another.
+
+| Input | What Ghostnote does |
+|---|---|
+| Installed library | Report its presence. Leave RSE-05 and RSE-06 blocked pending permission for direct access. Do not open the vendor archives, set descriptions or maps. |
+| Original score | Use the normal editor and documented export in a licensed installation. Choose the reference sound there. |
+| WAV of an original performance | Compare locally when the tester has the rights to the recording. Keep only the measurements for publication. The export option does not establish a right to redistribute samples. |
+| Test bank or audio | Generate it independently or use a compatible library with documented provenance. Check CI and package contents for vendor material. |
+
 The [track sound controls](https://www.guitar-pro.com/docs/gp8/audio/soundsetup/sound-settings)
 let the tester vary the bank, chain and sound changes independently. Use
 [WAV exports](https://www.guitar-pro.com/docs/gp8/import-export/export/export-audio)

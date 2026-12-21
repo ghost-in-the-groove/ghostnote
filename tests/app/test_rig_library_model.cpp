@@ -4,11 +4,12 @@
 // and opens only the files that changed.
 #include <ghostnote/core/builtin_rigs.hpp>
 
-#include "../temporary_path.hpp"
 #include "rig_library_model.hpp"
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
@@ -17,8 +18,6 @@
 
 namespace core = ghostnote::core;
 using ghostnote::app::RigLibraryModel;
-using ghostnote::testing::RemovedAfter;
-using ghostnote::testing::temporaryPath;
 
 namespace {
 
@@ -54,12 +53,16 @@ bool settle(Done done) {
 } // namespace
 
 TEST_CASE("RigLibraryModel lists the rigs with their roles, search and filters", "[app][rig]") {
-    const std::filesystem::path folder = temporaryPath("ghostnote-rig-model");
-    const RemovedAfter removed(folder);
+    const QTemporaryDir temp;
+    REQUIRE(temp.isValid());
+    const QDir folder(temp.filePath(QStringLiteral("rigs")));
     RigLibraryModel model;
-    model.setFolder(QString::fromStdString(folder.string()));
-    model.refreshNow();
+    model.setFolder(folder.path());
+    // setFolder starts a worker. Let it finish before the first edit so it
+    // cannot write an old index while the test is saving a rig.
+    REQUIRE(settle([&] { return !model.loading(); }));
     CHECK(model.rowCount() == 0);
+    INFO(model.problem().toStdString());
     CHECK(model.problem().isEmpty());
 
     REQUIRE(!model
@@ -72,7 +75,7 @@ TEST_CASE("RigLibraryModel lists the rigs with their roles, search and filters",
                  .isEmpty());
     REQUIRE(!model.saveRig(rigNamed("Brown"), {}).isEmpty()); // two of a name
     {
-        std::ofstream(folder / "Damaged.ghostrig") << "not a rig";
+        std::ofstream(folder.filesystemPath() / "Damaged.ghostrig") << "not a rig";
     }
     model.refreshNow();
     CHECK(model.total() == 4);
@@ -135,12 +138,12 @@ TEST_CASE("RigLibraryModel lists the rigs with their roles, search and filters",
         CHECK_FALSE(model.rename("Damaged.ghostrig", "Fixed"));
         REQUIRE(model.remove("Brown.ghostrig"));
         CHECK(model.total() == 3);
-        CHECK_FALSE(std::filesystem::exists(folder / "Brown.ghostrig"));
+        CHECK_FALSE(std::filesystem::exists(folder.filesystemPath() / "Brown.ghostrig"));
     }
     SECTION("a new model over the same folder opens no file") {
         RigLibraryModel again;
-        again.setFolder(QString::fromStdString(folder.string()));
-        again.refreshNow();
+        again.setFolder(folder.path());
+        REQUIRE(settle([&] { return !again.loading(); }));
         CHECK(again.total() == 4);
         CHECK(again.lastOpened() == 0);
     }
@@ -157,19 +160,20 @@ TEST_CASE("RigLibraryModel lists the rigs with their roles, search and filters",
 
 TEST_CASE("RigLibraryModel lists off the interface's thread and settles on its event loop",
           "[app][rig]") {
-    const std::filesystem::path folder = temporaryPath("ghostnote-rig-model-async");
-    const RemovedAfter removed(folder);
+    const QTemporaryDir temp;
+    REQUIRE(temp.isValid());
+    const QDir folder(temp.filePath(QStringLiteral("rigs")));
     {
         RigLibraryModel maker;
-        maker.setFolder(QString::fromStdString(folder.string()));
-        maker.refreshNow();
+        maker.setFolder(folder.path());
+        REQUIRE(settle([&] { return !maker.loading(); }));
         REQUIRE(!maker.saveRig(rigNamed("One"), {}).isEmpty());
         REQUIRE(!maker.saveRig(rigNamed("Two"), {}).isEmpty());
     }
     RigLibraryModel model;
     int refreshed = 0;
     QObject::connect(&model, &RigLibraryModel::refreshed, &model, [&] { ++refreshed; });
-    model.setFolder(QString::fromStdString(folder.string())); // lists at once
+    model.setFolder(folder.path()); // lists at once
     CHECK(model.loading());
     // The index the folder kept is shown before the worker is done, which then
     // corrects it.
@@ -187,7 +191,7 @@ TEST_CASE("RigLibraryModel lists off the interface's thread and settles on its e
         CHECK(model.data(model.index(row), RigLibraryModel::FavouriteRole).toBool());
     }
     SECTION("a file that goes away leaves the list") {
-        std::filesystem::remove(folder / "Two.ghostrig");
+        std::filesystem::remove(folder.filesystemPath() / "Two.ghostrig");
         model.refresh();
         REQUIRE(settle([&] { return !model.loading(); }));
         CHECK(column(model) == QStringList{"One"});

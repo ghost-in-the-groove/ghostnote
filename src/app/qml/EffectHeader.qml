@@ -80,13 +80,25 @@ Item {
             ToolTip.visible: hovered
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: qsTr("Choose a preset, hearing each as you go, or save these values")
-            onClicked: presetPopup.opened ? presetPopup.close() : presetPopup.open()
+            onClicked: {
+                presetLoader.active = true;
+                const popup = presetLoader.item;
+                if (popup.opened)
+                    popup.close();
+                else
+                    popup.open();
+            }
 
-            EffectPresetPopup {
-                id: presetPopup
+            // Keep the popup out of the effect view's construction and reuse it after first use.
+            Loader {
+                id: presetLoader
 
-                y: presetButton.height + 2
-                editor: root.editor
+                active: false
+                sourceComponent: EffectPresetPopup {
+                    parent: presetButton
+                    y: presetButton.height + 2
+                    editor: root.editor
+                }
             }
         }
         TextButton {

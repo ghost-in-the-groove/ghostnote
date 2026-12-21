@@ -41,7 +41,7 @@ Rectangle {
     /// The shortcut for the tab that opening the lower panel shows, if any.
     property string lowerPanelKeys: ""
     /// Active reading / scrolling direction ("vertical" or "horizontal").
-    property string readingDirection: "vertical"
+    readonly property string readingDirection: view.horizontal ? "horizontal" : "vertical"
     /// Whether the song's paper is wider than it is tall.
     property bool paperLandscape: root.document
                                   ? ((root.document.layoutSettings.paperWidth ?? 0)
@@ -329,7 +329,7 @@ Rectangle {
             id: scoreOrientationMenu
 
             onReadingDirectionChosen: direction => {
-                root.readingDirection = direction;
+                root.view.readHorizontally(direction === "horizontal");
                 root.readingDirectionChosen(direction);
             }
             onContinuousChosen: isContinuous => {

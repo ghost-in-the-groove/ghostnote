@@ -24,6 +24,7 @@ AppDialog {
     signal chooseGuitarSfzRequested()
     signal chooseBassSfzRequested()
     signal openSongInspectorRequested()
+    signal openTrackInspectorRequested()
 
     readonly property string scopeApp: qsTr("App")
     readonly property string scopeWindow: qsTr("Window")
@@ -330,6 +331,9 @@ AppDialog {
             return labelForId(scoreStyles, windowSettings.scoreStyle, scoreStyles[0].name);
         case "staffStroke":
             return labelForId(staffStrokes, windowSettings.staffStroke, staffStrokes[0].name);
+        case "horizontalReading":
+            return windowSettings.horizontalReading ? qsTranslate("ScoreOrientationMenu", "Horizontal")
+                                                    : qsTranslate("ScoreOrientationMenu", "Vertical");
         case "continuous":
             return windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view");
         case "scoreView":
@@ -1515,7 +1519,7 @@ AppDialog {
                         visible: !root.helpBody
                         objectName: "preferencesInspectorNote"
                         Layout.fillWidth: true
-                        text: qsTr("Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).")
+                        text: qsTr("Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.")
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                         wrapMode: Text.Wrap
@@ -1524,11 +1528,19 @@ AppDialog {
                 TextButton {
                     objectName: "preferencesOpenInspector"
                     visible: root.document !== null && root.document.pageCount > 0
-                    text: qsTr("Song and track…")
-                    Accessible.name: qsTr("Open Song and track inspector")
+                    text: PanelNames.title("song")
                     onClicked: {
                         root.close();
                         root.openSongInspectorRequested();
+                    }
+                }
+                TextButton {
+                    objectName: "preferencesOpenTrack"
+                    visible: root.document !== null && root.document.pageCount > 0
+                    text: PanelNames.title("track")
+                    onClicked: {
+                        root.close();
+                        root.openTrackInspectorRequested();
                     }
                 }
             }
@@ -1832,7 +1844,7 @@ AppDialog {
                 }
                 CategoryNote {
                     objectName: "appearanceScopeNote"
-                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.")
+                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.")
                 }
             }
             ColumnLayout {
@@ -2207,7 +2219,7 @@ AppDialog {
                 title: qsTr("Score layout mode")
                 scope: root.scopeWindow
                 valueText: root.windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view")
-                helpText: qsTr("Displays the open score either as separate pages or as one continuous vertical scroll.")
+                helpText: qsTr("Show separate pages or one continuous sheet.")
                 isDefault: !root.windowSettings.continuous
                 onResetRequested: root.windowSettings.continuous = false
 
@@ -2216,6 +2228,21 @@ AppDialog {
                     labels: [qsTr("Page view"), qsTr("Continuous view")]
                     currentIndex: root.windowSettings.continuous ? 1 : 0
                     onActivated: index => root.windowSettings.continuous = (index === 1)
+                }
+            }
+
+            PreferenceRow {
+                prefId: "horizontalReading"
+                scope: root.scopeWindow
+                isDefault: !root.windowSettings.horizontalReading
+                onResetRequested: root.windowSettings.horizontalReading = false
+
+                SegmentedControl {
+                    objectName: "prefControl-horizontalReading"
+                    labels: [qsTranslate("ScoreOrientationMenu", "Vertical"),
+                             qsTranslate("ScoreOrientationMenu", "Horizontal")]
+                    currentIndex: root.windowSettings.horizontalReading ? 1 : 0
+                    onActivated: index => root.windowSettings.horizontalReading = index === 1
                 }
             }
 
@@ -2646,6 +2673,22 @@ AppDialog {
 
             SectionHeading {
                 title: qsTr("Sound sources")
+            }
+
+            TextButton {
+                id: libraryButton
+                objectName: "browseSoundLibraries"
+                checkable: true
+                text: checked ? qsTr("Hide sound libraries") : qsTr("Find sound libraries")
+            }
+
+            Loader {
+                Layout.fillWidth: true
+                active: libraryButton.checked
+                visible: active
+                sourceComponent: SoundLibraries {
+                    playback: root.playback
+                }
             }
 
             PreferenceRow {

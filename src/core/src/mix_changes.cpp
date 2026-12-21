@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 
 #include <algorithm>
 #include <array>
@@ -12,7 +13,7 @@ namespace ghostnote::core {
 
 namespace {
 
-constexpr std::size_t kParameters = 5; // volume, pan, program, reverb send, delay send
+constexpr std::size_t kParameters = kEnumCount<MixParameter>;
 
 /// Whole notes from the start of the song to places met in order: each
 /// measure's length is added once, so a track's changes, in order, take one
@@ -40,12 +41,11 @@ private:
 };
 
 bool isProgram(const MixChange& change) noexcept {
-    return change.parameter == MixParameter::Program;
+    return mixParameterFacts(change.parameter).role == MixRole::Sound;
 }
 
 bool isSend(const MixChange& change) noexcept {
-    return change.parameter == MixParameter::ReverbSend ||
-           change.parameter == MixParameter::DelaySend;
+    return mixParameterFacts(change.parameter).role == MixRole::Send;
 }
 
 bool samePlace(const MixChange& a, const MixChange& b) noexcept {
@@ -60,7 +60,7 @@ bool hasChanges(const Track& track, MixParameter parameter) noexcept {
 
 bool hasLevelChanges(const Track& track) noexcept {
     return std::ranges::any_of(track.mixChanges(), [](const MixChange& change) {
-        return change.parameter == MixParameter::Volume || change.parameter == MixParameter::Pan;
+        return mixParameterFacts(change.parameter).role == MixRole::Fader;
     });
 }
 
@@ -69,19 +69,14 @@ bool hasSendChanges(const Track& track) noexcept {
 }
 
 double startValue(const Track& track, MixParameter parameter) noexcept {
-    switch (parameter) {
-    case MixParameter::Volume:
-        return track.mix().volume;
-    case MixParameter::Pan:
-        return track.mix().pan;
-    case MixParameter::Program:
-        return static_cast<double>(track.instrument().midiProgram);
-    case MixParameter::ReverbSend:
-        return track.sends().reverb;
-    case MixParameter::DelaySend:
-        return track.sends().delay;
+    const MixParameterFacts& row = mixParameterFacts(parameter);
+    if (row.inMix != nullptr) {
+        return track.mix().*row.inMix;
     }
-    return 0.0;
+    if (row.inSends != nullptr) {
+        return track.sends().*row.inSends;
+    }
+    return static_cast<double>(track.instrument().midiProgram);
 }
 
 double mixValueAt(const Song& song, std::size_t track, MixParameter parameter, std::size_t measure,
@@ -189,9 +184,13 @@ SettledMix settleMixChanges(const Song& song, std::size_t track, std::span<const
         return std::tie(a.measure, a.offset) < std::tie(b.measure, b.offset);
     });
 
-    std::array<double, kParameters> inForce{settled.mix.volume, settled.mix.pan,
-                                            static_cast<double>(settled.program),
-                                            settled.sends.reverb, settled.sends.delay};
+    std::array<double, kParameters> inForce{}; // each parameter's value at the start
+    for (std::size_t p = 0; p < kParameters; ++p) {
+        const MixParameterFacts& row = mixParameterFacts(static_cast<MixParameter>(p));
+        inForce[p] = row.inMix != nullptr     ? settled.mix.*row.inMix
+                     : row.inSends != nullptr ? settled.sends.*row.inSends
+                                              : static_cast<double>(settled.program);
+    }
     std::array<bool, kParameters> moving{}; // the last change kept is gradual
     for (auto it = placed.begin(); it != placed.end();) {
         // Of several of one parameter at one place, the last read counts; the
@@ -230,21 +229,11 @@ SettledMix settleMixChanges(const Song& song, std::size_t track, std::span<const
                 continue;
             }
             if (atStart) {
-                switch (change->parameter) {
-                case MixParameter::Volume:
-                    settled.mix.volume = change->value;
-                    break;
-                case MixParameter::Pan:
-                    settled.mix.pan = change->value;
-                    break;
-                case MixParameter::ReverbSend:
-                    settled.sends.reverb = change->value;
-                    break;
-                case MixParameter::DelaySend:
-                    settled.sends.delay = change->value;
-                    break;
-                case MixParameter::Program:
-                    break;
+                const MixParameterFacts& row = mixParameterFacts(change->parameter);
+                if (row.inMix != nullptr) {
+                    settled.mix.*row.inMix = change->value;
+                } else if (row.inSends != nullptr) {
+                    settled.sends.*row.inSends = change->value;
                 }
                 if (change->gradual) {
                     settled.changes.push_back(*change);

@@ -6,6 +6,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
@@ -417,8 +418,8 @@ double mixValueOf(core::MixParameter parameter, double value) {
     if (!std::isfinite(value)) {
         return parameter == core::MixParameter::Volume ? core::TrackMix::kDefaultVolume : 0.0;
     }
-    const double unit = std::clamp(value, 0.0, 1.0);
-    return parameter == core::MixParameter::Volume ? unit : (unit * 2.0) - 1.0;
+    const core::MixParameterFacts& row = core::mixParameterFacts(parameter);
+    return row.low + (std::clamp(value, 0.0, 1.0) * (row.high - row.low));
 }
 
 // Whether an automation stands at the very start of the song.

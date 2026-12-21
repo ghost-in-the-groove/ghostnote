@@ -3,6 +3,7 @@
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/validation.hpp>
 
@@ -1173,13 +1174,7 @@ std::unique_ptr<Command> changeTrackProgram(const Song& song, std::size_t track,
 
 std::unique_ptr<Command> changeTrackMix(const Song& song, std::size_t track, const TrackMix& mix) {
     const Track& target = song.track(track);
-    // Written so that NaN fails too.
-    if (!(mix.volume >= 0.0 && mix.volume <= 1.0)) {
-        throw std::invalid_argument("Track: volume must be from 0 to 1");
-    }
-    if (!(mix.pan >= -1.0 && mix.pan <= 1.0)) {
-        throw std::invalid_argument("Track: pan must be from -1 to 1");
-    }
+    checkMix(mix);
     if (mix == target.mix()) {
         return nullptr;
     }

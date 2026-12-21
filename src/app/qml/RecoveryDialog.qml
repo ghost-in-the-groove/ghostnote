@@ -12,6 +12,7 @@ AppDialog {
     /// The copies on offer (ScoreDocument.recoverable()), the newest first.
     property var copies: []
     property string pendingFile
+    property string problem
     readonly property int count: copies.length
 
     /// A copy to open as the song it was.
@@ -40,8 +41,11 @@ AppDialog {
     function settled(file, succeeded) {
         if (pendingFile === file)
             pendingFile = "";
-        if (!succeeded)
+        if (!succeeded) {
+            problem = qsTr("The copy is still listed. Check access to the recovery folder and try again.");
             return;
+        }
+        problem = "";
         copies = copies.filter(copy => copy.file !== file);
         if (count === 0)
             close();
@@ -59,9 +63,18 @@ AppDialog {
 
         Label {
             Layout.fillWidth: true
-            text: qsTr("Ghostnote closed before these changes were saved. Recover a song to go on with it, or discard it.")
+            text: qsTr("Recover opens an unsaved copy in a new tab. Save it to keep your changes. Close keeps the copies for next time. Discard permanently deletes a copy.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
+        }
+
+        Label {
+            visible: root.problem.length > 0
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.dangerInk
+            text: root.problem
+            Accessible.role: Accessible.AlertMessage
         }
 
         Repeater {
@@ -103,7 +116,7 @@ AppDialog {
                 }
                 TextButton {
                     kind: "danger"
-                    text: qsTr("Discard")
+                    text: qsTr("Discard copy")
                     enabled: root.pendingFile.length === 0
                     onClicked: root.discard(row.index)
                 }

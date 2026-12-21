@@ -1,0 +1,68 @@
+# End-to-end cases of ghostnote-cli: the personal song templates the app keeps
+# (ADR-0459), read the way the app reads them. `templates --library PATH` lists
+# the personal templates of a folder of .ghosttemplate files, or of one file,
+# instead of the built-in ones, and names the files it left out; `new
+# --template ID --library PATH` creates a song from one of them.
+# One [[case]] per test; the keys are described in tests/cli/cli_cases.py (ADR-0213).
+
+[[case]]
+name = 'template_library_lists_a_folder'
+script = 'template_library_case.py {build} {out}/cli-template-library-a folder --json templates --library {out}/cli-template-library-a'
+json_has = [
+  '{"id":"my-quartet","name":"My quartet"}',
+  '{"id":"my-rock","name":"My rock"}',
+  '{"name":"Intro","measures":4}',
+]
+stdout = '"problems":\["broken.ghosttemplate: [^"]+"\]'
+absent = '"id":"blank-score"'
+
+[[case]]
+name = 'template_library_text'
+script = 'template_library_case.py {build} {out}/cli-template-library-b folder templates --library {out}/cli-template-library-b'
+stdout = [
+  '(^|\n)my-quartet \(My quartet\): 4 track\(s\)',
+  '\nmy-rock \(My rock\): 4 track\(s\)',
+  '\nleft out: broken.ghosttemplate: ',
+]
+absent = 'blank-score'
+
+[[case]]
+name = 'template_library_lists_a_file'
+script = 'template_library_case.py {build} {out}/cli-template-library-c file --json templates --library {out}/cli-template-library-c/my-quartet.ghosttemplate'
+json_has = '{"id":"my-quartet","name":"My quartet"}'
+stdout = '"problems":\[\]'
+absent = 'my-rock'
+
+[[case]]
+name = 'template_library_unreadable_file'
+script = 'template_library_case.py {build} {out}/cli-template-library-d damaged --json templates --library {out}/cli-template-library-d/broken.ghosttemplate'
+exit = 1
+stdout = 'cannot read the song template: '
+
+[[case]]
+name = 'template_library_missing_folder'
+run = '--json templates --library {out}/cli-template-library-none'
+exit = 1
+stdout = 'no song template folder or file at '
+
+[[case]]
+name = 'new_from_a_personal_template'
+script = 'template_library_case.py {build} {out}/cli-template-library-e folder --json new {out}/personal-template.ghost --force --template my-rock --library {out}/cli-template-library-e'
+json_has = '{"template":"my-rock","tracks":4,"measures":32}'
+
+[[case]]
+name = 'new_from_a_built_in_template_beside_a_library'
+script = 'template_library_case.py {build} {out}/cli-template-library-f folder --json new {out}/builtin-beside-library.ghost --force --template jazz-trio --library {out}/cli-template-library-f'
+json_has = '{"template":"jazz-trio"}'
+
+[[case]]
+name = 'new_from_an_unknown_template_in_a_library'
+script = 'template_library_case.py {build} {out}/cli-template-library-g folder --json new {out}/nothing.ghost --template nope --library {out}/cli-template-library-g'
+exit = 2
+stdout = 'unknown song template: nope'
+
+[[case]]
+name = 'new_library_needs_a_template'
+run = '--json new {out}/nothing.ghost --library {out}/cli-template-library-none'
+exit = 2
+stdout = '--library needs --template'

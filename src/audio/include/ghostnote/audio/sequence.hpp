@@ -101,7 +101,8 @@ struct NoteEvent {
     float glide = 0.0f;          ///< Pitch: seconds to reach it; 0 at once
     std::size_t track = 0;
     int key = 60;
-    int velocity = 80;
+    std::int16_t velocity = 80;
+    std::int8_t string = 0;
     friend bool operator==(const NoteEvent&, const NoteEvent&) = default;
 };
 

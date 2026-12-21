@@ -47,6 +47,7 @@ struct SfzData {
     std::array<std::vector<std::uint32_t>, core::kMidiValues> offKey;
     std::array<bool, core::kMidiValues> switches{}; ///< keys in a keyswitch range
     int defaultSwitch = -1;
+    int stringController = -1;
     SfzTechniques techniques;
     std::vector<std::string> missing;
     std::size_t bytes = 0;
@@ -194,6 +195,10 @@ public:
     }
 
     void noteOn(int key, int velocity, Touch touch) noexcept override {
+        noteOnString(key, velocity, touch, 0);
+    }
+
+    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
         if (!core::isMidi(key)) {
             return;
         }
@@ -203,8 +208,18 @@ public:
         }
         const bool othersHeld = heldCount_ > 0;
         Played played = playing(touch);
+        if (fretted_ && data_->stringController >= 0 && string > 0 && core::isMidi(string)) {
+            played.stringController = static_cast<std::int8_t>(data_->stringController);
+            played.string = static_cast<std::int8_t>(string);
+        }
         played.chance = random();
-        if (!strike(key, velocity, played, othersHeld) && played.touch != touch) {
+        bool struck = strike(key, velocity, played, othersHeld);
+        if (!struck && played.stringController >= 0) {
+            // A string the bank does not cover uses its normal controller setting.
+            played.stringController = -1;
+            struck = strike(key, velocity, played, othersHeld);
+        }
+        if (!struck && played.touch != touch) {
             // The library's technique has nothing for this key: imitate it.
             played = {.touch = touch, .keyswitch = switch_, .cc = -1, .chance = played.chance};
             strike(key, velocity, played, othersHeld);
@@ -304,6 +319,8 @@ public:
         std::array<std::uint32_t, kVoices> regions{};
         if (technique.keyswitch >= 0) {
             const Played played{.touch = Touch::Normal,
+                                .stringController = picked.stringController,
+                                .string = picked.string,
                                 .keyswitch = technique.keyswitch,
                                 .cc = picked.cc,
                                 .chance = picked.chance};
@@ -358,6 +375,8 @@ private:
     // controller the library's technique turns up for it.
     struct Played {
         Touch touch = Touch::Normal;
+        std::int8_t stringController = -1;
+        std::int8_t string = 0;
         int keyswitch = -1;
         int cc = -1;
         double chance = 0.0; ///< the note's random number in [0, 1) (lorand, hirand)
@@ -365,6 +384,9 @@ private:
         // A controller's value for this note.
         [[nodiscard]] int value(const std::array<int, core::kMidiValues>& values,
                                 int controller) const noexcept {
+            if (controller == stringController) {
+                return string;
+            }
             return controller == cc ? core::kMidiMax : values[static_cast<std::size_t>(controller)];
         }
     };
@@ -1187,6 +1209,10 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
         }
     }
     data->techniques = sfzTechniques(kept);
+    const auto& labels = kept.ccLabels;
+    if (const auto it = std::ranges::find(labels, "StringNumber"); it != labels.end()) {
+        data->stringController = static_cast<int>(it - labels.begin());
+    }
     data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data), std::move(others), tracks);
 }

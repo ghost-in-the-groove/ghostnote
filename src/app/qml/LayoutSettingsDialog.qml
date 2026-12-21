@@ -25,9 +25,10 @@ AppDialog {
         { name: qsTr("Legal, 8.5 × 14 in"), width: 215.9, height: 355.6 }
     ]
     /// Which of them the settings are on, or -1 for paper of another size.
+    readonly property bool landscape: draft.paperWidth > draft.paperHeight
     readonly property int paper: papers.findIndex(
-        size => Math.abs(size.width - (draft.paperWidth ?? 0)) < 0.05
-                && Math.abs(size.height - (draft.paperHeight ?? 0)) < 0.05)
+        size => Math.abs(size.width - Math.min(draft.paperWidth ?? 0, draft.paperHeight ?? 0)) < 0.05
+                && Math.abs(size.height - Math.max(draft.paperWidth ?? 0, draft.paperHeight ?? 0)) < 0.05)
     /// The widest margin the paper takes, a third of its shorter side.
     readonly property real widestMargin: Math.floor(Math.min(draft.paperWidth ?? 210,
                                                              draft.paperHeight ?? 297) / 3 * 10) / 10
@@ -45,8 +46,8 @@ AppDialog {
         if (index < 0 || index >= papers.length)
             return;
         const next = Object.assign({}, draft);
-        next.paperWidth = papers[index].width;
-        next.paperHeight = papers[index].height;
+        next.paperWidth = landscape ? papers[index].height : papers[index].width;
+        next.paperHeight = landscape ? papers[index].width : papers[index].height;
         next.margin = Math.min(next.margin ?? 15,
                                Math.floor(Math.min(next.paperWidth, next.paperHeight) / 3 * 10) / 10);
         draft = next;
@@ -126,6 +127,25 @@ AppDialog {
             currentIndex: root.paper < 0 ? root.papers.length : root.paper
             onActivated: index => root.choosePaper(index)
             Accessible.name: qsTr("Paper")
+        }
+
+        SettingLabel {
+            text: qsTr("Paper orientation")
+        }
+        Picker {
+            objectName: "layoutOrientationPicker"
+            Layout.preferredWidth: 200
+            model: [qsTranslate("ScoreOrientationMenu", "Portrait"),
+                    qsTranslate("ScoreOrientationMenu", "Landscape")]
+            Accessible.name: qsTr("Paper orientation")
+            currentIndex: root.landscape ? 1 : 0
+            onActivated: index => {
+                if ((index === 1) !== root.landscape)
+                    root.draft = Object.assign({}, root.draft, {
+                        paperWidth: root.draft.paperHeight,
+                        paperHeight: root.draft.paperWidth
+                    });
+            }
         }
 
         SettingLabel {

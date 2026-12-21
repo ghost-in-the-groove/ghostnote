@@ -590,6 +590,10 @@ TEST_CASE(
     REQUIRE(stage);
     REQUIRE(retryButton);
     CHECK(retryButton->isVisible());
+    auto* reason = pane->findChild<QQuickItem*>(QStringLiteral("tunerInputReason"));
+    REQUIRE(reason);
+    CHECK(reason->property("text").toString() == tuner->errorMessage());
+    CHECK(retryButton->property("text").toString() == QStringLiteral("Retry input"));
     CHECK_FALSE(rectInPane(stage, pane).intersects(rectInPane(retryButton, pane)));
 
     // Retry with working input enters silent state.

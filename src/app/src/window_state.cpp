@@ -162,6 +162,9 @@ void WindowState::setStaffStroke(const QString& stroke) {
     }
 }
 
+void WindowState::setHorizontalReading(bool on) {
+    set(horizontalReading_, on, &WindowState::horizontalReadingChanged);
+}
 void WindowState::setContinuous(bool on) {
     set(continuous_, on, &WindowState::continuousChanged);
 }

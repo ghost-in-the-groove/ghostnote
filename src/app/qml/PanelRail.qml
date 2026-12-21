@@ -126,6 +126,7 @@ Rectangle {
         objectName: ({
                 "note-effects": "effectsRailButton",
                 "song": "songPaneRailButton",
+                "track": "trackPaneRailButton",
                 "tuner": "tunerRailButton",
                 "tracks": "tracksRailButton",
                 "piano-roll": "pianoRollRailButton",

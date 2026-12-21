@@ -331,7 +331,7 @@ Rectangle {
         Loader {
             id: balance
             width: parent.width
-            height: active ? 32 : 0
+            height: active ? 35 : 0
             active: root.track && root.mixHeight >= (root.tiny ? 65 : 86)
             sourceComponent: ConsolePan { strip: root }
         }

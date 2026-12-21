@@ -41,15 +41,13 @@ jobs:
       matrix:
         # Windows and macOS test the release build, whose tests run in a
         # fraction of the debug build's time there; Linux keeps the debug
-        # build and its assertions (ADR-0134). A push to main leaves macOS
-        # out: GitHub's free macOS runners are few and a job there takes half
-        # an hour. The night's run builds main on macOS and saves the cache
-        # macOS pull requests start from (ADR-0402). On a pull request macOS
-        # runs but does not hold the merge: only windows and linux are
-        # required checks, as GitHub at times gives the macOS jobs no runner
-        # for hours (ADR-0422).
+        # build and its assertions (ADR-0134). Pull requests and pushes to main
+        # run only the required checks (windows and linux): GitHub's free macOS
+        # runners are few and a job there takes half an hour (ADR-0402,
+        # ADR-0422, ADR-0475). The nightly schedule and manual runs still build
+        # all three systems and refresh the macOS cache.
         include: >-
-          ${{ fromJSON(github.event_name == 'push'
+          ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request')
           && '[{"name": "windows", "os": "windows-2022", "preset": "release"}, {"name": "linux", "os": "ubuntu-24.04", "preset": "dev"}]'
           || '[{"name": "windows", "os": "windows-2022", "preset": "release"}, {"name": "macos", "os": "macos-15-intel", "preset": "release"}, {"name": "linux", "os": "ubuntu-24.04", "preset": "dev"}]') }}
     steps:

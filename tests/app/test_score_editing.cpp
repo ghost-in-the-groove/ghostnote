@@ -1024,8 +1024,9 @@ TEST_CASE("editing: metadata keeps the staves visible during and after layout") 
     REQUIRE(songs.current() == &score);
     checkStaves();
     CHECK(*score.song() == expected);
-    for (const auto& text :
-         {expected.info().title, expected.info().artist, expected.info().subtitle}) {
+    // The title stays a single field in the song, with a display item for each printed line.
+    for (const auto& text : {std::string("First line"), std::string("Second line"),
+                             expected.info().artist, expected.info().subtitle}) {
         CHECK(std::ranges::any_of(score.page(0)->texts,
                                   [&](const auto& item) { return item.text == text; }));
     }

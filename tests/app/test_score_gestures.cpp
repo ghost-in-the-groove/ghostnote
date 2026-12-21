@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/display_list.hpp>
+
 #include "score_document.hpp"
 #include "score_gestures.hpp"
 #include "songs_to_edit.hpp"
@@ -87,4 +89,23 @@ TEST_CASE("app.score barline previews preserve the selection and affect one meas
     CHECK(score.spacingAt(2) == 100);
     score.undo();
     CHECK(score.spacingAt(2) == 135);
+}
+
+TEST_CASE("app.score second heading line edits the original field") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    score.setCredit(0, QStringLiteral("First\nSecond"));
+    score.setCredit(2, QStringLiteral("Artist"));
+    REQUIRE(song.laidOut());
+    ghostnote::app::ScoreGestures gestures;
+    gestures.setDocument(&score);
+    int matched = 0;
+    for (const auto& item : score.page(0)->texts) {
+        if (item.text == "Second" || item.text == "Artist") {
+            CHECK(gestures.creditUnder(0, item.origin.x, item.origin.y) ==
+                  (item.text == "Second" ? 0 : 2));
+            ++matched;
+        }
+    }
+    CHECK(matched == 2);
 }

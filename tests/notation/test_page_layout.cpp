@@ -678,3 +678,19 @@ static_assert(sizeof(ghostnote::notation::PolygonItem) ==
 static_assert(sizeof(TextItem) <= 72);
 static_assert(sizeof(ghostnote::notation::PolygonItem) == 32);
 #endif
+
+TEST_CASE("notation.credit lines leave the score below the longest column") {
+    Song song = quarters(8);
+    song.info().title = "First\nSecond";
+    song.info().words = "A\nB";
+    song.info().music = "C";
+    auto options = narrow();
+    options.credits = true;
+    const auto all = pages(song, options);
+    const auto texts = textsWithRole(all.front(), Role::Credit);
+    REQUIRE(texts.size() == 5);
+    CHECK(texts[1].text == "Second");
+    CHECK(texts[3].text == "B");
+    CHECK(texts[2].origin.y == texts[4].origin.y);
+    CHECK(texts[3].origin.y < all.front().systems.front().top);
+}

@@ -257,32 +257,52 @@ double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayou
     double y = options.margin;
     double below = 0.0; // descent of the line above
     bool any = false;
-    const auto line = [&](const std::string& text, double size) {
+    const auto line = [&](const std::string& text, double size, TextAlign align = TextAlign::Centre,
+                          const char* prefix = "") {
         if (text.empty()) {
             return;
         }
-        y += below + (any ? kCreditGap : 0.0) + detail::kTextAscent * size;
-        page.texts.push_back(
-            creditText(text, {options.width / 2, y}, size, TextAlign::Centre, measure));
-        below = detail::kTextDescent * size;
-        any = true;
+        const double x = align == TextAlign::Centre ? options.width / 2
+                         : align == TextAlign::Left ? options.margin
+                                                    : options.width - options.margin;
+        std::size_t start = 0;
+        // Bound the number of display items even for imported fields full of newlines.
+        for (int row = 0; row < 32; ++row) {
+            const auto end = row == 31 ? std::string::npos : text.find('\n', start);
+            y += below + (any ? kCreditGap : 0.0) + detail::kTextAscent * size;
+            auto value = text.substr(start, end - start);
+            if (!value.empty() && value.back() == '\r') {
+                value.pop_back();
+            }
+            if (row == 0) {
+                value.insert(0, prefix);
+            }
+            if (row == 31) {
+                std::ranges::replace(value, '\n', ' ');
+            }
+            page.texts.push_back(creditText(std::move(value), {x, y}, size, align, measure));
+            below = detail::kTextDescent * size;
+            any = true;
+            if (end == std::string::npos) {
+                break;
+            }
+            start = end + 1;
+        }
     };
     line(info.title, kTitleSize);
     line(info.subtitle, kSubtitleSize);
     line(info.artist, kArtistSize);
-    if (!info.words.empty() || !info.music.empty()) {
-        y += below + (any ? kCreditGap : 0.0) + detail::kTextAscent * kCreditSize;
-        if (!info.words.empty()) {
-            page.texts.push_back(creditText("Words by " + info.words, {options.margin, y},
-                                            kCreditSize, TextAlign::Left, measure));
-        }
-        if (!info.music.empty()) {
-            page.texts.push_back(creditText("Music by " + info.music,
-                                            {options.width - options.margin, y}, kCreditSize,
-                                            TextAlign::Right, measure));
-        }
-        below = detail::kTextDescent * kCreditSize;
-        any = true;
+    const auto columnTop = y;
+    const auto columnBelow = below;
+    const bool heading = any;
+    line(info.words, kCreditSize, TextAlign::Left, "Words by ");
+    const auto leftEnd = y;
+    if (!info.music.empty()) {
+        y = columnTop;
+        below = columnBelow;
+        any = heading;
+        line(info.music, kCreditSize, TextAlign::Right, "Music by ");
+        y = std::max(y, leftEnd);
     }
     return any ? y + below + kCreditsBelow : options.margin;
 }

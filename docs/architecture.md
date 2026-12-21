@@ -75,11 +75,17 @@ also decides the tests `check --changed` runs.
 - **Headless first** (ADR-0003). Every feature is reachable from `ghostnote-cli` and
   verifiable by tests without a screen or speakers.
 
+The command bar samples note velocities from the played sequence on a
+sequence or width change. Playback moves a clip over the cached profile.
+The tempo graph places points in written time and maps ruler clicks back
+to the first played occurrence. Drag previews stay in the view until release.
+
 The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The piano roll reuses its pitch rows
 for both the keyboard and the labels inside notes. Visual grips leave the
 hit regions and the mapping from played time to score positions unchanged.
-The track rows and stereo master subscribe
+The Track inspector and mixer rows share one strip. Previews and commits
+target the same document channel. The strip and stereo master subscribe
 to the same meter hub as the effects panel. A display can clear its peak
 without changing the signal or another display's history. Each track keeps
 both channel peaks so switching display styles preserves the held peaks.
@@ -87,6 +93,19 @@ Mixer appearance belongs to the user settings and never changes the song.
 The optional short label belongs to the track (ADR-0460). Changing it leaves
 the notation and playback sequence intact. Both panels read the same track
 data and commit edits through the document.
+
+### Sound libraries
+
+The CLI and desktop use the same bounded directory scan in `audio`.
+Opening the library panel starts a worker. Folder preferences stay on
+the machine. Discovery does not load samples or change a song (ADR-0467).
+The sequencer passes the tablature string through both playback and
+offline rendering to SFZ instruments that request it (ADR-0468).
+
+Reading direction is a window preference. The score view positions the
+same page display lists along either axis and loads the sheets near the
+viewport. Paper orientation belongs to the document layout settings and
+uses the existing undoable layout command.
 
 ### Chord exploration
 

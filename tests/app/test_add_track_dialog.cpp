@@ -290,14 +290,12 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     panels->dock(QStringLiteral("tracks"));
     REQUIRE(settle([&] { return !panels->tracks()->detached(); }));
 
-    // 5. Right inspector (SongPane Track tab): creation removed, trackRemoveButton kept.
-    window->setProperty("showSongPane", true);
-    QObject* songPane = nullptr;
-    REQUIRE(settle([&] {
-        songPane = window->findChild<QObject*>(QStringLiteral("songPane"));
-        return songPane != nullptr;
-    }));
-    songPane->setProperty("tab", 1);
+    // Track has its own rail button and opens without first opening Song.
+    auto* button = visualChild(window->contentItem(), QStringLiteral("trackPaneRailButton"));
+    REQUIRE(button != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    CHECK(panels->track()->open());
+    CHECK_FALSE(panels->song()->open());
     QQuickItem* trackPanel = nullptr;
     QQuickItem* removeBtn = nullptr;
     REQUIRE(settle([&] {
@@ -316,7 +314,25 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     }
     CHECK_FALSE(removeBtn->isVisible());
     score->addTrack(QStringLiteral("electric-bass"));
-    REQUIRE(settle([&] { return removeBtn->isVisible(); }));
+    REQUIRE(settle([&] { return removeBtn->isVisible() && !score->busy(); }));
+
+    // A rename in progress belongs to this tab, even if the next track has
+    // the same name and editingFinished arrives after the document switch.
+    auto* name = visualChild(trackPanel, QStringLiteral("trackNameField"));
+    REQUIRE(name);
+    const int original = trackPanel->property("index").toInt();
+    name->setProperty("text", QStringLiteral("Rhythm"));
+    REQUIRE(QMetaObject::invokeMethod(name, "textEdited"));
+    REQUIRE(QMetaObject::invokeMethod(documents, "newSong",
+                                      Q_ARG(QString, QStringLiteral("electric-guitar"))));
+    auto* other = window->property("score").value<ScoreDocument*>();
+    REQUIRE(other);
+    REQUIRE(other != score);
+    REQUIRE(settle([&] { return other->pageCount() > 0 && !other->busy(); }));
+    REQUIRE(QMetaObject::invokeMethod(name, "editingFinished"));
+    CHECK(score->trackNames().at(original) == QStringLiteral("Rhythm"));
+    CHECK(other->trackNames().front() != QStringLiteral("Rhythm"));
+    CHECK_FALSE(other->modified());
 
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());

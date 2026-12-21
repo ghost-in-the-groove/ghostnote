@@ -30,10 +30,14 @@ public:
               std::ranges::all_of(members_, [](const Member& m) { return m.sound->stereo(); })) {}
 
     void noteOn(int key, int velocity, Touch touch) noexcept override {
+        noteOnString(key, velocity, touch, 0);
+    }
+
+    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
         if (key >= 0 && key < kKeys) {
             struck_[static_cast<std::size_t>(key)] = static_cast<std::uint8_t>(active_);
         }
-        members_[active_].sound->noteOn(key, velocity, touch);
+        members_[active_].sound->noteOnString(key, velocity, touch, string);
     }
 
     void noteOff(int key) noexcept override { holder(key).noteOff(key); }

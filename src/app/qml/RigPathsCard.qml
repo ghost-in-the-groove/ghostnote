@@ -46,7 +46,7 @@ Rectangle {
 
         x: 12
         y: card.viewing ? (card.height - height) / 2 : 6
-        height: card.viewing ? implicitHeight : card.headHeight - 8
+        height: card.viewing ? undefined : card.headHeight - 8
         verticalAlignment: Text.AlignVCenter
         text: qsTr("%n paths", "", card.paths.length)
         font.pixelSize: Theme.fontBody
@@ -84,7 +84,7 @@ Rectangle {
                 editor: card.editor
                 block: modelData
                 tint: card.tint
-                implicitWidth: 150
+                baseWidth: 150
                 implicitHeight: card.headHeight - 6
             }
         }
@@ -149,7 +149,8 @@ Rectangle {
                 editor: card.editor
                 block: modelData
                 tint: card.tint
-                implicitWidth: 150
+                baseWidth: 150
+                showCost: false
             }
         }
     }

@@ -16,11 +16,25 @@ Rectangle {
     /// editor's list), `kind`, `name`, `bypassed` and `effectId`.
     required property var block
     property color tint: Theme.accent
+    property int baseWidth: 168
+    property bool showCost: true
 
     readonly property bool current: card.editor.current === card.block.row
     readonly property bool opened: card.editor.openId === card.block.effectId
+    readonly property bool costsWanted: card.showCost && card.editor.costs.wanted
+                                        && card.editor.costs.revision >= 0
+    readonly property string costText: card.costsWanted && !card.block.bypassed
+                                       ? card.editor.costs.textOf(card.block.effectId) : ""
+    readonly property string costTip: card.costText.length > 0
+                                      ? card.editor.costs.tipOf(card.block.effectId) : ""
+    readonly property bool clipped: card.costsWanted
+                                    && card.editor.costs.clippedOf(card.block.effectId)
+    readonly property string clipTip: card.clipped
+                                     ? card.editor.costs.clipTipOf(card.block.effectId) : ""
 
-    implicitWidth: 168
+    implicitWidth: card.baseWidth
+                   + (costLabel.visible ? costLabel.width + 6 : 0)
+                   + (clipLight.visible ? clipLight.width + 2 : 0)
     implicitHeight: 34
     radius: Theme.radiusSmall
     color: card.current ? Theme.accentWash : Theme.surface
@@ -39,6 +53,7 @@ Rectangle {
                            .arg(card.editor.count)
                      : qsTr("%1, block %2 of %3").arg(card.block.name).arg(card.block.row + 1)
                            .arg(card.editor.count)
+    Accessible.description: card.costText
     Accessible.selected: card.current
 
     TapHandler {
@@ -46,11 +61,13 @@ Rectangle {
     }
 
     IconButton {
+        id: powerButton
+
         objectName: "rigMiniPower"
         x: 3
-        y: 3
-        implicitWidth: 28
-        implicitHeight: 28
+        anchors.verticalCenter: parent.verticalCenter
+        implicitWidth: Math.min(28, card.height - 4)
+        implicitHeight: Math.min(28, card.height - 4)
         iconPath: Icons.power
         checked: !card.block.bypassed
         tip: card.block.bypassed ? qsTr("Turn %1 on").arg(card.block.name)
@@ -61,8 +78,12 @@ Rectangle {
         }
     }
     PlainLabel {
-        x: 34
-        width: card.width - 34 - openButton.width - 6
+        id: nameLabel
+
+        x: powerButton.x + powerButton.width + 3
+        width: Math.max(0, (costLabel.visible ? costLabel.x
+                                              : clipLight.visible ? clipLight.x
+                                                                  : openButton.x) - x - 4)
         height: card.height
         verticalAlignment: Text.AlignVCenter
         text: card.block.name
@@ -70,6 +91,41 @@ Rectangle {
         font.pixelSize: Theme.fontSmall
         font.weight: Font.DemiBold
         color: card.block.bypassed ? Theme.inkSoft : Theme.ink
+        Accessible.ignored: true
+    }
+    PlainLabel {
+        id: costLabel
+
+        objectName: "rigMiniCost"
+        visible: card.costText.length > 0
+        anchors.right: clipLight.visible ? clipLight.left : openButton.left
+        anchors.rightMargin: 4
+        anchors.verticalCenter: parent.verticalCenter
+        width: visible ? Math.min(implicitWidth, 68) : 0
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignRight
+        text: card.costText
+        font: Theme.figuresCaption
+        color: Theme.inkSoft
+        Accessible.ignored: true
+
+        HoverHandler {
+            id: costHover
+        }
+        ToolTip.visible: costHover.hovered && card.costTip.length > 0
+        ToolTip.delay: Theme.tipDelay
+        ToolTip.text: card.costTip
+    }
+    ClipLight {
+        id: clipLight
+
+        objectName: "rigMiniClip"
+        visible: card.clipped
+        anchors.right: openButton.left
+        anchors.rightMargin: 2
+        anchors.verticalCenter: parent.verticalCenter
+        tip: card.clipTip
+        onCleared: card.editor.costs.clearClip(card.block.effectId)
     }
     TextButton {
         id: openButton
@@ -78,7 +134,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
-        implicitHeight: 24
+        implicitHeight: Math.min(24, card.height - 2)
         text: qsTr("Open")
         Accessible.name: qsTr("Open %1").arg(card.block.name)
         onClicked: {

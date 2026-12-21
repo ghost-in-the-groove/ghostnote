@@ -8,11 +8,13 @@
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -355,4 +357,111 @@ TEST_CASE("Rig paths: a value that moves a path's latency needs a load", "[audio
     rigs[0].blocks[3].from = {port(2, 0, 1), port(3, 0, 0)};
     moved.setRigs(0, rigs);
     CHECK_FALSE(player.updateEffects(moved));
+}
+
+TEST_CASE("Rig paths: a bypassed pedal costs nothing in series and on parallel paths",
+          "[audio][rig][costs]") {
+    // Series: active reverb beside bypassed overdrive and bypassed delay.
+    Effect bypassedDrive = Effect::of(EffectKind::Overdrive);
+    bypassedDrive.values[ghostnote::core::DrivePedalParameter::kDrive] = 18.0;
+    bypassedDrive.bypassed = true;
+    Effect bypassedDelay = Effect::of(EffectKind::Delay);
+    bypassedDelay.bypassed = true;
+    const CoreRig series =
+        rigOf({{bypassedDrive, {}}, {Effect::of(EffectKind::Reverb), {}}, {bypassedDelay, {}}});
+    AudioRig seriesEngine(series, kRate, false);
+    seriesEngine.measure(true);
+    const std::vector<float> in = sine(220.0, 48000, 0.25f);
+    static_cast<void>(run(seriesEngine, in, 128));
+    const ghostnote::audio::MeasuredRig seriesCosts = seriesEngine.takeCosts();
+    REQUIRE(seriesCosts.blocks.size() == 3);
+    CHECK(seriesCosts.frames >= 45000);
+    CHECK(seriesCosts.blocks[0].seconds == 0.0);
+    CHECK(seriesCosts.blocks[0].share == 0.0);
+    CHECK(seriesCosts.blocks[1].seconds > 0.0);
+    CHECK(seriesCosts.blocks[2].seconds == 0.0);
+    CHECK(seriesCosts.blocks[2].share == 0.0);
+
+    // All bypassed in series: dry signal passes through unchanged and costs nothing.
+    CoreRig allBypassed = series;
+    allBypassed.blocks[1].effect.bypassed = true;
+    AudioRig dryEngine(allBypassed, kRate, false);
+    dryEngine.measure(true);
+    const auto [dryLeft, dryRight] = run(dryEngine, in, 128);
+    CHECK(dryLeft == dryRight);
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        REQUIRE(std::abs((dryLeft[i] + dryRight[i]) - in[i]) < 1e-6f);
+    }
+    for (const auto& block : dryEngine.takeCosts().blocks) {
+        CHECK(block.seconds == 0.0);
+        CHECK(block.share == 0.0);
+    }
+
+    // Parallel paths: active reverb on path 1, bypassed overdrive and delay on path 2.
+    const CoreRig parallel = rigOf({{split(ghostnote::core::SplitMode::Both), {}},
+                                    {Effect::of(EffectKind::Reverb), {}},
+                                    {bypassedDrive, {port(1, 1, 0)}},
+                                    {bypassedDelay, {}},
+                                    {Effect::of(EffectKind::Mix), {port(2, 0, 0), port(4, 0, 1)}}});
+    AudioRig parallelEngine(parallel, kRate, false);
+    parallelEngine.measure(true);
+    const auto [parLeft, parRight] = run(parallelEngine, in, 128);
+    const ghostnote::audio::MeasuredRig parCosts = parallelEngine.takeCosts();
+    REQUIRE(parCosts.blocks.size() == 5);
+    CHECK(parCosts.blocks[1].seconds > 0.0);
+    CHECK(parCosts.blocks[2].seconds == 0.0);
+    CHECK(parCosts.blocks[2].share == 0.0);
+    CHECK(parCosts.blocks[3].seconds == 0.0);
+    CHECK(parCosts.blocks[3].share == 0.0);
+
+    // Bypassing path 2's blocks matches a straight-through wire on path 2.
+    const CoreRig wire = twoPaths(split(ghostnote::core::SplitMode::Both),
+                                  Effect::of(EffectKind::Reverb), utility());
+    AudioRig wireEngine(wire, kRate, false);
+    CHECK(run(wireEngine, in, 128) == std::pair{parLeft, parRight});
+
+    // Bypassed Split (Frequency mode) and Mix (attenuated and panned): zero cost,
+    // flat unity pass-through, and no Mix clip count.
+    Effect offSplit = split(ghostnote::core::SplitMode::Frequency, 800.0);
+    offSplit.bypassed = true;
+    Effect offMix = Effect::of(EffectKind::Mix);
+    offMix.values[MixP::level(0)] = -24.0;
+    offMix.values[MixP::pan(0)] = -100.0;
+    offMix.values[MixP::level(1)] = -18.0;
+    offMix.values[MixP::pan(1)] = 100.0;
+    offMix.bypassed = true;
+    const CoreRig bypassedRouters = rigOf({{offSplit, {}},
+                                           {utility(), {}},
+                                           {utility(), {port(1, 1, 0)}},
+                                           {offMix, {port(2, 0, 0), port(3, 0, 1)}}});
+    AudioRig routerEngine(bypassedRouters, kRate, false);
+    routerEngine.measure(true);
+    const std::vector<float> hot = sine(440.0, 48000, 0.7f);
+    const auto [mixLeft, mixRight] = run(routerEngine, hot, 128);
+    const ghostnote::audio::MeasuredRig routerCosts = routerEngine.takeCosts();
+    REQUIRE(routerCosts.blocks.size() == 4);
+    CHECK(routerCosts.blocks[0].seconds == 0.0);
+    CHECK(routerCosts.blocks[0].share == 0.0);
+    CHECK(routerCosts.blocks[3].seconds == 0.0);
+    CHECK(routerCosts.blocks[3].share == 0.0);
+    CHECK(routerEngine.clips(0, 1).blocks[3].over == 0);
+    for (std::size_t i = 0; i < hot.size(); ++i) {
+        INFO("frame " << i);
+        REQUIRE(std::abs(mixLeft[i] - hot[i]) < 1e-5f);
+        REQUIRE(std::abs(mixRight[i] - hot[i]) < 1e-5f);
+    }
+
+    // Predicted cost also counts bypassed blocks on parallel paths as zero.
+    ghostnote::audio::MemoryCostStore store;
+    store.put("reverb@48000/128", 0.02);
+    const ghostnote::audio::RigCost activePred =
+        ghostnote::audio::predictedCost(parallel, kRate, store);
+    CHECK(activePred.share == Catch::Approx(0.02));
+    CHECK(activePred.unmeasured == 0);
+    CoreRig allOffParallel = parallel;
+    allOffParallel.blocks[1].effect.bypassed = true;
+    const ghostnote::audio::RigCost bypassedPred =
+        ghostnote::audio::predictedCost(allOffParallel, kRate, store);
+    CHECK(bypassedPred.share == 0.0);
+    CHECK(bypassedPred.unmeasured == 0);
 }

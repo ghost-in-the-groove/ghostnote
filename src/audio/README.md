@@ -1,5 +1,17 @@
 # ghostnote_audio / ghostnote_audio_juce / ghostnote_audio_fluid / ghostnote_audio_nam / ghostnote_audio_sndfile
 
+`scanLibraries()` (RSE-04) lists candidate files on a worker without
+reading their contents. It skips symbolic links and overlapping directories,
+stopping at depth 8, 50,000 visits or 4,096 candidates. Inspect
+`truncated` and `unavailable` before treating a result as complete. A
+`.gp7bank` entry signals installation only (ADR-0467).
+
+For string-specific SFZ samples set `label_cc71=StringNumber` under
+`<control>` (any free controller works). Use `locc71=1 hicc71=1` for the
+first string, `locc71=2 hicc71=2` for the second and so on. The string
+comes from the tablature, even when two positions sound the same pitch.
+See ADR-0468 for fallback and release behaviour.
+
 Five targets with different rules:
 
 | Target | Files | May depend on | Must not include |

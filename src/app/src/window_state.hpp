@@ -90,6 +90,8 @@ class WindowState : public QObject {
     Q_PROPERTY(QString darkThemePage MEMBER darkThemePage_ NOTIFY stateChanged)
     Q_PROPERTY(QString scoreStyle READ scoreStyle WRITE setScoreStyle NOTIFY engravingChanged)
     Q_PROPERTY(QString staffStroke READ staffStroke WRITE setStaffStroke NOTIFY engravingChanged)
+    Q_PROPERTY(bool horizontalReading READ horizontalReading WRITE setHorizontalReading NOTIFY
+                   horizontalReadingChanged)
     /// The continuous view (ADR-0057).
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     /// The marks where the layout is adjusted (ADR-0152).
@@ -160,6 +162,8 @@ public:
     [[nodiscard]] QString staffStroke() const;
     void setScoreStyle(const QString& name);
     void setStaffStroke(const QString& stroke);
+    [[nodiscard]] bool horizontalReading() const noexcept { return horizontalReading_; }
+    void setHorizontalReading(bool on);
     void setContinuous(bool on);
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
@@ -197,6 +201,7 @@ signals:
     /// so that the zoom changing every frame wakes none of them.
     void lowerPanelHeightChanged();
     void engravingChanged();
+    void horizontalReadingChanged();
     void continuousChanged();
     void layoutMarksChanged();
     void interfaceScaleChanged();
@@ -243,6 +248,7 @@ private:
     QString lightThemePage_ = preferences::defaultText("lightThemePage");
     QString darkThemePage_ = preferences::defaultText("darkThemePage");
     notation::ScoreStyle engraving_;
+    bool horizontalReading_ = preferences::get("horizontalReading").defaultFlag();
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();

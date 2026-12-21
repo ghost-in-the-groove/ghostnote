@@ -119,11 +119,13 @@ constexpr std::array kWindow{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Back to the start")},
     Line{.command = "sound.loop",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "The A-B loop: A, then B, then its end")},
+                                   "Mark loop start (A), mark loop end (B), then clear A–B loop")},
     Line{.command = "sound.slower",
-         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Slower")},
+         .what =
+             QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Decrease playback speed by 1 %")},
     Line{.command = "sound.faster",
-         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Faster")},
+         .what =
+             QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Increase playback speed by 1 %")},
     Line{.command = "edit.undo",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Undo")},
     Line{.command = "edit.redo",
@@ -145,9 +147,14 @@ constexpr std::array kWindow{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Zoom the piano roll in")},
     Line{.command = "panel.zoomOut",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Zoom the piano roll out")},
+    Line{.command = "view.songAndTracks",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Song — credits, tempo and length")},
+    Line{.command = "edit.preferences",
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
+                                   "Settings — window and playback preferences")},
     Line{.command = "help.findCommand",
-         .what =
-             QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Find any command by its name")},
+         .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Find a command")},
 };
 
 constexpr std::array kPianoRoll{

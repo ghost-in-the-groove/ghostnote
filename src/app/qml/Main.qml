@@ -82,8 +82,7 @@ ApplicationWindow {
     onHasScoreChanged: {
         if (hasScore && showTuning) {
             showTuning = false;
-            showSongPane = true;
-            window.songPane().openTuning(0);
+            window.trackPane().openTuning(0);
         }
     }
     property bool closing: false
@@ -304,7 +303,7 @@ ApplicationWindow {
     function minimumSideWidth(name: string): int {
         if (!name)
             return 0;
-        return name === "song" || name === "tuner" ? 280 : 200;
+        return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
     }
 
     function fittedSideWidth(name: string, other: string): int {
@@ -327,6 +326,7 @@ ApplicationWindow {
         case "note-effects":
             return palette.fullWidth;
         case "song":
+        case "track":
             return rightDock.songWidth;
         case "tuner":
             // Read from a metre, it is wider in a wide window (ADR-0290):
@@ -346,7 +346,7 @@ ApplicationWindow {
             return Qt.size(420, 660);
         if (name === "tuner")
             return Qt.size(440, 600);
-        if (name === "song")
+        if (name === "song" || name === "track")
             return Qt.size(rightDock.songWidth + 20, 680);
         return Qt.size(Math.round(palette.fullWidth) + 20, 640);
     }
@@ -359,6 +359,7 @@ ApplicationWindow {
         if (entry.detached) {
             const host = name === "note-effects" ? panelHosts.noteEffects
                                                  : name === "song" ? panelHosts.song
+                                                 : name === "track" ? panelHosts.track
                                                                    : name === "chat" ? panelHosts.chat : panelHosts.tuner;
             if (host)
                 return host;
@@ -432,13 +433,15 @@ ApplicationWindow {
     function makePanel(name: string, lower: PanelLoader) {
         if (name === "song")
             made(songPaneLoader);
+        else if (name === "track")
+            made(trackPaneLoader);
         else if (PanelNames.isLower(name) && lower)
             made(lower);
     }
 
-    /// The song panel, made now if it has not been yet (START-1).
-    function songPane(): SongPane {
-        return made(songPaneLoader) as SongPane;
+    function trackPane(): SongPane {
+        panelLayout.show("track");
+        return made(trackPaneLoader) as SongPane;
     }
 
     function chatFile(action: string, format: string) {
@@ -929,6 +932,7 @@ ApplicationWindow {
 
         property Item noteEffects: null
         property Item song: null
+        property Item track: null
         property Item tuner: null
         property Item chat: null
         property LowerPanel rollInWindow: null
@@ -949,6 +953,10 @@ ApplicationWindow {
                 noteEffects = slot;
             } else if (name === "song") {
                 song = slot;
+                if (slot)
+                    window.makePanel(name, null);
+            } else if (name === "track") {
+                track = slot;
                 if (slot)
                     window.makePanel(name, null);
             } else if (name === "tuner") {
@@ -1632,12 +1640,8 @@ ApplicationWindow {
                 sfzDialog.tracks = "basses";
                 sfzDialog.open();
             }
-            onOpenSongInspectorRequested: {
-                panelLayout.song.open = true;
-                const pane = window.songPane();
-                if (pane)
-                    pane.tab = 0;
-            }
+            onOpenSongInspectorRequested: panelLayout.show("song")
+            onOpenTrackInspectorRequested: panelLayout.show("track")
         }
     }
 
@@ -1748,6 +1752,8 @@ ApplicationWindow {
             id: commandBar
 
             objectName: "commandBar"
+            remember: window.rememberSettings
+            timelineHeight: songString.implicitHeight + 4
             width: parent.width
             document: score
             playback: audio
@@ -1982,6 +1988,14 @@ ApplicationWindow {
                     }
                     AppMenuSeparator {}
                     AppMenuItem {
+                        command: "edit.tempoMap"
+                        text: ActionLabels.tempoMap
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        readonly property string paletteWords: "bpm tempo map gradual accelerando ritardando mapa"
+                        onTriggered: commandBar.toggleTempoMap()
+                    }
+                    AppMenuItem {
                         command: "edit.insertMeasure"
                         text: qsTr("Insert a measure")
                         disabledReason: menuBar.caretHint
@@ -2009,6 +2023,10 @@ ApplicationWindow {
                         objectName: "insertModeItem"
                         command: "edit.insertMode"
                         text: qsTr("Insert mode")
+                        readonly property string paletteWords: "replace overwrite insert beat sustituir reemplazar insertar pulso"
+                        readonly property string paletteNote: score.insertMode
+                            ? qsTr("Switch to Replace to edit the current beat")
+                            : qsTr("Insert a beat before the current beat")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && score.insertMode
@@ -2415,6 +2433,22 @@ ApplicationWindow {
                         chosen: window.hasScore && window.continuous
                         onTriggered: window.continuous = true
                     }
+                    AppMenuItem {
+                        command: "view.verticalReading"
+                        text: qsTranslate("ScoreOrientationMenu", "Vertical reading direction")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: !scoreView.horizontal
+                        onTriggered: scoreView.readHorizontally(false)
+                    }
+                    AppMenuItem {
+                        command: "view.horizontalReading"
+                        text: qsTranslate("ScoreOrientationMenu", "Horizontal reading direction")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: scoreView.horizontal
+                        onTriggered: scoreView.readHorizontally(true)
+                    }
                     AppMenuSeparator {}
                     AppMenu {
                         id: interfaceSizes
@@ -2610,11 +2644,21 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and track")
+                        text: PanelNames.title("song")
+                        readonly property string paletteWords: "song title artist credits tempo canción título artista créditos"
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
                         onTriggered: window.togglePanel("song")
+                    }
+                    AppMenuItem {
+                        command: "view.track"
+                        text: PanelNames.title("track")
+                        readonly property string paletteWords: "track instrument tuning capo mix effects pista instrumento afinación cejilla mezcla efectos"
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        chosen: window.hasScore && panelLayout.track.open
+                        onTriggered: window.togglePanel("track")
                     }
                     AppMenuItem {
                         command: "view.chat"
@@ -3036,9 +3080,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "sound.loop"
-                        text: audio.looping ? qsTr("End the A-B loop")
-                                            : audio.loopMarked ? qsTr("Mark B of the loop")
-                                                               : qsTr("Mark A of the loop")
+                        text: ActionLabels.loop(audio.loopMarked, audio.looping)
+                        readonly property string paletteWords: "A-B loop repeat start end bucle repetir inicio fin"
+                        readonly property string paletteNote: ActionLabels.loopHelp(audio.loopMarked, audio.looping)
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: audio.markLoop()
@@ -3073,7 +3117,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             objectName: "saveLoopItem"
-                            text: audio.looping ? qsTr("Save the A-B loop…")
+                            text: audio.looping ? qsTr("Save the A–B loop…")
                                                 : qsTr("Save the selected measures as a loop…")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select measures or mark an A–B loop.")
                             enabled: audio.looping || score.hasSelection
@@ -3140,7 +3184,8 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "slowerItem"
                         command: "sound.slower"
-                        text: qsTr("Slower by 1 %")
+                        text: ActionLabels.slower
+                        readonly property string paletteWords: "slower practice tempo lento práctica"
                         disabledReason: qsTr("Speed is at its minimum of 25%.")
                         enabled: score.speed > 25
                         onTriggered: score.speed = score.speed - 1
@@ -3148,7 +3193,8 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "fasterItem"
                         command: "sound.faster"
-                        text: qsTr("Faster by 1 %")
+                        text: ActionLabels.faster
+                        readonly property string paletteWords: "faster practice tempo rápido práctica"
                         disabledReason: qsTr("Speed is at its maximum of 200%.")
                         enabled: score.speed < 200
                         onTriggered: score.speed = score.speed + 1
@@ -3703,8 +3749,10 @@ ApplicationWindow {
             // and drawn over the tool row (ADR-0235).
             z: 1
             width: parent.width
-            // Its line is the last two pixels of the command bar.
-            y: commandBar.height - height / 2 - 1
+            document: score
+            remember: window.rememberSettings
+            visible: window.hasScore
+            y: commandBar.height - height - 2
             enabled: window.hasScore
             position: audio.position
             duration: score.duration
@@ -3743,20 +3791,21 @@ ApplicationWindow {
 
             y: commandBar.height
             width: parent.width
-            height: Math.max(40, Theme.control + 8)
+            height: Math.max(Theme.control, entryBar.implicitHeight) + (entryBar.small ? 6 : 12)
             visible: window.hasScore
-            color: Theme.bar
+            color: Theme.night
 
             EntryBar {
                 id: entryBar
 
                 objectName: "entryBar"
+                remember: window.rememberSettings
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 2
                 document: score
                 editor: caretEditor
                 notesByClick: window.notesByClick
+                roomy: toolRow.width >= 1210
                 compactVoices: toolRow.width < 1040
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
@@ -3774,13 +3823,13 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 2
                 spacing: 8
 
                 IconButton {
                     id: allTracksToggle
 
                     objectName: "allTracksToggle"
+                    nightBar: true
                     visible: score.trackNames.length > 1
                     implicitWidth: Theme.toolSmall
                     implicitHeight: Theme.toolSmall
@@ -3854,7 +3903,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Theme.line
+                color: Theme.nightLine
             }
         }
 
@@ -4007,6 +4056,7 @@ ApplicationWindow {
             id: scoreView
 
             objectName: "scoreView"
+            settings: windowState
             chordAudio: audio
             rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
@@ -4192,8 +4242,28 @@ ApplicationWindow {
                         objectName: "songPane"
                         document: score
                         onCloseRequested: window.showSongPane = false
+                    }
+                }
+
+                Loader {
+                    id: trackPaneLoader
+
+                    objectName: "trackPaneLoader"
+                    parent: window.slotFor("track")
+                    anchors.fill: parent
+                    active: false
+                    visible: window.panelVisible("track")
+                    sourceComponent: SongPane {
+                        objectName: "trackPane"
+                        document: score
+                        tab: 1
+                        onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
-                        onEffectsRequested: effectChain.show()
+                        onEffectsRequested: {
+                            effectChain.openId = 0;
+                            effectChain.chain = "track";
+                            effectChain.show();
+                        }
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
                         onSendRequested: (track, bus) => effectChain.showSend(track, bus)
                         onMixLaneRequested: (track, parameter, measure) => {
@@ -4347,8 +4417,7 @@ ApplicationWindow {
                 playing: audio.playingSong
                 onTabRequested: tab => panelLayout.show(tab)
                 onTuningRequested: track => {
-                    window.showSongPane = true;
-                    const pane = window.songPane();
+                    const pane = window.trackPane();
                     if (pane)
                         pane.openTuning(track);
                 }
@@ -4605,6 +4674,7 @@ ApplicationWindow {
         editor: caretEditor
         view: scoreView
         audio: audio
+        onLayoutSettingsRequested: window.made(layoutSettingsDialogLoader).open()
         onImportWarningsRequested: {
             // Text tablature shows its guesses beside the options that fix them.
             if (score.readable) {

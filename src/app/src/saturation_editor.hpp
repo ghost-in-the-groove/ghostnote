@@ -8,38 +8,24 @@
 
 #include <ghostnote/core/saturation_curve.hpp>
 
+#include "handle_editor.hpp"
 #include "saturation_geometry.hpp"
-#include <QMetaObject>
-#include <QObject>
-#include <QPointer>
-#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace ghostnote::app {
 
-class EffectEditor;
-
 /// The open saturation of an EffectEditor, as its view shows and edits it.
-/// The handle dragged is heard at once through Player::previewEffect() (a
-/// store on the player, no song copied) and the song changes only when it is
-/// let go: one "Change effect", as a knob turned is (ADR-0413, section 3).
-/// While it is dragged the curve is the gesture's, worked out again by core;
-/// positions are shares of the display, 0 to 1 across and down, so that QML
-/// places the handle at any size.
-class SaturationEditor : public QObject {
+/// Built on HandleEditorBase for preview, settle, cancel, and single-step
+/// commits; adds band selection, curve refitting, and live harmonics.
+class SaturationEditor : public HandleEditorBase {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_editor.hpp")
-    Q_PROPERTY(
-        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// Whether the chain's editor has a saturation open.
-    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     /// The band whose curve is shown: 0 the lows, 1 the middle (the whole
     /// sound with one band), 2 the highs. Back to the middle when the saturation
     /// shown changes or its band is gone.
@@ -73,8 +59,6 @@ class SaturationEditor : public QObject {
     Q_PROPERTY(bool held READ held NOTIFY heldChanged)
 
 public:
-    /// How long after the wheel or a key stops a handle's move is one step.
-    static constexpr int kSettleMs = 400;
     /// The reference level of the harmonics when nothing is heard, in dB.
     static constexpr double kReferenceDb = -12.0;
     /// The live level below which the sound is taken as silence, in dB.
@@ -85,15 +69,7 @@ public:
     static constexpr double kDriveDbPerHalfWidth = 30.0;
 
     explicit SaturationEditor(QObject* parent = nullptr);
-    ~SaturationEditor() override;
-    SaturationEditor(const SaturationEditor&) = delete;
-    SaturationEditor& operator=(const SaturationEditor&) = delete;
-    SaturationEditor(SaturationEditor&&) = delete;
-    SaturationEditor& operator=(SaturationEditor&&) = delete;
 
-    [[nodiscard]] EffectEditor* editor() const noexcept;
-    void setEditor(EffectEditor* editor);
-    [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] int band() const noexcept { return static_cast<int>(band_); }
     void setBand(int band);
     [[nodiscard]] int bands() const noexcept;
@@ -108,7 +84,7 @@ public:
     [[nodiscard]] double kneeDb() const noexcept;
     [[nodiscard]] double harmonicsLevel() const noexcept { return harmonicsDb_; }
     [[nodiscard]] bool harmonicsLive() const noexcept { return live_; }
-    [[nodiscard]] bool held() const noexcept { return gesture_.has_value(); }
+    [[nodiscard]] bool held() const noexcept { return isHeld(); }
 
     // ---- Gestures ------------------------------------------------------------
 
@@ -147,52 +123,38 @@ public:
     [[nodiscard]] std::span<const float> output() const noexcept { return curve_.output(); }
     /// The level of each harmonic, in dB, the first the fundamental.
     [[nodiscard]] std::span<const float> harmonics() const noexcept { return harmonics_.levels(); }
-    /// Bumped each time what the curve draws changes, and the harmonics.
-    [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
+    /// Bumped each time the harmonics change.
     [[nodiscard]] std::uint64_t harmonicsVersion() const noexcept { return harmonicsVersion_; }
     [[nodiscard]] const core::SaturationCurve& curve() const noexcept { return curve_; }
-    /// The values as shown, in the order of SaturationParameter; none while no
-    /// saturation is open.
-    [[nodiscard]] std::span<const double> shown() const noexcept { return shown_; }
 
 signals:
-    void editorChanged();
-    void activeChanged();
     void bandChanged();
     void curveChanged();
     void harmonicsChanged();
     void heldChanged();
 
-private:
-    struct Gesture {
-        double from = 0.0;
-        double now = 0.0;
-        bool settling = false; // the wheel or keys: committed once they rest
-    };
+protected:
+    [[nodiscard]] bool hasHandle(int handle) const noexcept override { return handle == 0; }
+    [[nodiscard]] std::size_t parameterIndex(int handle) const noexcept override;
+    [[nodiscard]] std::optional<double> valueForShift(int handle, double from,
+                                                      double shift) const noexcept override;
+    [[nodiscard]] double nudged(int handle, double value, double steps,
+                                bool fine) const noexcept override;
+    void effectOpened() override;
+    void beforeSync(std::span<const double> values) override;
+    void shownChanged() override;
+    void emitHeldChanged() override { emit heldChanged(); }
 
-    void onOpen();
-    void sync();
+private:
     void takeHarmonics();
-    [[nodiscard]] std::span<const double> songValues() const;
-    /// The handle's gesture drawn and heard as `drive` dB.
-    void show(double drive);
-    void commit();
     void refit();
 
-    QPointer<EffectEditor> editor_;
-    std::vector<QMetaObject::Connection> connections_;
-    bool active_ = false;
     core::SaturationBand band_ = core::SaturationBand::Mid;
-    std::vector<double> shown_;
     core::SaturationCurve curve_;
     core::SaturationHarmonics harmonics_;
-    std::optional<Gesture> gesture_;
-    QTimer settle_;
     double top_ = 1.0;
-    double level_ = kReferenceDb; // as given by setLevel(), rounded
     double harmonicsDb_ = kReferenceDb;
     bool live_ = false;
-    std::uint64_t version_ = 0;
     std::uint64_t harmonicsVersion_ = 0;
 };
 

@@ -315,3 +315,32 @@ TEST_CASE(
     editor.setOpenId(0);
     CHECK_FALSE(view.active());
 }
+
+TEST_CASE("Saturation splits: shared band-split invariants and switching effects mid-drag",
+          "[app][effects][saturation]") {
+    SaturationRig rig;
+    SaturationSplitEditor& view = rig.view;
+    rig.split(2);
+    CHECK(view.highX() == 0.0);
+    CHECK(view.bandLeft(-1) == 0.0);
+    CHECK(view.bandRight(-1) == 0.0);
+    CHECK(view.bandLeft(2) == 0.0);
+    CHECK(view.bandRight(2) == 0.0);
+    CHECK(view.bandAt(view.lowX()) == 1);
+    CHECK(view.placeOf(-1) == -1);
+    CHECK(view.placeOf(9) == -1);
+    CHECK(SaturationSplitEditor::frequencyShare(1000.0) == Approx(shareOf(1000.0)));
+
+    // Switching to another saturation mid-drag cancels without committing.
+    const int firstId = rig.chain.openId();
+    const double was = rig.values()[P::kLowSplit];
+    REQUIRE(rig.chain.add(QStringLiteral("saturation")));
+    const int secondId = rig.chain.currentId();
+    rig.chain.setOpenId(firstId);
+    view.grab(SaturationSplitEditor::LowSplit);
+    view.move(SaturationSplitEditor::LowSplit, shareOf(400.0), 0.0);
+    REQUIRE(view.held() == SaturationSplitEditor::LowSplit);
+    rig.chain.setOpenId(secondId);
+    CHECK(view.held() == -1);
+    CHECK(rig.values()[P::kLowSplit] == Approx(was));
+}

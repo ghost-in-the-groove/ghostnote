@@ -289,3 +289,40 @@ TEST_CASE("Saturation view: the curve follows the song's values and a closed vie
     CHECK_FALSE(sat.active());
     CHECK(sat.shown().empty());
 }
+
+TEST_CASE("Saturation view: band switch commits, detach cancels, and zero nudge is a no-op",
+          "[app][effects][saturation]") {
+    SaturationRig rig;
+    SaturationEditor& sat = rig.sat;
+    const QString before = rig.score.undoName();
+
+    // Zero-step nudge does not start a gesture.
+    sat.nudge(0.0, false);
+    CHECK_FALSE(sat.held());
+
+    // Switching band mid-drag commits the held band's drive as one undo step.
+    rig.chain.commit(static_cast<int>(P::kBands), 2.0);
+    const double midBefore = rig.values()[P::kDrive];
+    const double lowBefore = rig.values()[P::kLowDrive];
+    sat.setBand(0);
+    sat.grab();
+    sat.move(-0.2);
+    CHECK(sat.held());
+    sat.setBand(1);
+    CHECK_FALSE(sat.held());
+    CHECK(sat.band() == 1);
+    CHECK(rig.values()[P::kLowDrive] == Approx(lowBefore + 6.0));
+    CHECK(rig.values()[P::kDrive] == Approx(midBefore));
+    CHECK(rig.score.undoName() == ScoreDocument::tr("Change effect"));
+
+    // Detaching the editor mid-drag cancels preview without committing.
+    const double midNow = rig.values()[P::kDrive];
+    sat.grab();
+    sat.move(-0.3);
+    REQUIRE(sat.held());
+    sat.setEditor(nullptr);
+    CHECK_FALSE(sat.held());
+    CHECK_FALSE(sat.active());
+    CHECK(rig.values()[P::kDrive] == Approx(midNow));
+    CHECK(before != rig.score.undoName()); // undo name still from the band-switch commit
+}

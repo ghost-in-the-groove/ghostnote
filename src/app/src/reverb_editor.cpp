@@ -24,111 +24,28 @@ constexpr std::array<std::size_t, 7> kCurveValues{P::kType,         P::kSpace,  
                                                   P::kLowDecay,     P::kHighDecay, P::kLowCrossover,
                                                   P::kHighCrossover};
 
-// `value` to three significant figures.
-double roundedTo3(double value) noexcept {
-    if (value == 0.0 || !std::isfinite(value)) {
-        return value;
-    }
-    const double unit = std::pow(10.0, std::floor(std::log10(std::abs(value))) - 2.0);
-    return std::round(value / unit) * unit;
-}
-
 // One unit of the last of three significant figures of `value`.
 double unitOf(double value) noexcept {
     return std::pow(10.0, std::floor(std::log10(std::max(std::abs(value), 1e-9))) - 2.0);
 }
 
-const core::EffectParameter& specOf(int parameter) noexcept {
-    return core::effectParameters(core::EffectKind::Reverb)[static_cast<std::size_t>(parameter)];
-}
-
 } // namespace
 
 ReverbEditor::ReverbEditor(QObject* parent)
-    : QObject(parent), effect_(core::Effect::of(core::EffectKind::Reverb)) {
-    settle_.setSingleShot(true);
-    settle_.setInterval(kSettleMs);
-    connect(&settle_, &QTimer::timeout, this, [this] {
-        if (gesture_ && gesture_->settling) {
-            commit();
-        }
-    });
-}
-
-ReverbEditor::~ReverbEditor() = default;
-
-EffectEditor* ReverbEditor::editor() const noexcept {
-    return editor_;
-}
-
-void ReverbEditor::setEditor(EffectEditor* editor) {
-    if (editor == editor_) {
-        return;
-    }
-    for (const QMetaObject::Connection& connection : connections_) {
-        disconnect(connection);
-    }
-    connections_.clear();
-    if (gesture_) {
-        cancel();
-    }
-    editor_ = editor;
-    if (editor_) {
-        connections_.push_back(
-            connect(editor_, &EffectEditor::openChanged, this, &ReverbEditor::onOpen));
-        connections_.push_back(
-            connect(editor_, &EffectEditor::openValuesChanged, this, &ReverbEditor::sync));
-    }
-    emit editorChanged();
-    onOpen();
-}
-
-std::span<const double> ReverbEditor::songValues() const {
-    const core::Effect* effect = editor_ ? editor_->openEffectNow() : nullptr;
-    if (effect == nullptr || effect->kind != core::EffectKind::Reverb) {
-        return {};
-    }
-    return effect->values;
-}
-
-void ReverbEditor::onOpen() {
-    // Another effect: no gesture of the last.
-    if (gesture_) {
-        cancel();
-    }
-    sync();
-}
+    : HandleEditorBase(core::EffectKind::Reverb, parent),
+      effect_(core::Effect::of(core::EffectKind::Reverb)) {}
 
 bool ReverbEditor::preDelaySynced() const noexcept {
-    return !shown_.empty() && shown_[P::kPreDelayNote] != 0.0;
+    return !shown().empty() && shown()[P::kPreDelayNote] != 0.0;
 }
 
-void ReverbEditor::sync() {
-    const std::span<const double> values = songValues();
-    const bool active = !values.empty();
-    if (active != active_) {
-        active_ = active;
-        emit activeChanged();
-    }
-    if (!active) {
-        // A gesture does not outlive its reverb.
-        if (gesture_) {
-            gesture_.reset();
-            settle_.stop();
-            emit heldChanged();
-        }
-        shown_.clear();
+void ReverbEditor::shownChanged() {
+    if (shown().empty()) {
         primed_ = false;
-        ++version_;
         emit curveChanged();
         return;
     }
-    shown_.assign(values.begin(), values.end());
-    if (gesture_) {
-        shown_[static_cast<std::size_t>(parameterOf(gesture_->handle))] = gesture_->now;
-    }
     work();
-    ++version_;
     emit curveChanged();
 }
 
@@ -136,13 +53,14 @@ void ReverbEditor::sync() {
 // (or the tempo, for a pre-delay in note values) is not what they were worked
 // out from.
 void ReverbEditor::work() {
+    const std::span<const double> values = shown();
     std::array<double, 8> now{};
     for (std::size_t i = 0; i < kCurveValues.size(); ++i) {
-        now[i] = shown_[kCurveValues[i]];
+        now[i] = values[kCurveValues[i]];
     }
-    const double whole = editor_ ? editor_->secondsPerWhole() : 2.0;
+    const double whole = editor() ? editor()->secondsPerWhole() : 2.0;
     now[kCurveValues.size()] = whole;
-    effect_.values.assign(shown_.begin(), shown_.end());
+    effect_.values.assign(values.begin(), values.end());
     preDelay_ = audio::reverbPreDelay(effect_, whole);
     // The curve is kept when only the pre-delay or the tempo moved.
     const bool curveMoved =
@@ -188,19 +106,19 @@ int ReverbEditor::parameterOf(int handle) noexcept {
 
 double ReverbEditor::valueOf(int handle) const noexcept {
     const int parameter = parameterOf(handle);
-    return shown_.empty() || parameter < 0 ? 0.0 : shown_[static_cast<std::size_t>(parameter)];
+    return shown().empty() || parameter < 0 ? 0.0 : shown()[static_cast<std::size_t>(parameter)];
 }
 
 QString ReverbEditor::textOf(int handle) const {
     const int parameter = parameterOf(handle);
-    return editor_ == nullptr || parameter < 0 ? QString()
-                                               : editor_->formatValue(parameter, valueOf(handle));
+    return editor() == nullptr || parameter < 0 ? QString()
+                                                : editor()->formatValue(parameter, valueOf(handle));
 }
 
 std::array<double, 2> ReverbEditor::crossovers() const noexcept {
-    return shown_.empty()
+    return shown().empty()
                ? std::array<double, 2>{250.0, 4000.0}
-               : std::array<double, 2>{shown_[P::kLowCrossover], shown_[P::kHighCrossover]};
+               : std::array<double, 2>{shown()[P::kLowCrossover], shown()[P::kHighCrossover]};
 }
 
 double ReverbEditor::xOfHz(double hz) noexcept {
@@ -256,106 +174,49 @@ double ReverbEditor::yOf(int handle) const noexcept {
 
 // ---- Gestures ---------------------------------------------------------------
 
-double ReverbEditor::valueFor(int handle, double from, double shift) noexcept {
-    const core::EffectParameter& spec = specOf(parameterOf(handle));
+void ReverbEditor::grab(int handle) {
+    grabHandle(handle, false);
+}
+
+void ReverbEditor::move(double shift) {
+    moveBy(shift);
+}
+
+void ReverbEditor::release() {
+    releaseHeld();
+}
+
+void ReverbEditor::cancel() {
+    cancelHeld();
+}
+
+void ReverbEditor::nudge(int handle, double steps, bool fine) {
+    nudgeHandle(handle, steps, fine);
+}
+
+std::optional<double> ReverbEditor::valueForShift(int handle, double from,
+                                                  double shift) const noexcept {
+    const core::EffectParameter& spec = parameterSpec(parameterIndex(handle));
     const bool across = handle == LowCrossover || handle == HighCrossover;
     // Down is less for the decays, to the right is more for the crossovers.
     const double decades =
         across ? shift * DecayAxes::decadesAcross() : -shift * DecayAxes::decadesUp();
     const double wanted = from * std::pow(10.0, decades);
-    return std::clamp(roundedTo3(wanted), spec.min, spec.max);
+    return std::clamp(threeFigures(wanted), spec.min, spec.max);
 }
 
-void ReverbEditor::grab(int handle) {
-    if (shown_.empty() || gesture_ || parameterOf(handle) < 0) {
-        return;
-    }
-    const double now = valueOf(handle);
-    gesture_ = Gesture{.handle = static_cast<Handle>(handle), .from = now, .now = now};
-    emit heldChanged();
-}
-
-void ReverbEditor::show(double value) {
-    if (!gesture_ || !editor_) {
-        return;
-    }
-    const int parameter = parameterOf(gesture_->handle);
-    gesture_->now = value;
-    shown_[static_cast<std::size_t>(parameter)] = value;
-    // Heard at once: a store on the player, the song untouched.
-    static_cast<void>(editor_->preview(parameter, value));
-    work();
-    ++version_;
-    emit curveChanged();
-}
-
-void ReverbEditor::move(double shift) {
-    if (!gesture_) {
-        return;
-    }
-    show(valueFor(gesture_->handle, gesture_->from, shift));
-}
-
-void ReverbEditor::commit() {
-    if (!gesture_ || !editor_) {
-        gesture_.reset();
-        return;
-    }
-    const Gesture done = *gesture_;
-    const int parameter = parameterOf(done.handle);
-    gesture_.reset();
-    settle_.stop();
-    emit heldChanged();
-    if (done.now != done.from) {
-        editor_->commit(parameter, done.now);
-    } else {
-        editor_->endPreview(parameter);
-    }
-    sync();
-}
-
-void ReverbEditor::release() {
-    if (gesture_) {
-        commit();
-    }
-}
-
-void ReverbEditor::cancel() {
-    if (!gesture_) {
-        return;
-    }
-    const int parameter = parameterOf(gesture_->handle);
-    gesture_.reset();
-    settle_.stop();
-    emit heldChanged();
-    if (editor_) {
-        editor_->endPreview(parameter);
-    }
-    sync();
-}
-
-void ReverbEditor::nudge(int handle, double steps, bool fine) {
-    if (gesture_ && static_cast<int>(gesture_->handle) != handle) {
-        commit(); // another handle's keys: the last is let go
-    }
-    grab(handle);
-    if (!gesture_ || steps == 0.0) {
-        return;
-    }
+double ReverbEditor::nudged(int handle, double value, double steps, bool fine) const noexcept {
     const bool across = handle == LowCrossover || handle == HighCrossover;
     // Up raises a decay, to the right raises a crossover.
     const double share = steps * (fine ? kNudgeFine : kNudge) * (across ? 1.0 : -1.0);
-    double value = valueFor(handle, gesture_->now, share);
-    const core::EffectParameter& spec = specOf(parameterOf(handle));
-    if (value == gesture_->now) {
+    double next = *valueForShift(handle, value, share);
+    const core::EffectParameter& spec = parameterSpec(parameterIndex(handle));
+    if (next == value) {
         // A step too small for three figures: one unit of the last.
-        value = std::clamp(gesture_->now +
-                               (steps > 0.0 ? unitOf(gesture_->now) : -unitOf(gesture_->now)),
-                           spec.min, spec.max);
+        next =
+            std::clamp(value + (steps > 0.0 ? unitOf(value) : -unitOf(value)), spec.min, spec.max);
     }
-    gesture_->settling = true;
-    show(value);
-    settle_.start();
+    return next;
 }
 
 } // namespace ghostnote::app

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "saturation_editor.hpp"
 
-#include "effect_editor.hpp"
 #include <QVariantList>
 
 #include <algorithm>
@@ -13,8 +12,6 @@ namespace ghostnote::app {
 
 namespace {
 
-using P = core::SaturationParameter;
-
 constexpr double kFloorDb = -120.0;
 
 double sizeOf(double decibels) noexcept {
@@ -23,62 +20,24 @@ double sizeOf(double decibels) noexcept {
 
 } // namespace
 
-SaturationEditor::SaturationEditor(QObject* parent) : QObject(parent) {
-    settle_.setSingleShot(true);
-    settle_.setInterval(kSettleMs);
-    connect(&settle_, &QTimer::timeout, this, [this] {
-        if (gesture_ && gesture_->settling) {
-            commit();
-        }
-    });
-}
+SaturationEditor::SaturationEditor(QObject* parent)
+    : HandleEditorBase(core::EffectKind::Saturation, parent) {}
 
-SaturationEditor::~SaturationEditor() = default;
-
-EffectEditor* SaturationEditor::editor() const noexcept {
-    return editor_;
-}
-
-void SaturationEditor::setEditor(EffectEditor* editor) {
-    if (editor == editor_) {
-        return;
-    }
-    for (const QMetaObject::Connection& connection : connections_) {
-        disconnect(connection);
-    }
-    connections_.clear();
-    if (gesture_) {
-        cancel();
-    }
-    editor_ = editor;
-    if (editor_) {
-        connections_.push_back(
-            connect(editor_, &EffectEditor::openChanged, this, &SaturationEditor::onOpen));
-        connections_.push_back(
-            connect(editor_, &EffectEditor::openValuesChanged, this, &SaturationEditor::sync));
-    }
-    emit editorChanged();
-    onOpen();
-}
-
-std::span<const double> SaturationEditor::songValues() const {
-    const core::Effect* effect = editor_ ? editor_->openEffectNow() : nullptr;
-    if (effect == nullptr || effect->kind != core::EffectKind::Saturation) {
-        return {};
-    }
-    return effect->values;
-}
-
-void SaturationEditor::onOpen() {
-    // Another effect: its middle band first, and no gesture of the last.
-    if (gesture_) {
-        cancel();
-    }
+void SaturationEditor::effectOpened() {
+    // Another effect: its middle band first.
     if (band_ != core::SaturationBand::Mid) {
         band_ = core::SaturationBand::Mid;
         emit bandChanged();
     }
-    sync();
+}
+
+void SaturationEditor::beforeSync(std::span<const double> values) {
+    // A band the saturation no longer splits into goes back to the middle.
+    if (static_cast<std::size_t>(band_) >= core::saturationBands(values) &&
+        band_ != core::SaturationBand::Mid) {
+        band_ = core::SaturationBand::Mid;
+        emit bandChanged();
+    }
 }
 
 void SaturationEditor::setBand(int band) {
@@ -86,7 +45,7 @@ void SaturationEditor::setBand(int band) {
     if (wanted == band_) {
         return;
     }
-    if (gesture_) {
+    if (isHeld()) {
         commit(); // the handle of the band shown is let go
     }
     band_ = wanted;
@@ -95,15 +54,15 @@ void SaturationEditor::setBand(int band) {
 }
 
 int SaturationEditor::bands() const noexcept {
-    return shown_.empty() ? 1 : static_cast<int>(core::saturationBands(shown_));
+    return shown().empty() ? 1 : static_cast<int>(core::saturationBands(shown()));
 }
 
 bool SaturationEditor::heard() const noexcept {
-    return !shown_.empty() && core::saturationBandHeard(shown_, band_);
+    return !shown().empty() && core::saturationBandHeard(shown(), band_);
 }
 
 bool SaturationEditor::filtered() const noexcept {
-    return !shown_.empty() && core::saturationFiltered(shown_, band_);
+    return !shown().empty() && core::saturationFiltered(shown(), band_);
 }
 
 int SaturationEditor::driveParameter() const noexcept {
@@ -114,61 +73,40 @@ int SaturationEditor::styleParameter() const noexcept {
     return static_cast<int>(core::saturationStyleParameter(band_));
 }
 
+std::size_t SaturationEditor::parameterIndex(int /*handle*/) const noexcept {
+    return static_cast<std::size_t>(driveParameter());
+}
+
 double SaturationEditor::drive() const noexcept {
-    return shown_.empty() ? 0.0 : shown_[static_cast<std::size_t>(driveParameter())];
+    return shown().empty() ? 0.0 : shown()[static_cast<std::size_t>(driveParameter())];
 }
 
 double SaturationEditor::style() const noexcept {
-    return shown_.empty() ? 0.0 : shown_[static_cast<std::size_t>(styleParameter())];
+    return shown().empty() ? 0.0 : shown()[static_cast<std::size_t>(styleParameter())];
 }
 
-void SaturationEditor::sync() {
-    const std::span<const double> values = songValues();
-    const bool active = !values.empty();
-    if (active != active_) {
-        active_ = active;
-        emit activeChanged();
-    }
-    if (!active) {
-        // A gesture does not outlive its saturation.
-        if (gesture_) {
-            gesture_.reset();
-            settle_.stop();
-            emit heldChanged();
-        }
-        shown_.clear();
+void SaturationEditor::shownChanged() {
+    if (shown().empty()) {
         top_ = 1.0;
-        ++version_;
         emit curveChanged();
         return;
     }
-    // A band the saturation no longer splits into goes back to the middle.
-    if (static_cast<std::size_t>(band_) >= core::saturationBands(values) &&
-        band_ != core::SaturationBand::Mid) {
-        band_ = core::SaturationBand::Mid;
-        emit bandChanged();
-    }
-    shown_.assign(values.begin(), values.end());
-    if (gesture_) {
-        shown_[static_cast<std::size_t>(driveParameter())] = gesture_->now;
-    }
-    static_cast<void>(curve_.take(shown_, band_));
+    static_cast<void>(curve_.take(shown(), band_));
     refit();
     takeHarmonics();
-    ++version_;
     emit curveChanged();
 }
 
 void SaturationEditor::refit() {
-    if (shown_.empty()) {
+    if (shown().empty()) {
         return;
     }
     const double needed = SaturationAxes::topFor(curve_.highest());
-    top_ = gesture_ ? std::max(top_, needed) : needed;
+    top_ = isHeld() ? std::max(top_, needed) : needed;
 }
 
 void SaturationEditor::takeHarmonics() {
-    if (shown_.empty()) {
+    if (shown().empty()) {
         return;
     }
     if (harmonics_.take(curve_.shape(), harmonicsDb_)) {
@@ -186,7 +124,7 @@ void SaturationEditor::setLevel(double decibels) {
     }
     harmonicsDb_ = used;
     live_ = live;
-    if (shown_.empty() || !harmonics_.take(curve_.shape(), harmonicsDb_)) {
+    if (shown().empty() || !harmonics_.take(curve_.shape(), harmonicsDb_)) {
         emit harmonicsChanged(); // the level's caption, not the bars
         return;
     }
@@ -195,7 +133,7 @@ void SaturationEditor::setLevel(double decibels) {
 }
 
 double SaturationEditor::kneeDb() const noexcept {
-    return shown_.empty() ? 0.0 : core::saturationKnee(curve_.shape());
+    return shown().empty() ? 0.0 : core::saturationKnee(curve_.shape());
 }
 
 double SaturationEditor::kneeSize() const noexcept {
@@ -211,7 +149,7 @@ double SaturationEditor::yOf(double output) const noexcept {
 }
 
 double SaturationEditor::outputAt(double x) const noexcept {
-    return shown_.empty() ? x : curve_.outputAt(x);
+    return shown().empty() ? x : curve_.outputAt(x);
 }
 
 QVariantList SaturationEditor::gridOutputs() const {
@@ -229,86 +167,35 @@ double SaturationEditor::harmonicLevel(int n) const noexcept {
 // ---- Gestures ---------------------------------------------------------------
 
 void SaturationEditor::grab() {
-    if (shown_.empty() || gesture_) {
-        return;
-    }
-    const double now = drive();
-    gesture_ = Gesture{.from = now, .now = now};
-    emit heldChanged();
-}
-
-void SaturationEditor::show(double driveDb) {
-    if (!gesture_ || !editor_) {
-        return;
-    }
-    gesture_->now = driveDb;
-    shown_[static_cast<std::size_t>(driveParameter())] = driveDb;
-    // Heard at once: a store on the player, the song untouched.
-    static_cast<void>(editor_->preview(driveParameter(), driveDb));
-    static_cast<void>(curve_.take(shown_, band_));
-    refit();
-    takeHarmonics();
-    ++version_;
-    emit curveChanged();
+    grabHandle(0, false);
 }
 
 void SaturationEditor::move(double shift) {
-    if (!gesture_) {
-        return;
-    }
-    const double wanted = gesture_->from - (shift * kDriveDbPerHalfWidth);
-    show(std::round(std::clamp(wanted, 0.0, core::kMostDriveDb) * 10.0) / 10.0);
-}
-
-void SaturationEditor::commit() {
-    if (!gesture_ || !editor_) {
-        gesture_.reset();
-        return;
-    }
-    const Gesture done = *gesture_;
-    const int parameter = driveParameter();
-    gesture_.reset();
-    settle_.stop();
-    emit heldChanged();
-    if (done.now != done.from) {
-        editor_->commit(parameter, done.now);
-    } else {
-        editor_->endPreview(parameter);
-    }
-    sync();
+    moveBy(shift);
 }
 
 void SaturationEditor::release() {
-    if (gesture_) {
-        commit();
-    }
+    releaseHeld();
 }
 
 void SaturationEditor::cancel() {
-    if (!gesture_) {
-        return;
-    }
-    const int parameter = driveParameter();
-    gesture_.reset();
-    settle_.stop();
-    emit heldChanged();
-    if (editor_) {
-        editor_->endPreview(parameter);
-    }
-    sync();
+    cancelHeld();
 }
 
 void SaturationEditor::nudge(double steps, bool fine) {
-    grab();
-    if (!gesture_) {
-        return;
-    }
-    const double value =
-        std::clamp(std::round((gesture_->now + (steps * (fine ? 0.1 : 1.0))) * 10.0) / 10.0, 0.0,
-                   core::kMostDriveDb);
-    gesture_->settling = true;
-    show(value);
-    settle_.start();
+    nudgeHandle(0, steps, fine);
+}
+
+std::optional<double> SaturationEditor::valueForShift(int /*handle*/, double from,
+                                                      double shift) const noexcept {
+    const double wanted = from - (shift * kDriveDbPerHalfWidth);
+    return std::round(std::clamp(wanted, 0.0, core::kMostDriveDb) * 10.0) / 10.0;
+}
+
+double SaturationEditor::nudged(int /*handle*/, double value, double steps,
+                                bool fine) const noexcept {
+    return std::clamp(std::round((value + (steps * (fine ? 0.1 : 1.0))) * 10.0) / 10.0, 0.0,
+                      core::kMostDriveDb);
 }
 
 } // namespace ghostnote::app

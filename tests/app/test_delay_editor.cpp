@@ -332,3 +332,43 @@ TEST_CASE("Delay view: a closed view shows none, and a gesture does not outlive 
     del.grab(H::Time);
     CHECK_FALSE(del.held());
 }
+
+TEST_CASE(
+    "Delay view: zero nudge is a no-op, span unfreezes on release, and nudge switches cleanly",
+    "[app][effects][delay]") {
+    DelayRig rig;
+    DelayEditor& del = rig.del;
+    del.nudge(H::Time, 0.0, false);
+    CHECK_FALSE(del.held());
+    CHECK(del.handle() == -1);
+
+    // Dragging time far up keeps the span frozen until release, then refits.
+    const double initialSpan = del.span();
+    del.grab(H::Time);
+    del.move(0.9);
+    CHECK(del.span() == Approx(initialSpan));
+    del.release();
+    CHECK_FALSE(del.held());
+    CHECK(del.span() > initialSpan);
+
+    // Nudging another handle commits the first and settles cleanly (time is at max 2000 ms).
+    const double timeBefore = rig.values()[P::kTime];
+    const double feedbackBefore = rig.values()[P::kFeedback];
+    del.nudge(H::Time, -2.0, false);
+    del.nudge(H::Feedback, 2.0, false);
+    CHECK(del.handle() == H::Feedback);
+    CHECK(rig.values()[P::kTime] < timeBefore);
+    REQUIRE(settle([&] { return !del.held(); }));
+    CHECK(rig.values()[P::kFeedback] == Approx(feedbackBefore + 2.0));
+
+    // Detaching mid-drag clears the gesture and frozen span without committing.
+    const double committed = rig.values()[P::kTime];
+    const double spanBefore = del.span();
+    del.grab(H::Time);
+    del.move(-0.2);
+    CHECK(del.span() == Approx(spanBefore));
+    del.setEditor(nullptr);
+    CHECK_FALSE(del.held());
+    CHECK_FALSE(del.active());
+    CHECK(rig.values()[P::kTime] == Approx(committed));
+}

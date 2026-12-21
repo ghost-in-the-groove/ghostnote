@@ -11,14 +11,15 @@
 namespace ghostnote::app {
 
 double threeFigures(double value) noexcept {
-    if (value <= 0.0) {
+    if (value == 0.0 || !std::isfinite(value)) {
         return value;
     }
-    const double scale = std::pow(10.0, std::floor(std::log10(value)) - 2.0);
+    const double scale = std::pow(10.0, std::floor(std::log10(std::abs(value))) - 2.0);
     return std::round(value / scale) * scale;
 }
 
-HandleEditor::HandleEditor(core::EffectKind kind, QObject* parent) : QObject(parent), kind_(kind) {
+HandleEditorBase::HandleEditorBase(core::EffectKind kind, QObject* parent)
+    : QObject(parent), kind_(kind) {
     settle_.setSingleShot(true);
     settle_.setInterval(kSettleMs);
     connect(&settle_, &QTimer::timeout, this, [this] {
@@ -28,13 +29,13 @@ HandleEditor::HandleEditor(core::EffectKind kind, QObject* parent) : QObject(par
     });
 }
 
-HandleEditor::~HandleEditor() = default;
+HandleEditorBase::~HandleEditorBase() = default;
 
-EffectEditor* HandleEditor::editor() const noexcept {
+EffectEditor* HandleEditorBase::editor() const noexcept {
     return editor_;
 }
 
-void HandleEditor::setEditor(EffectEditor* editor) {
+void HandleEditorBase::setEditor(EffectEditor* editor) {
     if (editor == editor_) {
         return;
     }
@@ -42,21 +43,29 @@ void HandleEditor::setEditor(EffectEditor* editor) {
         disconnect(connection);
     }
     connections_.clear();
-    if (gesture_) {
-        cancel(gesture_->handle);
-    }
+    stopGesture(true);
     editor_ = editor;
     if (editor_) {
         connections_.push_back(
-            connect(editor_, &EffectEditor::openChanged, this, &HandleEditor::sync));
+            connect(editor_, &EffectEditor::openChanged, this, &HandleEditorBase::onOpen));
         connections_.push_back(
-            connect(editor_, &EffectEditor::openValuesChanged, this, &HandleEditor::sync));
+            connect(editor_, &EffectEditor::openValuesChanged, this, &HandleEditorBase::sync));
     }
     emit editorChanged();
-    sync();
+    onOpen();
 }
 
-std::span<const double> HandleEditor::songValues() const {
+std::optional<double> HandleEditorBase::valueAt(int /*handle*/, double /*x*/,
+                                                double /*y*/) const noexcept {
+    return std::nullopt;
+}
+
+std::optional<double> HandleEditorBase::valueForShift(int /*handle*/, double /*from*/,
+                                                      double /*shift*/) const noexcept {
+    return std::nullopt;
+}
+
+std::span<const double> HandleEditorBase::songValues() const {
     const core::Effect* effect = editor_ ? editor_->openEffectNow() : nullptr;
     if (effect == nullptr || effect->kind != kind_) {
         return {};
@@ -64,15 +73,26 @@ std::span<const double> HandleEditor::songValues() const {
     return effect->values;
 }
 
-double HandleEditor::least(std::size_t parameter) const noexcept {
-    return core::effectParameters(kind_)[parameter].min;
+const core::EffectParameter& HandleEditorBase::parameterSpec(std::size_t parameter) const noexcept {
+    return core::effectParameters(kind_)[parameter];
 }
 
-double HandleEditor::most(std::size_t parameter) const noexcept {
-    return core::effectParameters(kind_)[parameter].max;
+double HandleEditorBase::least(std::size_t parameter) const noexcept {
+    return parameterSpec(parameter).min;
 }
 
-void HandleEditor::sync() {
+double HandleEditorBase::most(std::size_t parameter) const noexcept {
+    return parameterSpec(parameter).max;
+}
+
+void HandleEditorBase::onOpen() {
+    // Another effect: no gesture of the last.
+    stopGesture(true);
+    effectOpened();
+    sync();
+}
+
+void HandleEditorBase::sync() {
     const std::span<const double> values = songValues();
     const bool active = !values.empty();
     if (active != active_) {
@@ -81,52 +101,66 @@ void HandleEditor::sync() {
     }
     if (!active) {
         // A gesture does not outlive its effect.
-        if (gesture_) {
-            gesture_.reset();
-            settle_.stop();
-            emit heldChanged();
-        }
+        stopGesture(false);
         shown_.clear();
         ++version_;
         shownChanged();
         return;
     }
     shown_.assign(values.begin(), values.end());
+    beforeSync(values);
     if (gesture_) {
-        shown_[parameterOf(gesture_->handle)] = gesture_->now;
+        shown_[parameterIndex(gesture_->handle)] = gesture_->now;
     }
     ++version_;
     shownChanged();
 }
 
-void HandleEditor::grab(int handle) {
+void HandleEditorBase::stopGesture(bool endPreview) {
+    if (!gesture_) {
+        return;
+    }
+    const int handle = gesture_->handle;
+    const int parameter = static_cast<int>(parameterIndex(handle));
+    gesture_.reset();
+    settle_.stop();
+    gestureEnded(handle);
+    emitHeldChanged();
+    if (endPreview && editor_) {
+        editor_->endPreview(parameter);
+    }
+}
+
+void HandleEditorBase::grabHandle(int handle, bool replaceHeld) {
     if (shown_.empty() || !hasHandle(handle)) {
         return;
     }
     if (gesture_) {
-        if (gesture_->handle == handle) {
+        if (gesture_->handle == handle || !replaceHeld) {
             return;
         }
         commit(); // another handle: the first is let go
     }
-    const double now = shown_[parameterOf(handle)];
+    const double now = shown_[parameterIndex(handle)];
     gesture_ = Gesture{.handle = handle, .from = now, .now = now};
-    emit heldChanged();
+    gestureStarted(handle);
+    emitHeldChanged();
 }
 
-void HandleEditor::show(double value) {
+void HandleEditorBase::show(double value) {
     if (!gesture_ || !editor_) {
         return;
     }
+    const int parameter = static_cast<int>(parameterIndex(gesture_->handle));
     gesture_->now = value;
-    shown_[parameterOf(gesture_->handle)] = value;
+    shown_[static_cast<std::size_t>(parameter)] = value;
     // Heard at once: a store on the player, the song untouched.
-    static_cast<void>(editor_->preview(static_cast<int>(parameterOf(gesture_->handle)), value));
+    static_cast<void>(editor_->preview(parameter, value));
     ++version_;
     shownChanged();
 }
 
-void HandleEditor::move(int handle, double x, double y) {
+void HandleEditorBase::moveTo(int handle, double x, double y) {
     if (!gesture_ || gesture_->handle != handle) {
         return;
     }
@@ -135,46 +169,72 @@ void HandleEditor::move(int handle, double x, double y) {
     }
 }
 
-void HandleEditor::commit() {
-    if (!gesture_ || !editor_) {
-        gesture_.reset();
+void HandleEditorBase::moveBy(double shift) {
+    if (!gesture_) {
+        return;
+    }
+    if (const std::optional<double> value =
+            valueForShift(gesture_->handle, gesture_->from, shift)) {
+        show(*value);
+    }
+}
+
+void HandleEditorBase::commit() {
+    if (!gesture_) {
+        return;
+    }
+    if (!editor_) {
+        stopGesture(false);
         return;
     }
     const Gesture done = *gesture_;
+    const int parameter = static_cast<int>(parameterIndex(done.handle));
     gesture_.reset();
     settle_.stop();
-    emit heldChanged();
+    gestureEnded(done.handle);
+    emitHeldChanged();
     if (done.now != done.from) {
-        editor_->commit(static_cast<int>(parameterOf(done.handle)), done.now);
+        editor_->commit(parameter, done.now);
     } else {
-        editor_->endPreview(static_cast<int>(parameterOf(done.handle)));
+        editor_->endPreview(parameter);
     }
     sync();
 }
 
-void HandleEditor::release(int handle) {
+void HandleEditorBase::releaseHandle(int handle) {
     if (!gesture_ || gesture_->handle != handle) {
         return;
     }
     commit();
 }
 
-void HandleEditor::cancel(int handle) {
+void HandleEditorBase::releaseHeld() {
+    if (gesture_) {
+        commit();
+    }
+}
+
+void HandleEditorBase::cancelHandle(int handle) {
     if (!gesture_ || gesture_->handle != handle) {
         return;
     }
-    const int parameter = static_cast<int>(parameterOf(handle));
-    gesture_.reset();
-    settle_.stop();
-    emit heldChanged();
-    if (editor_) {
-        editor_->endPreview(parameter);
-    }
+    stopGesture(true);
     sync();
 }
 
-void HandleEditor::nudge(int handle, double steps, bool fine) {
-    grab(handle);
+void HandleEditorBase::cancelHeld() {
+    if (!gesture_) {
+        return;
+    }
+    stopGesture(true);
+    sync();
+}
+
+void HandleEditorBase::nudgeHandle(int handle, double steps, bool fine) {
+    if (steps == 0.0) {
+        return;
+    }
+    grabHandle(handle, true);
     if (!gesture_ || gesture_->handle != handle) {
         return;
     }
@@ -183,11 +243,11 @@ void HandleEditor::nudge(int handle, double steps, bool fine) {
     settle_.start();
 }
 
-bool HandleEditor::typeValue(int handle, const QString& text) {
+bool HandleEditorBase::typeHandleValue(int handle, const QString& text) {
     if (!editor_ || shown_.empty() || !hasHandle(handle)) {
         return false;
     }
-    const std::size_t parameter = parameterOf(handle);
+    const std::size_t parameter = parameterIndex(handle);
     const double typed = editor_->parseValue(static_cast<int>(parameter), text);
     if (std::isnan(typed)) {
         return false;
@@ -195,10 +255,163 @@ bool HandleEditor::typeValue(int handle, const QString& text) {
     if (gesture_) {
         commit(); // what was being dragged is let go first
     }
-    grab(handle);
+    grabHandle(handle, true);
     show(std::clamp(typed, least(parameter), most(parameter)));
     commit();
     return true;
+}
+
+// ---- HandleEditor -----------------------------------------------------------
+
+HandleEditor::HandleEditor(core::EffectKind kind, QObject* parent)
+    : HandleEditorBase(kind, parent) {}
+
+void HandleEditor::grab(int handle) {
+    grabHandle(handle, true);
+}
+
+void HandleEditor::move(int handle, double x, double y) {
+    moveTo(handle, x, y);
+}
+
+void HandleEditor::release(int handle) {
+    releaseHandle(handle);
+}
+
+void HandleEditor::cancel(int handle) {
+    cancelHandle(handle);
+}
+
+void HandleEditor::nudge(int handle, double steps, bool fine) {
+    nudgeHandle(handle, steps, fine);
+}
+
+bool HandleEditor::typeValue(int handle, const QString& text) {
+    return typeHandleValue(handle, text);
+}
+
+// ---- BandSplitEditor --------------------------------------------------------
+
+BandSplitEditor::BandSplitEditor(core::EffectKind kind, std::size_t lowParameter,
+                                 std::size_t highParameter, int initialSelected,
+                                 bool clampSelectedToBands, QObject* parent)
+    : HandleEditor(kind, parent), lowParameter_(lowParameter), highParameter_(highParameter),
+      selected_(initialSelected), clampSelectedToBands_(clampSelectedToBands) {}
+
+int BandSplitEditor::bands() const noexcept {
+    return shown().empty() ? 0 : static_cast<int>(bandCount(shown()));
+}
+
+double BandSplitEditor::lowFrequency() const noexcept {
+    return shown().empty() ? 0.0 : shown()[lowParameter_];
+}
+
+double BandSplitEditor::highFrequency() const noexcept {
+    return shown().empty() ? 0.0 : shown()[highParameter_];
+}
+
+double BandSplitEditor::lowX() const noexcept {
+    return bands() < 2 ? 0.0 : spans().span[0].right;
+}
+
+double BandSplitEditor::highX() const noexcept {
+    return bands() < 3 ? 0.0 : spans().span[1].right;
+}
+
+void BandSplitEditor::setSelected(int band) {
+    const int highest = clampSelectedToBands_ ? std::max(bands(), 1) - 1 : 2;
+    band = std::clamp(band, 0, highest);
+    if (band != selected_) {
+        selected_ = band;
+        emit selectedChanged();
+    }
+}
+
+double BandSplitEditor::bandLeft(int band) const noexcept {
+    const BandSpans all = spans();
+    return band >= 0 && static_cast<std::size_t>(band) < all.count
+               ? all.span[static_cast<std::size_t>(band)].left
+               : 0.0;
+}
+
+double BandSplitEditor::bandRight(int band) const noexcept {
+    const BandSpans all = spans();
+    return band >= 0 && static_cast<std::size_t>(band) < all.count
+               ? all.span[static_cast<std::size_t>(band)].right
+               : 0.0;
+}
+
+int BandSplitEditor::bandAt(double x) const noexcept {
+    const BandSpans all = spans();
+    return all.count == 0 ? 0 : static_cast<int>(all.bandAt(x));
+}
+
+int BandSplitEditor::placeOf(int handle) const noexcept {
+    return hasHandle(handle) ? static_cast<int>(parameterOf(handle)) : -1;
+}
+
+double BandSplitEditor::frequencyShare(double frequency) noexcept {
+    return bandAxes(1.0, 1.0).x(frequency);
+}
+
+BandSpans BandSplitEditor::spans() const noexcept {
+    const int count = bands();
+    return count < 2 ? BandSpans{}
+                     : bandSpans(shown()[lowParameter_], shown()[highParameter_],
+                                 static_cast<std::size_t>(count));
+}
+
+bool BandSplitEditor::hasCrossoverHandle(int handle) const noexcept {
+    if (shown().empty() || handle < kLowHandle || handle > kHighHandle) {
+        return false;
+    }
+    return bands() >= (handle == kLowHandle ? 2 : 3);
+}
+
+std::size_t BandSplitEditor::crossoverParameter(int handle) const noexcept {
+    return handle == kHighHandle ? highParameter_ : lowParameter_;
+}
+
+double BandSplitEditor::crossoverValueAt(int handle, double x) const noexcept {
+    const std::size_t parameter = crossoverParameter(handle);
+    const double value = threeFigures(bandAxes(1.0, 1.0).frequencyAt(x));
+    return std::clamp(value, least(parameter), most(parameter));
+}
+
+double BandSplitEditor::crossoverNudged(int handle, double value, double steps,
+                                        bool fine) const noexcept {
+    const std::size_t parameter = crossoverParameter(handle);
+    // A notch is a semitone, a tenth of it with Shift; right goes up.
+    const double next = threeFigures(value * std::pow(2.0, steps * (fine ? 0.1 : 1.0) / 12.0));
+    return std::clamp(next, least(parameter), most(parameter));
+}
+
+bool BandSplitEditor::hasHandle(int handle) const noexcept {
+    return hasCrossoverHandle(handle);
+}
+
+std::size_t BandSplitEditor::parameterOf(int handle) const noexcept {
+    return crossoverParameter(handle);
+}
+
+std::optional<double> BandSplitEditor::valueAt(int handle, double x, double /*y*/) const noexcept {
+    return crossoverValueAt(handle, x);
+}
+
+double BandSplitEditor::nudged(int handle, double value, double steps, bool fine) const noexcept {
+    return crossoverNudged(handle, value, steps, fine);
+}
+
+void BandSplitEditor::shownChanged() {
+    if (clampSelectedToBands_) {
+        const int count = std::max(bands(), 1);
+        if (selected_ >= count) {
+            selected_ = count - 1;
+            emit selectedChanged();
+        }
+    }
+    emit bandsChanged();
+    emitSplitChanged();
 }
 
 } // namespace ghostnote::app

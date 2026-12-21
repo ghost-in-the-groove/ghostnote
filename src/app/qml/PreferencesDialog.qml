@@ -1910,8 +1910,8 @@ AppDialog {
                     PreferenceRow {
                         prefId: "mixerStereo"
                         scope: root.scopeApp
-                        isDefault: !MixerStyle.stereo
-                        onResetRequested: MixerStyle.stereo = false
+                        isDefault: MixerStyle.stereo
+                        onResetRequested: MixerStyle.stereo = true
 
                         SegmentedControl {
                             objectName: "prefControl-mixerStereo"
@@ -2655,6 +2655,22 @@ AppDialog {
 
             SectionHeading {
                 title: qsTr("Sound sources")
+            }
+
+            TextButton {
+                id: libraryButton
+                objectName: "browseSoundLibraries"
+                checkable: true
+                text: checked ? qsTr("Hide sound libraries") : qsTr("Find sound libraries")
+            }
+
+            Loader {
+                Layout.fillWidth: true
+                active: libraryButton.checked
+                visible: active
+                sourceComponent: SoundLibraries {
+                    playback: root.playback
+                }
             }
 
             PreferenceRow {

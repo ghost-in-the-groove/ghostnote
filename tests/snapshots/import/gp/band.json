@@ -269,7 +269,33 @@
     "colour": "#c83c3c",
     "instrument": {
      "name": "Drums",
-     "kind": "percussion"
+     "kind": "percussion",
+     "drumKit": {
+      "sources": [
+       {
+        "piece": "snare",
+        "technique": "snare",
+        "midi": 38,
+        "line": 0,
+        "id": 38
+       },
+       {
+        "piece": "hiHat",
+        "technique": "hiHat",
+        "midi": 42,
+        "line": 0,
+        "id": 42
+       },
+       {
+        "piece": "kickDrum",
+        "technique": "kickDrum",
+        "midi": 36,
+        "line": 0,
+        "id": 36
+       }
+      ],
+      "levels": []
+     }
     },
     "mix": {
      "volume": 0.9
@@ -284,10 +310,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "C2"
+            "pitch": "C2",
+            "drumSource": 3
            }
           ]
          },
@@ -295,7 +323,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -303,10 +332,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -314,7 +345,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -322,10 +354,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "C2"
+            "pitch": "C2",
+            "drumSource": 3
            }
           ]
          },
@@ -333,7 +367,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -341,10 +376,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -352,7 +389,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          }
@@ -364,10 +402,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "C2"
+            "pitch": "C2",
+            "drumSource": 3
            }
           ]
          },
@@ -375,7 +415,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -383,10 +424,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -394,7 +437,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -402,10 +446,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "C2"
+            "pitch": "C2",
+            "drumSource": 3
            }
           ]
          },
@@ -413,7 +459,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          },
@@ -421,10 +468,12 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            },
            {
-            "pitch": "D2"
+            "pitch": "D2",
+            "drumSource": 1
            }
           ]
          },
@@ -432,7 +481,8 @@
           "duration": "8",
           "notes": [
            {
-            "pitch": "F#2"
+            "pitch": "F#2",
+            "drumSource": 2
            }
           ]
          }

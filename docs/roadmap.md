@@ -783,7 +783,7 @@ limits.
         from the song (the key, the time signature, the tuning and capo, the
         kit's pieces, the dynamics) and it opens on the caret's notes, zoomed to
         their range
-  - [ ] Done for the player: the string and fret chosen, the ties, rests and
+  - [x] Done for the player: the string and fret chosen, the ties, rests and
         beams written, the grid following the zoom and the tuplets in the
         measure, a lane shown when its track has something to show; each of
         these can be changed by hand, and what the player chose is kept
@@ -920,6 +920,9 @@ limits.
           the selected measures by name, and remove one
   - [x] The measure playback goes to after a repeat, an ending or a sign,
         outlined while the measure before it plays (ADR-0198)
+- [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
+      edit strokes from the staff, kit, pads or map, mix families and
+      extract them on request.
 - [ ] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
@@ -1558,8 +1561,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         dragged to change the amount (ADR-0444)
   - [x] Then: up to three bands, each its own drive and style, split where
         asked, each band soloed or muted (ADR-0425)
-  - [ ] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
-        view)
+  - [x] The bands' splits dragged on the spectrum (ADR-0413, the saturation's
+        view; ADR-0465)
 - [ ] The reverb, on the reverb bus
   - [x] A feedback delay network of 8 to 16 lines, diffusion before it, slow
         random modulation against metallic ringing, a decay set per frequency
@@ -1667,8 +1670,9 @@ it still needs headless and its pull requests in order: ADR-0441.
         block has a file: `RigTimings` keeps timings by key, so a kind timed
         on this machine could grey it, one never timed cannot), and a control
         in the status bar that opens the list of the song's rigs by cost
-  - [ ] The board drawn only while it is open, and not at all while playback
-        runs with it closed
+  - [x] The board drawn only while it is open, and not at all while playback
+        runs with it closed (it already was; counted, and the unused meter
+        binding removed, `docs/performance.md`)
   - [x] Saturating blocks in a row (drives, fuzz, the amp of Ghostnote's own)
         sharing one oversampled section, measured and left out: it costs more
         or aliases more than a section for each (ADR-0410, section 4)
@@ -2080,6 +2084,8 @@ Give the score more room and make the controls easy to find. See the
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place
 - [x] [UX-06](editor-plan.md#ux-06-test-a-meter-behind-the-volume-slider) Test a meter behind the volume slider
 - [x] [UX-07](editor-plan.md#ux-07-apply-the-chosen-volume-control) Apply the chosen volume control
+- [x] Editable mix readouts and track names at different mixer widths, with
+      optional short names stored in the song (ADR-0460)
 - [x] [UX-08](editor-plan.md#ux-08-make-the-lower-panel-easy-to-open-and-size) Make the lower panel easy to open and size
 - [ ] [UX-09](editor-plan.md#ux-09-put-score-orientation-beside-view-and-zoom) Put score orientation beside view and zoom
 - [x] [UX-10](editor-plan.md#ux-10-match-the-pointer-to-the-action) Match the pointer to the action
@@ -2383,3 +2389,118 @@ this is. Every task keeps to the first's limits.
 - [ ] Sight reading, passages not seen before shown once, with the lessons
       (Milestone 11)
 - [ ] The view and its controls checked with a screen reader on each system
+
+## Milestone 14 - Preserve the sound of Guitar Pro 8 RSE (after 1.0)
+
+Open the same score in Guitar Pro 8 and Ghostnote. Preserve the character
+of each instrument, the player's phrasing and the sound of the effects
+as closely as possible. Keep Ghostnote's improvements to articulation,
+rigs and mixing. Compare against Guitar Pro's Realistic
+Sound Engine (RSE) at each stage using the
+[reference scores and acceptance criteria](adr/0467-rse-playback-parity.md).
+
+Start with a clean electric guitar. Carry one phrase through import, playback
+and export before adding more instruments. Use the existing sampler, mixer
+and rig where they fit (Milestones 4, 8 and 9). No plug-in host is required.
+Each task below gets a reproducible check. Repair regressions and document
+intentional differences with a before and after comparison. Work on one
+instrument family or effect per pull request.
+
+### Establish the reference
+
+- [x] **RSE-01** Check the terms for local bank access and comparison
+      renders separately. Record the permitted uses and the versions they
+      cover before enabling either. Keep Guitar Pro assets out of packages,
+      songs, tests and CI. [Access review](adr/0467-rse-playback-parity.md#reference-configuration-and-access-review-rse-01-2026-12-20)
+      leaves RSE-05 and RSE-06 blocked pending permission.
+- [x] **RSE-02** Write short original scores, pin the Guitar Pro and standard
+      bank versions and list the cases each must pass. Reserve unseen phrases
+      and mixes for the final comparison.
+- [ ] **RSE-03** Compare repeated local WAV exports with one another and
+      with `ghostnote-cli --json render-audio`. Report differences by track,
+      measure and note. Check the comparison itself with a late attack, a
+      wrong pitch, a missing note and a changed gain.
+
+### Find and play a local bank
+
+- [ ] **RSE-04** Find Guitar Pro's standard library automatically and scan
+      user-selected folders in the background. List sets, versions and
+      duplicates through the CLI without decoding audio. Check a moved
+      library and an incremental rescan. `sound-libraries` lists candidates
+      by file name. Set and version inspection awaits the access review
+      outcome for direct reading.
+- [ ] **RSE-05** Resolve a set from its JSON description. Read the
+      `AMARCHIVE` directory and `Samples.xml` inside a `.gp7bank` in place.
+      Fuzz the reader with generated archives. Reject invalid ranges,
+      oversized maps and references outside the bank.
+- [ ] **RSE-06** Decode one referenced Ogg Vorbis sample on a worker and
+      play a dry note. Compare pitch, attack, level and release with the
+      first reference. Test a truncated sample and a missing take.
+- [ ] **RSE-07** Resolve a track's chosen sound in the player and renderer.
+      Report the actual source and any fallback. Removing the library and
+      opening the song again must preserve the choice and keep it playable.
+- [ ] **RSE-08** In audio settings, list detected SF2, SF3 and SFZ files
+      alongside local Guitar Pro banks. Add, rescan or forget a folder
+      without changing its files. Show unsupported versions.
+- [ ] **RSE-09** Search, preview and assign sounds per track. Cancelling a
+      preview restores the old sound. Undo, save and reopen a choice without
+      storing machine paths in the song.
+- [ ] **RSE-10** Import the starting bank and its settings from a `.gp` score.
+      Two tracks with the same General MIDI program and different banks must
+      stay distinct through a native save and a render.
+
+### Match the performance
+
+- [ ] **RSE-11** Match a pitch played on different strings and frets, with
+      alternate tuning and a capo. Check pickup or microphone selection,
+      mono and stereo against isolated notes.
+- [ ] **RSE-12** Match soft to hard attacks, accents and repeated takes.
+      Check a crescendo and repeated notes at a fixed velocity for jumps
+      in level, timbre and timing.
+- [ ] **RSE-13** Match note endings, ties, let ring, damping and retriggers.
+      Test a ringing chord interrupted on just one string.
+- [ ] **RSE-14** Match picked and fingered attacks, palm mutes, dead notes
+      and harmonics. Check transitions between techniques on the same string.
+- [ ] **RSE-15** Match hammer-ons, pull-offs and slides. Check the pitch
+      path and whether the destination has a fresh attack.
+- [ ] **RSE-16** Match bends, releases and vibrato. A bent note in a chord
+      must leave the pitches of its neighbours alone.
+- [ ] **RSE-17** Match strum direction, arpeggios, tremolo picking and
+      timing variation at two tempos. Check the order and spacing of attacks.
+- [ ] **RSE-18** Extend the guitar cases to steel, nylon and bass, including
+      slap and pop. Compare the same phrase across instruments.
+- [ ] **RSE-19** Resolve kit pieces and strokes (ADR-0458). Check ghost
+      notes, rolls, open and closed hi-hats and cymbal chokes.
+- [ ] **RSE-20** Cover the remaining standard bank families. Check sustained
+      and released notes, pedal and overlapping voices where applicable.
+      Account for every set and report any untested articulation.
+
+### Match the processed track and the band
+
+- [ ] **RSE-21** Match one pedal at a time using the same dry phrase.
+      Check bypass, order and control ranges against the import in ADR-0433.
+- [ ] **RSE-22** Match clean, crunch and high-gain amps and cabinets at
+      several input levels. Check the rig receives the undriven instrument.
+- [ ] **RSE-23** Match track EQ, compression, modulation and time effects,
+      including tracks without an amp. Compare transients and effect tails.
+- [ ] **RSE-24** Change bank and rig together during a phrase (ADR-0435).
+      Check automation, sounding notes and tails across a switch, a repeat,
+      a seek and an A-B loop.
+- [ ] **RSE-25** Match faders, pan, sends and buses with isolated tracks
+      and a band mix. Verify a muted track and a moving fader.
+- [ ] **RSE-26** Match the mix with mastering bypassed and enabled.
+      Identify the contribution of each master effect and check headroom,
+      stereo balance and loudness.
+
+### Prove the result
+
+- [ ] **RSE-27** Compare the player, exported tracks and full render with
+      the same settings. Check block sizes, sample rates, offline export
+      and playback with no library installed.
+- [ ] **RSE-28** Measure cold and warm starts, first note, peak memory and
+      block times. Stress repeated edits, bank switches and long playback.
+      Record the figures in `docs/performance.md`.
+- [ ] **RSE-29** Run the reserved scores through every stage and conduct
+      blind listening comparisons. Rate fidelity and preference separately.
+      Publish coverage, deviations and verdicts. Leave required cases open
+      while regressions or unexplained differences remain.

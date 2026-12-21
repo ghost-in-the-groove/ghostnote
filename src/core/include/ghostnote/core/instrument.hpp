@@ -2,6 +2,8 @@
 #pragma once
 
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/shared_value.hpp>
 
 #include <array>
 #include <cstdint>
@@ -47,6 +49,8 @@ struct Instrument {
     InstrumentKind kind = InstrumentKind::Pitched;
     int midiProgram = 0;   // General MIDI program, 0-based
     int writtenOffset = 0; // semitones the written note sits above the sound
+
+    SharedOptional<DrumKit> kit{};
 
     friend bool operator==(const Instrument&, const Instrument&) = default;
 };

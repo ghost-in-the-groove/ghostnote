@@ -1053,6 +1053,10 @@ voice: spaces and hyphens part the syllables, one more space leaves a note
 blank, `_` after a syllable holds it and `+` is a space inside one. What the
 verse held before is replaced, syllables after the last note are dropped with a
 warning, and `lyrics <verse> none` takes the verse away (ADR-0084).
+`dynamic voice <ppp|pp|p|mp|mf|f|ff|fff|clear>` changes the passage in the
+current voice. `dynamic voice clear` restores the level preceding the
+current mark. Both follow ties and leave the other voices untouched.
+
 `dynamic <ppp|pp|p|mp|mf|f|ff|fff>` sets a dynamic from the caret's beat until the next change
 of dynamic, over every voice of the staff (ADR-0047); notes typed later take the
 dynamic in force at the caret.

@@ -147,8 +147,10 @@ struct Player::Loaded {
     float headroom = 1.0f;
     // The loop it plays when handed over with publishAtLoop(), as loop_.
     std::uint64_t loop = 0;
-    // The buses the tracks send to and the master's chain (ADR-0340).
-    detail::Buses buses{};
+    // The buses the tracks send to and the master's chain (ADR-0340), shared
+    // with the worker that makes those of the next song from them (only the
+    // control thread and the workers copy or drop the pointer).
+    std::shared_ptr<detail::Buses> buses{};
     // A song track's fader, whether it sounds and its sends: written by the
     // control thread (updateMix, updateEffects), read by the audio thread at
     // the start of each block.
@@ -219,7 +221,7 @@ struct Player::Loaded {
     // Whether update() takes the effects and sends of `song`, of as many
     // tracks: each chain holds the same kinds in the same order.
     [[nodiscard]] bool effectsFit(const core::Song& song) const noexcept {
-        return song.trackCount() == songTracks && buses.fits(song) &&
+        return song.trackCount() == songTracks && buses->fits(song) &&
                std::ranges::all_of(tracks, [&](const Track& track) {
                    if (track.engine.metronome) {
                        return true;
@@ -335,7 +337,7 @@ struct Player::Loaded {
         for (std::size_t t = 0; t < songTracks; ++t) {
             setSends(t, song.track(t).sends());
         }
-        buses.update(song);
+        buses->update(song);
     }
 
     // A track's level at the song's `frame` with its fader at `fader`, moved
@@ -381,7 +383,7 @@ struct Player::Loaded {
         for (Track& track : tracks) {
             track.engine.sleepEffects();
         }
-        buses.sleep();
+        buses->sleep();
     }
 
     // Silences every sound at once, letting their notes go: a song taken in
@@ -559,6 +561,7 @@ std::uint64_t loopFrames(double from, double to, double duration, double rate) n
 struct PreparedSong::Parts {
     std::unique_ptr<Player::Loaded> loaded;
     std::vector<Player::KeptSound> kept;
+    std::shared_ptr<const detail::Buses> buses; // the loaded song's
     double duration = 0.0;
     double sampleRate = 0.0;
 };
@@ -571,8 +574,10 @@ PreparedSong::~PreparedSong() = default;
 namespace {
 
 // Prepares `song` as load() does for a player at `sampleRate` that keeps the
-// sounds `keptBefore`, getting new ones from `bank`. Runs on any thread.
+// sounds `keptBefore` and the effects of the buses `busesBefore` (null for
+// none), getting new sounds from `bank`. Runs on any thread.
 PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore,
+                                const std::shared_ptr<const detail::Buses>& busesBefore,
                                 const std::shared_ptr<const SoundBank>& bank,
                                 const std::shared_ptr<const CaptureSource>& captures,
                                 const std::shared_ptr<const CostStore>& costs, double rigBudget,
@@ -643,10 +648,11 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             // thread may be running them, and only atomics change here.
             detail::KeptEffects effects;
             if (!keptSound[t]) {
-                // Its sound made anew for other layers, its rigs lend the
-                // blocks a change of their structure leaves in place.
+                // Its sound made anew for other layers, its rigs and chain
+                // lend the effects a change of their structure leaves in place.
                 if (lends[t]) {
                     effects.donors = keptBefore[t].rigs;
+                    effects.chainDonor = keptBefore[t].chain;
                 }
                 return effects;
             }
@@ -658,6 +664,9 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                                       sequence.tempi())) {
                 before.chain->update(track.effects());
                 effects.chain = before.chain;
+            } else {
+                // Made anew, it keeps the effects the change left in place.
+                effects.chainDonor = before.chain;
             }
             // Each rig it played and plays still, by identifier (ADR-0432).
             const std::int64_t early = detail::latencyOf(track, sampleRate, false, captures.get());
@@ -702,7 +711,10 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     loaded->sequenceSpeed = sequence.speed();
     loaded->left.assign(maxBlockFrames, 0.0f);
     loaded->right.assign(maxBlockFrames, 0.0f);
-    loaded->buses = detail::Buses(song, sequence, sampleRate, maxBlockFrames);
+    // Made from those played before: the effects an edit left in place ring
+    // on, and the clicks on their way past the master go on (ADR-0340).
+    loaded->buses = std::make_shared<detail::Buses>(song, sequence, sampleRate, maxBlockFrames,
+                                                    busesBefore.get());
     for (std::size_t t = 0; t < tracks; ++t) {
         loaded->setFader(t, song.track(t).mix(), song.audible(t));
         loaded->setSends(t, song.track(t).sends());
@@ -720,7 +732,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
     for (std::size_t b = 0; b < core::kEnumCount<core::Bus>; ++b) {
         const auto bus = static_cast<core::Bus>(b);
         Player::Loaded::NamedChain& named = loaded->chains[tracks + b];
-        named.chain = &loaded->buses.chain(bus);
+        named.chain = &loaded->buses->chain(bus);
         named.name(song.effects(core::ChainPlace::ofBus(bus)));
         if (named.chain->size() != named.count) {
             named.count = 0; // a bus not used holds no effect to hear
@@ -751,8 +763,10 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         }
         added.engine = std::move(engine);
     }
+    std::shared_ptr<const detail::Buses> buses = loaded->buses;
     return {.loaded = std::move(loaded),
             .kept = std::move(kept),
+            .buses = std::move(buses),
             .duration = sequence.duration(),
             .sampleRate = sampleRate};
 }
@@ -761,19 +775,19 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
 
 void Player::load(const core::Song& song, const Sequence& sequence) {
     publish(PreparedSong(std::make_unique<PreparedSong::Parts>(
-        prepareSong(kept_, bank_, captures_, costs_, rigBudget_, levels_, sampleRate_,
+        prepareSong(kept_, keptBuses_, bank_, captures_, costs_, rigBudget_, levels_, sampleRate_,
                     maxBlockFrames_, song, sequence))));
 }
 
 std::function<PreparedSong(const core::Song&, const Sequence&)> Player::preparer() const {
-    // Copies of what the player holds now: the sounds are shared, never
-    // changed by the worker.
-    return [kept = kept_, bank = bank_, captures = captures_, costs = costs_, budget = rigBudget_,
-            levels = levels_, sampleRate = sampleRate_,
+    // Copies of what the player holds now: the sounds and the buses are
+    // shared, never changed by the worker but through atomics.
+    return [kept = kept_, buses = keptBuses_, bank = bank_, captures = captures_, costs = costs_,
+            budget = rigBudget_, levels = levels_, sampleRate = sampleRate_,
             maxBlockFrames = maxBlockFrames_](const core::Song& song, const Sequence& sequence) {
         return PreparedSong(std::make_unique<PreparedSong::Parts>(
-            prepareSong(kept, bank, captures, costs, budget, levels, sampleRate, maxBlockFrames,
-                        song, sequence)));
+            prepareSong(kept, buses, bank, captures, costs, budget, levels, sampleRate,
+                        maxBlockFrames, song, sequence)));
     };
 }
 
@@ -784,6 +798,7 @@ bool Player::publish(PreparedSong song) {
     PreparedSong::Parts& parts = *song.parts_;
     settleAtLoop(true); // this song replaces it too
     kept_ = std::move(parts.kept);
+    keptBuses_ = std::move(parts.buses);
     duration_ = parts.duration;
     tidy();
     latest_ = parts.loaded.get();
@@ -808,6 +823,7 @@ bool Player::publishAtLoop(PreparedSong song, double from, double to) {
     measureIn(*parts.loaded);
     holdAllIn(*parts.loaded);
     kept_ = std::move(parts.kept);
+    keptBuses_ = std::move(parts.buses);
     tidy();
     Loaded* handed = parts.loaded.release();
     // The loop's frames are published with the song. One handed over before
@@ -1679,7 +1695,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
     // run for it: an idle player costs next to nothing. The sounds' own
     // clocks stand still meanwhile; no voice of theirs is there to follow them.
     const auto ringing = [](const Loaded& loaded) {
-        return loaded.countIn.activeVoices() > 0 || loaded.buses.ringing() ||
+        return loaded.countIn.activeVoices() > 0 || loaded.buses->ringing() ||
                std::ranges::any_of(loaded.tracks, [](const Loaded::Track& track) {
                    return track.engine.ringing();
                });
@@ -1871,7 +1887,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             }
         }
     }
-    detail::Buses& buses = current_->buses;
+    detail::Buses& buses = *current_->buses;
     const detail::Buses::Sends sent = buses.open(n, sending);
     // A track into the mix (or, for the metronome, the clicks' frames), its
     // sends into the buses.

@@ -470,8 +470,10 @@ Five targets with different rules:
   chain of a track an edit left alone (`EffectChain::carries()`,
   `Rig::carries()`), handed the new song's values on the worker and not put
   to sleep when the song is taken, so their tails ring on (ADR-0410); a rig
-  made anew for a change of its structure runs the processors of the blocks
-  the change left in place, shared with the rig it replaces and decided on
+  or a chain made anew (a track's, a bus's, the master's, the last two on
+  every load) runs the processors of the blocks or effects the change left
+  in place, shared with the one it replaces, the master's line of clicks
+  with them, and decided on
   the worker (`Rig::keep()`, `EffectChain::keep()`), taking as it first
   runs whether they rang (ADR-0410, section 4); a rig's blocks are timed on
   the audio thread only while it is measured (`Rig::measure()`,

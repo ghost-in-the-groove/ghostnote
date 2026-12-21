@@ -264,6 +264,11 @@ writes songs.
   every track sends to, and a chain on the master; the first effect is a
   utility (gain, polarity, mono, stereo width). Playback and exports play
   them alike, and an effect that changes nothing costs nothing.
+- An edit while the song plays leaves the effects ringing: a reverb's tail
+  or a delay's echoes on a track, on the reverb and delay buses or on the
+  master go on instead of stopping, as in a guitar rig, whether the edit
+  changes a note or adds, takes out or moves another effect; and the
+  metronome's clicks already sounding past the master's chain go on.
 - An equaliser of up to 24 bands, so far from `ghostnote-cli` and in saved
   songs: bells, low and high shelves, low and high cuts of 12 to 48 dB per
   octave and notches, whose curves keep to their analog shapes up to the top

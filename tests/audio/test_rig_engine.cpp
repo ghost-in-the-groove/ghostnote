@@ -577,8 +577,8 @@ TEST_CASE("Rig engine: a reload keeps the rigs and chains of the tracks it left 
         Song other = song;
         other.setEffects(ChainPlace::ofTrack(1), {utility(-1.0)});
         CHECK(tailAfterReload(song, other));
-        // An edit of its own structure: a new chain, asleep; a new rig, whose
-        // reverb, left in place, rings on (ADR-0410, section 4).
+        // An edit of its own structure: a new chain or rig, whose reverb,
+        // left in place, rings on (ADR-0410, section 4).
         Song own = song;
         const bool rig = !song.track(0).rigs().empty();
         if (!rig) {
@@ -586,7 +586,7 @@ TEST_CASE("Rig engine: a reload keeps the rigs and chains of the tracks it left 
         } else {
             own.setRigs(0, {rigOf({reverb(4.0), utility(0.0)})});
         }
-        CHECK(tailAfterReload(song, own) == rig);
+        CHECK(tailAfterReload(song, own));
         // The reverb taken out of the rig, another in its place: silence.
         if (rig) {
             // The utility takes the reverb's identifier, the reverb a new one.

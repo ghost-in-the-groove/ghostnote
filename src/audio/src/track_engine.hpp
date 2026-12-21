@@ -262,6 +262,9 @@ struct KeptEffects {
     /// new one of each identifier keeps the blocks the change left in place
     /// (Rig::keep()).
     std::vector<PlayedRig> donors{};
+    /// The chain it played, when `chain` is made anew: the new one keeps
+    /// the effects the change left in place (EffectChain::keep()).
+    std::shared_ptr<const EffectChain> chainDonor{};
 };
 
 /// The rig and chain the player keeps for the song's track `t`, whose sound
@@ -328,7 +331,17 @@ public:
     /// The buses and master chain of `song` at `rate`, their effects changing
     /// as `sequence` plays them (ADR-0342), each bus used with frames for
     /// blocks of `frames` (none: fit() makes them). Not real-time safe.
-    Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames);
+    ///
+    /// Given `donor`, the buses a player played the song before with, which
+    /// the audio thread may be running: each chain keeps the effects of the
+    /// donor's chain at its place that a change left in place
+    /// (EffectChain::keep()), and the master's chain the clicks on their way
+    /// past it, so that their tails and the clicks go on once these are
+    /// handed over (ADR-0340). Touches the donor only as EffectChain::keep()
+    /// does; it shares the line of clicks, which only the audio thread runs,
+    /// one of the two at a time.
+    Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames,
+          const Buses* donor = nullptr);
 
     /// Makes the buses used hold `frames`. It may allocate: for the offline
     /// render, whose blocks are as long as it is asked.
@@ -429,7 +442,7 @@ private:
 
     // Whether the clicks go through clickFrames() and addDelayedClicks(),
     // delayed as the master's chain delays the mix: when it holds an effect.
-    [[nodiscard]] bool delaysClicks() const noexcept { return !clickLine_[0].empty(); }
+    [[nodiscard]] bool delaysClicks() const noexcept { return clickLine_ != nullptr; }
 
     // The first `n` frames to mix the clicks of a block into, silenced.
     [[nodiscard]] Frames clickFrames(std::size_t n) noexcept;
@@ -441,11 +454,18 @@ private:
 
     std::array<Bus, 2> buses_{}; // the reverb's, the delay's
     EffectChain master_{};
-    // The clicks of a block, and the line that delays them (a power of two
-    // long), when the master has a chain; empty otherwise.
+    // The line that delays the clicks (a power of two long, each side) and
+    // where the next frame goes in it.
+    struct ClickLine {
+        std::array<std::vector<float>, 2> sides{};
+        std::size_t at = 0;
+    };
+    // The clicks of a block, and their line, when the master has a chain;
+    // empty and null otherwise. The line is shared with the buses made
+    // later in their place (the donor's), so that the clicks on their way
+    // go on across a load; only the buses the audio thread runs write it.
     std::array<std::vector<float>, 2> clicks_{};
-    std::array<std::vector<float>, 2> clickLine_{};
-    std::size_t clickAt_ = 0;
+    std::shared_ptr<ClickLine> clickLine_{};
 };
 
 /// Adds `track`'s frames where `pieces` say they are in the song (each

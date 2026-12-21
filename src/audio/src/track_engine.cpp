@@ -173,6 +173,11 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
             effects.chain = std::make_shared<EffectChain>(
                 track.effects(), rate, sequence.effectLanes(core::ChainPlace::ofTrack(t)),
                 sequence.tempi());
+            // Made anew for a change of its structure: the effects left in
+            // place ring on (ADR-0410, section 4).
+            if (effects.chainDonor) {
+                effects.chain->keep(*effects.chainDonor, track.effects());
+            }
         }
         add({.index = t,
              .sound = std::move(sound),
@@ -271,7 +276,8 @@ constexpr double kMostClickDelay = 0.1;
 
 } // namespace
 
-Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames)
+Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std::size_t frames,
+             const Buses* donor)
     : master_(song.effects(core::ChainPlace::ofBus(core::Bus::Master)), rate,
               sequence.effectLanes(core::ChainPlace::ofBus(core::Bus::Master)), sequence.tempi()) {
     for (const core::Bus bus : kSendBuses) {
@@ -284,16 +290,32 @@ Buses::Buses(const core::Song& song, const Sequence& sequence, double rate, std:
                             sequence.tempi());
             made.left.assign(frames, 0.0f);
             made.right.assign(frames, 0.0f);
+            // A bus the donor did not use holds no effect to keep.
+            if (donor != nullptr) {
+                made.chain.keep(donor->buses_[static_cast<std::size_t>(bus)].chain, effects);
+            }
         }
     }
-    if (!master_.empty()) {
-        master_.followLatency();
-        const std::size_t line =
-            std::bit_ceil(static_cast<std::size_t>(std::ceil(kMostClickDelay * rate)));
-        for (std::size_t side = 0; side < 2; ++side) {
-            clicks_[side].assign(frames, 0.0f);
-            clickLine_[side].assign(line, 0.0f);
-        }
+    if (master_.empty()) {
+        return;
+    }
+    master_.followLatency();
+    if (donor != nullptr) {
+        master_.keep(donor->master_, song.effects(core::ChainPlace::ofBus(core::Bus::Master)));
+    }
+    const std::size_t line =
+        std::bit_ceil(static_cast<std::size_t>(std::ceil(kMostClickDelay * rate)));
+    for (std::vector<float>& side : clicks_) {
+        side.assign(frames, 0.0f);
+    }
+    if (donor != nullptr && donor->clickLine_ != nullptr &&
+        donor->clickLine_->sides[0].size() == line) {
+        clickLine_ = donor->clickLine_;
+        return;
+    }
+    clickLine_ = std::make_shared<ClickLine>();
+    for (std::vector<float>& side : clickLine_->sides) {
+        side.assign(line, 0.0f);
     }
 }
 
@@ -319,7 +341,8 @@ Buses::Frames Buses::clickFrames(std::size_t n) noexcept {
 }
 
 void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noexcept {
-    const std::size_t mask = clickLine_[0].size() - 1;
+    ClickLine& line = *clickLine_;
+    const std::size_t mask = line.sides[0].size() - 1;
     const auto delayOf = [mask](std::int64_t frames) {
         return static_cast<std::size_t>(
             std::clamp<std::int64_t>(frames, 0, static_cast<std::int64_t>(mask)));
@@ -330,9 +353,9 @@ void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noex
     const std::span<const LatencyStep> steps = master_.latencySteps();
     std::size_t step = 0;
     std::size_t delay = delayOf(steps.empty() ? master_.latency() : steps[0].frames);
-    float* const lineLeft = clickLine_[0].data();
-    float* const lineRight = clickLine_[1].data();
-    std::size_t at = clickAt_;
+    float* const lineLeft = line.sides[0].data();
+    float* const lineRight = line.sides[1].data();
+    std::size_t at = line.at;
     for (std::size_t i = 0; i < left.size(); ++i) {
         while (step + 1 < steps.size() && steps[step + 1].from <= i) {
             ++step;
@@ -345,7 +368,7 @@ void Buses::addDelayedClicks(std::span<float> left, std::span<float> right) noex
         right[i] += lineRight[out];
         at = (at + 1) & mask;
     }
-    clickAt_ = at;
+    line.at = at;
 }
 
 Buses::Sends Buses::open(std::size_t n, std::array<bool, 2> sending) noexcept {
@@ -425,10 +448,12 @@ void Buses::sleep() noexcept {
         bus.chain.sleep();
     }
     // The clicks still on their way belong to where the song was.
-    for (std::vector<float>& line : clickLine_) {
-        std::ranges::fill(line, 0.0f);
+    if (clickLine_ != nullptr) {
+        for (std::vector<float>& side : clickLine_->sides) {
+            std::ranges::fill(side, 0.0f);
+        }
+        clickLine_->at = 0;
     }
-    clickAt_ = 0;
 }
 
 void Buses::forExport() noexcept {

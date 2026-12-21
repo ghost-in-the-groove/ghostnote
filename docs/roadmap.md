@@ -2413,7 +2413,7 @@ instrument family or effect per pull request.
       cover before enabling either. Keep Guitar Pro assets out of packages,
       songs, tests and CI. [Access review](adr/0467-rse-playback-parity.md#reference-configuration-and-access-review-rse-01-2026-12-20)
       leaves RSE-05 and RSE-06 blocked pending permission.
-- [ ] **RSE-02** Write short original scores, pin the Guitar Pro and standard
+- [x] **RSE-02** Write short original scores, pin the Guitar Pro and standard
       bank versions and list the cases each must pass. Reserve unseen phrases
       and mixes for the final comparison.
 - [ ] **RSE-03** Compare repeated local WAV exports with one another and

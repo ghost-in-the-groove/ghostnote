@@ -1,31 +1,11 @@
 name: fuzz
 
 # Coverage-guided libFuzzer runs for every file and audio reader (SEC-14),
-# built with Clang, AddressSanitizer, and UndefinedBehaviorSanitizer. Short
-# runs on pull requests touching readers, libraries, or fuzzers; longer runs
-# weekly on a schedule.
+# built with Clang, AddressSanitizer, and UndefinedBehaviorSanitizer. Runs
+# nightly on main and on demand, not on pull requests (ADR-0475).
 on:
-  pull_request:
-    paths:
-      - src/core/**
-      - src/files/**
-      - src/audio/**
-      - src/io/**
-      - src/notation/**
-      - src/steps/**
-      - src/chat/**
-      - tests/fuzz/**
-      - tests/**/CMakeLists.txt
-      - cmake/**
-      - CMakeLists.txt
-      - CMakePresets.json
-      - vcpkg.json
-      - scripts/run_fuzzers.py
-      - scripts/test_run_fuzzers.py
-      - .github/workflows/fuzz.yml
-      - .github/actions/**
   schedule:
-    - cron: "0 4 * * 0"
+    - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
       seconds_per_target:
@@ -99,7 +79,7 @@ jobs:
         run: |
           seconds=15
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            seconds=180
+            seconds=45
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_SECONDS" ]; then
             seconds="$INPUT_SECONDS"
           fi

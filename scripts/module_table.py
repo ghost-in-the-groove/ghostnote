@@ -7,7 +7,7 @@ MODULES is the one place that says what each module may use. From it come:
 - the architecture guard's include rules (verify_architecture.py);
 - the tests `check --changed` runs for a change under src/ (ghostnote.py);
 - the module table of CONTRIBUTING.md and the `src/...` path lists of the
-  sanitize and fuzz workflows and the source pattern of the callgrind one,
+  sanitize and callgrind workflows,
   which `py scripts/module_table.py write` rewrites.
 
 CMake's target_link_libraries stays the truth for what links what: `problems()`
@@ -273,7 +273,6 @@ def _contributing_row(name: str) -> str:
 
 _CONTRIBUTING_TABLE = re.compile(r"(   \| Module \| May use \| Never \|\n   \|---\|---\|---\|\n)((?:   \|.*\n)+)")
 _PATH_LIST = re.compile(r"(?:^      - src/[a-z_]+/\*\*\n)+", re.MULTILINE)
-_CALLGRIND_SOURCES = re.compile(r"src/\([a-z_|]+\)/")
 
 
 def expected_files(root: Path = ROOT) -> dict[Path, str]:
@@ -297,9 +296,7 @@ def expected_files(root: Path = ROOT) -> dict[Path, str]:
 
     without_qt = [n for n, m in MODULES.items() if "Qt" in m.never]
     feed(root / ".github/workflows" / SANITIZE_WORKFLOW, _PATH_LIST, paths(directories(without_qt)))
-    feed(root / ".github/workflows" / FUZZ_WORKFLOW, _PATH_LIST, paths(directories(folder_reach("fuzz"))))
-    feed(root / ".github/workflows" / CALLGRIND_WORKFLOW, _CALLGRIND_SOURCES,
-         f"src/({'|'.join(directories(closure(['cli'])))})/")
+    feed(root / ".github/workflows" / CALLGRIND_WORKFLOW, _PATH_LIST, paths(directories(closure(["cli"]))))
     return wanted
 
 

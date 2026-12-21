@@ -4,12 +4,12 @@ name: sanitize
 # Sanitizer (ADR-0105): the importers read files from anywhere, and a read past
 # a buffer or an overflowing shift there passes the ordinary tests unseen. The
 # corpus snapshot tests import, lay out and render every corpus file, and the io
-# tests read damaged containers. Not a required check: a finding fails this job
-# and is fixed like any other test failure.
+# tests read damaged containers. Runs on pushes to main touching non-app sources
+# or tests and on demand, not on pull requests (ADR-0475): a finding fails this
+# job and is fixed like any other test failure.
 on:
   push:
     branches: [main]
-  pull_request:
     paths:
       - src/core/**
       - src/files/**

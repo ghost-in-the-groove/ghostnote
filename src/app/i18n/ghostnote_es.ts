@@ -8969,10 +8969,6 @@
         <translation>Efectos</translation>
     </message>
     <message>
-        <source>Open its effects</source>
-        <translation>Abrir sus efectos</translation>
-    </message>
-    <message>
         <source>Open the effects of this track</source>
         <translation>Abrir los efectos de esta pista</translation>
     </message>
@@ -8983,18 +8979,6 @@
     <message>
         <source>Track name</source>
         <translation>Nombre de la pista</translation>
-    </message>
-    <message>
-        <source>Hide from score</source>
-        <translation>Ocultar en la partitura</translation>
-    </message>
-    <message>
-        <source>At least one track stays shown</source>
-        <translation>Al menos una pista permanece visible</translation>
-    </message>
-    <message>
-        <source>Show in score</source>
-        <translation>Mostrar en la partitura</translation>
     </message>
     <message>
         <source>Sound: %1</source>
@@ -9009,50 +8993,8 @@
         <translation>Quitar pista</translation>
     </message>
     <message>
-        <source>M</source>
-        <comment>mute</comment>
-        <translation>M</translation>
-    </message>
-    <message>
         <source>Tablature rhythm: first voice with notes.</source>
         <translation>Ritmo en tablatura: primera voz con notas.</translation>
-    </message>
-    <message>
-        <source>Mute</source>
-        <translation>Silenciar</translation>
-    </message>
-    <message>
-        <source>S</source>
-        <comment>solo</comment>
-        <translation>S</translation>
-    </message>
-    <message>
-        <source>Solo</source>
-        <translation>Solo</translation>
-    </message>
-    <message>
-        <source>Volume at the start %1 %</source>
-        <translation>Volumen al comienzo %1 %</translation>
-    </message>
-    <message>
-        <source>Volume %1 %</source>
-        <translation>Volumen %1 %</translation>
-    </message>
-    <message>
-        <source>At the start: %1</source>
-        <translation>Al comienzo: %1</translation>
-    </message>
-    <message>
-        <source>Pan %1 % left</source>
-        <translation>Panorama %1 % a la izquierda</translation>
-    </message>
-    <message>
-        <source>Pan %1 % right</source>
-        <translation>Panorama %1 % a la derecha</translation>
-    </message>
-    <message>
-        <source>Pan centre</source>
-        <translation>Panorama al centro</translation>
     </message>
 </context>
 <context>
@@ -9929,6 +9871,14 @@
     <message>
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
+    </message>
+    <message>
+        <source>Track effects</source>
+        <translation>Efectos de pista</translation>
+    </message>
+    <message>
+        <source>Track effects: %1</source>
+        <translation>Efectos de pista de %1</translation>
     </message>
 </context>
 <context>

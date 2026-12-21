@@ -227,6 +227,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml
     qml/TrackColourPopup.qml
+    qml/TrackStrip.qml
     qml/TrackTile.qml
     qml/TracksPane.qml
     qml/TrackFader.qml

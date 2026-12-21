@@ -826,13 +826,40 @@ Rectangle {
                 onClicked: root.document.typeDigit(0)
             }
             IconTool {
-                objectName: "notesByClickTool"
-                tip: qsTr("Notes by click: a click on a staff of notation puts a note there, with Shift "
-                          + "it joins the chord")
-                keys: KeyMap.labels["edit.notesByClick"] ?? ""
+                visible: root.compactVoices
+                path: "M5 3 L19 12 L12 13 L9 20 Z"
+                tip: qsTr("Select notes or place the caret")
+                lit: !root.notesByClick
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: lit
+                onClicked: if (root.notesByClick) root.notesByClickRequested()
+            }
+            IconTool {
+                visible: root.compactVoices
                 path: Icons.notesByClick
+                tip: qsTr("Write a note. Shift+click adds to the chord.")
+                keys: KeyMap.labels["edit.notesByClick"] ?? ""
                 lit: root.notesByClick
-                onClicked: root.notesByClickRequested()
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: lit
+                onClicked: if (!root.notesByClick) root.notesByClickRequested()
+            }
+            SegmentedControl {
+                objectName: "notesByClickTool"
+                visible: !root.compactVoices
+                anchors.verticalCenter: parent.verticalCenter
+                onNight: true
+                height: Theme.toolSmall
+                sidePadding: 7
+                labels: [qsTr("Select"), qsTr("Write")]
+                hints: [qsTr("Select notes or place the caret"),
+                        KeyMap.tip(qsTr("Write a note. Shift+click adds to the chord."),
+                                   KeyMap.labels["edit.notesByClick"] ?? "")]
+                currentIndex: root.notesByClick ? 1 : 0
+                onActivated: index => {
+                    if ((index === 1) !== root.notesByClick)
+                        root.notesByClickRequested();
+                }
             }
             Tool {
                 tip: qsTr("Insert a rest")

@@ -2290,10 +2290,6 @@
         <translation>Vaciar voz %1</translation>
     </message>
     <message>
-        <source>Notes by click: a click on a staff of notation puts a note there, with Shift it joins the chord</source>
-        <translation>Notas con clic: un clic en un pentagrama pone ahí una nota; con Mayús se suma al acorde</translation>
-    </message>
-    <message>
         <source>Insert a rest</source>
         <translation>Insertar un silencio</translation>
     </message>
@@ -2368,6 +2364,22 @@
     <message>
         <source>V%1</source>
         <translation>V%1</translation>
+    </message>
+    <message>
+        <source>Write a note. Shift+click adds to the chord.</source>
+        <translation>Escribir una nota. Mayús+clic la añade al acorde.</translation>
+    </message>
+    <message>
+        <source>Select notes or place the caret</source>
+        <translation>Seleccionar notas o colocar el cursor</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Escribir</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Seleccionar</translation>
     </message>
 </context>
 <context>
@@ -8770,6 +8782,14 @@
     <message>
         <source>Artist</source>
         <translation>Artista</translation>
+    </message>
+    <message>
+        <source>String %1</source>
+        <translation>Cuerda %1</translation>
+    </message>
+    <message>
+        <source>Voice %1</source>
+        <translation>Voz %1</translation>
     </message>
 </context>
 <context>

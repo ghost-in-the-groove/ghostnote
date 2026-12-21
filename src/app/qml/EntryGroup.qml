@@ -34,7 +34,7 @@ Rectangle {
     required property var order
     signal reordered(int groupIndex, var indices)
     property real spacing: 2
-    readonly property var tools: Array.from(children).filter(c => c !== marker && c.width > 0)
+    readonly property var tools: Array.from(children).filter(c => c !== marker && c.visible && c.width > 0)
     readonly property var sequence: {
         const ids = tools.map((_, i) => i);
         return order.length === ids.length && ids.every(i => order.includes(i)) ? order : ids;

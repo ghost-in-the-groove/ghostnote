@@ -85,6 +85,14 @@ Item {
     /// chord, and the note shows under the pointer before it is put. Off, a
     /// click places the caret.
     property bool notesByClick: false
+    signal leaveWrite()
+    property Item previewSheet: null
+    function clearWritePreview() {
+        if (previewSheet)
+            previewSheet.notePlace = ({});
+        previewSheet = null;
+    }
+    onNotesByClickChanged: clearWritePreview()
     /// A grip of the caret's measure is being dragged (ADR-0152): the pages
     /// show a preview until it is let go, and Escape lays out the song as it
     /// is.
@@ -438,6 +446,7 @@ Item {
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
     onDocumentChanged: {
+        clearWritePreview();
         creditEditor.active = false;
         pendingHold = null;
         returnBand = null;
@@ -701,6 +710,12 @@ Item {
     Keys.onPressed: event => {
         if (gripDragging && event.key === Qt.Key_Escape) {
             cancelGrip();
+            event.accepted = true;
+        } else if (root.notesByClick && event.key === Qt.Key_Escape) {
+            if (root.previewSheet)
+                root.clearWritePreview();
+            else
+                root.leaveWrite();
             event.accepted = true;
         } else if (root.document.hasRollSelection && event.key === Qt.Key_Escape) {
             root.document.clearRollSelection();
@@ -1922,7 +1937,12 @@ Item {
                                 Text {
                                     x: 1.2 * noteGhost.space
                                     y: -height / 2
-                                    text: noteGhost.place.name ?? ""
+                                    text: !noteGhost.shown ? "" : noteGhost.place.name + "  ·  "
+                                          + qsTr("Voice %1").arg(noteGhost.place.voice) + "  ·  1/"
+                                          + root.document.inputValue + (root.document.inputDotted ? "." : "")
+                                          + (root.document.inputTuplet ? " × " + root.document.inputTuplet : "")
+                                          + (noteGhost.place.stringNumber > 0
+                                             ? "  ·  " + qsTr("String %1").arg(noteGhost.place.stringNumber) : "")
                                     font.pixelSize: Theme.fontCaption
                                     color: root.markColor
                                 }
@@ -2069,14 +2089,27 @@ Item {
                                     barline.locate(x, y);
                                     sheet.symbol = root.document.symbolAt(sheet.index, x, y);
                                     // A symbol under the pointer takes the click.
-                                    sheet.notePlace = root.notesByClick && sheet.symbol.kind === undefined
+                                    const place = root.notesByClick && sheet.symbol.kind === undefined
                                         ? root.document.notePlaceAt(sheet.index, x, y) : ({});
+                                    const chord = !!(point.modifiers & Qt.ShiftModifier);
+                                    if (place.written !== undefined) {
+                                        if (place.x !== sheet.notePlace.x || place.y !== sheet.notePlace.y
+                                                || chord !== sheet.notePlace.chord || place.voice !== sheet.notePlace.voice) {
+                                            place.chord = chord;
+                                            place.stringNumber = root.document.writeStringAt(sheet.index, x, y, chord);
+                                            sheet.notePlace = place;
+                                        }
+                                        root.previewSheet = sheet;
+                                    } else if (root.previewSheet === sheet) {
+                                        root.clearWritePreview();
+                                    }
                                 }
                                 onHoveredChanged: {
                                     if (!hovered) {
                                         barline.hideTarget();
                                         sheet.symbol = ({});
-                                        sheet.notePlace = ({});
+                                        if (root.previewSheet === sheet)
+                                            root.clearWritePreview();
                                     }
                                 }
                             }

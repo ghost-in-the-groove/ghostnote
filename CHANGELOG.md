@@ -15,6 +15,11 @@ writes songs.
 
 - Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
 
+- Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
+- Read pages vertically or horizontally and choose the printed orientation in Layout settings.
+- Find the written tempo map in Edit and distinguish playback speed and loop actions.
+- Review import changes, retry audio input and choose Save as after a failed save.
+
 ### Chat
 
 - Open Chat from the right rail to ask about a passage or edit the score

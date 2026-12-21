@@ -34,6 +34,9 @@ AppDialog {
     width: 380
     title: frets ? qsTr("Keep fret positions") : qsTr("Keep sounding pitches")
     standardButtons: Dialog.Ok | Dialog.Cancel
+    onAboutToShow: standardButton(Dialog.Ok).text = qsTr("Apply tuning")
+    onDocumentChanged: if (visible) reject()
+    onTrackChanged: if (visible) reject()
     contentItem: Label {
         color: Theme.ink
         wrapMode: Text.Wrap

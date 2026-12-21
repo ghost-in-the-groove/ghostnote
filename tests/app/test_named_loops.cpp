@@ -70,9 +70,9 @@ TEST_CASE("named loops: saved by name, removed, each one undo step that changes 
     score.saveLoop(QStringLiteral("Coda"), 3, 2);
     score.saveLoop(QStringLiteral("Coda"), 6, 8);
     REQUIRE(failed.size() == 3);
-    CHECK(failed[0].toStdString() == "A loop needs a name.");
-    CHECK(failed[1].toStdString() == "A loop is measures of the song.");
-    CHECK(failed[2].toStdString() == "A loop is measures of the song.");
+    CHECK(failed[0].toStdString() == "Enter a name to save this loop.");
+    CHECK(failed[1].toStdString() == "Select measures in this song, then save the loop again.");
+    CHECK(failed[2].toStdString() == "Select measures in this song, then save the loop again.");
     CHECK(loops(score) == "Riff 1-2; Solo 4-7");
 
     // Removed by name; a name with no loop changes nothing.

@@ -851,7 +851,14 @@ Rectangle {
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
+                            objectName: "tunerInputReason"
                             text: tuner.errorMessage
+                            textFormat: Text.PlainText
+                            Accessible.name: text
+                            activeFocusOnTab: truncated
+                            HoverHandler { id: reasonHover }
+                            ToolTip.visible: truncated && (reasonHover.hovered || activeFocus)
+                            ToolTip.text: text
                             font.pixelSize: Theme.fontSmall
                             color: Theme.inkSoft
                             wrapMode: Text.Wrap
@@ -863,7 +870,8 @@ Rectangle {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.topMargin: 4
                             kind: "main"
-                            text: qsTr("Try again")
+                            text: qsTr("Retry input")
+                            Accessible.description: qsTr("Open the microphone again after checking the connection and permissions.")
                             onClicked: tuner.retry()
                         }
                     }

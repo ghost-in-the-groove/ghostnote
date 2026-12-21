@@ -3,10 +3,14 @@
 // offer them back after a crash (ADR-0106).
 #pragma once
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QString>
 #include <QUrl>
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -49,6 +53,27 @@ public:
         QDateTime written; ///< when the copy was written
     };
 
+    /// Shortest wait between automatic recovery writes (ADR-0106).
+    static constexpr std::chrono::milliseconds kMinWriteDelay{5000};
+    /// Multiplier applied to the last write duration when scheduling the next
+    /// recovery write so sustained editing stays under ~5% of one core.
+    static constexpr std::int64_t kWriteDelayMultiplier = 20;
+
+    /// Wait before the next automatic recovery write: at least kMinWriteDelay
+    /// and at least kWriteDelayMultiplier times `lastWriteDuration`,
+    /// saturating on overflow.
+    [[nodiscard]] static constexpr std::chrono::milliseconds
+    nextWriteDelay(std::chrono::milliseconds lastWriteDuration) noexcept {
+        if (lastWriteDuration <= std::chrono::milliseconds::zero()) {
+            return kMinWriteDelay;
+        }
+        constexpr auto kMaxScaled = std::chrono::milliseconds::max() / kWriteDelayMultiplier;
+        if (lastWriteDuration >= kMaxScaled) {
+            return std::chrono::milliseconds::max();
+        }
+        return std::max(kMinWriteDelay, lastWriteDuration * kWriteDelayMultiplier);
+    }
+
     /// The copies in `folder`, which is made on the first write.
     explicit RecoveryStore(QString folder);
     ~RecoveryStore();
@@ -65,11 +90,15 @@ public:
 
     /// Writes this run's copy of `song`, replacing the one before. False when
     /// remove() ran since `removals` was read, or when the copy could not be
-    /// written.
+    /// written. Leaves the description file untouched when its contents match
+    /// the last synced description still on disk.
     bool write(const core::Song& song, const QUrl& source, const QString& title,
                std::uint64_t removals);
     /// Changes the home of the existing copy without writing the song again.
     bool updateSource(const QUrl& source, const QString& title, std::uint64_t removals);
+    /// Wall time spent in the most recent write() that accessed the disk,
+    /// rounded up to milliseconds; 0 before any write attempt.
+    [[nodiscard]] std::chrono::milliseconds lastWriteDuration() const noexcept;
     /// Removes this run's copy: the song was saved, or its changes discarded.
     void remove();
     /// Whether this run's copy is on the disk.
@@ -105,9 +134,11 @@ private:
     mutable std::mutex mutex_;        ///< over the members below and the files' names
     std::mutex writing_;              ///< one write() at a time
     QString newFolderParent_;         ///< sync newly created names through this parent
+    QByteArray lastSourceJson_;       ///< bytes of the last synced description on disk
     std::unique_ptr<QLockFile> lock_; ///< this run's, from its first write
     Taken taken_;                     ///< left copies' locks, by id
     std::uint64_t removals_ = 0;
+    std::atomic<std::chrono::milliseconds::rep> lastWriteDurationMs_{0};
 };
 
 } // namespace ghostnote::app

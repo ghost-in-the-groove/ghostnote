@@ -163,6 +163,8 @@ How to measure it: a timer around `RecoveryStore::write` on the large and huge s
 
 Second reading: the code is as quoted; writes never overlap (`recoveryWriting_`), run off the interface thread and are skipped when the song is unchanged. The impact is lowered from medium to low: the work is on a pool thread, is 1.4 % of a core on the benchmark song by the recorded figure, and the figures for the huge song are estimates with no recording behind them. The power-cut case costs a title and a source path, not the copy: the song file itself goes through `writeFileAtomically`. The claim that a manual save doubles the transient memory is true but small (one more JSON text and archive).
 
+Status (partial, 2026-12-20): `RecoveryStore` now syncs the description preparation file before rename and cleans up partial preparation files on failure (already synced since PR #497 with previous-generation preservation, ADR-0106; kept separate from `io::detail::writeFileAtomically` so `remove()` never blocks on disk I/O), skips rewriting and syncing the description file when its encoded bytes match the last synced description still on disk (for both `write()` and `updateSource()`), and records `lastWriteDuration()` with `RecoveryStore::nextWriteDelay()` (`max(5000 ms, 20 * lastWriteDuration)` with overflow saturation). Wiring `ScoreDocument`'s recovery timer to `RecoveryStore::nextWriteDelay(recovery_->lastWriteDuration())` remains deferred while `src/app/src/score_document.{hpp,cpp}` has active concurrent edits.
+
 ### IO-3 · `.mxl` export holds every part's text and the whole archive in memory before the first byte reaches the disk
 
 Where: `src/io/src/musicxml_export.cpp:2488` to `:2519`.

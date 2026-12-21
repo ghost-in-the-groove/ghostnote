@@ -2,6 +2,8 @@
 // QML list model and graph item for the written tempo map popover (SE-22).
 #pragma once
 
+#include <ghostnote/core/tempo_map.hpp>
+
 #include "score_document.hpp"
 #include "tempo_map_model.hpp"
 #include <QAbstractListModel>
@@ -14,7 +16,30 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
+#include <optional>
+#include <vector>
+
 namespace ghostnote::app {
+
+/// Shared by the transport and the popup. Cache the written time map for
+/// the playing sequence, never the editable song or an audio buffer.
+class TempoClock : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE double writtenBpm(ScoreDocument* document, double seconds);
+    Q_INVOKABLE QString beatSymbol() const;
+
+private:
+    std::weak_ptr<const core::Song> song_;
+    std::optional<core::TempoMap> map_;
+    std::size_t measure_ = 0;
+    int denominator_ = 4;
+    bool dotted_ = false;
+    double beatLength_ = 0.25;
+};
 
 /// Exposes a song's written tempo points, beat units, transitions and
 /// effective playback tempo to QML. Stays idle while `active` is false so
@@ -168,8 +193,7 @@ private:
     bool dirty_ = true;
 };
 
-/// Draws the written tempo curve across the whole song with a current-position
-/// marker, gradual transition labels, double-click adding, and live drag preview.
+/// Zoomable written tempo curve with point labels and a live drag preview.
 class TempoMapGraph : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
@@ -188,6 +212,9 @@ class TempoMapGraph : public QQuickPaintedItem {
     Q_PROPERTY(double previewBpm READ previewBpm NOTIFY previewChanged)
     Q_PROPERTY(QString previewTransition READ previewTransition NOTIFY previewChanged)
     Q_PROPERTY(QString previewLabel READ previewLabel NOTIFY previewChanged)
+    Q_PROPERTY(double viewStart MEMBER viewStart_ NOTIFY appearanceChanged)
+    Q_PROPERTY(double viewSpan MEMBER viewSpan_ NOTIFY appearanceChanged)
+    Q_PROPERTY(bool miniature MEMBER miniature_ NOTIFY appearanceChanged)
     Q_PROPERTY(int selectedRow READ selectedRow WRITE setSelectedRow NOTIFY selectedRowChanged)
 
 public:
@@ -207,6 +234,10 @@ public:
     void setSelectedRow(int row);
 
     void paint(QPainter* painter) override;
+    Q_INVOKABLE double secondsAtX(double x, bool snapToLabel = false) const;
+    Q_INVOKABLE double cursorX(double seconds) const;
+    Q_INVOKABLE QVariantMap guideAt(double x, double y) const;
+    Q_INVOKABLE QVariantMap measureGuide(int measure) const;
 
     /// Returns the 0-based written measure at horizontal pixel `x`, or -1.
     Q_INVOKABLE [[nodiscard]] int measureAtX(double x) const;
@@ -247,6 +278,11 @@ private:
         double maxBpm = 140.0;
     };
 
+    struct RulerMark {
+        int measure;
+        double x;
+    };
+    [[nodiscard]] std::vector<RulerMark> rulerMarks() const;
     [[nodiscard]] QRectF plotRect() const;
     [[nodiscard]] AxisRange currentAxisRange(const TempoMapSnapshot& snapshot) const noexcept;
     void handleModelReset();
@@ -255,6 +291,9 @@ private:
     TempoDragPreview preview_;
     TempoPointDragBounds dragBounds_;
     AxisRange dragRange_{};
+    double viewStart_ = 0;
+    double viewSpan_ = 1;
+    bool miniature_ = false;
     int selectedRow_ = -1;
     QColor lineColor_{QStringLiteral("#4C7AF0")};
     QColor areaColor_{QStringLiteral("#334C7AF0")};

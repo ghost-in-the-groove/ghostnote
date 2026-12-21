@@ -48,8 +48,8 @@ constexpr std::size_t kNotesPerBlock = 8192;   // written notes timed together o
 constexpr int kDynamicStep = 16;               // velocity between two dynamics (mf 80, f 96)
 constexpr double kClick = 0.05;                // seconds a metronome click is held at most
 constexpr double kStrumStep = 0.01;            // seconds between the strings of a strum
-constexpr int kAccentClick = 100;              // velocity of the first click of a measure
-constexpr int kClickVelocity = 80;
+constexpr std::int16_t kAccentClick = 100;     // velocity of the first click of a measure
+constexpr std::int16_t kClickVelocity = 80;
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -125,7 +125,8 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
                           .touch = note.touch,
                           .track = track,
                           .key = note.strikeKey(),
-                          .velocity = note.velocity});
+                          .velocity = static_cast<std::int16_t>(note.velocity),
+                          .string = note.string});
         struck[key] = note.start;
         ++count;
     }
@@ -216,7 +217,7 @@ std::vector<MixPoint> notesLane(std::span<const NoteEvent> events) {
         for (; i < events.size() && events[i].time == time; ++i) {
             if (events[i].kind == EventKind::NoteOn) {
                 ++sounding;
-                value = std::max(events[i].velocity, 1) / 127.0;
+                value = std::max<int>(events[i].velocity, 1) / 127.0;
             } else if (events[i].kind == EventKind::NoteOff) {
                 sounding = std::max(sounding - 1, 0);
             }
@@ -442,7 +443,7 @@ NoteEvent pitchEvent(double time, std::size_t track, int key, double cents, doub
 NoteEvent legatoEvent(double time, std::size_t track, int key, double cents, int velocity) {
     NoteEvent event = pitchEvent(time, track, key, cents, 0.0);
     event.kind = EventKind::Legato;
-    event.velocity = velocity;
+    event.velocity = static_cast<std::int16_t>(velocity);
     return event;
 }
 

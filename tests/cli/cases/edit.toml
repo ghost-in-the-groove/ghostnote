@@ -978,6 +978,17 @@ run = '--json dump {out}/cli-dynamics.ghost'
 stdout = '{"pitch":"C5"}\]},{"duration":"4","notes":\[{"pitch":"D5","effects":{"dynamic":"f"}}\]},{"duration":"4","notes":\[{"pitch":"E5","effects":{"dynamic":"f"}}\]},{"duration":"4","notes":\[{"pitch":"F5","effects":{"dynamic":"f"}}\]}'
 
 [[case]]
+name = 'edit_dynamic_in_active_voice'
+run = '--json edit --out {out}/cli-voice-dynamic.ghost "add-track flute" "append-measures 1" "pitch C" "voice 2" "pitch E" "dynamic voice ppp"'
+json_has = '{"undo":{"next":"Change dynamic"}}'
+makes = 'cli-voice-dynamic.ghost'
+
+[[case]]
+name = 'dump_dynamic_in_active_voice'
+run = '--json dump {out}/cli-voice-dynamic.ghost'
+json_has = '{"measures":[[[{"duration":"4","notes":[{"pitch":"C5"}]}],[{"duration":"4","notes":[{"pitch":"E5","effects":{"dynamic":"ppp"}}]}]]]}'
+
+[[case]]
 name = 'edit_rejects_unknown_dynamic'
 run = 'edit "add-track flute" "append-measures 1" "pitch C" "dynamic loud"'
 exit = 2

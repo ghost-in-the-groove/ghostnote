@@ -750,6 +750,56 @@ TEST_CASE(
                 static_cast<double>(runNs) / (1e3 * kTicks));
 }
 
+TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting pan",
+          "[app][meters][ux03]") {
+    SurfaceRig rig;
+    REQUIRE(rig.setupSurfaces(1));
+    rig.score.setMixPoint(0, QStringLiteral("pan"), 0, 1, 4, 0.55, false);
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    auto* pan = findItem(rig.songPane, QStringLiteral("songTrackPan"));
+    auto* other = findItem(rig.tracksPane, QStringLiteral("trackPan"));
+    auto* mute = findItem(rig.tracksPane, QStringLiteral("trackMuteButton"));
+    auto* muted = findItem(rig.songPane, QStringLiteral("songTrackMuteButton"));
+    REQUIRE(pan);
+    REQUIRE(other);
+    REQUIRE(mute);
+    REQUIRE(muted);
+    REQUIRE(findItem(rig.tracksPane, QStringLiteral("rowEffectsButton")));
+    auto* eye = findItem(rig.songPane, QStringLiteral("songTrackVisibleButton"));
+    REQUIRE(eye);
+    rig.score.showAllTracks();
+    CHECK(eye->isEnabled());
+    rig.score.setTrackVisible(1, false);
+    CHECK_FALSE(eye->isEnabled());
+    rig.score.showAllTracks();
+    CHECK(eye->isEnabled());
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    const auto original = rig.score.song()->track(0).mix();
+    REQUIRE(QMetaObject::invokeMethod(pan, "preview", Q_ARG(double, -0.5)));
+    CHECK(rig.score.song()->track(0).mix() == original);
+    REQUIRE(QMetaObject::invokeMethod(pan, "commit", Q_ARG(double, -0.5)));
+    CHECK(other->property("value").toDouble() == Approx(-0.5));
+    rig.score.undo();
+    CHECK(rig.score.song()->track(0).mix() == original);
+    CHECK(pan->property("value").toDouble() == Approx(original.pan));
+    CHECK(pan->property("tip").toString().contains(QStringLiteral("start")));
+    REQUIRE(QMetaObject::invokeMethod(mute, "clicked"));
+    CHECK(muted->property("checked").toBool());
+    rig.score.focusTrack(1);
+    auto* fader = findItem(rig.songPane, QStringLiteral("songTrackVolume"));
+    REQUIRE(fader);
+    CHECK(fader->property("point").toString() == QStringLiteral("track:1"));
+    CHECK_FALSE(muted->property("checked").toBool());
+    auto* field = findItem(rig.songPane, QStringLiteral("trackNameField"));
+    REQUIRE(field);
+    field->setProperty("text", QStringLiteral("Lead"));
+    REQUIRE(QMetaObject::invokeMethod(field, "textEdited"));
+    rig.score.focusTrack(0);
+    REQUIRE(QMetaObject::invokeMethod(field, "editingFinished"));
+    CHECK(rig.score.trackNames().at(1) == QStringLiteral("Lead"));
+    CHECK(rig.score.trackNames().at(0) != QStringLiteral("Lead"));
+}
+
 TEST_CASE("Track controls hide values before switching to short names", "[app][tracks]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(1));

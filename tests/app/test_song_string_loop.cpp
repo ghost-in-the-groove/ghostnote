@@ -194,6 +194,12 @@ struct Harness {
 
 TEST_CASE("SongString keeps section names inside their time spans", "[app][songstring]") {
     Harness h;
+    CHECK(h.songString->property("mode").toInt() == 0);
+    CHECK(h.songString->property("compact").toBool());
+    CHECK(h.songString->implicitHeight() == 24);
+    REQUIRE(h.songString->setProperty("compact", false));
+    CHECK(h.songString->implicitHeight() == 64);
+    REQUIRE(h.songString->setProperty("compact", true));
     REQUIRE(findItem(h.songString.get(), QStringLiteral("timeMark0")) != nullptr);
     const QVariantList sections{
         QVariantMap{{QStringLiteral("name"), QStringLiteral("A very long opening section")},

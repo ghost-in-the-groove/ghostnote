@@ -306,3 +306,63 @@ TEST_CASE("Symbol: nothing is picked away from the ink, or of a role not asked f
     CHECK(symbolAt(list, above, kKeys, bravura()));
     CHECK_FALSE(symbolAt(list, above, kKeys, bravura(), 0.1));
 }
+
+TEST_CASE("Symbol: beams and curved ties/slurs include thickness and lens bulge",
+          "[notation][symbol]") {
+    DisplayList list;
+    list.staves.push_back(ghostnote::notation::StaffBox{.track = 0,
+                                                        .staff = 0,
+                                                        .view = StaffView::Standard,
+                                                        .x = 0.0,
+                                                        .y = 0.0,
+                                                        .width = 20.0,
+                                                        .height = 4.0});
+    list.beams.push_back(ghostnote::notation::BeamItem{
+        .left = {2.0, 2.0}, .right = {8.0, 1.0}, .thickness = 0.5, .measure = 1});
+    list.curves.push_back(ghostnote::notation::CurveItem{.from = {2.0, 4.0},
+                                                         .control1 = {4.0, 2.5},
+                                                         .control2 = {8.0, 2.5},
+                                                         .to = {10.0, 4.0},
+                                                         .thickness = 0.35,
+                                                         .endThickness = 0.05,
+                                                         .role = Role::Slur,
+                                                         .measure = 2});
+    list.curves.push_back(ghostnote::notation::CurveItem{.from = {12.0, 4.0},
+                                                         .control1 = {13.0, 3.0},
+                                                         .control2 = {15.0, 3.0},
+                                                         .to = {16.0, 4.0},
+                                                         .thickness = 0.2,
+                                                         .endThickness = 0.2,
+                                                         .role = Role::Tie,
+                                                         .measure = 3});
+
+    constexpr std::array kBeamRole{Role::Beam};
+    constexpr std::array kSlurRole{Role::Slur};
+    constexpr std::array kTieRole{Role::Tie};
+
+    const std::optional<Symbol> beam = symbolAt(list, {5.0, 0.8}, kBeamRole, bravura(), 0.0);
+    REQUIRE(beam);
+    CHECK(beam->role == Role::Beam);
+    CHECK(beam->measure == 1);
+    CHECK_THAT(beam->box.x, WithinAbs(2.0, 1e-12));
+    CHECK_THAT(beam->box.y, WithinAbs(0.75, 1e-12));
+    CHECK_THAT(beam->box.width, WithinAbs(6.0, 1e-12));
+    CHECK_THAT(beam->box.height, WithinAbs(1.5, 1e-12));
+    CHECK_FALSE(symbolAt(list, {5.0, 0.8}, kSlurRole, bravura(), 0.0));
+
+    // Lens bulge extends 0.10 + 0.025 = 0.125 above control1.y = 2.5 (to 2.375).
+    const std::optional<Symbol> slur = symbolAt(list, {6.0, 2.4}, kSlurRole, bravura(), 0.0);
+    REQUIRE(slur);
+    CHECK(slur->role == Role::Slur);
+    CHECK(slur->measure == 2);
+    CHECK_THAT(slur->box.y, WithinAbs(2.375, 1e-12));
+    CHECK_THAT(slur->box.y + slur->box.height, WithinAbs(4.025, 1e-12));
+
+    // Equal thickness curve expands by thickness / 2 = 0.1.
+    const std::optional<Symbol> tie = symbolAt(list, {14.0, 2.95}, kTieRole, bravura(), 0.0);
+    REQUIRE(tie);
+    CHECK(tie->role == Role::Tie);
+    CHECK(tie->measure == 3);
+    CHECK_THAT(tie->box.y, WithinAbs(2.9, 1e-12));
+    CHECK_THAT(tie->box.y + tie->box.height, WithinAbs(4.1, 1e-12));
+}

@@ -44,6 +44,9 @@ struct ScoreStyle {
     [[nodiscard]] static std::optional<ScoreStyle> named(std::string_view face,
                                                          std::string_view stroke) noexcept;
     [[nodiscard]] double width(const LineItem& line) const noexcept;
+    /// Line width in staff spaces for screen rendering: default automatic staff
+    /// lines thin slightly on light paper (0.13 to 0.11).
+    [[nodiscard]] double width(const LineItem& line, bool lightPaper) const noexcept;
     [[nodiscard]] double beamWidth(double width) const noexcept {
         return width * (spec().beam / .5);
     }

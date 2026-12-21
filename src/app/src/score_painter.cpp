@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "score_painter.hpp"
 
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
 #include "score_style.hpp"
@@ -324,8 +325,7 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
                 const ScoreColours& colours, const PaintInk& ink, notation::ScoreStyle style,
                 RenderTicket ticket) {
     const QColor& staff = colours.staff.isValid() ? colours.staff : colours.ink;
-    const bool finePaper = colours.staff.isValid() && colours.paper.lightnessF() > 0.5F &&
-                           style == notation::ScoreStyle{};
+    const bool lightPaper = colours.staff.isValid() && colours.paper.lightnessF() > 0.5F;
     QPen pen(ink.full);
     pen.setCapStyle(Qt::FlatCap);
     std::size_t count = 0;
@@ -334,9 +334,7 @@ void paintLines(QPainter& painter, const DisplayList& list, double scale,
             return;
         }
         pen.setColor(line.role == notation::Role::StaffLine ? staff : ink.of(line.voice));
-        const bool fine = finePaper && line.role == notation::Role::StaffLine &&
-                          line.thickness == style.spec().staff;
-        pen.setWidthF(style.width(line) * scale * (fine ? 0.11 / 0.13 : 1.0));
+        pen.setWidthF(style.width(line, lightPaper) * scale);
         if (line.dash > 0.0 && line.thickness > 0.0) {
             // Dash patterns are in pen widths.
             const double dash = line.dash / line.thickness;
@@ -371,12 +369,10 @@ void paintBeams(QPainter& painter, const DisplayList& list, double scale, const 
             current = &target;
             painter.setBrush(*current);
         }
-        const double half = style.beamWidth(beam.thickness) / 2 * scale;
-        const QPointF left = at(beam.left, scale);
-        const QPointF right = at(beam.right, scale);
-        const std::array<QPointF, 4> corners{
-            QPointF(left.x(), left.y() - half), QPointF(right.x(), right.y() - half),
-            QPointF(right.x(), right.y() + half), QPointF(left.x(), left.y() + half)};
+        const notation::BeamQuad quad = notation::beamQuad(beam, style.beamWidth(beam.thickness));
+        const std::array<QPointF, 4> corners{at(quad.corners[0], scale), at(quad.corners[1], scale),
+                                             at(quad.corners[2], scale),
+                                             at(quad.corners[3], scale)};
         painter.drawPolygon(corners.data(), static_cast<int>(corners.size()));
     }
 }
@@ -501,18 +497,11 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
             width += advance.x();
         }
         const QPointF origin = at(item.origin, scale);
-        double left = origin.x();
-        if (item.align == notation::TextAlign::Centre) {
-            left -= width / 2;
-        } else if (item.align == notation::TextAlign::Right) {
-            left -= width;
-        }
+        const double left = notation::textLeft(origin.x(), width, item.align);
         if (item.knockout) {
-            const double pad = 0.08 * item.size * scale;
-            const double cap = notation::capHeight(item.size) * scale;
-            painter.fillRect(
-                QRectF(left - pad, origin.y() - cap - pad, width + 2 * pad, cap + 2 * pad),
-                colours.paper);
+            const notation::Rect box =
+                notation::textKnockoutBox(left, origin.y(), width, item.size * scale);
+            painter.fillRect(QRectF(box.x, box.y, box.width, box.height), colours.paper);
         }
         const QColor& color = ink.of(item.voice);
         double x = left;
@@ -548,23 +537,16 @@ void paintCurves(QPainter& painter, const DisplayList& list, double scale, const
         }
         QPainterPath path(at(curve.from, scale));
         const double thickness = style.curveWidth(curve);
-        if (thickness <= curve.endThickness) {
+        const auto lens = notation::curveLens(curve, thickness);
+        if (!lens) {
             path.cubicTo(at(curve.control1, scale), at(curve.control2, scale), at(curve.to, scale));
             QPen pen(*current, thickness * scale);
             pen.setCapStyle(Qt::FlatCap);
             painter.strokePath(path, pen);
             continue;
         }
-        // A lens: the control points moved up and down so that the middle gets
-        // `thickness`, outlined with the end thickness to round the tips.
-        const double offset = (thickness - curve.endThickness) / 1.5 * scale;
-        const auto moved = [scale](const notation::Point& p, double by) {
-            return QPointF(p.x * scale, p.y * scale + by);
-        };
-        path.cubicTo(moved(curve.control1, -offset / 2), moved(curve.control2, -offset / 2),
-                     at(curve.to, scale));
-        path.cubicTo(moved(curve.control2, offset / 2), moved(curve.control1, offset / 2),
-                     at(curve.from, scale));
+        path.cubicTo(at(lens->upper1, scale), at(lens->upper2, scale), at(curve.to, scale));
+        path.cubicTo(at(lens->lower1, scale), at(lens->lower2, scale), at(curve.from, scale));
         path.closeSubpath();
         QPen pen(*current, curve.endThickness * scale);
         pen.setJoinStyle(Qt::RoundJoin);

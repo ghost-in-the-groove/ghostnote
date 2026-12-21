@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/svg.hpp>
-
-#include "ink.hpp"
 
 #include <cstdint>
 #include <format>
@@ -77,29 +76,22 @@ std::string_view faceStyle(TextFace face) {
     return "";
 }
 
-using detail::textLeft;
-
 void writeCurve(std::string& svg, const CurveItem& curve) {
     const std::string_view role = roleName(curve.role);
-    if (curve.thickness <= curve.endThickness) {
+    const auto lens = curveLens(curve);
+    if (!lens) {
         svg += std::format(R"(<path class="{}" fill="none" stroke-width="{}" d="M{} C{} {} {}"/>)"
                            "\n",
                            role, number(curve.thickness), point(curve.from), point(curve.control1),
                            point(curve.control2), point(curve.to));
         return;
     }
-    // A lens: the control points moved up and down so that the middle gets
-    // `thickness`, stroked with the end thickness to round the tips.
-    const double offset = (curve.thickness - curve.endThickness) / 1.5;
-    const auto moved = [](const Point& p, double by) {
-        return point(Point{p.x, p.y + by});
-    };
     svg += std::format(
         R"(<path class="{}" stroke-width="{}" stroke-linejoin="round" d="M{} C{} {} {} C{} {} {}Z"/>)"
         "\n",
-        role, number(curve.endThickness), point(curve.from), moved(curve.control1, -offset / 2),
-        moved(curve.control2, -offset / 2), point(curve.to), moved(curve.control2, offset / 2),
-        moved(curve.control1, offset / 2), point(curve.from));
+        role, number(curve.endThickness), point(curve.from), point(lens->upper1),
+        point(lens->upper2), point(curve.to), point(lens->lower1), point(lens->lower2),
+        point(curve.from));
 }
 
 } // namespace
@@ -137,13 +129,13 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
                         number(line.to.x), number(line.to.y), number(line.thickness), dash);
     }
     for (const BeamItem& beam : list.beams) {
-        const double half = beam.thickness / 2;
+        const BeamQuad quad = beamQuad(beam);
         svg += std::format(
             R"(<polygon class="beam" stroke="none" points="{},{} {},{} {},{} {},{}"/>)"
             "\n",
-            number(beam.left.x), number(beam.left.y - half), number(beam.right.x),
-            number(beam.right.y - half), number(beam.right.x), number(beam.right.y + half),
-            number(beam.left.x), number(beam.left.y + half));
+            number(quad.corners[0].x), number(quad.corners[0].y), number(quad.corners[1].x),
+            number(quad.corners[1].y), number(quad.corners[2].x), number(quad.corners[2].y),
+            number(quad.corners[3].x), number(quad.corners[3].y));
     }
     for (const GlyphItem& glyph : list.glyphs) {
         const std::string size = glyph.scale == 1.0 ? std::string()
@@ -156,12 +148,11 @@ std::string toSvg(const DisplayList& list, const SvgOptions& options) {
     }
     for (const TextItem& text : list.texts) {
         if (text.knockout) {
-            const double pad = 0.08 * text.size;
+            const Rect box = textKnockoutBox(text);
             svg += std::format(
                 R"(<rect class="knockout" x="{}" y="{}" width="{}" height="{}" fill="white" stroke="none"/>)"
                 "\n",
-                number(textLeft(text) - pad), number(text.origin.y - capHeight(text.size) - pad),
-                number(textWidth(text) + 2 * pad), number(capHeight(text.size) + 2 * pad));
+                number(box.x), number(box.y), number(box.width), number(box.height));
         }
         svg += std::format(
             R"(<text class="t {}" x="{}" y="{}" style="font-size:{}px{}" text-anchor="{}" stroke="none">{}</text>)"

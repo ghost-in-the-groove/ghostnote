@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "page_bands.hpp"
 
+#include <ghostnote/notation/display_geometry.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -25,10 +27,10 @@ using notation::TextItem;
 // antialiased edge, and what the reckoning of a text leaves out. In staff
 // spaces.
 constexpr double kPad = 0.5;
-// How far a text reaches above and below its baseline, in ems: the ascent and
-// descent of the text font with room to spare.
-constexpr double kTextAbove = 1.0;
-constexpr double kTextBelow = 0.3;
+// Extra room in ems beyond layout's kTextAscent/kTextDescent so band clipping
+// keeps accented capitals and bold descenders intact (1.0 above, 0.3 below).
+constexpr double kTextAboveExtra = 1.0 - notation::kTextAscent;
+constexpr double kTextBelowExtra = 0.3 - notation::kTextDescent;
 // A band's coordinates are rounded to a millionth of a staff space.
 constexpr double kGrid = 1e6;
 
@@ -36,92 +38,40 @@ constexpr double kGrid = 1e6;
 struct Extent {
     double top = std::numeric_limits<double>::infinity();
     double bottom = -std::numeric_limits<double>::infinity();
-
-    void add(double y, double reach) {
-        top = std::min(top, y - reach);
-        bottom = std::max(bottom, y + reach);
-    }
 };
 
+Extent padded(notation::YRange range, double aboveExtra = 0.0, double belowExtra = 0.0) {
+    return {.top = range.top - aboveExtra - kPad, .bottom = range.bottom + belowExtra + kPad};
+}
+
 Extent extentOf(const GlyphItem& item, const EngravingFont& font) {
-    // The font's box is y up from the glyph's origin.
-    const notation::BoundingBox& box = font.metrics(item.glyph).box;
-    Extent extent;
-    extent.add(item.origin.y - (box.northEast.y * item.scale), kPad);
-    extent.add(item.origin.y - (box.southWest.y * item.scale), kPad);
-    return extent;
+    return padded(notation::itemYRange(item, font));
 }
 
 Extent extentOf(const LineItem& item, const EngravingFont& /*font*/) {
-    Extent extent;
-    extent.add(item.from.y, (item.thickness / 2) + kPad);
-    extent.add(item.to.y, (item.thickness / 2) + kPad);
-    return extent;
+    return padded(notation::itemYRange(item));
 }
 
 Extent extentOf(const BeamItem& item, const EngravingFont& /*font*/) {
-    Extent extent;
-    extent.add(item.left.y, (item.thickness / 2) + kPad);
-    extent.add(item.right.y, (item.thickness / 2) + kPad);
-    return extent;
+    return padded(notation::itemYRange(item));
 }
 
 Extent extentOf(const TextItem& item, const EngravingFont& /*font*/) {
-    return {.top = item.origin.y - (kTextAbove * item.size) - kPad,
-            .bottom = item.origin.y + (kTextBelow * item.size) + kPad};
+    return padded(notation::itemYRange(item), kTextAboveExtra * item.size,
+                  kTextBelowExtra * item.size);
 }
 
-// A curve lies within the hull of its points; a lens bulges by less than
-// its thickness.
 Extent extentOf(const CurveItem& item, const EngravingFont& /*font*/) {
-    const double reach = std::max(item.thickness, item.endThickness) + kPad;
-    Extent extent;
-    for (const Point& point : {item.from, item.control1, item.control2, item.to}) {
-        extent.add(point.y, reach);
-    }
-    return extent;
+    return padded(notation::itemYRange(item));
 }
 
 Extent extentOf(const PolygonItem& item, const EngravingFont& /*font*/) {
-    Extent extent;
-    for (const Point& point : item.points) {
-        extent.add(point.y, kPad);
-    }
-    return extent;
+    const auto range = notation::itemYRange(item);
+    return range ? padded(*range) : Extent{};
 }
 
 double moved(double y, double top) {
     return std::round((y - top) * kGrid) / kGrid;
-}
-
-void moveUp(GlyphItem& item, double top) {
-    item.origin.y = moved(item.origin.y, top);
-}
-
-void moveUp(LineItem& item, double top) {
-    item.from.y = moved(item.from.y, top);
-    item.to.y = moved(item.to.y, top);
-}
-
-void moveUp(BeamItem& item, double top) {
-    item.left.y = moved(item.left.y, top);
-    item.right.y = moved(item.right.y, top);
-}
-
-void moveUp(TextItem& item, double top) {
-    item.origin.y = moved(item.origin.y, top);
-}
-
-void moveUp(CurveItem& item, double top) {
-    for (Point* point : {&item.from, &item.control1, &item.control2, &item.to}) {
-        point->y = moved(point->y, top);
-    }
-}
-
-void moveUp(PolygonItem& item, double top) {
-    for (Point& point : item.points) {
-        point.y = moved(point.y, top);
-    }
 }
 
 // A stretch of the page a band is cut from, and what reaches into it.
@@ -190,7 +140,7 @@ void deal(const std::vector<Item>& items, std::vector<Item> DisplayList::* membe
 template <class Item>
 void moveUp(std::vector<Item>& items, double top) {
     for (Item& item : items) {
-        moveUp(item, top);
+        notation::transformItemPoints(item, [top](Point& point) { point.y = moved(point.y, top); });
     }
 }
 

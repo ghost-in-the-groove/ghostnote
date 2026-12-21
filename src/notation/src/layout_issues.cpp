@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/layout_issues.hpp>
 
-#include "ink.hpp"
 #include "layout_common.hpp"
 
 #include <algorithm>
@@ -155,7 +155,7 @@ private:
             if (!looked(glyph.role)) {
                 continue;
             }
-            const Rect box = detail::glyphInk(glyph, font_);
+            const Rect box = glyphInk(glyph, font_);
             if (box.width <= 0.0 || box.height <= 0.0) {
                 continue;
             }
@@ -171,7 +171,7 @@ private:
             if (!looked(text.role) || text.text.empty()) {
                 continue;
             }
-            add(list, Ink{.box = detail::textInk(text),
+            add(list, Ink{.box = textInk(text),
                           .origin = text.origin,
                           .measure = text.measure,
                           .order = order,

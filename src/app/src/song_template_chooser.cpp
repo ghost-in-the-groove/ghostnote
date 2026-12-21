@@ -113,6 +113,18 @@ QString issueKindName(io::TemplateFileProblemKind kind) {
     return QStringLiteral("unknown");
 }
 
+core::SongTemplateOptions makeTemplateOptions(bool includeEnsemble, bool includeScoreSetup,
+                                              bool includeStructure, bool includeSound,
+                                              bool includeMusic) noexcept {
+    return core::SongTemplateOptions{
+        .includeEnsemble = includeEnsemble,
+        .includeScoreSetup = includeScoreSetup,
+        .includeStructure = includeStructure,
+        .includeSound = includeSound,
+        .includeMusic = includeMusic,
+    };
+}
+
 } // namespace
 
 SongTemplateChooser::SongTemplateChooser(QObject* parent) : QObject(parent) {}
@@ -252,6 +264,67 @@ bool SongTemplateChooser::replacePersonalTemplateFromSong(
 
 void SongTemplateChooser::setAtomicWriterForTesting(io::AtomicTemplateWriter writer) {
     atomicWriter_ = std::move(writer);
+}
+
+QString SongTemplateChooser::sourceSongTitle() const {
+    if (!sourceSong_) {
+        return {};
+    }
+    return QString::fromStdString(sourceSong_->song.info().title);
+}
+
+void SongTemplateChooser::setSourceSong(core::Song source, core::TemplateViewHints viewHints) {
+    sourceSong_.emplace(
+        SourceSongSnapshot{.song = std::move(source), .viewHints = std::move(viewHints)});
+    emit sourceSongChanged();
+}
+
+void SongTemplateChooser::clearSourceSong() {
+    if (!sourceSong_) {
+        return;
+    }
+    sourceSong_.reset();
+    emit sourceSongChanged();
+}
+
+QVariantMap SongTemplateChooser::previewSourceSong(bool includeEnsemble, bool includeScoreSetup,
+                                                   bool includeStructure, bool includeSound,
+                                                   bool includeMusic, const QString& name,
+                                                   const QString& description) const {
+    if (!sourceSong_) {
+        return {};
+    }
+    const core::SongTemplateOptions options = makeTemplateOptions(
+        includeEnsemble, includeScoreSetup, includeStructure, includeSound, includeMusic);
+    return previewFromSong(sourceSong_->song, options, sourceSong_->viewHints, name, description);
+}
+
+bool SongTemplateChooser::saveSourceSong(const QString& name, bool includeEnsemble,
+                                         bool includeScoreSetup, bool includeStructure,
+                                         bool includeSound, bool includeMusic,
+                                         const QString& description, bool confirmReplace) {
+    if (!sourceSong_) {
+        setFeedback(tr("Open a song first to save it as a template."), {});
+        return false;
+    }
+    const core::SongTemplateOptions options = makeTemplateOptions(
+        includeEnsemble, includeScoreSetup, includeStructure, includeSound, includeMusic);
+    return savePersonalTemplateFromSong(sourceSong_->song, name, options, sourceSong_->viewHints,
+                                        description, confirmReplace);
+}
+
+bool SongTemplateChooser::replaceFromSourceSong(const QString& id, bool includeEnsemble,
+                                                bool includeScoreSetup, bool includeStructure,
+                                                bool includeSound, bool includeMusic,
+                                                const QString& description, bool confirmReplace) {
+    if (!sourceSong_) {
+        setFeedback(tr("Open a song first to replace a personal template."), {});
+        return false;
+    }
+    const core::SongTemplateOptions options = makeTemplateOptions(
+        includeEnsemble, includeScoreSetup, includeStructure, includeSound, includeMusic);
+    return replacePersonalTemplateFromSong(id, sourceSong_->song, options, sourceSong_->viewHints,
+                                           description, confirmReplace);
 }
 
 bool SongTemplateChooser::reload() {
@@ -518,21 +591,24 @@ bool SongTemplateChooser::commitSave(core::PersonalTemplateLibrary candidate,
     }
 
     library_ = std::move(candidate);
-    setFeedback({}, message, toQStringList(result.entry->warnings));
+    const QString savedId = QString::fromStdString(tmpl.id);
+    setFeedback({}, message, toQStringList(result.entry->warnings), {}, savedId);
     emit templatesChanged();
     emit selectionChanged();
     return true;
 }
 
 void SongTemplateChooser::setFeedback(const QString& error, const QString& message,
-                                      const QStringList& warnings, const QString& replaceId) {
+                                      const QStringList& warnings, const QString& replaceId,
+                                      const QString& savedId) {
     const bool errChanged = (lastError_ != error);
     const bool changed = errChanged || (lastMessage_ != message) || (lastWarnings_ != warnings) ||
-                         (pendingReplaceId_ != replaceId);
+                         (pendingReplaceId_ != replaceId) || (lastSavedTemplateId_ != savedId);
     lastError_ = error;
     lastMessage_ = message;
     lastWarnings_ = warnings;
     pendingReplaceId_ = replaceId;
+    lastSavedTemplateId_ = savedId;
     if (errChanged) {
         emit errorChanged();
     }

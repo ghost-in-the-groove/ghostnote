@@ -2,6 +2,7 @@
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/tuning.hpp>
+#include <ghostnote/io/native_format.hpp>
 #include <ghostnote/io/song_template_io.hpp>
 
 #include "song_template_chooser.hpp"
@@ -219,4 +220,113 @@ TEST_CASE("SongTemplateChooser saves, manages, persists and isolates personal te
     REQUIRE(restarted.removeTemplate(savedId, true));
     REQUIRE(!std::filesystem::exists(savedFilePath));
     REQUIRE(restarted.personalTemplates().size() == 1);
+}
+
+TEST_CASE("SongTemplateChooser source-song binding, failed write preservation and reopened song "
+          "isolation",
+          "[song_templates][personal_templates][app]") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const std::filesystem::path dirPath(tempDir.path().toStdU16String());
+
+    const ghostnote::core::Song originalDoc = makePersonalTestSong();
+
+    SongTemplateChooser chooser;
+    chooser.setStorageDirectory(tempDir.path());
+    chooser.setRemember(true);
+    REQUIRE(!chooser.hasSourceSong());
+
+    chooser.setSourceSong(
+        originalDoc, {.viewMode = ghostnote::core::TemplateViewMode::Continuous,
+                      .readingDirection = ghostnote::core::TemplateReadingDirection::Horizontal,
+                      .showNotation = false,
+                      .showTablature = true});
+    REQUIRE(chooser.hasSourceSong());
+    REQUIRE(chooser.sourceSongTitle() == QStringLiteral("My Open Song"));
+
+    // Preview updates dynamically with IT-10 inclusion flags without mutating the open song.
+    const QVariantMap setupOnlyPreview =
+        chooser.previewSourceSong(true, true, true, false, false, QStringLiteral("Live Rig"));
+    REQUIRE(setupOnlyPreview.value(QStringLiteral("trackCount")).toInt() == 2);
+    REQUIRE(setupOnlyPreview.value(QStringLiteral("measureCount")).toInt() == 3);
+    REQUIRE(!setupOnlyPreview.value(QStringLiteral("hasWarnings")).toBool());
+
+    const QVariantMap withSoundPreview =
+        chooser.previewSourceSong(true, true, true, true, false, QStringLiteral("Live Rig"));
+    REQUIRE(withSoundPreview.value(QStringLiteral("hasWarnings")).toBool());
+
+    // Save through Q_INVOKABLE source-song API.
+    REQUIRE(chooser.saveSourceSong(QStringLiteral("Live Rig"), true, true, true, true, false,
+                                   QStringLiteral("v1 description"), false));
+    const QString tmplId = chooser.lastSavedTemplateId();
+    REQUIRE(!tmplId.isEmpty());
+    const std::filesystem::path tmplPath =
+        ghostnote::io::personalTemplateFilePath(dirPath, tmplId.toUtf8().toStdString());
+    const std::string v1Bytes = readText(tmplPath);
+
+    // Simulated failed write on replaceFromSourceSong, renameTemplate, and duplicateTemplate
+    // preserves the previous template on disk, in memory, and the open document.
+    chooser.setAtomicWriterForTesting([](const std::filesystem::path&, std::string_view) {
+        throw std::runtime_error("simulated atomic write failure");
+    });
+    REQUIRE(!chooser.replaceFromSourceSong(tmplId, true, true, true, false, true,
+                                           QStringLiteral("v2 should fail"), true));
+    REQUIRE(!chooser.lastError().isEmpty());
+    REQUIRE(readText(tmplPath) == v1Bytes);
+    REQUIRE(chooser.previewTemplate(tmplId).value(QStringLiteral("description")).toString() ==
+            QStringLiteral("v1 description"));
+
+    REQUIRE(!chooser.renameTemplate(tmplId, QStringLiteral("Renamed Fail")));
+    REQUIRE(readText(tmplPath) == v1Bytes);
+    REQUIRE(chooser.previewTemplate(tmplId).value(QStringLiteral("name")).toString() ==
+            QStringLiteral("Live Rig"));
+
+    REQUIRE(!chooser.duplicateTemplate(tmplId, QStringLiteral("Dup Fail")));
+    REQUIRE(chooser.personalTemplates().size() == 1);
+    REQUIRE(originalDoc.info().title == "My Open Song");
+    REQUIRE(!originalDoc.track(0).staff(0).measure(0).isEmpty());
+    chooser.setAtomicWriterForTesting({});
+
+    // Start two songs from the saved template, save the second, change the first, save it too,
+    // then reopen the second song and reload the template from disk: neither changes.
+    auto songOne = chooser.createSong(tmplId);
+    auto songTwo = chooser.createSong(tmplId);
+    REQUIRE(songOne.has_value());
+    REQUIRE(songTwo.has_value());
+
+    const std::filesystem::path songOnePath = dirPath / "song-one.ghost";
+    const std::filesystem::path songTwoPath = dirPath / "song-two.ghost";
+    ghostnote::io::saveNative(*songTwo, songTwoPath);
+
+    songOne->info().title = "Song One Edited";
+    songOne->setStartTempo(ghostnote::core::Tempo(92.0));
+    songOne->track(0).setName("Changed Lead");
+    songOne->track(0).staff(0).setTuning(ghostnote::core::Tuning::standardGuitar(), 0);
+    songOne->track(0).staff(0).measure(0).voices[0].beats.push_back(ghostnote::core::Beat{
+        .duration = ghostnote::core::Duration(ghostnote::core::NoteValue::Half),
+        .notes = {ghostnote::core::Note{
+            .pitch = ghostnote::core::Pitch(ghostnote::core::Step::E, 0, 2)}}});
+    ghostnote::io::saveNative(*songOne, songOnePath);
+
+    const auto reopenedTwo = ghostnote::io::loadNative(songTwoPath);
+    REQUIRE(reopenedTwo.has_value());
+    REQUIRE(reopenedTwo->info().title.empty());
+    REQUIRE(reopenedTwo->startTempo().bpm() == 136.0);
+    REQUIRE(reopenedTwo->track(0).name() == "Drop D Guitar");
+    REQUIRE(reopenedTwo->track(0).staff(0).tuning() ==
+            ghostnote::core::Tuning::preset("guitar-drop-d"));
+    REQUIRE(reopenedTwo->track(0).staff(0).measure(0).isEmpty());
+
+    SongTemplateChooser reloaded;
+    reloaded.setStorageDirectory(tempDir.path());
+    reloaded.setRemember(true);
+    const auto templateFromDisk = reloaded.createSong(tmplId);
+    REQUIRE(templateFromDisk.has_value());
+    REQUIRE(templateFromDisk->track(0).name() == "Drop D Guitar");
+    REQUIRE(templateFromDisk->track(0).staff(0).tuning() ==
+            ghostnote::core::Tuning::preset("guitar-drop-d"));
+    REQUIRE(templateFromDisk->track(0).staff(0).measure(0).isEmpty());
+
+    chooser.clearSourceSong();
+    REQUIRE(!chooser.hasSourceSong());
 }

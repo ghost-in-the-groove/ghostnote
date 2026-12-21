@@ -32,6 +32,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
 #include <string_view>
 
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
@@ -156,6 +157,17 @@ QQuickItem* findButton(QQuickItem* root, const QString& text) {
     return findVisibleItem(root, [&](const QQuickItem* item) {
         return item->inherits("QQuickAbstractButton") && item->property("text").toString() == text;
     });
+}
+
+QQuickItem* findByObjectName(QQuickItem* root, const QString& objectName) {
+    return findVisibleItem(
+        root, [&](const QQuickItem* item) { return item->objectName() == objectName; });
+}
+
+std::string readText(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in.good());
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
 QQuickItem* findTextField(QQuickItem* root) {
@@ -579,6 +591,181 @@ TEST_CASE("SongTemplateDialog keyboard navigation and focus across template list
     REQUIRE(confirmRemoveBtn != nullptr);
     CHECK(confirmStops.contains(confirmRemoveBtn));
     checkAccessibleClean(fx.window);
+
+    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, overwrite "
+          "confirmation, and replace failure preservation",
+          "[app][song_templates][personal_templates][accessible]") {
+    const WarningScope warnings;
+    DialogFixture fx;
+    const ghostnote::core::Song sourceSong = makePersonalTestSong();
+    fx.chooser.setSourceSong(
+        sourceSong, {.viewMode = ghostnote::core::TemplateViewMode::Continuous,
+                     .readingDirection = ghostnote::core::TemplateReadingDirection::Horizontal,
+                     .showNotation = false,
+                     .showTablature = true});
+    fx.open();
+    const std::filesystem::path dirPath(fx.dir.path().toStdU16String());
+
+    // 1. Mode switch is visible when an open song is attached; switch to "Save as template".
+    QQuickItem* modeSwitch =
+        findByObjectName(fx.dialogContent, QStringLiteral("templateDialogModeSwitch"));
+    REQUIRE(modeSwitch != nullptr);
+    REQUIRE(
+        QMetaObject::invokeMethod(fx.dialog, "setMode", Q_ARG(QVariant, QStringLiteral("save"))));
+    REQUIRE(settle([&] {
+        return fx.dialog->property("mode").toString() == QStringLiteral("save") &&
+               findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField")) !=
+                   nullptr;
+    }));
+    checkAccessibleClean(fx.window);
+
+    // Verify IT-10 default choices: Ensemble, Score setup, Structure ON; Sound, Music OFF.
+    QQuickItem* ensembleChip =
+        findByObjectName(fx.dialogContent, QStringLiteral("includeEnsembleChip"));
+    QQuickItem* setupChip =
+        findByObjectName(fx.dialogContent, QStringLiteral("includeScoreSetupChip"));
+    QQuickItem* structureChip =
+        findByObjectName(fx.dialogContent, QStringLiteral("includeStructureChip"));
+    QQuickItem* soundChip = findByObjectName(fx.dialogContent, QStringLiteral("includeSoundChip"));
+    QQuickItem* musicChip = findByObjectName(fx.dialogContent, QStringLiteral("includeMusicChip"));
+    REQUIRE(ensembleChip != nullptr);
+    REQUIRE(setupChip != nullptr);
+    REQUIRE(structureChip != nullptr);
+    REQUIRE(soundChip != nullptr);
+    REQUIRE(musicChip != nullptr);
+    CHECK(ensembleChip->property("on").toBool());
+    CHECK(setupChip->property("on").toBool());
+    CHECK(structureChip->property("on").toBool());
+    CHECK_FALSE(soundChip->property("on").toBool());
+    CHECK_FALSE(musicChip->property("on").toBool());
+    CHECK(
+        hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("Document identity excluded")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("Lead Guitar, Bass")));
+    CHECK(hasVisibleLabelContaining(fx.dialogContent,
+                                    QStringLiteral("Includes: Ensemble, Score setup, Structure")));
+    CHECK_FALSE(
+        hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("Optional sound notices")));
+
+    // Toggling Sound ON updates the live preview with missing optional sound notices.
+    REQUIRE(QMetaObject::invokeMethod(soundChip, "clicked"));
+    REQUIRE(settle([&] {
+        return soundChip->property("on").toBool() &&
+               hasVisibleLabelContaining(fx.dialogContent,
+                                         QStringLiteral("Optional sound notices"));
+    }));
+    CHECK(hasVisibleLabelContaining(
+        fx.dialogContent, QStringLiteral("Includes: Ensemble, Score setup, Structure, Sound")));
+
+    // Enter name and description, then save template.
+    QQuickItem* nameField =
+        findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
+    QQuickItem* descField =
+        findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
+    QQuickItem* saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    REQUIRE(nameField != nullptr);
+    REQUIRE(descField != nullptr);
+    REQUIRE(saveBtn != nullptr);
+    nameField->setProperty("text", QStringLiteral("Live Studio Rig"));
+    descField->setProperty("text", QStringLiteral("Saved from dialog"));
+    REQUIRE(QMetaObject::invokeMethod(saveBtn, "clicked"));
+    REQUIRE(settle([&] {
+        return fx.dialog->property("mode").toString() == QStringLiteral("choose") &&
+               fx.chooser.personalTemplates().size() == 1;
+    }));
+    const QString savedId = fx.chooser.lastSavedTemplateId();
+    REQUIRE(!savedId.isEmpty());
+    CHECK(fx.chooser.selectedTemplateId() == savedId);
+    CHECK(hasVisibleLabelContaining(fx.dialogContent, QStringLiteral("Live Studio Rig")));
+    CHECK(sourceSong.info().title == "My Studio Song");
+
+    const std::filesystem::path savedPath =
+        ghostnote::io::personalTemplateFilePath(dirPath, savedId.toUtf8().toStdString());
+    const std::string savedDiskBytes = readText(savedPath);
+
+    // 2. Saving with the same name requires destructive overwrite confirmation.
+    REQUIRE(
+        QMetaObject::invokeMethod(fx.dialog, "setMode", Q_ARG(QVariant, QStringLiteral("save"))));
+    REQUIRE(
+        settle([&] { return fx.dialog->property("mode").toString() == QStringLiteral("save"); }));
+    nameField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateNameField"));
+    descField = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateDescriptionField"));
+    saveBtn = findByObjectName(fx.dialogContent, QStringLiteral("saveTemplateButton"));
+    REQUIRE(nameField != nullptr);
+    REQUIRE(descField != nullptr);
+    REQUIRE(saveBtn != nullptr);
+    nameField->setProperty("text", QStringLiteral("Live Studio Rig"));
+    descField->setProperty("text", QStringLiteral("Overwritten description"));
+    REQUIRE(QMetaObject::invokeMethod(saveBtn, "clicked"));
+    REQUIRE(settle([&] { return fx.dialog->property("confirmingSaveOverwrite").toBool(); }));
+    checkAccessibleClean(fx.window);
+
+    // Cancel overwrite preserves existing description and disk bytes.
+    QQuickItem* cancelOverwrite = findButton(fx.dialogContent, QStringLiteral("Cancel"));
+    REQUIRE(cancelOverwrite != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(cancelOverwrite, "clicked"));
+    REQUIRE(settle([&] { return !fx.dialog->property("confirmingSaveOverwrite").toBool(); }));
+    CHECK(readText(savedPath) == savedDiskBytes);
+
+    // Confirm overwrite updates the template.
+    REQUIRE(QMetaObject::invokeMethod(saveBtn, "clicked"));
+    REQUIRE(settle([&] { return fx.dialog->property("confirmingSaveOverwrite").toBool(); }));
+    QQuickItem* confirmOverwrite = findButton(fx.dialogContent, QStringLiteral("Confirm replace"));
+    REQUIRE(confirmOverwrite != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(confirmOverwrite, "clicked"));
+    REQUIRE(settle([&] {
+        return fx.dialog->property("mode").toString() == QStringLiteral("choose") &&
+               fx.chooser.previewTemplate(savedId)
+                       .value(QStringLiteral("description"))
+                       .toString() == QStringLiteral("Overwritten description");
+    }));
+    const std::string updatedDiskBytes = readText(savedPath);
+
+    // 3. Replace flow in Choose mode: prompt, failed atomic write preservation, then confirmed
+    // replace.
+    QQuickItem* replaceBtn = findButton(fx.dialogContent, QStringLiteral("Replace"));
+    REQUIRE(replaceBtn != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(replaceBtn, "clicked"));
+    REQUIRE(settle([&] { return fx.dialog->property("confirmingReplace").toBool(); }));
+    checkAccessibleClean(fx.window);
+
+    QQuickItem* replaceSoundChip =
+        findByObjectName(fx.dialogContent, QStringLiteral("replaceSoundChip"));
+    QQuickItem* replaceMusicChip =
+        findByObjectName(fx.dialogContent, QStringLiteral("replaceMusicChip"));
+    REQUIRE(replaceSoundChip != nullptr);
+    REQUIRE(replaceMusicChip != nullptr);
+    CHECK(replaceSoundChip->property("on").toBool());
+    CHECK_FALSE(replaceMusicChip->property("on").toBool());
+    REQUIRE(QMetaObject::invokeMethod(replaceMusicChip, "clicked"));
+    REQUIRE(settle([&] { return replaceMusicChip->property("on").toBool(); }));
+
+    fx.chooser.setAtomicWriterForTesting([](const std::filesystem::path&, std::string_view) {
+        throw std::runtime_error("simulated replace write failure");
+    });
+    QQuickItem* confirmReplaceBtn = findButton(fx.dialogContent, QStringLiteral("Confirm replace"));
+    REQUIRE(confirmReplaceBtn != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(confirmReplaceBtn, "clicked"));
+    REQUIRE(settle([&] { return !fx.chooser.lastError().isEmpty(); }));
+    CHECK(readText(savedPath) == updatedDiskBytes);
+    CHECK(sourceSong.info().title == "My Studio Song");
+    CHECK(fx.chooser.previewTemplate(savedId).value(QStringLiteral("description")).toString() ==
+          QStringLiteral("Overwritten description"));
+
+    // Restore writer and confirm replace succeeds.
+    fx.chooser.setAtomicWriterForTesting({});
+    REQUIRE(QMetaObject::invokeMethod(confirmReplaceBtn, "clicked"));
+    REQUIRE(settle([&] {
+        return !fx.dialog->property("confirmingReplace").toBool() &&
+               fx.chooser.previewTemplate(savedId)
+                   .value(QStringLiteral("included"))
+                   .toMap()
+                   .value(QStringLiteral("music"))
+                   .toBool();
+    }));
 
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());

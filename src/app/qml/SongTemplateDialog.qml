@@ -9,18 +9,112 @@ AppDialog {
     id: root
 
     property SongTemplateChooser chooser: defaultChooser
+    property string mode: "choose"
     property bool renaming: false
     property bool confirmingDelete: false
+    property bool confirmingReplace: false
+    property bool confirmingSaveOverwrite: false
+
+    property bool includeEnsemble: true
+    property bool includeScoreSetup: true
+    property bool includeStructure: true
+    property bool includeSound: false
+    property bool includeMusic: false
+
+    property bool replaceIncludeEnsemble: true
+    property bool replaceIncludeScoreSetup: true
+    property bool replaceIncludeStructure: true
+    property bool replaceIncludeSound: false
+    property bool replaceIncludeMusic: false
 
     signal templateChosen(string templateId)
 
     readonly property var summary: root.chooser.selectedSummary
     readonly property bool isPersonal: Boolean(root.summary && root.summary.builtIn === false)
+    readonly property var savePreview: (root.chooser.hasSourceSong && root.mode === "save")
+                                       ? root.chooser.previewSourceSong(
+                                             root.includeEnsemble, root.includeScoreSetup,
+                                             root.includeStructure, root.includeSound,
+                                             root.includeMusic, saveNameField.text,
+                                             saveDescriptionField.text)
+                                       : ({})
+    readonly property var replacePreview: (root.chooser.hasSourceSong && root.confirmingReplace)
+                                          ? root.chooser.previewSourceSong(
+                                                root.replaceIncludeEnsemble,
+                                                root.replaceIncludeScoreSetup,
+                                                root.replaceIncludeStructure,
+                                                root.replaceIncludeSound,
+                                                root.replaceIncludeMusic,
+                                                root.summary.name ?? "",
+                                                root.summary.description ?? "")
+                                          : ({})
+
+    function includedGroupsLabel(included) {
+        if (!included)
+            return qsTr("None");
+        const groups = [];
+        if (included.ensemble === true)
+            groups.push(qsTr("Ensemble"));
+        if (included.scoreSetup === true)
+            groups.push(qsTr("Score setup"));
+        if (included.structure === true)
+            groups.push(qsTr("Structure"));
+        if (included.sound === true)
+            groups.push(qsTr("Sound"));
+        if (included.music === true)
+            groups.push(qsTr("Music"));
+        return groups.length > 0 ? groups.join(", ") : qsTr("None");
+    }
+
+    function setMode(nextMode) {
+        if (root.mode === nextMode)
+            return;
+        root.renaming = false;
+        root.confirmingDelete = false;
+        root.confirmingReplace = false;
+        root.confirmingSaveOverwrite = false;
+        root.chooser.clearFeedback();
+        root.mode = nextMode;
+        if (nextMode === "save" && root.chooser.hasSourceSong)
+            saveNameField.forceActiveFocus();
+    }
 
     function selectTemplate(templateId) {
         root.renaming = false;
         root.confirmingDelete = false;
+        root.confirmingReplace = false;
         root.chooser.selectedTemplateId = templateId;
+    }
+
+    function openReplaceConfirmation() {
+        root.renaming = false;
+        root.confirmingDelete = false;
+        root.chooser.clearFeedback();
+        const inc = (root.summary && root.summary.included) ? root.summary.included : null;
+        root.replaceIncludeEnsemble = inc ? (inc.ensemble !== false) : true;
+        root.replaceIncludeScoreSetup = inc ? (inc.scoreSetup !== false) : true;
+        root.replaceIncludeStructure = inc ? (inc.structure !== false) : true;
+        root.replaceIncludeSound = inc ? (inc.sound === true) : false;
+        root.replaceIncludeMusic = inc ? (inc.music === true) : false;
+        root.confirmingReplace = true;
+    }
+
+    function attemptSaveFromSong(confirmOverwrite) {
+        root.confirmingSaveOverwrite = false;
+        const ok = root.chooser.saveSourceSong(
+            saveNameField.text, root.includeEnsemble, root.includeScoreSetup,
+            root.includeStructure, root.includeSound, root.includeMusic,
+            saveDescriptionField.text, confirmOverwrite);
+        if (ok) {
+            const savedId = root.chooser.lastSavedTemplateId;
+            if (savedId && savedId.length > 0)
+                root.chooser.selectedTemplateId = savedId;
+            root.mode = "choose";
+            return true;
+        }
+        if (!confirmOverwrite && root.chooser.pendingReplaceId.length > 0)
+            root.confirmingSaveOverwrite = true;
+        return false;
     }
 
     function selectIndex(targetIndex) {
@@ -39,10 +133,10 @@ AppDialog {
     }
 
     objectName: "songTemplateDialog"
-    title: qsTr("Song templates")
-    standardButtons: Dialog.Ok | Dialog.Cancel
-    width: Math.min(780, parent ? parent.width - 48 : 780)
-    height: Math.min(560, parent ? parent.height - 48 : 560)
+    title: root.mode === "save" ? qsTr("Save song as template") : qsTr("Song templates")
+    standardButtons: root.mode === "save" ? Dialog.Cancel : (Dialog.Ok | Dialog.Cancel)
+    width: Math.min(820, parent ? parent.width - 48 : 820)
+    height: Math.min(620, parent ? parent.height - 48 : 620)
 
     SongTemplateChooser {
         id: defaultChooser
@@ -52,14 +146,49 @@ AppDialog {
     onAboutToShow: {
         root.renaming = false;
         root.confirmingDelete = false;
+        root.confirmingReplace = false;
+        root.confirmingSaveOverwrite = false;
+        root.includeEnsemble = true;
+        root.includeScoreSetup = true;
+        root.includeStructure = true;
+        root.includeSound = false;
+        root.includeMusic = false;
+        saveNameField.text = "";
+        saveDescriptionField.text = "";
         root.chooser.clearFeedback();
     }
 
-    onAccepted: root.templateChosen(root.chooser.selectedTemplateId)
+    onAccepted: {
+        if (root.mode === "choose")
+            root.templateChosen(root.chooser.selectedTemplateId);
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 12
+
+        // Mode switcher when an open song is available to save as a template.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.chooser.hasSourceSong
+            spacing: 10
+
+            SegmentedControl {
+                objectName: "templateDialogModeSwitch"
+                labels: [qsTr("Templates"), qsTr("Save as template")]
+                currentIndex: root.mode === "save" ? 1 : 0
+                onActivated: index => root.setMode(index === 1 ? "save" : "choose")
+            }
+
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: root.chooser.sourceSongTitle.length > 0
+                text: qsTr("Open song: %1").arg(root.chooser.sourceSongTitle)
+                elide: Text.ElideRight
+                font.pixelSize: Theme.fontSmall
+                color: Theme.inkSoft
+            }
+        }
 
         // File-level issues (unsupported format versions or damaged files).
         Rectangle {
@@ -117,6 +246,7 @@ AppDialog {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: root.mode === "choose"
             spacing: 16
 
             // Left column: built-in and personal templates list.
@@ -316,6 +446,15 @@ AppDialog {
                         wrapMode: Text.Wrap
                     }
 
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        visible: Boolean(root.summary && root.summary.included)
+                        text: qsTr("Includes: %1").arg(root.includedGroupsLabel(root.summary.included))
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
+
                     // Missing optional sound warnings.
                     Rectangle {
                         Layout.fillWidth: true
@@ -357,7 +496,7 @@ AppDialog {
                     }
 
                     // Management actions.
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
                         spacing: 8
 
@@ -366,6 +505,7 @@ AppDialog {
                             onClicked: {
                                 root.renaming = false;
                                 root.confirmingDelete = false;
+                                root.confirmingReplace = false;
                                 root.chooser.duplicateTemplate(root.chooser.selectedTemplateId);
                             }
                         }
@@ -375,6 +515,7 @@ AppDialog {
                             text: qsTr("Rename")
                             onClicked: {
                                 root.confirmingDelete = false;
+                                root.confirmingReplace = false;
                                 renameField.text = root.summary.name ?? "";
                                 root.renaming = !root.renaming;
                                 if (root.renaming) {
@@ -385,11 +526,24 @@ AppDialog {
                         }
 
                         TextButton {
+                            visible: root.isPersonal && root.chooser.hasSourceSong
+                            text: qsTr("Replace")
+                            onClicked: {
+                                if (root.confirmingReplace) {
+                                    root.confirmingReplace = false;
+                                } else {
+                                    root.openReplaceConfirmation();
+                                }
+                            }
+                        }
+
+                        TextButton {
                             visible: root.isPersonal
                             kind: "danger"
                             text: qsTr("Remove")
                             onClicked: {
                                 root.renaming = false;
+                                root.confirmingReplace = false;
                                 root.confirmingDelete = true;
                             }
                         }
@@ -427,6 +581,126 @@ AppDialog {
                         TextButton {
                             text: qsTr("Cancel")
                             onClicked: root.renaming = false
+                        }
+                    }
+
+                    // Destructive replace confirmation with IT-10 inclusion choices.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: root.isPersonal && root.chooser.hasSourceSong && root.confirmingReplace
+                        implicitHeight: replaceConfirmColumn.implicitHeight + 16
+                        radius: Theme.radiusSmall
+                        color: Theme.dangerSurface
+                        border.color: Theme.danger
+
+                        ColumnLayout {
+                            id: replaceConfirmColumn
+
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 8
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Replace personal template \"%1\" with the open song? Existing songs created from it will not change.")
+                                          .arg(root.summary.name ?? "")
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Chip {
+                                    objectName: "replaceEnsembleChip"
+                                    text: qsTr("Ensemble")
+                                    on: root.replaceIncludeEnsemble
+                                    tip: qsTr("Tracks, instruments, names, strings, capo, colours and icons")
+                                    onClicked: root.replaceIncludeEnsemble = !on
+                                }
+                                Chip {
+                                    objectName: "replaceScoreSetupChip"
+                                    text: qsTr("Score setup")
+                                    on: root.replaceIncludeScoreSetup
+                                    tip: qsTr("Key, time, initial tempo, paper, spacing and starting view hints")
+                                    onClicked: root.replaceIncludeScoreSetup = !on
+                                }
+                                Chip {
+                                    objectName: "replaceStructureChip"
+                                    text: qsTr("Structure")
+                                    on: root.replaceIncludeStructure
+                                    tip: qsTr("Empty measures, section boundaries, meter and tempo changes")
+                                    onClicked: root.replaceIncludeStructure = !on
+                                }
+                                Chip {
+                                    objectName: "replaceSoundChip"
+                                    text: qsTr("Sound")
+                                    on: root.replaceIncludeSound
+                                    tip: qsTr("Mix, routing, effects and portable preset values")
+                                    onClicked: root.replaceIncludeSound = !on
+                                }
+                                Chip {
+                                    objectName: "replaceMusicChip"
+                                    text: qsTr("Music")
+                                    on: root.replaceIncludeMusic
+                                    tip: qsTr("Written notes, rests, lyrics, chord symbols and repeat signs")
+                                    onClicked: root.replaceIncludeMusic = !on
+                                }
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Replacement preview: Key %1 · Time %2 · %3 BPM · %4 measures · %5")
+                                          .arg(root.replacePreview.keySignature ?? "C")
+                                          .arg(root.replacePreview.timeSignature ?? "4/4")
+                                          .arg(root.replacePreview.tempoBpm ?? 120)
+                                          .arg(root.replacePreview.measureCount ?? 1)
+                                          .arg((root.replacePreview.trackNames && root.replacePreview.trackNames.length > 0)
+                                                   ? root.replacePreview.trackNames.join(", ")
+                                                   : qsTr("No tracks"))
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.inkSoft
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                visible: root.replacePreview.hasWarnings === true
+                                text: (root.replacePreview.warnings ?? []).join(" · ")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.warning
+                                wrapMode: Text.Wrap
+                            }
+
+                            RowLayout {
+                                spacing: 8
+
+                                TextButton {
+                                    kind: "danger"
+                                    text: qsTr("Confirm replace")
+                                    onClicked: {
+                                        if (root.chooser.replaceFromSourceSong(
+                                                root.chooser.selectedTemplateId,
+                                                root.replaceIncludeEnsemble,
+                                                root.replaceIncludeScoreSetup,
+                                                root.replaceIncludeStructure,
+                                                root.replaceIncludeSound,
+                                                root.replaceIncludeMusic,
+                                                root.summary.description ?? "",
+                                                true)) {
+                                            root.confirmingReplace = false;
+                                        }
+                                    }
+                                }
+
+                                TextButton {
+                                    text: qsTr("Cancel")
+                                    onClicked: root.confirmingReplace = false
+                                }
+                            }
                         }
                     }
 
@@ -472,6 +746,292 @@ AppDialog {
                                 TextButton {
                                     text: qsTr("Cancel")
                                     onClicked: root.confirmingDelete = false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Save-as-template mode: IT-10 choices, name, live preview and overwrite confirmation.
+        Flickable {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.mode === "save"
+            contentWidth: width
+            contentHeight: saveColumn.implicitHeight
+            clip: true
+
+            ScrollBar.vertical: Scroll {}
+
+            ColumnLayout {
+                id: saveColumn
+
+                width: Math.max(0, parent.width - 10)
+                spacing: 10
+
+                PlainLabel {
+                    Layout.fillWidth: true
+                    visible: !root.chooser.hasSourceSong
+                    text: qsTr("Open a song first to save it as a template.")
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.inkSoft
+                    wrapMode: Text.Wrap
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.chooser.hasSourceSong
+                    spacing: 10
+
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Template name")
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.ink
+                    }
+
+                    Field {
+                        id: saveNameField
+
+                        objectName: "saveTemplateNameField"
+                        Layout.fillWidth: true
+                        Accessible.name: qsTr("Template name")
+                        placeholderText: qsTr("Template name")
+                        onTextChanged: root.confirmingSaveOverwrite = false
+                    }
+
+                    Field {
+                        id: saveDescriptionField
+
+                        objectName: "saveTemplateDescriptionField"
+                        Layout.fillWidth: true
+                        Accessible.name: qsTr("Template description")
+                        placeholderText: qsTr("Description (optional)")
+                    }
+
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("What to carry from the song")
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.ink
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Chip {
+                            objectName: "includeEnsembleChip"
+                            text: qsTr("Ensemble")
+                            on: root.includeEnsemble
+                            tip: qsTr("Tracks, instruments, names, strings, capo, colours and icons")
+                            onClicked: root.includeEnsemble = !on
+                        }
+                        Chip {
+                            objectName: "includeScoreSetupChip"
+                            text: qsTr("Score setup")
+                            on: root.includeScoreSetup
+                            tip: qsTr("Key, time, initial tempo, paper, spacing and starting view hints")
+                            onClicked: root.includeScoreSetup = !on
+                        }
+                        Chip {
+                            objectName: "includeStructureChip"
+                            text: qsTr("Structure")
+                            on: root.includeStructure
+                            tip: qsTr("Empty measures, section boundaries, meter and tempo changes")
+                            onClicked: root.includeStructure = !on
+                        }
+                        Chip {
+                            objectName: "includeSoundChip"
+                            text: qsTr("Sound")
+                            on: root.includeSound
+                            tip: qsTr("Mix, routing, effects and portable preset values")
+                            onClicked: root.includeSound = !on
+                        }
+                        Chip {
+                            objectName: "includeMusicChip"
+                            text: qsTr("Music")
+                            on: root.includeMusic
+                            tip: qsTr("Written notes, rests, lyrics, chord symbols and repeat signs")
+                            onClicked: root.includeMusic = !on
+                        }
+                    }
+
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Document identity excluded: title, credits, source path, undo history and linked recordings are never saved in a template.")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Live preview of the extracted template.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: savePreviewColumn.implicitHeight + 16
+                        radius: Theme.radiusSmall
+                        color: Theme.bar
+                        border.color: Theme.line
+
+                        ColumnLayout {
+                            id: savePreviewColumn
+
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 6
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Preview: %1")
+                                          .arg(saveNameField.text.trim().length > 0
+                                                   ? saveNameField.text.trim()
+                                                   : qsTr("Untitled template"))
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.DemiBold
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Key: %1 · Time: %2 · Tempo: %3 BPM · %4 measures")
+                                          .arg(root.savePreview.keySignature ?? "C")
+                                          .arg(root.savePreview.timeSignature ?? "4/4")
+                                          .arg(root.savePreview.tempoBpm ?? 120)
+                                          .arg(root.savePreview.measureCount ?? 1)
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Ensemble: %1")
+                                          .arg((root.savePreview.trackNames && root.savePreview.trackNames.length > 0)
+                                                   ? root.savePreview.trackNames.join(", ")
+                                                   : qsTr("No tracks"))
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                visible: Boolean(root.savePreview.sections && root.savePreview.sections.length > 0)
+                                text: {
+                                    if (!root.savePreview.sections)
+                                        return "";
+                                    return qsTr("Sections: %1")
+                                        .arg(root.savePreview.sections.map(s => s.name + " (" + s.measureCount + ")").join(", "));
+                                }
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                                wrapMode: Text.Wrap
+                            }
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Includes: %1").arg(root.includedGroupsLabel(root.savePreview.included))
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                                wrapMode: Text.Wrap
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: root.savePreview.hasWarnings === true
+                                implicitHeight: saveWarningsColumn.implicitHeight + 12
+                                radius: Theme.radiusSmall
+                                color: Theme.surface
+                                border.color: Theme.warning
+
+                                ColumnLayout {
+                                    id: saveWarningsColumn
+
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 3
+
+                                    PlainLabel {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Optional sound notices")
+                                        font.pixelSize: Theme.fontCaption
+                                        font.weight: Font.DemiBold
+                                        color: Theme.warning
+                                    }
+
+                                    Repeater {
+                                        model: root.savePreview.warnings ?? []
+
+                                        delegate: PlainLabel {
+                                            required property string modelData
+
+                                            Layout.fillWidth: true
+                                            text: modelData
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.ink
+                                            wrapMode: Text.Wrap
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        TextButton {
+                            objectName: "saveTemplateButton"
+                            kind: "main"
+                            text: qsTr("Save template")
+                            onClicked: root.attemptSaveFromSong(false)
+                        }
+                    }
+
+                    // Destructive name-collision overwrite confirmation.
+                    Rectangle {
+                        objectName: "saveOverwriteConfirmBanner"
+                        Layout.fillWidth: true
+                        visible: root.confirmingSaveOverwrite
+                        implicitHeight: overwriteColumn.implicitHeight + 16
+                        radius: Theme.radiusSmall
+                        color: Theme.dangerSurface
+                        border.color: Theme.danger
+
+                        ColumnLayout {
+                            id: overwriteColumn
+
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 8
+
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("A personal template named \"%1\" already exists. Replace it? Existing songs created from it will not change.")
+                                          .arg(saveNameField.text.trim())
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.ink
+                                wrapMode: Text.Wrap
+                            }
+
+                            RowLayout {
+                                spacing: 8
+
+                                TextButton {
+                                    kind: "danger"
+                                    text: qsTr("Confirm replace")
+                                    onClicked: root.attemptSaveFromSong(true)
+                                }
+
+                                TextButton {
+                                    text: qsTr("Cancel")
+                                    onClicked: root.confirmingSaveOverwrite = false
                                 }
                             }
                         }

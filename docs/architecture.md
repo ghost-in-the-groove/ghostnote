@@ -103,6 +103,11 @@ The optional short label belongs to the track (ADR-0460). Changing it leaves
 the notation and playback sequence intact. Both panels read the same track
 data and commit edits through the document.
 
+Track lists and console strips resolve the same instrument icon (ADR-0474).
+The native song stores just the optional key. Each QML engine caches a
+silhouette the first time a view requests it. Icon edits leave layout and
+playback untouched.
+
 The Effects console shares the document, chain editor and meter hub. Its
 horizontal list recycles channel strips. Pooled strips release their meters.
 The inspector and full editor share a selection and only the active view

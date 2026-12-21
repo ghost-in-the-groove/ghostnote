@@ -432,6 +432,14 @@ std::unique_ptr<Command> shortNameStep(const Song& song, const Step& step) {
     return changeTrackName(song, step.index(1), step.has(2) ? step.rest(2) : std::string(), true);
 }
 
+std::unique_ptr<Command> trackIconStep(const Song& song, const Step& step) {
+    if (step.has(3)) {
+        throw StepSyntaxError("track-icon: a track and an optional icon key");
+    }
+    return changeTrackIcon(song, step.index(1),
+                           step.has(2) ? std::string(step.word(2)) : std::string());
+}
+
 // track-colour <track> <#rrggbb>: the colour it shows in (ADR-0419)
 std::unique_ptr<Command> trackColourStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -3445,6 +3453,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"short-name <i> [name]"},
      .run = &shortNameStep},
+    {.verb = "track-icon",
+     .section = Section::Song,
+     .forms = {"track-icon <i> [key]"},
+     .run = &trackIconStep},
     {.verb = "track-colour",
      .section = Section::Song,
      .forms = {"track-colour <i> <#rrggbb>"},

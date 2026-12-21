@@ -409,6 +409,25 @@ private:
     bool abbreviated_;
 };
 
+/// Changes only how the track is identified in the window.
+class SetTrackIcon final : public Command {
+public:
+    SetTrackIcon(std::size_t track, std::string key) : track_(track), key_(std::move(key)) {}
+    void apply(Song& song) override { song.track(track_).swapIcon(key_); }
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeTrackIcon;
+    }
+    [[nodiscard]] std::size_t heldBytes() const noexcept override;
+    [[nodiscard]] Changes changes() const noexcept override {
+        return {.notation = false, .sound = false};
+    }
+
+private:
+    std::size_t track_;
+    std::string key_;
+};
+
 /// Gives a track another colour (ADR-0419).
 class SetTrackColour final : public Command {
 public:
@@ -735,6 +754,10 @@ struct RestFill {
 /// Throws std::out_of_range for a missing track.
 [[nodiscard]] std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track,
                                                        std::string name, bool abbreviated = false);
+
+/// Empty restores the automatic icon. An unchanged key gives no command.
+[[nodiscard]] std::unique_ptr<Command> changeTrackIcon(const Song& song, std::size_t track,
+                                                       std::string key);
 
 /// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
 /// "Change track colour"; null when it has that colour already. Throws

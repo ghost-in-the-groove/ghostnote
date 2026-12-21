@@ -81,6 +81,7 @@ add_library(ghostnote_app_view STATIC
   src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp
+  src/track_icons.cpp
   src/track_colours.cpp
   src/track_list.cpp
   src/translations.cpp
@@ -237,6 +238,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PercussionMixer.qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml
+    qml/TrackIconPicker.qml
     qml/TrackColourPopup.qml
     qml/TrackStrip.qml
     qml/TrackTile.qml
@@ -473,6 +475,7 @@ qt_add_qml_module(ghostnote_app_qml
     src/multiband_editor.cpp
     src/multiband_items.hpp
     src/multiband_items.cpp
+    src/track_icon_catalogue.hpp
     src/track_card.hpp
     src/track_card.cpp
     src/track_card_items.hpp
@@ -567,6 +570,12 @@ target_link_libraries(ghostnote_app_qml PUBLIC
   ghostnote::audio_fluid
   ghostnote::audio_nam
   ghostnote::audio_sndfile)
+
+file(GLOB_RECURSE instrument_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/instruments/*.svg")
+qt_add_resources(ghostnote_app_qml "instrument_icons"
+  PREFIX "/instruments"
+  BASE "${CMAKE_CURRENT_SOURCE_DIR}/icons/instruments"
+  FILES ${instrument_icons})
 
 # The fonts scores are painted with, built into the library uncompressed so that
 # the app and the tests find them wherever they run and read them directly from

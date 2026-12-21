@@ -1627,6 +1627,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
   - [x] Effects console with linked channel strips, returns, stereo meters,
         a collapsible inspector and editable automation for the track mix,
         sends and effect parameters
+  - [x] Instrument icons chosen per track and shared across the console,
+        inspector and track lists (ADR-0474)
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case

@@ -21,6 +21,18 @@ ComboBox {
     property var icons: []
     /// Render icons as solid filled paths with no stroke.
     property bool iconSolid: false
+    property bool editableIcons: false
+    signal editIcon(int index)
+    Keys.onMenuPressed: event => {
+        event.accepted = editableIcons;
+        if (editableIcons)
+            editIcon(popup.visible ? highlightedIndex : currentIndex);
+    }
+    TapHandler {
+        enabled: root.editableIcons
+        acceptedButtons: Qt.RightButton
+        onTapped: root.editIcon(root.currentIndex)
+    }
 
     function swatch(index: int): color {
         return index >= 0 && index < swatches.length ? swatches[index] : "transparent";
@@ -112,6 +124,11 @@ ComboBox {
 
     delegate: ItemDelegate {
         id: option
+        TapHandler {
+            enabled: root.editableIcons
+            acceptedButtons: Qt.RightButton
+            onTapped: root.editIcon(option.index)
+        }
         HoverHandler { cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
         required property int index

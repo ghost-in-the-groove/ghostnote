@@ -726,7 +726,7 @@ public:
     /// Adds or removes measures at the end of the song.
     Q_INVOKABLE void setMeasureCount(int count);
     /// Adds a track of an instrument preset at the end and shows it.
-    Q_INVOKABLE void addTrack(const QString& presetId);
+    Q_INVOKABLE void addTrack(const QString& presetId, const QString& icon = {});
     /// Adds a track of an instrument preset with initial setup (`name`,
     /// `midiProgram`, `view`, `icon`, `colour`, `tuning`) as one undo step.
     Q_INVOKABLE void addConfiguredTrack(const QString& presetId, const QVariantMap& setup);
@@ -741,6 +741,8 @@ public:
     /// Gives a track another name, with the spaces round it taken off, as one
     /// undo step ("Rename track"). An empty name leaves the track without one.
     Q_INVOKABLE void setTrackName(int track, const QString& name, bool abbreviated = false);
+    /// Only the current instrument's alternatives or an empty key (automatic).
+    Q_INVOKABLE void setTrackIcon(int track, const QString& key);
     /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
     Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
     [[nodiscard]] QList<QColor> trackColours() const;

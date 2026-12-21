@@ -67,11 +67,17 @@ Rectangle {
         small: true
         text: root.tiny ? root.name : root.track ? String(root.channel + 1).padStart(2, "0") : root.channel === -3 ? "OUT" : "FX " + (-root.channel)
         solid: root.track
-        path: root.tiny ? "" : root.track ? Icons.channelInstrument(root.mix.icon ?? "") : root.channel === -3 ? Icons.sound : Icons.rigOutput
+        path: root.tiny ? "" : root.track ? Icons.instrument(root.mix.icon ?? "") : root.channel === -3 ? Icons.sound : Icons.rigOutput
         checked: root.selected || root.linked
         tint: root.hue
-        hint: root.track ? qsTr("%1 · Ctrl+click to link channels").arg(root.name) : root.name
+        hint: root.track ? qsTr("%1 · Ctrl+click to link channels · Right-click to change icon").arg(root.name) : root.name
         onTriggered: link => root.desk.select(root.channel, link)
+        Keys.onMenuPressed: root.desk.editIcon(root.channel, title)
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: root.track
+            onTapped: root.desk.editIcon(root.channel, title)
+        }
     }
     ConsoleButton {
         id: bypass
@@ -293,9 +299,16 @@ Rectangle {
         visible: !root.tiny
         color: Qt.alpha(root.hue, root.selected || root.linked ? 0.32 : 0.13)
         ConsoleButton {
+            id: footer
             anchors.fill: parent
             small: true
             text: root.name
+            Keys.onMenuPressed: root.desk.editIcon(root.channel, footer)
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                enabled: root.track
+                onTapped: root.desk.editIcon(root.channel, footer)
+            }
             hint: title.hint
             checked: root.selected || root.linked
             tint: root.hue

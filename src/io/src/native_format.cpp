@@ -1003,6 +1003,7 @@ private:
         out_.beginObject();
         text("name", value.name());
         textIfAny("shortName", value.shortName());
+        textIfAny("icon", value.icon());
         text("colour", value.colour().hex()); // ADR-0419
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
@@ -2035,6 +2036,9 @@ private:
             Track track(name, std::move(instrument), std::move(staves));
             if (const auto label = optionalText(object, "shortName")) {
                 track.setShortName(std::string(*label));
+            }
+            if (const auto key = optionalText(object, "icon")) {
+                track.setIcon(std::string(*key));
             }
             if (colour) {
                 track.setColour(*colour);

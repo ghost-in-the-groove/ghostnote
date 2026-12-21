@@ -38,6 +38,7 @@
 #include <string>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -434,6 +435,7 @@ void AudioController::listOutputDevices() {
 // The device opened, or did not and `error` says why: playback asked for
 // meanwhile starts, unless another device was chosen since.
 void AudioController::deviceOpened(const QString& error) {
+    const int drum = std::exchange(pendingDrum_, -1);
     if (!error.isEmpty()) {
         setErrorMessage(tr("Audio device unavailable: %1").arg(error));
         playWhenOpen_ = false;
@@ -454,6 +456,8 @@ void AudioController::deviceOpened(const QString& error) {
     if (playWhenOpen_) {
         playWhenOpen_ = false;
         togglePlayback();
+    } else if (drum >= 0) {
+        auditionDrum(drum);
     }
 }
 
@@ -2091,6 +2095,36 @@ void AudioController::playTestTone(double frequencyHz, double seconds) {
         setPlaying(true);
         pollTimer_.start();
     }
+}
+
+void AudioController::auditionDrum(int id) {
+    if (playingSong_ || id < 0 || id > 127 || !document_ || !document_->editedSong()) {
+        return;
+    }
+    const auto track = document_->caret().track;
+    const auto& song = *document_->editedSong();
+    if (track >= song.trackCount()) {
+        return;
+    }
+    const auto& instrument = song.track(track).instrument();
+    if (instrument.kind != ghostnote::core::InstrumentKind::Percussion) {
+        return;
+    }
+    const bool brushes = instrument.kit && instrument.kit->brushes;
+    if (!device_.isReady()) {
+        if (!device_.isOpening() && device_.isBusy()) {
+            return;
+        }
+        pendingDrum_ = id;
+        if (!device_.isOpening()) {
+            device_.open();
+        }
+        return;
+    }
+    if (!player_) {
+        makePlayer();
+    }
+    player_->previewDrum(id, brushes);
 }
 
 void AudioController::auditionMidi(int midiKey) {

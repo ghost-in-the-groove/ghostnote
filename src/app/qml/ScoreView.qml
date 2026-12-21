@@ -275,6 +275,40 @@ Item {
             return 0;
         return (tops[page + 1] - tops[page]) * unit * shownZoom;
     }
+    /// The first page whose bottom is at or below `minY`, or pageCount when none.
+    function firstPageEndingAtOrAfter(minY: real): int {
+        const count = tops.length - 1;
+        if (count <= 0)
+            return 0;
+        if (pageY(count - 1) + pageExtent(count - 1) < minY)
+            return count;
+        let low = 0;
+        let high = count - 1;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (pageY(middle) + pageExtent(middle) >= minY)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return low;
+    }
+    /// The last page whose top is at or above `maxY`, or -1 when none.
+    function lastPageStartingAtOrBefore(maxY: real): int {
+        const count = tops.length - 1;
+        if (count <= 0 || pageY(0) > maxY)
+            return -1;
+        let low = 0;
+        let high = count - 1;
+        while (low < high) {
+            const middle = (low + high + 1) >> 1;
+            if (pageY(middle) <= maxY)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+        return low;
+    }
     /// The page `y` pixels from the top of the first is on, and how far down
     /// it (with the gap after it), in pages.
     function pagesAt(y: real): real {
@@ -940,6 +974,45 @@ Item {
         // Keep the last valid loading range until its geometry settles.
         property real viewportHeight: 0
         readonly property real buffer: Math.min(root.pageHeight, viewportHeight)
+        // Change the delegate range only at a page boundary while panning.
+        readonly property int firstSheet: root.horizontal
+                ? Math.floor((contentX - root.firstLeft) / Math.max(1, root.stride)) - 1 : 0
+        readonly property int lastSheet: root.horizontal
+                ? Math.floor((contentX + width - root.firstLeft) / Math.max(1, root.stride)) + 1 : 0
+        property int loadedFirst: 0
+        property int loadedLast: -1
+        readonly property point loadedRange: root.horizontal
+            ? Qt.point(Math.max(0, firstSheet), Math.min(root.tops.length - 2, lastSheet))
+            : Qt.point(root.firstPageEndingAtOrAfter(contentY - buffer),
+                       root.lastPageStartingAtOrBefore(contentY + viewportHeight + buffer))
+        readonly property int firstLoadedPage: loadedRange.x
+        readonly property int lastLoadedPage: loadedRange.y
+
+        function syncLoadedSheets(): void {
+            const first = loadedRange.x;
+            const last = loadedRange.y;
+            const count = sheets.count;
+            const oldFirst = Math.max(0, loadedFirst);
+            const oldLast = Math.min(count - 1, loadedLast);
+            for (let i = oldFirst; i <= oldLast; ++i) {
+                if (i < first || i > last) {
+                    const sheet = sheets.itemAt(i);
+                    if (sheet)
+                        sheet.loaded = false;
+                }
+            }
+            const newFirst = Math.max(0, first);
+            const newLast = Math.min(count - 1, last);
+            for (let i = newFirst; i <= newLast; ++i) {
+                const sheet = sheets.itemAt(i);
+                if (sheet && !sheet.loaded)
+                    sheet.loaded = true;
+            }
+            loadedFirst = first;
+            loadedLast = last;
+        }
+        onLoadedRangeChanged: syncLoadedSheets()
+        Component.onCompleted: syncLoadedSheets()
 
         anchors.fill: parent
         topMargin: 24
@@ -948,11 +1021,6 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
         contentWidth: Math.max(width, (root.horizontal ? root.rowWidth : root.pageWidth) + 2 * root.sideMargin)
-        // Change the delegate range only at a page boundary while panning.
-        readonly property int firstSheet: root.horizontal
-                ? Math.floor((contentX - root.firstLeft) / Math.max(1, root.stride)) - 1 : 0
-        readonly property int lastSheet: root.horizontal
-                ? Math.floor((contentX + width - root.firstLeft) / Math.max(1, root.stride)) + 1 : 0
         // Flickable clamps contentY synchronously when the final page goes
         // away. The caretHeld signal follows layoutChanged and needs the
         // position from before that clamp.
@@ -1087,6 +1155,7 @@ Item {
                     sheetSlots.remove(pageCount, sheetSlots.count - pageCount);
                 while (sheetSlots.count < pageCount)
                     sheetSlots.append({});
+                list.syncLoadedSheets();
             }
 
             onPageCountChanged: fit()
@@ -1107,12 +1176,14 @@ Item {
                 /// while there is none.
                 property var notePlace: ({})
 
-                x: root.horizontal ? root.pageX(index) : 0
-                y: root.pageY(index)
-                width: root.horizontal ? root.pageWidth : list.contentWidth
-                height: root.pageExtent(index)
-
                 readonly property bool arriving: root.pendingHold?.page === index
+                property bool loaded: false
+
+                x: loaded || arriving ? (root.horizontal ? root.pageX(index) : 0) : 0
+                y: loaded || arriving ? root.pageY(index) : 0
+                width: loaded || arriving ? (root.horizontal ? root.pageWidth : list.contentWidth) : 0
+                height: loaded || arriving ? root.pageExtent(index) : 0
+
                 function lastPainted(): Item {
                     if (!sheetLoader.item)
                         return null;
@@ -1140,10 +1211,7 @@ Item {
                 Loader {
                     id: sheetLoader
                     anchors.fill: parent
-                    active: sheet.arriving || (root.horizontal
-                            ? sheet.index >= list.firstSheet && sheet.index <= list.lastSheet
-                            : sheet.y + sheet.height >= list.contentY - list.buffer
-                              && sheet.y <= list.contentY + list.viewportHeight + list.buffer)
+                    active: sheet.arriving || sheet.loaded
                     sourceComponent: sheetContent
                 }
 

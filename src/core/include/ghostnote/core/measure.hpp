@@ -27,6 +27,9 @@ namespace ghostnote::core {
 struct Note {
     Pitch pitch{};
     std::optional<FretPosition> position{};
+    // These two bytes use the gap before effects. Zero uses the pitch / no source.
+    std::uint8_t drumArticulation = 0;
+    std::uint8_t drumSource = 0;
     NoteEffects effects{};
 
     friend bool operator==(const Note&, const Note&) = default;

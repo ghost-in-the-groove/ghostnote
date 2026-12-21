@@ -20,6 +20,9 @@ class TrackOverview : public QQuickPaintedItem {
     QML_ELEMENT
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
     Q_PROPERTY(QList<QColor> hues MEMBER hues_ NOTIFY displayChanged)
+    Q_PROPERTY(int currentTrack MEMBER currentTrack_ NOTIFY displayChanged)
+    Q_PROPERTY(int currentMeasure MEMBER currentMeasure_ NOTIFY displayChanged)
+    Q_PROPERTY(QColor highlight MEMBER highlight_ NOTIFY displayChanged)
     Q_PROPERTY(double rowHeight MEMBER rowHeight_ NOTIFY displayChanged)
     Q_PROPERTY(double scroll MEMBER scroll_ NOTIFY displayChanged)
 public:
@@ -35,11 +38,15 @@ private:
     struct Range {
         int low = 127;
         int high = 0;
+        bool audible = true;
         double shadedTo = 0; // scratch for this paint, in pixels
     };
     void refresh();
     QPointer<TimeAxis> axis_;
     QList<QColor> hues_;
+    int currentTrack_ = -1;
+    int currentMeasure_ = -1;
+    QColor highlight_;
     double rowHeight_ = 0;
     double scroll_ = 0;
     std::weak_ptr<const audio::Sequence> indexed_;

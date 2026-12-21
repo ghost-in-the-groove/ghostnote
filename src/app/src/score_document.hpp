@@ -720,7 +720,7 @@ public:
     Q_INVOKABLE void removeTrack(int index);
     /// Gives a track another name, with the spaces round it taken off, as one
     /// undo step ("Rename track"). An empty name leaves the track without one.
-    Q_INVOKABLE void setTrackName(int track, const QString& name);
+    Q_INVOKABLE void setTrackName(int track, const QString& name, bool abbreviated = false);
     /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
     Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
     [[nodiscard]] QList<QColor> trackColours() const;
@@ -1286,6 +1286,7 @@ signals:
     void sourceChanged();
     void statusChanged();
     void busyChanged();
+    void percussionRequested();
     void songChanged();
     /// Another song replaced the one being edited: a file was opened, or a new
     /// song made. Emitted before songChanged() and sequenceChanged(), with the

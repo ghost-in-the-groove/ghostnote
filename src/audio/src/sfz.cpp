@@ -19,6 +19,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <system_error>
 #include <unordered_map>
 
@@ -136,6 +137,170 @@ std::optional<int> suffixNumber(std::string_view name, std::string_view prefix) 
     return number<int>(digits);
 }
 
+// What an opcode Ghostnote does not play would do at the standing controller
+// values (ADR-0473, section 2). Opcodes are read as sfizz names them.
+struct NotPlayedOpcode {
+    std::string_view name;
+    std::string_view value;
+};
+
+using StandingValues = std::array<int, core::kMidiValues>;
+
+// A name that ends in "cc" and a number: what comes before the "cc", and the
+// number ("pan_oncc10" -> "pan_on", 10).
+std::optional<std::pair<std::string_view, int>> controllerSuffix(std::string_view name) noexcept {
+    std::size_t digits = name.size();
+    while (digits > 0 && std::isdigit(static_cast<unsigned char>(name[digits - 1])) != 0) {
+        --digits;
+    }
+    if (digits == name.size() || digits < 2 || name.substr(digits - 2, 2) != "cc" ||
+        name.size() - digits > 3) {
+        return std::nullopt;
+    }
+    int cc = 0;
+    for (const char c : name.substr(digits)) {
+        cc = cc * 10 + (c - '0');
+    }
+    return std::pair{name.substr(0, digits - 2), cc};
+}
+
+// Whether the standard curve `index` is 0 where its controller is: linear,
+// square and square root are; bipolar and inverted ones, and curves a file
+// draws itself (index 7 on), are not.
+bool curveZeroAtZero(std::string_view index) noexcept {
+    const auto curve = number<int>(index);
+    return curve && (*curve == 0 || *curve == 4 || *curve == 5);
+}
+
+bool isZero(std::string_view value) noexcept {
+    const auto parsed = number<double>(value);
+    return parsed && *parsed == 0.0;
+}
+
+// The LFO or envelope an opcode belongs to ("lfo01", "pitchlfo"), or empty.
+std::string_view familyOf(std::string_view name) noexcept {
+    for (const std::string_view fixed : {"pitchlfo_", "amplfo_", "fillfo_", "pitcheg_", "fileg_"}) {
+        if (name.starts_with(fixed)) {
+            return name.substr(0, fixed.size() - 1);
+        }
+    }
+    for (const std::string_view numbered : {"lfo", "eg"}) {
+        if (!name.starts_with(numbered)) {
+            continue;
+        }
+        std::size_t end = numbered.size();
+        while (end < name.size() && std::isdigit(static_cast<unsigned char>(name[end])) != 0) {
+            ++end;
+        }
+        if (end > numbered.size() && end < name.size() && name[end] == '_') {
+            return name.substr(0, end);
+        }
+    }
+    return {};
+}
+
+// Whether a member of an LFO or envelope sets how deep it reaches its
+// target, rather than its speed, timing or shape.
+bool isDepth(std::string_view family, std::string_view name) noexcept {
+    const std::string_view param = name.substr(family.size() + 1);
+    if (!std::isdigit(static_cast<unsigned char>(family.back()))) {
+        return param.starts_with("depth") || param.starts_with("vel2depth");
+    }
+    for (const std::string_view shape :
+         {"freq",    "phase", "delay",  "fade",    "count",  "wave",   "offset",
+          "ratio",   "scale", "steps",  "step",    "smooth", "beats",  "sub",
+          "time",    "level", "shape",  "sustain", "loop",   "points", "dynamic",
+          "freerun", "start", "attack", "hold",    "decay",  "release"}) {
+        if (param.starts_with(shape)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A modulation by a controller or aftertouch that adds nothing at the
+// standing values. Ranges (`loccN`, `xfin_hiccN`) choose regions and are
+// never idle.
+bool controllerIdle(const NotPlayedOpcode& opcode, std::span<const NotPlayedOpcode> region,
+                    const StandingValues& standing) {
+    if (opcode.name.ends_with("chanaft") || opcode.name.ends_with("polyaft")) {
+        const std::string_view base = opcode.name.substr(0, opcode.name.size() - 7);
+        return !base.ends_with("lo") && !base.ends_with("hi");
+    }
+    const auto suffix = controllerSuffix(opcode.name);
+    if (!suffix || suffix->second < 0) {
+        return false;
+    }
+    const auto cc = static_cast<std::size_t>(suffix->second);
+    if (cc >= core::kMidiValues || standing[cc] != 0) {
+        return false;
+    }
+    const std::string_view base = suffix->first;
+    if (base.ends_with("curve")) {
+        return curveZeroAtZero(opcode.value);
+    }
+    if (base.ends_with("step") || base.ends_with("smooth")) {
+        return true;
+    }
+    if (base.ends_with("lo") || base.ends_with("hi")) {
+        return false;
+    }
+    // "pan_oncc10" is shaped by "pan_curvecc10"; "pitchlfo_depthcc1" by none.
+    std::string_view target = base;
+    if (target.ends_with("_on")) {
+        target.remove_suffix(3);
+    } else if (target.ends_with('_')) {
+        target.remove_suffix(1);
+    }
+    for (const NotPlayedOpcode& other : region) {
+        const auto shaper = controllerSuffix(other.name);
+        if (shaper && shaper->second == suffix->second && shaper->first.ends_with("_curve") &&
+            shaper->first.substr(0, shaper->first.size() - 6) == target) {
+            return curveZeroAtZero(other.value);
+        }
+    }
+    return true;
+}
+
+// Whether 0 is what an opcode does when it is not written, so writing 0
+// changes nothing: amounts of chance, offsets and tracking, a peak's gain.
+// Not `width` (100) or `cutoff` (no filter), whose 0 sounds.
+bool zeroIsUnset(std::string_view name) noexcept {
+    for (const std::string_view unset :
+         {"resonance", "resonance2", "pan", "position", "delay", "offset", "pitch_random",
+          "amp_random", "delay_random", "offset_random", "cutoff_random", "fil_random",
+          "fil_keytrack", "fil2_keytrack", "fil_veltrack", "fil2_veltrack", "fil_gain", "fil2_gain",
+          "pitch_veltrack"}) {
+        if (name == unset) {
+            return true;
+        }
+    }
+    return name.starts_with("eq") && name.ends_with("_gain");
+}
+
+// Whether an opcode not played changes nothing at the standing values.
+bool idleAtRest(const NotPlayedOpcode& opcode, std::span<const NotPlayedOpcode> region,
+                const StandingValues& standing) {
+    const std::string_view family = familyOf(opcode.name);
+    const auto depthIdle = [&](const NotPlayedOpcode& depth) {
+        return isZero(depth.value) || controllerIdle(depth, region, standing);
+    };
+    if (family.empty()) {
+        return (zeroIsUnset(opcode.name) && isZero(opcode.value)) ||
+               controllerIdle(opcode, region, standing);
+    }
+    if (isDepth(family, opcode.name)) {
+        return depthIdle(opcode);
+    }
+    // Its speed, timing or shape: idle when every depth of it is.
+    if (controllerIdle(opcode, region, standing)) {
+        return true;
+    }
+    return std::ranges::all_of(region, [&](const NotPlayedOpcode& other) {
+        return familyOf(other.name) != family || !isDepth(family, other.name) || depthIdle(other);
+    });
+}
+
 // Why an opcode Ghostnote leaves out on purpose changes nothing it plays; empty
 // for one it does not play and should. A region these alone reach is played
 // whole (ADR-0473).
@@ -240,6 +405,11 @@ public:
         }
         std::ranges::stable_sort(coverage.notPlayed, std::ranges::greater{},
                                  &SfzOpcodeCount::regions);
+        coverage.idle.reserve(idle_.size());
+        for (const auto& [opcode, regions] : idle_) {
+            coverage.idle.push_back({.opcode = opcode, .regions = regions});
+        }
+        std::ranges::stable_sort(coverage.idle, std::ranges::greater{}, &SfzOpcodeCount::regions);
         coverage.ignored.reserve(ignored_.size());
         for (const auto& [opcode, why] : ignored_) {
             coverage.ignored.push_back({.opcode = opcode, .why = why});
@@ -552,8 +722,9 @@ private:
             std::ranges::replace(defaultPath_, '\\', '/');
         } else if (const auto cc = suffixNumber(name, "set_cc"); cc) {
             if (core::isMidi(*cc)) {
-                program_.ccDefaults[static_cast<std::size_t>(*cc)] =
-                    core::clampMidi(number<int>(value).value_or(0));
+                // Libraries write halves ("63.5"): the nearest value.
+                program_.ccDefaults[static_cast<std::size_t>(*cc)] = core::clampMidi(
+                    static_cast<int>(std::lround(number<double>(value).value_or(0.0))));
             }
         } else if (const auto label = suffixNumber(name, "label_cc"); label) {
             if (core::isMidi(*label)) {
@@ -578,6 +749,8 @@ private:
         inRegion_ = false;
         SfzRegion region;
         regionNotPlayed_.clear();
+        regionIdle_.clear();
+        notPlayedOpcodes_.clear();
         for (const auto* opcodes : {&global_, &master_, &group_, &region_}) {
             for (const auto& [name, value] : *opcodes) {
                 switch (apply(region, name, value)) {
@@ -589,14 +762,22 @@ private:
                     }
                     break;
                 case Applied::NotPlayed:
-                    regionNotPlayed_.push_back(kindOf(name));
+                    notPlayedOpcodes_.push_back({.name = name, .value = value});
                     break;
                 }
             }
         }
+        for (const NotPlayedOpcode& opcode : notPlayedOpcodes_) {
+            (idleAtRest(opcode, notPlayedOpcodes_, program_.ccDefaults) ? regionIdle_
+                                                                        : regionNotPlayed_)
+                .push_back(kindOf(opcode.name));
+        }
         if (region.sample.empty()) {
             for (std::string& kind : regionNotPlayed_) {
                 notPlayed_.try_emplace(std::move(kind), 0);
+            }
+            for (std::string& kind : regionIdle_) {
+                idle_.try_emplace(std::move(kind), 0);
             }
             return {};
         }
@@ -610,6 +791,15 @@ private:
         std::ranges::sort(regionNotPlayed_);
         const auto repeated = std::ranges::unique(regionNotPlayed_);
         regionNotPlayed_.erase(repeated.begin(), repeated.end());
+        // A kind idle in one opcode and played in no other counts as idle.
+        std::ranges::sort(regionIdle_);
+        const auto idleRepeated = std::ranges::unique(regionIdle_);
+        regionIdle_.erase(idleRepeated.begin(), idleRepeated.end());
+        for (std::string& kind : regionIdle_) {
+            if (!std::ranges::binary_search(regionNotPlayed_, kind)) {
+                ++idle_.try_emplace(std::move(kind), 0).first->second;
+            }
+        }
         for (std::string& kind : regionNotPlayed_) {
             ++notPlayed_.try_emplace(std::move(kind), 0).first->second;
         }
@@ -848,6 +1038,9 @@ private:
     std::map<std::string, std::string_view, std::less<>> ignored_;
     std::vector<std::string> controlNotPlayed_; ///< kinds a `<control>` wrote, in force
     std::vector<std::string> regionNotPlayed_;  ///< the region being folded's, reused
+    std::vector<std::string> regionIdle_;       ///< the same, for idle kinds
+    std::map<std::string, std::size_t, std::less<>> idle_;
+    std::vector<NotPlayedOpcode> notPlayedOpcodes_; ///< views into the headers, reused
     std::size_t playedWhole_ = 0;
     std::set<std::string> skipped_;
 };

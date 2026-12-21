@@ -262,20 +262,20 @@ exit = 1
 [[case]]
 name = 'sfz'
 run = '--json sfz {out}/test-sfz/test-guitar.sfz'
-stdout = '"name":"test-guitar","regions":3,"samples":2,"sampleBytes":176400,"lowestKey":0,"highestKey":127,"missingSamples":\[\],"asWritten":{"regions":3,"playedWhole":0,"notPlayed":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\],"techniques":{"palm-mute":{"cc":70,"label":"Muting"},"dead":null,"harmonic":null,"legato":null},"loadSeconds":[0-9.e-]+}'
+stdout = '"name":"test-guitar","regions":3,"samples":2,"sampleBytes":176400,"lowestKey":0,"highestKey":127,"missingSamples":\[\],"asWritten":{"regions":3,"playedWhole":3,"notPlayed":\[\],"idle":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\],"techniques":{"palm-mute":{"cc":70,"label":"Muting"},"dead":null,"harmonic":null,"legato":null},"loadSeconds":[0-9.e-]+}'
 needs = 'cli_sfz'
 
 [[case]]
 name = 'sfz_text'
 run = 'sfz {out}/test-sfz/test-guitar.sfz'
-stdout = '^test-guitar: 3 regions over keys 0 to 127, 2 samples \(0\.2 MB\) read in [0-9.]+ s\n  0 of 3 regions played as written\n  opcodes not played \(regions\): lfoN_pitch_onccN \(3\)\n  palm-mute: controller 70 "Muting"\n$'
+stdout = '^test-guitar: 3 regions over keys 0 to 127, 2 samples \(0\.2 MB\) read in [0-9.]+ s\n  3 of 3 regions played as written\n  idle at the standing controller values \(regions\): lfoN_pitch_onccN \(3\)\n  palm-mute: controller 70 "Muting"\n$'
 needs = 'cli_sfz'
 
 # The text alone, no sample read: what of it Ghostnote plays (ADR-0473).
 [[case]]
 name = 'sfz_no_samples'
 run = '--json sfz --no-samples {out}/test-sfz/test-guitar.sfz'
-stdout = '^{"file":"[^"]*test-guitar.sfz","name":"test-guitar","regions":3,"asWritten":{"regions":3,"playedWhole":0,"notPlayed":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\]}\n$'
+stdout = '^{"file":"[^"]*test-guitar.sfz","name":"test-guitar","regions":3,"asWritten":{"regions":3,"playedWhole":3,"notPlayed":\[\],"idle":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\]}\n$'
 needs = 'cli_sfz'
 
 # The same pluck as a FLAC sample: as many samples in memory as the WAV.

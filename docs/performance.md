@@ -4356,12 +4356,13 @@ The `"preset files benchmarks"` rows of `tests/bench/bench_io.cpp`
 The reference set of ADR-0473, swept on 2026-12-21 with
 `scripts/library_sweep.py` (text only, `ghostnote-cli sfz --no-samples`, dev
 build): 452 instruments in about a minute. A region is *played whole* when every opcode
-that reaches it is played or left out on purpose. The libraries stay on the
+that reaches it is played, idle at the standing controller values (SL-24) or
+left out on purpose. The libraries stay on the
 machine that swept them; only these counts are kept.
 
 | Library (licence, commit) | Instruments (failed) | Regions | Played whole | Opcodes not played that reach the most regions |
 |---|---|---|---|---|
-| Karoryfer Black and Green Guitars (CC0, b3b3249) | 11 (0) | 28 544 | 0 | LFOs on pitch (`lfoN_*`), pitch envelope on a controller (`pitcheg_*_onccN`), `pan_onccN`, `ampeg_decay_curveccN` |
+| Karoryfer Black and Green Guitars (CC0, b3b3249) | 11 (0) | 28 544 | 4 136 (14.5 %) | LFOs on pitch (`lfoN_*`), pitch envelope on a controller (`pitcheg_*_onccN`), `pan_onccN`, `ampeg_decay_curveccN` |
 | Karoryfer Shinyguitar (CC0, 57243cc) | 2 (0) | 7 070 | 272 (3.8 %) | controller curves (`ampeg_*_curveccN`), `cutoff`, `fil_type`, pitch LFO, `offset_onccN` |
 | Karoryfer Black and Blue Basses (CC0, 6e7d674) | 11 (0) | 30 912 | 0 | the filter, its envelope and its LFO (`cutoff`, `fileg_*`, `fil_keytrack`, `lfoN_cutoff`) |
 | Salamander Grand Piano V3 (CC BY 3.0, 3382bf9) | 1 (0) | 161 | 0 | `amplitude_curveccN`, `pan_onccN`, `pan_curveccN`, `off_time`, `set_hdccN`, `note_polyphony` |
@@ -4369,16 +4370,19 @@ machine that swept them; only these counts are kept.
 | Virtual Playing Orchestra 3.3 standard (mixed, see its site) | 299 (0) | 19 840 | 15 (0.1 %) | `pitch_random`, `amp_random`, `delay_random`, key crossfades (`xfin_`, `xfout_`), `pan`, `eqN_*`, `pitchlfo_depth` |
 | Karoryfer Big Rusty Drums (CC0, f07ce00) | 29 (14) | 18 261 | 89 (0.5 %) | `eqN_*`, `tune_curveccN`, `pan_curveccN`, `pan_ccN`, envelope curves, `polyphony` |
 | Virtuosity Drums (CC0, 9f04cf9) | 24 (1) | 19 520 | 40 (0.2 %) | `note_polyphony`, `tune_curveccN`, `width`, `width_onccN`, controller crossfades |
-| **All** | **452 (15)** | **127 471** | **416 (0.3 %)** | LFOs (`lfoN_*`) 66 608, `pan_onccN` 46 447, `ampeg_sustain_curveccN` 41 842, `cutoff` 38 892, `offset_onccN` 37 710, `tune_curveccN` 37 652, `off_time` 31 073, the filter envelope 30 912 |
+| **All** | **452 (15)** | **127 471** | **4 552 (3.6 %)** | `pan_onccN` 46 447, `ampeg_sustain_curveccN` 41 842, `cutoff` 38 892, `tune_curveccN` 37 652, `ampeg_decay_curveccN` 36 506, `off_time` 31 073, the filter and its envelope 30 912 |
 
 What the sweep shows:
 
 - The measure is strict: one opcode not played spoils a region, and most
-  libraries write a modulation into every region. Many of those are idle at
-  the controllers' standing values: an LFO whose depth comes from a
-  controller at 0 changes nothing, and a curve for a controller that never
-  moves picks one point. A region counted as not played may sound as
-  written. SL-24 counts such idle opcodes apart.
+  libraries write a modulation into every region. Before SL-24 counted idle
+  opcodes apart, 416 regions (0.3 %) were played whole. The idle ones that
+  reach the most regions are LFOs on a wheel at rest (`lfoN_pitch_onccN`
+  and the speed, delay and phase of the same LFOs, 66 254) and
+  `resonance=0` (37 710). What still holds regions back is mostly real: pan
+  and curves on controllers the libraries set away from 0 (`set_cc108=127`,
+  `set_cc90=63.5`), curves a library draws itself (`<curve>`), and the
+  filter.
 - Seven opcode families reach most of the set: the filter and its envelope,
   LFOs, controller curves (`_curveccN`), pan and width, chance
   (`_random`), crossfades and polyphony. All are tasks of ADR-0473 before

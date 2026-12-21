@@ -1166,11 +1166,14 @@ samples: `{"file", "name", "regions", "samples", "sampleBytes", "lowestKey",
 "highestKey", "missingSamples", "asWritten", "skippedHeaders", "techniques",
 "loadSeconds"}`. `asWritten` says how much of the file plays as it is written
 (ADR-0473): `{"regions", "playedWhole", "notPlayed": [{"opcode",
-"regions"}], "ignored": [{"opcode", "why"}]}`, counted over the regions with
-a sample before any is read; a region is played whole when every opcode that
-reaches it, from its headers or a `<control>` before it, is played or left
-out on purpose (`ignored`, with the reason); `notPlayed` names each other
-opcode by kind, its numbers as `N`, with the regions it reaches, most first.
+"regions"}], "idle": [{"opcode", "regions"}], "ignored": [{"opcode",
+"why"}]}`, counted over the regions with a sample before any is read; a
+region is played whole when every opcode that reaches it, from its headers or
+a `<control>` before it, is played, idle or left out on purpose (`ignored`,
+with the reason). `idle` names the opcodes that change nothing at the
+controllers' standing values (a vibrato on a wheel at rest, an LFO's speed
+when its every depth is so); `notPlayed` names each other opcode; both by
+kind, numbers as `N`, with the regions each reaches, most first.
 The text form prints the same counts. With `--no-samples` it reads the text
 only and prints `{"file", "name", "regions", "asWritten", "skippedHeaders"}`,
 fast enough to sweep a folder of libraries. `techniques` gives the library's control

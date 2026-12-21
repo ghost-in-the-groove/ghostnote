@@ -221,6 +221,12 @@ struct SfzCoverage {
     /// Most regions first, then by name. One written only for regions
     /// without a sample is listed with none.
     std::vector<SfzOpcodeCount> notPlayed;
+    /// Opcodes not played that change nothing at the standing controller
+    /// values (`ccDefaults`): a modulation by a controller standing at 0 or
+    /// by aftertouch, a depth of 0, the speed or shape of an LFO or envelope
+    /// whose every depth is so. A region whose every opcode not played is
+    /// idle counts as played whole. Same order as `notPlayed`.
+    std::vector<SfzOpcodeCount> idle;
     std::vector<SfzIgnoredOpcode> ignored; ///< by name
 };
 

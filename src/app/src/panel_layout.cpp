@@ -26,7 +26,7 @@ const QString kWidth = QStringLiteral("width");
 const QString kGeometry = QStringLiteral("geometry");
 
 // The panel each edge shows once it opens, at first.
-constexpr std::array<std::size_t, 3> kFirstChosen{0, 1, 4};
+constexpr std::array<std::size_t, 3> kFirstChosen{0, 1, 5};
 
 QJsonArray rectArray(const QRect& rect) {
     return QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()};
@@ -444,6 +444,17 @@ void PanelLayout::setState(const QString& text) {
             }
         }
     }
+    // A saved combined inspector keeps its shortcut, window and position as Song.
+    // Place Track beside it once, respecting any later move of either panel.
+    const auto song = *indexOf(QStringLiteral("song"));
+    const auto track = *indexOf(QStringLiteral("track"));
+    const bool combined = placed[song] && !placed[track];
+    if (combined) {
+        placed[track] = true;
+        panels_[track].place = panels_[song].place;
+        auto& order = data_[static_cast<std::size_t>(panels_[song].place)].order;
+        order.insert(std::ranges::find(order, song) + 1, track);
+    }
     for (std::size_t at = 0; at < kPanels.size(); ++at) {
         if (!placed[at]) {
             panels_[at].place = kPanels[at].place;
@@ -462,6 +473,9 @@ void PanelLayout::setState(const QString& text) {
         const QJsonObject object = panels.value(QString::fromLatin1(kPanels[at].name)).toObject();
         panels_[at].width = keptWidth(object.value(kWidth).toInt());
         panels_[at].windowGeometry = arrayRect(object.value(kGeometry));
+    }
+    if (combined) {
+        panels_[track].width = panels_[song].width;
     }
     for (std::size_t at = 0; at < data_.size(); ++at) {
         const QJsonObject object = places.value(QString::fromLatin1(kPlaceNames[at])).toObject();

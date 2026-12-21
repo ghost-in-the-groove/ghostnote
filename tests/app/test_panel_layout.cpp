@@ -34,7 +34,7 @@ QStringList list(std::initializer_list<const char*> names) {
 TEST_CASE("Panel layout: each panel starts at its edge", "[app][panels]") {
     const PanelLayout layout;
     CHECK(layout.left()->panels() == list({"note-effects"}));
-    CHECK(layout.right()->panels() == list({"song", "tuner", "chat"}));
+    CHECK(layout.right()->panels() == list({"song", "track", "tuner", "chat"}));
     CHECK(layout.bottom()->panels() ==
           list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     // The note effects show; the right and the bottom are closed, ready to
@@ -108,7 +108,7 @@ TEST_CASE("Panel layout: a panel moves to another edge", "[app][panels]") {
 
     // Shown, it shows at its new edge; its old edge closes.
     layout.moveTo(QStringLiteral("piano-roll"), QStringLiteral("right"), 0);
-    CHECK(layout.right()->panels() == list({"piano-roll", "song", "tuner", "chat"}));
+    CHECK(layout.right()->panels() == list({"piano-roll", "song", "track", "tuner", "chat"}));
     CHECK(layout.bottom()->panels() == list({"tracks", "instrument", "rig", "effects"}));
     CHECK(layout.pianoRoll()->place() == QStringLiteral("right"));
     CHECK(layout.right()->shown() == QStringLiteral("piano-roll"));
@@ -125,9 +125,9 @@ TEST_CASE("Panel layout: a panel moves to another edge", "[app][panels]") {
 
     // Within its edge, it changes place in the order; past the end is the end.
     layout.moveTo(QStringLiteral("tuner"), QStringLiteral("right"), 0);
-    CHECK(layout.right()->panels() == list({"tuner", "piano-roll", "song", "chat"}));
+    CHECK(layout.right()->panels() == list({"tuner", "piano-roll", "song", "track", "chat"}));
     layout.moveTo(QStringLiteral("tuner"), QStringLiteral("right"), 99);
-    CHECK(layout.right()->panels() == list({"piano-roll", "song", "chat", "tuner"}));
+    CHECK(layout.right()->panels() == list({"piano-roll", "song", "track", "chat", "tuner"}));
 
     // Nothing moves to an edge not known, nor does a panel not known.
     layout.moveTo(QStringLiteral("tuner"), QStringLiteral("top"));
@@ -181,7 +181,7 @@ TEST_CASE("Panel layout: a panel in a window of its own", "[app][panels]") {
     layout.detach(QStringLiteral("song"));
     CHECK(layout.detachedPanels() == list({"tuner", "song"}));
     CHECK_FALSE(layout.right()->open());
-    CHECK(layout.right()->chosen() == QStringLiteral("chat"));
+    CHECK(layout.right()->chosen() == QStringLiteral("track"));
     CHECK_FALSE(layout.chat()->open());
     layout.dock(QStringLiteral("tuner"));
     CHECK(layout.right()->shown() == QStringLiteral("tuner"));
@@ -256,7 +256,7 @@ TEST_CASE("Panel layout: a state read back keeps only what it knows", "[app][pan
         R"("windows":["nothing","effects","effects"],)"
         R"("panels":{"tracks":{"width":5,"geometry":[1,2,0,4]}}})"));
     CHECK(layout.left()->panels() == list({"tuner", "note-effects"}));
-    CHECK(layout.right()->panels() == list({"song", "chat"}));
+    CHECK(layout.right()->panels() == list({"song", "track", "chat"}));
     CHECK(layout.bottom()->panels() ==
           list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     CHECK(layout.left()->shown() == QStringLiteral("tuner"));
@@ -277,7 +277,7 @@ TEST_CASE("Panel layout: putting the panels back", "[app][panels]") {
 
     layout.reset();
     CHECK(layout.left()->panels() == list({"note-effects"}));
-    CHECK(layout.right()->panels() == list({"song", "tuner", "chat"}));
+    CHECK(layout.right()->panels() == list({"song", "track", "tuner", "chat"}));
     CHECK(layout.bottom()->panels() ==
           list({"tracks", "piano-roll", "instrument", "rig", "effects"}));
     CHECK(layout.detachedPanels().isEmpty());
@@ -317,4 +317,23 @@ TEST_CASE("Panel layout: chat starts closed and follows its detached window", "[
     CHECK(layout.chat()->detached());
     layout.moveTo(QStringLiteral("chat"), QStringLiteral("left"));
     CHECK(layout.chat()->place() == QStringLiteral("left"));
+}
+
+TEST_CASE("Panel layout: a legacy inspector keeps its place and gains one neighbour",
+          "[app][panels]") {
+    PanelLayout layout;
+    layout.setState(QStringLiteral(
+        R"({"places":{"left":{"panels":["song","note-effects"],"chosen":"song","open":true}},)"
+        R"("panels":{"song":{"width":368}}})"));
+    CHECK(layout.left()->panels() == list({"song", "track", "note-effects"}));
+    CHECK(layout.left()->shown() == QStringLiteral("song"));
+    layout.show(QStringLiteral("track"));
+    CHECK_FALSE(layout.song()->open());
+    CHECK(layout.panel(QStringLiteral("track"))->width() == 368);
+    layout.moveTo(QStringLiteral("track"), QStringLiteral("right"));
+    layout.detach(QStringLiteral("track"));
+    PanelLayout restored;
+    restored.setState(layout.state());
+    CHECK(restored.state() == layout.state());
+    CHECK(restored.detachedPanels() == list({"track"}));
 }

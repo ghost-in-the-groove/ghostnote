@@ -44,6 +44,9 @@ public:
     void noteOn(int key, int velocity, Touch touch) noexcept override {
         sound_->noteOn(key, velocity, touch);
     }
+    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
+        sound_->noteOnString(key, velocity, touch, string);
+    }
     void noteOff(int key) noexcept override { sound_->noteOff(key); }
     void glide(int key, double cents, double seconds) noexcept override {
         sound_->glide(key, cents, seconds);

@@ -75,6 +75,11 @@ also decides the tests `check --changed` runs.
 - **Headless first** (ADR-0003). Every feature is reachable from `ghostnote-cli` and
   verifiable by tests without a screen or speakers.
 
+The command bar samples note velocities from the played sequence on a
+sequence or width change. Playback moves a clip over the cached profile.
+The tempo graph places points in written time and maps ruler clicks back
+to the first played occurrence. Drag previews stay in the view until release.
+
 The Tracks timeline and piano roll share the document's played sequence.
 Each view keeps its own time window. The piano roll reuses its pitch rows
 for both the keyboard and the labels inside notes. Visual grips leave the
@@ -87,6 +92,14 @@ Mixer appearance belongs to the user settings and never changes the song.
 The optional short label belongs to the track (ADR-0460). Changing it leaves
 the notation and playback sequence intact. Both panels read the same track
 data and commit edits through the document.
+
+### Sound libraries
+
+The CLI and desktop use the same bounded directory scan in `audio`.
+Opening the library panel starts a worker. Folder preferences stay on
+the machine. Discovery does not load samples or change a song (ADR-0467).
+The sequencer passes the tablature string through both playback and
+offline rendering to SFZ instruments that request it (ADR-0468).
 
 ### Chord exploration
 

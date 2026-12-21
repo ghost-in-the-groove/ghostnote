@@ -8,6 +8,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/voice_dynamic.hpp>
 
 #include "score_common.hpp"
 #include <QChar>
@@ -1267,6 +1268,33 @@ void CaretEditor::toggleTrill() {
         return on ? core::setTrillToNextStep(song, caret, core::NoteValue::ThirtySecond)
                   : core::setTrill(song, caret, core::Trill{});
     });
+}
+
+int CaretEditor::voiceDynamic() const {
+    return static_cast<int>(editing() ? core::voiceDynamicAt(edited(), where()).current
+                                      : core::Dynamic::MF);
+}
+
+bool CaretEditor::hasVoiceDynamic() const {
+    return editing() && core::voiceDynamicAt(edited(), where()).change;
+}
+
+void CaretEditor::setVoiceDynamic(int level) {
+    const auto value = core::enumFromIndex<core::Dynamic>(level);
+    if (editing() && value) {
+        document_->endTyping();
+        document_->enter(core::setVoiceDynamic(edited(), where(), *value));
+    }
+}
+
+void CaretEditor::clearVoiceDynamic() {
+    if (!editing()) {
+        return;
+    }
+    const auto state = core::voiceDynamicAt(edited(), where());
+    if (state.change) {
+        setVoiceDynamic(static_cast<int>(state.previous));
+    }
 }
 
 int CaretEditor::caretDynamic() const {

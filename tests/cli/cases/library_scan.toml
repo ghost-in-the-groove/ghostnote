@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[[case]]
+name = 'sound_libraries'
+run = '--json sound-libraries --only {out}/test-sfz'
+stdout = '"format":"sfz".*test-guitar\.sfz'
+needs = 'cli_sfz'

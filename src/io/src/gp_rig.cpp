@@ -200,6 +200,50 @@ std::optional<Effect> equaliserOf(std::span<const double> centres, std::span<con
     return used > 0 ? std::optional<Effect>(std::move(eq)) : std::nullopt;
 }
 
+// The control order is specific to each model. The acoustic ranges are
+// estimates on the native processors (ADR-0469).
+double unit(double value) {
+    return std::clamp(value, 0.0, 1.0);
+}
+
+double hundredths(double value) {
+    return std::round(value * 100.0) / 100.0;
+}
+
+Effect opticalTremolo(double rate, double depth) {
+    auto effect = Effect::of(EffectKind::Tremolo);
+    effect.values[core::TremoloParameter::kRate] = hundredths(1.0 + 11.0 * unit(rate));
+    effect.values[core::TremoloParameter::kDepth] = hundredths(100.0 * unit(depth));
+    return effect;
+}
+
+std::vector<Effect> top30(std::span<const double> values) {
+    using A = core::AmpParameter;
+    Effect amp = Effect::of(EffectKind::Amp);
+    amp.values[A::kVoicing] = static_cast<double>(core::AmpVoicing::Crunch);
+    // There is no separate drive control. A tone cut takes highs away.
+    setScaled(amp, A::kBass, values[0]);
+    setScaled(amp, A::kTreble, values[1]);
+    amp.values[A::kPresence] = 60.0 * (1.0 - unit(values[2]));
+    amp.values[A::kMaster] = hundredths(24.0 * (unit(values[3]) - 0.5));
+    std::vector<Effect> chain;
+    chain.reserve(4);
+    chain.push_back(std::move(amp));
+    chain.push_back(Effect::of(EffectKind::Cabinet));
+    if (values[7] > 0) {
+        chain.push_back(opticalTremolo(values[6], values[7]));
+    }
+    if (values[5] > 0) {
+        using R = core::ReverbParameter;
+        auto reverb = Effect::of(EffectKind::Reverb);
+        reverb.values[R::kType] = static_cast<double>(core::ReverbType::Plate);
+        reverb.values[R::kDecay] = hundredths(0.25 + 3.5 * unit(values[4]));
+        reverb.values[R::kMix] = hundredths(50.0 * unit(values[5]));
+        chain.push_back(std::move(reverb));
+    }
+    return chain;
+}
+
 /// The effects `role` reads as, with the settings Guitar Pro's values give
 /// them (ADR-0433); none for an effect that is heard as if it were not there.
 std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<double>& values) {
@@ -211,10 +255,18 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
         if (!values.empty()) {
             setScaled(effect, core::DrivePedalParameter::kDrive, values[0]);
         }
+        if (id == "E03_OverdriveScreamer" && values.size() == 3) {
+            setScaled(effect, core::DrivePedalParameter::kTone, values[1]);
+            effect.values[core::DrivePedalParameter::kLevel] =
+                hundredths(24.0 * (unit(values[2]) - 0.5));
+        }
         return std::vector<Effect>{std::move(effect)};
     };
     switch (role) {
     case Role::Amp: {
+        if (id == "A01_ComboTop30" && values.size() == 8) {
+            return top30(values);
+        }
         Effect amp = Effect::of(EffectKind::Amp);
         amp.values[core::AmpParameter::kVoicing] = static_cast<double>(voicingOf(id));
         if (!values.empty()) {
@@ -261,6 +313,9 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
     case Role::Phaser:
         return simple(EffectKind::Phaser);
     case Role::Tremolo:
+        if (id == "E23_TremoloOpto" && values.size() == 2) {
+            return {opticalTremolo(values[0], values[1])};
+        }
         return simple(EffectKind::Tremolo);
     case Role::Rotary:
         return simple(EffectKind::Rotary);

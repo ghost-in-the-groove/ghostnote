@@ -21,7 +21,7 @@ name = 'gp_rig_listed'
 run = '--json rigs {out}/cli-gp-rig.ghost'
 json_has = [
   '{"track":0,"name":"Guitar","rigs":[{"id":1,"name":"Overdriven Guitar"}]}',
-  '{"id":1,"kind":"overdrive","values":{"drive":40.8}}',
+  '{"id":1,"kind":"overdrive","values":{"drive":40.8,"tone":-100,"level":4.08}}',
   '{"id":2,"kind":"amp","values":{"gain":45}}',
   '{"id":3,"kind":"cabinet"}',
   '{"id":4,"kind":"eq"}',
@@ -33,7 +33,7 @@ json_has = [
 name = 'gp_rig_listed_text'
 run = 'rigs {out}/cli-gp-rig.ghost'
 stdout = [
-  '(?:^|\n)track 0 Guitar\n  rig 1 Overdriven Guitar, from the start\n    1 overdrive drive 40\.8 dB\n    2 amp gain 45 %\n    3 cabinet; no file, passes the sound through\n',
+  '(?:^|\n)track 0 Guitar\n  rig 1 Overdriven Guitar, from the start\n    1 overdrive drive 40\.8 dB, tone -100 %, level 4\.08 dB\n    2 amp gain 45 %\n    3 cabinet; no file, passes the sound through\n',
   '\ntrack 2 Clean\n  rig 1 Clean Guitar, from the start\n    1 amp gain 73 %, voicing clean\n',
 ]
 

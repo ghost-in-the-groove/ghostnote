@@ -1,5 +1,29 @@
 # ghostnote_io
 
+The GPIF rig reader uses model-specific controls for the Top 30 combo,
+Screamer and Opto tremolo (ADR-0469). It maps them onto editable native
+processors. Their ranges are estimates. Bypass applies to the whole unit.
+
+For a local comparison, use a single guitar at 120 bpm, alternating open
+E4 and the same pitch on string two, fret five. Play each pair at p, mf
+and f. Give every note one beat and rest for one beat after it. Use the
+same instrument and mix throughout. Remove the chain for the off export.
+Export again with just a drive pedal, an optical tremolo or a combo
+with optional reverb. Keep all six seconds in each integer PCM WAV at
+the same rate, without normalisation. Render the off score in Ghostnote
+with the chosen SFZ, without mastering, dither or a recording.
+
+With the development build available, run
+`python scripts/rse_pedals.py on.gp guitar.sfz reference-off.wav reference-on.wav local-off.wav new-folder`.
+The tool measures each effect relative to its own instrument. It tries
+tone or amp gain, optional reverb mix and a common output adjustment.
+The score sums the mean absolute errors in dB for level, brightness
+and, with reverb, tail. For tremolo it fits the envelope instead, comparing
+rate in Hz and depth as a fraction. It keeps trial songs and WAVs locally.
+Only a new render with a lower error and no clipping yields an editable
+`selected.ghostrig` and a `response.json` report. Check other notes and
+listen before reusing a preset. This does not change the import defaults.
+
 File formats: reading and writing songs. Everything here converts between bytes
 and the `ghostnote_core` model; nothing is stored in this module.
 

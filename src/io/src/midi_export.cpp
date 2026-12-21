@@ -748,18 +748,6 @@ std::vector<MidiEvent> lyricEvents(const Song& song, const Track& track,
     return events;
 }
 
-int effectiveVelocity(int soundingVelocity, const core::NoteVelocity& velocity) noexcept {
-    switch (velocity.mode) {
-    case core::VelocityMode::Value:
-        return core::clampVelocity(velocity.value);
-    case core::VelocityMode::Offset:
-        return core::clampVelocity(soundingVelocity + velocity.value);
-    case core::VelocityMode::Dynamic:
-        break;
-    }
-    return core::clampVelocity(soundingVelocity);
-}
-
 struct NoteTicks {
     std::int64_t start = 0;
     std::int64_t end = 0;
@@ -1008,7 +996,7 @@ void addNotes(MidiTrack& track, int channelNumber, const Song& song,
         const NoteTicks span =
             noteTicksOf(occurrence, modelNote.effects.timing, song, played, timing);
         maxEndTick = std::max(maxEndTick, span.end);
-        const int velocity = effectiveVelocity(note->velocity, modelNote.effects.velocity);
+        const int velocity = core::applyNoteVelocity(note->velocity, modelNote.effects.velocity);
         edges.push_back({span.start, true, note->key, velocity});
         edges.push_back({span.end, false, note->key, 0});
     }
@@ -1544,8 +1532,8 @@ void addStringNotes(MidiTrack& out, std::span<const int> channels, const Song& s
                 edges.push_back({start, opening, 0, kBend, string});
                 bend = opening;
             }
-            edges.push_back(
-                {start, effectiveVelocity(note.velocity, effects.velocity), key, kOn, string});
+            edges.push_back({start, core::applyNoteVelocity(note.velocity, effects.velocity), key,
+                             kOn, string});
             edges.push_back({end, 0, key, kOff, string});
             // The line, straight between its points, a step at a time while
             // the note sounds.

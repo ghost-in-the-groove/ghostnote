@@ -197,12 +197,12 @@ RowLayout {
             text: qsTr("%1 %").arg(200)
         }
 
-        contentItem: Row {
-            anchors.centerIn: parent
-            spacing: 4
-
+        padding: 0
+        contentItem: Item {
             Rectangle {
                 visible: speedButton.trainerOn
+                anchors.right: speedLabel.left
+                anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
                 width: 5
                 height: 5
@@ -212,13 +212,13 @@ RowLayout {
             Label {
                 id: speedLabel
 
-                anchors.verticalCenter: parent.verticalCenter
+                objectName: "practiceSpeedLabel"
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: speedButton.trainerOn ? 4.5 : 0
                 text: qsTr("%1 %").arg(root.document.speed)
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontBody
-                font.features: {
-                    "tnum": 1
-                }
+                font.features: ({ "tnum": 1 })
                 color: speedButton.changed || speedButton.trainerOn ? Theme.lilac : Theme.pearl
             }
         }

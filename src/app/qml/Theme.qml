@@ -35,6 +35,8 @@ QtObject {
     // The command bar, dark in every theme: the night of the app icon in the
     // first theme, with pearl for what is written on it and lilac for the
     // song string and what is lit on it.
+    readonly property color graphite: "#303649"
+    readonly property color graphiteLight: "#474e63"
     readonly property color night: colours.night
     readonly property color pearl: colours.pearl
     readonly property color pearlSoft: Qt.alpha(pearl, 0.62)

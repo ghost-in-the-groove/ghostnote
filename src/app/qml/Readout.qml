@@ -15,6 +15,7 @@ Item {
     property string widest
     required property string caption
     property bool highlighted: false
+    property bool alignSuffix: false
     property string tip
     /// When true, acts as a button in the command bar while keeping the exact
     /// fixed cell size.
@@ -70,6 +71,8 @@ Item {
         Label {
             id: heading
 
+            width: root.alignSuffix ? metrics.advanceWidth : implicitWidth
+            horizontalAlignment: root.alignSuffix ? Text.AlignHCenter : Text.AlignLeft
             text: root.caption
             font.pixelSize: Theme.fontCaption
             font.weight: Font.Medium
@@ -80,6 +83,10 @@ Item {
             Label {
                 id: figures
 
+                width: root.alignSuffix ? metrics.advanceWidth - suffix.implicitWidth : implicitWidth
+                horizontalAlignment: root.alignSuffix ? Text.AlignRight : Text.AlignLeft
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Theme.fontSmall
                 text: root.value
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontTitle
@@ -90,6 +97,8 @@ Item {
                 color: root.highlighted ? Theme.lilac : Theme.pearl
             }
             Label {
+                id: suffix
+
                 text: root.rest
                 textFormat: Text.PlainText
                 anchors.baseline: figures.baseline

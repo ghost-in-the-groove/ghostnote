@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -177,6 +178,10 @@ public:
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     void setName(std::string name) { name_ = std::move(name); }
 
+    /// Optional label for narrow track lists (ADR-0460).
+    [[nodiscard]] const std::string& shortName() const noexcept { return shortName_; }
+    void setShortName(std::string name) { shortName_ = std::move(name); }
+
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()
     /// gives one without nextTrackColour(). Until then a track may have none
@@ -186,6 +191,12 @@ public:
     void setColour(Colour colour) noexcept { colour_ = colour; }
 
     [[nodiscard]] const Instrument& instrument() const noexcept { return instrument_; }
+    void swapDrumKit(SharedOptional<DrumKit>& kit) {
+        if (instrument_.kind != InstrumentKind::Percussion) {
+            throw std::invalid_argument("Only a percussion track can have a drum kit");
+        }
+        std::swap(instrument_.kit, kit);
+    }
     /// Gives the track another General MIDI program (ADR-0206): the sound it
     /// plays with, its kind, staves and notes as they are. Throws
     /// std::invalid_argument outside 0 to 127, and on a drum track, which
@@ -237,6 +248,7 @@ private:
     friend class Song;
 
     std::string name_;
+    std::string shortName_;
     std::optional<Colour> colour_;
     Instrument instrument_;
     std::vector<Staff> staves_;

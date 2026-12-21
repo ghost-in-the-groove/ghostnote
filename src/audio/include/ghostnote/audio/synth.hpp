@@ -87,6 +87,8 @@ public:
 
     /// Adds the next `out.size()` mono frames to `out`.
     void render(std::span<float> out) noexcept;
+    void strikeDrum(int id, int velocity, float gain, float pan, bool brushes) noexcept;
+    void renderDrums(std::span<float> left, std::span<float> right) noexcept;
 
     /// Voices still sounding, released ones included.
     [[nodiscard]] std::size_t activeVoices() const noexcept;

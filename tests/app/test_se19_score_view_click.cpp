@@ -8,6 +8,7 @@
 #include "score_document.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -193,6 +194,7 @@ struct ScoreViewFixture {
                     anchors.fill: parent
                     document: host.document
                     editor: host.editor
+                    onLeaveWrite: notesByClick = false
                 }
             }
         )",
@@ -649,4 +651,18 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
     }
     INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(fx.warnings.isEmpty());
+}
+
+TEST_CASE("app.score writing exits with Escape without losing a selection or insert mode") {
+    ScoreViewFixture fx;
+    fx.document.extendSelection(2);
+    fx.document.setInsertMode(true);
+    REQUIRE_FALSE(fx.scoreView->property("notesByClick").toBool());
+    REQUIRE(fx.scoreView->setProperty("notesByClick", true));
+    fx.scoreView->forceActiveFocus();
+    QKeyEvent key(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&fx.window, &key);
+    CHECK_FALSE(fx.scoreView->property("notesByClick").toBool());
+    CHECK(fx.document.hasSelection());
+    CHECK(fx.document.insertMode());
 }

@@ -68,8 +68,8 @@ struct Player::KeptSound {
     [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
                                  const std::vector<const void*>& from,
                                  bool undrivenToo) const noexcept {
-        return sound && other.kind == instrument.kind && played == programs && from == sources &&
-               undrivenToo == undriven;
+        return sound && other.kind == instrument.kind && other.kit == instrument.kit &&
+               played == programs && from == sources && undrivenToo == undriven;
     }
 };
 
@@ -1366,6 +1366,12 @@ void Player::tidy() noexcept {
     }
 }
 
+void Player::previewDrum(int id, bool brushes) noexcept {
+    if (id >= 0 && id < 128) {
+        previewRequest_.store(id + (brushes ? 128 : 0), std::memory_order_relaxed);
+    }
+}
+
 void Player::render(std::span<float> left, std::span<float> right) noexcept {
     // Take a newly loaded song, once the control thread has freed the last
     // one let go of.
@@ -1438,6 +1444,24 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
         bool blockActive = false;
         done += renderBlock(left.subspan(done, n), right.subspan(done, n), transport, blockActive);
         active = active || blockActive;
+    }
+    if (previewRequest_.load(std::memory_order_relaxed) >= 0) {
+        const auto request = previewRequest_.exchange(-1, std::memory_order_relaxed);
+        if (!playing && request >= 0) {
+            drumPreview_.strikeDrum(request % 128, 90,
+                                    static_cast<float>(std::clamp(masterVolume(), 0.0, 1.0)), 0.0f,
+                                    request >= 128);
+            ringingPreview_ = true;
+        }
+    }
+    if (ringingPreview_) {
+        if (playing) {
+            drumPreview_.reset();
+        } else {
+            drumPreview_.renderDrums(left.first(frames), right.first(frames));
+            active = true;
+        }
+        ringingPreview_ = drumPreview_.activeVoices() != 0;
     }
     active_.store(active, std::memory_order_relaxed);
     if (playing && (transport & kCountingIn) != 0 && countedIn_ >= countInEnd_) {

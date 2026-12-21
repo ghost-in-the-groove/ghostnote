@@ -725,7 +725,8 @@ Rectangle {
                             id: trackTile
 
                             objectName: "trackColourTile"
-                            size: 28
+                            Layout.alignment: Qt.AlignTop
+                            size: 44
                             hue: trackPanel.hue
                             iconPath: Icons.instrument(trackPanel.info.icon ?? "")
                             trackName: trackPanel.info.name ?? ""
@@ -741,11 +742,34 @@ Rectangle {
                                 id: nameField
 
                                 objectName: "trackNameField"
+                                focusTint: trackPanel.hue
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
                                 onTextEdited: root.remember(text, (doc, track, value) => doc.setTrackName(track, value))
                                 onEditingFinished: root.finish()
                                 text: trackPanel.name
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlainLabel {
+                                    text: qsTr("Short name")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.inkSoft
+                                }
+                                Field {
+                                    objectName: "trackShortNameField"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 42
+                                    Layout.preferredHeight: Theme.toolSmall
+                                    Accessible.name: qsTr("Short name")
+                                    focusTint: trackPanel.hue
+                                    text: trackPanel.info.shortName ?? ""
+                                    placeholderText: MixerStyle.abbreviate(trackPanel.name)
+                                    onEditingFinished: {
+                                        if (text !== (trackPanel.info.shortName ?? ""))
+                                            root.document.setTrackName(trackPanel.index, text, true);
+                                    }
+                                }
                             }
                             PlainLabel {
                                 Layout.fillWidth: true
@@ -753,6 +777,47 @@ Rectangle {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.inkSoft
                                 elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    // Mute, solo, volume and pan (ADR-0039). Playback hears a
+                    // fader while it moves; letting go keeps it as one undo
+                    // step.
+                    Section {
+                        text: qsTr("Mix")
+                    }
+                    TrackStrip {
+                        Layout.fillWidth: true
+                        inspector: true
+                        document: root.document
+                        meters: root.meters
+                        track: trackPanel.index
+                        info: trackPanel.info
+                        hue: trackPanel.hue
+                        inView: root.visible && root.tab === 1
+                        onLaneRequested: parameter => root.mixLaneRequested(trackPanel.index, parameter, -1)
+                    }
+
+                    // How the volume and pan change during the song: only on
+                    // a track whose do (ADR-0193).
+                    Column {
+                        id: mixLanes
+
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Repeater {
+                            model: trackPanel.changing
+
+                            delegate: MixLane {
+                                required property string modelData
+
+                                width: mixLanes.width
+                                drawn: trackPanel.lanes[modelData]
+                                parameter: modelData
+                                hue: trackPanel.hue
+                                track: trackPanel.index
                             }
                         }
                     }
@@ -923,47 +988,6 @@ Rectangle {
                             document: root.document
                             track: trackPanel.index
                             info: trackPanel.info
-                        }
-                    }
-
-                    // Mute, solo, volume and pan (ADR-0039). Playback hears a
-                    // fader while it moves; letting go keeps it as one undo
-                    // step.
-                    Section {
-                        text: qsTr("Mix")
-                    }
-                    TrackStrip {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: rowHeight
-                        inspector: true
-                        document: root.document
-                        meters: root.meters
-                        track: trackPanel.index
-                        info: trackPanel.info
-                        hue: trackPanel.hue
-                        onLaneRequested: parameter => root.mixLaneRequested(trackPanel.index, parameter, -1)
-                    }
-
-                    // How the volume and pan change during the song: only on
-                    // a track whose do (ADR-0193).
-                    Column {
-                        id: mixLanes
-
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Repeater {
-                            model: trackPanel.changing
-
-                            delegate: MixLane {
-                                required property string modelData
-
-                                width: mixLanes.width
-                                drawn: trackPanel.lanes[modelData]
-                                parameter: modelData
-                                hue: trackPanel.hue
-                                track: trackPanel.index
-                            }
                         }
                     }
 

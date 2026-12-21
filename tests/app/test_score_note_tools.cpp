@@ -52,7 +52,19 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     REQUIRE(document.rollSelectionCount() == 2);
     REQUIRE(tools.boxes(&document, 0).size() == 4);
     REQUIRE(tools.tap(&document, 0, first, 0));
-    tools.drop(&document, 0, first, first - QPointF(0, notes.front().space), false);
+    const auto target = first - QPointF(0, notes.front().space);
+    const auto plan = tools.drag(&document, 0, first, target, true, false);
+    CHECK(plan.value(QStringLiteral("key")).toInt() == 65);
+    CHECK_FALSE(plan.value(QStringLiteral("label")).toString().isEmpty());
+    CHECK(document.editedSong()
+              ->track(0)
+              .staff(0)
+              .measure(0)
+              .voices[0]
+              .beats.front()
+              .notes.front()
+              .pitch.midiNumber() == 64);
+    tools.drag(&document, 0, first, target, true, true);
     waitForPage(document);
     const auto firstKey = [&] {
         return document.editedSong()
@@ -89,4 +101,60 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
     REQUIRE(staff.measure(1).voices[0].beats == staff.measure(0).voices[0].beats);
     document.undo();
     REQUIRE(document.measureCount() == count);
+}
+
+TEST_CASE("app.score properties change just the picked chord note") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
+    waitForPage(doc);
+    const auto chord = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes;
+    };
+    const auto before = chord();
+    REQUIRE(before.size() == 2);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.editPickedNote(QStringLiteral("staccato"));
+    CHECK(chord()[0].effects.staccato);
+    CHECK(chord()[1] == before[1]);
+    doc.undo();
+    CHECK(chord() == before);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.editPickedNote(QStringLiteral("dynamic"), 6);
+    CHECK(chord()[0].effects.dynamic == core::Dynamic::FF);
+    CHECK(chord()[1] == before[1]);
+}
+
+TEST_CASE("app.score horizontal drag keeps pitch across a measure and rejects collisions") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setMeasureCount(3);
+    doc.setView(app::ScoreDocument::View::Standard);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 2, 0, 0, 1, 64);
+    waitForPage(doc);
+    const auto targets = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    REQUIRE(targets.size() == 2);
+    const QPointF first(targets[0].centre.x, targets[0].centre.y);
+    const QPointF last(targets[1].centre.x, targets[1].centre.y);
+    CHECK(tools.drag(&doc, 0, first, last, false, false).value(QStringLiteral("invalid")).toBool());
+    const auto to = doc.measureBox(0, 1).center();
+    const auto plan = tools.drag(&doc, 0, first, to, false, false);
+    REQUIRE(plan.value(QStringLiteral("key")).toInt() == 64);
+    tools.drag(&doc, 0, first, to, false, true);
+    waitForPage(doc);
+    CHECK(doc.editedSong()
+              ->track(0)
+              .staff(0)
+              .measure(1)
+              .voices[0]
+              .beats.front()
+              .notes.front()
+              .pitch.midiNumber() == 64);
+    doc.undo();
+    CHECK(doc.editedSong()->track(0).staff(0).measure(1).voices[0].beats.empty());
 }

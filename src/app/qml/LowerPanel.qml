@@ -80,7 +80,7 @@ Rectangle {
         property bool timeline: true
         property int rowHeight: root.tracksRowHeight
         property bool folded: false
-        property int side: 442
+        property int side: 530
         onRowHeightChanged: {
             if (rowHeight !== root.tracksRowHeight)
                 root.tracksRowHeightChosen(rowHeight);
@@ -629,8 +629,10 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
-                glyph: instrumentEditor.caretFretted ? Icons.fretboard : Icons.keyboardKeys
-                text: instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
+                glyph: instrumentEditor.caretOnDrums ? Icons.instrument("drums")
+                       : instrumentEditor.caretFretted ? Icons.fretboard : Icons.keyboardKeys
+                text: instrumentEditor.caretOnDrums ? qsTr("Percussion")
+                      : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
                 active: root.activeTab === "instrument"
                 onClicked: root.tabRequested("instrument")
             }
@@ -1049,6 +1051,49 @@ Rectangle {
                 visible: root.activeTab === "tracks"
                 spacing: 4
 
+                Row {
+                    id: widthActions
+
+                    readonly property TracksPane pane: tracksPaneLoader.item
+                    visible: pane !== null && pane.timeline && !pane.folded
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    IconButton {
+                        objectName: "tracksNarrow"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.trackNarrow
+                        enabled: widthActions.pane !== null && widthActions.pane.side > widthActions.pane.minimum
+                        tip: qsTr("Narrow track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.showValues ? 415 : pane.shortNames ? pane.minimum : 318);
+                        }
+                    }
+                    IconButton {
+                        objectName: "tracksWiden"
+                        implicitWidth: 22
+                        implicitHeight: Theme.toolSmall
+                        padding: 3
+                        iconPath: Icons.chevronRight
+                        enabled: widthActions.pane !== null && widthActions.pane.side < widthActions.pane.maximum
+                        tip: qsTr("Widen track controls")
+                        onClicked: {
+                            const pane = widthActions.pane;
+                            pane.resizeSide(pane.shortNames ? 415 : pane.showValues ? pane.maximum : 530);
+                        }
+                    }
+                }
+
+                IconButton {
+                    objectName: "tracksDensity"
+                    iconPath: Icons.trackDensity
+                    checked: trackSettings.rowHeight <= 36
+                    tip: qsTr("Compact track rows")
+                    onClicked: trackSettings.rowHeight = checked ? 44 : 36
+                }
+
                 IconButton {
                     objectName: "tracksTimeline"
                     visible: root.width >= 460
@@ -1107,7 +1152,7 @@ Rectangle {
             }
 
             Row {
-                visible: root.activeTab === "instrument"
+                visible: root.activeTab === "instrument" && !instrumentEditor.caretOnDrums
                 spacing: 4
 
                 PlainLabel {
@@ -1571,6 +1616,20 @@ Rectangle {
         }
     }
 
+    Loader {
+        objectName: "percussionLoader"
+        y: Theme.panelRow
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        active: root.activeTab === "instrument" && instrumentEditor.caretOnDrums
+        visible: active
+        sourceComponent: PercussionPane {
+            document: root.document
+            position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
+            onAudition: midi => root.noteAuditionRequested(midi)
+        }
+    }
+
     // The interactive fretboard / keyboard view, shown under the Fretboard/Keyboard tab.
     Loader {
         id: instrumentPaneLoader
@@ -1580,7 +1639,7 @@ Rectangle {
         width: parent.width
         height: Math.max(0, parent.height - y)
         active: root.activeTab === "instrument"
-        visible: active
+        visible: active && !instrumentEditor.caretOnDrums
         sourceComponent: InstrumentView {
             objectName: "instrumentView"
             document: root.document

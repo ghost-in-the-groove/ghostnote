@@ -4,6 +4,7 @@
 // (ADR-0410): a song's rigs; ghostnote-cli eq-curve FILE AT ID (ADR-0424):
 // an equaliser's response as its view draws it.
 #include <ghostnote/audio/input_level.hpp>
+#include <ghostnote/audio/meters.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/reverb.hpp>
@@ -34,7 +35,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -48,7 +48,6 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace ghostnote::cli {
@@ -1469,17 +1468,12 @@ struct EqCurveOptions {
 
 // A chain named as meters names it: master, reverb, delay or a track's number.
 std::optional<core::ChainPlace> placeOf(std::string_view text, const core::Song& song) {
-    for (const core::Bus bus : core::enumValues<core::Bus>()) {
-        if (text == core::nameOf(bus)) {
-            return core::ChainPlace::ofBus(bus);
-        }
-    }
-    std::size_t track = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
-    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
+    const std::optional<core::ChainPlace> place =
+        audio::parseChainPlace(text, audio::ChainSyntax::AllowBareTrack);
+    if (!place || (place->track && *place->track >= song.trackCount())) {
         return std::nullopt;
     }
-    return core::ChainPlace::ofTrack(track);
+    return place;
 }
 
 // eq-curve FILE AT ID: the response of equaliser ID of chain AT, its output

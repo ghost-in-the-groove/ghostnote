@@ -2,85 +2,20 @@
 #include "meter_hub.hpp"
 
 #include "audio_controller.hpp"
-#include <QList>
-#include <QStringView>
+#include <QByteArray>
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace ghostnote::app {
 
 std::optional<audio::MeterPoint> meterPointOf(const QString& text) {
-    using audio::MeterPoint;
-    const QList<QStringView> parts = QStringView(text).split(u':');
-    std::optional<MeterPoint> chain;
-    qsizetype used = 1;
-    if (parts.front() == QLatin1StringView("master")) {
-        chain = MeterPoint::master();
-    } else if (parts.front() == QLatin1StringView("reverb")) {
-        chain = MeterPoint::ofBus(core::Bus::Reverb);
-    } else if (parts.front() == QLatin1StringView("delay")) {
-        chain = MeterPoint::ofBus(core::Bus::Delay);
-    } else if (parts.front() == QLatin1StringView("track") && parts.size() >= 2) {
-        bool ok = false;
-        const int track = parts[1].toInt(&ok);
-        if (ok && track >= 0) {
-            chain = MeterPoint::ofTrack(static_cast<std::size_t>(track));
-            used = 2;
-        }
-    }
-    if (!chain || parts.size() == used) {
-        return chain;
-    }
-    // In a rig of the track: ":rig:<id>:in", ":rig:<id>:out", or with a block
-    // ":rig:<id>:before:<block>" or ":rig:<id>:after:<block>".
-    if (parts[used] == QLatin1StringView("rig")) {
-        const qsizetype left = parts.size() - used;
-        if (chain->kind != MeterPoint::Kind::Track || (left != 3 && left != 4)) {
-            return std::nullopt;
-        }
-        bool ok = false;
-        const uint rig = parts[used + 1].toUInt(&ok);
-        if (!ok || rig == 0) {
-            return std::nullopt;
-        }
-        const QStringView side = parts[used + 2];
-        if (left == 3) {
-            if (side == QLatin1StringView("in")) {
-                return MeterPoint::rigInput(chain->track, rig);
-            }
-            return side == QLatin1StringView("out")
-                       ? std::optional(MeterPoint::rigOutput(chain->track, rig))
-                       : std::nullopt;
-        }
-        const uint block = parts[used + 3].toUInt(&ok);
-        if (!ok || block == 0) {
-            return std::nullopt;
-        }
-        if (side == QLatin1StringView("before")) {
-            return MeterPoint::beforeBlock(chain->track, rig, block);
-        }
-        return side == QLatin1StringView("after")
-                   ? std::optional(MeterPoint::afterBlock(chain->track, rig, block))
-                   : std::nullopt;
-    }
-    // Inside the chain: ":before:<id>" or ":after:<id>".
-    if (parts.size() != used + 2) {
-        return std::nullopt;
-    }
-    bool ok = false;
-    const uint id = parts[used + 1].toUInt(&ok);
-    if (!ok || id == 0 || id > core::kMaxEffectId) {
-        return std::nullopt;
-    }
-    if (parts[used] == QLatin1StringView("before")) {
-        return MeterPoint::before(chain->place(), static_cast<core::EffectId>(id));
-    }
-    if (parts[used] == QLatin1StringView("after")) {
-        return MeterPoint::after(chain->place(), static_cast<core::EffectId>(id));
-    }
-    return std::nullopt;
+    const QByteArray utf8 = text.toUtf8();
+    const auto parsed = audio::parseMeterPoint(
+        std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size())));
+    return parsed ? std::optional(*parsed) : std::nullopt;
 }
 
 std::size_t MeterLevels::reductionOf(core::EffectId id,

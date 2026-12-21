@@ -28,18 +28,26 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
+using ghostnote::audio::ChainSyntax;
+using ghostnote::audio::formatChainPlace;
+using ghostnote::audio::formatMeterPoint;
 using ghostnote::audio::kSpectrumBands;
 using ghostnote::audio::LoudnessMeter;
 using ghostnote::audio::Meter;
 using ghostnote::audio::MeterAnalysis;
 using ghostnote::audio::MeterPoint;
+using ghostnote::audio::MeterPointError;
 using ghostnote::audio::MeterReading;
 using ghostnote::audio::OfflineRenderer;
+using ghostnote::audio::parseChainPlace;
+using ghostnote::audio::parseMeterPoint;
 using ghostnote::audio::Player;
 using ghostnote::audio::RenderOptions;
 using ghostnote::audio::SampleRing;
@@ -1162,4 +1170,106 @@ TEST_CASE("Meters: a transient shaper's followers are core's, run over the frame
     again.follow(std::nullopt);
     again.add(std::span(frames).first(2 * 1600));
     CHECK_FALSE(again.take().followers.listening);
+}
+
+TEST_CASE("Meters: parsing and formatting chain places and meter points round-trips",
+          "[audio][meters]") {
+    for (const ChainPlace& place :
+         {ChainPlace::ofBus(Bus::Master), ChainPlace::ofBus(Bus::Reverb),
+          ChainPlace::ofBus(Bus::Delay), ChainPlace::ofTrack(0), ChainPlace::ofTrack(12)}) {
+        const std::string text = formatChainPlace(place);
+        CHECK(parseChainPlace(text) == place);
+        CHECK(parseChainPlace(text, ChainSyntax::AllowBareTrack) == place);
+    }
+
+    CHECK(parseChainPlace("0") == std::nullopt);
+    CHECK(parseChainPlace("0", ChainSyntax::AllowBareTrack) == ChainPlace::ofTrack(0));
+    CHECK(parseChainPlace("12", ChainSyntax::AllowBareTrack) == ChainPlace::ofTrack(12));
+    for (const std::string_view bad :
+         {"", "tracks", "track", "track:", "track:-1", "track:+1", "track: 1",
+          "master:", "track:0:", "track:0:before:1", "99999999999999999999999"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(parseChainPlace(bad).has_value());
+        CHECK_FALSE(parseChainPlace(bad, ChainSyntax::AllowBareTrack).has_value());
+    }
+
+    const std::string maxEffectText = std::to_string(ghostnote::core::kMaxEffectId);
+    const std::string pastMaxEffectText = std::to_string(ghostnote::core::kMaxEffectId + 1U);
+
+    for (const MeterPoint& point :
+         {MeterPoint::master(), MeterPoint::ofBus(Bus::Reverb), MeterPoint::ofBus(Bus::Delay),
+          MeterPoint::ofTrack(0), MeterPoint::ofTrack(3),
+          MeterPoint::before(ChainPlace::ofBus(Bus::Master), 1),
+          MeterPoint::after(ChainPlace::ofBus(Bus::Reverb), 2),
+          MeterPoint::before(ChainPlace::ofBus(Bus::Delay), 3),
+          MeterPoint::after(ChainPlace::ofTrack(4), ghostnote::core::kMaxEffectId),
+          MeterPoint::rigInput(3, 2), MeterPoint::rigOutput(3, 2), MeterPoint::beforeBlock(3, 2, 7),
+          MeterPoint::afterBlock(3, 2, 7)}) {
+        const std::string text = formatMeterPoint(point);
+        REQUIRE_FALSE(text.empty());
+        const auto parsed = parseMeterPoint(text);
+        REQUIRE(parsed.has_value());
+        CHECK(*parsed == point);
+        CHECK(parseMeterPoint(text, ChainSyntax::AllowBareTrack) == point);
+    }
+
+    CHECK(formatMeterPoint(MeterPoint::master()) == "master");
+    CHECK(formatMeterPoint(MeterPoint::ofBus(Bus::Reverb)) == "reverb");
+    CHECK(formatMeterPoint(MeterPoint::ofBus(Bus::Delay)) == "delay");
+    CHECK(formatMeterPoint(MeterPoint::ofTrack(3)) == "track:3");
+    CHECK(formatMeterPoint(MeterPoint::before(ChainPlace::ofTrack(3), 5)) == "track:3:before:5");
+    CHECK(formatMeterPoint(MeterPoint::after(ChainPlace::ofBus(Bus::Master), 2)) ==
+          "master:after:2");
+    CHECK(formatMeterPoint(MeterPoint::rigInput(3, 2)) == "track:3:rig:2:in");
+    CHECK(formatMeterPoint(MeterPoint::rigOutput(3, 2)) == "track:3:rig:2:out");
+    CHECK(formatMeterPoint(MeterPoint::beforeBlock(3, 2, 7)) == "track:3:rig:2:before:7");
+    CHECK(formatMeterPoint(MeterPoint::afterBlock(3, 2, 7)) == "track:3:rig:2:after:7");
+
+    // Bare track form accepted only when asked for.
+    CHECK(parseMeterPoint("0") == std::unexpected(MeterPointError::Chain));
+    CHECK(parseMeterPoint("0", ChainSyntax::AllowBareTrack) == MeterPoint::ofTrack(0));
+    CHECK(parseMeterPoint("0:before:3", ChainSyntax::AllowBareTrack) ==
+          MeterPoint::before(ChainPlace::ofTrack(0), 3));
+    CHECK(parseMeterPoint("0:rig:1:in", ChainSyntax::AllowBareTrack) == MeterPoint::rigInput(0, 1));
+    CHECK(parseMeterPoint("0:rig:1:after:4", ChainSyntax::AllowBareTrack) ==
+          MeterPoint::afterBlock(0, 1, 4));
+
+    // Error classification and kMaxEffectId bounds.
+    for (const std::string_view badChain :
+         {"", "tracks", "track", "track:", "track:-1", "track:+1", "rig:2:in"}) {
+        CAPTURE(badChain);
+        CHECK(parseMeterPoint(badChain) == std::unexpected(MeterPointError::Chain));
+    }
+    for (const std::string_view badRig :
+         {"master:rig:2:in", "reverb:rig:1:out", "track:3:rig", "track:3:rig:2", "track:3:rig:0:in",
+          "track:3:rig:2:before", "track:3:rig:2:in:7", "track:3:rig:2:in:",
+          "track:3:rig:2:after:0", "track:3:rig:2:inside:7", "track:3:rig:2:before:7:extra"}) {
+        CAPTURE(badRig);
+        CHECK(parseMeterPoint(badRig) == std::unexpected(MeterPointError::Rig));
+    }
+    for (const std::string_view badInside :
+         {"master:", "track:3:", "track:3:before", "track:3:before:0", "track:3:within:1",
+          "track:3:before:1:extra", "track:3:before:1:", "track:3:before:-1"}) {
+        CAPTURE(badInside);
+        CHECK(parseMeterPoint(badInside) == std::unexpected(MeterPointError::InsideChain));
+    }
+    CHECK(parseMeterPoint("track:0:before:" + maxEffectText) ==
+          MeterPoint::before(ChainPlace::ofTrack(0), ghostnote::core::kMaxEffectId));
+    CHECK(parseMeterPoint("track:0:before:" + pastMaxEffectText) ==
+          std::unexpected(MeterPointError::InsideChain));
+    CHECK(parseMeterPoint("0:before:" + pastMaxEffectText, ChainSyntax::AllowBareTrack) ==
+          std::unexpected(MeterPointError::InsideChain));
+
+    // Malformed MeterPoints refuse to format.
+    CHECK(formatMeterPoint({.kind = MeterPoint::Kind::Master, .effect = 1}).empty());
+    CHECK(formatMeterPoint(
+              {.kind = MeterPoint::Kind::Master, .inside = MeterPoint::Inside::Before, .effect = 0})
+              .empty());
+    CHECK(formatMeterPoint({.kind = MeterPoint::Kind::Master,
+                            .inside = MeterPoint::Inside::Before,
+                            .effect = ghostnote::core::kMaxEffectId + 1})
+              .empty());
+    CHECK(formatMeterPoint(
+              {.kind = MeterPoint::Kind::Master, .inside = MeterPoint::Inside::Before, .rig = 1})
+              .empty());
 }

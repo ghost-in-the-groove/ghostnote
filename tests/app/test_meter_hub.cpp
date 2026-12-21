@@ -148,10 +148,23 @@ TEST_CASE("Meter hub: a point as the window writes it", "[app][meters]") {
           MeterPoint::ofBus(ghostnote::core::Bus::Reverb));
     CHECK(meterPointOf(QStringLiteral("delay")) == MeterPoint::ofBus(ghostnote::core::Bus::Delay));
     CHECK(meterPointOf(QStringLiteral("track:3")) == MeterPoint::ofTrack(3));
+    CHECK(meterPointOf(QStringLiteral("track:3:before:1")) ==
+          MeterPoint::before(ghostnote::core::ChainPlace::ofTrack(3), 1));
+    CHECK(meterPointOf(QStringLiteral("master:after:%1").arg(ghostnote::core::kMaxEffectId)) ==
+          MeterPoint::after(ghostnote::core::ChainPlace::ofBus(ghostnote::core::Bus::Master),
+                            ghostnote::core::kMaxEffectId));
     CHECK_FALSE(meterPointOf(QStringLiteral("track:-1")).has_value());
     CHECK_FALSE(meterPointOf(QStringLiteral("track:")).has_value());
     CHECK_FALSE(meterPointOf(QString()).has_value());
     CHECK_FALSE(meterPointOf(QStringLiteral("tracks")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("0")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("0:before:1")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:3:before:0")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:3:before:%1")
+                                 .arg(static_cast<qulonglong>(ghostnote::core::kMaxEffectId) + 1))
+                    .has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("master:")).has_value());
+    CHECK_FALSE(meterPointOf(QStringLiteral("track:3:before:1:extra")).has_value());
     // In a rig of a track (ADR-0448), never taken for an effect of its chain.
     CHECK(meterPointOf(QStringLiteral("track:3:rig:2:in")) == MeterPoint::rigInput(3, 2));
     CHECK(meterPointOf(QStringLiteral("track:3:rig:2:out")) == MeterPoint::rigOutput(3, 2));

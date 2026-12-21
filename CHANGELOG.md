@@ -11,6 +11,15 @@ prepare X.Y.Z` turns Unreleased into a version's section
 The first preview: a tablature and score editor that opens, plays, edits and
 writes songs.
 
+### Interface
+
+- Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
+
+- Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
+- Read pages vertically or horizontally and choose the printed orientation in Layout settings.
+- Find the written tempo map in Edit and distinguish playback speed and loop actions.
+- Review import changes, retry audio input and choose Save as after a failed save.
+
 ### Chat
 
 - Open Chat from the right rail to ask about a passage or edit the score
@@ -36,6 +45,10 @@ writes songs.
   cannot be read is kept aside too rather than written over. Their files are
   read with a size limit and written to the disk before they replace the old
   ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
+- `ghostnote-cli templates --library FOLDER` lists the personal song templates
+  of a folder as the app keeps them, instead of the built-in ones, and names
+  the files it could not take; `new --template ID --library FOLDER` creates a
+  song from one of them.
 - `ghostnote-cli chord --library FILE` lists a chord library file as the app
   keeps it: its personal chords, favourite built-ins and the entries it could
   not take, with `--json`.
@@ -110,16 +123,14 @@ writes songs.
   from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
-- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
-  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
-  points, beat units and gradual transitions with validation and initial-tempo
-  preservation.
-- Interactive tempo curve drawing and passage audition in `TempoMapGraph` and
-  `TempoMapPopover.qml`: double-click to add points, drag points horizontally
-  between neighbors or vertically in BPM with zero-rebuild live preview and
-  single-undo commit, choose `Hold` or `Gradual to next` (`accel.` / `rit.`,
-  final point holding until a later point exists), and audition directly from
-  the popover.
+- Right-click the song timeline to choose Waveform, Dynamics, Sections or
+  Measures and switch compact display on or off.
+- Reorder and hide groups of entry tools. The dynamic selector shows the
+  level in the current voice and changes that voice alone.
+- Click the tempo readout to resize and zoom the written tempo map. Add points
+  directly on the graph, drag to edit, seek on the measure ruler and use the
+  point list for precise BPM, beat unit and gradual transitions. The main
+  playback button and Space work while the map is open.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or

@@ -300,6 +300,8 @@ TEST_CASE("key map: the keyboard guide names keys the score keeps and the window
     }
     // The note effects follow one part, the palette's.
     CHECK(effects == 1);
+    CHECK(commands.contains(QStringLiteral("view.songAndTracks")));
+    CHECK(commands.contains(QStringLiteral("edit.preferences")));
 }
 
 TEST_CASE("key map: the keyboard guide shows a command's keys as the player gives them") {

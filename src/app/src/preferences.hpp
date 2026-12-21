@@ -145,6 +145,7 @@ inline constexpr std::array kAll{
     names("scoreStyle", "score", "Bravura", kFaceNames),
     names("staffStroke", "score", "auto", notation::kStaffStrokes),
     flag("continuous", "score", false),
+    flag("horizontalReading", "score", false),
     flag("layoutMarks", "score", false),
     flag("dimInactiveVoices", "score", true),
     flag("lowerPanelFullWidth", "score", false),

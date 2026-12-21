@@ -213,12 +213,12 @@
     </message>
 </context>
 <context>
-    <name>TempoMapPopover</name>
+    <name>TempoPointList</name>
     <message numerus="yes">
-        <source>Written tempo map graph, %n measures</source>
+        <source>%n point(s)</source>
         <translation>
-            <numerusform>Written tempo map graph, %n measure</numerusform>
-            <numerusform>Written tempo map graph, %n measures</numerusform>
+            <numerusform>%n point</numerusform>
+            <numerusform>%n points</numerusform>
         </translation>
     </message>
 </context>

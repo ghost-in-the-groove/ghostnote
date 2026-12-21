@@ -6,6 +6,8 @@
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "hand_model.hpp"
+
 #include <algorithm>
 #include <array>
 #include <compare>
@@ -31,34 +33,17 @@ using Cost = std::int64_t;
 // tie-breaks: the hand's height (a unit a fret) never outweighs a note moved.
 // A shift costs more the farther it goes, with the square of the distance:
 // a note moved is worth less than a shift of two frets, a long jump is
-// worth moving many notes.
+// worth moving many notes. Hand-window, shift and stretch costs live in
+// hand_model.hpp.
 constexpr Cost kMoved = 128;      // a note on another string than it was
-constexpr Cost kShift = 160;      // the hand going to another position
-constexpr Cost kShiftFret = 40;   // and the square of the frets it goes over
 constexpr Cost kOffString = 256;  // a hammer-on, pull-off or slide off its note's string
 constexpr Cost kOpenBend = 960;   // a bent note on an open string, which cannot bend it
 constexpr Cost kOpenVibrato = 64; // a note with vibrato on one, which the hand cannot shake
 
-constexpr int kHand = 3;                  // frets the hand covers above the index finger's
 constexpr int kReach = 7;                 // the widest a moment's frets lie while other ways remain
 constexpr std::size_t kWays = 32;         // ways kept at each moment
 constexpr std::size_t kCandidates = 48;   // ways weighed at each moment
 constexpr std::size_t kEnumerated = 4096; // ways tried at most for one set of held notes
-
-// Notes over more frets than the hand covers: a little more for one fret,
-// much more for two, and past that only when nothing else plays them.
-Cost stretchCost(int span) {
-    if (span <= kHand) {
-        return 0;
-    }
-    if (span == kHand + 1) {
-        return 160;
-    }
-    if (span == kHand + 2) {
-        return 480;
-    }
-    return 1920 + Cost{960} * (span - kHand - 3);
-}
 
 // Where a note starts or stops sounding: a time from the first measure
 // processed and, at a beat, its grace notes before it (the first the most
@@ -110,51 +95,10 @@ struct Previous {
     bool slides = false; // slides on to the next note
 };
 
-// Where the index finger can be: the frets it may stand at since the last
-// shift.
-struct Hand {
-    int low = 0;
-    int high = 0;
-    bool known = false;
-    bool free = false; // the moment has no fretted note: the hand is carried
-
-    friend constexpr bool operator==(const Hand&, const Hand&) noexcept = default;
-};
-
-// The frets the index finger may stand at to play frets low..high.
-Hand handFor(int low, int high) {
-    if (high - low > kHand) {
-        return Hand{.low = low, .high = low, .known = true};
-    }
-    return Hand{.low = std::max(1, high - kHand), .high = low, .known = true};
-}
-
-// The hand after a moment whose fretted notes need `need`, from `before`:
-// still or shifted, and how far.
-std::pair<Hand, int> follow(const Hand& before, const Hand& need) {
-    if (!before.known) {
-        return {need, 0};
-    }
-    const int low = std::max(before.low, need.low);
-    const int high = std::min(before.high, need.high);
-    if (low <= high) {
-        return {Hand{.low = low, .high = high, .known = true}, 0};
-    }
-    return {need, std::max(need.low - before.high, before.low - need.high)};
-}
-
-Cost shiftCost(int frets, bool released) {
-    if (frets == 0) {
-        return 0;
-    }
-    // A hand that holds nothing has time to go: as far costs as little as near.
-    return kShift + kShiftFret * frets * (released ? 1 : frets);
-}
-
 // A way of playing the moments up to one, ending at it.
 struct Way {
     Cost cost = 0;
-    Hand hand{};
+    detail::HandWindow hand{};
     std::uint32_t from = 0; // the way before
 };
 
@@ -520,19 +464,20 @@ private:
             for (std::uint32_t c = 0; c < candidates.size(); ++c) {
                 const Candidate& candidate = candidates[c];
                 const std::uint8_t* choices = candidateChoices.data() + candidate.choices;
-                const Hand need =
-                    candidate.fretted ? handFor(candidate.low, candidate.high) : Hand{};
+                const detail::HandWindow need =
+                    candidate.fretted ? detail::handWindowForRange(candidate.low, candidate.high)
+                                      : detail::HandWindow{};
                 const std::size_t mine = now.size();
                 for (std::uint32_t w = 0; w < before.size(); ++w) {
                     if (groupOf[w] != candidate.group) {
                         continue;
                     }
                     Cost cost = before[w].cost;
-                    Hand hand = before[w].hand;
+                    detail::HandWindow hand = before[w].hand;
                     if (candidate.fretted) {
-                        const auto [next, frets] = follow(before[w].hand, need);
+                        const auto [next, frets] = detail::followHand(before[w].hand, need);
                         hand = next;
-                        cost += shiftCost(frets, released[w] != 0);
+                        cost += detail::handShiftCost(frets, released[w] != 0);
                     } else {
                         hand.free = true;
                     }
@@ -668,7 +613,7 @@ private:
                 std::uint32_t group, const std::vector<std::uint8_t>& pick, int low, int high,
                 std::vector<Candidate>& candidates, std::vector<std::uint8_t>& choices) const {
         const bool fretted = high > 0;
-        Cost local = fretted ? stretchCost(high - low) + low : 0;
+        Cost local = fretted ? detail::handStretchCost(high - low) + low : 0;
         for (std::size_t i = 0; i < present.size(); ++i) {
             if (held[i] >= 0) {
                 continue;
@@ -694,7 +639,7 @@ private:
     // How the hand moves over the notes where they are, or where they go.
     [[nodiscard]] HandMoves handMoves(bool chosen) const {
         HandMoves moves;
-        Hand hand{};
+        detail::HandWindow hand{};
         bool handInRange = false;
         for (const Moment& moment : moments_) {
             const bool inRange = moment.key.time >= rangeStart_ && moment.key.time < rangeEnd_;
@@ -710,10 +655,11 @@ private:
             if (high == 0) {
                 continue;
             }
-            if (inRange && high - low > kHand) {
+            if (inRange && high - low > detail::kHandCoverSpan) {
                 ++moves.stretches;
             }
-            const auto [next, frets] = follow(hand, handFor(low, high));
+            const auto [next, frets] =
+                detail::followHand(hand, detail::handWindowForRange(low, high));
             if (frets > 0 && (inRange || handInRange)) {
                 ++moves.shifts;
                 moves.frets += static_cast<std::size_t>(frets);

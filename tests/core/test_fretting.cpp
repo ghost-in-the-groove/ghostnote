@@ -2,8 +2,10 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/fretting.hpp>
 
+#include "hand_model.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -345,4 +347,49 @@ TEST_CASE("Fretting refuses a missing track or measure", "[core][fretting]") {
     CHECK_THROWS_AS(chooseFrets(song, {.first = 2}), std::out_of_range);
     CHECK_FALSE(chooseFrets(song, {.first = 0, .count = 0}).command);
     CHECK_FALSE(chooseFrets(song, {.tracks = {1}}).command); // the flute has no strings
+}
+
+TEST_CASE("Hand model handles boundary ranges, span overflow, and released shifts",
+          "[core][fretting][hand-model]") {
+    using namespace ghostnote::core::detail;
+
+    // Constexpr evaluation confirms header-only constexpr/noexcept contract.
+    static_assert(kHandCoverSpan == 3);
+    static_assert(kShiftBase == 160);
+    static_assert(kShiftQuad == 40);
+    static_assert(!handWindowForRange(0, 0).known);
+    static_assert(!handWindowForRange(3, 0).known);
+    static_assert(!handWindowForRange(5, 3).known);
+    static_assert(handWindowForRange(1, 4) == HandWindow{.low = 1, .high = 1, .known = true});
+    static_assert(handWindowForRange(5, 9) == HandWindow{.low = 5, .high = 5, .known = true});
+    static_assert(handShiftCost(0) == 0);
+    static_assert(handShiftCost(3, false) == 160 + 40 * 9);
+    static_assert(handShiftCost(3, true) == 160 + 40 * 3);
+    static_assert(handStretchCost(3) == 0);
+    static_assert(handStretchCost(4) == 160);
+    static_assert(handStretchCost(5) == 480);
+    static_assert(handStretchCost(6) == 1920);
+    static_assert(handStretchCost(7) == 2880);
+
+    // Shape with only open/muted strings leaves the hand window unknown.
+    const std::array openOnly{-1, 0, 0, -1};
+    const HandWindow openWin = handWindowForShape(openOnly);
+    CHECK_FALSE(openWin.known);
+
+    // Following an open-only moment carries the previous window with free=true.
+    const HandWindow atFive = handWindowForRange(5, 7);
+    const auto [carried, openDist] = followHand(atFive, openWin);
+    CHECK(openDist == 0);
+    CHECK(carried.known);
+    CHECK(carried.low == atFive.low);
+    CHECK(carried.high == atFive.high);
+    CHECK(carried.free);
+
+    // Next fretted moment clears free=false and reports exact shift distance.
+    const HandWindow atNine = handWindowForRange(9, 10);
+    const auto [shifted, shiftDist] = followHand(carried, atNine);
+    CHECK(shiftDist == 2);
+    CHECK(shifted == atNine);
+    CHECK_FALSE(shifted.free);
+    CHECK(handShiftDistance(atFive, atNine) == 2);
 }

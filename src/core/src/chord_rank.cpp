@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_rank.hpp>
 
+#include "hand_model.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -15,66 +17,6 @@
 namespace ghostnote::core {
 
 namespace {
-
-// Hand-window and shift penalties aligned with ADR-0196 (`fretting.cpp`).
-constexpr int kHandCoverSpan = 3; // 4 frets: index finger .. index + 3
-constexpr std::int64_t kShiftBase = 160;
-constexpr std::int64_t kShiftQuad = 40;
-
-struct HandWindow {
-    int low = 0;
-    int high = 0;
-    bool known = false;
-};
-
-HandWindow handWindowFor(std::span<const int> relativeFrets) noexcept {
-    int minStopped = 0;
-    int maxStopped = 0;
-    bool anyStopped = false;
-    for (const int fret : relativeFrets) {
-        if (fret > 0) {
-            if (!anyStopped) {
-                minStopped = fret;
-                maxStopped = fret;
-                anyStopped = true;
-            } else {
-                minStopped = std::min(minStopped, fret);
-                maxStopped = std::max(maxStopped, fret);
-            }
-        }
-    }
-    if (!anyStopped) {
-        return {};
-    }
-    if (maxStopped - minStopped > kHandCoverSpan) {
-        return HandWindow{.low = minStopped, .high = minStopped, .known = true};
-    }
-    return HandWindow{
-        .low = std::max(1, maxStopped - kHandCoverSpan),
-        .high = minStopped,
-        .known = true,
-    };
-}
-
-int shiftDistance(const HandWindow& a, const HandWindow& b) noexcept {
-    if (!a.known || !b.known) {
-        return 0;
-    }
-    const int low = std::max(a.low, b.low);
-    const int high = std::min(a.high, b.high);
-    if (low <= high) {
-        return 0;
-    }
-    return std::max(b.low - a.high, a.low - b.high);
-}
-
-std::int64_t shiftCost(int distance) noexcept {
-    if (distance <= 0) {
-        return 0;
-    }
-    const auto d = static_cast<std::int64_t>(distance);
-    return kShiftBase + kShiftQuad * d * d;
-}
 
 std::optional<int> centroidDoubled(std::span<const int> relativeFrets) noexcept {
     std::int64_t sum = 0;
@@ -100,19 +42,6 @@ std::int64_t centroidPenalty(std::span<const int> a, std::span<const int> b) noe
     return static_cast<std::int64_t>(std::abs(*ca - *cb)) * 2;
 }
 
-std::int64_t stretchCost(int span) noexcept {
-    if (span <= kHandCoverSpan) {
-        return 0;
-    }
-    if (span == kHandCoverSpan + 1) {
-        return 160;
-    }
-    if (span == kHandCoverSpan + 2) {
-        return 480;
-    }
-    return 1920 + std::int64_t{960} * (span - kHandCoverSpan - 3);
-}
-
 int countSkippedStrings(std::span<const int> relativeFrets) noexcept {
     std::optional<std::size_t> firstSounding;
     std::optional<std::size_t> lastSounding;
@@ -136,8 +65,9 @@ int countSkippedStrings(std::span<const int> relativeFrets) noexcept {
     return skipped;
 }
 
-std::vector<std::string> buildReasons(const ChordShapeMetrics& metrics, const HandWindow& candWin,
-                                      bool hasPrev, bool hasNext, ChordRankingPreference pref) {
+std::vector<std::string> buildReasons(const ChordShapeMetrics& metrics,
+                                      const detail::HandWindow& candWin, bool hasPrev, bool hasNext,
+                                      ChordRankingPreference pref) {
     std::vector<std::string> reasons;
     if ((hasPrev || hasNext) && candWin.known) {
         if (metrics.totalMovementFrets == 0) {
@@ -242,28 +172,28 @@ ChordRankScore scoreChordShape(const ChordSearchCandidate& candidate,
     metrics.lowestStoppedFret = candidate.lowestFret;
     metrics.highestFret = candidate.highestFret;
 
-    const HandWindow candWin = handWindowFor(candidate.relativeFrets);
+    const detail::HandWindow candWin = detail::handWindowForShape(candidate.relativeFrets);
     std::int64_t moveCost = 0;
     bool hasPrev = false;
     bool hasNext = false;
 
     if (context.previousFrets && !context.previousFrets->empty()) {
         hasPrev = true;
-        const HandWindow prevWin = handWindowFor(*context.previousFrets);
-        metrics.handShiftFromPrevious = shiftDistance(prevWin, candWin);
-        moveCost += shiftCost(metrics.handShiftFromPrevious) +
+        const detail::HandWindow prevWin = detail::handWindowForShape(*context.previousFrets);
+        metrics.handShiftFromPrevious = detail::handShiftDistance(prevWin, candWin);
+        moveCost += detail::handShiftCost(metrics.handShiftFromPrevious) +
                     centroidPenalty(*context.previousFrets, candidate.relativeFrets);
     }
     if (context.nextFrets && !context.nextFrets->empty()) {
         hasNext = true;
-        const HandWindow nextWin = handWindowFor(*context.nextFrets);
-        metrics.handShiftToNext = shiftDistance(candWin, nextWin);
-        moveCost += shiftCost(metrics.handShiftToNext) +
+        const detail::HandWindow nextWin = detail::handWindowForShape(*context.nextFrets);
+        metrics.handShiftToNext = detail::handShiftDistance(candWin, nextWin);
+        moveCost += detail::handShiftCost(metrics.handShiftToNext) +
                     centroidPenalty(candidate.relativeFrets, *context.nextFrets);
     }
     metrics.totalMovementFrets = metrics.handShiftFromPrevious + metrics.handShiftToNext;
 
-    std::int64_t playPenalty = stretchCost(metrics.stoppedSpan);
+    std::int64_t playPenalty = detail::handStretchCost(metrics.stoppedSpan);
     playPenalty += static_cast<std::int64_t>(metrics.stoppedSpan) * 35;
     playPenalty += static_cast<std::int64_t>(metrics.fingersUsed) * 45;
     playPenalty += static_cast<std::int64_t>(metrics.barreCount) * 110;

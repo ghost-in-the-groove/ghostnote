@@ -139,6 +139,10 @@ writes songs.
   or for every track in the View menu, on pages or as one continuous view,
   for fretted instruments in any tuning and capo, drums on a percussion staff,
   and single-staff instruments, up to four voices per staff.
+- Tablature shown alone writes accents, staccato, tenuto, marcato and breath
+  marks. A tied note has its tie, and only a ghost note is in parentheses.
+- A mordent or a turn on tablature names the frets it goes to. With standard
+  notation over it, tablature writes just the frets of trills, mordents and turns.
 - Personal tuning preset library (`personal_tuning.hpp`), versioned atomic JSON
   storage (`personal_tuning_io.hpp`) and app model (`PersonalTuningsModel`)
   keeping built-ins read-only behind editable copies, open strings separate

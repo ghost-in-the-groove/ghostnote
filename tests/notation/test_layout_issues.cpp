@@ -501,8 +501,8 @@ TEST_CASE("Layout issues: a grace note clears the other voice's accidentals",
 }
 
 TEST_CASE("Layout issues: fret numbers on neighbouring strings stay apart", "[notation][issues]") {
-    // Tied notes are written in parentheses, smaller, and natural harmonics
-    // in angle brackets, which reach no higher than the digits.
+    // Tied notes are written smaller, their ties under them, and natural
+    // harmonics in angle brackets, which reach no higher than the digits.
     std::vector<Beat> beats;
     beats.push_back(
         Beat{.duration = Duration(NoteValue::Half), .notes = {fretted(2, 5), fretted(3, 5)}});

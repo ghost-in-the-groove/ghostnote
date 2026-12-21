@@ -193,12 +193,14 @@ TEST_CASE("Trills: tablature shows tr and the other note's fret in a lane",
     CHECK(laneOf(alone) == std::vector<std::string_view>{"(7)"});
     CHECK(glyphs(alone, Role::Technique, Glyph::OrnamentTrill)[0].origin.y < 0.0); // above it
 
-    // Under standard notation the staff above has the trill as well.
+    // Under standard notation the staff above has the trill: the tablature
+    // adds only the fret (ADR-0476).
     const std::array<StaffSelection, 2> both{StaffSelection{.view = StaffView::Standard},
                                              StaffSelection{.view = StaffView::Tablature}};
     const DisplayList system = layoutSystem(song, both, bravura());
     CHECK(glyphs(system, Role::Ornament, Glyph::OrnamentTrill).size() == 1);
-    CHECK(glyphs(system, Role::Technique, Glyph::OrnamentTrill).size() == 1);
+    CHECK(glyphs(system, Role::Technique, Glyph::OrnamentTrill).empty());
+    CHECK(laneOf(system) == std::vector<std::string_view>{"(7)"});
 }
 
 TEST_CASE("Ornaments: mordents and turns over their notes, without a wavy line",

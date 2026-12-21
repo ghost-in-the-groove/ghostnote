@@ -317,9 +317,9 @@ TEST_CASE("Tablature layout: dead, ghost, tied and harmonic notes", "[notation][
     const Song song = guitar(
         {{beatOf({dead}), beatOf({ghost}), beatOf({tied}), beatOf({harmonic})}, {beatOf({node})}});
     const auto frets = texts(tab(song), Role::FretNumber);
-    CHECK(contents(frets) == std::vector<std::string>{"X", "(5)", "(5)", "<12>", "<3.2>"});
+    CHECK(contents(frets) == std::vector<std::string>{"X", "(5)", "5", "<12>", "<3.2>"});
     // Parentheses are written smaller, so that they clear the strings
-    // beside them (ADR-0150).
+    // beside them (ADR-0150), and so is a note tied on to (ADR-0476).
     REQUIRE(frets.size() == 5);
     CHECK_THAT(frets[0].size, WithinAbs(kFretSize, kEpsilon));
     CHECK_THAT(frets[1].size, WithinAbs(kFretSize * 0.8, kEpsilon));

@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -29,10 +31,11 @@ using core::Fraction;
 
 constexpr double kLineSpace = 1.5; // between string lines
 constexpr double kFretSize = 1.8;  // font size of fret numbers
-// A fret number in parentheses (a ghost or tied note) is this much smaller, so
-// that its parentheses, which reach below the baseline and above the digits,
-// stay clear of the fret numbers on the strings next to it (ADR-0150).
-constexpr double kParenthesizedScale = 0.8;
+// A fret number in parentheses (a ghost note) is this much smaller, so that its
+// parentheses, which reach below the baseline and above the digits, stay clear
+// of the fret numbers on the strings next to it (ADR-0150). A tied note's, not
+// struck again, is as small, without them (ADR-0476).
+constexpr double kSoftScale = 0.8;
 constexpr double kFretPadding = 0.12;   // around a fret number, in its column's ink
 constexpr double kArcGap = 0.15;        // between a fret number and a hammer-on arc
 constexpr double kArcHeight = 0.45;     // of hammer-on and pull-off arcs
@@ -56,7 +59,16 @@ constexpr double kRhythmStem = 2.5;    // rhythm stems of quarters and shorter
 constexpr double kRhythmDotGap = 0.3;  // between a rhythm stem and its dots
 constexpr double kRhythmDotRise = 0.9; // dots this far above the end of their stem
 constexpr double kDotSeparation = 0.25;
-constexpr double kGraceGap = 0.4; // between grace fret numbers, and before their column
+constexpr double kGraceGap = 0.4;          // between grace fret numbers, and before their column
+constexpr double kTieStub = 0.9;           // a tie from the line before, left of its number
+constexpr double kMarkGap = 0.3;           // under an accent or a staccato dot, and between two
+constexpr double kPrebendGap = 0.25;       // between those marks and a prebend's line
+constexpr double kCaesuraTop = 1.0;        // a caesura's foot, under the top line
+constexpr double kOtherFretSize = 1.3;     // "(10)", the other note of an ornament
+constexpr double kOtherFretBaseline = 0.2; // above the bottom of its lane
+constexpr double kOtherFretGap = 0.15;     // after an ornament's sign
+constexpr double kOtherFretClear = 0.3;    // at least before the next one
+constexpr double kOrnamentScale = 0.7;     // of the sign in its lane
 
 // The strings a column's notes are on, by number from 1.
 using Strings = std::array<bool, core::Tuning::kMaxStrings + 1>;
@@ -83,6 +95,7 @@ struct TabColumn {
     std::vector<TabNote> notes;
     std::vector<TabGrace> graces;         // in the order they are played
     std::vector<const core::Beat*> beats; // every beat starting here, rests included
+    double breath = 0.0;                  // where a breath mark or a caesura starts, from x
     double x = 0.0;
 };
 
@@ -105,6 +118,32 @@ struct PendingBend {
     std::string label;
     std::size_t measure = 0;
 };
+
+// What a column writes over a tablature that stands alone: the articulations
+// and the fermata a standard staff would show (ADR-0085, ADR-0476). They wait
+// for the end of the line, when the arcs over the top string are known.
+struct OverMarks {
+    double centre = 0.0;
+    double edge = 0.0; // of the ink under them
+    std::array<Glyph, 3> articulations{};
+    std::size_t count = 0;
+    bool prebend = false; // a line rises from the number: the marks go left of it
+    core::Fermata fermata = core::Fermata::None;
+    std::uint8_t voice = 0;
+    std::size_t measure = 0;
+};
+
+// The fret (or frets) an ornament goes to, for the ornaments' lane.
+struct OtherFret {
+    double left = 0.0;
+    double right = 0.0;
+    double sign = 0.0; // the left of the sign before it, `left` without one
+    std::string label;
+    std::uint8_t voice = 0;
+    std::size_t measure = 0;
+};
+
+constexpr std::size_t kNoMarks = static_cast<std::size_t>(-1);
 
 // "12", "3.2": the fret a natural harmonic is touched at.
 std::string harmonicFret(const core::Harmonic& harmonic, int fret) {
@@ -253,6 +292,7 @@ public:
                 const double width = showRhythm_ ? widthOf(restFor(*column.beats.front())) : 0.0;
                 item.left = centre - width / 2;
                 item.right = centre + width / 2;
+                makeRoomForBreath(column, item);
                 ink.push_back(item);
                 continue;
             }
@@ -286,6 +326,7 @@ public:
                 edge = centre + grace->offset - half - kGraceGap;
             }
             item.left = edge + kGraceGap;
+            makeRoomForBreath(column, item);
             ink.push_back(item);
         }
         collectAbove(m, ink);
@@ -326,19 +367,13 @@ public:
             for (const core::Beat* beat : column.beats) {
                 addTechniques(marks, *beat);
                 addStruck(loudest, *beat);
-                for (const core::Note& note : beat->notes) {
-                    if (marks.trillFret < 0 && note.effects.trill.isTrill() && note.position) {
-                        marks.trillFret = note.position->fret + note.effects.trill.semitones;
-                    }
-                    if (marks.ornament == core::Ornament::None) {
-                        marks.ornament = note.effects.ornament;
-                    }
-                }
             }
+            ornament(marks, column, centre);
             // Dynamics go under the standard notation when the system has it.
             if (alone_ && loudest) {
                 dynamics_.strike(*loudest, centre, measure_);
             }
+            columnMarks_ = alone_ ? overMarks(column, centre) : kNoMarks;
             for (const TabGrace& grace : column.graces) {
                 for (const TabNote& note : grace.notes) {
                     drawNote(note, centre + grace.offset);
@@ -346,6 +381,12 @@ public:
             }
             for (const TabNote& note : column.notes) {
                 drawNote(note, centre);
+                if (note.string == 1) {
+                    topMarks_ = columnMarks_;
+                }
+            }
+            if (alone_) {
+                breath(column);
             }
             if (lanes_.wants(marks)) {
                 lanes_.column(marks, centre,
@@ -355,19 +396,251 @@ public:
         if (!rhythm_.empty()) {
             drawRhythm();
         }
-        // Fermatas go over the standard notation when the system has it (ADR-0085).
-        if (alone_) {
-            for (const TabColumn& column : columns_) {
-                core::Fermata held = core::Fermata::None;
-                for (const core::Beat* beat : column.beats) {
-                    held = std::max(held, beat->effects.fermata);
+    }
+
+private:
+    // The glyph of the break after a column, if any (ADR-0095).
+    [[nodiscard]] static std::optional<Glyph> breathGlyph(const TabColumn& column) {
+        for (const core::Beat* beat : column.beats) {
+            switch (beat->effects.breath) {
+            case core::Breath::Comma:
+                return Glyph::BreathMarkComma;
+            case core::Breath::Caesura:
+                return Glyph::Caesura;
+            case core::Breath::None:
+                break;
+            }
+        }
+        return std::nullopt;
+    }
+
+    // A breath mark or a caesura goes right of the column's ink, which then
+    // reaches over it so that the next beat makes room.
+    void makeRoomForBreath(TabColumn& column, ColumnInk& ink) const {
+        if (!alone_) {
+            return; // the standard notation has it
+        }
+        if (const std::optional<Glyph> mark = breathGlyph(column)) {
+            column.breath = ink.right + kBreathGap;
+            ink.right = column.breath + metrics(*mark).box.width();
+        }
+    }
+
+    void breath(const TabColumn& column) {
+        if (const std::optional<Glyph> mark = breathGlyph(column)) {
+            const BoundingBox& box = metrics(*mark).box;
+            const double foot = *mark == Glyph::Caesura ? kCaesuraTop : -kBreathRaise;
+            glyph(*mark, column.x + column.breath - box.southWest.x, foot + box.southWest.y,
+                  Role::Articulation);
+        }
+    }
+
+    // The fret the other note of `note`'s trill, mordent or turn is at, in
+    // parentheses, a turn's two in the order they are played; empty when it
+    // lies under the open string.
+    [[nodiscard]] std::string otherFret(const TabNote& note) const {
+        const core::NoteEffects& effects = note.note->effects;
+        std::string label;
+        const auto add = [&](int fret) {
+            if (fret >= 0) {
+                label += (label.empty() ? "(" : " ") + std::to_string(fret);
+            }
+        };
+        if (effects.trill.isTrill()) {
+            add(note.fret + effects.trill.semitones);
+        } else {
+            const core::KeySignature& key = song_.measureHeader(measureIndex_).keySignature;
+            const core::OrnamentSteps steps = core::ornamentSteps(effects.ornament);
+            for (std::size_t i = 0; i < steps.count; ++i) {
+                if (steps.steps[i] > 0) {
+                    add(note.fret + core::semitonesToNextStep(note.note->pitch, key));
+                } else if (steps.steps[i] < 0) {
+                    add(note.fret - core::semitonesToPreviousStep(note.note->pitch, key));
                 }
-                fermata(held, column.x + centreOf(column), false);
+            }
+        }
+        return label.empty() ? label : label + ")";
+    }
+
+    // A trill, a mordent or a turn of the column. Its sign is the standard
+    // notation's when the system has it: the tablature then adds only the fret
+    // the other note is at (ADR-0476).
+    void ornament(ColumnTechniques& marks, const TabColumn& column, double centre) {
+        const auto trilled = std::ranges::find_if(
+            column.notes, [](const TabNote& note) { return note.note->effects.trill.isTrill(); });
+        const auto found = trilled != column.notes.end()
+                               ? trilled
+                               : std::ranges::find_if(column.notes, [](const TabNote& note) {
+                                     return note.note->effects.ornament != core::Ornament::None;
+                                 });
+        if (found == column.notes.end()) {
+            return;
+        }
+        if (alone_ && trilled != column.notes.end()) {
+            marks.trillFret = found->fret + found->note->effects.trill.semitones;
+            return; // the lane writes both
+        }
+        double sign = 0.0; // half its width
+        if (alone_) {
+            marks.ornament = found->note->effects.ornament;
+            sign = widthOf(ornamentGlyph(marks.ornament)) * kOrnamentScale / 2;
+        }
+        std::string label = otherFret(*found);
+        if (label.empty()) {
+            return;
+        }
+        const double width = textWidth(label, kOtherFretSize);
+        const double left = alone_ ? centre + sign + kOtherFretGap : centre - width / 2;
+        otherFrets_.push_back(OtherFret{.left = left,
+                                        .right = left + width,
+                                        .sign = alone_ ? centre - sign : left,
+                                        .label = std::move(label),
+                                        .voice = found->voice,
+                                        .measure = measure_});
+        lanes_.use(Lane::Ornament);
+    }
+
+    // Keeps the articulations and the fermata of `column` for the end of the
+    // line; kNoMarks without any.
+    std::size_t overMarks(const TabColumn& column, double centre) {
+        OverMarks marks{.centre = centre, .measure = measure_};
+        bool staccato = false;
+        bool staccatissimo = false;
+        bool tenuto = false;
+        core::Accent accent = core::Accent::None;
+        for (const TabNote& note : column.notes) {
+            const core::NoteEffects& effects = note.note->effects;
+            const bool marked = effects.staccato || effects.staccatissimo || effects.tenuto ||
+                                effects.accent != core::Accent::None;
+            if (marked && marks.voice == 0) {
+                marks.voice = note.voice;
+            }
+            staccato = staccato || effects.staccato;
+            staccatissimo = staccatissimo || effects.staccatissimo;
+            tenuto = tenuto || effects.tenuto;
+            accent = std::max(accent, effects.accent);
+            marks.prebend =
+                marks.prebend || (!effects.bend.isEmpty() && bendShape(effects.bend).first);
+            if (note.string == 1) {
+                marks.edge = -capHeight(note.size) / 2;
+            }
+        }
+        for (const core::Beat* beat : column.beats) {
+            marks.fermata = std::max(marks.fermata, beat->effects.fermata);
+        }
+        // The dot nearest the number, the accent outside, as by a notehead.
+        const auto add = [&marks](Glyph mark) {
+            marks.articulations.at(marks.count++) = mark;
+        };
+        if (staccatissimo) {
+            add(Glyph::ArticStaccatissimoAbove);
+        } else if (staccato) {
+            add(Glyph::ArticStaccatoAbove);
+        }
+        if (tenuto) {
+            add(Glyph::ArticTenutoAbove);
+        }
+        if (accent != core::Accent::None) {
+            add(accent == core::Accent::Marcato ? Glyph::ArticMarcatoAbove
+                                                : Glyph::ArticAccentAbove);
+        }
+        if (marks.count == 0 && marks.fermata == core::Fermata::None) {
+            return kNoMarks;
+        }
+        overMarks_.push_back(marks);
+        return overMarks_.size() - 1;
+    }
+
+    // Lifts the marks at `index` over an arc on the top string and its letter.
+    void liftOverArc(std::size_t index) {
+        if (index != kNoMarks) {
+            overMarks_[index].edge = -(capHeight(kFretSize) / 2 + kArcGap + kArcHeight +
+                                       kArcLabelGap + capHeight(kArcLabelSize));
+        }
+    }
+
+    void drawOverMarks() {
+        for (const OverMarks& marks : overMarks_) {
+            measure_ = marks.measure;
+            const ScopedVoice scopedVoice(*this, marks.voice);
+            double y = marks.edge - kMarkGap;
+            for (const Glyph mark : std::span(marks.articulations).first(marks.count)) {
+                const BoundingBox& box = metrics(mark).box;
+                const double left = marks.prebend ? marks.centre - kPrebendGap - box.width()
+                                                  : marks.centre - box.width() / 2;
+                glyph(mark, left - box.southWest.x, y + box.southWest.y, Role::Articulation);
+                y -= box.height() + kMarkGap;
+            }
+        }
+        for (const OverMarks& marks : overMarks_) {
+            measure_ = marks.measure;
+            fermata(marks.fermata, marks.centre, false);
+        }
+        overMarks_.clear();
+        columnMarks_ = topMarks_ = kNoMarks;
+    }
+
+    // The other notes' frets in the placed lane of the ornaments, left out
+    // where the next one needs the room.
+    void drawOtherFrets() {
+        const double y = lanes_.bottom(Lane::Ornament) - kOtherFretBaseline;
+        double from = std::numeric_limits<double>::lowest();
+        for (std::size_t i = 0; i < otherFrets_.size(); ++i) {
+            OtherFret& fret = otherFrets_[i];
+            const bool signs = fret.sign < fret.left;
+            const bool cut = signs && i + 1 < otherFrets_.size() &&
+                             fret.right + kOtherFretClear > otherFrets_[i + 1].sign;
+            if (cut || fret.left < from) {
+                continue;
+            }
+            const ScopedVoice scopedVoice(*this, fret.voice);
+            measure_ = fret.measure;
+            text(std::move(fret.label), {fret.left, y}, kOtherFretSize, Role::Technique,
+                 TextAlign::Left);
+            from = fret.right + kOtherFretClear;
+        }
+        otherFrets_.clear();
+    }
+
+    // The ties the first notes of the next measure continue, cut at the end of
+    // the line.
+    void tiesOut(double end) {
+        const std::size_t next = measureIndex_ + 1;
+        if (next >= song_.measureCount()) {
+            return;
+        }
+        measure_ = measureIndex_;
+        const core::Measure& measure = staff_.measure(next);
+        for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+            const std::vector<core::Beat>& beats = measure.voices[v].beats;
+            if (beats.empty()) {
+                continue;
+            }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
+            for (const core::Note& note : beats.front().notes) {
+                if (!note.effects.tiedFromPrevious || !note.position || note.position->string < 1 ||
+                    static_cast<std::size_t>(note.position->string) >= last_.size()) {
+                    continue;
+                }
+                const std::optional<LastNote>& from =
+                    last_[static_cast<std::size_t>(note.position->string)];
+                if (from && from->fret == note.position->fret) {
+                    tie(note.position->string, from->centre + from->halfWidth * kArcInset, end);
+                }
             }
         }
     }
 
-private:
+    // A tie under the numbers it joins, as an arc over them is a hammer-on.
+    void tie(int string, double from, double to) {
+        if (to <= from) {
+            return;
+        }
+        const double y = kLineSpace * (string - 1) + capHeight(kFretSize) / 2 + kArcGap;
+        curve({from, y}, {to, y}, kArcHeight, defaults_.tieMidpointThickness,
+              defaults_.tieEndpointThickness, Role::Tie);
+    }
+
     // Chord symbols and beat text show over the standard notation when the
     // system has it, lyrics under it (ADR-0080, ADR-0081, ADR-0084).
     void collectAbove(std::size_t m, std::vector<ColumnInk>& ink) {
@@ -606,9 +879,11 @@ private:
             tab.text = "<" + harmonicFret(effects.harmonic, position.fret) + ">";
         }
         tab.size = size;
-        if (effects.ghost || effects.tiedFromPrevious) {
+        if (effects.ghost) {
             tab.text = "(" + tab.text + ")";
-            tab.size *= kParenthesizedScale;
+        }
+        if (effects.ghost || effects.tiedFromPrevious) {
+            tab.size *= kSoftScale;
         }
         tab.width = textWidth(tab.text, size);
         return tab;
@@ -623,6 +898,13 @@ private:
              true);
         const core::NoteEffects& effects = note.note->effects;
         std::optional<LastNote>& previous = last_[static_cast<std::size_t>(note.string)];
+        if (effects.tiedFromPrevious) {
+            const bool joined = previous && previous->fret == note.fret;
+            tie(note.string,
+                joined ? previous->centre + previous->halfWidth * kArcInset
+                       : centre - half - kTieStub,
+                centre - half * kArcInset);
+        }
         if (previous) {
             const bool slide = previous->slideOut == core::SlideOut::Shift ||
                                previous->slideOut == core::SlideOut::Legato;
@@ -641,6 +923,10 @@ private:
                 const double to = centre - half * kArcInset;
                 curve({from, arcY}, {to, arcY}, -kArcHeight, defaults_.slurMidpointThickness,
                       defaults_.slurEndpointThickness, Role::Slur);
+                if (note.string == 1) {
+                    liftOverArc(topMarks_);
+                    liftOverArc(columnMarks_);
+                }
                 if (effects.legatoFromPrevious && !slide && note.fret != previous->fret) {
                     text(note.fret > previous->fret ? "H" : "P",
                          {(from + to) / 2, arcY - kArcHeight - kArcLabelGap}, kArcLabelSize,
@@ -679,6 +965,8 @@ private:
     }
 
     void close(double width) override {
+        tiesOut(width - defaults_.thinBarlineThickness);
+        drawOverMarks();
         if (!lanes_.empty()) {
             const std::size_t next = measureIndex_ + 1;
             lanes_.place(list_, inkTop(), width,
@@ -690,6 +978,7 @@ private:
                 measure_ = bend.measure;
                 bendArrows(bend, tip);
             }
+            drawOtherFrets();
         }
         if (!aboveRow_.empty()) {
             aboveRow_.place(list_, inkTop(), width);
@@ -771,6 +1060,10 @@ private:
     std::vector<TabColumn> columns_;
     std::array<std::optional<LastNote>, core::Tuning::kMaxStrings + 1> last_{};
     std::vector<PendingBend> pendingBends_;
+    std::vector<OverMarks> overMarks_;
+    std::size_t columnMarks_ = kNoMarks; // the marks of the column being drawn
+    std::size_t topMarks_ = kNoMarks;    // of the last column with a note on the top string
+    std::vector<OtherFret> otherFrets_;
 };
 
 } // namespace

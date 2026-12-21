@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <ghostnote/audio/gp_bank.hpp>
+#include <ghostnote/core/song.hpp>
+
+namespace ghostnote::audio {
+struct GpChoice {
+    std::string id{};
+    std::string method{"fallback"};
+    GpVoice voice{};
+    bool kit = false;
+};
+/// Built exclusively from a user-authorised scan, never from score paths.
+class GpCatalog {
+public:
+    explicit GpCatalog(const LibraryScan& scan);
+    [[nodiscard]] GpChoice choose(const core::Instrument& instrument) const;
+    [[nodiscard]] std::expected<std::shared_ptr<const SfzBank>, std::string>
+    open(const GpChoice& choice) const;
+
+private:
+    struct Set {
+        std::string id;
+        std::vector<std::pair<std::string, std::string>> pieces;
+    };
+    std::map<std::string, std::filesystem::path> banks_;
+    std::map<std::string, Set> sets_;
+    std::map<std::string, std::vector<std::string>> aliases_;
+};
+struct GpRoute {
+    std::size_t track;
+    int program;
+    GpChoice choice;
+    std::string error{};
+};
+struct GpResolution {
+    std::shared_ptr<const SoundBank> bank;
+    std::vector<GpRoute> routes;
+    std::size_t sampleBytes = 0;
+};
+/// Prepare immutable routes on the loading worker. A missing resource keeps
+/// the caller's ordinary bank for just the affected part.
+[[nodiscard]] GpResolution resolveGpSounds(const core::Song& song, const LibraryScan& scan,
+                                           std::shared_ptr<const SoundBank> fallback);
+} // namespace ghostnote::audio

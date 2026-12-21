@@ -31,7 +31,7 @@ R8BRAIN = re.compile(r"^(CDSP|r8b)")
 
 THIRD_PARTY = {"Qt": QT, "JUCE": JUCE, "FluidSynth": FLUID, "libsndfile": SNDFILE, "pffft": PFFFT,
                "NeuralAmpModelerCore": NAM, "Eigen": EIGEN, "nlohmann-json": JSON, "r8brain": R8BRAIN,
-               "pugixml": re.compile(r"^pugixml")}
+               "pugixml": re.compile(r"^pugixml"), "yyjson": re.compile(r"^yyjson")}
 
 # (path prefix relative to src/, allowed Ghostnote modules, forbidden third-party patterns),
 # from the module table (module_table.py). The first matching prefix wins, so

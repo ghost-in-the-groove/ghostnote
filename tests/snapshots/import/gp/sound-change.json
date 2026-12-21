@@ -1,9 +1,7 @@
 {
  "format": "guitarpro",
  "out": null,
- "warnings": [
-  "Drums: instrument changes dropped (measure 2)"
- ],
+ "warnings": [],
  "song": {
   "format": "ghostnote",
   "formatVersion": 1,
@@ -29,6 +27,16 @@
     "instrument": {
      "name": "Clean Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "name": "Clean Guitar"
+      },
+      {
+       "program": 29,
+       "name": "Overdriven Guitar"
+      }
+     ],
      "midiProgram": 27,
      "writtenOffset": 12
     },
@@ -205,11 +213,37 @@
        }
       ],
       "levels": []
-     }
+     },
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Drums"
+      },
+      {
+       "program": 0,
+       "name": "Brushes"
+      }
+     ]
     },
     "mix": {
      "volume": 0.795
     },
+    "rigs": [
+     {
+      "id": 1,
+      "name": "Drums"
+     },
+     {
+      "id": 2,
+      "name": "Brushes"
+     }
+    ],
+    "rigChanges": [
+     {
+      "measure": 1,
+      "rig": 2
+     }
+    ],
     "staves": [
      {
       "clef": "percussion",

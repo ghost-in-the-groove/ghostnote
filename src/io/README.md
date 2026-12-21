@@ -1,5 +1,11 @@
 # ghostnote_io
 
+The Guitar Pro readers preserve portable instrument hints and the initial
+sound selection for opt-in local playback (ADR-0472). Native files retain
+the references across saves. Track-level RSE chains can supply the rig in
+older scores. Named GP5 processors use native defaults. Binary channel sends,
+EQ, static studio chains and supported master effects remain editable.
+
 The GPIF rig reader uses model-specific controls for the Top 30 combo,
 Screamer and Opto tremolo (ADR-0469). It maps them onto editable native
 processors. Their ranges are estimates. Bypass applies to the whole unit.

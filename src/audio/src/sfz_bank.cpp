@@ -194,11 +194,41 @@ public:
         }
     }
 
+    void configureDrums(const core::Instrument& instrument) {
+        if (!data_->program.percussion) {
+            return;
+        }
+        drums_ = std::make_unique<std::array<core::DrumLevel, 128>>();
+        for (std::size_t n = 0; n < drums_->size(); ++n) {
+            (*drums_)[n] = core::drumMix(instrument, static_cast<int>(n));
+        }
+    }
+    bool stereo() const noexcept override { return drums_ != nullptr; }
+    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
+        if (!drums_) {
+            render(left);
+            return;
+        }
+        for (Voice& voice : voices_) {
+            if (voice.stage == Stage::Off) {
+                continue;
+            }
+            const auto& level = (*drums_)[static_cast<std::size_t>(voice.key)];
+            const float pan = std::clamp(static_cast<float>(level.pan) * 0.01f, -1.0f, 1.0f);
+            play<true>(voice, left, right, pan);
+        }
+        frame_ += static_cast<std::int64_t>(left.size());
+    }
     void noteOn(int key, int velocity, Touch touch) noexcept override {
         noteOnString(key, velocity, touch, 0);
     }
 
     void noteOnString(int key, int velocity, Touch touch, int string) noexcept override {
+        noteOnAttack(key, velocity, touch, string, Attack::Auto);
+    }
+    void noteOnAttack(int key, int velocity, Touch touch, int string,
+                      Stroke stroke) noexcept override {
+        auto attack = stroke.type();
         if (!core::isMidi(key)) {
             return;
         }
@@ -212,12 +242,59 @@ public:
             played.stringController = static_cast<std::int8_t>(data_->stringController);
             played.string = static_cast<std::int8_t>(string);
         }
+        const auto ordinary = data_->program.defaultAttack;
+        if (ordinary != Attack::Auto) {
+            if (touch == Touch::Harmonic) {
+                attack = Attack::Harmonic;
+            } else if (attack == Attack::Auto) {
+                if (lastStroke_ != frame_) {
+                    alternate_ = lastStroke_ >= 0 && !alternate_;
+                    lastStroke_ = frame_;
+                }
+                attack = alternate_ && ordinary == Attack::Down     ? Attack::Up
+                         : alternate_ && ordinary == Attack::Finger ? Attack::Middle
+                                                                    : ordinary;
+            } else if (attack == Attack::Up || attack == Attack::Down) {
+                lastStroke_ = frame_;
+                alternate_ = attack == Attack::Up;
+            }
+            played.attack = attack;
+            if (attack == Attack::Harmonic) {
+                played.touch = Touch::Normal;
+            }
+        }
+        const Played requested = played;
         played.chance = random();
-        bool struck = strike(key, velocity, played, othersHeld);
-        if (!struck && played.stringController >= 0) {
-            // A string the bank does not cover uses its normal controller setting.
+        const auto tryStrike = [&] {
+            played.stringController = requested.stringController;
+            if (strike(key, velocity, played, othersHeld)) {
+                return true;
+            }
+            if (played.stringController < 0) {
+                return false;
+            }
+            // An unrecorded string uses the bank's default position.
             played.stringController = -1;
-            struck = strike(key, velocity, played, othersHeld);
+            return strike(key, velocity, played, othersHeld);
+        };
+        bool struck = tryStrike();
+        // A plucked guitar may have one finger take per string, while a
+        // bass can have separate index and middle takes.
+        if (!struck && played.attack == Attack::Middle && ordinary != Attack::Finger) {
+            played.attack = Attack::Finger;
+            struck = tryStrike();
+        }
+        if (!struck && ordinary != Attack::Auto && played.attack != ordinary) {
+            played.attack = ordinary;
+            played.touch = touch;
+            velocity = core::clampVelocity(velocity);
+            if (attack == Attack::Slap || attack == Attack::Pop) {
+                velocity = std::min(127, velocity + 16);
+            }
+            if (attack == Attack::Tap) {
+                velocity = std::max(1, velocity * 3 / 4);
+            }
+            struck = tryStrike();
         }
         if (!struck && played.touch != touch) {
             // The library's technique has nothing for this key: imitate it.
@@ -351,6 +428,8 @@ public:
         for (Voice& voice : voices_) {
             voice.stage = Stage::Off;
         }
+        lastStroke_ = -1;
+        alternate_ = false;
         keyDown_.fill(false);
         heldCount_ = 0;
     }
@@ -374,6 +453,7 @@ private:
     // library plays it), the keyswitch its regions answer to, and a
     // controller the library's technique turns up for it.
     struct Played {
+        Attack attack = Attack::Auto;
         Touch touch = Touch::Normal;
         std::int8_t stringController = -1;
         std::int8_t string = 0;
@@ -475,7 +555,7 @@ private:
     // controllers, keyswitch and turn in its round robin.
     bool matches(std::uint32_t r, const SfzRegion& region, int velocity,
                  const Played& played) noexcept {
-        if (velocity < region.loVel || velocity > region.hiVel) {
+        if (region.attack != played.attack || velocity < region.loVel || velocity > region.hiVel) {
             return false;
         }
         for (const SfzCcRange& range : region.ccRanges) {
@@ -676,6 +756,10 @@ private:
             gain *= 0.8;
             break;
         }
+        if (drums_) {
+            const auto& level = (*drums_)[static_cast<std::size_t>(key)];
+            gain *= level.mute ? 0.0 : level.volume * 0.01;
+        }
         voice.gain = static_cast<float>(gain);
         if (t60 > 0.0) {
             voice.dampCoefficient = coefficient(1e-3, t60 * rate_);
@@ -836,7 +920,10 @@ private:
         return std::isfinite(value) ? value : 0.0f;
     }
 
-    void play(Voice& voice, std::span<float> out) const noexcept {
+    template <bool Stereo = false>
+    void play(Voice& voice, std::span<float> out, std::span<float> right = {},
+              float pan = 0.0f) const noexcept {
+        std::size_t atRight = 0;
         const bool looping = voice.loops && (!voice.loopsHeld || voice.held);
         for (float& sample : out) {
             if (voice.frames == nullptr || !std::isfinite(voice.position) || voice.position < 0.0 ||
@@ -871,7 +958,12 @@ private:
                 voice.stage = Stage::Off;
                 return;
             }
-            sample += value;
+            if constexpr (Stereo) {
+                sample += value * (1.0f - pan) * 0.5f;
+                right[atRight++] += value * (1.0f + pan) * 0.5f;
+            } else {
+                sample += value;
+            }
             voice.damp *= voice.dampCoefficient;
             if (voice.glide > 0) {
                 voice.step = clampStep(voice.step * voice.stepFactor);
@@ -902,8 +994,11 @@ private:
 
     std::shared_ptr<const SfzData> data_;
     double rate_;
+    std::unique_ptr<std::array<core::DrumLevel, 128>> drums_;
     bool fretted_; ///< every note is picked: legato only when joined
     std::array<Voice, kVoices> voices_{};
+    std::int64_t lastStroke_ = -1;
+    bool alternate_ = false;
     std::vector<std::uint32_t> sequence_; ///< per region: notes it has matched
     std::array<int, core::kMidiValues> cc_{};
     int switch_ = -1;
@@ -1319,6 +1414,9 @@ std::shared_ptr<const SfzBank> SfzBank::with(std::shared_ptr<const SoundBank> ot
 }
 
 bool SfzBank::plays(const core::Instrument& instrument) const noexcept {
+    if (data_->program.percussion) {
+        return instrument.kind == core::InstrumentKind::Percussion;
+    }
     return sfzPlays(tracks_, instrument);
 }
 
@@ -1403,6 +1501,7 @@ std::unique_ptr<TrackSound> SfzBank::sound(const core::Instrument& instrument,
     const double safeRate = clampSampleRate(sampleRate);
     auto sound = std::make_unique<SfzSound>(data_, safeRate,
                                             instrument.kind == core::InstrumentKind::Fretted);
+    sound->configureDrums(instrument);
     if (const auto drive = drives(instrument)) {
         return drivenSound(std::move(sound), *drive, safeRate);
     }
@@ -1414,8 +1513,10 @@ std::unique_ptr<TrackSound> SfzBank::undrivenSound(const core::Instrument& instr
     if (!plays(instrument)) {
         return others_->undrivenSound(instrument, sampleRate);
     }
-    return std::make_unique<SfzSound>(data_, clampSampleRate(sampleRate),
-                                      instrument.kind == core::InstrumentKind::Fretted);
+    auto sound = std::make_unique<SfzSound>(data_, clampSampleRate(sampleRate),
+                                            instrument.kind == core::InstrumentKind::Fretted);
+    sound->configureDrums(instrument);
+    return sound;
 }
 
 std::string SfzBank::undrivenSoundName(const core::Instrument& instrument) const {

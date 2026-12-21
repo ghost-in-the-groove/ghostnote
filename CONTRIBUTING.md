@@ -53,7 +53,7 @@ Build output: `build/dev/` (executables in `build/dev/bin/`). Toolchain setup:
    | `src/audio/backend_juce` | std, core, files, audio, JUCE | Qt; JUCE in its public header |
    | `src/audio/backend_fluid` | std, core, files, audio, FluidSynth | Qt, JUCE; FluidSynth in its public header |
    | `src/audio/backend_nam` | std, core, files, audio, NeuralAmpModelerCore, Eigen, nlohmann-json, r8brain-free-src | Qt, JUCE, FluidSynth, libsndfile; NeuralAmpModelerCore, Eigen, nlohmann-json, r8brain in its public header |
-   | `src/audio/backend_sndfile` | std, core, files, audio, libsndfile, pugixml | Qt, JUCE, FluidSynth; libsndfile, pugixml in its public header |
+   | `src/audio/backend_sndfile` | std, core, files, audio, libsndfile, pugixml, yyjson | Qt, JUCE, FluidSynth; libsndfile, pugixml, yyjson in its public header |
    | `src/io` | std, core, files, miniz, pugixml, yyjson | Qt, JUCE |
    | `src/notation` | std, core, files, yyjson | Qt, JUCE |
    | `src/update` | std, core, yyjson | Qt, JUCE, FluidSynth |

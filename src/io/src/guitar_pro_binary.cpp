@@ -12,6 +12,7 @@
 
 #include "chord_pool.hpp"
 #include "gp_directions.hpp"
+#include "gp_rig.hpp"
 #include "import_budget.hpp"
 #include "import_sends.hpp"
 #include "key_index.hpp"
@@ -308,7 +309,29 @@ struct ChannelData {
 };
 
 constexpr std::size_t kReverbEffect = 1; // the place of the reverb among those four
-constexpr std::array<std::string_view, 4> kEffectNames{"chorus", "reverb", "phaser", "tremolo"};
+// GP5 stores signed tenths with the slider direction inverted. The
+// native equalizer offers a bell for each band and a separate output gain.
+template <std::size_t N>
+void addEqualizer(std::vector<core::Effect>& chain, const std::array<int, N>& sliders) {
+    if (std::ranges::all_of(sliders, [](int level) { return level == 0; })) {
+        return;
+    }
+    static constexpr std::array<double, 10> centres{31.5, 63,   125,  250,  500,
+                                                    1000, 2000, 4000, 8000, 16000};
+    static constexpr std::array<double, 3> tone{100, 800, 4000};
+    using E = core::EqParameter;
+    auto eq = core::Effect::of(core::EffectKind::Equalizer);
+    eq.values[E::kOutput] = -sliders.back() * 0.1;
+    for (std::size_t b = 0; b + 1 < N; ++b) {
+        if (!sliders[b]) {
+            continue;
+        }
+        eq.values[E::of(b, E::kShape)] = static_cast<double>(core::EqShape::Bell);
+        eq.values[E::of(b, E::kFrequency)] = N == 4 ? tone[b] : centres[b];
+        eq.values[E::of(b, E::kGain)] = -sliders[b] * 0.1;
+    }
+    chain.push_back(std::move(eq));
+}
 
 // A mix table's volume, balance, reverb or instrument (ADR-0208, ADR-0456): the
 // value it sets at its beat and how many of the voice's beats it takes to get there (0 at
@@ -332,6 +355,10 @@ struct Place {
 };
 
 struct TrackData {
+    std::string rseEffect{};
+    int rseInstrument = -1;
+    int rseBank = 0;
+    std::array<int, 4> equalizer{};
     std::string name;
     std::optional<core::Colour> colour; // as Guitar Pro shows the track (ADR-0419)
     bool percussion = false;
@@ -342,13 +369,8 @@ struct TrackData {
     int program = 0;
     std::vector<MixTableRead> mixTables; // volume and balance (ADR-0191, ADR-0194)
     detail::KeyIndex mixTableIndex;
-    // The channel's chorus, reverb, phaser and tremolo as the song starts and
-    // as the mix tables left them, and which of them a mix table changed
-    // (ADR-0347): the reverb is the track's send, and its changes are the
-    // track's send changes (ADR-0456); the rest are dropped.
     std::array<int, 4> effects{};
-    std::array<int, 4> effectsNow{};
-    std::array<bool, 4> effectsChanged{};
+    std::array<std::vector<MixTableRead>, 4> modulation{};
     std::vector<Measure> measures;
     std::array<std::array<StringState, kStrings>, 2> voices{};
     long long pitchSum = 0;
@@ -389,9 +411,8 @@ public:
         if (version_ >= 510) {
             in_.skip(4 + 4); // master volume and its companion
             // The master equalizer: ten bands and the gain, 0 for flat.
-            for (int i = 0; i < 11; ++i) {
-                const bool set = in_.i8() != 0;
-                masterEqualizer_ = masterEqualizer_ || set;
+            for (auto& slider : masterEqualizer_) {
+                slider = in_.i8();
             }
         }
         if (version_ >= 500) {
@@ -417,7 +438,7 @@ public:
         readChannels();
         if (version_ >= 500) {
             readDirections();
-            masterReverb_ = in_.i32() > 0;
+            masterReverb_ = std::clamp(in_.i32(), 0, 100);
         }
         const std::size_t measureCount = in_.count(budget_.budget().maxMeasures, "measures");
         const std::size_t trackCount = in_.count(budget_.budget().maxTracks, "tracks");
@@ -677,13 +698,22 @@ private:
         track.colour = core::Colour{.red = red, .green = green, .blue = blue};
         if (version_ >= 500) {
             // Display flags, sound settings and the RSE instrument.
-            in_.skip(4 + 1 + 12 + 12 + 12);
+            in_.skip(4 + 1 + 12 + 12);
+            track.rseInstrument = in_.i32();
+            in_.skip(4);
+            track.rseBank = in_.i32();
             if (version_ == 500) {
                 in_.skip(3);
             } else {
-                in_.skip(4 + 4);
-                (void)in_.intByteString(); // RSE effect
-                (void)in_.intByteString(); // RSE effect category
+                in_.skip(4);
+                for (auto& slider : track.equalizer) {
+                    slider = in_.i8();
+                }
+                const auto effect = trimmed(in_.intByteString());
+                const auto category = trimmed(in_.intByteString());
+                if (effect.size() + category.size() < 255) {
+                    track.rseEffect = trimmed(category + " " + effect);
+                }
             }
         }
         track.percussion = (flags & 0x01U) != 0 || channel == 10;
@@ -700,7 +730,6 @@ private:
             track.mix.volume = static_cast<double>(std::clamp(data.volume, 0, 16)) / 16.0;
             track.mix.pan = static_cast<double>(std::clamp(data.balance, 0, 16) - 8) / 8.0;
             track.effects = data.effects;
-            track.effectsNow = data.effects;
         }
         if (!track.percussion && stringCount >= 1 && stringCount <= kStrings) {
             const auto used = std::span(tuning).first(static_cast<std::size_t>(stringCount));
@@ -1041,19 +1070,15 @@ private:
                 in_.skip(1); // tempo hidden
             }
         }
-        // A mix table's chorus, phaser or tremolo that is not what the track
-        // has at that point is a change during the song, dropped; the
-        // reverb's is a change of the track's send.
-        for (std::size_t i = 0; i < track.effectsNow.size(); ++i) {
-            if (i == kReverbEffect) {
+        for (std::size_t i = 0; i < track.effects.size(); ++i) {
+            if (i == kReverbEffect || values[i + 2] < 0) {
                 continue;
             }
-            const int value = values[i + 2];
-            if (value >= 0) {
-                const int level = std::min(value, 16);
-                track.effectsChanged[i] = track.effectsChanged[i] || level != track.effectsNow[i];
-                track.effectsNow[i] = level;
-            }
+            track.modulation[i].push_back({.measure = m,
+                                           .offset = offset,
+                                           .voice = v,
+                                           .value = std::min(values[i + 2], 16) * 6.25,
+                                           .beats = std::max(0, transitions[i + 2])});
         }
         if (version_ >= 400) {
             in_.skip(1); // which tracks the changes apply to
@@ -1620,7 +1645,7 @@ private:
         for (std::size_t t = 0; t < tracks_.size(); ++t) {
             TrackData& track = tracks_[t];
             core::Track& written = song.track(t);
-            warnEffects(track);
+            importEffects(song, t, track);
             // A volume or pan that repeats the one in force stays (ADR-0194).
             detail::settleMix(song, t, mixChangesOf(track, song), warnings_,
                               core::MixSettling{.keepRepeatedLevels = true});
@@ -1650,26 +1675,84 @@ private:
         }
         placeLyrics(song);
         detail::addReverbForSends(song);
-        if (masterEqualizer_) {
-            warnings_.add({}, "master equalizer dropped");
+        std::vector<core::Effect> master;
+        addEqualizer(master, masterEqualizer_);
+        if (masterReverb_ > 0) {
+            auto room = core::Effect::of(core::EffectKind::Reverb);
+            room.values[core::ReverbParameter::kMix] = masterReverb_;
+            master.push_back(std::move(room));
         }
-        if (masterReverb_) {
-            warnings_.add({}, "master reverb dropped");
+        if (!master.empty()) {
+            song.setEffects(core::ChainPlace::ofBus(core::Bus::Master), std::move(master));
         }
         return song;
     }
 
-    // What a channel's four effects hold that the song has no place for
-    // (ADR-0347): its reverb is the track's send; the chorus, phaser and
-    // tremolo, and any of the four changing during the song, are dropped.
-    void warnEffects(const TrackData& track) {
-        for (std::size_t i = 0; i < track.effects.size(); ++i) {
-            if (i != kReverbEffect && track.effects[i] > 0) {
-                warnings_.add(track.name, std::format("{} dropped", kEffectNames[i]));
+    void importEffects(Song& song, std::size_t trackIndex, TrackData& track) {
+        using Kind = core::EffectKind;
+        if (auto rig = detail::legacyRig(track.rseEffect)) {
+            std::vector<core::Rig> rigs;
+            rigs.push_back(std::move(*rig));
+            song.setRigs(trackIndex, std::move(rigs));
+        }
+        std::vector<core::Effect> chain;
+        addEqualizer(chain, track.equalizer);
+        const auto add = [&](std::size_t slot, Kind kind, std::size_t parameter) {
+            auto& tables = track.modulation[slot];
+            if (track.effects[slot] <= 0 && tables.empty()) {
+                return;
             }
-            if (track.effectsChanged[i]) {
-                warnings_.add(track.name, std::format("{} changes dropped", kEffectNames[i]));
+            auto effect = core::Effect::of(kind);
+            double current = track.effects[slot] * 6.25;
+            effect.values[parameter] = current;
+            std::ranges::stable_sort(tables, [](const auto& a, const auto& b) {
+                return Place{a.measure, a.offset} < Place{b.measure, b.offset};
+            });
+            std::array<std::vector<std::size_t>, 2> next;
+            for (const auto& table : tables) {
+                const auto valid = [&](const Place& place) {
+                    return place.measure < song.measureCount() &&
+                           place.offset <
+                               song.measureHeader(place.measure).timeSignature.measureLength();
+                };
+                const Place at{table.measure, table.offset};
+                if (!valid(at)) {
+                    continue;
+                }
+                auto& changes = effect.changes;
+                while (!changes.empty() &&
+                       Place{changes.back().measure, changes.back().offset} >= at) {
+                    changes.pop_back();
+                }
+                if (table.beats > 0 && table.value != current) {
+                    auto& lookup = next[table.voice];
+                    if (lookup.empty()) {
+                        const auto count = track.measures.size();
+                        lookup.resize(count + 1, count);
+                        for (std::size_t m = count; m-- > 0;) {
+                            lookup[m] = track.measures[m].voices[table.voice].beats.empty()
+                                            ? lookup[m + 1]
+                                            : m;
+                        }
+                    }
+                    const auto end = endOfTransition(track, table, lookup);
+                    if (end > at && valid(end)) {
+                        changes.push_back({at.measure, at.offset, parameter, current, true});
+                        changes.push_back({end.measure, end.offset, parameter, table.value, false});
+                        current = table.value;
+                        continue;
+                    }
+                }
+                current = table.value;
+                changes.push_back({at.measure, at.offset, parameter, current, false});
             }
+            chain.push_back(std::move(effect));
+        };
+        add(0, Kind::Chorus, core::ChorusParameter::kMix);
+        add(2, Kind::Phaser, core::PhaserParameter::kMix);
+        add(3, Kind::Tremolo, core::TremoloParameter::kDepth);
+        if (!chain.empty()) {
+            song.setEffects(core::ChainPlace::ofTrack(trackIndex), std::move(chain));
         }
     }
 
@@ -1740,12 +1823,24 @@ private:
     }
 
     static core::Track trackFor(const TrackData& track) {
+        core::SharedOptional<core::GpSounds> sounds;
+        if (track.rseInstrument >= 0 || track.rseBank > 0 || !track.rseEffect.empty()) {
+            sounds = core::SharedOptional<core::GpSounds>(core::GpSounds{
+                {track.program,
+                 "GP5-" + std::to_string(track.rseInstrument) + "-" + std::to_string(track.rseBank),
+                 track.rseEffect.empty() ? track.name : track.rseEffect}});
+        }
+        if (!sounds && !track.name.empty() && track.name.size() <= 256) {
+            sounds = core::SharedOptional<core::GpSounds>(
+                core::GpSounds{{track.program, {}, track.name}});
+        }
         if (track.percussion) {
             return core::Track(track.name,
                                Instrument{.name = "Drums",
                                           .kind = InstrumentKind::Percussion,
                                           .midiProgram = 0,
-                                          .writtenOffset = 0},
+                                          .writtenOffset = 0,
+                                          .gpSounds = sounds},
                                {Staff(Clef::Percussion)});
         }
         InstrumentKind kind = detail::kindForProgram(track.program, false);
@@ -1766,27 +1861,32 @@ private:
                 Instrument{.name = name,
                            .kind = kind,
                            .midiProgram = track.program,
-                           .writtenOffset = core::kSemitonesPerOctave},
+                           .writtenOffset = core::kSemitonesPerOctave,
+                           .gpSounds = sounds},
                 {Staff(bass ? Clef::Bass8vb : Clef::Treble8vb, Tuning(strings), track.capo)});
         }
         if (kind == InstrumentKind::Fretted) {
             kind = InstrumentKind::Pitched; // no tuning to place the notes with
         }
         if (kind == InstrumentKind::Keyboard && needsGrandStaff(track)) {
-            return core::Track(
-                track.name,
-                Instrument{
-                    .name = name, .kind = kind, .midiProgram = track.program, .writtenOffset = 0},
-                {Staff(Clef::Treble), Staff(Clef::Bass)});
+            return core::Track(track.name,
+                               Instrument{.name = name,
+                                          .kind = kind,
+                                          .midiProgram = track.program,
+                                          .writtenOffset = 0,
+                                          .gpSounds = sounds},
+                               {Staff(Clef::Treble), Staff(Clef::Bass)});
         }
         // Other instruments: the clef that suits the notes.
         const bool low =
             track.noteCount > 0 && track.pitchSum < 60LL * static_cast<long long>(track.noteCount);
-        return core::Track(
-            track.name,
-            Instrument{
-                .name = name, .kind = kind, .midiProgram = track.program, .writtenOffset = 0},
-            {Staff(low ? Clef::Bass : Clef::Treble)});
+        return core::Track(track.name,
+                           Instrument{.name = name,
+                                      .kind = kind,
+                                      .midiProgram = track.program,
+                                      .writtenOffset = 0,
+                                      .gpSounds = sounds},
+                           {Staff(low ? Clef::Bass : Clef::Treble)});
     }
 
     ByteReader in_;
@@ -1800,9 +1900,9 @@ private:
     };
     std::int32_t lyricsTrack_ = 0;
     std::array<LyricsLine, 5> lyrics_{};
-    bool masterEqualizer_ = false;           // a Guitar Pro 5.10 master equalizer that is not flat
-    bool masterReverb_ = false;              // a master reverb above 0
-    std::array<ChannelData, 64> channels_{}; // four ports of sixteen MIDI channels
+    std::array<int, 11> masterEqualizer_{};
+    int masterReverb_ = 0;
+    std::array<ChannelData, 64> channels_{};              // four ports of sixteen MIDI channels
     std::array<int, detail::kGpDirections> directions_{}; // 0: none (Guitar Pro 3 and 4)
     std::vector<HeaderData> headers_;
     TripletFeel songFeel_ = TripletFeel::None; // Guitar Pro 3-4's, on every measure

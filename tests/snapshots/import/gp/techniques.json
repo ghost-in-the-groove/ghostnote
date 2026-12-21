@@ -57,6 +57,12 @@
     "instrument": {
      "name": "Overdriven Guitar",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 29,
+       "name": "Lead Guitar"
+      }
+     ],
      "midiProgram": 29,
      "writtenOffset": 12
     },

@@ -275,6 +275,14 @@
 <context>
     <name>AudioController</name>
     <message>
+        <source>Previous sound</source>
+        <translation>Sonido anterior</translation>
+    </message>
+    <message>
+        <source>Track %1 · %2</source>
+        <translation>Pista %1 · %2</translation>
+    </message>
+    <message>
         <source>The audio devices could not be listed: %1</source>
         <translation>No se pudieron listar los dispositivos de audio: %1</translation>
     </message>
@@ -10932,6 +10940,22 @@
 </context>
 <context>
     <name>SoundLibraries</name>
+    <message>
+        <source>Match Guitar Pro sounds by track</source>
+        <translation>Asignar sonidos de Guitar Pro por pista</translation>
+    </message>
+    <message>
+        <source>Match again</source>
+        <translation>Volver a asignar</translation>
+    </message>
+    <message>
+        <source>Matching local instruments…</source>
+        <translation>Buscando instrumentos locales…</translation>
+    </message>
+    <message>
+        <source>Use only banks you may play here. Turn off matching to choose instruments manually.</source>
+        <translation>Usa solo bancos que puedas reproducir aquí. Desactiva la asignación automática para elegir instrumentos manualmente.</translation>
+    </message>
     <message>
         <source>Add sound library folder</source>
         <translation>Añadir carpeta de bibliotecas de sonido</translation>

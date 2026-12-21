@@ -144,10 +144,13 @@ TEST_CASE("Guitar Pro: a guitar keeps its tuning, capo, fret positions and techn
     REQUIRE(song.trackCount() == 1);
     const core::Track& guitar = song.track(0);
     CHECK(guitar.name() == "Lead Guitar");
-    CHECK(guitar.instrument() == core::Instrument{.name = "Electric Guitar",
-                                                  .kind = core::InstrumentKind::Fretted,
-                                                  .midiProgram = 27,
-                                                  .writtenOffset = 12});
+    CHECK(guitar.instrument() ==
+          core::Instrument{.name = "Electric Guitar",
+                           .kind = core::InstrumentKind::Fretted,
+                           .midiProgram = 27,
+                           .writtenOffset = 12,
+                           .gpSounds = core::SharedOptional<core::GpSounds>(
+                               core::GpSounds{{27, {}, "Electric Guitar"}})});
     const core::Staff& staff = guitar.staff(0);
     CHECK(staff.clef() == core::Clef::Treble8vb);
     CHECK(staff.capo() == 2);
@@ -960,9 +963,12 @@ TEST_CASE("Guitar Pro: the result does not depend on the number of threads", "[i
 TEST_CASE("Guitar Pro: Sound automations are the track's sound changes", "[io][guitarpro][mix]") {
     const ImportResult result = load("sound-change.gp");
     const core::Song& song = result.song;
-    // The kit's sound is its own.
-    CHECK(result.warnings ==
-          std::vector<std::string>{"Drums: instrument changes dropped (measure 2)"});
+    // The kit keeps the stroke change without a melodic program change.
+    CHECK(result.warnings.empty());
+    REQUIRE(song.trackCount() == 2);
+    REQUIRE(song.track(1).rigChanges().size() == 1);
+    REQUIRE(song.track(1).rigs().size() == 2);
+    CHECK(song.track(1).rigs()[1].name == "Brushes");
     CHECK(core::validate(song).empty());
     REQUIRE(song.trackCount() == 2);
     // The one at the start is the instrument's sound; the one naming no sound

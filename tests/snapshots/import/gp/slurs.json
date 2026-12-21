@@ -26,6 +26,12 @@
     "instrument": {
      "name": "Flute",
      "kind": "pitched",
+     "gpSounds": [
+      {
+       "program": 73,
+       "name": "Flute"
+      }
+     ],
      "midiProgram": 73
     },
     "mix": {

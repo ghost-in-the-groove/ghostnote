@@ -34,6 +34,12 @@
     "instrument": {
      "name": "Acoustic Guitar (steel)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 25,
+       "name": "Guitar"
+      }
+     ],
      "midiProgram": 25,
      "writtenOffset": 12
     },

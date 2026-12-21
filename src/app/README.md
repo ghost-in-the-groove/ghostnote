@@ -2,6 +2,11 @@
 
 Qt Quick / QML user interface.
 
+In sound libraries, enable **Match Guitar Pro sounds by track** only for
+libraries you may use here. Reapply after changing folders. The controller
+prepares the selection on a worker and discards superseded requests.
+Turning it off restores manual choices (ADR-0472).
+
 Preferences > Audio > Find sound libraries opens `SoundLibraries.qml`.
 Its `LibraryDiscovery` (`src/sound_libraries.hpp`) lists candidates on
 a worker only while requested. Extra folders live in application settings.

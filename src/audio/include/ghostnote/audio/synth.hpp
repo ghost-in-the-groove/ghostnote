@@ -14,6 +14,29 @@ struct Instrument;
 
 namespace ghostnote::audio {
 
+/// The requested recorded attack, independent of muting and note duration.
+enum class Attack : std::uint8_t { Auto, Down, Up, Finger, Middle, Slap, Pop, Tap, Harmonic };
+
+/// Index 0 is the program's default. A named preset may override it even
+/// when two successive sounds use the same MIDI program.
+struct Stroke {
+    // Share the last byte of a note event between the attack and the preset.
+    constexpr Stroke(Attack requested = Attack::Auto) noexcept
+        : value_(static_cast<std::uint8_t>(requested)) {}
+    [[nodiscard]] constexpr Attack type() const noexcept {
+        return static_cast<Attack>(value_ & 15U);
+    }
+    [[nodiscard]] constexpr std::uint8_t preset() const noexcept { return value_ >> 4U; }
+    constexpr void setPreset(std::uint8_t index) noexcept {
+        value_ = static_cast<std::uint8_t>((value_ & 15U) | (static_cast<unsigned>(index) << 4U));
+    }
+    friend bool operator==(const Stroke&, const Stroke&) = default;
+
+private:
+    std::uint8_t value_;
+};
+static_assert(sizeof(Stroke) == 1 && static_cast<unsigned>(Attack::Harmonic) < 16);
+
 /// The sounds of the built-in synthesizer, one for each family of instruments.
 enum class Timbre : std::uint8_t {
     Piano,     ///< pianos and electric pianos: struck, decaying partials

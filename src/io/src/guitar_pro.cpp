@@ -629,9 +629,56 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
         }
     }
 
+    // Sound automations refer to a factory path, display name and role.
+    // Match that tuple in memory only. Never treat it as a file name.
+    std::string initial;
+    for (const auto event : track.child("Automations").children("Automation")) {
+        if (atStart(event) && trimmed(textOf(event.child("Type"))) == "Sound") {
+            initial = trimmed(textOf(event.child("Value")));
+        }
+    }
+    core::GpSounds references;
+    pugi::xml_node first = track.child("Sounds").child("Sound");
+    for (const auto sound : track.child("Sounds").children("Sound")) {
+        const auto label = trimmed(textOf(sound.child("Name")));
+        const bool selected =
+            !initial.empty() &&
+            initial == std::format("{};{};{}", trimmed(textOf(sound.child("Path"))), label,
+                                   trimmed(textOf(sound.child("Role"))));
+        if (selected) {
+            first = sound;
+        }
+        if (!selected && references.size() >= core::kMaxRigs) {
+            continue;
+        }
+        const auto rse = sound.child("RSE");
+        auto patch = trimmed(textOf(rse.child("SoundbankPatch")));
+        if (patch.empty()) {
+            patch = trimmed(textOf(rse.child("SoundbankSet")));
+        }
+        if (patch.empty()) {
+            patch = trimmed(textOf(rse.child("Soundbank")));
+        }
+        if (patch.size() > 512 || label.size() > 256) {
+            continue;
+        }
+        core::GpSound ref{core::clampMidi(intOf(sound.child("MIDI").child("Program"), 0)),
+                          std::move(patch),
+                          sound.child("Label") && textOf(sound.child("Label")).size() <= 256
+                              ? detail::rigNameOf(sound)
+                              : label};
+        if (selected) {
+            if (references.size() == core::kMaxRigs) {
+                references.pop_back();
+            }
+            references.insert(references.begin(), std::move(ref));
+        } else {
+            references.push_back(std::move(ref));
+        }
+    }
     int program = 0;
-    if (const pugi::xml_node sound = track.child("Sounds").child("Sound")) {
-        program = intOf(sound.child("MIDI").child("Program"), 0);
+    if (first) {
+        program = intOf(first.child("MIDI").child("Program"), 0);
     } else if (const pugi::xml_node midi = track.child("GeneralMidi")) {
         program = intOf(midi.child("Program"), 0);
     }
@@ -731,6 +778,29 @@ TrackLayout readTrack(pugi::xml_node track, std::size_t index,
     };
     if (!kit.sources.empty()) {
         layout.instrument.kit = core::SharedOptional<core::DrumKit>(std::move(kit));
+    }
+    if (!first) {
+        const auto rse = track.child("RSE");
+        auto patch = trimmed(textOf(rse.child("SoundbankPatch")));
+        if (patch.empty()) {
+            patch = trimmed(textOf(rse.child("Soundbank")));
+        }
+        if (patch.empty()) {
+            patch = track.child("Instrument").attribute("ref").value();
+        }
+        if (!patch.empty() && patch.size() <= 512) {
+            references.push_back({program, std::move(patch), {}});
+        }
+    }
+    if (!references.empty() && std::ranges::any_of(references, [](const auto& ref) {
+            return !ref.patch.empty() || !ref.name.empty();
+        })) {
+        if (layout.percussion) {
+            for (auto& ref : references) {
+                ref.program = 0;
+            }
+        }
+        layout.instrument.gpSounds = core::SharedOptional<core::GpSounds>(std::move(references));
     }
     layout.mix = mixOf(track);
     return layout;
@@ -1826,7 +1896,7 @@ public:
         readTempos(song);
         readMixChanges(song);
         readRigs(song);
-        warnMasterEffects();
+        readMasterEffects(song);
         readStaves(song, threads);
         placeFermatas(song);
         placeVerses(song);
@@ -2332,32 +2402,22 @@ private:
         return TripletFeel::None;
     }
 
-    /// The master chain of the Rhythm Section Engine (ADR-0347): an equaliser,
-    /// a compressor, a reverb and the master fader, each an effect named by
-    /// its id, with parameters from 0 to 1 whose scales Guitar Pro does not
-    /// publish, so none of them is mapped. A compressor or a reverb that is on,
-    /// and an equaliser that is on and not flat (the eleven values after its
-    /// first two, ten bands and the gain, at 0.5), are what the song loses;
-    /// Guitar Pro's own master chain, bypassed or flat, says nothing.
-    void warnMasterEffects() {
-        for (const pugi::xml_node effect :
-             root_.child("MasterTrack").child("RSE").child("Master").children("Effect")) {
-            if (effect.child("ByPass")) {
-                continue; // heard as if it were not there
-            }
-            const std::string id(effect.attribute("id").value());
-            if (id.contains("GraphicEQ")) {
-                const std::vector<double> bands = decimalsOf(textOf(effect.child("Parameters")));
-                const bool flat = std::ranges::all_of(
-                    bands | std::views::drop(2), [](double v) { return std::abs(v - 0.5) < 1e-3; });
-                if (!flat) {
-                    warnings_.add({}, "master equalizer dropped");
-                }
-            } else if (id.contains("Dynamic")) {
-                warnings_.add({}, "master compressor dropped");
-            } else if (id.contains("Reverb")) {
-                warnings_.add({}, "master reverb dropped");
-            }
+    static void applyStudio(Song& song, core::ChainPlace place, core::Rig& rig) {
+        std::vector<core::Effect> effects;
+        effects.reserve(rig.blocks.size());
+        for (auto& block : rig.blocks) {
+            effects.push_back(std::move(block.effect));
+        }
+        song.setEffects(place, std::move(effects));
+    }
+
+    void readMasterEffects(Song& song) {
+        auto studio = detail::masterChain(root_.child("MasterTrack").child("RSE").child("Master"));
+        for (const auto& id : studio.dropped) {
+            warnings_.add({}, std::format("master effect {} dropped", id));
+        }
+        if (studio.rig) {
+            applyStudio(song, core::ChainPlace::ofBus(core::Bus::Master), *studio.rig);
         }
     }
 
@@ -2437,7 +2497,13 @@ private:
                                    .value = mixValueOf(*parameter, value),
                                    .gradual = gradual});
             }
-            addSoundChanges(track, song, changes);
+            // A kit changes its recorded strokes via preset automation.
+            // A melodic Program event would reinterpret its drum keys.
+            const auto& instrument = song.track(index).instrument();
+            if (instrument.kind != InstrumentKind::Percussion || !instrument.gpSounds ||
+                instrument.gpSounds->size() < 2) {
+                addSoundChanges(track, song, changes);
+            }
             // Of several at a place the last written counts; a volume or pan
             // that repeats the one in force stays (ADR-0194).
             detail::settleMix(song, index++, changes, warnings_,
@@ -2503,6 +2569,11 @@ private:
         }
         if (!start) {
             start = track.child("Sounds").child("Sound");
+            // GP6 stores its single chain on the track itself.
+            if (!start && track.child("RSE").child("EffectChain")) {
+                start = track;
+                soundsByKey.emplace(keyOf(track), track);
+            }
         }
         std::ranges::stable_sort(switches, [](const Switch& a, const Switch& b) {
             return a.place.measure != b.place.measure ? a.place.measure < b.place.measure
@@ -2544,11 +2615,27 @@ private:
                 }
             }
         }
-        if (beyond && any) {
+        if (beyond) {
             warnings_.add(song.track(index).name(),
                           std::format("sounds beyond the {}th rig dropped", core::kMaxRigs));
         }
-        if (!any || !first) {
+        if (sounds.size() == 1 && sounds.front().second.studioOnly) {
+            applyStudio(song, core::ChainPlace::ofTrack(index), *sounds.front().second.rig);
+            return;
+        }
+        // Dry presets can also change the recorded instrument without a
+        // MIDI program change. Give them the same timing as the wet rigs.
+        bool switchesBank = false;
+        if (const auto& refs = song.track(index).instrument().gpSounds; refs && !changes.empty()) {
+            for (const auto& a : *refs) {
+                for (const auto& b : *refs) {
+                    if (a.program == b.program && (a.patch != b.patch || a.name != b.name)) {
+                        switchesBank = true;
+                    }
+                }
+            }
+        }
+        if ((!any && !switchesBank) || !first) {
             return;
         }
         std::vector<core::Rig> rigs;

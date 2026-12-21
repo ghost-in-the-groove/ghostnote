@@ -33,6 +33,12 @@
     "instrument": {
      "name": "Electric Guitar (clean)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "name": "Guitarra rítmica"
+      }
+     ],
      "midiProgram": 27,
      "writtenOffset": 12
     },

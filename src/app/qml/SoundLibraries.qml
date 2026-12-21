@@ -76,17 +76,42 @@ ColumnLayout {
 
     PlainLabel {
         Layout.fillWidth: true
-        visible: root.matches.some(entry => entry.format === "gp7bank")
+        visible: true
         wrapMode: Text.Wrap
         color: Theme.inkSoft
-        text: qsTr("Choose only Guitar Pro banks you may use here. Base replaces the SoundFont for pitched tracks. Guitar and bass choices take priority.")
+        text: root.playback.autoGp ? qsTr("Use only banks you may play here. Turn off matching to choose instruments manually.") : qsTr("Choose only Guitar Pro banks you may use here. Base replaces the SoundFont for pitched tracks. Guitar and bass choices take priority.")
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        TextButton {
+            objectName: "autoGpSounds"
+            checkable: true
+            checked: root.playback.autoGp
+            text: qsTr("Match Guitar Pro sounds by track")
+            onClicked: root.playback.autoGp = checked
+        }
+        TextButton {
+            visible: root.playback.autoGp
+            enabled: !root.playback.loadingSoundFont
+            text: qsTr("Match again")
+            onClicked: root.playback.refreshGpSounds()
+        }
+    }
+
+    PlainLabel {
+        Layout.fillWidth: true
+        visible: root.playback.autoGp
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: root.playback.loadingSoundFont ? qsTr("Matching local instruments…") : root.playback.gpReport
     }
 
     ListView {
         Layout.fillWidth: true
         Layout.preferredHeight: Math.min(contentHeight, 5 * Theme.panelRow)
         visible: count > 0
-        enabled: !discovery.busy && !root.playback.loadingSoundFont
+        enabled: !root.playback.autoGp && !discovery.busy && !root.playback.loadingSoundFont
         clip: true
         reuseItems: true
         model: root.matches

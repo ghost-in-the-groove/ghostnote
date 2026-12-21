@@ -39,6 +39,12 @@
     "instrument": {
      "name": "Electric Bass",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 33,
+       "name": "Electric Bass"
+      }
+     ],
      "midiProgram": 33,
      "writtenOffset": 12
     },
@@ -108,7 +114,13 @@
     "colour": "#e6a028",
     "instrument": {
      "name": "Grand Piano",
-     "kind": "keyboard"
+     "kind": "keyboard",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Grand Piano"
+      }
+     ]
     },
     "mix": {
      "volume": 0.795
@@ -295,7 +307,13 @@
        }
       ],
       "levels": []
-     }
+     },
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Drums"
+      }
+     ]
     },
     "mix": {
      "volume": 0.9
@@ -498,6 +516,12 @@
     "instrument": {
      "name": "Clarinet in Bb",
      "kind": "pitched",
+     "gpSounds": [
+      {
+       "program": 71,
+       "name": "Clarinet in Bb"
+      }
+     ],
      "midiProgram": 71,
      "writtenOffset": 2
     },

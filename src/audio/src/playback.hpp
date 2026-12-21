@@ -33,6 +33,7 @@ struct FrameEvent {
     int key = 60;
     std::int16_t velocity = 80;
     std::int8_t string = 0;
+    Stroke attack = Attack::Auto;
 };
 
 /// The sequence's events split by track, at frame round(t x rate). With
@@ -77,7 +78,8 @@ eventsByTrack(const Sequence& sequence, std::size_t tracks, double rate,
                                  .glide = event.glide,
                                  .key = event.key,
                                  .velocity = event.velocity,
-                                 .string = event.string});
+                                 .string = event.string,
+                                 .attack = event.attack});
         }
         changesUpTo(std::numeric_limits<std::int64_t>::max(), true);
     }
@@ -336,6 +338,7 @@ public:
                     .program = program_,
                     .touch = event.touch,
                     .string = event.string,
+                    .attack = event.attack,
                     .cents = 0};
             break;
         case EventKind::NoteOff:
@@ -366,7 +369,8 @@ public:
             if (programs) {
                 sound.changeProgram(note.program);
             }
-            sound.noteOnString(static_cast<int>(key), note.velocity, note.touch, note.string);
+            sound.noteOnAttack(static_cast<int>(key), note.velocity, note.touch, note.string,
+                               note.attack);
             if (note.cents != 0) {
                 sound.glide(static_cast<int>(key), note.cents, 0.0);
             }
@@ -384,6 +388,7 @@ private:
         std::uint8_t program = 0; ///< the program in force when it was struck
         Touch touch = Touch::Normal;
         std::int8_t string = 0;
+        Stroke attack = Attack::Auto;
         std::int16_t cents = 0; ///< where its pitch was moved to, from its key
     };
 
@@ -426,7 +431,7 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
         }
         switch (event.kind) {
         case EventKind::NoteOn:
-            synth.noteOnString(event.key, event.velocity, event.touch, event.string);
+            synth.noteOnAttack(event.key, event.velocity, event.touch, event.string, event.attack);
             break;
         case EventKind::NoteOff:
             synth.noteOff(event.key);

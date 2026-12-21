@@ -16,6 +16,12 @@ contents.
 builds the same playback indices without filesystem lookups. See
 [ADR-0471](../../docs/adr/0471-local-sample-banks.md) for limits and mapping.
 
+With explicit local matching, `resolveGpSounds()` prepares the track banks
+and kits before playback. The same routes serve offline rendering. Recorded
+pick directions, finger alternation, slap, pop and harmonics travel with
+the note. See [ADR-0472](../../docs/adr/0472-local-instrument-resolution.md)
+for priorities, fallback and memory limits.
+
 For string-specific SFZ samples set `label_cc71=StringNumber` under
 `<control>` (any free controller works). Use `locc71=1 hicc71=1` for the
 first string, `locc71=2 hicc71=2` for the second and so on. The string

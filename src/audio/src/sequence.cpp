@@ -126,7 +126,11 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
                           .track = track,
                           .key = note.strikeKey(),
                           .velocity = static_cast<std::int16_t>(note.velocity),
-                          .string = note.string});
+                          .string = note.string,
+                          .attack = note.bass == core::BassTechnique::Slap  ? Attack::Slap
+                                    : note.bass == core::BassTechnique::Pop ? Attack::Pop
+                                    : note.bass == core::BassTechnique::Tap ? Attack::Tap
+                                                                            : note.pick});
         struck[key] = note.start;
         ++count;
     }
@@ -291,6 +295,7 @@ struct Articulation {
     std::size_t measure = 0; // where the note is written: a measure repeat's source (ADR-0211)
     core::NoteVelocity velocityOverride{};
     core::NoteTiming timingOverride{};
+    Attack pick = Attack::Auto;
     core::BassTechnique bass = core::BassTechnique::None; // of its beat, graces included
 };
 
@@ -475,6 +480,22 @@ int harmonicKey(const core::Note& note, int key) {
     return sounding >= 0 && sounding < kKeys ? sounding : key;
 }
 
+Attack strokeOf(const core::BeatEffects& beat, const core::NoteEffects& effects) {
+    if (beat.pickStroke != core::PickStroke::None) {
+        return beat.pickStroke == core::PickStroke::Up ? Attack::Up : Attack::Down;
+    }
+    if (effects.pluck == core::Finger::Middle) {
+        return Attack::Middle;
+    }
+    if (effects.pluck != core::Finger::None) {
+        return Attack::Finger;
+    }
+    if (beat.strum != core::Strum::None) {
+        return beat.strum == core::Strum::Up ? Attack::Up : Attack::Down;
+    }
+    return Attack::Auto;
+}
+
 Articulation articulationOf(const core::Song& song, const core::SoundingNote& sounding) {
     const core::Track& track = song.track(sounding.track);
     const core::Beat& beat = core::beatOf(song, sounding);
@@ -496,6 +517,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
                             core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
                         .velocityOverride = effects.velocity,
                         .timingOverride = effects.timing,
+                        .pick = strokeOf(beatEffects, effects),
                         .bass = beat.effects.bassTechnique};
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
@@ -1116,6 +1138,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .string = static_cast<std::int8_t>(articulation.string),
                               .velocityOverride = articulation.velocityOverride,
                               .bass = articulation.bass,
+                              .pick = articulation.pick,
                               .drumArticulation = articulation.drumArticulation};
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start = base + timing.start;
@@ -1206,6 +1229,13 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                         at < articulation.ornamentNotes
                             ? std::clamp(articulation.key + articulation.ornament[at], 0, kKeys - 1)
                             : articulation.key;
+                }
+                if (r > 0 && articulation.tremolo > Fraction(0)) {
+                    if (attack.pick == Attack::Up) {
+                        attack.pick = Attack::Down;
+                    } else if (attack.pick == Attack::Down) {
+                        attack.pick = Attack::Up;
+                    }
                 }
                 notes_.push_back(attack);
                 writtenAs.push_back(i);
@@ -1502,6 +1532,43 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // asked for (events()).
     for (const std::vector<NoteEvent>& track : tracks) {
         eventCount_ += track.size();
+    }
+    // The existing rig lanes already include repeats, jumps and tempo.
+    // Mark only those tracks which switch between named local instruments.
+    for (std::size_t t = 0; t < rigLanes_.size(); ++t) {
+        const auto& track = song.track(t);
+        const auto& refs = track.instrument().gpSounds;
+        if (!refs || refs->size() < 2 || rigLanes_[t].empty()) {
+            continue;
+        }
+        std::vector<std::pair<double, std::uint8_t>> choices;
+        for (const auto& lane : rigLanes_[t]) {
+            const auto* rig = core::findRig(track.rigs(), lane.rig);
+            if (!rig) {
+                continue;
+            }
+            const auto ref = std::ranges::find(*refs, rig->name, &core::GpSound::name);
+            const auto preset = ref == refs->end() ? 0 : 1 + std::distance(refs->begin(), ref);
+            for (const auto& point : lane.points) {
+                if (point.value > 0.5) {
+                    choices.emplace_back(point.time, static_cast<std::uint8_t>(preset));
+                }
+            }
+        }
+        std::ranges::sort(choices);
+        std::size_t next = 0;
+        for (auto& event : tracks[t]) {
+            if (event.kind != EventKind::NoteOn) {
+                continue;
+            }
+            while (next < choices.size() && choices[next].first <= event.time) {
+                ++next;
+            }
+            static_assert(core::kMaxRigs < 16);
+            if (next) {
+                event.attack.setPreset(choices[next - 1].second);
+            }
+        }
     }
     trackEvents_ = std::move(tracks);
 

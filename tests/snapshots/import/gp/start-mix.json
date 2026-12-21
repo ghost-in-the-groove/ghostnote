@@ -30,6 +30,12 @@
     "instrument": {
      "name": "Electric Guitar (clean)",
      "kind": "fretted",
+     "gpSounds": [
+      {
+       "program": 27,
+       "name": "Guitar"
+      }
+     ],
      "midiProgram": 29,
      "writtenOffset": 12
     },
@@ -153,7 +159,13 @@
     "colour": "#e07b24",
     "instrument": {
      "name": "Drums",
-     "kind": "percussion"
+     "kind": "percussion",
+     "gpSounds": [
+      {
+       "program": 0,
+       "name": "Drums"
+      }
+     ]
     },
     "mix": {
      "volume": 0.8125

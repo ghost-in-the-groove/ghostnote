@@ -3,6 +3,7 @@
 // read into regions that say which sample a key and velocity play and how.
 #pragma once
 
+#include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/midi.hpp>
 
 #include <algorithm>
@@ -73,6 +74,7 @@ struct SfzCcModulation {
 /// One region: a sample and the keys, velocities and controllers that play
 /// it, with the opcodes of its headers above folded in.
 struct SfzRegion {
+    Attack attack = Attack::Auto;
     /// The sample's path as the file writes it, with `default_path` in front
     /// and `/` between folders, or a generator ("*sine", "*silence").
     std::string sample;
@@ -233,6 +235,8 @@ struct SfzCoverage {
 /// An SFZ instrument as written: its regions, in file order.
 struct SfzProgram {
     std::vector<SfzRegion> regions;
+    Attack defaultAttack = Attack::Auto;
+    bool percussion = false;
     /// Controller values before any is sent (`set_ccN`), 0 when unset.
     std::array<int, core::kMidiValues> ccDefaults{};
     /// Controller names (`label_ccN`), empty when unnamed.

@@ -163,7 +163,9 @@ TEST_CASE("Guitar Pro 5: a guitar keeps its tuning, capo, fret positions and tec
     CHECK(guitar.instrument() == core::Instrument{.name = "Overdriven Guitar",
                                                   .kind = core::InstrumentKind::Fretted,
                                                   .midiProgram = 29,
-                                                  .writtenOffset = 12});
+                                                  .writtenOffset = 12,
+                                                  .gpSounds = core::SharedOptional<core::GpSounds>(
+                                                      core::GpSounds{{29, {}, "Lead Guitar"}})});
     const core::Staff& staff = guitar.staff(0);
     CHECK(staff.clef() == core::Clef::Treble8vb);
     CHECK(staff.capo() == 2);
@@ -504,7 +506,9 @@ TEST_CASE("Guitar Pro 4: a band keeps its instruments, drums and tempo changes",
     CHECK(bass.instrument() == core::Instrument{.name = "Electric Bass (finger)",
                                                 .kind = core::InstrumentKind::Fretted,
                                                 .midiProgram = 33,
-                                                .writtenOffset = 12});
+                                                .writtenOffset = 12,
+                                                .gpSounds = core::SharedOptional<core::GpSounds>(
+                                                    core::GpSounds{{33, {}, "Bass"}})});
     CHECK(bass.staff(0).clef() == core::Clef::Bass8vb);
     CHECK(bass.staff(0).tuning()->toString() == "E1 A1 D2 G2");
     const auto& bassBar = bass.staff(0).measure(0).voices[0].beats;
@@ -541,7 +545,9 @@ TEST_CASE("Guitar Pro 4: a band keeps its instruments, drums and tempo changes",
     CHECK(melody.instrument() == core::Instrument{.name = "Flute",
                                                   .kind = core::InstrumentKind::Pitched,
                                                   .midiProgram = 73,
-                                                  .writtenOffset = 0});
+                                                  .writtenOffset = 0,
+                                                  .gpSounds = core::SharedOptional<core::GpSounds>(
+                                                      core::GpSounds{{73, {}, "Melody"}})});
     const auto& tune = melody.staff(0).measure(0).voices[0].beats;
     CHECK(tune[1].notes[0].effects.vibrato == core::Vibrato::Slight);
     CHECK(tune[2].notes[0].effects.bend ==

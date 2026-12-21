@@ -44,75 +44,117 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Snapshots")
 
-    Flow {
-        id: flow
-
-        width: parent.width
-        spacing: 6
-
-        PlainLabel {
-            height: Theme.toolSmall
+    component Scene: AbstractButton {
+        id: scene
+        required property bool on
+        required property string tip
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.checked: on
+        ToolTip.text: tip
+        ToolTip.visible: hovered
+        ToolTip.delay: Theme.tipDelay
+        onActiveFocusChanged: {
+            if (activeFocus)
+                strip.contentX = Math.max(0, Math.min(x, Math.max(strip.contentX, x + width - strip.width)));
+        }
+        height: 30
+        width: Math.min(140, Math.max(60, Math.ceil(contentItem.implicitWidth) + 32))
+        contentItem: PlainLabel {
+            text: scene.text
+            color: scene.on ? "#0e1a18" : RigIcons.silver
+            font.pixelSize: Theme.fontBody
+            font.bold: true
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: qsTr("Snapshots")
-            font.pixelSize: Theme.fontSmall
-            color: Theme.inkSoft
-            Accessible.ignored: true
         }
-        Chip {
-            objectName: "snapshotRig"
-            text: qsTr("Rig")
-            on: root.editor.snapshot < 0
-            tip: qsTr("The rig as it stands, without a snapshot")
-            Accessible.name: root.editor.snapshot < 0 ? qsTr("Rig, shown") : qsTr("Rig")
-            onClicked: root.editor.pickSnapshot(-1)
+        background: Rectangle {
+            radius: 5
+            color: scene.on ? RigIcons.mint : scene.hovered ? Theme.nightHover : "transparent"
+            border.color: scene.visualFocus ? Theme.pearl : "transparent"
         }
-        Repeater {
-            model: root.editor.snapshots
+    }
 
-            delegate: Chip {
-                id: chip
+    Rectangle {
+        id: flow
+        width: Math.min(root.width, slots.implicitWidth + 8)
+        height: 38
+        anchors.horizontalCenter: parent.horizontalCenter
+        color: RigIcons.well
+        border.color: RigIcons.edge
+        radius: 8
+        Flickable {
+            id: strip
+            anchors.fill: parent
+            anchors.margins: 4
+            clip: true
+            contentWidth: slots.implicitWidth
+            contentHeight: height
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.horizontal: ScrollBar {
+                height: 3
+            }
 
-                required property var modelData
+            Row {
+                id: slots
+                spacing: 3
 
-                objectName: "snapshotChip"
-                text: modelData.name
-                on: modelData.shown
-                tip: modelData.playing ? qsTr("%1: the song plays it here").arg(modelData.name)
-                                       : modelData.name
-                Accessible.name: modelData.playing
-                                 ? qsTr("Snapshot %1, the song plays it here").arg(modelData.name)
-                                 : qsTr("Snapshot %1").arg(modelData.name)
-                onClicked: root.editor.pickSnapshot(modelData.slot)
-                Keys.onMenuPressed: root.openMenu(modelData.slot, chip)
-
-                TapHandler {
-                    acceptedButtons: Qt.RightButton
-                    onTapped: root.openMenu(chip.modelData.slot, chip)
+                Scene {
+                    objectName: "snapshotRig"
+                    text: qsTr("Rig")
+                    on: root.editor.snapshot < 0
+                    tip: qsTr("The rig as it stands, without a snapshot")
+                    Accessible.name: root.editor.snapshot < 0 ? qsTr("Rig, shown") : qsTr("Rig")
+                    onClicked: root.editor.pickSnapshot(-1)
                 }
-                // The one the song plays at the caret.
-                Rectangle {
-                    visible: chip.modelData.playing
-                    x: chip.width - width - 3
-                    y: 3
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: Theme.accentInk
-                    Accessible.ignored: true
+                Repeater {
+                    model: root.editor.snapshots
+
+                    delegate: Scene {
+                        id: chip
+
+                        required property var modelData
+
+                        objectName: "snapshotChip"
+                        text: modelData.name
+                        on: modelData.shown
+                        tip: modelData.playing ? qsTr("%1: the song plays it here").arg(modelData.name) : modelData.name
+                        Accessible.name: modelData.playing ? qsTr("Snapshot %1, the song plays it here").arg(modelData.name) : qsTr("Snapshot %1").arg(modelData.name)
+                        onClicked: root.editor.pickSnapshot(modelData.slot)
+                        Keys.onMenuPressed: root.openMenu(modelData.slot, chip)
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: root.openMenu(chip.modelData.slot, chip)
+                        }
+                        // The one the song plays at the caret.
+                        Rectangle {
+                            visible: chip.modelData.playing
+                            x: chip.width - width - 3
+                            y: 3
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: chip.on ? RigIcons.well : RigIcons.mint
+                            Accessible.ignored: true
+                        }
+                    }
+                }
+                IconButton {
+                    objectName: "snapshotStore"
+                    nightBar: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconPath: Icons.plus
+                    implicitWidth: Theme.toolSmall
+                    implicitHeight: Theme.toolSmall
+                    enabled: root.editor.canStore
+                    tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot") : root.editor.storeReason
+                    Accessible.name: qsTr("Store a snapshot")
+                    Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
+                    onClicked: root.editor.storeSnapshot()
                 }
             }
-        }
-        IconButton {
-            objectName: "snapshotStore"
-            iconPath: Icons.plus
-            implicitWidth: Theme.toolSmall
-            implicitHeight: Theme.toolSmall
-            enabled: root.editor.canStore
-            tip: root.editor.canStore ? qsTr("Store the rig as it stands as a snapshot")
-                                      : root.editor.storeReason
-            Accessible.name: qsTr("Store a snapshot")
-            Accessible.description: root.editor.canStore ? "" : root.editor.storeReason
-            onClicked: root.editor.storeSnapshot()
         }
     }
 
@@ -123,7 +165,8 @@ Item {
         objectName: "snapshotNotice"
         visible: root.editor.heardInstead.length > 0
         y: flow.height + 4
-        width: Math.min(parent.width, noticeRow.implicitWidth + 16)
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(root.parent.width - 16, noticeRow.implicitWidth + 16)
         height: noticeRow.implicitHeight + 8
         radius: Theme.radiusSmall
         color: Theme.accentWash

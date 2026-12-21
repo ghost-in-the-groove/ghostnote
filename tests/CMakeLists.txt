@@ -154,6 +154,7 @@ if(TARGET ghostnote)
   set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/app/serial_tests.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/app/sound_files_tests.cmake")
+  target_sources(ghostnote_app_tests PRIVATE rig/test_rig_surface.cpp)
   set_target_properties(ghostnote_app_tests PROPERTIES AUTOMOC ON)
   add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
   target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)

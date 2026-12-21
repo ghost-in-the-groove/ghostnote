@@ -2,6 +2,7 @@
 #include "rig_editor.hpp"
 
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
@@ -112,6 +113,10 @@ void RigEditor::setAudio(AudioController* audio) {
         }
     }
     audioAsked_ = false;
+    if (direct_) {
+        direct_ = false;
+        emit directChanged();
+    }
     audio_ = audio;
     if (files_) {
         files_->setAudio(audio_);
@@ -123,6 +128,10 @@ void RigEditor::setAudio(AudioController* audio) {
         connect(audio_, &AudioController::auditionChanged, this, [this] {
             if (audioAsked_ && audio_ && !audio_->auditioning()) {
                 audioAsked_ = false;
+                if (direct_) {
+                    direct_ = false;
+                    emit directChanged();
+                }
                 if (pick_) {
                     pick_.reset();
                     sync();
@@ -368,6 +377,10 @@ void RigEditor::sync() {
     }
     const bool placeMoved = shown != shown_;
     if (placeMoved) {
+        if (direct_) {
+            direct_ = false;
+            emit directChanged();
+        }
         letAllGo(); // the knobs of the rig that goes
         touched_ = false;
     }
@@ -657,13 +670,32 @@ bool RigEditor::touchedGives() const {
     return touchedKnob_.isEmpty() && touchedHeld();
 }
 
+void RigEditor::setDirect(bool direct) {
+    direct = direct && audio_ && shown_ && !browsing_;
+    if (direct == direct_) {
+        return;
+    }
+    letAllGo();
+    direct_ = direct;
+    syncAudition(rigNow());
+    emit directChanged();
+}
+
 void RigEditor::syncAudition(const core::Rig* rig) {
     // A knob turned in it asks for its own (hearInAudition()); the song's edit
     // that ends the gesture asks again by restoreAudition().
     if (!audio_ || hearingAudition_ > 0) {
         return;
     }
-    if (pick_ && rig != nullptr && shown_) {
+    if (direct_ && rig != nullptr && shown_) {
+        // An empty rig passes the track's instrument through. Keep the song
+        // and the snapshot picked for the return trip untouched.
+        core::Rig dry;
+        dry.id = rig->id;
+        dry.name = rig->name;
+        audio_->auditionRig(static_cast<int>(shown_->track), std::move(dry), std::nullopt);
+        audioAsked_ = true;
+    } else if (pick_ && rig != nullptr && shown_) {
         audio_->auditionRig(static_cast<int>(shown_->track), *rig, snapshot_);
         audioAsked_ = true;
     } else if (audioAsked_) {
@@ -673,7 +705,7 @@ void RigEditor::syncAudition(const core::Rig* rig) {
 }
 
 bool RigEditor::hearInAudition(std::optional<core::Rig> heard) {
-    if (!audio_ || instead_.isEmpty() || !shown_ || !heard) {
+    if (direct_ || !audio_ || instead_.isEmpty() || !shown_ || !heard) {
         return false;
     }
     hearingAudition_ = 1;
@@ -1133,6 +1165,28 @@ bool RigEditor::add(const QString& kind, int part) {
         setCurrent(rowOfId(fresh));
     }
     return added;
+}
+
+bool RigEditor::chooseCabinet(int index) {
+    const auto* rig = rigNow();
+    if (!rig || index < 0 || static_cast<std::size_t>(index) >= core::builtinCabinets().size()) {
+        return false;
+    }
+    const auto id = static_cast<core::RigBlockId>(surfaceTarget(QStringLiteral("cabinet")));
+    const auto asset = core::builtinCabinetAsset(static_cast<std::size_t>(index));
+    const auto next = rig->nextBlock;
+    const bool changed = edit([&](const core::Song& song, std::size_t track, core::RigId of) {
+        if (id != 0) {
+            return core::setRigBlockFile(song, track, of, id, 0, asset);
+        }
+        const auto place = rigStrip(*rig).firstFrom(StripSection::AfterAmp);
+        return core::addRigBlock(song, track, of, core::EffectKind::Cabinet,
+                                 place ? blockAt(*place) : std::nullopt, asset);
+    });
+    if (changed) {
+        setCurrent(rowOfId(id != 0 ? id : next));
+    }
+    return changed;
 }
 
 void RigEditor::remove(int row) {
@@ -1660,6 +1714,9 @@ void RigEditor::setBrowsing(bool on) {
     if (browsing_ == on && (on || !saving_)) {
         return;
     }
+    if (on) {
+        setDirect(false);
+    }
     browsing_ = on;
     if (!on) {
         saving_ = false;
@@ -1671,6 +1728,7 @@ void RigEditor::browse(bool save) {
     if (!ready_) {
         return;
     }
+    setDirect(false);
     saving_ = save && shown_.has_value();
     browsing_ = true;
     emit browsingChanged();
@@ -1971,6 +2029,9 @@ bool RigEditor::editBand(const BandEdit& wanted) {
 // ---- The view kept ---------------------------------------------------------------------
 
 QString RigEditor::view() const {
+    if (freeView_) {
+        return QStringLiteral("free:%1").arg(openId());
+    }
     if (board_) {
         return QStringLiteral("board:%1").arg(openId());
     }
@@ -1981,14 +2042,28 @@ void RigEditor::setView(const QString& view) {
     const qsizetype colon = view.lastIndexOf(QLatin1Char(':'));
     bool number = false;
     const uint id = colon > 0 ? view.mid(colon + 1).toUInt(&number) : 0U;
-    setBoard(colon > 0 && view.startsWith(QLatin1String("board")));
+    if (colon > 0 && view.startsWith(QLatin1String("free"))) {
+        setFreeView(true);
+    } else {
+        setBoard(colon > 0 && view.startsWith(QLatin1String("board")));
+    }
     setOpenId(number && id > 0 ? static_cast<int>(id) : 0);
 }
 
+void RigEditor::setFreeView(bool free) {
+    if (freeView_ != free) {
+        freeView_ = free;
+        board_ = false;
+        emit boardChanged();
+        emit viewChanged();
+    }
+}
+
 void RigEditor::setBoard(bool board) {
-    if (board_ == board) {
+    if (!freeView_ && board_ == board) {
         return;
     }
+    freeView_ = false;
     board_ = board;
     emit boardChanged();
     emit viewChanged();

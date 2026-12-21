@@ -8842,6 +8842,230 @@
     </message>
 </context>
 <context>
+    <name>RigCatalog</name>
+    <message>
+        <source>Find a block</source>
+        <translation>Buscar un bloque</translation>
+    </message>
+    <message>
+        <source>No matching blocks</source>
+        <translation>No se han encontrado bloques</translation>
+    </message>
+</context>
+<context>
+    <name>RigDial</name>
+    <message>
+        <source>Thr.</source>
+        <translation>Umb.</translation>
+    </message>
+    <message>
+        <source>Atk.</source>
+        <translation>Atq.</translation>
+    </message>
+    <message>
+        <source>Rel.</source>
+        <translation>Rel.</translation>
+    </message>
+    <message>
+        <source>Fdbk.</source>
+        <translation>Rep.</translation>
+    </message>
+    <message>
+        <source>Tone</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Bass</source>
+        <translation>Graves</translation>
+    </message>
+    <message>
+        <source>Middle</source>
+        <translation>Medios</translation>
+    </message>
+    <message>
+        <source>Treble</source>
+        <translation>Agudos</translation>
+    </message>
+    <message>
+        <source>Presence</source>
+        <translation>Presencia</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Ratio</source>
+        <translation>Ratio</translation>
+    </message>
+    <message>
+        <source>Tail</source>
+        <translation>Cola</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tiempo</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>Gain</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivel</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Controlled by a rig macro</source>
+        <translation>Lo controla una macro del rig</translation>
+    </message>
+    <message>
+        <source>Drag vertically to adjust. Double-click to reset.</source>
+        <translation>Arrastra en vertical para ajustar. Doble clic para restablecer.</translation>
+    </message>
+    <message>
+        <source>Macro %1</source>
+        <translation>Macro %1</translation>
+    </message>
+</context>
+<context>
+    <name>RigHardware</name>
+    <message>
+        <source>Drag to move. Press Enter to edit or Space to bypass.</source>
+        <translation>Arrastra para mover. Pulsa Intro para editar o Espacio para desactivar.</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Previous amplifier</source>
+        <translation>Amplificador anterior</translation>
+    </message>
+    <message>
+        <source>Choose a NAM file</source>
+        <translation>Elegir archivo NAM</translation>
+    </message>
+    <message>
+        <source>Choose a circuit</source>
+        <translation>Elegir circuito</translation>
+    </message>
+    <message>
+        <source>Next amplifier</source>
+        <translation>Amplificador siguiente</translation>
+    </message>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Light crunch</source>
+        <translation>Crunch suave</translation>
+    </message>
+    <message>
+        <source>Classic crunch</source>
+        <translation>Crunch clásico</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Alta ganancia</translation>
+    </message>
+    <message>
+        <source>Compare %1</source>
+        <translation>Comparar %1</translation>
+    </message>
+    <message>
+        <source>Block options</source>
+        <translation>Opciones del bloque</translation>
+    </message>
+    <message>
+        <source>Enable %1</source>
+        <translation>Activar %1</translation>
+    </message>
+    <message>
+        <source>Bypass %1</source>
+        <translation>Desactivar %1</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Apagado</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Encendido</translation>
+    </message>
+    <message>
+        <source>Choose an impulse response</source>
+        <translation>Elegir una respuesta de impulso</translation>
+    </message>
+</context>
+<context>
+    <name>RigLibrary</name>
+    <message>
+        <source>Pedals</source>
+        <translation>Pedales</translation>
+    </message>
+    <message>
+        <source>Cabinets</source>
+        <translation>Pantallas</translation>
+    </message>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Light crunch</source>
+        <translation>Crunch suave</translation>
+    </message>
+    <message>
+        <source>Classic crunch</source>
+        <translation>Crunch clásico</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solo</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Alta ganancia</translation>
+    </message>
+    <message>
+        <source>Choose a NAM file</source>
+        <translation>Elegir archivo NAM</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>Catálogo</translation>
+    </message>
+    <message>
+        <source>Find a model</source>
+        <translation>Buscar un modelo</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Choose a faceplate and load your own NAM file. The file supplies the sound.</source>
+        <translation>Elige un diseño y carga tu archivo NAM. El sonido procede del archivo.</translation>
+    </message>
+    <message>
+        <source>No matching models</source>
+        <translation>No se han encontrado modelos</translation>
+    </message>
+    <message>
+        <source>Neural Amp Modeler (*.nam)</source>
+        <translation>Neural Amp Modeler (*.nam)</translation>
+    </message>
+</context>
+<context>
     <name>RigMacros</name>
     <message>
         <source>Macros</source>
@@ -8882,30 +9106,6 @@
         <translation>Rig</translation>
     </message>
     <message>
-        <source>Clear clips</source>
-        <translation>Borrar saturación</translation>
-    </message>
-    <message>
-        <source>Clear the clip lights</source>
-        <translation>Borrar las luces de saturación</translation>
-    </message>
-    <message>
-        <source>Quick view</source>
-        <translation>Vista rápida</translation>
-    </message>
-    <message>
-        <source>Edit rig</source>
-        <translation>Editar rig</translation>
-    </message>
-    <message>
-        <source>Back to the quick view of the rig</source>
-        <translation>Volver a la vista rápida del rig</translation>
-    </message>
-    <message>
-        <source>Edit the rig on its board</source>
-        <translation>Editar el rig en su tablero</translation>
-    </message>
-    <message>
         <source>%1 plays its instrument alone. Choose a rig to give it an amp and pedals; its sound then goes through them.</source>
         <translation>%1 suena solo con su instrumento. Elige un rig para darle un amplificador y pedales; su sonido pasará por ellos.</translation>
     </message>
@@ -8920,6 +9120,10 @@
     <message>
         <source>Choose a rig for %1</source>
         <translation>Elegir un rig para %1</translation>
+    </message>
+    <message>
+        <source>Open %1 in free view</source>
+        <translation>Abrir %1 en vista libre</translation>
     </message>
     <message>
         <source>Dismiss</source>
@@ -9139,6 +9343,143 @@
     <message>
         <source>Remove</source>
         <translation>Quitar</translation>
+    </message>
+</context>
+<context>
+    <name>RigSurface</name>
+    <message>
+        <source>Free rig</source>
+        <translation>Rig libre</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Entrada</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Salida</translation>
+    </message>
+    <message>
+        <source>Neural Amp Modeler (*.nam)</source>
+        <translation>Neural Amp Modeler (*.nam)</translation>
+    </message>
+    <message>
+        <source>Impulse responses (*.wav)</source>
+        <translation>Respuestas de impulso (*.wav)</translation>
+    </message>
+    <message>
+        <source>Edit block</source>
+        <translation>Editar bloque</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Bypass</source>
+        <translation>Desactivar</translation>
+    </message>
+    <message>
+        <source>Add parallel path</source>
+        <translation>Añadir ruta en paralelo</translation>
+    </message>
+    <message>
+        <source>Reset controls</source>
+        <translation>Restablecer controles</translation>
+    </message>
+    <message>
+        <source>Remove block</source>
+        <translation>Eliminar bloque</translation>
+    </message>
+</context>
+<context>
+    <name>RigToolbar</name>
+    <message>
+        <source>Rig</source>
+        <translation>Rig</translation>
+    </message>
+    <message>
+        <source>Browse rigs…</source>
+        <translation>Explorar rigs…</translation>
+    </message>
+    <message>
+        <source>Save rig as…</source>
+        <translation>Guardar rig como…</translation>
+    </message>
+    <message>
+        <source>Clear clips</source>
+        <translation>Borrar saturación</translation>
+    </message>
+    <message>
+        <source>Clear the clip lights</source>
+        <translation>Borrar las luces de saturación</translation>
+    </message>
+    <message>
+        <source>Listen to the instrument without the rig</source>
+        <translation>Escuchar el instrumento sin el rig</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>Catálogo</translation>
+    </message>
+    <message>
+        <source>Quick view</source>
+        <translation>Rápida</translation>
+    </message>
+    <message>
+        <source>Pedalboard</source>
+        <translation>Pedalera</translation>
+    </message>
+    <message>
+        <source>Free view</source>
+        <translation>Libre</translation>
+    </message>
+</context>
+<context>
+    <name>RigWorkspace</name>
+    <message>
+        <source>Arrange</source>
+        <translation>Ordenar</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaurar</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Cuadrícula</translation>
+    </message>
+    <message>
+        <source>Insert on this cable</source>
+        <translation>Insertar en este cable</translation>
+    </message>
+    <message>
+        <source>Right-click to add · Drag to move</source>
+        <translation>Clic derecho para añadir · Arrastra para mover</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Mostrar todo</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Salir de pantalla completa</translation>
+    </message>
+    <message>
+        <source>Expand rig</source>
+        <translation>Ampliar rig</translation>
     </message>
 </context>
 <context>

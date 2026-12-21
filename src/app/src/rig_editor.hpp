@@ -99,13 +99,15 @@ class RigEditor : public EffectEditor {
     /// each a map of `title` and `kinds` (each a map of `kind` and `name`).
     Q_PROPERTY(QVariantList blockCategories READ blockCategories CONSTANT)
     /// The view kept from one run to the next: "quick:<identifier>" of the
-    /// open block under the strip, or empty for none; "board:<identifier>"
-    /// when the board is shown (0 for no block open). Setting it opens that
+    /// open block under the strip, or empty for none, "board:<identifier>"
+    /// or "free:<identifier>" (0 for no block open). Setting it opens that
     /// block of the rig shown, on the face it names.
     Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
     /// Whether the board shows the rig in the strip's place (ADR-0441, section
     /// 6): "Edit rig". Switching face is no edit; both read these rows.
     Q_PROPERTY(bool board READ board WRITE setBoard NOTIFY boardChanged)
+    Q_PROPERTY(bool freeView READ freeView WRITE setFreeView NOTIFY boardChanged)
+    Q_PROPERTY(bool direct READ direct WRITE setDirect NOTIFY directChanged)
     /// Whether some block of the rig shown stands where the player put it, so
     /// that "Lay out again" has something to forget.
     Q_PROPERTY(bool canLayOut READ canLayOut NOTIFY layoutChanged)
@@ -176,6 +178,20 @@ public:
     void setView(const QString& view);
     [[nodiscard]] bool board() const noexcept { return board_; }
     void setBoard(bool board);
+    [[nodiscard]] bool freeView() const noexcept { return freeView_; }
+    void setFreeView(bool free);
+
+    /// The free view uses stable block identifiers. Zero and -1 are the input and output.
+    Q_INVOKABLE [[nodiscard]] QVariantList surfaceCables() const;
+    Q_INVOKABLE [[nodiscard]] int surfaceTarget(const QString& kind) const;
+    Q_INVOKABLE [[nodiscard]] static QVariantList cabinets();
+    Q_INVOKABLE bool chooseCabinet(int index);
+    Q_INVOKABLE [[nodiscard]] QVariantMap surfaceFace(int block) const;
+    Q_INVOKABLE bool setCircuit(int block, int circuit);
+    /// Insert a kind or move an existing block onto one particular cable.
+    Q_INVOKABLE bool patchCable(int cable, const QString& kind, int moving);
+    [[nodiscard]] bool direct() const noexcept { return direct_; }
+    void setDirect(bool direct);
     [[nodiscard]] bool canLayOut() const noexcept { return canLayOut_; }
     /// The rig shown, as the song holds it now, for the board to lay out; none
     /// for a track with no rig. Valid until the song changes.
@@ -396,6 +412,7 @@ signals:
     void noticeChanged();
     /// The board is shown or hidden.
     void boardChanged();
+    void directChanged();
     /// Whether "Lay out again" has anything to do changed.
     void layoutChanged();
     /// The song was read again and the rows, the rig's name and the rest are
@@ -555,6 +572,8 @@ private:
     bool touched_ = false;
 
     bool board_ = false;
+    bool freeView_ = false;
+    bool direct_ = false;
     bool canLayOut_ = false;
     bool browsing_ = false;
     bool saving_ = false;

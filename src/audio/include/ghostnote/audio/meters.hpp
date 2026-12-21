@@ -10,9 +10,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace ghostnote::audio {
 
@@ -110,6 +113,38 @@ struct MeterPoint {
 
     friend bool operator==(const MeterPoint&, const MeterPoint&) = default;
 };
+
+/// How a track chain may be written when parsing a chain place or meter point.
+enum class ChainSyntax : std::uint8_t {
+    Canonical,      ///< "master", "reverb", "delay", "track:<n>"
+    AllowBareTrack, ///< canonical forms plus bare "<n>" for a track (CLI)
+};
+
+/// Which part of a meter-point string failed to parse.
+enum class MeterPointError : std::uint8_t {
+    Chain,       ///< unknown chain name, missing track index, or invalid track index
+    Rig,         ///< invalid rig point syntax, or a rig point on a non-track chain
+    InsideChain, ///< invalid ":before:<id>" or ":after:<id>", or effect id out of range
+};
+
+/// Parses a chain place ("master", "reverb", "delay", "track:<n>", and bare
+/// "<n>" with ChainSyntax::AllowBareTrack); nullopt for anything else.
+[[nodiscard]] std::optional<core::ChainPlace>
+parseChainPlace(std::string_view text, ChainSyntax syntax = ChainSyntax::Canonical) noexcept;
+
+/// Formats `place` in canonical form ("master", "reverb", "delay", "track:<n>").
+[[nodiscard]] std::string formatChainPlace(const core::ChainPlace& place);
+
+/// Parses a meter point: a chain place, optionally followed by ":before:<id>"
+/// or ":after:<id>" (1 <= id <= core::kMaxEffectId), or on a track by
+/// ":rig:<rig>:in", ":rig:<rig>:out", ":rig:<rig>:before:<block>" or
+/// ":rig:<rig>:after:<block>" (identifiers from 1).
+[[nodiscard]] std::expected<MeterPoint, MeterPointError>
+parseMeterPoint(std::string_view text, ChainSyntax syntax = ChainSyntax::Canonical) noexcept;
+
+/// Formats `point` in canonical form, matching parseMeterPoint(); empty if any
+/// field violates MeterPoint invariants.
+[[nodiscard]] std::string formatMeterPoint(const MeterPoint& point);
 
 /// The most effects of a chain, or blocks of a rig, whose gain reduction a
 /// reading carries (core's longest of either).

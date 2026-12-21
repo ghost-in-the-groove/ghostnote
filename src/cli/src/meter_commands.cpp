@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +31,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace ghostnote::cli {
@@ -79,133 +77,86 @@ struct Metered {
     std::size_t spectra = 0;
 };
 
-// `--at`'s chain: master, reverb, delay or a track's number.
-std::expected<MeterPoint, Failure> chainOf(std::string_view text, const core::Song& song) {
-    if (text == "master") {
-        return MeterPoint::master();
-    }
-    if (text == "reverb") {
-        return MeterPoint::ofBus(core::Bus::Reverb);
-    }
-    if (text == "delay") {
-        return MeterPoint::ofBus(core::Bus::Delay);
-    }
-    std::size_t track = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), track);
-    if (error != std::errc{} || end != text.data() + text.size() || track >= song.trackCount()) {
-        return std::unexpected(Failure{
-            .message = std::format("--at: not a point of the mix: {}", text),
-            .hint = std::format("--at master|reverb|delay|<track>[:before|after:<effect id>] or "
-                                "<track>:rig:<rig id>:in|out|before:<block id>|after:<block id>, "
-                                "the tracks from 0 to {}",
-                                song.trackCount() == 0 ? 0 : song.trackCount() - 1),
-            .valid = {"master", "reverb", "delay"}});
-    }
-    return MeterPoint::ofTrack(track);
+Failure invalidMixPoint(std::string_view text, const core::Song& song) {
+    return Failure{
+        .message = std::format("--at: not a point of the mix: {}", text),
+        .hint = std::format("--at master|reverb|delay|<track>[:before|after:<effect id>] or "
+                            "<track>:rig:<rig id>:in|out|before:<block id>|after:<block id>, "
+                            "the tracks from 0 to {}",
+                            song.trackCount() == 0 ? 0 : song.trackCount() - 1),
+        .valid = {"master", "reverb", "delay"}};
 }
 
-// An identifier written out in full, from 1.
-std::optional<std::uint32_t> idOf(std::string_view text) {
-    std::uint32_t id = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
-    return error == std::errc{} && end == text.data() + text.size() && id != 0 ? std::optional(id)
-                                                                               : std::nullopt;
-}
-
-// `--at`'s point in a rig of track `track` (ADR-0448), `inside` what follows
-// "<track>:rig:": "1:in", "1:out", "1:before:3" or "1:after:3".
-std::expected<MeterPoint, Failure> rigPointOf(std::string_view text, std::string_view inside,
-                                              std::size_t track, const core::Song& song) {
-    const auto cut = [&inside]() {
-        const std::size_t colon = inside.find(':');
-        const std::string_view part = inside.substr(0, colon);
-        inside = colon == std::string_view::npos ? std::string_view{} : inside.substr(colon + 1);
-        return part;
-    };
-    const std::optional<std::uint32_t> rigId = idOf(cut());
-    const std::string_view side = cut();
-    const bool whole = (side == "in" || side == "out") && inside.empty();
-    const std::optional<std::uint32_t> blockId =
-        side == "before" || side == "after" ? idOf(inside) : std::nullopt;
-    if (!rigId || (!whole && !blockId)) {
-        return std::unexpected(
-            Failure{.message = std::format("--at: not a point in a rig: {}", text),
-                    .hint = "--at <track>:rig:<rig id>:in, :out, :before:<block id> or "
-                            ":after:<block id>, the identifiers as rigs lists them",
-                    .valid = {"in", "out", "before", "after"}});
-    }
-    const std::vector<core::Rig>& rigs = song.track(track).rigs();
-    const core::Rig* rig = core::findRig(rigs, *rigId);
-    std::vector<std::string> ids;
-    if (rig == nullptr) {
-        for (const core::Rig& each : rigs) {
-            ids.push_back(std::to_string(each.id));
-        }
-        return std::unexpected(
-            Failure{.message = std::format("--at: track {} has no rig {}", track, *rigId),
-                    .hint = "the identifiers are those rigs lists",
-                    .valid = std::move(ids)});
-    }
-    if (whole) {
-        return side == "in" ? MeterPoint::rigInput(track, *rigId)
-                            : MeterPoint::rigOutput(track, *rigId);
-    }
-    if (rig->find(*blockId) == nullptr) {
-        for (const core::RigBlock& block : rig->blocks) {
-            ids.push_back(std::to_string(block.id));
-        }
-        return std::unexpected(
-            Failure{.message = std::format("--at: rig {} of track {} has no block {}", *rigId,
-                                           track, *blockId),
-                    .hint = "the identifiers are those rigs lists",
-                    .valid = std::move(ids)});
-    }
-    return side == "before" ? MeterPoint::beforeBlock(track, *rigId, *blockId)
-                            : MeterPoint::afterBlock(track, *rigId, *blockId);
-}
-
-// `--at`'s point: a chain's end, or inside it before or after an effect
-// named by its identifier (ADR-0424): "0:before:3", "master:after:1".
+// `--at`'s point: a chain's end, inside it before or after an effect
+// (ADR-0424), or inside a rig (ADR-0448).
 std::expected<MeterPoint, Failure> pointOf(std::string_view text, const core::Song& song) {
-    const std::size_t colon = text.find(':');
-    const auto chain = chainOf(text.substr(0, colon), song);
-    if (!chain || colon == std::string_view::npos) {
-        return chain;
-    }
-    const std::string_view inside = text.substr(colon + 1);
-    const std::size_t second = inside.find(':');
-    const std::string_view side = inside.substr(0, second);
-    if (side == "rig" && chain->kind == MeterPoint::Kind::Track) {
-        return rigPointOf(
-            text, second == std::string_view::npos ? std::string_view{} : inside.substr(second + 1),
-            chain->track, song);
-    }
-    const std::string_view idText =
-        second == std::string_view::npos ? std::string_view{} : inside.substr(second + 1);
-    core::EffectId id = 0;
-    const auto [end, error] = std::from_chars(idText.data(), idText.data() + idText.size(), id);
-    const bool sided = side == "before" || side == "after";
-    if (!sided || error != std::errc{} || end != idText.data() + idText.size() || id == 0) {
-        return std::unexpected(
-            Failure{.message = std::format("--at: not a point inside a chain: {}", text),
-                    .hint = "--at <chain>:before:<effect id> or <chain>:after:<effect id>, the "
-                            "identifiers as effects lists them",
-                    .valid = {"before", "after"}});
-    }
-    const core::ChainPlace place = chain->place();
-    const std::vector<core::Effect>& effects = song.effects(place);
-    if (std::ranges::none_of(effects, [id](const core::Effect& e) { return e.id == id; })) {
-        std::vector<std::string> ids;
-        for (const core::Effect& e : effects) {
-            ids.push_back(std::to_string(e.id));
+    const auto parsed = audio::parseMeterPoint(text, audio::ChainSyntax::AllowBareTrack);
+    if (!parsed) {
+        switch (parsed.error()) {
+        case audio::MeterPointError::Chain:
+            return std::unexpected(invalidMixPoint(text, song));
+        case audio::MeterPointError::Rig:
+            return std::unexpected(
+                Failure{.message = std::format("--at: not a point in a rig: {}", text),
+                        .hint = "--at <track>:rig:<rig id>:in, :out, :before:<block id> or "
+                                ":after:<block id>, the identifiers as rigs lists them",
+                        .valid = {"in", "out", "before", "after"}});
+        case audio::MeterPointError::InsideChain:
+            return std::unexpected(
+                Failure{.message = std::format("--at: not a point inside a chain: {}", text),
+                        .hint = "--at <chain>:before:<effect id> or <chain>:after:<effect id>, the "
+                                "identifiers as effects lists them",
+                        .valid = {"before", "after"}});
         }
-        return std::unexpected(
-            Failure{.message = std::format("--at: the chain of {} has no effect {}",
-                                           text.substr(0, colon), id),
-                    .hint = "the identifiers are those effects lists",
-                    .valid = std::move(ids)});
     }
-    return side == "before" ? MeterPoint::before(place, id) : MeterPoint::after(place, id);
+    const MeterPoint& point = *parsed;
+    if (point.kind == MeterPoint::Kind::Track && point.track >= song.trackCount()) {
+        return std::unexpected(invalidMixPoint(text, song));
+    }
+    if (point.insideRig()) {
+        const std::vector<core::Rig>& rigs = song.track(point.track).rigs();
+        const core::Rig* rig = core::findRig(rigs, point.rig);
+        std::vector<std::string> ids;
+        if (rig == nullptr) {
+            for (const core::Rig& each : rigs) {
+                ids.push_back(std::to_string(each.id));
+            }
+            return std::unexpected(Failure{
+                .message = std::format("--at: track {} has no rig {}", point.track, point.rig),
+                .hint = "the identifiers are those rigs lists",
+                .valid = std::move(ids)});
+        }
+        if (point.block != 0 && rig->find(point.block) == nullptr) {
+            for (const core::RigBlock& block : rig->blocks) {
+                ids.push_back(std::to_string(block.id));
+            }
+            return std::unexpected(
+                Failure{.message = std::format("--at: rig {} of track {} has no block {}",
+                                               point.rig, point.track, point.block),
+                        .hint = "the identifiers are those rigs lists",
+                        .valid = std::move(ids)});
+        }
+        return point;
+    }
+    if (point.insideChain()) {
+        const core::ChainPlace place = point.place();
+        const std::vector<core::Effect>& effects = song.effects(place);
+        if (std::ranges::none_of(
+                effects, [id = point.effect](const core::Effect& e) { return e.id == id; })) {
+            std::vector<std::string> ids;
+            for (const core::Effect& e : effects) {
+                ids.push_back(std::to_string(e.id));
+            }
+            const std::string chainName =
+                place.track ? std::to_string(*place.track) : std::string(core::nameOf(place.bus));
+            return std::unexpected(
+                Failure{.message = std::format("--at: the chain of {} has no effect {}", chainName,
+                                               point.effect),
+                        .hint = "the identifiers are those effects lists",
+                        .valid = std::move(ids)});
+        }
+    }
+    return point;
 }
 
 // A level, or "-" when there is none.

@@ -10,15 +10,22 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <complex>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <format>
 #include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -50,6 +57,86 @@ struct Products {
     double rr = 0.0;
     double lr = 0.0;
 };
+
+template <std::unsigned_integral T>
+std::optional<T> parseUnsigned(std::string_view text, T minValue = 0,
+                               T maxValue = std::numeric_limits<T>::max()) noexcept {
+    if (text.empty()) {
+        return std::nullopt;
+    }
+    T value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || end != text.data() + text.size() || value < minValue ||
+        value > maxValue) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+std::string_view takePart(std::string_view& rest, bool& hasMore) noexcept {
+    const std::size_t colon = rest.find(':');
+    if (colon == std::string_view::npos) {
+        hasMore = false;
+        const std::string_view part = rest;
+        rest = {};
+        return part;
+    }
+    hasMore = true;
+    const std::string_view part = rest.substr(0, colon);
+    rest = rest.substr(colon + 1);
+    return part;
+}
+
+std::optional<core::ChainPlace> parseChainPrefix(std::string_view& rest, bool& hasMore,
+                                                 ChainSyntax syntax) noexcept {
+    const std::string_view first = takePart(rest, hasMore);
+    if (const std::optional<core::Bus> bus = core::parseName<core::Bus>(first)) {
+        return core::ChainPlace::ofBus(*bus);
+    }
+    if (first == "track") {
+        if (!hasMore) {
+            return std::nullopt;
+        }
+        const std::optional<std::size_t> track =
+            parseUnsigned<std::size_t>(takePart(rest, hasMore));
+        return track ? std::optional(core::ChainPlace::ofTrack(*track)) : std::nullopt;
+    }
+    if (syntax == ChainSyntax::AllowBareTrack) {
+        if (const std::optional<std::size_t> track = parseUnsigned<std::size_t>(first)) {
+            return core::ChainPlace::ofTrack(*track);
+        }
+    }
+    return std::nullopt;
+}
+
+std::expected<MeterPoint, MeterPointError> parseRigSuffix(std::size_t track, std::string_view& rest,
+                                                          bool hasMore) noexcept {
+    if (!hasMore) {
+        return std::unexpected(MeterPointError::Rig);
+    }
+    const std::optional<core::RigId> rigId = parseUnsigned<core::RigId>(takePart(rest, hasMore), 1);
+    if (!rigId || !hasMore) {
+        return std::unexpected(MeterPointError::Rig);
+    }
+    const std::string_view side = takePart(rest, hasMore);
+    if (side == "in" || side == "out") {
+        if (hasMore) {
+            return std::unexpected(MeterPointError::Rig);
+        }
+        return side == "in" ? MeterPoint::rigInput(track, *rigId)
+                            : MeterPoint::rigOutput(track, *rigId);
+    }
+    if ((side != "before" && side != "after") || !hasMore) {
+        return std::unexpected(MeterPointError::Rig);
+    }
+    const std::optional<core::RigBlockId> blockId =
+        parseUnsigned<core::RigBlockId>(takePart(rest, hasMore), 1);
+    if (!blockId || hasMore) {
+        return std::unexpected(MeterPointError::Rig);
+    }
+    return side == "before" ? MeterPoint::beforeBlock(track, *rigId, *blockId)
+                            : MeterPoint::afterBlock(track, *rigId, *blockId);
+}
 
 } // namespace
 
@@ -95,6 +182,78 @@ core::ChainPlace MeterPoint::place() const noexcept {
         break;
     }
     return core::ChainPlace::ofBus(core::Bus::Master);
+}
+
+std::optional<core::ChainPlace> parseChainPlace(std::string_view text,
+                                                ChainSyntax syntax) noexcept {
+    bool hasMore = false;
+    std::string_view rest = text;
+    const std::optional<core::ChainPlace> place = parseChainPrefix(rest, hasMore, syntax);
+    return place && !hasMore ? place : std::nullopt;
+}
+
+std::string formatChainPlace(const core::ChainPlace& place) {
+    if (place.track) {
+        return std::format("track:{}", *place.track);
+    }
+    return std::string(core::nameOf(place.bus));
+}
+
+std::expected<MeterPoint, MeterPointError> parseMeterPoint(std::string_view text,
+                                                           ChainSyntax syntax) noexcept {
+    bool hasMore = false;
+    std::string_view rest = text;
+    const std::optional<core::ChainPlace> chain = parseChainPrefix(rest, hasMore, syntax);
+    if (!chain) {
+        return std::unexpected(MeterPointError::Chain);
+    }
+    if (!hasMore) {
+        return MeterPoint::of(*chain);
+    }
+    const std::string_view part = takePart(rest, hasMore);
+    if (part == "rig") {
+        if (!chain->track) {
+            return std::unexpected(MeterPointError::Rig);
+        }
+        return parseRigSuffix(*chain->track, rest, hasMore);
+    }
+    if ((part != "before" && part != "after") || !hasMore) {
+        return std::unexpected(MeterPointError::InsideChain);
+    }
+    const std::optional<core::EffectId> effectId =
+        parseUnsigned<core::EffectId>(takePart(rest, hasMore), 1, core::kMaxEffectId);
+    if (!effectId || hasMore) {
+        return std::unexpected(MeterPointError::InsideChain);
+    }
+    return part == "before" ? MeterPoint::before(*chain, *effectId)
+                            : MeterPoint::after(*chain, *effectId);
+}
+
+std::string formatMeterPoint(const MeterPoint& point) {
+    if (point.inside == MeterPoint::Inside::No) {
+        if (point.effect != 0 || point.rig != 0 || point.block != 0) {
+            return {};
+        }
+        return formatChainPlace(point.place());
+    }
+    const std::string_view side = point.inside == MeterPoint::Inside::Before ? "before" : "after";
+    if (point.rig == 0) {
+        if (point.effect == 0 || point.effect > core::kMaxEffectId || point.block != 0) {
+            return {};
+        }
+        if (point.kind == MeterPoint::Kind::Track) {
+            return std::format("track:{}:{}:{}", point.track, side, point.effect);
+        }
+        return std::format("{}:{}:{}", core::nameOf(point.place().bus), side, point.effect);
+    }
+    if (point.kind != MeterPoint::Kind::Track || point.effect != 0) {
+        return {};
+    }
+    if (point.block == 0) {
+        const std::string_view end = point.inside == MeterPoint::Inside::Before ? "in" : "out";
+        return std::format("track:{}:rig:{}:{}", point.track, point.rig, end);
+    }
+    return std::format("track:{}:rig:{}:{}:{}", point.track, point.rig, side, point.block);
 }
 
 double spectrumCentre(std::size_t band) noexcept {

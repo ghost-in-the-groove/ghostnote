@@ -15,7 +15,7 @@ Item {
         id: slider
         objectName: "consolePan" + root.channel
         width: parent.width
-        height: parent.height - 14
+        height: parent.height - legend.height
         from: -1
         to: 1
         stepSize: 0.01
@@ -100,29 +100,39 @@ Item {
             color: Theme.panInk
         }
     }
-    Repeater {
-        model: [qsTr("L"), qsTr("R")]
+    Row {
+        id: legend
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 17
         PlainLabel {
-            required property int index
-            required property string modelData
-            y: slider.height
-            x: index ? root.width - width : 0
-            height: 14
+            width: 13
+            height: legend.height
             padding: 0
-            text: modelData
+            verticalAlignment: Text.AlignVCenter
+            text: qsTr("L")
             font.pixelSize: Theme.fontCaption
             color: Theme.inkSoft
         }
-    }
-    MixValue {
-        y: slider.height
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: parent.width - 26
-        height: 14
-        pan: true
-        tint: Theme.panInk
-        value: slider.value
-        onCommit: v => root.strip.change("pan", v)
-        onMenuRequested: root.desk.automate(root.channel, "pan")
+        MixValue {
+            width: legend.width - 26
+            height: legend.height
+            padding: 0
+            pan: true
+            tint: Theme.panInk
+            value: slider.value
+            onCommit: v => root.strip.change("pan", v)
+            onMenuRequested: root.desk.automate(root.channel, "pan")
+        }
+        PlainLabel {
+            width: 13
+            height: legend.height
+            padding: 0
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignRight
+            text: qsTr("R")
+            font.pixelSize: Theme.fontCaption
+            color: Theme.inkSoft
+        }
     }
 }

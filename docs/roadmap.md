@@ -923,7 +923,7 @@ limits.
 - [x] Percussion in the instrument panel (ADR-0458). Keep imported kits,
       edit strokes from the staff, kit, pads or map, mix families and
       extract them on request.
-- [ ] The fretboard and the keyboard: the caret's track on its instrument's
+- [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a
       part)
@@ -934,7 +934,7 @@ limits.
         the neck with the track's tuning, capo and frets, and a finger number
         where one is written; the other tracks' notes faint in their hues on
         request
-  - [ ] A click on a string and fret adds that note to the caret's beat, or
+  - [x] A click on a string and fret adds that note to the caret's beat, or
         removes it, heard as it is clicked; one undo step
   - [x] Simple: it opens showing the notes; deep on demand ("Show"): the
         next notes faint before they come, the note names or the scale degrees

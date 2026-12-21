@@ -16,9 +16,12 @@ Item {
     required property real scroll
     required property real header
     required property int count
-    property real footerHeight: 0
-    readonly property real overviewBottom: root.footerHeight > 0
-                                           ? Math.max(root.header, root.height - root.footerHeight)
+    property real navigationHeight: 0
+    property bool navigationAbove: false
+    readonly property real scrollHeight: bar.height
+    readonly property real rulerHeight: header - (navigationAbove ? navigationHeight : 0)
+    readonly property real overviewBottom: root.navigationHeight > 0
+                                           ? Math.max(root.header, root.height - (navigationAbove ? 0 : navigationHeight))
                                            : bar.y
     signal seek(int track, real seconds)
     signal rowResizeStarted(int rowIndex)
@@ -57,7 +60,7 @@ Item {
 
     TimeRuler {
         width: parent.width
-        height: root.header
+        height: root.rulerHeight
         axis: root.axis
         ink: Theme.inkSoft
         tick: Theme.faint
@@ -166,10 +169,10 @@ Item {
         id: navStrip
 
         objectName: "timelineNavStrip"
-        visible: root.footerHeight > 0
-        y: root.overviewBottom
+        visible: root.navigationHeight > 0
+        y: root.navigationAbove ? root.rulerHeight : root.overviewBottom
         width: parent.width
-        height: Math.max(0, root.height - y)
+        height: root.navigationHeight
         color: Theme.bar
 
         Rectangle {
@@ -204,8 +207,8 @@ Item {
 
         readonly property real total: Math.max(root.axis.duration, root.axis.start + root.axis.span)
         z: 1
-        y: root.footerHeight > 0
-           ? Math.round(root.overviewBottom + (root.height - root.overviewBottom - height) / 2)
+        y: root.navigationHeight > 0
+           ? Math.round(navStrip.y + (navStrip.height - height) / 2)
            : parent.height - height
         width: parent.width
         orientation: Qt.Horizontal
@@ -224,7 +227,7 @@ Item {
     Rectangle {
         visible: root.axis.cursorShown
         x: root.axis.cursorX - 1
-        height: root.footerHeight > 0 ? root.height : bar.y
+        height: root.navigationHeight > 0 ? root.height : bar.y
         width: 2
         color: Theme.success
     }

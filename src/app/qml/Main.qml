@@ -4714,6 +4714,8 @@ ApplicationWindow {
                 meters: meterHub
                 recordingController: recording
                 dimInactiveVoices: windowState.dimInactiveVoices
+                masterPosition: windowState.masterPosition
+                onMasterPositionChosen: position => windowState.masterPosition = position
                 tracksRowHeight: windowState.tracksRowHeight
                 onTracksRowHeightChosen: height => windowState.tracksRowHeight = height
                 // A new layout already reveals the caret. In a multi-track score

@@ -46,6 +46,7 @@ Rectangle {
     property real cursorSpeed: 1
     property bool playing: false
     property bool dimInactiveVoices: true
+    property string masterPosition: "bottom"
     property int tracksRowHeight: 44
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
@@ -59,6 +60,7 @@ Rectangle {
     /// The top edge was dragged: the height the player gives the panel.
     signal heightChosen(int height)
     signal revealPartRequested()
+    signal masterPositionChosen(string position)
     signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
     /// The window button asks for the tab in a window of its own.
@@ -213,6 +215,8 @@ Rectangle {
             recordingPopover.close();
             recordingContextMenu.close();
             instrumentShowMenu.close();
+            masterMenu.close();
+            masterPopup.close();
         }
     }
     onActiveTabChanged: {
@@ -224,6 +228,10 @@ Rectangle {
         }
         if (activeTab !== "instrument")
             instrumentShowMenu.close();
+        if (activeTab !== "tracks") {
+            masterMenu.close();
+            masterPopup.close();
+        }
     }
     onDocumentChanged: syncLanes()
     onLanesChanged: syncLanes()
@@ -701,6 +709,113 @@ Rectangle {
         }
     }
 
+    // Pin the position chooser outside the scrolling tabs, even in a narrow window.
+    Row {
+        id: masterTools
+
+        readonly property bool inlineMaster: root.masterPosition === "header"
+            && root.width >= tabRow.implicitWidth + windowTools.implicitWidth
+                             + masterHeader.width + positionButton.width + 36
+        readonly property bool asButton: root.masterPosition === "button"
+            || (root.masterPosition === "header" && !inlineMaster)
+        onAsButtonChanged: {
+            if (!asButton)
+                masterPopup.close();
+        }
+
+        visible: root.activeTab === "tracks"
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: toolRow.verticalCenter
+        spacing: 2
+
+        Item {
+            id: masterHeader
+
+            visible: masterTools.inlineMaster
+            width: Theme.scaled(300)
+            height: Theme.toolSmall
+        }
+
+        IconButton {
+            id: masterButton
+
+            objectName: "masterButton"
+            visible: masterTools.asButton
+            implicitWidth: Theme.toolSmall
+            implicitHeight: Theme.toolSmall
+            iconPath: Icons.sound
+            tip: qsTr("Master")
+            checked: masterPopup.visible
+            onClicked: masterPopup.visible ? masterPopup.close() : masterPopup.open()
+        }
+
+        IconButton {
+            id: positionButton
+
+            objectName: "masterPositionButton"
+            implicitWidth: Theme.toolSmall
+            implicitHeight: Theme.toolSmall
+            iconPath: masterTools.asButton || masterTools.inlineMaster ? Icons.chevronDown : Icons.sound
+            tip: qsTr("Master position")
+            checked: masterMenu.opened
+            onClicked: masterMenu.opened ? masterMenu.close() : masterMenu.popup(positionButton, 0, height + 4)
+        }
+    }
+
+    Sheet {
+        id: masterPopup
+
+        parent: masterButton
+        x: parent.width - width
+        y: parent.height + 4
+        width: Math.min(Theme.scaled(340), root.width - 12)
+        height: Theme.scaled(44) + topPadding + bottomPadding
+        margins: 6
+        padding: 6
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        exit: null
+
+        Item {
+            id: masterPopupHost
+
+            anchors.fill: parent
+            visible: masterPopup.visible
+        }
+    }
+
+    AppMenu {
+        id: masterMenu
+
+        objectName: "masterPositionMenu"
+        title: qsTr("Master position")
+
+        AppMenuItem {
+            text: qsTr("Below tracks")
+            chosen: root.masterPosition === "bottom"
+            onTriggered: root.masterPositionChosen("bottom")
+        }
+
+        AppMenuItem {
+            text: qsTr("Above tracks")
+            chosen: root.masterPosition === "top"
+            onTriggered: root.masterPositionChosen("top")
+        }
+
+        AppMenuItem {
+            text: qsTr("Adaptive header")
+            chosen: root.masterPosition === "header"
+            onTriggered: root.masterPositionChosen("header")
+        }
+
+        AppMenuItem {
+            text: qsTr("Button only")
+            chosen: root.masterPosition === "button"
+            onTriggered: root.masterPositionChosen("button")
+        }
+    }
+
     // The tool row: what the panel shows, then its zoom, its lanes and Close.
     Flickable {
         id: toolRow
@@ -716,7 +831,7 @@ Rectangle {
 
         objectName: "lowerToolRow"
         y: 1
-        width: parent.width
+        width: Math.max(0, parent.width - (masterTools.visible ? masterTools.width + 8 : 0))
         height: Theme.panelRow - 1
 
         /// What is left between the last tab and the window's own buttons for
@@ -1792,6 +1907,9 @@ Rectangle {
         visible: active
         sourceComponent: TracksPane {
             objectName: "tracksPane"
+            masterAbove: root.masterPosition === "top"
+            masterHost: masterTools.inlineMaster ? masterHeader : masterTools.asButton ? masterPopupHost : null
+            onMasterMenuRequested: masterMenu.popup()
             position: root.cursorSeconds
             speed: root.cursorSpeed
             playing: root.playing

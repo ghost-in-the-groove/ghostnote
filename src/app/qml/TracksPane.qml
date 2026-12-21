@@ -25,6 +25,10 @@ Item {
     required property bool playing
     required property MeterHub meters
     required property QtObject settings
+    // Keep the fader and peak hold alive when the toolbar changes size.
+    property Item masterHost: null
+    property bool masterAbove: false
+    signal masterMenuRequested()
     signal seekRequested(real seconds)
 
     readonly property bool timeline: settings.timeline && width >= 460
@@ -57,7 +61,7 @@ Item {
     readonly property int masterHeight: Math.min(
                                             Math.max(Theme.scaled(28), height - columnHeader.height),
                                             folded ? (shortPanel ? Theme.scaled(36) : Theme.scaled(52))
-                                                   : (shortPanel ? Theme.scaled(34) : Theme.scaled(48)))
+                                                   : (shortPanel ? Theme.scaled(34) : Theme.scaled(36)))
     property real localMasterVolume: 1.0
     readonly property real masterVolume: meters && meters.transport
                                          ? meters.transport.masterVolume
@@ -208,18 +212,34 @@ Item {
     }
 
     Rectangle {
-        id: master
+        id: strip
+
+        readonly property bool folded: !root.masterHost && root.folded
+        readonly property bool compact: root.masterHost !== null || root.shortPanel
 
         objectName: "tracksMaster"
-        anchors.bottom: parent.bottom
-        x: 0
-        width: root.side
-        height: root.masterHeight
+        parent: root.masterHost ?? root
+        y: root.masterHost ? 0 : root.masterAbove ? columnHeader.height : root.height - height
+        width: root.masterHost ? root.masterHost.width : root.side
+        height: root.masterHost ? root.masterHost.height : root.masterHeight
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: root.masterMenuRequested()
+        }
+
         z: 2
         color: Theme.dark ? Qt.tint(Theme.bar, Qt.alpha(Theme.accentInk, 0.08))
                           : Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.05))
-        Accessible.role: Accessible.Grouping
+        activeFocusOnTab: true
+        border.width: activeFocus ? 1 : 0
+        border.color: Theme.accentInk
+        Accessible.role: Accessible.Button
         Accessible.name: qsTr("Master")
+        Accessible.onPressAction: root.masterMenuRequested()
+        Keys.onMenuPressed: root.masterMenuRequested()
+        Keys.onSpacePressed: root.masterMenuRequested()
+        Keys.onReturnPressed: root.masterMenuRequested()
 
         Rectangle {
             anchors.top: parent.top
@@ -240,14 +260,14 @@ Item {
         Row {
             id: masterLabelRow
 
-            x: root.folded ? 5 : 10
-            y: root.folded ? 2 : Math.round((parent.height - height) / 2)
-            width: root.folded ? Math.max(0, parent.width - 22) : implicitWidth
-            height: root.folded ? 11 : implicitHeight
+            x: strip.folded ? 5 : 10
+            y: strip.folded ? 2 : Math.round((parent.height - height) / 2)
+            width: strip.folded ? Math.max(0, parent.width - 22) : implicitWidth
+            height: strip.folded ? 11 : implicitHeight
             spacing: 5
 
             Icon {
-                visible: !root.folded && root.side >= 320 && !root.shortPanel
+                visible: !strip.folded && strip.width >= 320 && !strip.compact
                 width: Theme.scaled(16)
                 height: Theme.scaled(16)
                 path: Icons.sound
@@ -256,10 +276,10 @@ Item {
             }
 
             PlainLabel {
-                width: root.folded ? parent.width : implicitWidth
+                width: strip.folded ? parent.width : implicitWidth
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Master")
-                font.pixelSize: root.folded ? 9 : root.shortPanel ? Theme.fontCaption : Theme.fontSmall
+                font.pixelSize: strip.folded ? 9 : strip.compact ? Theme.fontCaption : Theme.fontSmall
                 font.weight: Font.DemiBold
                 color: Theme.ink
                 elide: Text.ElideRight
@@ -270,7 +290,7 @@ Item {
             id: foldedPeakReset
 
             objectName: "masterFoldedPeakReset"
-            visible: root.folded
+            visible: strip.folded
             x: parent.width - 17
             y: 2
             width: 13
@@ -304,15 +324,15 @@ Item {
         Item {
             id: masterVolumeBox
 
-            readonly property bool showPercent: !root.folded && root.side >= 360 && !root.shortPanel
+            readonly property bool showPercent: !strip.folded && strip.width >= 360 && !strip.compact
 
-            x: root.folded ? 5 : masterLabelRow.x + masterLabelRow.width + 8
-            y: root.folded ? (root.shortPanel ? 13 : 15) : Math.round((parent.height - height) / 2)
-            width: root.folded
+            x: strip.folded ? 5 : masterLabelRow.x + masterLabelRow.width + 8
+            y: strip.folded ? (strip.compact ? 13 : 15) : Math.round((parent.height - height) / 2)
+            width: strip.folded
                    ? Math.max(0, parent.width - 9)
-                   : root.side >= 360 ? Math.max(88, Math.min(148, Math.round(root.side * 0.28)))
-                                      : Math.max(56, Math.round(root.side * 0.24))
-            height: root.folded ? (root.shortPanel ? 11 : 16) : (root.shortPanel ? 20 : 24)
+                   : strip.width >= 360 ? Math.max(88, Math.min(148, Math.round(strip.width * 0.28)))
+                                      : Math.max(56, Math.round(strip.width * 0.24))
+            height: strip.folded ? (strip.compact ? 11 : 16) : (strip.compact ? 20 : 24)
 
             TrackFader {
                 id: masterVolumeControl
@@ -348,19 +368,19 @@ Item {
         TrackMeter {
             id: masterMeter
 
-            readonly property int foldedY: root.shortPanel ? 24 : 33
+            readonly property int foldedY: strip.compact ? 24 : 33
             readonly property int unfoldedHeight: Math.min(implicitHeight, parent.height - 2)
 
             objectName: "tracksMasterMeter"
-            x: root.folded ? 5 : masterVolumeBox.x + masterVolumeBox.width + 8
-            y: root.folded ? foldedY : Math.round((parent.height - unfoldedHeight) / 2)
-            width: Math.max(0, parent.width - x - (root.folded ? 4 : 8))
-            height: root.folded ? Math.max(10, parent.height - foldedY - 2) : unfoldedHeight
+            x: strip.folded ? 5 : masterVolumeBox.x + masterVolumeBox.width + 8
+            y: strip.folded ? foldedY : Math.round((parent.height - unfoldedHeight) / 2)
+            width: Math.max(0, parent.width - x - (strip.folded ? 4 : 8))
+            height: strip.folded ? Math.max(10, parent.height - foldedY - 2) : unfoldedHeight
             hub: root.meters
             point: "master"
             showTitle: false
-            compact: root.folded || root.shortPanel
-            showReset: !root.folded
+            compact: true
+            showReset: !strip.folded
         }
     }
 
@@ -371,7 +391,10 @@ Item {
         anchors.top: columnHeader.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: master.top
+        anchors.topMargin: root.masterAbove ? root.masterHeight : 0
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.masterHost ? timelineLoader.item?.scrollHeight ?? 0
+                                              : root.masterAbove ? 0 : root.masterHeight
         clip: true
         cacheBuffer: 0
         boundsBehavior: Flickable.StopAtBounds
@@ -692,6 +715,8 @@ Item {
     }
 
     Loader {
+        id: timelineLoader
+
         active: root.timeline
         x: root.side
         width: Math.max(0, root.timelineWidth - 8)
@@ -704,8 +729,9 @@ Item {
             rowHeight: root.rowHeight
             scroll: tracksView.contentY - tracksView.originY
             count: tracksView.count
-            header: columnHeader.height
-            footerHeight: master.height
+            header: tracksView.y
+            navigationHeight: root.masterHost ? 0 : root.masterHeight
+            navigationAbove: root.masterAbove
             onSeek: (track, seconds) => {
                 if (track >= 0)
                     root.document.focusTrack(track);
@@ -722,10 +748,10 @@ Item {
 
         readonly property real scrollOffset: Math.max(0, tracksView.contentY - tracksView.originY)
         readonly property int topRowIndex: root.rowHeight > 0 ? Math.floor(scrollOffset / root.rowHeight) : 0
-        readonly property real boundaryY: columnHeader.height + (topRowIndex + 1) * root.rowHeight - scrollOffset
+        readonly property real boundaryY: tracksView.y + (topRowIndex + 1) * root.rowHeight - scrollOffset
         readonly property bool inViewport: tracksView.count > 0
-                                           && boundaryY >= columnHeader.height + 2
-                                           && boundaryY <= master.y - 2
+                                           && boundaryY >= tracksView.y + 2
+                                           && boundaryY <= tracksView.y + tracksView.height - 2
 
         property real pressedAt: 0
 

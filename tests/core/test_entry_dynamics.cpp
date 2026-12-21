@@ -3,6 +3,7 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/voice_dynamic.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -122,6 +123,23 @@ TEST_CASE("Dynamics: every voice of the staff, tied notes with the note they con
         Beat{.duration = kHalf, .notes = {note("C4")}},
         Beat{.duration = kHalf, .notes = {note("C4", MF, true)}}};
 
+    SECTION("entry strip changes only this voice including ties and restores the previous level") {
+        const auto caret = at(0, 0, 1);
+        Document doc = applied(song, setVoiceDynamic(song, caret, PPP));
+        CHECK(dynamicsOf(doc.song(), 0, 0) == Names{"mf", "mf", "mf", "mf"});
+        CHECK(dynamicsOf(doc.song(), 0, 1) == Names{"ppp", "ppp"});
+        const auto state = voiceDynamicAt(doc.song(), caret);
+        CHECK(state.current == PPP);
+        CHECK(state.previous == MF);
+        CHECK(state.change);
+        CHECK_FALSE(voiceDynamicAt(doc.song(), at(0, 1, 1)).change);
+        auto clear = setVoiceDynamic(doc.song(), caret, state.previous);
+        REQUIRE(clear.command);
+        doc.execute(std::move(clear.command));
+        CHECK(doc.song() == song);
+        doc.undo();
+        CHECK(voiceDynamicAt(doc.song(), caret).current == PPP);
+    }
     SECTION("from the start, both voices and the tie") {
         Document doc = applied(song, setDynamic(song, at(0, 0), F));
         CHECK(dynamicsOf(doc.song(), 0, 0) == Names{"f", "f", "f", "f"});

@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Ghostnote.App
 
-RowLayout {
+GridLayout {
     id: root
 
     required property ScoreDocument document
@@ -14,10 +14,13 @@ RowLayout {
     required property var info
     required property color hue
     property int rowHeight: 40
+    property int buttonSize: Math.max(24, Math.min(Theme.toolSmall, rowHeight - 4))
+    property int volumeWidth: 100
+    property int panWidth: showValues ? 84 : 46
+    property bool showValues: false
     property bool inspector: false
     property bool showPan: true
     property bool inView: true
-    readonly property int buttonSize: Math.max(24, Math.min(28, rowHeight - 4))
     readonly property bool hasVolumeAuto: info.mixLane?.volume !== undefined
     readonly property bool hasPanAuto: info.mixLane?.pan !== undefined
     signal laneRequested(string parameter)
@@ -35,10 +38,10 @@ RowLayout {
         document.setTrackMix(track, v, p, info.mute, info.solo);
     }
     function cancelGesture() {
-        if (!volume || !pan)
+        if (!volume || !panDial)
             return;
         volume.cancelGesture();
-        pan.cancelGesture();
+        panDial.cancelGesture();
         if (previewOwner) {
             const saved = previewOwner.tracks[previewTrack];
             if (saved)
@@ -49,15 +52,19 @@ RowLayout {
     onDocumentChanged: cancelGesture()
     onTrackChanged: cancelGesture()
 
-    spacing: 5
+    columns: inspector ? 1 : 2
+    rowSpacing: inspector ? 6 : 0
+    columnSpacing: 5
 
     component MixToggle: AbstractButton {
         id: toggle
 
         property string tip
         property color tint
+        property bool segmented: false
+        property bool first: false
 
-        implicitWidth: 22
+        implicitWidth: 24
         implicitHeight: 22
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
@@ -70,10 +77,14 @@ RowLayout {
         ToolTip.text: tip
 
         background: Rectangle {
-            radius: Theme.radiusSmall - 1
-            color: toggle.checked ? toggle.tint : toggle.hovered ? Theme.pressed : Theme.hover
-            border.width: toggle.visualFocus ? 2 : 0
-            border.color: Theme.accentInk
+            topLeftRadius: !toggle.segmented || toggle.first ? Theme.radiusSmall : 0
+            bottomLeftRadius: topLeftRadius
+            topRightRadius: !toggle.segmented || !toggle.first ? Theme.radiusSmall : 0
+            bottomRightRadius: topRightRadius
+            color: toggle.checked ? Qt.alpha(toggle.tint, Theme.dark ? 0.32 : 0.19)
+                                  : toggle.hovered ? Theme.pressed : Theme.hover
+            border.width: toggle.visualFocus ? 2 : toggle.checked || toggle.hovered ? 1 : 0
+            border.color: toggle.tint
         }
         contentItem: Label {
             text: toggle.text
@@ -81,7 +92,7 @@ RowLayout {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: Theme.fontCaption
             font.weight: Font.DemiBold
-            color: toggle.checked ? Theme.accentText : Theme.inkSoft
+            color: toggle.checked ? Theme.ink : Theme.inkSoft
         }
     }
 
@@ -116,116 +127,235 @@ RowLayout {
         }
     }
 
-    // Score visibility eye: calm and borderless at rest so active rows stand out.
-    IconButton {
-        objectName: root.inspector ? "songTrackVisibleButton" : "trackVisibleButton"
-        Layout.preferredWidth: root.buttonSize
-        Layout.preferredHeight: root.buttonSize
-        padding: 5
-        iconPath: root.info.visible ? Icons.eye : Icons.eyeOff
-        enabled: !root.info.visible || root.info.canHide === true
-        opacity: !root.info.visible ? 0.55
-                 : hovered || visualFocus || root.inspector ? 0.92 : 0.72
-        tip: root.info.visible
-             ? (root.info.canHide ? qsTranslate("TracksPane", "Hide from score")
+    RowLayout {
+        Layout.fillWidth: root.inspector
+        Layout.preferredWidth: root.inspector ? -1 : root.buttonSize + 53
+        Layout.preferredHeight: root.inspector ? 30 : root.rowHeight
+        spacing: root.inspector ? 6 : 5
+
+        // Score visibility eye: calm and borderless at rest so active rows stand out.
+        IconButton {
+            objectName: root.inspector ? "songTrackVisibleButton" : "trackVisibleButton"
+            Layout.preferredWidth: root.inspector ? Theme.toolSmall : root.buttonSize
+            Layout.preferredHeight: root.inspector ? Theme.toolSmall : root.buttonSize
+            padding: 5
+            iconPath: root.info.visible ? Icons.eye : Icons.eyeOff
+            enabled: !root.info.visible || root.info.canHide === true
+            opacity: !root.info.visible ? 0.55
+                     : hovered || visualFocus || root.inspector ? 0.92 : 0.72
+            tip: root.info.visible
+                 ? (root.info.canHide ? qsTranslate("TracksPane", "Hide from score")
                                       : qsTranslate("TracksPane", "At least one track stays shown"))
-             : qsTranslate("TracksPane", "Show in score")
-        onClicked: root.document.toggleTrackVisible(root.track)
+                 : qsTranslate("TracksPane", "Show in score")
+            onClicked: root.document.toggleTrackVisible(root.track)
+        }
+
+        // Audio Mute and Solo.
+        RowLayout {
+            Layout.fillWidth: root.inspector
+            Layout.fillHeight: root.inspector
+            Layout.preferredWidth: root.inspector ? -1 : 48
+            spacing: root.inspector ? 6 : 0
+
+            MixToggle {
+                objectName: root.inspector ? "songTrackMuteButton" : "trackMuteButton"
+                Layout.fillWidth: root.inspector
+                Layout.fillHeight: root.inspector
+                Layout.preferredWidth: root.inspector ? -1 : 24
+                Layout.preferredHeight: root.inspector ? -1 : Math.max(22, Math.min(26, root.rowHeight - 6))
+                segmented: !root.inspector
+                first: true
+                text: root.inspector ? qsTranslate("TracksPane", "M", "mute") + "  " + tip
+                                     : qsTranslate("TracksPane", "M", "mute")
+                tip: qsTranslate("TracksPane", "Mute")
+                checked: root.info.mute === true
+                tint: Theme.danger
+                onClicked: root.document.setTrackMix(root.track, volume.value, panDial.value,
+                                                     !root.info.mute, root.info.solo)
+            }
+            MixToggle {
+                objectName: root.inspector ? "songTrackSoloButton" : "trackSoloButton"
+                Layout.fillWidth: root.inspector
+                Layout.fillHeight: root.inspector
+                Layout.preferredWidth: root.inspector ? -1 : 24
+                Layout.preferredHeight: root.inspector ? -1 : Math.max(22, Math.min(26, root.rowHeight - 6))
+                segmented: !root.inspector
+                text: root.inspector ? qsTranslate("TracksPane", "S", "solo") + "  " + tip
+                                     : qsTranslate("TracksPane", "S", "solo")
+                tip: qsTranslate("TracksPane", "Solo")
+                checked: root.info.solo === true
+                tint: Theme.solo
+                onClicked: root.document.setTrackMix(root.track, volume.value, panDial.value,
+                                                     root.info.mute, !root.info.solo)
+            }
+        }
     }
 
-    // Audio Mute and Solo.
-    Row {
-        Layout.preferredWidth: 48
-        spacing: 4
-
-        MixToggle {
-            objectName: root.inspector ? "songTrackMuteButton" : "trackMuteButton"
-            implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
-            text: qsTranslate("TracksPane", "M", "mute")
-            tip: qsTranslate("TracksPane", "Mute")
-            checked: root.info.mute === true
-            tint: Theme.danger
-            onClicked: root.document.setTrackMix(root.track, volume.value, pan.value,
-                                                 !root.info.mute, root.info.solo)
-        }
-        MixToggle {
-            objectName: root.inspector ? "songTrackSoloButton" : "trackSoloButton"
-            implicitHeight: Math.max(22, Math.min(26, root.rowHeight - 6))
-            text: qsTranslate("TracksPane", "S", "solo")
-            tip: qsTranslate("TracksPane", "Solo")
-            checked: root.info.solo === true
-            tint: Theme.solo
-            onClicked: root.document.setTrackMix(root.track, volume.value, pan.value,
-                                                 root.info.mute, !root.info.solo)
-        }
-    }
-
-    Item {
-        readonly property int faderHeight: root.rowHeight < 36 ? 26 : root.rowHeight < 42 ? 30 : 34
-
+    RowLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: faderHeight
+        Layout.preferredHeight: root.inspector ? -1 : root.rowHeight
+        spacing: root.inspector ? 8 : 5
 
-        TrackMeterFader {
-            id: volume
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.preferredWidth: root.inspector ? -1 : root.volumeWidth
+            spacing: root.inspector ? 1 : 0
 
-            objectName: root.inspector ? "songTrackVolume" : "trackVolume"
-            popupObjectName: root.inspector ? "songTrackVolumePopup" : "trackVolumePopup"
-            percentObjectName: root.inspector ? "songTrackVolumePercent" : "trackVolumePercent"
-            width: parent.width - (root.hasVolumeAuto ? 15 : 0)
-            height: parent.faderHeight
-            tint: root.hue
-            stored: root.info.volume ?? 0.8
-            hub: root.meters
-            point: "track:" + root.track
-            active: root.visible && root.inView && root.track >= 0
-                    && root.info.mute !== true
-                    && root.info.audible !== false
-            tip: root.hasVolumeAuto
-                 ? qsTranslate("TracksPane", "Volume at the start %1 %").arg(Math.round(value * 100))
-                 : qsTranslate("TracksPane", "Volume %1 %").arg(Math.round(value * 100))
-            onPreview: v => root.preview(v, pan.value)
-            onCommit: v => root.commit(v, pan.value)
+            Loader {
+                Layout.fillWidth: true
+                active: root.inspector
+                visible: active
+
+                sourceComponent: RowLayout {
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTranslate("TracksPane", "Volume")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                    }
+                    MixValue {
+                        objectName: "songVolumeValue"
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 22
+                        tint: root.hue
+                        value: volume.value
+                        onCommit: v => volume.commitStep(v)
+                        onMenuRequested: volume.openMenu()
+                    }
+                }
+            }
+
+            Item {
+                readonly property int faderHeight: root.inspector
+                                                   ? volume.implicitHeight
+                                                   : (root.rowHeight < 36 ? 26 : root.rowHeight < 42 ? 30 : 34)
+
+                Layout.fillWidth: true
+                Layout.minimumWidth: root.inspector ? 60 : 0
+                Layout.preferredHeight: faderHeight
+
+                TrackMeterFader {
+                    id: volume
+
+                    objectName: root.inspector ? "songTrackVolume" : "trackVolume"
+                    popupObjectName: root.inspector ? "songTrackVolumePopup" : "trackVolumePopup"
+                    percentObjectName: root.inspector ? "songTrackVolumePercent" : "trackVolumePercent"
+                    showValue: !root.inspector && root.showValues
+                    opacity: root.info.audible === false ? 0.6 : 1.0
+                    width: parent.width - (root.hasVolumeAuto ? 15 : 0)
+                    height: parent.faderHeight
+                    tint: root.hue
+                    stored: root.info.volume ?? 0.8
+                    hub: root.meters
+                    point: root.track >= 0 ? "track:" + root.track : ""
+                    active: root.visible && root.inView && root.track >= 0
+                            && root.info.mute !== true
+                            && root.info.audible !== false
+                    tip: root.hasVolumeAuto
+                         ? qsTranslate("TracksPane", "Volume at the start %1 %").arg(Math.round(value * 100))
+                         : qsTranslate("TracksPane", "Volume %1 %").arg(Math.round(value * 100))
+                    onPreview: v => root.preview(v, panDial.value)
+                    onCommit: v => root.commit(v, panDial.value)
+                }
+                AutomationDot {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.hasVolumeAuto
+                    hue: root.hue
+                    tip: qsTranslate("TracksPane", "Edit volume automation in Piano roll")
+                    onClicked: root.laneRequested("volume")
+                }
+            }
         }
-        AutomationDot {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.hasVolumeAuto
-            hue: root.hue
-            tip: qsTranslate("TracksPane", "Edit volume automation in Piano roll")
-            onClicked: root.laneRequested("volume")
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 38
+            visible: root.inspector
+            color: Theme.line
         }
-    }
 
-    Item {
-        Layout.preferredWidth: 54
-        Layout.preferredHeight: root.rowHeight
-        visible: root.showPan
+        Item {
+            id: panItem
 
-        PanDial {
-            id: pan
+            Layout.preferredWidth: root.inspector
+                                   ? (panDial.design === 3 ? 52 : 30) + (root.hasPanAuto ? 15 : 0)
+                                   : root.panWidth
+            Layout.preferredHeight: root.inspector ? 30 : root.rowHeight
+            visible: root.inspector || root.showPan
 
-            objectName: root.inspector ? "songTrackPan" : "trackPan"
-            width: Math.max(24, Math.min(40, root.rowHeight - 12))
-            height: width
-            anchors.verticalCenter: parent.verticalCenter
-            x: root.hasPanAuto ? 0 : (parent.width - width) / 2
-            tint: root.hue
-            stored: root.info.pan ?? 0
-            tip: (root.hasPanAuto ? qsTranslate("TracksPane", "At the start: %1") : "%1").arg(
-                     value < -0.005 ? qsTranslate("TracksPane", "Pan %1 % left").arg(Math.round(-value * 100))
-                                    : value > 0.005 ? qsTranslate("TracksPane", "Pan %1 % right").arg(Math.round(value * 100))
-                                                    : qsTranslate("TracksPane", "Pan centre"))
-            onPreview: v => root.preview(volume.value, v)
-            onCommit: v => root.commit(volume.value, v)
+            PanDial {
+                id: panDial
+
+                objectName: root.inspector ? "songTrackPan" : "trackPan"
+                readonly property bool numbers: !root.inspector && root.showValues && MixerStyle.showPanValue
+                width: root.inspector
+                       ? (design === 3 ? 52 : 30)
+                       : (design === 3 ? parent.width - (root.hasPanAuto ? 15 : 0)
+                                       : Math.max(24, Math.min(32, root.rowHeight - 12)))
+                height: root.inspector ? 30 : Math.min(32, root.rowHeight)
+                opacity: root.info.audible === false ? 0.6 : 1.0
+                anchors.verticalCenter: parent.verticalCenter
+                x: root.inspector || root.hasPanAuto || numbers || design === 3 ? 0 : (parent.width - width) / 2
+                stacked: numbers
+                tint: root.hue
+                stored: root.info.pan ?? 0
+                tip: (root.hasPanAuto ? qsTranslate("TracksPane", "At the start: %1") : "%1").arg(
+                         value < -0.005 ? qsTranslate("TracksPane", "Pan %1 % left").arg(Math.round(-value * 100))
+                                        : value > 0.005 ? qsTranslate("TracksPane", "Pan %1 % right").arg(Math.round(value * 100))
+                                                        : qsTranslate("TracksPane", "Pan centre"))
+                onPreview: v => root.preview(volume.value, v)
+                onCommit: v => root.commit(volume.value, v)
+            }
+            Loader {
+                active: !root.inspector && panDial.numbers
+                visible: active
+                width: 36
+                height: panDial.design === 3 ? 15 : 24
+                x: panDial.design === 3 ? (panDial.width - width) / 2 : panDial.width + 1
+                y: panDial.design === 3 ? panItem.height / 2 : (panItem.height - height) / 2
+                sourceComponent: MixValue {
+                    objectName: "trackPanValue"
+                    pan: true
+                    tint: root.hue
+                    value: panDial.value
+                    onCommit: v => panDial.commit(v)
+                    onMenuRequested: panDial.openMenu()
+                }
+            }
+            AutomationDot {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.hasPanAuto
+                hue: root.hue
+                tip: qsTranslate("TracksPane", "Edit pan automation in Piano roll")
+                onClicked: root.laneRequested("pan")
+            }
         }
-        AutomationDot {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.hasPanAuto
-            hue: root.hue
-            tip: qsTranslate("TracksPane", "Edit pan automation in Piano roll")
-            onClicked: root.laneRequested("pan")
+
+        Loader {
+            active: root.inspector
+            visible: active
+
+            sourceComponent: ColumnLayout {
+                spacing: 1
+                PlainLabel {
+                    text: qsTranslate("TracksPane", "Pan")
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.inkSoft
+                }
+                MixValue {
+                    objectName: "songPanValue"
+                    visible: MixerStyle.showPanValue
+                    pan: true
+                    tint: root.hue
+                    value: panDial.value
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 24
+                    onCommit: v => panDial.commit(v)
+                    onMenuRequested: panDial.openMenu()
+                }
+            }
         }
     }
 }

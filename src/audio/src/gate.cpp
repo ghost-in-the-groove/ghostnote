@@ -13,11 +13,14 @@
 // on (a rig whose sound was made early to meet its latency, ADR-0410,
 // section 8), which it reads the notes at.
 //
-// On a threshold: a peak follower of the level (instant attack, 10 ms
-// release), a Schmitt trigger (opens above the threshold, shuts below it
-// less the hysteresis once the hold has run out) and a gain that goes to its
-// target in a straight line at the attack and the release. It has no
-// lookahead, so a sound is attenuated for the attack's first milliseconds.
+// On a threshold: the detector listens through a band-pass filter tuned to the
+// pick's attack (800 Hz to 5 kHz, 12 dB/oct Butterworth each side) so mains
+// hum, low rumble and hiss do not falsely open the gate while the audio passes
+// unfiltered; then a peak follower of the level (instant attack, 10 ms
+// release), a Schmitt trigger (opens above the threshold, shuts below it less
+// the hysteresis once the hold has run out) and a gain that goes to its target
+// in a straight line at the attack and the release. It has no lookahead, so a
+// sound is attenuated for the attack's first milliseconds.
 #include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
@@ -44,6 +47,26 @@ constexpr std::int64_t kForever = std::numeric_limits<std::int64_t>::max() / 4;
 constexpr std::size_t kBlock = 256;
 // The threshold mode's follower lets go over this long.
 constexpr double kFollowerSeconds = 0.010;
+// The threshold mode's detector listens to the pick's attack band (12 dB/oct
+// Butterworth each side), keeping hum, low rumble and hiss off the trigger
+// while the audio path passes unfiltered.
+constexpr double kTriggerHighPassHz = 800.0;
+constexpr double kTriggerLowPassHz = 5000.0;
+
+// One channel's state for the level-mode trigger band-pass filter.
+struct TriggerFilter {
+    CutState high{};
+    CutState low{};
+
+    [[nodiscard]] float process(const Cut& highPass, const Cut& lowPass, float x) noexcept {
+        return low.low(lowPass, high.high(highPass, x));
+    }
+
+    void reset() noexcept {
+        high = {};
+        low = {};
+    }
+};
 
 class Gate final : public EffectProcessor {
 public:
@@ -84,18 +107,25 @@ protected:
         up_ = (1.0f - floor_) / static_cast<float>(attack_);
         down_ = (1.0f - floor_) / static_cast<float>(release_);
         follow_ = static_cast<float>(1.0 - std::exp(-1.0 / (kFollowerSeconds * rate_)));
+        if (tunedRate_ != rate_) {
+            triggerHigh_.tune(kTriggerHighPassHz, rate_);
+            triggerLow_.tune(kTriggerLowPassHz, rate_);
+            tunedRate_ = rate_;
+        }
     }
 
     [[nodiscard]] bool changes() const noexcept override { return floor_ < 1.0f; }
 
     // Keyed by notes it keeps nothing of the sound; on a threshold, what the
-    // follower and the hold remember and the gain's way down.
+    // trigger filter, the follower and the hold remember and the gain's way
+    // down.
     [[nodiscard]] std::int64_t tailFrames() const noexcept override {
         if (!level_) {
             return 0;
         }
         return hold_ + release_ +
-               static_cast<std::int64_t>(std::ceil(5.0 * kFollowerSeconds * rate_));
+               static_cast<std::int64_t>(std::ceil(5.0 * kFollowerSeconds * rate_)) +
+               crossoverTail(kTriggerHighPassHz, rate_);
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
@@ -110,6 +140,8 @@ protected:
     }
 
     void clear() noexcept override {
+        triggers_[0].reset();
+        triggers_[1].reset();
         follower_ = 0.0f;
         open_ = false;
         holding_ = 0;
@@ -185,9 +217,10 @@ private:
         const std::size_t n = left.size();
         const bool stereo = !right.empty();
         for (std::size_t i = 0; i < n; ++i) {
-            float level = std::abs(left[i]);
+            float level = std::abs(triggers_[0].process(triggerHigh_, triggerLow_, left[i]));
             if (stereo) {
-                level = std::max(level, std::abs(right[i]));
+                level = std::max(
+                    level, std::abs(triggers_[1].process(triggerHigh_, triggerLow_, right[i])));
             }
             follower_ += (level > follower_ ? 1.0f : follow_) * (level - follower_);
             follower_ = flush(follower_);
@@ -226,6 +259,10 @@ private:
     float up_ = 1.0f;
     float down_ = 1.0f;
     // On a threshold.
+    double tunedRate_ = 0.0;
+    Cut triggerHigh_{};
+    Cut triggerLow_{};
+    std::array<TriggerFilter, 2> triggers_{};
     double openAbove_ = 0.0;
     double shutBelow_ = 0.0;
     float follow_ = 0.0f;

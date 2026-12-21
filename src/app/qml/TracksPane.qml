@@ -30,14 +30,18 @@ Item {
     readonly property bool timeline: settings.timeline && width >= 460
     readonly property bool folded: timeline && settings.folded
     readonly property int minimum: 292
-    readonly property int maximum: Math.max(minimum, Math.min(630, width - 160))
+    readonly property int maximum: Math.max(minimum, Math.min(705, width - 160))
     readonly property int side: !timeline ? width : folded ? 58 : Math.min(maximum, settings.side)
-    readonly property bool names: side >= 416 || (!timeline && !controls)
+    readonly property bool names: !folded
+    readonly property bool showValues: controls && side >= 460
+    readonly property bool shortNames: names && side < 380
+    readonly property int panWidth: showValues ? 84 : 46
     readonly property bool controls: !folded && side >= 238
     readonly property bool showPan: controls && side >= minimum
     readonly property bool instruments: !timeline && side >= 460
-    readonly property int volumeWidth: Math.max(60, Math.min(184, side - (showPan ? 231 : 172)
-                                                          - (names ? 84 : 0) - (instruments ? 96 : 0)))
+    readonly property int volumeWidth: Math.max(showValues ? 100 : 54, Math.min(196, side
+        - (showPan ? panWidth + 5 : 0) - (instruments ? 93 : 0)
+        - (shortNames ? 195 : 256) - 29))
     readonly property int minRowHeight: 30
     readonly property int maxRowHeight: 120
     readonly property int defaultRowHeight: 44
@@ -164,7 +168,7 @@ Item {
             }
             HeaderLabel {
                 visible: root.controls
-                Layout.preferredWidth: 28
+                Layout.preferredWidth: root.rowButtonSize
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Show")
             }
@@ -172,7 +176,7 @@ Item {
                 visible: root.controls
                 Layout.preferredWidth: 48
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Mix")
+                text: qsTr("M / S")
             }
             HeaderLabel {
                 visible: root.controls
@@ -181,7 +185,7 @@ Item {
                 text: qsTr("Volume")
             }
             HeaderLabel {
-                Layout.preferredWidth: 54
+                Layout.preferredWidth: root.panWidth
                 horizontalAlignment: Text.AlignHCenter
                 visible: root.showPan
                 text: qsTr("Pan")
@@ -424,9 +428,13 @@ Item {
             readonly property color hue: Theme.trackHue(index)
             readonly property bool current: root.activeIndex === index
             property bool renaming: false
+            property bool editingShort: false
+            readonly property string abbreviation: modelData.shortName || MixerStyle.abbreviate(modelData.name)
+            readonly property string label: root.shortNames ? abbreviation : modelData.name
 
             function rename() {
-                nameField.text = modelData.name;
+                editingShort = root.shortNames;
+                nameField.text = label;
                 renaming = true;
                 nameField.forceActiveFocus();
                 nameField.selectAll();
@@ -440,8 +448,14 @@ Item {
             Accessible.checked: current
             color: current ? Qt.alpha(hue, Theme.dark ? 0.14 : 0.09)
                            : rowHover.hovered ? Theme.hover : "transparent"
-            border.width: activeFocus ? 2 : current ? 1 : 0
-            border.color: activeFocus ? Theme.accentInk : current ? Qt.alpha(hue, 0.55) : "transparent"
+            border.width: activeFocus ? 2 : 0
+            border.color: hue
+            Rectangle {
+                visible: row.current
+                width: 3
+                height: parent.height
+                color: row.hue
+            }
 
             Keys.onSpacePressed: root.document.focusTrack(index)
             Keys.onReturnPressed: root.document.focusTrack(index)
@@ -470,7 +484,7 @@ Item {
                 width: Math.max(0, root.side - 18)
                 spacing: 5
 
-                // Track identity: the instrument remains when the name gives way.
+                // The instrument keeps its colour menu even when the name is folded away.
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 34
@@ -483,16 +497,16 @@ Item {
                         objectName: "lowerTrackColourTile"
                         size: Math.max(24, Math.min(34, root.rowHeight - 14))
                         iconSize: Math.max(14, Math.min(22, Math.round(root.rowHeight * 0.45)))
-                        Accessible.name: root.names ? qsTr("Change colour") : row.modelData.name
+                        Accessible.name: qsTr("Select %1").arg(row.modelData.name)
                         hue: row.hue
                         iconPath: Icons.instrument(row.modelData.icon ?? "")
                         trackName: row.modelData.name
-                        ToolTip.text: root.names ? qsTr("Change colour") : row.modelData.name
-                        onClicked: {
-                            if (root.folded)
-                                root.document.focusTrack(row.index);
-                            else
-                                trackColours.openFor(row.index, tile);
+                        ToolTip.text: qsTr("%1 · Right-click to change colour").arg(row.modelData.name)
+                        onClicked: root.document.focusTrack(row.index)
+                        Keys.onMenuPressed: trackColours.openFor(row.index, tile)
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: trackColours.openFor(row.index, tile)
                         }
                     }
 
@@ -506,14 +520,22 @@ Item {
                         PlainLabel {
                             objectName: "trackNameLabel"
                             width: parent.width
-                            text: row.modelData.name
+                            text: row.label
                             font.pixelSize: root.rowHeight < 36 ? Theme.fontSmall : Theme.fontBody
                             font.weight: row.current ? Font.DemiBold : Font.Normal
                             color: Theme.ink
                             elide: Text.ElideRight
                             Accessible.ignored: true
 
+                            ToolTip.visible: nameHover.hovered
+                            ToolTip.delay: Theme.tipDelay
+                            ToolTip.text: qsTr("%1 · Double-click or press F2 to rename").arg(row.modelData.name)
+                            HoverHandler {
+                                id: nameHover
+                                cursorShape: Qt.IBeamCursor
+                            }
                             TapHandler {
+                                onTapped: row.forceActiveFocus(Qt.MouseFocusReason)
                                 onDoubleTapped: row.rename()
                             }
                         }
@@ -537,11 +559,14 @@ Item {
                         Layout.minimumWidth: 0
                         Layout.preferredHeight: Math.min(Theme.control, Math.max(24, root.rowHeight - 4))
                         visible: root.names && row.renaming
-                        Accessible.name: qsTr("Track name")
+                        objectName: "trackRowNameField"
+                        focusTint: row.hue
+                        Accessible.name: row.editingShort ? qsTr("Short name") : qsTr("Track name")
                         onEditingFinished: {
                             if (row.renaming) {
                                 row.renaming = false;
-                                root.document.setTrackName(row.index, text);
+                                if (text !== (row.editingShort ? row.abbreviation : row.modelData.name))
+                                    root.document.setTrackName(row.index, text, row.editingShort);
                             }
                         }
                         Keys.onEscapePressed: row.renaming = false
@@ -549,7 +574,8 @@ Item {
                 }
 
                 TrackStrip {
-                    Layout.preferredWidth: root.volumeWidth + 86 + (root.showPan ? 59 : 0)
+                    Layout.preferredWidth: root.rowButtonSize + 58 + root.volumeWidth
+                                           + (root.showPan ? root.panWidth + 5 : 0)
                     Layout.preferredHeight: row.height
                     visible: root.controls
                     document: root.document
@@ -558,6 +584,10 @@ Item {
                     info: row.modelData
                     hue: row.hue
                     rowHeight: root.rowHeight
+                    buttonSize: root.rowButtonSize
+                    volumeWidth: root.volumeWidth
+                    panWidth: root.panWidth
+                    showValues: root.showValues
                     showPan: root.showPan
                     inView: row.y < tracksView.contentY + tracksView.height
                             && row.y + row.height > tracksView.contentY
@@ -775,6 +805,7 @@ Item {
         activeFocusOnTab: true
         Accessible.role: Accessible.Separator
         Accessible.name: qsTr("Track controls width")
+        onDoubleClicked: root.resizeSide(530)
         Keys.onLeftPressed: root.resizeSide(root.side - 12)
         Keys.onRightPressed: root.resizeSide(root.side + 12)
         Keys.onPressed: event => {

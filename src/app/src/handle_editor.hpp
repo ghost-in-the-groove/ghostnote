@@ -13,6 +13,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QPointer>
+#include <QString>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
@@ -25,6 +26,9 @@
 namespace ghostnote::app {
 
 class EffectEditor;
+
+/// `value` rounded to three significant figures, as a frequency is typed.
+[[nodiscard]] double threeFigures(double value) noexcept;
 
 /// The base of the editors of the limiter's, the transient shaper's and the
 /// utility's views (QML: their own elements). Positions are shares of the
@@ -66,6 +70,11 @@ public:
     /// The wheel or the arrows on a handle: `steps` notches (`fine`, a tenth of
     /// each); one step once they rest kSettleMs.
     Q_INVOKABLE void nudge(int handle, double steps, bool fine);
+    /// The value typed for a handle, as the parameter's units are written
+    /// ("250", "2k", "A4" for a frequency): one undo step, within the
+    /// parameter's range. False, nothing changed, when the text reads as no
+    /// value or the handle is not one of this view's.
+    Q_INVOKABLE bool typeValue(int handle, const QString& text);
 
     /// The values as shown, in the order of the kind's parameters: the song's,
     /// or the gesture's; none while no effect of the kind is open.

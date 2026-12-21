@@ -40,6 +40,10 @@ writes songs.
   cannot be read is kept aside too rather than written over. Their files are
   read with a size limit and written to the disk before they replace the old
   ones, and carry `formatVersion`. A copy is called "(Copy)" everywhere.
+- `ghostnote-cli templates --library FOLDER` lists the personal song templates
+  of a folder as the app keeps them, instead of the built-in ones, and names
+  the files it could not take; `new --template ID --library FOLDER` creates a
+  song from one of them.
 - `ghostnote-cli chord --library FILE` lists a chord library file as the app
   keeps it: its personal chords, favourite built-ins and the entries it could
   not take, with `--json`.
@@ -114,16 +118,14 @@ writes songs.
   from capo, replacement confirmation, persistence and Add-track lookup.
 - Time and key signatures, clefs, tempo changes and gradual tempos, triplet
   feel, repeats, alternate endings, signs and jumps, sections, measure repeats.
-- Precise written tempo-point editing (`tempo_edit.hpp`, `TempoMapModel`,
-  `TempoMapPopover.qml`) for adding, moving, replacing and removing tempo
-  points, beat units and gradual transitions with validation and initial-tempo
-  preservation.
-- Interactive tempo curve drawing and passage audition in `TempoMapGraph` and
-  `TempoMapPopover.qml`: double-click to add points, drag points horizontally
-  between neighbors or vertically in BPM with zero-rebuild live preview and
-  single-undo commit, choose `Hold` or `Gradual to next` (`accel.` / `rit.`,
-  final point holding until a later point exists), and audition directly from
-  the popover.
+- Right-click the song timeline to choose Waveform, Dynamics, Sections or
+  Measures and switch compact display on or off.
+- Reorder and hide groups of entry tools. The dynamic selector shows the
+  level in the current voice and changes that voice alone.
+- Click the tempo readout to resize and zoom the written tempo map. Add points
+  directly on the graph, drag to edit, seek on the measure ruler and use the
+  point list for precise BPM, beat unit and gradual transitions. The main
+  playback button and Space work while the map is open.
 - Single-voice rest completion (`voice_gap_fill.hpp`, `VoiceGapFillModel`) on
   gap markers and opt-in Write advance, previewing added rests and optional
   trailing-measure append as one undo step without altering other voices or
@@ -547,6 +549,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 
 ### The app
 
+- A cabinet or a capture with no file to play no longer shows as changing the
+  sound on its card in the Rig tab: with no file it passes the sound through.
 - The piano roll aligns a piano keyboard with its note names. Octave lines,
   a hover guide and pitch labels in longer notes help locate notes. The end
   grip marks where to resize a note.
@@ -815,6 +819,13 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   back. The curve is made of the numbers the saturation runs, for every style,
   drive, mix and output. `ghostnote-cli saturation-curve` prints it and its
   harmonics.
+- When a saturation splits the sound in two or three, its view shows the
+  spectrum before and after it under the curve, with the bands as columns and
+  the splits as handles dragged across it, as the multiband's crossovers are:
+  heard as they move, one undo step when let go, the arrows and the wheel a
+  semitone, Escape to give a drag back, and a double click or Return to type
+  the frequency ("250", "2k", "A4"); a click in a column picks the band whose
+  curve shows. The multiband's crossovers take a typed frequency too.
 - A reverb's full view draws how long its tail lasts at each frequency, from
   20 Hz to 20 kHz, with handles for the decay, the lows' and the highs' share
   of it and the two crossovers, and beside it the tail falling over time for

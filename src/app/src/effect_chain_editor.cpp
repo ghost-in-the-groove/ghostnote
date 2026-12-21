@@ -73,6 +73,10 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
         disconnect(document_, nullptr, this, nullptr);
     }
     document_ = document;
+    if (pinnedTrack_ != -1) {
+        pinnedTrack_ = -1;
+        emit pinnedTrackChanged();
+    }
     forgetPresets();
     if (document_) {
         // Every edit, undo and redo, another song, and the caret moving to
@@ -83,6 +87,16 @@ void EffectChainEditor::setDocument(ScoreDocument* document) {
     }
     emit documentChanged();
     sync();
+}
+
+void EffectChainEditor::setPinnedTrack(int track) {
+    if (pinnedTrack_ == track) {
+        return;
+    }
+    endChainPresetPreview();
+    pinnedTrack_ = track;
+    sync();
+    emit pinnedTrackChanged();
 }
 
 void EffectChainEditor::setChain(const QString& chain) {
@@ -122,7 +136,7 @@ std::optional<core::ChainPlace> EffectChainEditor::placeNow() const {
     if (const std::optional<core::Bus> bus = busNamed(chain_)) {
         return core::ChainPlace::ofBus(*bus);
     }
-    const int track = document_->caretTrack();
+    const int track = pinnedTrack_ >= 0 ? pinnedTrack_ : document_->caretTrack();
     if (track < 0 || static_cast<std::size_t>(track) >= song->trackCount()) {
         return std::nullopt;
     }
@@ -135,6 +149,12 @@ const std::vector<core::Effect>* EffectChainEditor::effects() const {
 }
 
 void EffectChainEditor::sync() {
+    if (pinnedTrack_ >= 0 &&
+        (!document_ || !document_->editedSong() ||
+         static_cast<std::size_t>(pinnedTrack_) >= document_->editedSong()->trackCount())) {
+        pinnedTrack_ = -1;
+        emit pinnedTrackChanged();
+    }
     const std::optional<core::ChainPlace> place = placeNow();
     std::vector<Row> rows;
     if (place) {
@@ -216,6 +236,7 @@ void EffectChainEditor::move(int from, int to) {
 void EffectChainEditor::songOpened() {
     endChainPresetPreview();
     chainList_.clear();
+    setPinnedTrack(-1);
     forgetPresets();
     sync();
 }
@@ -434,7 +455,9 @@ bool EffectChainEditor::editOpen(const OpenEdit& make) {
 // ---- The view kept ----------------------------------------------------------------
 
 QString EffectChainEditor::view() const {
-    return openId() == 0 ? QString() : QStringLiteral("%1:%2").arg(chain_).arg(openId());
+    return (openId() == 0 || (track() >= 0 && track() != document_->caretTrack()))
+               ? QString()
+               : QStringLiteral("%1:%2").arg(chain_).arg(openId());
 }
 
 void EffectChainEditor::setView(const QString& view) {

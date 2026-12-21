@@ -1640,6 +1640,245 @@
     </message>
 </context>
 <context>
+    <name>ConsoleAutomation</name>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Reverb send</source>
+        <translation>Envío a reverb</translation>
+    </message>
+    <message>
+        <source>Delay send</source>
+        <translation>Envío a delay</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Grabar</translation>
+    </message>
+    <message>
+        <source>Hold the slider during playback to write automation</source>
+        <translation>Mantén pulsado el control durante la reproducción para grabar la automatización</translation>
+    </message>
+    <message>
+        <source>Write automation</source>
+        <translation>Grabar automatización</translation>
+    </message>
+    <message>
+        <source>Add point</source>
+        <translation>Añadir punto</translation>
+    </message>
+    <message>
+        <source>Clear this curve</source>
+        <translation>Borrar esta curva</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Whole song</source>
+        <translation>Canción completa</translation>
+    </message>
+    <message>
+        <source>Close automation</source>
+        <translation>Cerrar automatización</translation>
+    </message>
+    <message>
+        <source>Playback position</source>
+        <translation>Posición de reproducción</translation>
+    </message>
+    <message>
+        <source>Remove point</source>
+        <translation>Eliminar punto</translation>
+    </message>
+    <message>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleFader</name>
+    <message>
+        <source>Utility gain</source>
+        <translation>Ganancia de Utility</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Reset peak · %1 dBFS</source>
+        <translation>Restablecer pico · %1 dBFS</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleInsert</name>
+    <message>
+        <source>Comp</source>
+        <translation>Comp</translation>
+    </message>
+    <message>
+        <source>Sat</source>
+        <translation>Sat</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Límite</translation>
+    </message>
+    <message>
+        <source>Trans</source>
+        <translation>Trans</translation>
+    </message>
+    <message>
+        <source>Multi</source>
+        <translation>Multi</translation>
+    </message>
+    <message>
+        <source>%1 · Drag to move, Ctrl+drag to copy</source>
+        <translation>%1 · Arrastra para mover, Ctrl+arrastrar para copiar</translation>
+    </message>
+    <message>
+        <source>Quick controls</source>
+        <translation>Controles rápidos</translation>
+    </message>
+    <message>
+        <source>Full editor</source>
+        <translation>Editor completo</translation>
+    </message>
+    <message>
+        <source>Copy effect</source>
+        <translation>Copiar efecto</translation>
+    </message>
+    <message>
+        <source>Move earlier</source>
+        <translation>Mover antes</translation>
+    </message>
+    <message>
+        <source>Move later</source>
+        <translation>Mover después</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Eliminar</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleInspector</name>
+    <message>
+        <source>Choose channel</source>
+        <translation>Elegir canal</translation>
+    </message>
+    <message>
+        <source>Chain presets</source>
+        <translation>Presets de cadena</translation>
+    </message>
+    <message>
+        <source>Full editor</source>
+        <translation>Editor completo</translation>
+    </message>
+    <message>
+        <source>Hide inspector</source>
+        <translation>Ocultar inspector</translation>
+    </message>
+    <message>
+        <source>Select effect</source>
+        <translation>Seleccionar efecto</translation>
+    </message>
+    <message>
+        <source>Add effect</source>
+        <translation>Añadir efecto</translation>
+    </message>
+    <message>
+        <source>Previous effect</source>
+        <translation>Efecto anterior</translation>
+    </message>
+    <message>
+        <source>Next effect</source>
+        <translation>Efecto siguiente</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Presets</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Inspector width</source>
+        <translation>Ancho del inspector</translation>
+    </message>
+</context>
+<context>
+    <name>ConsoleStrip</name>
+    <message>
+        <source>%1 · Ctrl+click to link channels</source>
+        <translation>%1 · Ctrl+clic para vincular canales</translation>
+    </message>
+    <message>
+        <source>Enable chain</source>
+        <translation>Activar cadena</translation>
+    </message>
+    <message>
+        <source>Bypass chain</source>
+        <translation>Desactivar cadena</translation>
+    </message>
+    <message>
+        <source>Add effect to %1</source>
+        <translation>Añadir efecto a %1</translation>
+    </message>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverb</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Delay</translation>
+    </message>
+    <message>
+        <source>Send (%)</source>
+        <translation>Envío (%)</translation>
+    </message>
+    <message>
+        <source>Stereo out</source>
+        <translation>Salida estéreo</translation>
+    </message>
+    <message>
+        <source>Inputs</source>
+        <translation>Entradas</translation>
+    </message>
+    <message>
+        <source>Find tracks feeding this return</source>
+        <translation>Ver pistas que envían señal a este retorno</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Panorama</translation>
+    </message>
+    <message>
+        <source>Solo · Ctrl+click to clear or recall solos</source>
+        <translation>Solo · Ctrl+clic para quitar o recuperar los solos</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Silenciar</translation>
+    </message>
+</context>
+<context>
     <name>CrossoverHandle</name>
     <message>
         <source>Drag it left or right, or use the arrows or the wheel; Enter types a frequency</source>
@@ -2104,6 +2343,161 @@
     <message>
         <source>Reset %1</source>
         <translation>Restablecer %1</translation>
+    </message>
+</context>
+<context>
+    <name>EffectsConsole</name>
+    <message>
+        <source>Reverb</source>
+        <translation>Reverb</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Delay</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Máster</translation>
+    </message>
+    <message>
+        <source>Console</source>
+        <translation>Mesa</translation>
+    </message>
+    <message>
+        <source>Chain</source>
+        <translation>Cadena</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Efectos</translation>
+    </message>
+    <message>
+        <source>Sends</source>
+        <translation>Envíos</translation>
+    </message>
+    <message>
+        <source>Mix</source>
+        <translation>Mezcla</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Automatización</translation>
+    </message>
+    <message>
+        <source>Find channel (Ctrl+Alt+C)</source>
+        <translation>Buscar canal (Ctrl+Alt+C)</translation>
+    </message>
+    <message>
+        <source>Arrange channels</source>
+        <translation>Organizar canales</translation>
+    </message>
+    <message>
+        <source>Chain presets</source>
+        <translation>Presets de cadena</translation>
+    </message>
+    <message>
+        <source>Inspector</source>
+        <translation>Inspector</translation>
+    </message>
+    <message>
+        <source>Inspector (I)</source>
+        <translation>Inspector (I)</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compacta</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Expanded</source>
+        <translation>Ampliada</translation>
+    </message>
+    <message>
+        <source>Paste effect</source>
+        <translation>Pegar efecto</translation>
+    </message>
+    <message>
+        <source>Reset all peaks</source>
+        <translation>Restablecer todos los picos</translation>
+    </message>
+    <message>
+        <source>Pin master</source>
+        <translation>Fijar máster</translation>
+    </message>
+    <message>
+        <source>Pin returns</source>
+        <translation>Fijar retornos</translation>
+    </message>
+    <message>
+        <source>Channel width · %1</source>
+        <translation>Ancho de canal · %1</translation>
+    </message>
+    <message>
+        <source>Move left</source>
+        <translation>Mover a la izquierda</translation>
+    </message>
+    <message>
+        <source>Move right</source>
+        <translation>Mover a la derecha</translation>
+    </message>
+    <message>
+        <source>Hide %1</source>
+        <translation>Ocultar %1</translation>
+    </message>
+    <message>
+        <source>Show all in score order</source>
+        <translation>Mostrar todos en el orden de la partitura</translation>
+    </message>
+    <message>
+        <source>Follow the score cursor</source>
+        <translation>Seguir el cursor de la partitura</translation>
+    </message>
+    <message>
+        <source>Unlink channels</source>
+        <translation>Desvincular canales</translation>
+    </message>
+    <message>
+        <source>Channel layouts</source>
+        <translation>Distribuciones de canales</translation>
+    </message>
+    <message>
+        <source>Inputs to %1</source>
+        <translation>Entradas de %1</translation>
+    </message>
+    <message>
+        <source>Channel name or number</source>
+        <translation>Nombre o número de canal</translation>
+    </message>
+    <message>
+        <source>No matching channels</source>
+        <translation>No hay canales que coincidan</translation>
+    </message>
+    <message>
+        <source>Layout name</source>
+        <translation>Nombre de la distribución</translation>
+    </message>
+    <message>
+        <source>Save channel layout</source>
+        <translation>Guardar distribución de canales</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Restore channel layout</source>
+        <translation>Restaurar distribución de canales</translation>
+    </message>
+    <message>
+        <source>Delete layout</source>
+        <translation>Eliminar distribución</translation>
     </message>
 </context>
 <context>
@@ -14207,6 +14601,13 @@
     <message>
         <source>FX</source>
         <translation>FX</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::MixConsole</name>
+    <message>
+        <source>The destination chain is full.</source>
+        <translation>La cadena de destino está llena.</translation>
     </message>
 </context>
 <context>

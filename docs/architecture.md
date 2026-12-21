@@ -103,6 +103,15 @@ The optional short label belongs to the track (ADR-0460). Changing it leaves
 the notation and playback sequence intact. Both panels read the same track
 data and commit edits through the document.
 
+The Effects console shares the document, chain editor and meter hub. Its
+horizontal list recycles channel strips. Pooled strips release their meters.
+The inspector and full editor share a selection and only the active view
+creates its graphs. Pinning a channel leaves score navigation independent.
+The automation lane maps the playback cursor to written beats through
+`TimeAxis`. A write gesture updates one parameter in one document command.
+A return fader edits the final Utility gain or adds that effect on demand,
+so the song, undo history and offline renderer use the same path.
+
 ### Sound libraries
 
 The CLI and desktop use the same bounded directory scan in `audio`.

@@ -31,9 +31,8 @@ double laneHeight(core::MixParameter parameter, double value) {
 std::optional<core::MixParameter> laneParameter(const QString& name) {
     const std::optional<core::MixParameter> parameter =
         core::parseName<core::MixParameter>(name.toStdString());
-    if (parameter == core::MixParameter::Program || parameter == core::MixParameter::ReverbSend ||
-        parameter == core::MixParameter::DelaySend) {
-        return std::nullopt; // no lane for them: the score draws the sound, sends have none yet
+    if (parameter == core::MixParameter::Program) {
+        return std::nullopt; // no lane for them: the score draws the sound
     }
     return parameter;
 }
@@ -89,7 +88,7 @@ std::optional<std::size_t> mixChangeIn(const core::Song& song, std::size_t track
 }
 
 double mixValue(core::MixParameter parameter, double value) {
-    const double low = parameter == core::MixParameter::Volume ? 0.0 : -1.0;
+    const double low = parameter == core::MixParameter::Pan ? -1.0 : 0.0;
     return std::round(std::clamp(value, low, 1.0) * 100.0) / 100.0;
 }
 

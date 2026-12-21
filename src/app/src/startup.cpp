@@ -3143,12 +3143,44 @@ void Startup::queueLowerPanel() {
         }
         // The Effects tab, and an effect added as Sound > Effects adds it.
         setLowerPanel("tab", QStringLiteral("effects"));
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* console = findItem(window_->contentItem(), QStringLiteral("effectsConsole"));
+        auto* channel = findItem(window_->contentItem(), QStringLiteral("consoleChannel0"));
+        if (!console || !channel) {
+            again_ = true;
+            return false;
+        }
+        check(channel->isVisible(), "the mixer did not show its first track");
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         check(chain != nullptr && chain->ready() && chain->count() == 0,
               "its Effects tab has no chain, or not an empty one");
         if (chain != nullptr) {
             check(chain->add(QStringLiteral("compressor")), "its Effects tab added no effect");
         }
+        auto* inspector = findItem(console, QStringLiteral("consoleInspectorToggle"));
+        auto* automation = findItem(console, QStringLiteral("consoleAutomationToggle"));
+        check(inspector && automation && findItem(console, QStringLiteral("consoleVolume0")),
+              "the console is missing its track fader or toolbar");
+        if (inspector && automation) {
+            QMetaObject::invokeMethod(inspector, "click");
+            auto* close = findItem(console, QStringLiteral("closeConsoleInspector"));
+            check(close && close->isVisible() && chain && chain->open() == 0,
+                  "the inspector did not open the selected compressor");
+            if (close) {
+                QMetaObject::invokeMethod(close, "click");
+            }
+            check(!console->property("inspecting").toBool(), "the inspector did not fold away");
+            QMetaObject::invokeMethod(automation, "click");
+            check(findItem(console, QStringLiteral("consoleAutomationLane")) != nullptr,
+                  "the channel has no automation lane");
+            QMetaObject::invokeMethod(automation, "click");
+        }
+        if (chain) {
+            chain->setOpenId(0);
+        }
+        console->setProperty("mode", 1);
         return true;
     });
     steps_.emplace_back([this, check, before] {

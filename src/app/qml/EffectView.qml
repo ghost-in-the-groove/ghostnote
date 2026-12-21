@@ -19,6 +19,7 @@ Item {
     id: root
 
     required property EffectEditor editor
+    property bool inspector: false
     /// The track's hue, or the accent on a bus.
     property color tint: Theme.accent
     /// What the knobs are drawn in: faint while the effect is off.
@@ -37,6 +38,8 @@ Item {
         id: header
 
         objectName: "effectViewHeader"
+        visible: !root.inspector
+        height: visible ? implicitHeight : 0
         width: parent.width
         editor: root.editor
         tint: root.tint
@@ -403,7 +406,8 @@ Item {
                         active: !section.folded
                         visible: active
                         sourceComponent: Grid {
-                            columns: Math.max(1, Math.min(6, section.modelData.parameters.length))
+                            columns: Math.max(1, Math.min(root.inspector ? Math.floor((body.width - 36) / 82) : 6,
+                                                         section.modelData.parameters.length))
                             columnSpacing: 6
                             rowSpacing: 8
 

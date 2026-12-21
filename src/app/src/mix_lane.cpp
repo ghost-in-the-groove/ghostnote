@@ -472,7 +472,7 @@ double mixLaneY(core::MixParameter parameter, double value, double height) noexc
         return height * 0.5;
     }
     const double usable = height - 2.0 * kMixLanePad;
-    if (parameter == core::MixParameter::Volume) {
+    if (parameter != core::MixParameter::Pan && parameter != core::MixParameter::Program) {
         const double clamped = std::clamp(value, 0.0, 1.0);
         return kMixLanePad + (1.0 - clamped) * usable;
     }
@@ -489,7 +489,7 @@ double mixLaneValue(core::MixParameter parameter, double y, double height) noexc
     }
     const double usable = height - 2.0 * kMixLanePad;
     const double share = std::clamp((y - kMixLanePad) / usable, 0.0, 1.0);
-    if (parameter == core::MixParameter::Volume) {
+    if (parameter != core::MixParameter::Pan && parameter != core::MixParameter::Program) {
         return 1.0 - share;
     }
     if (parameter == core::MixParameter::Pan) {

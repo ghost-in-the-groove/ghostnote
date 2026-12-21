@@ -2112,7 +2112,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-08](editor-plan.md#se-08-duplicate-by-dragging-a-copy) Duplicate by dragging a copy
 - [x] [SE-09](editor-plan.md#se-09-play-and-adjust-a-loop-from-the-selection) Play and adjust a loop from the selection
 - [x] [SE-10](editor-plan.md#se-10-drag-a-barline-to-change-measure-width) Drag a barline to change measure width
-- [ ] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
+- [x] [SE-11](editor-plan.md#se-11-pan-and-zoom-around-the-pointer) Pan and zoom around the pointer
 - [ ] [SE-12](editor-plan.md#se-12-edit-metadata-where-it-is-printed) Edit metadata where it is printed
 - [x] [SE-13](editor-plan.md#se-13-extend-a-song-when-writing-reaches-the-end) Extend a song when writing reaches the end
 - [x] [SE-14](editor-plan.md#se-14-show-how-much-time-a-voice-has-left) Show how much time a voice has left

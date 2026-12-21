@@ -968,6 +968,25 @@ Item {
         }
     }
 
+    // Keep paper coordinates fixed. Gaps between sheets are screen pixels
+    // and must not grow with the zoom factor.
+    function zoomAround(mouse: point, value: real) {
+        if (document.pageCount === 0)
+            return;
+        const x = list.contentX + mouse.x;
+        const y = list.contentY - list.originY + mouse.y;
+        const index = Math.max(0, Math.min(document.pageCount - 1,
+            Math.floor(horizontal ? (x - firstLeft) / Math.max(1, stride) : pagesAt(y))));
+        const left = pageX(index);
+        const dx = (x - left) / shownZoom;
+        const dy = (y - pageY(index)) / shownZoom;
+        fit = "";
+        scrolledByHand();
+        putZoom(value);
+        list.panTo(pageX(index) + dx * shownZoom - mouse.x,
+                   list.originY + pageY(index) + dy * shownZoom - mouse.y);
+    }
+
     DragHandler {
         acceptedButtons: Qt.MiddleButton
         target: null
@@ -1199,22 +1218,8 @@ Item {
             target: null
             acceptedModifiers: Qt.ControlModifier
             onWheel: event => {
-                root.fit = "";
-                const mouse = point.position;
-                const x = list.contentX + mouse.x;
-                const y = list.contentY - list.originY + mouse.y;
-                // Keep fixed gaps out of the zoom factor on either axis.
-                const page = root.horizontal
-                             ? Math.max(0, Math.min(root.tops.length - 2,
-                                       Math.floor((x - root.firstLeft) / Math.max(1, root.stride)))) : 0;
-                const line = root.horizontal ? y / root.shownZoom : root.pagesAt(y);
-                const across = (x - (root.horizontal ? root.pageX(page) : list.contentWidth / 2))
-                               / root.shownZoom;
-                root.scrolledByHand();
-                root.putZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
-                const left = root.horizontal ? root.pageX(page) : list.contentWidth / 2;
-                const top = root.horizontal ? line * root.shownZoom : root.yAt(line);
-                list.panTo(left + across * root.shownZoom - mouse.x, list.originY + top - mouse.y);
+                const delta = event.angleDelta.y || event.pixelDelta.y;
+                root.zoomAround(point.position, root.zoom * Math.pow(1.0015, delta));
             }
         }
         function panTo(x: real, y: real) {
@@ -2689,8 +2694,7 @@ Item {
                 startZoom = root.zoom;
         }
         onActiveScaleChanged: {
-            root.fit = "";
-            root.setZoom(startZoom * activeScale);
+            root.zoomAround(centroid.position, startZoom * activeScale);
         }
     }
 }

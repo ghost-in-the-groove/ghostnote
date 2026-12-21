@@ -666,3 +666,18 @@ TEST_CASE("app.score writing exits with Escape without losing a selection or ins
     CHECK(fx.document.hasSelection());
     CHECK(fx.document.insertMode());
 }
+
+TEST_CASE("app.score zoom keeps the same paper coordinate under the pointer") {
+    ScoreViewFixture fx;
+    auto* view = fx.scoreView;
+    REQUIRE(QMetaObject::invokeMethod(view, "putZoom", Q_ARG(double, 2.0)));
+    auto* paper = symbolHighlight(view, 0)->parentItem();
+    const QPointF point(460, 380);
+    const auto at = paper->mapFromItem(view, point) / 2;
+    REQUIRE(
+        QMetaObject::invokeMethod(view, "zoomAround", Q_ARG(QPointF, point), Q_ARG(double, 2.5)));
+    const auto after = paper->mapFromItem(view, point) / 2.5;
+    CHECK((after - at).manhattanLength() < 1.5);
+    CHECK_FALSE(fx.document.hasSelection());
+    CHECK(fx.warnings.isEmpty());
+}

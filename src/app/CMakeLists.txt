@@ -278,6 +278,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
+    qml/SoundLibraries.qml
     qml/ThemeGallery.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
@@ -332,6 +333,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_editor.hpp
     src/rig_editor.cpp
     src/rig_browser.hpp
+    src/sound_libraries.hpp
+    src/sound_libraries.cpp
     src/rig_browser.cpp
     src/rig_browser_list.hpp
     src/rig_browser_list.cpp

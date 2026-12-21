@@ -1944,23 +1944,41 @@ void writeStrings(JsonWriter& json, std::string_view name, const std::vector<std
 // How much of an instrument plays as written (ADR-0473): its regions, those
 // played whole, each opcode not played with the regions it reaches, and each
 // left out on purpose with why.
-void writeCoverage(JsonWriter& json, const audio::SfzCoverage& coverage) {
-    json.beginObject()
-        .field("regions", coverage.regions)
-        .field("playedWhole", coverage.playedWhole)
-        .key("notPlayed")
-        .beginArray();
-    for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
+void writeCounts(JsonWriter& json, std::string_view key,
+                 const std::vector<audio::SfzOpcodeCount>& counts) {
+    json.key(key).beginArray();
+    for (const audio::SfzOpcodeCount& opcode : counts) {
         json.beginObject()
             .field("opcode", opcode.opcode)
             .field("regions", opcode.regions)
             .endObject();
     }
-    json.endArray().key("ignored").beginArray();
+    json.endArray();
+}
+
+void writeCoverage(JsonWriter& json, const audio::SfzCoverage& coverage) {
+    json.beginObject()
+        .field("regions", coverage.regions)
+        .field("playedWhole", coverage.playedWhole);
+    writeCounts(json, "notPlayed", coverage.notPlayed);
+    writeCounts(json, "idle", coverage.idle);
+    json.key("ignored").beginArray();
     for (const audio::SfzIgnoredOpcode& opcode : coverage.ignored) {
         json.beginObject().field("opcode", opcode.opcode).field("why", opcode.why).endObject();
     }
     json.endArray().endObject();
+}
+
+// One line of opcode kinds with the regions each reaches, when there are any.
+void printCounts(std::string_view label, const std::vector<audio::SfzOpcodeCount>& counts) {
+    if (counts.empty()) {
+        return;
+    }
+    std::cout << "  " << label << " (regions):";
+    for (const audio::SfzOpcodeCount& opcode : counts) {
+        std::cout << std::format(" {} ({})", opcode.opcode, opcode.regions);
+    }
+    std::cout << '\n';
 }
 
 // The touches an SFZ library can play itself, and its legato, with its
@@ -2021,13 +2039,8 @@ int runSfzText(bool json, const SfzOptions& options) {
     }
     std::cout << std::format("{}: {} of {} regions played as written\n", name, coverage.playedWhole,
                              coverage.regions);
-    if (!coverage.notPlayed.empty()) {
-        std::cout << "  opcodes not played (regions):";
-        for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
-            std::cout << std::format(" {} ({})", opcode.opcode, opcode.regions);
-        }
-        std::cout << '\n';
-    }
+    printCounts("opcodes not played", coverage.notPlayed);
+    printCounts("idle at the standing controller values", coverage.idle);
     return kExitOk;
 }
 
@@ -2080,13 +2093,8 @@ int runSfz(bool json, const SfzOptions& options) {
     const audio::SfzCoverage& coverage = program.coverage;
     std::cout << std::format("  {} of {} regions played as written\n", coverage.playedWhole,
                              coverage.regions);
-    if (!coverage.notPlayed.empty()) {
-        std::cout << "  opcodes not played (regions):";
-        for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
-            std::cout << std::format(" {} ({})", opcode.opcode, opcode.regions);
-        }
-        std::cout << '\n';
-    }
+    printCounts("opcodes not played", coverage.notPlayed);
+    printCounts("idle at the standing controller values", coverage.idle);
     if (!coverage.ignored.empty()) {
         std::cout << "  left out on purpose:";
         for (const audio::SfzIgnoredOpcode& opcode : coverage.ignored) {

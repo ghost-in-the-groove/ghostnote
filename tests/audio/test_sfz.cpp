@@ -174,8 +174,8 @@ TEST_CASE("SFZ: a file included many times is read once and counted once", "[aud
         text += "#include \"map.sfz\"\n";
     }
     int reads = 0;
-    const auto program = parseSfz(
-        text, [&](std::string_view name) -> std::expected<std::string, std::string> {
+    const auto program =
+        parseSfz(text, [&](std::string_view name) -> std::expected<std::string, std::string> {
             ++reads;
             CHECK(name == "map.sfz");
             return std::string("<region> sample=a.wav\n");
@@ -269,11 +269,12 @@ TEST_CASE("SFZ: opcodes Ghostnote does not play are counted by kind and region",
     CHECK(coverage.playedWhole == 1); // c.wav: what it does not play is left out on purpose
     // Most regions first, then by name; a kind counts once per region, wherever
     // it is written; one written only for a region without a sample reaches none.
-    CHECK(coverage.notPlayed ==
-          std::vector<SfzOpcodeCount>{{.opcode = "fil_type", .regions = 2},
-                                      {.opcode = "pan", .regions = 2},
-                                      {.opcode = "lfoN_pitch_onccN", .regions = 1},
-                                      {.opcode = "cutoff", .regions = 0}});
+    CHECK(coverage.notPlayed == std::vector<SfzOpcodeCount>{{.opcode = "fil_type", .regions = 2},
+                                                            {.opcode = "pan", .regions = 2},
+                                                            {.opcode = "cutoff", .regions = 0}});
+    // Controller 113 stands at 0, so the vibrato on it changes nothing.
+    CHECK(coverage.idle ==
+          std::vector<SfzOpcodeCount>{{.opcode = "lfoN_pitch_onccN", .regions = 1}});
     REQUIRE(coverage.ignored.size() == 4);
     CHECK(coverage.ignored[0].opcode == "amplitude_smoothccN");
     CHECK(coverage.ignored[1].opcode == "bend_up");
@@ -282,6 +283,62 @@ TEST_CASE("SFZ: opcodes Ghostnote does not play are counted by kind and region",
     CHECK(std::ranges::none_of(
         coverage.ignored, [](const SfzIgnoredOpcode& ignored) { return ignored.why.empty(); }));
     CHECK(program.skippedHeaders == std::vector<std::string>{"curve", "effect"});
+}
+
+TEST_CASE("SFZ: an opcode that changes nothing at the standing controller values is idle",
+          "[audio][sfz]") {
+    using ghostnote::audio::SfzOpcodeCount;
+    const SfzProgram program = parse(R"(
+<control> set_cc7=100
+<region> sample=a.wav lfo01_pitch_oncc1=50 lfo01_freq=5 lfo01_wave=1
+<region> sample=b.wav lfo01_pitch=30 lfo01_freq=5
+<region> sample=c.wav cutoff_oncc7=1200
+<region> sample=d.wav pitchlfo_depthcc1=20 pitchlfo_freq=6 pitchlfo_depthchanaft=10
+<region> sample=e.wav lfo02_pitch_oncc1=40 lfo02_pitch_curvecc1=2
+<region> sample=f.wav pan_oncc10=50 pan_curvecc10=4
+<region> sample=g.wav pan_oncc131=100
+<region> sample=h.wav eg01_pitch=0 eg01_time1=0.5 resonance=0
+<region> sample=i.wav width=0
+)");
+    REQUIRE(program.regions.size() == 9);
+    // a: a vibrato on the wheel at rest, and its speed and wave;
+    // d: the same with the fixed LFO, and aftertouch, which stays at 0;
+    // f: a square curve is 0 at 0; h: an envelope of no depth, and a
+    // resonance of 0, which is what none written does.
+    CHECK(program.coverage.playedWhole == 4);
+    CHECK(program.coverage.idle ==
+          std::vector<SfzOpcodeCount>{{.opcode = "egN_pitch", .regions = 1},
+                                      {.opcode = "egN_timeN", .regions = 1},
+                                      {.opcode = "lfoN_freq", .regions = 1},
+                                      {.opcode = "lfoN_pitch_onccN", .regions = 1},
+                                      {.opcode = "lfoN_wave", .regions = 1},
+                                      {.opcode = "pan_curveccN", .regions = 1},
+                                      {.opcode = "pan_onccN", .regions = 1},
+                                      {.opcode = "pitchlfo_depthccN", .regions = 1},
+                                      {.opcode = "pitchlfo_depthchanaft", .regions = 1},
+                                      {.opcode = "pitchlfo_freq", .regions = 1},
+                                      {.opcode = "resonance", .regions = 1}});
+    // b: a vibrato always on; c: controller 7 stands at 100; e: an inverted
+    // curve is whole at 0; g: 131 is the note's velocity, not a controller;
+    // i: a width of 0 is mono, not the default.
+    CHECK(program.coverage.notPlayed ==
+          std::vector<SfzOpcodeCount>{{.opcode = "cutoff_onccN", .regions = 1},
+                                      {.opcode = "lfoN_freq", .regions = 1},
+                                      {.opcode = "lfoN_pitch", .regions = 1},
+                                      {.opcode = "lfoN_pitch_curveccN", .regions = 1},
+                                      {.opcode = "lfoN_pitch_onccN", .regions = 1},
+                                      {.opcode = "pan_onccN", .regions = 1},
+                                      {.opcode = "width", .regions = 1}});
+}
+
+TEST_CASE("SFZ: a controller's standing value may be written with a fraction", "[audio][sfz]") {
+    const SfzProgram program = parse("<control> set_cc90=63.5 set_cc91=200 set_cc92=12\n"
+                                     "<region> sample=a.wav ampeg_sustain_curvecc90=4\n");
+    CHECK(program.ccDefaults[90] == 64);
+    CHECK(program.ccDefaults[91] == 127);
+    CHECK(program.ccDefaults[92] == 12);
+    // Controller 90 does not stand at 0, so its curve plays a point of it.
+    CHECK(program.coverage.playedWhole == 0);
 }
 
 TEST_CASE("SFZ: a control opcode not played reaches the regions after it", "[audio][sfz]") {
@@ -661,8 +718,8 @@ TEST_CASE("SFZ: preprocessing budgets cap include count, line length and total b
     const auto twoFiles = files({{"a.sfz", "<region> sample=a.wav\n"},
                                  {"b.sfz", "<region> sample=b.wav\n"},
                                  {"c.sfz", "<region> sample=c.wav\n"}});
-    CHECK(parseSfzBounded("#include \"a.sfz\"\n#include \"b.sfz\"\n#include \"a.sfz\"\n",
-                          twoFiles, incBudget)
+    CHECK(parseSfzBounded("#include \"a.sfz\"\n#include \"b.sfz\"\n#include \"a.sfz\"\n", twoFiles,
+                          incBudget)
               .has_value());
     CHECK_FALSE(parseSfzBounded("#include \"a.sfz\"\n#include \"b.sfz\"\n#include \"c.sfz\"\n",
                                 twoFiles, incBudget)

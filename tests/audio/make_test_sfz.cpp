@@ -85,7 +85,7 @@ set_cc70=0
 
 <global>
 ampeg_release=0.3
-lfo01_pitch_oncc1=50 // vibrato: not played by Ghostnote
+lfo01_pitch_oncc1=50 // vibrato on the wheel, idle while it stands at 0
 
 #include "maps/plucks.sfz"
 

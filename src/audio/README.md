@@ -177,10 +177,12 @@ Five targets with different rules:
 - SFZ instruments (ADR-0066): `parseSfz()`/`readSfz()` read the text format
   into regions (`SfzProgram`, `SfzRegion`), counting how much plays as
   written (`SfzCoverage`, ADR-0473: the regions every opcode of which is
-  played or left out on purpose, and each opcode not played with the regions
-  it reaches), and `SfzBank` plays them through a sampler of Ghostnote's own: preprocessing
+  played, idle at the standing controller values or left out on purpose, and
+  each opcode not played or idle with the regions it reaches), and `SfzBank`
+  plays them through a sampler of Ghostnote's own: preprocessing
   enforces explicit budgets (`src/audio_budgets.hpp`: 16 include depth, 1024
-  distinct included files read once each, 4096 `#include` lines, 32 MiB total preprocessed bytes, 64 KiB line length, 4096
+  distinct included files read once each, 4096 `#include` lines, 32 MiB total
+  preprocessed bytes, 64 KiB line length, 4096
   `#define`s with single-pass substitution and length ordering maintained once,
   65536 regions), clamps numeric opcodes and rejects non-finite values;
   `#include`s and samples are resolved through one path guard (`src/sfz_path.hpp`)

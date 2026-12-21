@@ -8,7 +8,7 @@ from pathlib import Path
 import library_sweep
 
 
-def report(regions, whole, not_played, sample_bytes=1000):
+def report(regions, whole, not_played, sample_bytes=1000, idle=()):
     return {
         "regions": regions,
         "sampleBytes": sample_bytes,
@@ -17,6 +17,7 @@ def report(regions, whole, not_played, sample_bytes=1000):
             "regions": regions,
             "playedWhole": whole,
             "notPlayed": [{"opcode": name, "regions": n} for name, n in not_played],
+            "idle": [{"opcode": name, "regions": n} for name, n in idle],
             "ignored": [],
         },
     }
@@ -32,7 +33,8 @@ class Sweep(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
         self.reports = {
-            "Piano.SFZ": report(10, 4, [("pan", 6), ("cutoff", 2)], sample_bytes=3_000_000),
+            "Piano.SFZ": report(10, 4, [("pan", 6), ("cutoff", 2)], sample_bytes=3_000_000,
+                                idle=[("lfoN_pitch_onccN", 8)]),
             "kit.sfz": {"error": "no region left"},
         }
 
@@ -63,11 +65,15 @@ class Sweep(unittest.TestCase):
         self.assertEqual((totals["regions"], totals["playedWhole"], totals["percent"]), (10, 4, 40.0))
 
     def test_totals_add_opcodes_across_instruments_most_first(self):
-        totals = library_sweep.totals([report(4, 0, [("pan", 4), ("cutoff", 1)]),
-                                       report(5, 2, [("cutoff", 3), ("width", 3)])], top=5)
+        totals = library_sweep.totals([report(4, 0, [("pan", 4), ("cutoff", 1)],
+                                              idle=[("lfoN_freq", 2)]),
+                                       report(5, 2, [("cutoff", 3), ("width", 3)],
+                                              idle=[("lfoN_freq", 1), ("egN_pitch", 5)])], top=5)
         self.assertEqual(totals["notPlayed"], [{"opcode": "cutoff", "regions": 4},
                                                {"opcode": "pan", "regions": 4},
                                                {"opcode": "width", "regions": 3}])
+        self.assertEqual(totals["idle"], [{"opcode": "egN_pitch", "regions": 5},
+                                          {"opcode": "lfoN_freq", "regions": 3}])
         self.assertEqual(totals["percent"], 22.2)
         self.assertIsNone(library_sweep.totals([], top=5)["percent"])
 
@@ -76,6 +82,7 @@ class Sweep(unittest.TestCase):
         self.assertIn("kit/kit.sfz: failed: no region left", out)
         self.assertIn("piano/Piano.SFZ: 4 of 10 regions played whole (40 %), 3.0 MB", out)
         self.assertIn("  not played: pan (6), cutoff (2)", out)
+        self.assertIn("  idle: lfoN_pitch_onccN (8)", out)
         self.assertIn("Total: 2 instruments (1 failed), 4 of 10 regions played whole (40.0 %)", out)
 
     def test_main_refuses_a_missing_cli_or_folder(self):

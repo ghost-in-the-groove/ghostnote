@@ -110,6 +110,7 @@ def instrument_row(name: str, report: Report, top: int) -> dict:
         "sampleBytes": report.get("sampleBytes", 0),
         "missingSamples": len(report.get("missingSamples", [])),
         "notPlayed": written["notPlayed"][:top],
+        "idle": written["idle"][:top],
     }
 
 
@@ -118,6 +119,7 @@ def totals(reports: Iterable[Report], top: int) -> dict:
     reach the most regions across all of them."""
     count = failed = regions = whole = sample_bytes = 0
     not_played: dict[str, int] = {}
+    idle: dict[str, int] = {}
     for report in reports:
         count += 1
         if "error" in report:
@@ -127,9 +129,9 @@ def totals(reports: Iterable[Report], top: int) -> dict:
         regions += written["regions"]
         whole += written["playedWhole"]
         sample_bytes += report.get("sampleBytes", 0)
-        for opcode in written["notPlayed"]:
-            not_played[opcode["opcode"]] = not_played.get(opcode["opcode"], 0) + opcode["regions"]
-    ranked = sorted(not_played.items(), key=lambda item: (-item[1], item[0]))
+        for key, counts in (("notPlayed", not_played), ("idle", idle)):
+            for opcode in written[key]:
+                counts[opcode["opcode"]] = counts.get(opcode["opcode"], 0) + opcode["regions"]
     return {
         "instruments": count,
         "failed": failed,
@@ -137,8 +139,15 @@ def totals(reports: Iterable[Report], top: int) -> dict:
         "playedWhole": whole,
         "percent": round(100.0 * whole / regions, 1) if regions else None,
         "sampleBytes": sample_bytes,
-        "notPlayed": [{"opcode": name, "regions": n} for name, n in ranked[:top]],
+        "notPlayed": ranked(not_played, top),
+        "idle": ranked(idle, top),
     }
+
+
+def ranked(counts: dict[str, int], top: int) -> list[dict]:
+    """The `top` opcodes that reach the most regions, then by name."""
+    order = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [{"opcode": name, "regions": n} for name, n in order[:top]]
 
 
 def sweep(folders: Iterable[Path], run: Runner, top: int = 5) -> dict:
@@ -178,6 +187,8 @@ def text(result: dict) -> str:
         lines.append(line)
         if row["notPlayed"]:
             lines.append(f"  not played: {opcode_list(row['notPlayed'])}")
+        if row["idle"]:
+            lines.append(f"  idle: {opcode_list(row['idle'])}")
     total = result["totals"]
     percent = "-" if total["percent"] is None else f"{total['percent']} %"
     line = (f"Total: {total['instruments']} instruments ({total['failed']} failed), "
@@ -187,6 +198,8 @@ def text(result: dict) -> str:
     lines.append(line)
     if total["notPlayed"]:
         lines.append(f"  not played: {opcode_list(total['notPlayed'])}")
+    if total["idle"]:
+        lines.append(f"  idle: {opcode_list(total['idle'])}")
     return "\n".join(lines) + "\n"
 
 

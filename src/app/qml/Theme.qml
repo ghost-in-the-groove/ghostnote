@@ -120,6 +120,7 @@ QtObject {
     readonly property color successWash: Qt.alpha(success, dark ? 0.22 : 0.16)
     readonly property color warning: colours.warning
     readonly property color solo: colours.solo
+    readonly property color panInk: dark ? "#58edf6" : "#00788b"
     /// Text on a fill of a state's or a track's colour: mute, solo, a track.
     readonly property color tintText: colours.tintText
 

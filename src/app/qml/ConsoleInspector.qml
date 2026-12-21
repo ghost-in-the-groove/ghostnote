@@ -83,7 +83,7 @@ Rectangle {
                     onTapped: option.changeIcon()
                 }
                 chosen: root.desk.channel === channel
-                onTriggered: root.desk.select(channel)
+                onTriggered: root.desk.chooseTrack(channel)
             }
             onObjectAdded: (index, object) => channels.insertItem(index, object)
             onObjectRemoved: (index, object) => channels.removeItem(object)

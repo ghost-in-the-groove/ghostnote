@@ -111,7 +111,11 @@ playback untouched.
 The Effects console shares the document, chain editor and meter hub. Its
 horizontal list recycles channel strips. Pooled strips release their meters.
 The inspector and full editor share a selection and only the active view
-creates its graphs. Pinning a channel leaves score navigation independent.
+creates its graphs. Explicit track selection calls the score's focusTrack,
+preserving the measure. Mixing, linking and selecting a return leave the
+score alone. The console keeps the open racks by track and their expanded
+insert by effect ID. Only a visible, expanded rack creates its own pinned
+parameter editor. Closing the console discards this temporary state.
 The automation lane maps the playback cursor to written beats through
 `TimeAxis`. A write gesture updates one parameter in one document command.
 A return fader edits the final Utility gain or adds that effect on demand,

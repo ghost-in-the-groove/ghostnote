@@ -28,6 +28,12 @@ FocusScope {
     property var order: []
     property var hidden: []
     property int expanded: 0
+    // Keep view state outside the recycled delegates. Zero folds all inserts in a rack.
+    property var sideTracks: []
+    property var sideEffects: ({})
+    readonly property real sideWidth: Math.max(0, Math.min(2 * pitch, strips.width - pitch))
+    readonly property bool sidesVisible: effectsShown && (mixShown || sendsShown) && sideWidth >= Theme.scaled(114)
+    readonly property bool currentSide: sidesVisible && sideTracks.includes(channel)
     readonly property alias backend: mixer
     readonly property var names: editor.document ? editor.document.trackNames : []
     readonly property var colours: editor.document ? editor.document.trackColours : []
@@ -35,15 +41,15 @@ FocusScope {
     readonly property int channel: editor.chain === "track" ? Math.max(0, editor.track)
                                    : editor.chain === "reverb" ? -1 : editor.chain === "delay" ? -2 : -3
     readonly property int pitch: Theme.scaled([96, 82, 118][density])
-    readonly property bool pinned: pinBuses && bank.width >= pitch * 5
-    readonly property bool fixedMaster: pinMaster && bank.width >= pitch * 3
+    readonly property bool pinned: pinBuses && bank.width >= pitch * 6
+    readonly property bool fixedMaster: pinMaster && bank.width >= pitch * 4
     readonly property var fixedChannels: (pinned ? [-1, -2] : []).concat(fixedMaster ? [-3] : [])
     readonly property var tracks: {
         const list = (order.length === count ? order : Array.from({length: count}, (_, i) => i))
                       .filter(i => !hidden.includes(i));
         return list.concat(pinned ? [] : [-1, -2], fixedMaster ? [] : [-3]);
     }
-    readonly property bool narrow: width < Theme.scaled(940)
+    readonly property bool narrow: width < Theme.scaled(1130)
     readonly property bool overlay: width < inspectorWidth + 3 * pitch
     readonly property bool compact: bank.height < Theme.scaled(210)
     readonly property int toolHeight: Theme.toolSmall + 6
@@ -75,6 +81,56 @@ FocusScope {
         if (inspecting)
             openCurrent();
     }
+    // A track selection navigates the score. Mix edits, grouping and buses leave it alone.
+    function chooseTrack(n: int, link = false) {
+        const following = editor.pinnedTrack < 0;
+        select(n, link);
+        if (!link && n >= 0) {
+            editor.document.focusTrack(n);
+            if (following)
+                editor.pinnedTrack = -1;
+            if (panel.atBottom && panel.docked && panel.height >= Theme.scaled(465))
+                panel.heightChosen(Theme.scaled(420));
+        }
+        forceActiveFocus(Qt.MouseFocusReason);
+        Qt.callLater(reveal);
+    }
+    function walk(delta: int) {
+        const parts = tracks.filter(t => t >= 0);
+        const i = parts.indexOf(channel >= 0 ? channel : editor.document.caretTrack);
+        const n = parts[i < 0 ? 0 : i + delta];
+        if (n !== undefined)
+            chooseTrack(n);
+    }
+    function toggleSide(n: int) {
+        if (n < 0 || n >= count)
+            return;
+        const close = sidesVisible && sideTracks.includes(n);
+        if (n !== channel)
+            chooseTrack(n);
+        if (close) {
+            sideTracks = sideTracks.filter(t => t !== n);
+        } else {
+            if (overlay)
+                inspecting = false;
+            if (!effectsShown || (!mixShown && !sendsShown))
+                sideTracks = [];
+            effectsShown = true;
+            if (!mixShown && !sendsShown)
+                mixShown = true;
+            if (panel.atBottom && panel.docked && panel.height < Theme.scaled(360))
+                panel.heightChosen(Theme.scaled(420));
+            if (!sideTracks.includes(n))
+                sideTracks = sideTracks.concat(n);
+        }
+        forceActiveFocus(Qt.ShortcutFocusReason);
+        Qt.callLater(reveal);
+    }
+    function setSideEffect(n: int, id: int) {
+        const next = Object.assign({}, sideEffects);
+        next[n] = id;
+        sideEffects = next;
+    }
     function openCurrent() {
         if (editor.count && editor.current < 0)
             editor.current = 0;
@@ -102,14 +158,24 @@ FocusScope {
         // The edit can remove the dragged delegate. Let Qt finish the drop first.
         Qt.callLater(mixer.transfer, src.origin, src.identity, destination, slot, src.copying);
     }
+    function showAdded(row: int) {
+        if (currentSide) {
+            editor.current = row;
+            setSideEffect(channel, editor.currentId);
+            if (inspecting)
+                openCurrent();
+        } else {
+            inspect(channel, row);
+        }
+    }
     function addAt(n: int, button: Item) {
         select(n);
         addMenu.popup(button, 0, button.height);
     }
-    function automate(n: int, field: string) {
+    function automate(n: int, field: string, effect = 0) {
         select(n);
         automating = true;
-        lane.item.choose(field, 0);
+        lane.item.choose(field, effect);
     }
     function writeControl(n: int, field: string, value: real, released: bool): bool {
         if (!lane.item || n !== channel || !lane.item.armed || !panel.playing)
@@ -124,6 +190,8 @@ FocusScope {
         finder.open();
     }
     function resetChannels() {
+        sideTracks = [];
+        sideEffects = ({});
         order = [];
         hidden = [];
         linked = [];
@@ -139,8 +207,10 @@ FocusScope {
     }
     function reveal() {
         const i = tracks.indexOf(channel);
-        if (strips.item && i >= 0)
+        if (strips.item && i >= 0 && strips.item.count > i) {
+            strips.item.forceLayout();
             strips.item.positionViewAtIndex(i, ListView.Contain);
+        }
     }
     onChannelChanged: {
         expanded = 0;
@@ -148,6 +218,8 @@ FocusScope {
     }
     onCountChanged: resetChannels()
     onTracksChanged: Qt.callLater(reveal)
+    onSideWidthChanged: Qt.callLater(reveal)
+    onSideTracksChanged: Qt.callLater(reveal)
     onAutomatingChanged: {
         if (automating)
             makeRoom();
@@ -215,7 +287,6 @@ FocusScope {
             property bool master: true
             property int size: 0
             property int side: 324
-            property bool inspector: false
             property string layout: ""
         }
         onLoaded: {
@@ -226,7 +297,6 @@ FocusScope {
             root.pinMaster = item.master;
             root.density = Math.max(0, Math.min(2, item.size));
             root.inspectorWidth = Math.max(260, Math.min(560, item.side));
-            root.inspecting = item.inspector || root.editor.open >= 0;
             item.inserts = Qt.binding(() => root.effectsShown);
             item.sends = Qt.binding(() => root.sendsShown);
             item.mix = Qt.binding(() => root.mixShown);
@@ -234,7 +304,6 @@ FocusScope {
             item.master = Qt.binding(() => root.pinMaster);
             item.size = Qt.binding(() => root.density);
             item.side = Qt.binding(() => root.inspectorWidth);
-            item.inspector = Qt.binding(() => root.inspecting);
         }
     }
     Keys.onPressed: event => {
@@ -247,7 +316,14 @@ FocusScope {
         }
         if (event.modifiers)
             return;
-        if (event.key === Qt.Key_I && mode === 0) {
+        if (mode === 0 && event.key === Qt.Key_R && channel >= 0) {
+            if (!event.isAutoRepeat)
+                toggleSide(channel);
+        } else if (mode === 0 && event.key === Qt.Key_Escape && currentSide) {
+            toggleSide(channel);
+        } else if (mode === 0 && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+            walk(event.key === Qt.Key_Left ? -1 : 1);
+        } else if (event.key === Qt.Key_I && mode === 0) {
             if (!inspecting)
                 makeRoom();
             inspecting = !inspecting;
@@ -311,6 +387,18 @@ FocusScope {
                 }
             }
             ConsoleButton {
+                objectName: "consoleSideToggle"
+                visible: root.mode === 0
+                enabled: root.channel >= 0 && root.count > 0
+                path: Icons.panelRight
+                checked: root.currentSide
+                text: enabled ? (root.narrow ? "" : qsTr("Side") + " ")
+                      + String(root.channel + 1).padStart(2, "0") + "  R" : ""
+                hint: enabled ? qsTr("Side effects rack for %1 (R)").arg(root.nameOf(root.channel))
+                              : qsTr("Choose a track to open its effects")
+                onClicked: root.toggleSide(root.channel)
+            }
+            ConsoleButton {
                 objectName: "consoleAutomationToggle"
                 visible: root.mode === 0
                 path: Icons.lanes
@@ -342,7 +430,7 @@ FocusScope {
                 visible: root.mode === 0
                 enabled: root.editor.ready
                 path: Icons.open
-                text: root.width > Theme.scaled(1230) ? hint : ""
+                text: root.width > Theme.scaled(1440) ? hint : ""
                 hint: qsTr("Chain presets")
                 onClicked: presets.open()
                 EffectPresetPopup {
@@ -407,6 +495,8 @@ FocusScope {
                 id: list
                 model: root.tracks
                 orientation: ListView.Horizontal
+                keyNavigationEnabled: false
+                onWidthChanged: Qt.callLater(root.reveal)
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 cacheBuffer: 0
@@ -415,7 +505,7 @@ FocusScope {
                 delegate: ConsoleStrip {
                     required property int modelData
                     channel: modelData
-                    width: root.pitch
+                    width: root.pitch + (sideOpen ? root.sideWidth : 0)
                     height: list.height
                     desk: root
                     ListView.onPooled: live = false
@@ -471,7 +561,7 @@ FocusScope {
             enabled: mixer.canPaste && !root.editor.full
             onTriggered: {
                 if (mixer.pasteEffect(root.channel))
-                    root.inspect(root.channel, root.editor.count - 1);
+                    root.showAdded(root.editor.count - 1);
             }
         }
         Instantiator {
@@ -482,7 +572,7 @@ FocusScope {
                 enabled: !root.editor.full
                 onTriggered: {
                     if (root.editor.add(modelData.kind))
-                        root.inspect(root.channel, root.editor.current);
+                        root.showAdded(root.editor.current);
                 }
             }
             onObjectAdded: (index, object) => addMenu.insertItem(index, object)
@@ -491,6 +581,19 @@ FocusScope {
     }
     AppMenu {
         id: arrange
+        AppMenuItem {
+            text: qsTr("Fold all side racks")
+            enabled: root.sideTracks.length > 0
+            onTriggered: root.sideTracks = []
+        }
+        AppMenuItem {
+            text: qsTr("Previous track (←)")
+            onTriggered: root.walk(-1)
+        }
+        AppMenuItem {
+            text: qsTr("Next track (→)")
+            onTriggered: root.walk(1)
+        }
         AppMenuItem {
             text: qsTr("Reset all peaks")
             onTriggered: root.clearPeaks()
@@ -564,7 +667,7 @@ FocusScope {
         onOpened: search.forceActiveFocus()
         function pick(n: int) {
             close();
-            root.select(n);
+            root.chooseTrack(n);
             root.changeMode(0);
             root.reveal();
         }

@@ -17,6 +17,10 @@ writes songs.
   the blocks, click a cable to insert an effect and use DI to hear the instrument
   on its own. The catalog offers circuit presets, NAM file selection and the
   built-in cabinets.
+
+- Select a mixer track to see its part at the current measure. Use R to open
+  effects beside that track, Escape to fold them and the arrow keys to move
+  between tracks. Double-click the pan field to centre it.
 - Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
 
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.

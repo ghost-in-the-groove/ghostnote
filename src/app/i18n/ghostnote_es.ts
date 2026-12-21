@@ -2,6 +2,49 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>ActionLabels</name>
+    <message>
+        <source>Decrease playback speed by 1 %</source>
+        <translation>Reducir la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Increase playback speed by 1 %</source>
+        <translation>Aumentar la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Playback speed</source>
+        <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
+        <source>Change playback speed without editing the written tempo.</source>
+        <translation>Cambia la velocidad de reproducción sin modificar el tempo escrito.</translation>
+    </message>
+    <message>
+        <source>Clear A–B loop</source>
+        <translation>Quitar bucle A–B</translation>
+    </message>
+    <message>
+        <source>Mark loop end (B)</source>
+        <translation>Marcar fin del bucle (B)</translation>
+    </message>
+    <message>
+        <source>Mark loop start (A)</source>
+        <translation>Marcar inicio del bucle (A)</translation>
+    </message>
+    <message>
+        <source>Stop repeating. Saved loops stay in the song.</source>
+        <translation>Deja de repetir el pasaje. La canción conserva los bucles guardados.</translation>
+    </message>
+    <message>
+        <source>Mark the playback position and repeat from A to B.</source>
+        <translation>Marca la posición de reproducción y repite de A a B.</translation>
+    </message>
+    <message>
+        <source>Mark the playback position, then move to the end of the passage.</source>
+        <translation>Marca la posición de reproducción y avanza hasta el final del pasaje.</translation>
+    </message>
+</context>
+<context>
     <name>AddTrackDialog</name>
     <message>
         <source>All</source>
@@ -1126,16 +1169,12 @@
         <translation>Tiempo</translation>
     </message>
     <message>
-        <source>Tempo — Open written tempo map</source>
-        <translation>Tempo — Abrir el mapa de tempo escrito</translation>
-    </message>
-    <message>
-        <source>Tempo at %1 % of the speed written — Open written tempo map</source>
-        <translation>Tempo al %1 % de la velocidad escrita — Abrir el mapa de tempo escrito</translation>
-    </message>
-    <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
+    </message>
+    <message>
+        <source>Playback at %1 %. Open to edit the tempo saved in the song.</source>
+        <translation>Reproducción al %1 %. Abre el mapa para editar el tempo guardado en la canción.</translation>
     </message>
 </context>
 <context>
@@ -1505,6 +1544,25 @@
     <message>
         <source>The bars are the loop&apos;s gain and cuts: the character, wow, glide and duck are not on them</source>
         <translation>Las barras son la ganancia y los cortes del bucle: el carácter, el wow, el glide y el duck no cuentan en ellas</translation>
+    </message>
+</context>
+<context>
+    <name>DynamicPicker</name>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Voice %1 · %2</source>
+        <translation>Voz %1 · %2</translation>
+    </message>
+    <message>
+        <source>Applies until the next dynamic change in this voice.</source>
+        <translation>Se aplica hasta el siguiente cambio de dinámica de esta voz.</translation>
+    </message>
+    <message>
+        <source>Remove this dynamic mark</source>
+        <translation>Quitar indicación de esta nota</translation>
     </message>
 </context>
 <context>
@@ -2171,8 +2229,56 @@
         <translation>Semifusa</translation>
     </message>
     <message>
+        <source>Duration</source>
+        <translation>Duración</translation>
+    </message>
+    <message>
+        <source>Rhythm</source>
+        <translation>Ritmo</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation>Voces</translation>
+    </message>
+    <message>
+        <source>Editing</source>
+        <translation>Edición</translation>
+    </message>
+    <message>
+        <source>Annotations</source>
+        <translation>Anotaciones</translation>
+    </message>
+    <message>
         <source>Voice %1</source>
         <translation>Voz %1</translation>
+    </message>
+    <message>
+        <source>Customize entry tools</source>
+        <translation>Personalizar herramientas de edición</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compactar</translation>
+    </message>
+    <message>
+        <source>Visible groups and order</source>
+        <translation>Grupos visibles y orden</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Subir</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Bajar</translation>
+    </message>
+    <message>
+        <source>Drag tools within a group to reorder them.</source>
+        <translation>Arrastra los iconos en la barra para ordenarlos dentro de su grupo.</translation>
+    </message>
+    <message>
+        <source>Restore layout</source>
+        <translation>Restaurar distribución</translation>
     </message>
     <message>
         <source>%1 (+ longer, - shorter)</source>
@@ -2241,6 +2347,10 @@
     <message>
         <source>Lyrics</source>
         <translation>Letra</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
     </message>
     <message>
         <source>Measure: signatures, insert, delete</source>
@@ -2448,20 +2558,20 @@
         <translation>pantalla</translation>
     </message>
     <message>
-        <source>Use it</source>
-        <translation>Usarlo</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
         <source>Not now</source>
         <translation>Ahora no</translation>
     </message>
     <message>
         <source>Dismiss</source>
         <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Add block</source>
+        <translation>Añadir bloque</translation>
+    </message>
+    <message>
+        <source>Use this file</source>
+        <translation>Usar este archivo</translation>
     </message>
 </context>
 <context>
@@ -2699,6 +2809,10 @@
     <message>
         <source>The last system is stretched to the full width only when it is at least this full</source>
         <translation>El último sistema se estira a todo el ancho solo cuando está al menos así de lleno</translation>
+    </message>
+    <message>
+        <source>Paper orientation</source>
+        <translation>Orientación del papel</translation>
     </message>
 </context>
 <context>
@@ -3648,10 +3762,6 @@
         <translation>¿Guardar los cambios?</translation>
     </message>
     <message>
-        <source>“%1” has changes that are not saved.</source>
-        <translation>«%1» tiene cambios sin guardar.</translation>
-    </message>
-    <message>
         <source>About Ghostnote</source>
         <translation>Acerca de Ghostnote</translation>
     </message>
@@ -4300,10 +4410,6 @@
         <translation>Piano roll</translation>
     </message>
     <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
-    </message>
-    <message>
         <source>Show all voices</source>
         <translation>Ver todas las voces</translation>
     </message>
@@ -4412,28 +4518,12 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
-        <source>End the A-B loop</source>
-        <translation>Terminar el bucle A-B</translation>
-    </message>
-    <message>
-        <source>Mark B of the loop</source>
-        <translation>Marcar el punto B del bucle</translation>
-    </message>
-    <message>
-        <source>Mark A of the loop</source>
-        <translation>Marcar el punto A del bucle</translation>
-    </message>
-    <message>
         <source>Saved loops</source>
         <translation>Bucles guardados</translation>
     </message>
     <message>
         <source>%1 (measures %2 to %3)</source>
         <translation>%1 (compases %2 a %3)</translation>
-    </message>
-    <message>
-        <source>Save the A-B loop…</source>
-        <translation>Guardar el bucle A-B…</translation>
     </message>
     <message>
         <source>Save the selected measures as a loop…</source>
@@ -4466,14 +4556,6 @@
     <message>
         <source>Speed trainer</source>
         <translation>Entrenador de velocidad</translation>
-    </message>
-    <message>
-        <source>Slower by 1 %</source>
-        <translation>Más lento un 1 %</translation>
-    </message>
-    <message>
-        <source>Faster by 1 %</source>
-        <translation>Más rápido un 1 %</translation>
     </message>
     <message>
         <source>Remove the sound change here</source>
@@ -4754,6 +4836,42 @@
     <message>
         <source>Hear notes while dragging</source>
         <translation>Escuchar notas al arrastrar</translation>
+    </message>
+    <message>
+        <source>Save the A–B loop…</source>
+        <translation>Guardar el bucle A–B…</translation>
+    </message>
+    <message>
+        <source>Switch to Replace to edit the current beat</source>
+        <translation>Cambia a Sustituir para editar el pulso actual</translation>
+    </message>
+    <message>
+        <source>Insert a beat before the current beat</source>
+        <translation>Inserta un pulso antes del actual</translation>
+    </message>
+    <message>
+        <source>Audio settings</source>
+        <translation>Ajustes de audio</translation>
+    </message>
+    <message>
+        <source>Check the audio output and sound source in Settings. Your score is unchanged.</source>
+        <translation>Comprueba la salida de audio y la fuente de sonido en Configuración. La partitura no ha cambiado.</translation>
+    </message>
+    <message>
+        <source>Review changes</source>
+        <translation>Revisar cambios</translation>
+    </message>
+    <message>
+        <source>“%1” has unsaved changes. Save keeps them. Discard closes the song and loses these changes. Cancel keeps it open.</source>
+        <translation>«%1» tiene cambios sin guardar. Guardar los conserva. Descartar cierra la canción y pierde los cambios. Cancelar la mantiene abierta.</translation>
+    </message>
+    <message>
+        <source>“%1” opened with changes. Review them before saving a copy.</source>
+        <translation>«%1» se abrió con cambios. Revísalos antes de guardar una copia.</translation>
+    </message>
+    <message>
+        <source>“%1” was not saved. The song is still open. Choose another name or folder.</source>
+        <translation>No se guardó «%1». La canción sigue abierta. Elige otro nombre o carpeta.</translation>
     </message>
     <message>
         <source>Loop selection</source>
@@ -5645,10 +5763,6 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
@@ -5687,6 +5801,14 @@
     <message>
         <source>At the bottom</source>
         <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
     </message>
 </context>
 <context>
@@ -6009,22 +6131,6 @@
         <translation>Cuenta previa: un compás de clics antes de tocar</translation>
     </message>
     <message>
-        <source>End the A-B loop</source>
-        <translation>Terminar el bucle A-B</translation>
-    </message>
-    <message>
-        <source>Mark B of the loop</source>
-        <translation>Marcar el punto B del bucle</translation>
-    </message>
-    <message>
-        <source>Mark A of the loop</source>
-        <translation>Marcar el punto A del bucle</translation>
-    </message>
-    <message>
-        <source>Loop: mark A, then B, at the playback position; again to end it</source>
-        <translation>Bucle: marca A y luego B en la posición de reproducción; otra vez para terminarlo</translation>
-    </message>
-    <message>
         <source>A–B</source>
         <translation>A–B</translation>
     </message>
@@ -6037,28 +6143,12 @@
         <translation>Velocidad de reproducción: %1 %</translation>
     </message>
     <message>
-        <source>Playback speed</source>
-        <translation>Velocidad de reproducción</translation>
-    </message>
-    <message>
         <source>Playback speed (Speed trainer active)</source>
         <translation>Velocidad de reproducción (Entrenador de velocidad activo)</translation>
     </message>
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Speed</source>
-        <translation>Velocidad</translation>
-    </message>
-    <message>
-        <source>Slower by 1 %</source>
-        <translation>Más lento un 1 %</translation>
-    </message>
-    <message>
-        <source>Faster by 1 %</source>
-        <translation>Más rápido un 1 %</translation>
     </message>
     <message>
         <source>Speed trainer</source>
@@ -6071,10 +6161,6 @@
     <message>
         <source>Off</source>
         <translation>Desactivado</translation>
-    </message>
-    <message>
-        <source>While the A-B loop plays, play each pass at the next speed</source>
-        <translation>Mientras suena el bucle A-B, toca cada pasada a la velocidad siguiente</translation>
     </message>
     <message>
         <source>First pass (%)</source>
@@ -6128,16 +6214,20 @@
         </translation>
     </message>
     <message>
-        <source>Mark an A-B loop to start</source>
-        <translation>Marca un bucle A-B para empezar</translation>
-    </message>
-    <message>
         <source>Pass %1 of %2 at %3 %</source>
         <translation>Pasada %1 de %2 al %3 %</translation>
     </message>
     <message>
         <source>Pass %1 at %2 %</source>
         <translation>Pasada %1 al %2 %</translation>
+    </message>
+    <message>
+        <source>Change playback speed after the selected number of loop passes.</source>
+        <translation>Cambia la velocidad de reproducción tras el número de pasadas indicado.</translation>
+    </message>
+    <message>
+        <source>Mark an A–B loop to start</source>
+        <translation>Marca un bucle A–B para empezar</translation>
     </message>
     <message>
         <source>Loop selection</source>
@@ -6273,10 +6363,6 @@
     <message>
         <source>Score layout mode</source>
         <translation>Modo de vista de la partitura</translation>
-    </message>
-    <message>
-        <source>Displays the open score either as separate pages or as one continuous vertical scroll.</source>
-        <translation>Muestra la partitura abierta como páginas separadas o como un desplazamiento vertical continuo.</translation>
     </message>
     <message>
         <source>Inactive voice dimming</source>
@@ -6590,6 +6676,10 @@
         <source>Choose the colours used by the active theme.</source>
         <translation>Elige los colores del tema activo.</translation>
     </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -6608,18 +6698,6 @@
     <message>
         <source>Reset %1</source>
         <translation>Restablecer %1</translation>
-    </message>
-    <message>
-        <source>Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).</source>
-        <translation>¿Buscas ajustes de la canción o de la pista? El tempo, la afinación, la mezcla y la maquetación viven en los inspectores de Canción y Pista (Ver ▸ Canción y pista).</translation>
-    </message>
-    <message>
-        <source>Song and track…</source>
-        <translation>Canción y pista…</translation>
-    </message>
-    <message>
-        <source>Open Song and track inspector</source>
-        <translation>Abrir el inspector de Canción y pista</translation>
     </message>
     <message>
         <source>Check for updates at start</source>
@@ -6716,10 +6794,6 @@
     <message>
         <source>Page view</source>
         <translation>Vista de página</translation>
-    </message>
-    <message>
-        <source>Displays the open score either as separate pages or as one continuous vertical scroll.</source>
-        <translation>Muestra la partitura abierta como páginas separadas o como un desplazamiento vertical continuo.</translation>
     </message>
     <message>
         <source>Inactive voice dimming</source>
@@ -7141,10 +7215,6 @@
         <translation>Devolver cada panel a su sitio</translation>
     </message>
     <message>
-        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.</source>
-        <translation>Estas opciones fijan la apariencia predeterminada de esta ventana. El tamaño de papel, los márgenes y el espaciado de cada canción están en Formato ▸ Ajustes de maquetación; los colores de pista están en Canción y pista.</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -7267,22 +7337,6 @@
     <message>
         <source>Open a song with measures to mark an A–B loop. Saved loops and Speed trainer live in Sound ▸ Saved loops and the speed popup.</source>
         <translation>Abre una canción con compases para marcar un bucle A–B. Los bucles guardados y el entrenador de velocidad están en Sonido ▸ Bucles guardados y el panel de velocidad.</translation>
-    </message>
-    <message>
-        <source>Saved loops and Speed trainer ramps are configured in Sound ▸ Saved loops and the command bar speed popup.</source>
-        <translation>Los bucles guardados y las rampas del entrenador de velocidad se configuran en Sonido ▸ Bucles guardados y el panel de velocidad de la barra de comandos.</translation>
-    </message>
-    <message>
-        <source>End A–B loop</source>
-        <translation>Terminar el bucle A–B</translation>
-    </message>
-    <message>
-        <source>Mark B</source>
-        <translation>Marcar B</translation>
-    </message>
-    <message>
-        <source>Mark A</source>
-        <translation>Marcar A</translation>
     </message>
     <message>
         <source>Open a song with measures to scale playback speed.</source>
@@ -7563,6 +7617,14 @@
         <translation>Fuentes de sonido</translation>
     </message>
     <message>
+        <source>Hide sound libraries</source>
+        <translation>Ocultar bibliotecas de sonido</translation>
+    </message>
+    <message>
+        <source>Find sound libraries</source>
+        <translation>Buscar bibliotecas de sonido</translation>
+    </message>
+    <message>
         <source>“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.</source>
         <translation>«Usar SoundFont incluido» no está disponible porque no hay ningún SoundFont incluido instalado junto a esta compilación; elige un archivo .sf2/.sf3 local o usa el sintetizador integrado.</translation>
     </message>
@@ -7637,6 +7699,22 @@
     <message>
         <source>Pause the preview</source>
         <translation>Pausar la vista previa</translation>
+    </message>
+    <message>
+        <source>Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.</source>
+        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Formato ▸ Ajustes de maquetación para el papel.</translation>
+    </message>
+    <message>
+        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
+        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Formato ▸ Ajustes de maquetación y los colores de las pistas en Ver ▸ Pista.</translation>
+    </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
+    <message>
+        <source>Sound ▸ Saved loops stores passages in the song. Use Playback speed on the command bar to set up Speed trainer.</source>
+        <translation>Sonido ▸ Bucles guardados guarda pasajes en la canción. Abre Velocidad de reproducción en la barra de comandos para configurar el entrenador de velocidad.</translation>
     </message>
 </context>
 <context>
@@ -7727,20 +7805,24 @@
         <translation>¿Recuperar los cambios sin guardar?</translation>
     </message>
     <message>
-        <source>Ghostnote closed before these changes were saved. Recover a song to go on with it, or discard it.</source>
-        <translation>Ghostnote se cerró antes de guardar estos cambios. Recupera una canción para seguir con ella, o descártala.</translation>
-    </message>
-    <message>
         <source>Never saved</source>
         <translation>Nunca guardada</translation>
     </message>
     <message>
-        <source>Discard</source>
-        <translation>Descartar</translation>
-    </message>
-    <message>
         <source>Recover</source>
         <translation>Recuperar</translation>
+    </message>
+    <message>
+        <source>Discard copy</source>
+        <translation>Descartar copia</translation>
+    </message>
+    <message>
+        <source>Recover opens an unsaved copy in a new tab. Save it to keep your changes. Close keeps the copies for next time. Discard permanently deletes a copy.</source>
+        <translation>Recuperar abre una copia sin guardar en una pestaña nueva. Guárdala para conservar los cambios. Cerrar conserva las copias para la próxima vez. Descartar elimina una copia definitivamente.</translation>
+    </message>
+    <message>
+        <source>The copy is still listed. Check access to the recovery folder and try again.</source>
+        <translation>La copia sigue en la lista. Comprueba el acceso a la carpeta de recuperación y vuelve a intentarlo.</translation>
     </message>
 </context>
 <context>
@@ -7783,6 +7865,10 @@
     <message>
         <source>Notes changing position: %1. For example, lowering a string from E to D moves its open E to fret 2.</source>
         <translation>Cambian de posición %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa al traste 2.</translation>
+    </message>
+    <message>
+        <source>Apply tuning</source>
+        <translation>Aplicar afinación</translation>
     </message>
 </context>
 <context>
@@ -8827,10 +8913,6 @@
         <translation>Canción</translation>
     </message>
     <message>
-        <source>Track</source>
-        <translation>Pista</translation>
-    </message>
-    <message>
         <source>Title</source>
         <translation>Título</translation>
     </message>
@@ -8946,10 +9028,6 @@
         <translation>Efectos</translation>
     </message>
     <message>
-        <source>Open its effects</source>
-        <translation>Abrir sus efectos</translation>
-    </message>
-    <message>
         <source>Open the effects of this track</source>
         <translation>Abrir los efectos de esta pista</translation>
     </message>
@@ -8960,18 +9038,6 @@
     <message>
         <source>Track name</source>
         <translation>Nombre de la pista</translation>
-    </message>
-    <message>
-        <source>Hide from score</source>
-        <translation>Ocultar en la partitura</translation>
-    </message>
-    <message>
-        <source>At least one track stays shown</source>
-        <translation>Al menos una pista permanece visible</translation>
-    </message>
-    <message>
-        <source>Show in score</source>
-        <translation>Mostrar en la partitura</translation>
     </message>
     <message>
         <source>Sound: %1</source>
@@ -8986,58 +9052,48 @@
         <translation>Quitar pista</translation>
     </message>
     <message>
-        <source>M</source>
-        <comment>mute</comment>
-        <translation>M</translation>
-    </message>
-    <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
-    </message>
-    <message>
         <source>Tablature rhythm: first voice with notes.</source>
         <translation>Ritmo en tablatura: primera voz con notas.</translation>
-    </message>
-    <message>
-        <source>Mute</source>
-        <translation>Silenciar</translation>
-    </message>
-    <message>
-        <source>S</source>
-        <comment>solo</comment>
-        <translation>S</translation>
-    </message>
-    <message>
-        <source>Solo</source>
-        <translation>Solo</translation>
-    </message>
-    <message>
-        <source>Volume at the start %1 %</source>
-        <translation>Volumen al comienzo %1 %</translation>
-    </message>
-    <message>
-        <source>Volume %1 %</source>
-        <translation>Volumen %1 %</translation>
-    </message>
-    <message>
-        <source>At the start: %1</source>
-        <translation>Al comienzo: %1</translation>
-    </message>
-    <message>
-        <source>Pan %1 % left</source>
-        <translation>Panorama %1 % a la izquierda</translation>
-    </message>
-    <message>
-        <source>Pan %1 % right</source>
-        <translation>Panorama %1 % a la derecha</translation>
-    </message>
-    <message>
-        <source>Pan centre</source>
-        <translation>Panorama al centro</translation>
     </message>
 </context>
 <context>
     <name>SongString</name>
+    <message>
+        <source>Waveform</source>
+        <translation>Onda</translation>
+    </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámica</translation>
+    </message>
+    <message>
+        <source>Sections</source>
+        <translation>Secciones</translation>
+    </message>
+    <message>
+        <source>Measures</source>
+        <translation>Compases</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compactar</translation>
+    </message>
+    <message>
+        <source>Section names</source>
+        <translation>Nombres de sección</translation>
+    </message>
+    <message>
+        <source>Number sections</source>
+        <translation>Numerar secciones</translation>
+    </message>
+    <message>
+        <source>Highlight played part</source>
+        <translation>Resaltar lo reproducido</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Restaurar valores predeterminados</translation>
+    </message>
     <message>
         <source>Position in the song</source>
         <translation>Posición en la canción</translation>
@@ -9135,6 +9191,77 @@
     <message>
         <source>Confirm remove</source>
         <translation>Confirmar eliminación</translation>
+    </message>
+</context>
+<context>
+    <name>SoundLibraries</name>
+    <message>
+        <source>Add sound library folder</source>
+        <translation>Añadir carpeta de bibliotecas de sonido</translation>
+    </message>
+    <message>
+        <source>Search sounds</source>
+        <translation>Buscar sonidos</translation>
+    </message>
+    <message>
+        <source>Add folder…</source>
+        <translation>Añadir carpeta…</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>Volver a buscar</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Olvidar</translation>
+    </message>
+    <message>
+        <source>Forget folder %1</source>
+        <translation>Olvidar la carpeta %1</translation>
+    </message>
+    <message>
+        <source>Finding sound libraries…</source>
+        <translation>Buscando bibliotecas de sonido…</translation>
+    </message>
+    <message>
+        <source>Some folders were unavailable or reached the scan limit.</source>
+        <translation>Algunas carpetas no estaban disponibles o se alcanzó el límite de búsqueda.</translation>
+    </message>
+    <message>
+        <source>No matching sounds. Try another folder or search.</source>
+        <translation>No hay coincidencias. Prueba otra carpeta o búsqueda.</translation>
+    </message>
+    <message>
+        <source>Matching files: %1</source>
+        <translation>Archivos encontrados: %1</translation>
+    </message>
+    <message>
+        <source>Guitar Pro · playback unavailable</source>
+        <translation>Guitar Pro · reproducción no disponible</translation>
+    </message>
+    <message>
+        <source>Use SoundFont</source>
+        <translation>Usar SoundFont</translation>
+    </message>
+    <message>
+        <source>Use SoundFont %1</source>
+        <translation>Usar SoundFont %1</translation>
+    </message>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Use %1 for guitars</source>
+        <translation>Usar %1 para guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Use %1 for basses</source>
+        <translation>Usar %1 para bajos</translation>
     </message>
 </context>
 <context>
@@ -9305,115 +9432,113 @@
         <translation>Mapa de tempo escrito</translation>
     </message>
     <message>
-        <source>Stop</source>
-        <translation>Detener</translation>
+        <source>Undo</source>
+        <translation>Deshacer</translation>
     </message>
     <message>
-        <source>Audition</source>
-        <translation>Escuchar</translation>
+        <source>Redo</source>
+        <translation>Rehacer</translation>
     </message>
     <message>
-        <source>Add point</source>
-        <translation>Añadir punto</translation>
+        <source>Restore width</source>
+        <translation>Restaurar ancho</translation>
+    </message>
+    <message>
+        <source>Expand map</source>
+        <translation>Ampliar mapa</translation>
+    </message>
+    <message>
+        <source>Written tempo</source>
+        <translation>Tempo escrito</translation>
+    </message>
+    <message>
+        <source>Reset to 100 %</source>
+        <translation>Restablecer al 100 %</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Written tempo: %1, %2 beats per minute</source>
-        <translation>Tempo escrito: %1, %2 pulsos por minuto</translation>
-    </message>
-    <message>
-        <source>Written</source>
-        <translation>Escrito</translation>
-    </message>
-    <message>
-        <source>Practice speed: %1 percent</source>
-        <translation>Velocidad de práctica: %1 por ciento</translation>
-    </message>
-    <message>
         <source>Practice speed</source>
         <translation>Velocidad de práctica</translation>
-    </message>
-    <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Effective playback tempo: %1 beats per minute</source>
-        <translation>Tempo efectivo de reproducción: %1 pulsos por minuto</translation>
     </message>
     <message>
         <source>Playback</source>
         <translation>Reproducción</translation>
     </message>
+</context>
+<context>
+    <name>TempoPlot</name>
     <message>
-        <source>%1 BPM</source>
-        <translation>%1 BPM</translation>
+        <source>Click the graph to add a point · Click the measure ruler to move playback</source>
+        <translation>Clic en el gráfico para añadir un punto · Clic en los compases para mover el cursor</translation>
+    </message>
+    <message>
+        <source>Drag to edit</source>
+        <translation>Arrastra para editar</translation>
+    </message>
+    <message>
+        <source>Drag to edit · Alt-click to remove</source>
+        <translation>Arrastra para editar · Alt + clic para eliminar</translation>
+    </message>
+    <message>
+        <source>Measure %1 · %2 BPM · %3</source>
+        <translation>Compás %1 · %2 BPM · %3</translation>
+    </message>
+    <message>
+        <source>Existing point</source>
+        <translation>Punto existente</translation>
+    </message>
+    <message>
+        <source>Click to add</source>
+        <translation>Clic para añadir</translation>
+    </message>
+    <message>
+        <source>Click or drag to move playback</source>
+        <translation>Clic o arrastre para mover el cursor</translation>
+    </message>
+    <message>
+        <source>Show entire song</source>
+        <translation>Ver toda la canción</translation>
+    </message>
+</context>
+<context>
+    <name>TempoPointList</name>
+    <message>
+        <source>Hide list</source>
+        <translation>Ocultar lista</translation>
+    </message>
+    <message>
+        <source>Show list</source>
+        <translation>Mostrar lista</translation>
     </message>
     <message numerus="yes">
-        <source>Written tempo map graph, %n measures</source>
+        <source>%n point(s)</source>
         <translation>
-            <numerusform>Gráfica del mapa de tempo escrito, %n compás</numerusform>
-            <numerusform>Gráfica del mapa de tempo escrito, %n compases</numerusform>
+            <numerusform>%n punto</numerusform>
+            <numerusform>%n puntos</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Double-click graph to add a point. Drag a point to move or adjust BPM.</source>
-        <translation>Haz doble clic en el gráfico para añadir un punto. Arrastra un punto para moverlo o ajustar el BPM.</translation>
-    </message>
-    <message>
-        <source>Add tempo point</source>
-        <translation>Añadir punto de tempo</translation>
-    </message>
-    <message>
-        <source>Edit initial tempo (measure 1)</source>
-        <translation>Editar tempo inicial (compás 1)</translation>
-    </message>
-    <message>
-        <source>Edit tempo point</source>
-        <translation>Editar punto de tempo</translation>
     </message>
     <message>
         <source>Measure</source>
         <translation>Compás</translation>
     </message>
     <message>
-        <source>Measure number</source>
-        <translation>Número de compás</translation>
-    </message>
-    <message>
         <source>Beat unit</source>
-        <translation>Unidad de pulso</translation>
+        <translation>Pulso</translation>
     </message>
     <message>
         <source>BPM</source>
         <translation>BPM</translation>
     </message>
     <message>
-        <source>Keep existing</source>
-        <translation>Mantener existente</translation>
+        <source>Transition</source>
+        <translation>Transición</translation>
     </message>
     <message>
-        <source>Replace</source>
-        <translation>Sustituir</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>Aplicar</translation>
-    </message>
-    <message>
-        <source>Beat</source>
-        <translation>Pulso</translation>
+        <source>Go to measure %1 · Played %2 times</source>
+        <translation>Ir al compás %1 · Se reproduce %2 veces</translation>
     </message>
     <message>
         <source>Written BPM</source>
@@ -9424,44 +9549,12 @@
         <translation>Mantener</translation>
     </message>
     <message>
-        <source>Keep this tempo steady until the next point</source>
-        <translation>Mantener este tempo estable hasta el siguiente punto</translation>
-    </message>
-    <message>
-        <source>Gradual to next</source>
-        <translation>Gradual al siguiente</translation>
-    </message>
-    <message>
-        <source>Speed up (accelerando) or slow down (ritardando) to the next point</source>
-        <translation>Acelerar (accelerando) o frenar (ritardando) hasta el siguiente punto</translation>
-    </message>
-    <message>
-        <source>Final point holds until another point exists.</source>
-        <translation>El último punto se mantiene hasta que exista otro punto.</translation>
-    </message>
-    <message>
-        <source>Transition</source>
-        <translation>Transición</translation>
-    </message>
-    <message>
-        <source>Measure %1, %2, %3 BPM, %4, current</source>
-        <translation>Compás %1, %2, %3 BPM, %4, actual</translation>
-    </message>
-    <message>
-        <source>Measure %1, %2, %3 BPM, %4</source>
-        <translation>Compás %1, %2, %3 BPM, %4</translation>
+        <source>Gradual</source>
+        <translation>Gradual</translation>
     </message>
     <message>
         <source>Remove tempo point</source>
-        <translation>Eliminar punto de tempo</translation>
-    </message>
-    <message>
-        <source>Remove tempo point at %1</source>
-        <translation>Eliminar punto de tempo en %1</translation>
-    </message>
-    <message>
-        <source>Written measures shown once; playback follows repeats.</source>
-        <translation>Los compases escritos se muestran una vez; la reproducción sigue las repeticiones.</translation>
+        <translation>Quitar punto de tempo</translation>
     </message>
 </context>
 <context>
@@ -9838,6 +9931,14 @@
         <source>Track controls width</source>
         <translation>Ancho de los controles de pista</translation>
     </message>
+    <message>
+        <source>Track effects</source>
+        <translation>Efectos de pista</translation>
+    </message>
+    <message>
+        <source>Track effects: %1</source>
+        <translation>Efectos de pista de %1</translation>
+    </message>
 </context>
 <context>
     <name>TransientView</name>
@@ -9996,10 +10097,6 @@
         <translation>Conecta un micrófono o permite que Ghostnote lo use en los ajustes de privacidad del sistema.</translation>
     </message>
     <message>
-        <source>Try again</source>
-        <translation>Reintentar</translation>
-    </message>
-    <message>
         <source>String %1: %2</source>
         <translation>Cuerda %1: %2</translation>
     </message>
@@ -10026,6 +10123,14 @@
     <message>
         <source>Reference pitch of A4</source>
         <translation>Frecuencia de referencia de A4</translation>
+    </message>
+    <message>
+        <source>Open the microphone again after checking the connection and permissions.</source>
+        <translation>Vuelve a abrir el micrófono tras comprobar la conexión y los permisos.</translation>
+    </message>
+    <message>
+        <source>Retry input</source>
+        <translation>Reintentar entrada</translation>
     </message>
 </context>
 <context>
@@ -10925,20 +11030,20 @@
         <translation>Sin título</translation>
     </message>
     <message>
-        <source>The clipboard holds no text.</source>
-        <translation>El portapapeles no tiene texto.</translation>
+        <source>%1: %2. Check the file and open it again. Other tabs are unchanged.</source>
+        <translation>%1: %2. Comprueba el archivo y vuelve a abrirlo. Las demás pestañas no han cambiado.</translation>
     </message>
     <message>
-        <source>This file is already in use by another tab.</source>
-        <translation>Otra pestaña ya está usando este archivo.</translation>
+        <source>Nothing was pasted. Copy tablature as text, then paste it here.</source>
+        <translation>No se ha pegado nada. Copia la tablatura como texto y pégala aquí.</translation>
     </message>
     <message>
-        <source>Pasted text: %1</source>
-        <translation>Texto pegado: %1</translation>
+        <source>Pasted text: %1. Copy the full tablature, including the string lines, and try again.</source>
+        <translation>Texto pegado: %1. Copia toda la tablatura, incluidas las líneas de las cuerdas, y vuelve a intentarlo.</translation>
     </message>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
+        <source>This song was not saved. Another tab uses that file. Choose Save as and pick a different name.</source>
+        <translation>No se guardó la canción. Otra pestaña usa ese archivo. Elige Guardar como y escribe otro nombre.</translation>
     </message>
 </context>
 <context>
@@ -12560,18 +12665,6 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
-        <source>The A-B loop: A, then B, then its end</source>
-        <translation>El bucle A-B: A, luego B, luego su fin</translation>
-    </message>
-    <message>
-        <source>Slower</source>
-        <translation>Más lento</translation>
-    </message>
-    <message>
-        <source>Faster</source>
-        <translation>Más rápido</translation>
-    </message>
-    <message>
         <source>Undo</source>
         <translation>Deshacer</translation>
     </message>
@@ -12606,10 +12699,6 @@
     <message>
         <source>Zoom the piano roll out</source>
         <translation>Alejar el piano roll</translation>
-    </message>
-    <message>
-        <source>Find any command by its name</source>
-        <translation>Buscar cualquier comando por su nombre</translation>
     </message>
     <message>
         <source>Previous or next note</source>
@@ -12698,6 +12787,30 @@
     <message>
         <source>Playing and the window</source>
         <translation>Reproducción y ventana</translation>
+    </message>
+    <message>
+        <source>Decrease playback speed by 1 %</source>
+        <translation>Reducir la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Increase playback speed by 1 %</source>
+        <translation>Aumentar la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Mark loop start (A), mark loop end (B), then clear A–B loop</source>
+        <translation>Marcar inicio del bucle (A), marcar fin del bucle (B) y quitar bucle A–B</translation>
+    </message>
+    <message>
+        <source>Song — credits, tempo and length</source>
+        <translation>Canción — créditos, tempo y duración</translation>
+    </message>
+    <message>
+        <source>Settings — window and playback preferences</source>
+        <translation>Configuración — preferencias de ventana y reproducción</translation>
+    </message>
+    <message>
+        <source>Find a command</source>
+        <translation>Buscar un comando</translation>
     </message>
 </context>
 <context>
@@ -15260,14 +15373,6 @@
         <translation>Una sección repetida se toca de 2 a 255 veces, no %1.</translation>
     </message>
     <message>
-        <source>A loop needs a name.</source>
-        <translation>Un bucle necesita un nombre.</translation>
-    </message>
-    <message>
-        <source>A loop is measures of the song.</source>
-        <translation>Un bucle son compases de la canción.</translation>
-    </message>
-    <message>
         <source>Saved the loop %1: measures %2 to %3.</source>
         <translation>Bucle %1 guardado: compases %2 a %3.</translation>
     </message>
@@ -15309,10 +15414,6 @@
     <message>
         <source>Exported %1.</source>
         <translation>Exportado %1.</translation>
-    </message>
-    <message>
-        <source>Only a track with strings has a tuning.</source>
-        <translation>Solo una pista con cuerdas tiene afinación.</translation>
     </message>
     <message>
         <source>%1 is not a tuning: give open strings from the lowest, such as D2 A2 D3 G3 B3 E4.</source>
@@ -15405,50 +15506,6 @@
         </translation>
     </message>
     <message>
-        <source>. Try the other option or adjust the tuning.</source>
-        <translation>. Prueba la otra opción o ajusta la afinación.</translation>
-    </message>
-    <message>
-        <source>That goes on a note: put the caret on one.</source>
-        <translation>Eso va sobre una nota: pon el cursor en una.</translation>
-    </message>
-    <message>
-        <source>That needs a track with strings.</source>
-        <translation>Eso necesita una pista con cuerdas.</translation>
-    </message>
-    <message>
-        <source>Hits are typed on a drum track.</source>
-        <translation>Los golpes se escriben en una pista de batería.</translation>
-    </message>
-    <message>
-        <source>Drums take no note names.</source>
-        <translation>La batería no admite nombres de nota.</translation>
-    </message>
-    <message>
-        <source>No string can play that note.</source>
-        <translation>Ninguna cuerda puede tocar esa nota.</translation>
-    </message>
-    <message>
-        <source>The note would leave the neck.</source>
-        <translation>La nota se saldría del mástil.</translation>
-    </message>
-    <message>
-        <source>That note is out of range.</source>
-        <translation>Esa nota está fuera de rango.</translation>
-    </message>
-    <message>
-        <source>There is no note to tie to.</source>
-        <translation>No hay ninguna nota a la que ligar.</translation>
-    </message>
-    <message>
-        <source>That fret has no natural harmonic.</source>
-        <translation>Ese traste no tiene armónico natural.</translation>
-    </message>
-    <message>
-        <source>A trill goes at most an octave away.</source>
-        <translation>Un trino llega como mucho a una octava.</translation>
-    </message>
-    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>
@@ -15483,6 +15540,62 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+    <message>
+        <source>. Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
+        <translation>. La afinación no ha cambiado. Alterna entre Alturas y Posiciones de traste o ajusta las cuerdas al aire.</translation>
+    </message>
+    <message>
+        <source>Choose a track with strings to apply this edit.</source>
+        <translation>Elige una pista de cuerda para aplicar este cambio.</translation>
+    </message>
+    <message>
+        <source>Choose a trill interval of one octave or less.</source>
+        <translation>Elige un intervalo de trino de una octava o menos.</translation>
+    </message>
+    <message>
+        <source>Enter a name to save this loop.</source>
+        <translation>Escribe un nombre para guardar este bucle.</translation>
+    </message>
+    <message>
+        <source>No matching note to tie. Enter the same pitch on the adjacent beat.</source>
+        <translation>No hay una nota que ligar. Introduce la misma altura en el pulso contiguo.</translation>
+    </message>
+    <message>
+        <source>No natural harmonic at this fret. Try fret 5, 7 or 12.</source>
+        <translation>Este traste no tiene armónico natural. Prueba el 5, el 7 o el 12.</translation>
+    </message>
+    <message>
+        <source>No note selected. Move the caret to a note and try again.</source>
+        <translation>No hay ninguna nota seleccionada. Coloca el cursor en una nota y vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>No string can play that pitch. Choose another octave or change the tuning.</source>
+        <translation>Ninguna cuerda puede tocar esa altura. Elige otra octava o cambia la afinación.</translation>
+    </message>
+    <message>
+        <source>Select a drum track to enter hits.</source>
+        <translation>Selecciona una pista de batería para introducir golpes.</translation>
+    </message>
+    <message>
+        <source>Select measures in this song, then save the loop again.</source>
+        <translation>Selecciona compases de esta canción y vuelve a guardar el bucle.</translation>
+    </message>
+    <message>
+        <source>The note is outside the fretboard. Choose another string or a smaller interval.</source>
+        <translation>La nota queda fuera del diapasón. Elige otra cuerda o un intervalo menor.</translation>
+    </message>
+    <message>
+        <source>The pitch is out of range. Try a note closer to the middle of the keyboard.</source>
+        <translation>La nota está fuera del registro. Prueba con una nota más cercana al centro del teclado.</translation>
+    </message>
+    <message>
+        <source>Tuning unchanged. Choose a track with strings and try again.</source>
+        <translation>La afinación no ha cambiado. Elige una pista de cuerda y vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>Use the drum lanes to enter hits instead of note names.</source>
+        <translation>Usa las filas de batería para introducir golpes en lugar de nombres de notas.</translation>
     </message>
 </context>
 <context>

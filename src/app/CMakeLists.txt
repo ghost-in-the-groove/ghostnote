@@ -135,7 +135,7 @@ add_custom_command(
 qt_add_library(ghostnote_app_qml STATIC)
 
 # The theme is one object shared by every QML file.
-set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/PanelNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
+set_source_files_properties(qml/Theme.qml qml/MixerStyle.qml qml/Icons.qml qml/ActionLabels.qml qml/PanelNames.qml qml/BlockBarState.qml qml/PreferencesCatalog.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ghostnote_app_qml
@@ -149,6 +149,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/Icons.qml
     qml/CommandBar.qml
     qml/PanelRail.qml
+    qml/ActionLabels.qml
     qml/PanelNames.qml
     qml/PanelMenu.qml
     qml/PanelWindow.qml
@@ -178,6 +179,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ScoreBarline.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
+    qml/EntryGroup.qml
+    qml/DynamicPicker.qml
     qml/EffectsPalette.qml
     qml/CommandPalette.qml
     qml/CommandRow.qml
@@ -225,6 +228,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml
     qml/TrackColourPopup.qml
+    qml/TrackStrip.qml
     qml/TrackTile.qml
     qml/TracksPane.qml
     qml/TrackFader.qml
@@ -278,6 +282,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/KeysDialog.qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
+    qml/SoundLibraries.qml
     qml/ThemeGallery.qml
     qml/AudioExportDialog.qml
     qml/KeyboardGuide.qml
@@ -286,6 +291,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/SongTemplateDialog.qml
     qml/ProgramMenu.qml
     qml/TempoMapPopover.qml
+    qml/TempoPlot.qml
+    qml/TempoPointList.qml
   SOURCES
     src/accessible_controls.hpp
     src/accessible_controls.cpp
@@ -332,6 +339,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/rig_editor.hpp
     src/rig_editor.cpp
     src/rig_browser.hpp
+    src/sound_libraries.hpp
+    src/sound_libraries.cpp
     src/rig_browser.cpp
     src/rig_browser_list.hpp
     src/rig_browser_list.cpp
@@ -444,6 +453,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chord_input.cpp
     src/chord_positions_model.hpp
     src/chord_positions_model.cpp
+    src/song_profile.hpp
+    src/song_profile.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp)
 

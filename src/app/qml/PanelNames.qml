@@ -14,7 +14,9 @@ QtObject {
         case "note-effects":
             return qsTr("Note effects");
         case "song":
-            return qsTr("Song and track");
+            return qsTr("Song");
+        case "track":
+            return qsTr("Track");
         case "chat":
             return qsTr("Chat");
         case "tuner":
@@ -39,6 +41,8 @@ QtObject {
             return Icons.vibrato;
         case "song":
             return Icons.allTracks;
+        case "track":
+            return Icons.strip;
         case "chat":
             return Icons.chat;
         case "tuner":
@@ -63,7 +67,9 @@ QtObject {
         case "note-effects":
             return "view.noteEffects";
         case "song":
-            return "view.songAndTracks";
+            return "view.songAndTracks"; // Keep saved key assignments.
+        case "track":
+            return "view.track";
         case "chat":
             return "view.chat";
         case "tuner":

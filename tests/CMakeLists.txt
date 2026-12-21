@@ -158,7 +158,7 @@ if(TARGET ghostnote)
   add_executable(ghostnote_recorded_acp app/recorded_acp.cpp)
   target_link_libraries(ghostnote_recorded_acp PRIVATE Qt6::Core)
   ghostnote_target_warnings(ghostnote_recorded_acp)
-  add_dependencies(ghostnote_app_tests ghostnote-cli ghostnote_recorded_acp)
+  add_dependencies(ghostnote_app_tests ghostnote-cli ghostnote_recorded_acp ghostnote_lrelease)
   target_compile_definitions(ghostnote_app_tests PRIVATE
     GHOSTNOTE_RECORDED_ACP="$<TARGET_FILE:ghostnote_recorded_acp>"
     GHOSTNOTE_CHAT_CLI="$<TARGET_FILE:ghostnote-cli>"
@@ -169,6 +169,7 @@ if(TARGET ghostnote)
     GHOSTNOTE_TEST_SOUNDFONT="${CMAKE_CURRENT_BINARY_DIR}/cli/test-soundfont.sf2"
     GHOSTNOTE_TEST_SFZ="${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz"
     GHOSTNOTE_APP_README="${PROJECT_SOURCE_DIR}/src/app/README.md"
+    GHOSTNOTE_APP_SPANISH_QM="${PROJECT_BINARY_DIR}/src/app/ghostnote_es.qm"
     GHOSTNOTE_APP_SPANISH_TS="${PROJECT_SOURCE_DIR}/src/app/i18n/ghostnote_es.ts")
 
   if(WIN32 AND MSVC)

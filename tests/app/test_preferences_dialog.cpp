@@ -34,6 +34,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QUrl>
 #include <QVariant>
 #include <catch2/catch_test_macros.hpp>
@@ -815,7 +816,7 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
         visualChild(window->contentItem(), QStringLiteral("appearanceScopeNote"));
     REQUIRE(appearanceNote != nullptr);
     CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Layout settings")));
-    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Song and track")));
+    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("View ▸ Track")));
 
     auto* lightPageControl =
         visualChild(window->contentItem(), QStringLiteral("prefControl-lightThemePage"));
@@ -1174,9 +1175,27 @@ TEST_CASE("Preferences dialog: UX-15 playback, files, advanced, restart flags, s
     REQUIRE(QMetaObject::invokeMethod(resetFollow, "clicked"));
     REQUIRE(settle([&] { return view->property("followCursor").toBool(); }));
 
+    // Search reads the same command that the toolbar and Settings display.
+    auto* loopMenu = findCommandItem(window, QStringLiteral("sound.loop"));
+    auto* loopButton = visualChild(window->contentItem(), QStringLiteral("loopButton"));
+    auto* loopAction =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-playbackLoop"));
+    REQUIRE(loopMenu);
+    REQUIRE(loopButton);
+    REQUIRE(loopAction);
+    const auto checkLoop = [&](const QString& name) {
+        CHECK(loopMenu->property("text").toString() == name);
+        CHECK(loopButton->property("text").toString() == name);
+        CHECK(loopAction->property("text").toString() == name);
+    };
+    checkLoop(QStringLiteral("Mark loop start (A)"));
+    audio->markLoop();
+    checkLoop(QStringLiteral("Mark loop end (B)"));
+    audio->clearLoop();
     // A-B loop mark + reset.
     audio->setLoop(1.0, 4.0);
     REQUIRE(settle([&] { return audio->looping(); }));
+    checkLoop(QStringLiteral("Clear A–B loop"));
     CHECK(loopValue->property("text").toString().contains(QStringLiteral("0:01")));
     REQUIRE(loopReset->property("enabled").toBool());
     REQUIRE(QMetaObject::invokeMethod(loopReset, "clicked"));
@@ -1492,4 +1511,62 @@ TEST_CASE("Preferences dialog: UX-15 audio missing-device recovery and unavailab
     REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
     INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
     CHECK(heardWarnings().isEmpty());
+}
+
+TEST_CASE("Window notices: recovery actions and diagnostics in English and Spanish",
+          "[app][ux18]") {
+    bool spanish = false;
+    SECTION("English") {}
+    SECTION("Spanish") {
+        spanish = true;
+    }
+    QTranslator translator;
+    if (spanish) {
+        REQUIRE(translator.load(QStringLiteral(GHOSTNOTE_APP_SPANISH_QM)));
+        REQUIRE(QCoreApplication::installTranslator(&translator));
+    }
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    auto* documents = window->findChild<QObject*>(QStringLiteral("documents"));
+    auto* toast = window->findChild<QObject*>(QStringLiteral("toast"));
+    REQUIRE(documents);
+    REQUIRE(toast);
+    const auto message = [&] {
+        return toast->property("message").toString();
+    };
+    REQUIRE(QMetaObject::invokeMethod(
+        documents, "openTablature",
+        Q_ARG(QString, QStringLiteral("Title: "
+                                      "Riff\ne|--0---2---|\nB|-----------|\nG|-----------|\nD|-----"
+                                      "------|\nA|-----------|\nE|-----------|\n"))));
+    auto* score = window->property("score").value<ScoreDocument*>();
+    REQUIRE(score);
+    REQUIRE(settle([&] { return !score->busy() && !score->importWarnings().isEmpty(); }));
+    CHECK(message().contains(spanish ? QStringLiteral("Revísalos") : QStringLiteral("Review")));
+    CHECK(!toast->property("details").toStringList().isEmpty());
+    const auto song = score->song();
+    const auto undo = score->undoName();
+    CHECK(score->setTrackTuning(0, QStringLiteral("invalid"), 0, true, false) == -1);
+    CHECK(message().contains(spanish ? QStringLiteral("afinación") : QStringLiteral("tuning")));
+    CHECK(message().contains(QStringLiteral("D2 A2")));
+    CHECK(score->song() == song);
+    CHECK(score->undoName() == undo);
+    const auto blocked = dir.filePath(QStringLiteral("blocked.ghost"));
+    REQUIRE(QDir().mkpath(blocked));
+    score->save(QUrl::fromLocalFile(blocked));
+    REQUIRE(settle([&] { return !score->saving(); }));
+    CHECK(score->modified());
+    CHECK(message().contains(spanish ? QStringLiteral("No se guardó")
+                                     : QStringLiteral("was not saved")));
+    CHECK(toast->property("actionText").toString() ==
+          (spanish ? QStringLiteral("Guardar como…") : QStringLiteral("Save as…")));
+    CHECK(toast->property("details").toStringList().join(' ').contains(
+        QStringLiteral("blocked.ghost")));
+    if (spanish) {
+        CHECK(translator.translate("TunerPane", "Retry input") ==
+              QStringLiteral("Reintentar entrada"));
+        QCoreApplication::removeTranslator(&translator);
+    }
 }

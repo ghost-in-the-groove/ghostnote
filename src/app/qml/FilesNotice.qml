@@ -68,7 +68,7 @@ Rectangle {
                 objectName: "filesNoticeAccept"
                 visible: root.offered || root.different
                 kind: "main"
-                text: root.different ? qsTr("Use it") : qsTr("Add")
+                text: root.different ? qsTr("Use this file") : qsTr("Add block")
                 onClicked: root.different ? root.files.useDifferent() : root.files.acceptOffer()
             }
             TextButton {

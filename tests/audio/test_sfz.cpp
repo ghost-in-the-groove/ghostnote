@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <expected>
@@ -227,21 +228,73 @@ TEST_CASE("SFZ: envelope, loop, round robin, triggers, groups and keyswitches", 
     CHECK(program.regions[2].trigger == SfzTrigger::Legato);
     CHECK(program.regions[3].trigger == SfzTrigger::First);
     CHECK_FALSE(program.regions[3].loopModeSet);
-    CHECK(program.unknownOpcodes.empty());
+    CHECK(program.coverage.notPlayed.empty());
 }
 
-TEST_CASE("SFZ: opcodes Ghostnote does not play are listed once, by kind", "[audio][sfz]") {
+TEST_CASE("SFZ: opcodes Ghostnote does not play are counted by kind and region", "[audio][sfz]") {
+    using ghostnote::audio::SfzIgnoredOpcode;
+    using ghostnote::audio::SfzOpcodeCount;
     const SfzProgram program = parse(R"(
 <control> label_cc70=Muting
 <curve> curve_index=1 v000=0 v127=1
-<region> sample=a.wav lfo02_pitch_oncc113=104 lfo03_pitch_oncc113=50 pan=-20 fil_type=lpf_2p
+<group> fil_type=lpf_2p bend_up=200
+<region> sample=a.wav lfo02_pitch_oncc113=104 lfo03_pitch_oncc113=50 pan=-20
 <effect> type=fverb
-<region> sample=b.wav pan=10
+<region> sample=b.wav pan=10 fil_type=hpf_1p
+<group> hint_ram_based=1 amplitude_smoothcc1=10
+<region> sample=c.wav region_label=Clean
+<region> key=60 cutoff=500
 )");
-    REQUIRE(program.regions.size() == 2);
-    CHECK(program.unknownOpcodes ==
-          std::vector<std::string>{"fil_type", "lfoN_pitch_onccN", "pan"});
+    REQUIRE(program.regions.size() == 3);
+    const auto& coverage = program.coverage;
+    CHECK(coverage.regions == 3);
+    CHECK(coverage.playedWhole == 1); // c.wav: what it does not play is left out on purpose
+    // Most regions first, then by name; a kind counts once per region, wherever
+    // it is written; one written only for a region without a sample reaches none.
+    CHECK(coverage.notPlayed ==
+          std::vector<SfzOpcodeCount>{{.opcode = "fil_type", .regions = 2},
+                                      {.opcode = "pan", .regions = 2},
+                                      {.opcode = "lfoN_pitch_onccN", .regions = 1},
+                                      {.opcode = "cutoff", .regions = 0}});
+    REQUIRE(coverage.ignored.size() == 4);
+    CHECK(coverage.ignored[0].opcode == "amplitude_smoothccN");
+    CHECK(coverage.ignored[1].opcode == "bend_up");
+    CHECK(coverage.ignored[2].opcode == "hint_ram_based");
+    CHECK(coverage.ignored[3].opcode == "region_label");
+    CHECK(std::ranges::none_of(
+        coverage.ignored, [](const SfzIgnoredOpcode& ignored) { return ignored.why.empty(); }));
     CHECK(program.skippedHeaders == std::vector<std::string>{"curve", "effect"});
+}
+
+TEST_CASE("SFZ: a control opcode not played reaches the regions after it", "[audio][sfz]") {
+    using ghostnote::audio::SfzOpcodeCount;
+    const SfzProgram program = parse(R"(
+<control> hint_ram_based=1
+<region> sample=a.wav
+<control> octave_offset=1 note_offset=-2
+<region> sample=b.wav
+<region> sample=c.wav octave_offset=1
+)");
+    REQUIRE(program.regions.size() == 3);
+    CHECK(program.coverage.playedWhole == 1);
+    CHECK(program.coverage.notPlayed ==
+          std::vector<SfzOpcodeCount>{{.opcode = "note_offset", .regions = 2},
+                                      {.opcode = "octave_offset", .regions = 2}});
+    REQUIRE(program.coverage.ignored.size() == 1);
+    CHECK(program.coverage.ignored[0].opcode == "hint_ram_based");
+}
+
+TEST_CASE("SFZ: an instrument whose every opcode plays is played whole", "[audio][sfz]") {
+    const SfzProgram program = parse(R"(
+<global> ampeg_release=0.3
+<group> lovel=1 hivel=64 seq_length=2
+<region> sample=a.wav key=60 seq_position=1
+<region> sample=b.wav key=60 seq_position=2
+)");
+    CHECK(program.coverage.regions == 2);
+    CHECK(program.coverage.playedWhole == 2);
+    CHECK(program.coverage.notPlayed.empty());
+    CHECK(program.coverage.ignored.empty());
 }
 
 TEST_CASE("SFZ: regions without a sample are left out", "[audio][sfz]") {
@@ -266,7 +319,7 @@ TEST_CASE("SFZ: controllers move amplitude, volume, tune and the envelope", "[au
               {.target = SfzTarget::Tune, .cc = 1, .depth = 100.0},
               {.target = SfzTarget::Volume, .cc = 7, .depth = -3.0}, // the later one wins
           });
-    CHECK(program.unknownOpcodes.empty());
+    CHECK(program.coverage.notPlayed.empty());
 }
 
 TEST_CASE("SFZ: keyswitch and controller names are kept", "[audio][sfz]") {
@@ -280,7 +333,7 @@ TEST_CASE("SFZ: keyswitch and controller names are kept", "[audio][sfz]") {
     CHECK(program.ccLabels[1] == "Mod wheel");
     CHECK(program.ccLabels[2].empty());
     CHECK(program.regions[0].swLabel == "Palm mute");
-    CHECK(program.unknownOpcodes.empty());
+    CHECK(program.coverage.notPlayed.empty());
 }
 
 TEST_CASE("SFZ: readSfz resolves includes inside the bank folder and its parent, never above",

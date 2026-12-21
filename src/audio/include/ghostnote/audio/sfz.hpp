@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -191,6 +192,38 @@ struct SfzRange {
 /// depths of `region` into valid bounds, substituting safe defaults for non-finite values.
 void clampRegionBounds(SfzRegion& region);
 
+/// An opcode Ghostnote does not play, with the numbers in its name as "N"
+/// ("lfoN_pitch_onccN"), and how many regions it reaches: written in the
+/// region, in a header above it or in a `<control>` before it.
+struct SfzOpcodeCount {
+    std::string opcode;
+    std::size_t regions = 0;
+
+    friend bool operator==(const SfzOpcodeCount&, const SfzOpcodeCount&) = default;
+};
+
+/// An opcode Ghostnote leaves out on purpose, named as SfzOpcodeCount names
+/// one, and why it changes nothing Ghostnote plays.
+struct SfzIgnoredOpcode {
+    std::string opcode;
+    std::string_view why; ///< a sentence of the parser's own, valid for the program's life
+
+    friend bool operator==(const SfzIgnoredOpcode&, const SfzIgnoredOpcode&) = default;
+};
+
+/// How much of an instrument Ghostnote plays as it is written (ADR-0473): a
+/// region is played whole when every opcode that reaches it is played or
+/// left out on purpose. Counted over the regions with a sample, as written,
+/// before any sample is read.
+struct SfzCoverage {
+    std::size_t regions = 0;
+    std::size_t playedWhole = 0;
+    /// Most regions first, then by name. One written only for regions
+    /// without a sample is listed with none.
+    std::vector<SfzOpcodeCount> notPlayed;
+    std::vector<SfzIgnoredOpcode> ignored; ///< by name
+};
+
 /// An SFZ instrument as written: its regions, in file order.
 struct SfzProgram {
     std::vector<SfzRegion> regions;
@@ -198,9 +231,9 @@ struct SfzProgram {
     std::array<int, core::kMidiValues> ccDefaults{};
     /// Controller names (`label_ccN`), empty when unnamed.
     std::array<std::string, core::kMidiValues> ccLabels{};
-    /// Opcodes Ghostnote does not play, each once and sorted, with the numbers in
-    /// their names as "N" ("lfoN_pitch_onccN").
-    std::vector<std::string> unknownOpcodes;
+    /// What of the file Ghostnote plays. A bank keeps it as the file was
+    /// written, whichever samples it could read.
+    SfzCoverage coverage;
     /// Headers Ghostnote skips with what they hold ("curve", "effect"), sorted.
     std::vector<std::string> skippedHeaders;
 };

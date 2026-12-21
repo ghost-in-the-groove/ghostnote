@@ -8,44 +8,27 @@
 // Each is dragged as a knob is turned.
 #pragma once
 
-#include <ghostnote/core/mix_effects.hpp>
-
+#include "handle_editor.hpp"
 #include "reverb_geometry.hpp"
-#include <QMetaObject>
-#include <QObject>
-#include <QPointer>
-#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace ghostnote::app {
 
-class EffectEditor;
-
-/// The open reverb of an EffectEditor, as its view shows and edits it. A handle
-/// dragged is heard at once through Player::previewEffect() (a store on the
-/// player, no song copied) and the song changes only when it is let go: one
-/// "Change effect", as a knob turned is (ADR-0413, section 3). While it is
-/// dragged the curve is the gesture's, worked out again. Positions are shares
-/// of the display, 0 to 1 across and down, so that QML places a handle at any
-/// size.
-class ReverbEditor : public QObject {
+/// The open reverb of an EffectEditor, as its view shows and edits it. Built on
+/// HandleEditorBase for preview, settle, cancel, and single-step commits.
+class ReverbEditor : public HandleEditorBase {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_editor.hpp")
-    Q_PROPERTY(
-        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// Whether the chain's editor has a reverb open.
-    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
-    /// Whether a handle is held, and which (a Handle; -1 for none).
     /// Changes each time what the display draws does, so that a binding that
     /// asks where a handle stands is asked again.
     Q_PROPERTY(qulonglong version READ version NOTIFY curveChanged)
+    /// Whether a handle is held, and which (a Handle; -1 for none).
     Q_PROPERTY(bool held READ held NOTIFY heldChanged)
     Q_PROPERTY(int handle READ handle NOTIFY heldChanged)
     /// The seconds before the tail begins, as the song's tempo makes them, and
@@ -66,8 +49,6 @@ public:
     };
     Q_ENUM(Handle)
 
-    /// How long after the wheel or a key stops a handle's move is one step.
-    static constexpr int kSettleMs = 400;
     /// The sample rate the curve is worked out at: the curve hardly moves
     /// with it.
     static constexpr double kRate = 48000.0;
@@ -81,19 +62,9 @@ public:
     static constexpr double kNudgeFine = 0.002;
 
     explicit ReverbEditor(QObject* parent = nullptr);
-    ~ReverbEditor() override;
-    ReverbEditor(const ReverbEditor&) = delete;
-    ReverbEditor& operator=(const ReverbEditor&) = delete;
-    ReverbEditor(ReverbEditor&&) = delete;
-    ReverbEditor& operator=(ReverbEditor&&) = delete;
 
-    [[nodiscard]] EffectEditor* editor() const noexcept;
-    void setEditor(EffectEditor* editor);
-    [[nodiscard]] bool active() const noexcept { return active_; }
-    [[nodiscard]] bool held() const noexcept { return gesture_.has_value(); }
-    [[nodiscard]] int handle() const noexcept {
-        return gesture_ ? static_cast<int>(gesture_->handle) : -1;
-    }
+    [[nodiscard]] bool held() const noexcept { return isHeld(); }
+    [[nodiscard]] int handle() const noexcept { return heldHandle(); }
     [[nodiscard]] double preDelay() const noexcept { return preDelay_; }
     [[nodiscard]] double tailSpan() const noexcept { return tailSpan_; }
     [[nodiscard]] bool preDelaySynced() const noexcept;
@@ -141,42 +112,31 @@ public:
     [[nodiscard]] std::span<const double> bands() const noexcept { return bands_; }
     /// The two crossovers as shown, in Hz.
     [[nodiscard]] std::array<double, 2> crossovers() const noexcept;
-    /// Bumped each time what is drawn changes.
-    [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
     /// How many times the curve has been worked out: not again for a value it
     /// does not depend on.
     [[nodiscard]] std::uint64_t worked() const noexcept { return curvesWorked_; }
-    /// The values as shown, in the order of core::ReverbParameter; none while
-    /// no reverb is open.
-    [[nodiscard]] std::span<const double> shown() const noexcept { return shown_; }
 
 signals:
-    void editorChanged();
-    void activeChanged();
     void curveChanged();
     void heldChanged();
 
+protected:
+    [[nodiscard]] bool hasHandle(int handle) const noexcept override {
+        return parameterOf(handle) >= 0;
+    }
+    [[nodiscard]] std::size_t parameterIndex(int handle) const noexcept override {
+        return static_cast<std::size_t>(parameterOf(handle));
+    }
+    [[nodiscard]] std::optional<double> valueForShift(int handle, double from,
+                                                      double shift) const noexcept override;
+    [[nodiscard]] double nudged(int handle, double value, double steps,
+                                bool fine) const noexcept override;
+    void shownChanged() override;
+    void emitHeldChanged() override { emit heldChanged(); }
+
 private:
-    struct Gesture {
-        Handle handle = Decay;
-        double from = 0.0;
-        double now = 0.0;
-        bool settling = false; // the wheel or keys: committed once they rest
-    };
-
-    void onOpen();
-    void sync();
     void work();
-    [[nodiscard]] std::span<const double> songValues() const;
-    /// The value `handle` takes, `shift` of its axis from `from`, in range.
-    [[nodiscard]] static double valueFor(int handle, double from, double shift) noexcept;
-    void show(double value);
-    void commit();
 
-    QPointer<EffectEditor> editor_;
-    std::vector<QMetaObject::Connection> connections_;
-    bool active_ = false;
-    std::vector<double> shown_;
     core::Effect effect_;
     std::array<float, kDecayPoints> curve_{};
     std::array<double, 3> bands_{};
@@ -184,9 +144,6 @@ private:
     bool primed_ = false;
     double preDelay_ = 0.0;
     double tailSpan_ = 1.0;
-    std::optional<Gesture> gesture_;
-    QTimer settle_;
-    std::uint64_t version_ = 0;
     std::uint64_t curvesWorked_ = 0;
 };
 

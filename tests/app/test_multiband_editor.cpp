@@ -340,3 +340,22 @@ TEST_CASE("Multiband view: in a rig's block it reads and writes the block throug
     CHECK_FALSE(mb.active());
     CHECK(editor.meterPoint(QString(), QStringLiteral("before")).isEmpty());
 }
+
+TEST_CASE("Multiband view: shared band-split invariants hold across band counts",
+          "[app][effects][multiband]") {
+    MultibandRig rig;
+    MultibandEditor& mb = rig.view;
+    CHECK(mb.bandLeft(-1) == 0.0);
+    CHECK(mb.bandRight(-1) == 0.0);
+    CHECK(mb.bandLeft(3) == 0.0);
+    CHECK(mb.bandRight(3) == 0.0);
+    CHECK(mb.bandAt(mb.lowX()) == 1);
+    CHECK(mb.bandAt(mb.highX()) == 2);
+    CHECK(MultibandEditor::frequencyShare(1000.0) == Approx(shareOf(1000.0)));
+    rig.chain.setValue(0, QStringLiteral("bands"), 0.0); // two
+    REQUIRE(settle([&] { return mb.bands() == 2; }));
+    CHECK(mb.highX() == 0.0);
+    CHECK(mb.bandLeft(2) == 0.0);
+    CHECK(mb.bandRight(2) == 0.0);
+    CHECK(mb.bandAt(mb.lowX()) == 1);
+}

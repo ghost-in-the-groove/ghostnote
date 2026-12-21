@@ -10,42 +10,26 @@
 #include <ghostnote/core/delay_repeats.hpp>
 
 #include "delay_geometry.hpp"
-#include <QMetaObject>
-#include <QObject>
-#include <QPointer>
-#include <QString>
-#include <QTimer>
+#include "handle_editor.hpp"
 #include <QtQml/qqmlregistration.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace ghostnote::app {
 
-class EffectEditor;
-
-/// The open delay of an EffectEditor, as its view shows and edits it. A handle
-/// dragged is heard at once through Player::previewEffect() (a store on the
-/// player, no song copied) and the song changes only when it is let go: one
-/// "Change effect", as a knob turned is (ADR-0413, section 3). While it is
-/// dragged the repeats are the gesture's, worked out again, and the display
-/// keeps its span so that the pointer and the handle stay together. Positions
-/// are shares of the display, 0 to 1 across and down, so that QML places a
-/// handle at any size.
-class DelayEditor : public QObject {
+/// The open delay of an EffectEditor, as its view shows and edits it. Built on
+/// HandleEditorBase for preview, settle, cancel, and single-step commits;
+/// keeps the display's span frozen while a handle is held.
+class DelayEditor : public HandleEditorBase {
     Q_OBJECT
     QML_ELEMENT
-    Q_MOC_INCLUDE("effect_editor.hpp")
-    Q_PROPERTY(
-        ghostnote::app::EffectEditor* editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// Whether the chain's editor has a delay open.
-    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
-    /// Whether a handle is held, and which (a Handle; -1 for none).
     /// Changes each time what the display draws does, so that a binding that
     /// asks where a handle stands is asked again.
     Q_PROPERTY(qulonglong version READ version NOTIFY curveChanged)
+    /// Whether a handle is held, and which (a Handle; -1 for none).
     Q_PROPERTY(bool held READ held NOTIFY heldChanged)
     Q_PROPERTY(int handle READ handle NOTIFY heldChanged)
     /// The seconds the display shows, and the seconds of a beat (a quarter
@@ -74,8 +58,6 @@ public:
     };
     Q_ENUM(Handle)
 
-    /// How long after the wheel or a key stops a handle's move is one step.
-    static constexpr int kSettleMs = 400;
     /// The decibels the whole of the display's height holds.
     static constexpr double kDecibelsUp = 66.0;
     /// The feedback below which a dragged feedback is none, in %, and where a
@@ -87,19 +69,9 @@ public:
     static constexpr double kNudgePoints = 1.0;
 
     explicit DelayEditor(QObject* parent = nullptr);
-    ~DelayEditor() override;
-    DelayEditor(const DelayEditor&) = delete;
-    DelayEditor& operator=(const DelayEditor&) = delete;
-    DelayEditor(DelayEditor&&) = delete;
-    DelayEditor& operator=(DelayEditor&&) = delete;
 
-    [[nodiscard]] EffectEditor* editor() const noexcept;
-    void setEditor(EffectEditor* editor);
-    [[nodiscard]] bool active() const noexcept { return active_; }
-    [[nodiscard]] bool held() const noexcept { return gesture_.has_value(); }
-    [[nodiscard]] int handle() const noexcept {
-        return gesture_ ? static_cast<int>(gesture_->handle) : -1;
-    }
+    [[nodiscard]] bool held() const noexcept { return isHeld(); }
+    [[nodiscard]] int handle() const noexcept { return heldHandle(); }
     [[nodiscard]] double span() const noexcept { return span_; }
     [[nodiscard]] double beat() const noexcept { return beat_; }
     [[nodiscard]] int beats() const noexcept;
@@ -155,49 +127,39 @@ public:
     [[nodiscard]] RepeatAxes axes(double width, double height) const noexcept {
         return {.width = width, .height = height, .span = span_, .beat = beat_};
     }
-    /// Bumped each time what is drawn changes.
-    [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
-    /// The values as shown, in the order of core::DelayParameter; none while
-    /// no delay is open.
-    [[nodiscard]] std::span<const double> shown() const noexcept { return shown_; }
 
 signals:
-    void editorChanged();
-    void activeChanged();
     void curveChanged();
     void heldChanged();
 
-private:
-    struct Gesture {
-        Handle handle = Time;
-        double from = 0.0;     // the parameter's value when it was grabbed
-        double now = 0.0;      // and now
-        double seconds = 0.0;  // the time in seconds when it was grabbed
-        bool settling = false; // the wheel or keys: committed once they rest
-    };
+protected:
+    [[nodiscard]] bool hasHandle(int handle) const noexcept override {
+        return parameterOf(handle) >= 0;
+    }
+    [[nodiscard]] std::size_t parameterIndex(int handle) const noexcept override {
+        return static_cast<std::size_t>(parameterOf(handle));
+    }
+    [[nodiscard]] std::optional<double> valueForShift(int handle, double from,
+                                                      double shift) const noexcept override;
+    [[nodiscard]] double nudged(int handle, double value, double steps,
+                                bool fine) const noexcept override;
+    void shownChanged() override;
+    void gestureStarted(int handle) override;
+    void gestureEnded(int handle) override;
+    void emitHeldChanged() override { emit heldChanged(); }
 
-    void onOpen();
-    void sync();
+private:
     void work();
-    [[nodiscard]] std::span<const double> songValues() const;
     /// The time's parameter value for `seconds`: its ms, or the note value
     /// nearest to it when it follows the tempo.
     [[nodiscard]] double timeValueFor(double seconds) const noexcept;
-    void show(double value);
-    void commit();
 
-    QPointer<EffectEditor> editor_;
-    std::vector<QMetaObject::Connection> connections_;
-    bool active_ = false;
-    std::vector<double> shown_;
     core::DelayRepeats repeats_;
     double whole_ = 2.0; // the seconds a whole note lasts at the caret
     double beat_ = 0.5;
     double span_ = 2.0;
+    double grabbedSeconds_ = 0.0;      // the time in seconds when a handle was grabbed
     std::optional<double> frozenSpan_; // the span kept while a handle is held
-    std::optional<Gesture> gesture_;
-    QTimer settle_;
-    std::uint64_t version_ = 0;
 };
 
 } // namespace ghostnote::app

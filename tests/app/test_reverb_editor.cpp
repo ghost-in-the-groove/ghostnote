@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -289,4 +290,43 @@ TEST_CASE("Reverb view: a closed view shows none, and a gesture does not outlive
     // Nothing to grab.
     rev.grab(H::Decay);
     CHECK_FALSE(rev.held());
+}
+
+TEST_CASE("Reverb view: zero nudge, threeFigures edge cases, and open-effect switch mid-drag",
+          "[app][effects][reverb]") {
+    using ghostnote::app::threeFigures;
+    CHECK(threeFigures(0.0) == 0.0);
+    CHECK(threeFigures(-1234.0) == Approx(-1230.0));
+    CHECK(std::isinf(threeFigures(std::numeric_limits<double>::infinity())));
+    CHECK(std::isnan(threeFigures(std::numeric_limits<double>::quiet_NaN())));
+
+    ReverbRig rig;
+    ReverbEditor& rev = rig.rev;
+    rev.nudge(H::Decay, 0.0, false);
+    CHECK_FALSE(rev.held());
+    CHECK(rev.handle() == -1);
+
+    // Switching to another reverb mid-drag cancels the first gesture without committing.
+    const int firstId = rig.chain.openId();
+    const double firstWas = rig.values()[P::kDecay];
+    REQUIRE(rig.chain.add(QStringLiteral("reverb")));
+    const int secondId = rig.chain.currentId();
+    rig.chain.setOpenId(firstId);
+    const QString before = rig.score.undoName();
+    rev.grab(H::Decay);
+    rev.move(-0.2);
+    REQUIRE(rev.held());
+    rig.chain.setOpenId(secondId);
+    CHECK_FALSE(rev.held());
+    CHECK(rev.handle() == -1);
+    CHECK(rig.values()[P::kDecay] == Approx(firstWas));
+    CHECK(rig.score.undoName() == before);
+
+    // Detaching the editor mid-drag cancels cleanly.
+    rev.grab(H::Decay);
+    rev.move(-0.1);
+    REQUIRE(rev.held());
+    rev.setEditor(nullptr);
+    CHECK_FALSE(rev.held());
+    CHECK_FALSE(rev.active());
 }

@@ -82,6 +82,8 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.both", "view", "render --view both"),
     inWindow("view.page", "view", "render --layout page"),
     inWindow("view.continuous", "view", "render --layout scroll"),
+    inWindow("view.verticalReading", "view"),
+    inWindow("view.horizontalReading", "view"),
     inWindow("menu: View > Interface size > a size", "view"),
     inWindow("view.themeSystem", "view"),
     inWindow("view.themeLight", "view"),

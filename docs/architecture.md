@@ -102,6 +102,11 @@ the machine. Discovery does not load samples or change a song (ADR-0467).
 The sequencer passes the tablature string through both playback and
 offline rendering to SFZ instruments that request it (ADR-0468).
 
+Reading direction is a window preference. The score view positions the
+same page display lists along either axis and loads the sheets near the
+viewport. Paper orientation belongs to the document layout settings and
+uses the existing undoable layout command.
+
 ### Chord exploration
 
 The score view loads the explorer on demand. A modal session keeps the

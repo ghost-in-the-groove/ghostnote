@@ -2416,6 +2416,22 @@ ApplicationWindow {
                         chosen: window.hasScore && window.continuous
                         onTriggered: window.continuous = true
                     }
+                    AppMenuItem {
+                        command: "view.verticalReading"
+                        text: qsTranslate("ScoreOrientationMenu", "Vertical reading direction")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: !scoreView.horizontal
+                        onTriggered: scoreView.readHorizontally(false)
+                    }
+                    AppMenuItem {
+                        command: "view.horizontalReading"
+                        text: qsTranslate("ScoreOrientationMenu", "Horizontal reading direction")
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        chosen: scoreView.horizontal
+                        onTriggered: scoreView.readHorizontally(true)
+                    }
                     AppMenuSeparator {}
                     AppMenu {
                         id: interfaceSizes
@@ -4014,6 +4030,7 @@ ApplicationWindow {
             id: scoreView
 
             objectName: "scoreView"
+            settings: windowState
             chordAudio: audio
             rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
@@ -4631,6 +4648,7 @@ ApplicationWindow {
         editor: caretEditor
         view: scoreView
         audio: audio
+        onLayoutSettingsRequested: window.made(layoutSettingsDialogLoader).open()
         onImportWarningsRequested: {
             // Text tablature shows its guesses beside the options that fix them.
             if (score.readable) {

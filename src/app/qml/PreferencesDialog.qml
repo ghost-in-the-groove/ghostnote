@@ -321,6 +321,8 @@ AppDialog {
             return notesByClickValue ? qsTr("On") : qsTr("Off");
         case "extendOnWriteAdvance":
             return windowSettings.extendOnWriteAdvance ? qsTr("On") : qsTr("Off");
+        case "showVoiceGaps":
+            return windowSettings.showVoiceGaps ? qsTr("On") : qsTr("Off");
         case "keyPreset":
             return KeyMap.presetLabel(KeyMap.preset);
         case "keyboardShortcuts": {
@@ -2004,6 +2006,19 @@ AppDialog {
                         settingId: "extendOnWriteAdvance"
                         currentIndex: root.windowSettings.extendOnWriteAdvance ? 1 : 0
                         onActivated: index => root.windowSettings.extendOnWriteAdvance = (index === 1)
+                    }
+                }
+
+                PreferenceRow {
+                    prefId: "showVoiceGaps"
+                    scope: root.scopeWindow
+                    isDefault: root.windowSettings.showVoiceGaps === true
+                    onResetRequested: root.windowSettings.showVoiceGaps = true
+
+                    PreferenceSwitch {
+                        settingId: "showVoiceGaps"
+                        currentIndex: root.windowSettings.showVoiceGaps ? 1 : 0
+                        onActivated: index => root.windowSettings.showVoiceGaps = (index === 1)
                     }
                 }
 

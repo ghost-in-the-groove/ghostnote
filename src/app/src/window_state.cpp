@@ -175,6 +175,10 @@ void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
 
+void WindowState::setShowVoiceGaps(bool on) {
+    set(showVoiceGaps_, on, &WindowState::showVoiceGapsChanged);
+}
+
 void WindowState::setExtendOnWriteAdvance(bool on) {
     set(extendOnWriteAdvance_, on, &WindowState::extendOnWriteAdvanceChanged);
 }

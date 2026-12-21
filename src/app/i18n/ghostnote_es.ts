@@ -6712,6 +6712,14 @@
         <source>Extend song in Write</source>
         <translation>Ampliar canción al escribir</translation>
     </message>
+    <message>
+        <source>Mark the remaining time of incomplete voices on the score.</source>
+        <translation>Marca el tiempo que falta en las voces incompletas de la partitura.</translation>
+    </message>
+    <message>
+        <source>Show voice gaps</source>
+        <translation>Mostrar huecos de voz</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>

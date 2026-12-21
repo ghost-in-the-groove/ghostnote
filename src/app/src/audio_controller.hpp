@@ -586,10 +586,11 @@ private:
     std::unique_ptr<ghostnote::audio::Player> next_;
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> switching_{this};
     std::shared_ptr<const ghostnote::audio::Sequence> loaded_; // what player_ plays
-    /// The values of the chains, the rigs and the sends last handed to player_
-    /// (takeEffects()), and the song's now, to hand them only when they
-    /// changed.
-    std::vector<double> handedEffects_;
+    /// The song whose chains, rigs and sends were last handed to player_
+    /// (takeEffects()), to hand them again only when the song now hears
+    /// otherwise (core::sameHeard()). Shared with the document, whose song
+    /// it is, and replaced by each song found alike.
+    std::shared_ptr<const ghostnote::core::Song> handedEffects_;
     /// The knobs of rigs let go (ScoreDocument::previewRig()) that playback
     /// still holds until it has the edit they ended in.
     std::vector<ghostnote::audio::RigKnob> lettingGo_;
@@ -633,7 +634,6 @@ private:
         bool started = false;
     };
     std::optional<Listen> listen_;
-    std::vector<double> editedEffects_;
     std::shared_ptr<const ghostnote::audio::Sequence> placed_; // what position_ counts in
     QTimer pollTimer_;
     QTimer transportTimer_;

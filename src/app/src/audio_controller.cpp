@@ -14,6 +14,7 @@
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
 #include <ghostnote/audio/system_audio.hpp>
+#include <ghostnote/core/heard_effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
@@ -47,91 +48,6 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-
-namespace {
-
-// What Player::updateEffects() takes from `song`, as one row of numbers in
-// `into`: each chain's length, then each effect's kind, bypass and values,
-// the tracks' chains with their rigs and sends first, then the buses'. A
-// track's rigs come after its chain: their count, then for each rig its
-// identifier, trim, blocks (identifier, kind, switch, values, cables, the
-// parameters it follows and the files it plays) and macros (slot, value and
-// targets), the numbers its sound is made of at rest (ADR-0441). Its changes
-// during the song, and its snapshots a rig change plays, are the sequence's,
-// not counted here.
-void effectValues(const ghostnote::core::Song& song, std::vector<double>& into) {
-    into.clear();
-    const auto chain = [&into](const std::vector<ghostnote::core::Effect>& effects) {
-        into.push_back(static_cast<double>(effects.size()));
-        for (const ghostnote::core::Effect& effect : effects) {
-            into.push_back(static_cast<double>(effect.kind));
-            into.push_back(effect.bypassed ? 1.0 : 0.0);
-            into.insert(into.end(), effect.values.begin(), effect.values.end());
-        }
-    };
-    const auto rig = [&into](const ghostnote::core::Rig& held) {
-        into.push_back(static_cast<double>(held.id));
-        into.push_back(held.trim);
-        into.push_back(static_cast<double>(held.blocks.size()));
-        for (const ghostnote::core::RigBlock& block : held.blocks) {
-            into.push_back(static_cast<double>(block.id));
-            into.push_back(static_cast<double>(block.effect.kind));
-            into.push_back(block.effect.bypassed ? 1.0 : 0.0);
-            into.insert(into.end(), block.effect.values.begin(), block.effect.values.end());
-            into.push_back(static_cast<double>(block.from.size()));
-            for (const ghostnote::core::RigCable& cable : block.from) {
-                into.push_back(cable.from ? static_cast<double>(*cable.from) : -1.0);
-                into.push_back(static_cast<double>(cable.fromPort * 256 + cable.toPort));
-            }
-            into.push_back(static_cast<double>(block.follows.size()));
-            for (const ghostnote::core::RigFollow& follow : block.follows) {
-                into.push_back(static_cast<double>(follow.parameter * 8 +
-                                                   static_cast<std::size_t>(follow.source)));
-            }
-            into.push_back(static_cast<double>(block.files.size()));
-            for (const ghostnote::core::AssetRef& file : block.files) {
-                // The first six bytes of its digest: a file swapped for
-                // another changes them, and fit in a double exactly. One that
-                // is missing has the digest of the same file found, and plays
-                // nothing (ADR-0447).
-                double digest = 0.0;
-                if (file && !file->missing()) {
-                    for (std::size_t i = 0; i < 6; ++i) {
-                        digest = digest * 256.0 + file->hash()[i];
-                    }
-                }
-                into.push_back(digest);
-            }
-        }
-        into.push_back(static_cast<double>(held.macros.size()));
-        for (const ghostnote::core::RigMacro& macro : held.macros) {
-            into.push_back(static_cast<double>(macro.slot));
-            into.push_back(macro.value);
-            into.push_back(static_cast<double>(macro.targets.size()));
-            for (const ghostnote::core::MacroTarget& target : macro.targets) {
-                into.push_back(static_cast<double>(target.block));
-                into.push_back(static_cast<double>(target.parameter));
-                into.push_back(target.from);
-                into.push_back(target.to);
-            }
-        }
-    };
-    for (std::size_t t = 0; t < song.trackCount(); ++t) {
-        const ghostnote::core::Track& track = song.track(t);
-        chain(track.effects());
-        into.push_back(static_cast<double>(track.rigs().size()));
-        for (const ghostnote::core::Rig& held : track.rigs()) {
-            rig(held);
-        }
-        into.push_back(track.sends().reverb);
-        into.push_back(track.sends().delay);
-    }
-    for (const ghostnote::core::Bus bus : ghostnote::core::enumValues<ghostnote::core::Bus>()) {
-        chain(song.effects(ghostnote::core::ChainPlace::ofBus(bus)));
-    }
-}
-
-} // namespace
 
 struct AudioController::RecordingOpenResult {
     std::shared_ptr<ghostnote::audio::RecordingStream> stream;
@@ -617,17 +533,20 @@ bool AudioController::takeEffects(ghostnote::audio::Player& player, bool always)
         return true; // the audition ended: the song loads again as written
     }
     const ghostnote::core::Song& song = *heard;
-    effectValues(song, editedEffects_);
-    // An edit of the notes or of the mix leaves the chains as they were:
-    // playback is not handed them again.
-    if (!always && editedEffects_ == handedEffects_) {
+    // An edit of the notes or of the mix leaves the chains, the rigs and the
+    // sends as they were: playback is not handed them again. The song last
+    // handed over is held to ask the model whether it hears alike
+    // (sameHeard()); an equal song takes its place, so that the one held is
+    // never more than a step or two behind the song edited.
+    if (!always && handedEffects_ && ghostnote::core::sameHeard(*handedEffects_, song)) {
+        handedEffects_ = heard;
         return true;
     }
     if (player.updateEffects(song)) {
-        handedEffects_.swap(editedEffects_);
+        handedEffects_ = heard;
         return true;
     }
-    handedEffects_.clear();
+    handedEffects_.reset();
     return document_->sequenceSong() != document_->song();
 }
 

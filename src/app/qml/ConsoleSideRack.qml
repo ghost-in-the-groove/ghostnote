@@ -30,7 +30,7 @@ Column {
             }
             return result.slice(0, 5);
         }
-        T.Slider {
+        ConsoleSlider {
             id: control
             required property var modelData
             readonly property int place: modelData.place
@@ -40,9 +40,10 @@ Column {
             objectName: "consoleParameter" + root.strip.channel + "_" + place
             height: 28
             width: root.width
-            padding: 0
-            focusPolicy: Qt.StrongFocus
-            hoverEnabled: true
+            tint: root.strip.hue
+            label: modelData.name
+            readoutWidth: amount.width
+            origin: modelData.min < 0 && modelData.max > 0 ? local.share(place, 0) : 0
             Accessible.name: modelData.name + " " + display
             stepSize: modelData.steps > 1 ? 1 / (modelData.steps - 1) : 0.01
             snapMode: modelData.steps > 1 ? T.Slider.SnapAlways : T.Slider.NoSnap
@@ -71,63 +72,31 @@ Column {
                 if (moving)
                     local.endPreview(place);
             }
-            function automate() {
+            onMenuRequested: {
                 const fx = local.document.trackEffectParameters(root.strip.channel)
                     .find(e => e.effectId === root.effectId);
                 const p = fx?.parameters[place];
                 if (p?.active)
                     root.strip.desk.automate(root.strip.channel, p.name, root.effectId);
             }
-            Keys.onMenuPressed: automate()
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: control.automate()
-            }
             TapHandler { onDoubleTapped: local.commit(control.place, control.modelData.initial) }
             ToolTip.visible: hovered && !pressed
             ToolTip.delay: Theme.tipDelay
             ToolTip.text: Accessible.name
-            handle: Item { width: 0 }
-            background: Rectangle {
-                color: control.hovered ? Theme.hover : Theme.desk
-                border.color: control.visualFocus ? Theme.accentInk : "transparent"
-                PlainLabel {
-                    x: 5
-                    width: Math.max(0, amount.x - 8)
-                    height: parent.height - 3
-                    padding: 0
-                    text: control.modelData.name
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.ink
-                }
-                PlainLabel {
-                    id: amount
-                    anchors.right: parent.right
-                    anchors.rightMargin: 5
-                    width: Math.min(implicitWidth, parent.width * 0.52)
-                    height: parent.height - 3
-                    padding: 0
-                    text: control.display
-                    verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignRight
-                    font.pixelSize: Theme.fontCaption
-                    fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: 9
-                    color: Theme.ink
-                }
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 3
-                    color: Theme.line
-                    Rectangle {
-                        width: parent.width * control.position
-                        height: parent.height
-                        color: root.strip.hue
-                    }
-                }
+            PlainLabel {
+                id: amount
+                anchors.right: parent.right
+                anchors.rightMargin: control.inset
+                width: Math.min(implicitWidth, control.width * 0.52)
+                height: control.textHeight
+                padding: 0
+                text: control.display
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontCaption
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 9
+                color: Theme.ink
             }
         }
     }

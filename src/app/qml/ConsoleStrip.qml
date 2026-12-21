@@ -239,75 +239,54 @@ Rectangle {
         x: 4
         y: root.cap + (root.sideOpen ? 0 : Math.max(0, root.room - root.mixHeight - root.sendHeight))
         columns: root.tiny ? 2 : 1
+        columnSpacing: root.tiny ? 2 : 0
         width: root.desk.pitch - 8
         height: root.sendHeight
         clip: true
         visible: root.desk.sendsShown
         Repeater {
             model: root.track && sends.visible ? ["reverb", "delay"] : []
-            Item {
+            ConsoleSlider {
                 id: send
                 required property string modelData
-                width: sends.width / sends.columns
+                readonly property string title: modelData === "reverb" ? qsTr("Reverb") : qsTr("Delay")
+                objectName: "consoleSend" + root.channel + "_" + modelData
+                width: (sends.width - sends.columnSpacing) / sends.columns
                 height: root.tiny ? 28 : 26
-                PlainLabel {
-                    width: parent.width * 0.58
-                    height: 16
-                    padding: 0
-                    verticalAlignment: Text.AlignVCenter
-                    text: root.tiny ? (send.modelData === "reverb" ? "R" : "D")
-                          : send.modelData === "reverb" ? qsTr("Reverb") : qsTr("Delay")
-                    font.pixelSize: Theme.fontCaption
-                    elide: Text.ElideRight
-                    color: Theme.inkSoft
+                tint: root.hue
+                inset: root.tiny ? 1 : 3
+                label: root.tiny ? (modelData === "reverb" ? "R" : "D") : title
+                readoutWidth: root.tiny ? Math.round(width * 0.69) : width * 0.42
+                focusPolicy: Qt.TabFocus
+                value: root.mix[modelData] ?? 0
+                Accessible.name: root.name + " · " + title
+                ToolTip.visible: hovered && !amount.hovered && !pressed
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: title
+                onMoved: {
+                    if (pressed)
+                        root.desk.writeControl(root.channel, modelData, value, false);
+                    else
+                        root.change(modelData, value);
                 }
+                onPressedChanged: {
+                    if (!pressed)
+                        root.change(modelData, value);
+                }
+                onMenuRequested: root.desk.automate(root.channel, modelData + "-send")
                 MixValue {
-                    width: parent.width * (root.tiny ? 0.72 : 0.42)
-                    height: 16
+                    id: amount
                     anchors.right: parent.right
-                    tint: Theme.accentInk
-                    value: level.value
-                    Accessible.name: send.modelData
+                    anchors.rightMargin: send.inset
+                    width: send.readoutWidth
+                    height: send.textHeight
+                    horizontalAlignment: Text.AlignRight
+                    tint: send.tint
+                    value: send.value
+                    Accessible.name: send.Accessible.name + " " + text
                     ToolTip.text: qsTr("Send (%)")
                     onCommit: v => root.change(send.modelData, v)
-                    onMenuRequested: root.desk.automate(root.channel, send.modelData + "-send")
-                }
-                Fader {
-                    id: level
-                    y: 16
-                    height: root.tiny ? 12 : 10
-                    width: parent.width - (root.tiny ? 3 : 0)
-                    value: root.mix[send.modelData] ?? 0
-                    tip: send.modelData === "reverb" ? qsTr("Reverb") : qsTr("Delay")
-                    tint: root.sideOpen ? root.hue : Theme.accentInk
-                    background: Rectangle {
-                        width: level.width
-                        height: 3
-                        y: (level.height - height) / 2
-                        color: Theme.desk
-                        Rectangle {
-                            width: level.position * parent.width
-                            height: parent.height
-                            color: level.tint
-                        }
-                    }
-                    handle: Rectangle {
-                        width: level.visualFocus ? 5 : 3
-                        height: level.height - 2
-                        x: (level.width - width) * level.position
-                        y: 1
-                        radius: 1
-                        color: level.visualFocus ? level.tint : Theme.ink
-                    }
-                    onMoved: {
-                        if (pressed)
-                            root.desk.writeControl(root.channel, send.modelData, value, false);
-                    }
-                    onReleased: root.change(send.modelData, value)
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        onTapped: root.desk.automate(root.channel, send.modelData + "-send")
-                    }
+                    onMenuRequested: send.menuRequested()
                 }
             }
         }

@@ -3207,6 +3207,24 @@ void Startup::queueLowerPanel() {
             return false;
         }
         check(channel->isVisible(), "the mixer did not show its first track");
+        auto* send = findItem(channel, QStringLiteral("consoleSend0_reverb"));
+        check(send && send->property("tint") == channel->property("hue"),
+              "the folded channel did not show its own send colour");
+        if (send) {
+            const double initial = score_->song()->track(0).sends().reverb;
+            send->forceActiveFocus();
+            const auto key = initial < 0.5 ? Qt::Key_Right : Qt::Key_Left;
+            QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &press);
+            QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_, &release);
+            const double changed = score_->song()->track(0).sends().reverb;
+            check(changed != initial, "an arrow did not adjust the send");
+            if (changed != initial) {
+                score_->undo();
+                check(score_->song()->track(0).sends().reverb == initial, "send did not undo");
+            }
+        }
         auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
         check(chain != nullptr && chain->ready() && chain->count() == 0,
               "its Effects tab has no chain, or not an empty one");
@@ -3219,7 +3237,8 @@ void Startup::queueLowerPanel() {
                 check(controls && controls->isVisible() && controls->height() > 0,
                       "the side rack did not show compressor parameters");
                 auto* threshold = findItem(console, QStringLiteral("consoleParameter0_0"));
-                check(threshold != nullptr, "the side rack has no threshold slider");
+                check(threshold && threshold->property("tint") == channel->property("hue"),
+                      "the threshold slider is missing or has the wrong channel colour");
                 if (threshold && chain->count() == 1) {
                     const auto value = [this] {
                         return score_->song()->track(0).effects().front().values.front();

@@ -7551,6 +7551,14 @@
         <translation>Fuentes de sonido</translation>
     </message>
     <message>
+        <source>Hide sound libraries</source>
+        <translation>Ocultar bibliotecas de sonido</translation>
+    </message>
+    <message>
+        <source>Find sound libraries</source>
+        <translation>Buscar bibliotecas de sonido</translation>
+    </message>
+    <message>
         <source>“Use included SoundFont” is unavailable because no bundled SoundFont is installed alongside this build; choose a local .sf2/.sf3 file or use the built-in synthesizer.</source>
         <translation>«Usar SoundFont incluido» no está disponible porque no hay ningún SoundFont incluido instalado junto a esta compilación; elige un archivo .sf2/.sf3 local o usa el sintetizador integrado.</translation>
     </message>
@@ -9091,6 +9099,77 @@
     <message>
         <source>Confirm remove</source>
         <translation>Confirmar eliminación</translation>
+    </message>
+</context>
+<context>
+    <name>SoundLibraries</name>
+    <message>
+        <source>Add sound library folder</source>
+        <translation>Añadir carpeta de bibliotecas de sonido</translation>
+    </message>
+    <message>
+        <source>Search sounds</source>
+        <translation>Buscar sonidos</translation>
+    </message>
+    <message>
+        <source>Add folder…</source>
+        <translation>Añadir carpeta…</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>Volver a buscar</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Olvidar</translation>
+    </message>
+    <message>
+        <source>Forget folder %1</source>
+        <translation>Olvidar la carpeta %1</translation>
+    </message>
+    <message>
+        <source>Finding sound libraries…</source>
+        <translation>Buscando bibliotecas de sonido…</translation>
+    </message>
+    <message>
+        <source>Some folders were unavailable or reached the scan limit.</source>
+        <translation>Algunas carpetas no estaban disponibles o se alcanzó el límite de búsqueda.</translation>
+    </message>
+    <message>
+        <source>No matching sounds. Try another folder or search.</source>
+        <translation>No hay coincidencias. Prueba otra carpeta o búsqueda.</translation>
+    </message>
+    <message>
+        <source>Matching files: %1</source>
+        <translation>Archivos encontrados: %1</translation>
+    </message>
+    <message>
+        <source>Guitar Pro · playback unavailable</source>
+        <translation>Guitar Pro · reproducción no disponible</translation>
+    </message>
+    <message>
+        <source>Use SoundFont</source>
+        <translation>Usar SoundFont</translation>
+    </message>
+    <message>
+        <source>Use SoundFont %1</source>
+        <translation>Usar SoundFont %1</translation>
+    </message>
+    <message>
+        <source>Guitars</source>
+        <translation>Guitarras</translation>
+    </message>
+    <message>
+        <source>Use %1 for guitars</source>
+        <translation>Usar %1 para guitarras</translation>
+    </message>
+    <message>
+        <source>Basses</source>
+        <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Use %1 for basses</source>
+        <translation>Usar %1 para bajos</translation>
     </message>
 </context>
 <context>

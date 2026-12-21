@@ -63,9 +63,9 @@ ghostnote-cli [--json] chord-filters [--preset beginner|intermediate|advanced|cu
 ghostnote-cli [--json] fingering <SHAPE> [--tuning guitar] [--capo 0] [--chord NAME]
                                [--max-span 4] [--max-fingers 4] [--max-fret 24]
                                [--forbid-barre] [--reserve-string N]... [--flats]
-ghostnote-cli [--json] new <FILE> [--title T] [--template ID] [--track PRESET]... [--measures 4] [--time 4/4]
+ghostnote-cli [--json] new <FILE> [--title T] [--template ID [--library FOLDER_OR_FILE]] [--track PRESET]... [--measures 4] [--time 4/4]
                        [--key "C major"] [--tempo 120] [--force]
-ghostnote-cli [--json] templates                      # list built-in song templates and structures
+ghostnote-cli [--json] templates [--library FOLDER_OR_FILE]  # list built-in song templates and structures, or a folder's personal ones
 ghostnote-cli [--json] dump <FILE>                    # with --json: the whole model
 ghostnote-cli [--json] read <FILE> [--measures FIRST LAST] [--tracks T...]  # measures as edit steps
                        [--max-bytes N] [--from N]  # a page and where it starts
@@ -83,6 +83,7 @@ ghostnote-cli [--json] app-commands               # the app's commands and the s
 ghostnote-cli [--json] fretting <FILE> [--measures FIRST LAST] [--track T]...
                                  # strings and frets that keep the hand from jumping
 ghostnote-cli [--json] font [--metadata FILE] [--glyph NAME | --glyphs]  # the notation font
+ghostnote-cli [--json] sound-libraries [--only] [FOLDER...]
 ghostnote-cli [--json] sequence <FILE> [--notes] [--events] [--speed 100] [--metronome]
                              [--count-in-at SECONDS]
 ghostnote-cli [--json] render-audio <FILE> [--out FILE.wav|.flac|.mp3|.ogg] [--sample-rate 48000]

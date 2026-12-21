@@ -816,8 +816,8 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
     //    stream is asked for 0.2 s, read from no slot yet whether or not its worker served it.
     runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
     CHECK(stream.framePosition() == static_cast<std::uint64_t>(0.2 * kOutRate));
-    // The block after the wrap waits for the stream or starts priming from it.
-    runRealtimeBlock(playback, stream, 0.2, 1.0, outLeft, outRight);
+    // Once the worker has served the seek, render the first block at 0.2 s only
+    // once. Repeating it after the stream has advanced requests another seek.
     waitUntilReady(stream, 32768U);
 
     std::vector<float> accumLoopBack;
@@ -825,6 +825,9 @@ TEST_CASE("RecordingPlayback realtime: live playback is nonblocking across pre-r
         const double seqSec =
             0.2 + (static_cast<double>(b) * static_cast<double>(kBlockFrames) / kOutRate);
         runRealtimeBlock(playback, stream, seqSec, 1.0, outLeft, outRight);
+        if (b == 0) {
+            CHECK(stream.framePosition() > static_cast<std::uint64_t>(0.2 * kOutRate));
+        }
         accumLoopBack.insert(accumLoopBack.end(), outLeft.begin(), outLeft.end());
     }
     const double pitchLoopBack = medianDetectedFrequency(

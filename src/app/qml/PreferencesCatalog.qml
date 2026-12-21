@@ -236,8 +236,16 @@ QtObject {
             categoryId: "score",
             sectionId: "",
             title: qsTr("Score layout mode"),
-            description: qsTr("Displays the open score either as separate pages or as one continuous vertical scroll."),
+            description: qsTr("Show separate pages or one continuous sheet."),
             keywords: "scroll continuous page layout view mode score desplazamiento continuo página pagina vista maquetación maquetacion partitura"
+        },
+        {
+            prefId: "horizontalReading",
+            categoryId: "score",
+            sectionId: "",
+            title: qsTranslate("ScoreOrientationMenu", "Reading direction"),
+            description: qsTranslate("ScoreOrientationMenu", "Scroll direction on screen; printed pages stay unchanged"),
+            keywords: "vertical horizontal reading direction orientación lectura desplazamiento"
         },
         {
             prefId: "scoreView",

@@ -2077,7 +2077,7 @@ Give the score more room and make the controls easy to find. See the
 [window and settings plan](editor-plan.md#9b-interface-and-usability).
 
 - [x] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
-- [ ] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
+- [x] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
 - [ ] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track
 - [x] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place

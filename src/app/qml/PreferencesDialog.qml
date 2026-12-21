@@ -24,6 +24,7 @@ AppDialog {
     signal chooseGuitarSfzRequested()
     signal chooseBassSfzRequested()
     signal openSongInspectorRequested()
+    signal openTrackInspectorRequested()
 
     readonly property string scopeApp: qsTr("App")
     readonly property string scopeWindow: qsTr("Window")
@@ -1515,7 +1516,7 @@ AppDialog {
                         visible: !root.helpBody
                         objectName: "preferencesInspectorNote"
                         Layout.fillWidth: true
-                        text: qsTr("Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).")
+                        text: qsTr("Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.")
                         font.pixelSize: Theme.fontSmall
                         color: Theme.inkSoft
                         wrapMode: Text.Wrap
@@ -1524,11 +1525,19 @@ AppDialog {
                 TextButton {
                     objectName: "preferencesOpenInspector"
                     visible: root.document !== null && root.document.pageCount > 0
-                    text: qsTr("Song and track…")
-                    Accessible.name: qsTr("Open Song and track inspector")
+                    text: PanelNames.title("song")
                     onClicked: {
                         root.close();
                         root.openSongInspectorRequested();
+                    }
+                }
+                TextButton {
+                    objectName: "preferencesOpenTrack"
+                    visible: root.document !== null && root.document.pageCount > 0
+                    text: PanelNames.title("track")
+                    onClicked: {
+                        root.close();
+                        root.openTrackInspectorRequested();
                     }
                 }
             }
@@ -1832,7 +1841,7 @@ AppDialog {
                 }
                 CategoryNote {
                     objectName: "appearanceScopeNote"
-                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.")
+                    text: qsTr("These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.")
                 }
             }
             ColumnLayout {

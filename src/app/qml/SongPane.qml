@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The song panel, docked at the right of the score, in two tabs. Song: what
+// Two independent inspectors, each made on demand. Song: what
 // the whole song is (title, artist, credits, tempo, signatures, length).
 // Track: the track under the caret, in its own hue, with its name, its sound,
 // its tuning, its mix, how its volume and pan change during the song, and a
@@ -38,7 +38,7 @@ Rectangle {
     /// The width of the names before the fields.
     readonly property real labelWidth: 92
 
-    /// The tab it shows: 0 is the song, 1 the track under the caret.
+    /// Inspector kind, fixed by the host: 0 for Song, 1 for Track.
     property int tab: 0
     /// The Track tab has been shown, so it is made (and kept).
     property bool trackMade: false
@@ -47,7 +47,13 @@ Rectangle {
     /// the notation or the tablature and the command bar's track picker.
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
-    readonly property var info: trackMade ? (document.tracks[trackIndex] ?? ({})) : ({})
+    readonly property var info: {
+        if (!trackMade)
+            return {};
+        // Visibility can change without an edit or a move of the caret.
+        void document.visibleTrackCount;
+        return document.tracks[trackIndex] ?? {};
+    }
     /// How many tracks the song has.
     readonly property int trackCount: trackMade ? document.tracks.length : 0
 
@@ -66,11 +72,47 @@ Rectangle {
             trackMade = true;
     }
     onTrackIndexChanged: {
+        if (tab === 1)
+            finish();
         if (tuningTrack !== trackIndex)
             tuningTrack = -1;
     }
 
     color: Theme.bar
+
+    // A tab or caret switch can rebind text before editingFinished. Keep only
+    // the field being typed and finish it against its original document.
+    property ScoreDocument editOwner: null
+    property int editTrack: -1
+    property int editCount: 0
+    property string editText
+    property var applyEdit: null
+
+    function remember(value: string, write: var) {
+        editOwner = document;
+        editTrack = trackIndex;
+        editCount = trackCount;
+        editText = value;
+        applyEdit = write;
+    }
+
+    function finish() {
+        const write = applyEdit;
+        applyEdit = null;
+        if (write && editOwner && (tab === 0 || editOwner.tracks.length === editCount))
+            write(editOwner, editTrack, editText);
+        editOwner = null;
+        editText = "";
+    }
+
+    onDocumentChanged: {
+        finish();
+        tuningTrack = -1;
+    }
+    onVisibleChanged: {
+        if (!visible)
+            finish();
+    }
 
     // The heading of a group of fields, which hides or shows them.
     component GroupHeading: ColumnLayout {
@@ -172,7 +214,8 @@ Rectangle {
             Layout.fillWidth: true
             text: credit.credits[credit.line] ?? ""
             Accessible.name: credit.name
-            onEditingFinished: root.document.setCredit(credit.line, text)
+            onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(credit.line, value))
+            onEditingFinished: root.finish()
         }
     }
 
@@ -377,7 +420,7 @@ Rectangle {
 
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Song and track")
+                text: PanelNames.title(root.tab === 1 ? "track" : "song")
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.DemiBold
                 color: Theme.ink
@@ -390,7 +433,7 @@ Rectangle {
                 padding: 6
                 iconPath: Icons.close
                 tip: qsTr("Close")
-                keys: KeyMap.labels["view.songAndTracks"] ?? ""
+                keys: KeyMap.labels[PanelNames.command(root.tab === 1 ? "track" : "song")] ?? ""
                 onClicked: root.closeRequested()
             }
         }
@@ -401,230 +444,223 @@ Rectangle {
             color: Theme.line
         }
 
-        SegmentedControl {
-            objectName: "songPaneTabs"
-            Layout.leftMargin: 14
-            Layout.topMargin: 10
-            Layout.bottomMargin: 6
-            sidePadding: 28
-            labels: [qsTr("Song"), qsTr("Track")]
-            currentIndex: root.tab
-            onActivated: index => root.tab = index
-        }
-
-        Flickable {
-            id: flick
-
-            visible: root.tab === 0
-
+        Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            contentWidth: width
-            contentHeight: fields.implicitHeight + 16
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
+            active: root.tab === 0
+            visible: active
 
-            ScrollBar.vertical: Scroll {}
+            sourceComponent: Flickable {
+                contentWidth: width
+                contentHeight: fields.implicitHeight + 16
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
 
-            ColumnLayout {
-                id: fields
+                ScrollBar.vertical: Scroll {}
 
-                readonly property var songCredits: root.document.credits
-                readonly property bool hasCredits: [1, 3, 4, 5, 6, 7, 8].some(
-                                                       i => (songCredits[i] ?? "").length > 0)
+                ColumnLayout {
+                    id: fields
 
-                x: 14
-                y: 2
-                width: Math.max(0, root.width - 29)
-                spacing: 6
+                    readonly property var songCredits: root.document.credits
+                    readonly property bool hasCredits: [1, 3, 4, 5, 6, 7, 8].some(
+                                                           i => (songCredits[i] ?? "").length > 0)
 
-                GroupHeading {
-                    id: songGroup
+                    x: 14
+                    y: 2
+                    width: Math.max(0, root.width - 29)
+                    spacing: 6
 
-                    divided: false
-                    text: qsTr("Song")
-                }
+                    GroupHeading {
+                        id: songGroup
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: songGroup.open
-
-                    FieldLabel {
-                        text: qsTr("Title")
+                        divided: false
+                        text: qsTr("Song")
                     }
-                    Field {
-                        Layout.preferredHeight: Theme.tool
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: root.document.songTitle
-                        Accessible.name: qsTr("Title")
-                        onEditingFinished: root.document.setSongTitle(text)
-                    }
-                }
+                        visible: songGroup.open
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: songGroup.open
-
-                    FieldLabel {
-                        text: qsTr("Artist")
+                        FieldLabel {
+                            text: qsTr("Title")
+                        }
+                        Field {
+                            Layout.preferredHeight: Theme.tool
+                            Layout.fillWidth: true
+                            text: root.document.songTitle
+                            Accessible.name: qsTr("Title")
+                            onTextEdited: root.remember(text, (doc, track, value) => doc.setSongTitle(value))
+                            onEditingFinished: root.finish()
+                        }
                     }
-                    Field {
-                        Layout.preferredHeight: Theme.tool
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: root.document.artist
-                        Accessible.name: qsTr("Artist")
-                        onEditingFinished: root.document.setArtist(text)
+                        visible: songGroup.open
+
+                        FieldLabel {
+                            text: qsTr("Artist")
+                        }
+                        Field {
+                            Layout.preferredHeight: Theme.tool
+                            Layout.fillWidth: true
+                            text: root.document.artist
+                            Accessible.name: qsTr("Artist")
+                            onTextEdited: root.remember(text, (doc, track, value) => doc.setArtist(value))
+                            onEditingFinished: root.finish()
+                        }
                     }
-                }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: songGroup.open
-
-                    FieldLabel {
-                        text: qsTr("Tempo")
-                    }
-
-                    Stepper {
-                        Layout.preferredHeight: Theme.tool
+                    RowLayout {
                         Layout.fillWidth: true
-                        Accessible.name: qsTr("Tempo")
-                        from: 10
-                        to: 999
-                        value: root.document.tempo
-                        textFromValue: (value, locale) => qsTr("♩ = %1").arg(value)
-                        valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
-                        onValueModified: root.document.setTempo(value)
-                        ToolTip.visible: hovered
-                        ToolTip.delay: Theme.tipDelay
-                        ToolTip.text: qsTr("Quarter notes per minute")
+                        visible: songGroup.open
+
+                        FieldLabel {
+                            text: qsTr("Tempo")
+                        }
+
+                        Stepper {
+                            Layout.preferredHeight: Theme.tool
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Tempo")
+                            from: 10
+                            to: 999
+                            value: root.document.tempo
+                            textFromValue: (value, locale) => qsTr("♩ = %1").arg(value)
+                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
+                            onValueModified: root.document.setTempo(value)
+                            ToolTip.visible: hovered
+                            ToolTip.delay: Theme.tipDelay
+                            ToolTip.text: qsTr("Quarter notes per minute")
+                        }
                     }
-                }
 
-                GroupHeading {
-                    id: creditsGroup
+                    GroupHeading {
+                        id: creditsGroup
 
-                    open: false
-                    marked: fields.hasCredits
-                    text: qsTr("Credits")
-                }
+                        open: false
+                        marked: fields.hasCredits
+                        text: qsTr("Credits")
+                    }
 
-                // The other lines of the credits (ADR-0059), in the order of
-                // ghostnote::core::Credit; the score shows the subtitle, the words
-                // and music and the copyright.
-                Repeater {
-                    model: [
-                        { line: 1, name: qsTr("Subtitle") },
-                        { line: 3, name: qsTr("Album") },
-                        { line: 4, name: qsTr("Words by") },
-                        { line: 5, name: qsTr("Music by") },
-                        { line: 6, name: qsTr("Copyright") },
-                        { line: 7, name: qsTr("Transcribed by") }
-                    ]
+                    // The other lines of the credits (ADR-0059), in the order of
+                    // ghostnote::core::Credit; the score shows the subtitle, the words
+                    // and music and the copyright.
+                    Repeater {
+                        model: [
+                            { line: 1, name: qsTr("Subtitle") },
+                            { line: 3, name: qsTr("Album") },
+                            { line: 4, name: qsTr("Words by") },
+                            { line: 5, name: qsTr("Music by") },
+                            { line: 6, name: qsTr("Copyright") },
+                            { line: 7, name: qsTr("Transcribed by") }
+                        ]
 
-                    delegate: CreditField {
-                        required property var modelData
+                        delegate: CreditField {
+                            required property var modelData
 
+                            visible: creditsGroup.open
+                            line: modelData.line
+                            name: modelData.name
+                            credits: fields.songCredits
+                        }
+                    }
+
+                    // The notes: several lines.
+                    T.TextArea {
+                        id: notes
+
+                        Layout.fillWidth: true
                         visible: creditsGroup.open
-                        line: modelData.line
-                        name: modelData.name
-                        credits: fields.songCredits
-                    }
-                }
+                        implicitHeight: Math.max(64, contentHeight + 16)
+                        padding: 8
+                        leftPadding: 9
+                        rightPadding: 9
+                        placeholderText: qsTr("Notes")
+                        text: fields.songCredits[8] ?? ""
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        hoverEnabled: true
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.ink
+                        selectionColor: Qt.alpha(Theme.accent, 0.4)
+                        selectedTextColor: Theme.ink
+                        placeholderTextColor: Theme.inkSoft
+                        Accessible.name: qsTr("Notes")
+                        onTextEdited: root.remember(text, (doc, track, value) => doc.setCredit(8, value))
+                        onEditingFinished: root.finish()
 
-                // The notes: several lines.
-                T.TextArea {
-                    id: notes
+                        Text {
+                            x: notes.leftPadding
+                            y: notes.topPadding
+                            visible: notes.length === 0 && notes.preeditText.length === 0
+                            text: notes.placeholderText
+                            font: notes.font
+                            color: notes.placeholderTextColor
+                        }
 
-                    Layout.fillWidth: true
-                    visible: creditsGroup.open
-                    implicitHeight: Math.max(64, contentHeight + 16)
-                    padding: 8
-                    leftPadding: 9
-                    rightPadding: 9
-                    placeholderText: qsTr("Notes")
-                    text: fields.songCredits[8] ?? ""
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
-                    selectByMouse: true
-                    hoverEnabled: true
-                    font.pixelSize: Theme.fontBody
-                    color: Theme.ink
-                    selectionColor: Qt.alpha(Theme.accent, 0.4)
-                    selectedTextColor: Theme.ink
-                    placeholderTextColor: Theme.inkSoft
-                    Accessible.name: qsTr("Notes")
-                    onEditingFinished: root.document.setCredit(8, text)
-
-                    Text {
-                        x: notes.leftPadding
-                        y: notes.topPadding
-                        visible: notes.length === 0 && notes.preeditText.length === 0
-                        text: notes.placeholderText
-                        font: notes.font
-                        color: notes.placeholderTextColor
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: Theme.surface
+                            border.width: notes.activeFocus ? 2 : 1
+                            border.color: notes.activeFocus ? Theme.accentInk
+                                                            : notes.hovered ? Theme.faint : Theme.line
+                        }
                     }
 
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: Theme.surface
-                        border.width: notes.activeFocus ? 2 : 1
-                        border.color: notes.activeFocus ? Theme.accentInk
-                                                        : notes.hovered ? Theme.faint : Theme.line
-                    }
-                }
+                    GroupHeading {
+                        id: measuresGroup
 
-                GroupHeading {
-                    id: measuresGroup
-
-                    text: qsTr("Measures")
-                }
-
-                SignatureFields {
-                    Layout.fillWidth: true
-                    visible: measuresGroup.open
-                    labelWidth: root.labelWidth
-                    numerator: root.document.timeNumerator
-                    denominator: root.document.timeDenominator
-                    fifths: root.document.keyFifths
-                    minor: root.document.keyMinor
-                    onTimeChosen: (numerator, denominator) => root.document.setTimeSignature(
-                                      numerator, denominator)
-                    onKeyChosen: (fifths, minor) => root.document.setKeySignature(fifths, minor)
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: measuresGroup.open
-                    text: qsTr("From the first measure until the next change.")
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.inkSoft
-                    wrapMode: Text.Wrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: measuresGroup.open
-
-                    FieldLabel {
-                        text: qsTr("Length")
+                        text: qsTr("Measures")
                     }
 
-                    Stepper {
-                        Layout.preferredHeight: Theme.tool
+                    SignatureFields {
                         Layout.fillWidth: true
-                        Accessible.name: qsTr("Length")
-                        from: 1
-                        to: 9999
-                        value: root.document.measureCount
-                        textFromValue: (value, locale) => qsTr("%n measure(s)", "", value)
-                        valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
-                        onValueModified: root.document.setMeasureCount(value)
+                        visible: measuresGroup.open
+                        labelWidth: root.labelWidth
+                        numerator: root.document.timeNumerator
+                        denominator: root.document.timeDenominator
+                        fifths: root.document.keyFifths
+                        minor: root.document.keyMinor
+                        onTimeChosen: (numerator, denominator) => root.document.setTimeSignature(
+                                          numerator, denominator)
+                        onKeyChosen: (fifths, minor) => root.document.setKeySignature(fifths, minor)
                     }
-                }
 
-                Item {
-                    Layout.preferredHeight: 8
+                    Label {
+                        Layout.fillWidth: true
+                        visible: measuresGroup.open
+                        text: qsTr("From the first measure until the next change.")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                        wrapMode: Text.Wrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: measuresGroup.open
+
+                        FieldLabel {
+                            text: qsTr("Length")
+                        }
+
+                        Stepper {
+                            Layout.preferredHeight: Theme.tool
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Length")
+                            from: 1
+                            to: 9999
+                            value: root.document.measureCount
+                            textFromValue: (value, locale) => qsTr("%n measure(s)", "", value)
+                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
+                            onValueModified: root.document.setMeasureCount(value)
+                        }
+                    }
+
+                    Item {
+                        Layout.preferredHeight: 8
+                    }
                 }
             }
         }
@@ -643,6 +679,20 @@ Rectangle {
 
             sourceComponent: Flickable {
                 id: trackFlick
+
+                // One menu of sounds: the Track tab's button sets its track.
+                ProgramMenu {
+                    id: programMenu
+
+                    objectName: "programMenu"
+                    document: root.document
+                }
+
+                TrackColourPopup {
+                    id: trackColours
+
+                    document: root.document
+                }
 
                 contentWidth: width
                 contentHeight: trackPanel.implicitHeight + 16
@@ -692,6 +742,11 @@ Rectangle {
                     spacing: 6
                     visible: index >= 0
                     onNameChanged: nameField.text = name
+                    onIndexChanged: nameField.text = name
+                    Connections {
+                        target: root
+                        function onDocumentChanged() { nameField.text = trackPanel.name; }
+                    }
 
                     // Its name, in its hue, and whether the score shows it.
                     RowLayout {
@@ -724,11 +779,8 @@ Rectangle {
                                 focusTint: trackPanel.hue
                                 Layout.fillWidth: true
                                 Accessible.name: qsTr("Track name")
-                                onEditingFinished: {
-                                    if (text !== trackPanel.name)
-                                        root.document.setTrackName(trackPanel.index, text);
-                                }
-
+                                onTextEdited: root.remember(text, (doc, track, value) => doc.setTrackName(track, value))
+                                onEditingFinished: root.finish()
                                 text: trackPanel.name
                             }
                             RowLayout {
@@ -1149,23 +1201,9 @@ Rectangle {
         }
     }
 
-    // One menu of sounds: the Track tab's button sets its track.
-    ProgramMenu {
-        id: programMenu
-
-        objectName: "programMenu"
-        document: root.document
-    }
-
     Rectangle {
         width: 1
         height: parent.height
         color: Theme.line
-    }
-
-    TrackColourPopup {
-        id: trackColours
-
-        document: root.document
     }
 }

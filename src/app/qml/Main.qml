@@ -82,8 +82,7 @@ ApplicationWindow {
     onHasScoreChanged: {
         if (hasScore && showTuning) {
             showTuning = false;
-            showSongPane = true;
-            window.songPane().openTuning(0);
+            window.trackPane().openTuning(0);
         }
     }
     property bool closing: false
@@ -304,7 +303,7 @@ ApplicationWindow {
     function minimumSideWidth(name: string): int {
         if (!name)
             return 0;
-        return name === "song" || name === "tuner" ? 280 : 200;
+        return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
     }
 
     function fittedSideWidth(name: string, other: string): int {
@@ -327,6 +326,7 @@ ApplicationWindow {
         case "note-effects":
             return palette.fullWidth;
         case "song":
+        case "track":
             return rightDock.songWidth;
         case "tuner":
             // Read from a metre, it is wider in a wide window (ADR-0290):
@@ -346,7 +346,7 @@ ApplicationWindow {
             return Qt.size(420, 660);
         if (name === "tuner")
             return Qt.size(440, 600);
-        if (name === "song")
+        if (name === "song" || name === "track")
             return Qt.size(rightDock.songWidth + 20, 680);
         return Qt.size(Math.round(palette.fullWidth) + 20, 640);
     }
@@ -359,6 +359,7 @@ ApplicationWindow {
         if (entry.detached) {
             const host = name === "note-effects" ? panelHosts.noteEffects
                                                  : name === "song" ? panelHosts.song
+                                                 : name === "track" ? panelHosts.track
                                                                    : name === "chat" ? panelHosts.chat : panelHosts.tuner;
             if (host)
                 return host;
@@ -432,13 +433,15 @@ ApplicationWindow {
     function makePanel(name: string, lower: PanelLoader) {
         if (name === "song")
             made(songPaneLoader);
+        else if (name === "track")
+            made(trackPaneLoader);
         else if (PanelNames.isLower(name) && lower)
             made(lower);
     }
 
-    /// The song panel, made now if it has not been yet (START-1).
-    function songPane(): SongPane {
-        return made(songPaneLoader) as SongPane;
+    function trackPane(): SongPane {
+        panelLayout.show("track");
+        return made(trackPaneLoader) as SongPane;
     }
 
     function chatFile(action: string, format: string) {
@@ -929,6 +932,7 @@ ApplicationWindow {
 
         property Item noteEffects: null
         property Item song: null
+        property Item track: null
         property Item tuner: null
         property Item chat: null
         property LowerPanel rollInWindow: null
@@ -949,6 +953,10 @@ ApplicationWindow {
                 noteEffects = slot;
             } else if (name === "song") {
                 song = slot;
+                if (slot)
+                    window.makePanel(name, null);
+            } else if (name === "track") {
+                track = slot;
                 if (slot)
                     window.makePanel(name, null);
             } else if (name === "tuner") {
@@ -1632,12 +1640,8 @@ ApplicationWindow {
                 sfzDialog.tracks = "basses";
                 sfzDialog.open();
             }
-            onOpenSongInspectorRequested: {
-                panelLayout.song.open = true;
-                const pane = window.songPane();
-                if (pane)
-                    pane.tab = 0;
-            }
+            onOpenSongInspectorRequested: panelLayout.show("song")
+            onOpenTrackInspectorRequested: panelLayout.show("track")
         }
     }
 
@@ -2602,11 +2606,19 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"
-                        text: qsTr("Song and track")
+                        text: PanelNames.title("song")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
                         onTriggered: window.togglePanel("song")
+                    }
+                    AppMenuItem {
+                        command: "view.track"
+                        text: PanelNames.title("track")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        chosen: window.hasScore && panelLayout.track.open
+                        onTriggered: window.togglePanel("track")
                     }
                     AppMenuItem {
                         command: "view.chat"
@@ -4181,6 +4193,22 @@ ApplicationWindow {
                         objectName: "songPane"
                         document: score
                         onCloseRequested: window.showSongPane = false
+                    }
+                }
+
+                Loader {
+                    id: trackPaneLoader
+
+                    objectName: "trackPaneLoader"
+                    parent: window.slotFor("track")
+                    anchors.fill: parent
+                    active: false
+                    visible: window.panelVisible("track")
+                    sourceComponent: SongPane {
+                        objectName: "trackPane"
+                        document: score
+                        tab: 1
+                        onCloseRequested: panelLayout.hide("track")
                         meters: meterHub
                         onEffectsRequested: effectChain.show()
                         onEffectOpenRequested: (track, effectId) => effectChain.showEffect(track, effectId)
@@ -4336,8 +4364,7 @@ ApplicationWindow {
                 playing: audio.playingSong
                 onTabRequested: tab => panelLayout.show(tab)
                 onTuningRequested: track => {
-                    window.showSongPane = true;
-                    const pane = window.songPane();
+                    const pane = window.trackPane();
                     if (pane)
                         pane.openTuning(track);
                 }

@@ -4359,10 +4359,6 @@
         <translation>Piano roll</translation>
     </message>
     <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
-    </message>
-    <message>
         <source>Show all voices</source>
         <translation>Ver todas las voces</translation>
     </message>
@@ -5696,10 +5692,6 @@
         <translation>Efectos de nota</translation>
     </message>
     <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
@@ -5738,6 +5730,14 @@
     <message>
         <source>At the bottom</source>
         <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Canción</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
     </message>
 </context>
 <context>
@@ -6657,18 +6657,6 @@
         <translation>Restablecer %1</translation>
     </message>
     <message>
-        <source>Looking for song or track settings? Tempo, tuning, mix, and page layout live in the Song and Track inspectors (View ▸ Song and track).</source>
-        <translation>¿Buscas ajustes de la canción o de la pista? El tempo, la afinación, la mezcla y la maquetación viven en los inspectores de Canción y Pista (Ver ▸ Canción y pista).</translation>
-    </message>
-    <message>
-        <source>Song and track…</source>
-        <translation>Canción y pista…</translation>
-    </message>
-    <message>
-        <source>Open Song and track inspector</source>
-        <translation>Abrir el inspector de Canción y pista</translation>
-    </message>
-    <message>
         <source>Check for updates at start</source>
         <translation>Buscar actualizaciones al arrancar</translation>
     </message>
@@ -7188,10 +7176,6 @@
         <translation>Devolver cada panel a su sitio</translation>
     </message>
     <message>
-        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; per-track colours live in Song and track.</source>
-        <translation>Estas opciones fijan la apariencia predeterminada de esta ventana. El tamaño de papel, los márgenes y el espaciado de cada canción están en Formato ▸ Ajustes de maquetación; los colores de pista están en Canción y pista.</translation>
-    </message>
-    <message>
         <source>Theme</source>
         <translation>Tema</translation>
     </message>
@@ -7692,6 +7676,14 @@
     <message>
         <source>Pause the preview</source>
         <translation>Pausar la vista previa</translation>
+    </message>
+    <message>
+        <source>Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.</source>
+        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Diseño ▸ Ajustes de diseño para el papel.</translation>
+    </message>
+    <message>
+        <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
+        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
     </message>
 </context>
 <context>
@@ -8842,10 +8834,6 @@
         <translation>Canción</translation>
     </message>
     <message>
-        <source>Track</source>
-        <translation>Pista</translation>
-    </message>
-    <message>
         <source>Title</source>
         <translation>Título</translation>
     </message>
@@ -9004,10 +8992,6 @@
         <source>M</source>
         <comment>mute</comment>
         <translation>M</translation>
-    </message>
-    <message>
-        <source>Song and track</source>
-        <translation>Canción y pista</translation>
     </message>
     <message>
         <source>Tablature rhythm: first voice with notes.</source>

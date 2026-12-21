@@ -28,6 +28,26 @@ bool waitFor(const std::function<bool()>& done) {
 
 } // namespace
 
+TEST_CASE("Window state: master position persists and cannot be hidden", "[app][window]") {
+    const QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("settings.ini"));
+    WindowState state;
+    state.setSettingsFile(file);
+    state.setRemember(true);
+    CHECK(state.property("masterPosition").toString() == QStringLiteral("bottom"));
+    for (const auto& position : {QStringLiteral("top"), QStringLiteral("header"),
+                                 QStringLiteral("button"), QStringLiteral("bottom")}) {
+        REQUIRE(state.setProperty("masterPosition", position));
+        state.save();
+        WindowState next;
+        next.setSettingsFile(file);
+        next.setRemember(true);
+        CHECK(next.property("masterPosition").toString() == position);
+        next.setProperty("masterPosition", QStringLiteral("hidden"));
+        CHECK(next.property("masterPosition").toString() == position);
+    }
+}
+
 TEST_CASE("Window state: nothing is read or written until it remembers", "[app][window]") {
     const QTemporaryDir dir;
     REQUIRE(dir.isValid());

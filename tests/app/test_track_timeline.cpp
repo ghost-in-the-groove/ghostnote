@@ -204,6 +204,80 @@ TEST_CASE(
     CHECK(trackBottom <= contentY + listHeight + 1.0);
 }
 
+TEST_CASE("Tracks pane: master position follows the available toolbar space",
+          "[app][tracks][master]") {
+    QQmlEngine engine;
+    ghostnote::app::ScoreDocument score;
+    ghostnote::app::MeterHub meters;
+    score.newSong(QStringLiteral("electric-guitar"));
+    QQuickWindow window;
+    window.resize(1600, 360);
+    window.show();
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LowerPanel");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("activeTab"), QStringLiteral("tracks")},
+         {QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("width"), 1600},
+         {QStringLiteral("height"), 360}}));
+    auto* panel = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(panel);
+    panel->setParentItem(window.contentItem());
+    QCoreApplication::processEvents();
+    auto* pane = findItem(panel, QStringLiteral("tracksPane"));
+    auto* master = findItem(panel, QStringLiteral("tracksMaster"));
+    auto* list = findItem(panel, QStringLiteral("lowerTracksList"));
+    auto* overview = findItem(panel, QStringLiteral("tracksOverview"));
+    REQUIRE(pane);
+    REQUIRE(master);
+    REQUIRE(list);
+    REQUIRE(overview);
+    auto* navigation = findItem(panel, QStringLiteral("timelineNavStrip"));
+    REQUIRE(navigation);
+    auto* menu = panel->findChild<QObject*>(QStringLiteral("masterPositionMenu"));
+    REQUIRE(menu);
+    CHECK(menu->property("count").toInt() == 4);
+    QKeyEvent openMenu(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
+    QCoreApplication::sendEvent(master, &openMenu);
+    QCoreApplication::processEvents();
+    CHECK(menu->property("visible").toBool());
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+    REQUIRE(panel->property("masterPosition").toString() == QStringLiteral("bottom"));
+    CHECK(master->y() + master->height() == pane->height());
+    const auto initialHeight = list->height();
+    panel->setProperty("masterPosition", QStringLiteral("top"));
+    QCoreApplication::processEvents();
+    CHECK(master->y() + master->height() <= list->y());
+    CHECK(navigation->mapToItem(pane, QPointF()).y() == master->y());
+    CHECK(overview->mapToItem(pane, QPointF()).y() == list->y());
+    panel->setProperty("masterPosition", QStringLiteral("header"));
+    QCoreApplication::processEvents();
+    CHECK(list->height() > initialHeight);
+    CHECK(master->mapToItem(pane, QPointF(0, master->height())).y() <= 0);
+    CHECK(master->isVisible());
+    panel->setWidth(500);
+    QCoreApplication::processEvents();
+    auto* button = findItem(panel, QStringLiteral("masterButton"));
+    REQUIRE(button);
+    CHECK(button->isVisible());
+    CHECK(button->mapToItem(panel, QPointF(button->width(), 0)).x() <= panel->width());
+    CHECK_FALSE(master->isVisible());
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    QCoreApplication::processEvents();
+    CHECK(master->isVisible());
+    panel->setWidth(1600);
+    QCoreApplication::processEvents();
+    CHECK_FALSE(button->isVisible());
+    CHECK(master->isVisible());
+    panel->setProperty("masterPosition", QStringLiteral("button"));
+    QCoreApplication::processEvents();
+    CHECK(button->isVisible());
+    CHECK_FALSE(master->isVisible());
+}
+
 TEST_CASE("Tracks pane: UX-05 fixed master strip alignment, folding, scrolling, short panel, and "
           "detached window",
           "[app][tracks][master]") {

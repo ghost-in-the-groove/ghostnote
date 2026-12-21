@@ -3830,6 +3830,26 @@
         <translation>Máster</translation>
     </message>
     <message>
+        <source>Master position</source>
+        <translation>Posición del máster</translation>
+    </message>
+    <message>
+        <source>Below tracks</source>
+        <translation>Debajo de las pistas</translation>
+    </message>
+    <message>
+        <source>Above tracks</source>
+        <translation>Encima de las pistas</translation>
+    </message>
+    <message>
+        <source>Adaptive header</source>
+        <translation>Cabecera adaptable</translation>
+    </message>
+    <message>
+        <source>Button only</source>
+        <translation>Solo botón</translation>
+    </message>
+    <message>
         <source>Chain of effects</source>
         <translation>Cadena de efectos</translation>
     </message>

@@ -118,6 +118,8 @@ inline constexpr std::array<int, 4> kInterfaceScales{90, 100, 110, 120};
 inline constexpr std::array<int, 3> kSecondDigitTimes{700, 1500, 0};
 inline constexpr std::array<std::string_view, 3> kAppearances{"system", "light", "dark"};
 /// What the zoom follows: "" for the zoom chosen by hand.
+inline constexpr std::array<std::string_view, 4> kMasterPositions{"bottom", "top", "header",
+                                                                  "button"};
 inline constexpr std::array<std::string_view, 3> kZoomFits{"page", "width", ""};
 
 /// The faces of the score, named as `notation::kScoreFaces` names them.
@@ -154,6 +156,7 @@ inline constexpr std::array kAll{
     flag("lowerPanelFullWidth", "score", false),
     names("zoomFit", "score", "page", kZoomFits),
     range("lowerPanelHeight", "advanced", 300, 120, 4000),
+    names("masterPosition", "advanced", "bottom", kMasterPositions),
     range("tracksRowHeight", "advanced", 44, 30, 120),
 };
 

@@ -715,5 +715,313 @@ class PackageDiscoveryAndCounters(unittest.TestCase):
         self.assertIn("peak_private_mib", lin_text)
 
 
+class Ps02Baselines(unittest.TestCase):
+    def test_write_blank_song_creates_one_whole_rest_measure_with_zero_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            xml = Path(folder) / "blank.musicxml"
+            self.assertEqual(usage.write_blank_song(xml), 0)
+            text = xml.read_text(encoding="utf-8")
+            self.assertIn("<work-title>Blank Song</work-title>", text)
+            self.assertEqual(text.count('<score-part id="'), 1)
+            self.assertEqual(text.count("<measure number="), 1)
+            self.assertIn("<rest/>", text)
+            self.assertNotIn("<pitch>", text)
+
+    def test_parse_pages_kept_worker_counts_and_cycles_summary(self) -> None:
+        sample = (
+            "pages kept: 7\r\n"
+            "layouts: 5 asked, 3 run, 1 skipped, 1 stale\r\n"
+            "sequences: 4 asked, 2 run, 2 skipped, 0 stale\r\n"
+            "cycles: 20 cycles\r\n"
+        )
+        self.assertEqual(usage.parse_pages_kept(sample), 7)
+        self.assertIsNone(usage.parse_pages_kept(HELD.replace("pages kept: 3\n", "")))
+        self.assertEqual(usage.parse_worker_counts(sample), {
+            "layouts": {"asked": 5, "run": 3, "skipped": 1, "stale": 1},
+            "sequences": {"asked": 4, "run": 2, "skipped": 2, "stale": 0},
+        })
+        self.assertEqual(usage.parse_cycles_summary(sample), {"cycles": 20})
+        self.assertIsNone(usage.parse_cycles_summary(HELD))
+        self.assertEqual(usage.expected_cycle_count(["app", "--cycles", "20", "a.ghost"]), 20)
+        self.assertIsNone(usage.expected_cycle_count(["app", "--hold", "2"]))
+        self.assertIsNone(usage.expected_cycle_count(["app", "--cycles"]))
+
+    def test_ps02_timing_spans_derives_same_clock_spans_and_marks_missing(self) -> None:
+        row = {
+            "name": "app: large song open and idle",
+            "start_from": "the process",
+            "start_main_ms": 41.2,
+            "start_application_ms": 120.5,
+            "start_engine_ms": 160.0,
+            "start_loaded_ms": 512.3,
+            "start_first_frame_ms": 690.4,
+            "start_sound_restored_ms": 830.1,
+            "hold_ready_s": 0.95,
+        }
+        spans = usage.ps02_timing_spans(row)
+        self.assertAlmostEqual(spans["pre_main_ms"], 41.2)
+        self.assertAlmostEqual(spans["app_init_ms"], 79.3)
+        self.assertAlmostEqual(spans["before_engine_ms"], 39.5)
+        self.assertAlmostEqual(spans["qml_creation_ms"], 352.3)
+        self.assertAlmostEqual(spans["first_paint_ms"], 690.4)
+        self.assertAlmostEqual(spans["first_paint_after_load_ms"], 178.1)
+        self.assertAlmostEqual(spans["sound_restored_ms"], 830.1)
+        self.assertAlmostEqual(spans["sound_restored_after_load_ms"], 317.8)
+        self.assertAlmostEqual(spans["hold_ready_s"], 0.95)
+        for absent in ("request_ms", "resources_ms", "layout_ms",
+                       "first_usable_frame_ms", "audio_readiness_ms"):
+            self.assertIsNone(spans[absent])
+            self.assertIn(absent, spans["missing"])
+            self.assertTrue(spans["missing"][absent])
+
+        from_main = usage.ps02_timing_spans({
+            "name": "app: blank song open and idle",
+            "start_from": "main",
+            "start_main_ms": 0.0,
+            "start_application_ms": 50.0,
+        })
+        self.assertIsNone(from_main["pre_main_ms"])
+        self.assertIn("from main", from_main["missing"]["pre_main_ms"])
+        self.assertIsNone(from_main["qml_creation_ms"])
+        self.assertIn("qml_creation_ms", from_main["missing"])
+        self.assertIsNone(from_main["sound_restored_ms"])
+        self.assertIn("sound_restored_ms", from_main["missing"])
+
+    def test_ps02_cycle_baseline_classifies_growth_and_reports_deferred_hooks(self) -> None:
+        marks = [{"name": "start", **_mark(100.0, 20, 300)}]
+        for i in range(1, 21):
+            marks.append({"name": f"cycle {i} open", **_mark(250.0 + i, 24, 340)})
+            marks.append({"name": f"cycle {i} closed", **_mark(130.0 + i * 2.0, 22, 320)})
+        mem_only = usage.ps02_cycle_baseline(
+            marks, name="app: 20 cycles", pages_kept=0, cycles_expected=20)
+        self.assertEqual(mem_only["cycles_closed"], 20)
+        self.assertEqual(mem_only["baseline_mark"], "cycle 2 closed")
+        self.assertEqual(mem_only["final_mark"], "cycle 20 closed")
+        self.assertAlmostEqual(mem_only["deltas_from_baseline"]["private_mib"], 36.0)
+        self.assertAlmostEqual(mem_only["deltas_from_baseline"]["ws_mib"], 36.0)
+        self.assertAlmostEqual(mem_only["over_start"]["private_mib"], 70.0)
+        self.assertAlmostEqual(mem_only["peak_closed"]["private_mib"], 170.0)
+        self.assertEqual(len(mem_only["closed_series"]), 20)
+        self.assertEqual(mem_only["pages_kept_end"], 0)
+        self.assertIsNone(mem_only["retained_objects_delta"])
+        self.assertFalse(mem_only["detach_dock_covered"])
+        self.assertEqual(mem_only["growth_pattern"], "memory-only-growth")
+        self.assertIn("retained_objects_delta", mem_only["missing"])
+        self.assertIn("detach_dock_covered", mem_only["missing"])
+
+        mixed_marks = [
+            {"name": "start", **_mark(100.0, 20, 300)},
+            {"name": "cycle 1 closed", **_mark(120.0, 21, 305)},
+            {"name": "cycle 2 closed", **_mark(125.0, 21, 305)},
+            {"name": "cycle 3 closed", **_mark(140.0, 22, 310)},
+        ]
+        self.assertEqual(usage.ps02_cycle_baseline(mixed_marks)["growth_pattern"], "mixed-growth")
+
+        res_marks = [
+            {"name": "start", **_mark(100.0, 20, 300)},
+            {"name": "cycle 1 closed", **_mark(120.0, 21, 305)},
+            {"name": "cycle 2 closed", **_mark(125.0, 21, 305)},
+            {"name": "cycle 3 closed", **_mark(125.0, 22, 305)},
+        ]
+        self.assertEqual(usage.ps02_cycle_baseline(res_marks)["growth_pattern"], "resource-growth")
+
+        flat_marks = [
+            {"name": "start", **_mark(100.0, 20, 300)},
+            {"name": "cycle 1 closed", **_mark(120.0, 21, 305)},
+            {"name": "cycle 2 closed", **_mark(125.0, 21, 305)},
+            {"name": "cycle 3 closed", **_mark(124.5, 21, 305)},
+        ]
+        self.assertEqual(usage.ps02_cycle_baseline(flat_marks)["growth_pattern"], "flat")
+
+        short = usage.ps02_cycle_baseline([{"name": "cycle 1 closed", **_mark(120.0, 21, 305)}])
+        self.assertEqual(short["growth_pattern"], "unavailable")
+        self.assertIn("deltas_from_baseline", short["missing"])
+
+    def test_truncated_or_mismatched_cycle_runs_fail_explicitly(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            short_cycles = _fake_python(root / "short_cycles.py", (
+                "print('mark: start', flush=True)\n"
+                "print('mark: cycle 1 closed', flush=True)\n"
+            ))
+            mismatch = _fake_python(root / "mismatch.py", (
+                "print('mark: start', flush=True)\n"
+                "print('mark: cycle 1 closed', flush=True)\n"
+                "print('mark: cycle 2 closed', flush=True)\n"
+                "print('cycles: 1 cycles', flush=True)\n"
+            ))
+            complete = _fake_python(root / "complete.py", (
+                "print('mark: start', flush=True)\n"
+                "print('mark: cycle 1 open', flush=True)\n"
+                "print('mark: cycle 1 closed', flush=True)\n"
+                "print('mark: cycle 2 open', flush=True)\n"
+                "print('mark: cycle 2 closed', flush=True)\n"
+                "print('pages kept: 0', flush=True)\n"
+                "print('layouts: 4 asked, 3 run, 1 skipped, 0 stale', flush=True)\n"
+                "print('sequences: 2 asked, 2 run, 0 skipped, 0 stale', flush=True)\n"
+                "print('cycles: 2 cycles', flush=True)\n"
+            ))
+            results = usage.run_scenarios([
+                usage.Scenario("short", [*short_cycles, "--cycles", "3"]),
+                usage.Scenario("mismatch", [*mismatch, "--cycles", "2"]),
+                usage.Scenario("complete", [*complete, "--cycles", "2"]),
+            ], runs=1, env={})
+            self.assertTrue(results[0]["failed"])
+            self.assertIn("expected 3 closed cycles, saw 1", results[0]["failure_reasons"][0])
+            self.assertTrue(results[1]["failed"])
+            self.assertIn("expected 2 cycles summary, saw 1", results[1]["failure_reasons"][0])
+            self.assertFalse(results[2]["failed"])
+            self.assertEqual(results[2]["pages_kept"], 0)
+            self.assertEqual(results[2]["worker_counts"]["layouts"]["run"], 3)
+            self.assertEqual(results[2]["ps02_cycles"]["cycles_closed"], 2)
+            self.assertFalse(results[2]["ps02_cycles"]["detach_dock_covered"])
+            self.assertIn("ps02_retained_objects_delta", results[2]["missing"])
+
+    def test_held_run_populates_ps02_spans_worker_counts_and_markdown(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            held_app = _fake_python(root / "held_app.py", (
+                f"print({START.strip()!r}, flush=True)\n"
+                "print('hold: 0.6 s', flush=True)\n"
+                "import time; time.sleep(1.0)\n"
+                "print('held: 0.3 s, 1 wake-ups, 0 frames', flush=True)\n"
+                "print('pages kept: 4', flush=True)\n"
+                "print('layouts: 2 asked, 2 run, 0 skipped, 0 stale', flush=True)\n"
+                "print('sequences: 1 asked, 1 run, 0 skipped, 0 stale', flush=True)\n"
+            ))
+            results = usage.run_scenarios([
+                usage.Scenario("app: blank song open and idle", [held_app[0], held_app[1]], hold=0.6),
+            ], runs=1, env={})
+            row = results[0]
+            self.assertFalse(row["failed"])
+            self.assertAlmostEqual(row["ps02_spans"]["qml_creation_ms"], 352.3)
+            self.assertAlmostEqual(row["ps02_spans"]["first_paint_ms"], 690.4)
+            self.assertIsNone(row["ps02_spans"]["first_usable_frame_ms"])
+            self.assertIn("ps02_request_ms", row["missing"])
+            self.assertEqual(row["pages_kept"], 4)
+            self.assertEqual(row["worker_counts"]["sequences"]["asked"], 1)
+            report = usage.markdown(results)
+            self.assertIn("| PS-02 span (ms) | Request | Resources | QML creation |", report)
+            self.assertIn("352.3", report)
+            self.assertIn("PS-02 deferred app hooks:", report)
+
+            cycle_row = {
+                "name": "app: 20 cycles", "runs": 1, "wall_s": 10.0, "cpu_s": 5.0,
+                "peak_ws_mib": 200.0, "peak_private_mib": 210.0, "read_mib": 1.0,
+                "written_mib": 0.0, "output_mib": None,
+                "marks": [{"name": "start", **_mark(100.0, 20, 300)},
+                          {"name": "cycle 1 closed", **_mark(120.0, 21, 305)},
+                          {"name": "cycle 2 closed", **_mark(125.0, 21, 305)},
+                          {"name": "cycle 3 closed", **_mark(126.0, 21, 305)}],
+            }
+            cycle_row["ps02_cycles"] = usage.ps02_cycle_baseline(
+                cycle_row["marks"], name=cycle_row["name"], cycles_expected=3)
+            cycle_report = usage.markdown([cycle_row])
+            self.assertIn("| PS-02 cycle baseline | Warmed -> Final |", cycle_report)
+            self.assertIn("no (deferred)", cycle_report)
+
+    def test_main_ps02_selects_matrix_writes_section_and_validates_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            (bin_dir / f"ghostnote-cli{usage.EXE}").write_bytes(b"")
+            (bin_dir / f"ghostnote{usage.EXE}").write_bytes(b"")
+            work = root / "work"
+            work.mkdir()
+            for stem in ("blank", "typical", "large", "huge"):
+                (work / f"{stem}.ghost").write_bytes(b"g")
+            typical_file = root / "band.gp"
+            typical_file.write_bytes(b"band")
+            report_path = root / "ps02.json"
+            captured: list[str] = []
+
+            def fake_run(cmd, **_kwargs):
+                if "--help" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, "--hold --cycles --settings", "")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            def fake_scenarios(scenarios, _runs, _env, timeout=900.0):
+                captured.extend(s.name for s in scenarios)
+                return []
+
+            from unittest import mock
+            with mock.patch("usage.subprocess.run", side_effect=fake_run), \
+                    mock.patch("usage.run_scenarios", side_effect=fake_scenarios):
+                # Returns 1 because fake_scenarios returned empty list, after populating captured.
+                usage.main([
+                    "--bin", str(bin_dir), "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--typical-tracks", "2", "--typical-measures", "2",
+                    "--ps02", "--runs", "1", "--json", str(report_path),
+                ])
+            self.assertEqual(captured, [
+                "app: welcome pane, idle",
+                "app: blank song open and idle",
+                "app: typical song open and idle",
+                "app: large song open and idle",
+                "app: 20 cycles of open, edit, views, undo, close (blank, typical, large)",
+            ])
+
+            def fake_pass(scenarios, _runs, _env, timeout=900.0):
+                return [{
+                    "name": scenarios[0].name,
+                    "status": "passed",
+                    "failed": False,
+                    "timed_out": False,
+                    "runs": 1,
+                    "wall_s": 1.0,
+                    "cpu_s": 0.2,
+                    "peak_ws_mib": 100.0,
+                    "peak_private_mib": 90.0,
+                    "read_mib": 0.0,
+                    "written_mib": 0.0,
+                    "output_mib": None,
+                    "ps02_spans": usage.ps02_timing_spans({
+                        "name": scenarios[0].name,
+                        "start_from": "the process",
+                        "start_main_ms": 10.0,
+                        "start_application_ms": 30.0,
+                        "start_engine_ms": 40.0,
+                        "start_loaded_ms": 100.0,
+                        "start_first_frame_ms": 130.0,
+                    }),
+                }]
+
+            with mock.patch("usage.subprocess.run", side_effect=fake_run), \
+                    mock.patch("usage.run_scenarios", side_effect=fake_pass):
+                code = usage.main([
+                    "--bin", str(bin_dir), "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--typical", str(typical_file),
+                    "--ps02", "--runs", "1", "--json", str(report_path),
+                ])
+            self.assertEqual(code, 0)
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(set(payload["ps02"]["fixtures"]), {"blank", "typical", "large"})
+            self.assertEqual(payload["ps02"]["fixtures"]["typical"]["path"], str(typical_file.resolve()))
+            self.assertEqual(len(payload["ps02"]["timing"]), 1)
+            self.assertTrue(payload["ps02"]["deferred_app_hooks"])
+
+            # Validation failures and missing app flags
+            stderr = io.StringIO()
+            def fake_minimal_help(cmd, **_kwargs):
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            with mock.patch("usage.subprocess.run", side_effect=fake_minimal_help), \
+                    mock.patch("sys.stderr", stderr):
+                self.assertNotEqual(usage.main([
+                    "--bin", str(bin_dir), "--work", str(work),
+                    "--tracks", "1", "--measures", "1", "--huge-measures", "1",
+                    "--ps02", "--runs", "1",
+                ]), 0)
+            self.assertIn("lacks --hold", stderr.getvalue())
+            self.assertIn("lacks --cycles", stderr.getvalue())
+            self.assertNotEqual(usage.main(["--bin", str(bin_dir), "--ps02", "--no-app"]), 0)
+            self.assertNotEqual(usage.main([
+                "--bin", str(bin_dir), "--typical", str(root / "missing.gp"), "--no-app",
+            ]), 0)
+            self.assertNotEqual(usage.main(["--bin", str(bin_dir), "--cycles", "0", "--no-app"]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,9 +28,12 @@ second half; notes typed at the caret, each timed from its key to the frame
 that shows it (`--type-notes`); and cycles of open, edit, every view, undo and
 close (`--cycles`), with a `mark:` line at each step this script samples
 memory, threads and handles at. A start as a person's (`--settings`, ADR-0246)
-is measured warm and, from a fresh copy of the package, cold. Threads,
-handles and the context switches of each of the process's threads are read
-from outside (Windows: NtQuerySystemInformation and GetGuiResources; Linux:
+is measured warm and, from a fresh copy of the package, cold. `--ps02` runs the
+blank, typical multitrack and large open/idle baselines alongside the cycle
+baseline (comparing warmed cycle 2 to the final closed cycle and reporting
+unavailable spans and deferred app hooks explicitly rather than faking zeros).
+Threads, handles and the context switches of each of the process's threads are
+read from outside (Windows: NtQuerySystemInformation and GetGuiResources; Linux:
 /proc); the switches over a span are those of the threads alive at its end.
 """
 from __future__ import annotations
@@ -688,8 +691,17 @@ def measure(cmd: list[str], *, env: dict[str, str] | None = None, hold: float = 
 
     def on_mark(name: str) -> None:
         counters = process_counters(proc)
-        if counters is not None:
-            marks.append((name, counters))
+        if counters is None:
+            reason = (
+                "live process counters unavailable when mark was read (process may have exited)"
+                if WINDOWS or sys.platform.startswith("linux")
+                else missing_counter_reason("ws_mib")
+            )
+            counters = {
+                **dict.fromkeys(_MARK_KEYS),
+                "missing": {key: reason for key in _MARK_KEYS},
+            }
+        marks.append((name, counters))
 
     reader = threading.Thread(
         target=_reader,
@@ -782,6 +794,24 @@ _AUDIO_BLOCKS = re.compile(
     re.MULTILINE,
 )
 _GRAPHICS_BACKEND = re.compile(r"^graphics-backend: (.+?) \(([^()\r\n]+)\)\r?$", re.MULTILINE)
+_PAGES_KEPT = re.compile(r"^pages kept: (\d+)\r?$", re.MULTILINE)
+_WORKER_COUNTS = re.compile(
+    r"^(layouts|sequences): (\d+) asked, (\d+) run, (\d+) skipped, (\d+) stale\r?$",
+    re.MULTILINE,
+)
+_CYCLES_SUMMARY = re.compile(r"^cycles: (\d+) cycles\r?$", re.MULTILINE)
+_CLOSED_CYCLE = re.compile(r"cycle (\d+) closed")
+
+DEFERRED_PS02_APP_HOOKS = (
+    "open request timestamp (separate from process creation)",
+    "resource-loading span (bundled fonts, icons and themes)",
+    "initial layout duration span under --hold",
+    "first usable frame timestamp (replacing the external Popen-to-hold proxy)",
+    "audio-device readiness span (separate from SoundFont file loading)",
+    "panel detach and dock steps inside UseCycles (--cycles)",
+    "per-cycle retained object, QQuickWindow, ScoreDocument and subscription counts "
+    "(plus idle/GC settle mark)",
+)
 
 
 def parse_chat(output: str) -> dict | None:
@@ -881,6 +911,118 @@ def parse_start(output: str) -> dict | None:
     return start
 
 
+def parse_pages_kept(output: str) -> int | None:
+    """The app's `pages kept:` line printed at the end of a scored hold run."""
+    found = _PAGES_KEPT.search(output)
+    return None if found is None else int(found[1])
+
+
+def parse_worker_counts(output: str) -> dict[str, dict[str, int]]:
+    """The app's `layouts:` and `sequences:` work summaries."""
+    counts: dict[str, dict[str, int]] = {}
+    for found in _WORKER_COUNTS.finditer(output):
+        counts[found[1]] = {
+            "asked": int(found[2]),
+            "run": int(found[3]),
+            "skipped": int(found[4]),
+            "stale": int(found[5]),
+        }
+    return counts
+
+
+def parse_cycles_summary(output: str) -> dict[str, int] | None:
+    """The app's `cycles: N cycles` line printed when UseCycles finishes."""
+    found = _CYCLES_SUMMARY.search(output)
+    return None if found is None else {"cycles": int(found[1])}
+
+
+def expected_cycle_count(cmd: list[str]) -> int | None:
+    """Returns the integer argument passed to `--cycles` in `cmd`, if any."""
+    try:
+        idx = cmd.index("--cycles")
+        return int(cmd[idx + 1])
+    except (ValueError, IndexError):
+        return None
+
+
+def _span_diff(after: float | None, before: float | None) -> float | None:
+    if after is None or before is None:
+        return None
+    return after - before
+
+
+def ps02_timing_spans(row: dict) -> dict:
+    """Derives PS-02 start-up and load spans from real same-clock `start:`
+    timestamps in `row`, leaving unemitted spans as None with explicit reasons."""
+    start_from = row.get("start_from")
+    main_ms = row.get("start_main_ms")
+    application_ms = row.get("start_application_ms")
+    engine_ms = row.get("start_engine_ms")
+    loaded_ms = row.get("start_loaded_ms")
+    first_frame_ms = row.get("start_first_frame_ms")
+    sound_restored_ms = row.get("start_sound_restored_ms")
+    hold_ready_s = row.get("hold_ready_s")
+
+    spans: dict = {
+        "name": row.get("name"),
+        "start_from": start_from,
+        "request_ms": None,
+        "pre_main_ms": main_ms if start_from == "the process" else None,
+        "app_init_ms": _span_diff(application_ms, main_ms),
+        "before_engine_ms": _span_diff(engine_ms, application_ms),
+        "resources_ms": None,
+        "qml_creation_ms": _span_diff(loaded_ms, engine_ms),
+        "layout_ms": None,
+        "first_paint_ms": first_frame_ms,
+        "first_paint_after_load_ms": _span_diff(first_frame_ms, loaded_ms),
+        "first_usable_frame_ms": None,
+        "hold_ready_s": hold_ready_s,
+        "audio_readiness_ms": None,
+        "sound_restored_ms": sound_restored_ms,
+        "sound_restored_after_load_ms": _span_diff(sound_restored_ms, loaded_ms),
+    }
+    missing: dict[str, str] = {
+        "request_ms": "app does not emit an open-request timestamp (only process-start stamps "
+                      "exist in start:)",
+        "resources_ms": "app does not emit a separate resource-loading span (fonts, icons and "
+                        "themes load across pre-engine and QML load)",
+        "layout_ms": "app does not emit an initial layout duration span under --hold",
+        "first_usable_frame_ms": "app does not emit a first-usable-frame timestamp; hold_ready_s "
+                                 "is an external Popen-to-hold wall-clock proxy",
+        "audio_readiness_ms": "app does not emit an audio-device readiness span; "
+                              "sound_restored_ms only covers SoundFont file loading when restored",
+    }
+    if spans["pre_main_ms"] is None:
+        missing["pre_main_ms"] = (
+            "start: measured from main, not process creation"
+            if start_from == "main" else "main timestamp not emitted"
+        )
+    if spans["app_init_ms"] is None:
+        missing["app_init_ms"] = "requires both main and application start: timestamps"
+    if spans["before_engine_ms"] is None:
+        missing["before_engine_ms"] = "requires both application and engine start: timestamps"
+    if spans["qml_creation_ms"] is None:
+        missing["qml_creation_ms"] = (
+            "requires both engine and loaded start: timestamps (engine.loadFromModule)"
+        )
+    if spans["first_paint_ms"] is None:
+        missing["first_paint_ms"] = "first frame timestamp not emitted in start:"
+    if spans["first_paint_after_load_ms"] is None:
+        missing["first_paint_after_load_ms"] = (
+            "requires both loaded and first frame start: timestamps"
+        )
+    if hold_ready_s is None:
+        missing["hold_ready_s"] = "hold: marker was not observed"
+    if sound_restored_ms is None:
+        missing["sound_restored_ms"] = "no SoundFont restored at start (or not emitted)"
+    if spans["sound_restored_after_load_ms"] is None:
+        missing["sound_restored_after_load_ms"] = (
+            "requires both loaded and sound restored start: timestamps"
+        )
+    spans["missing"] = missing
+    return spans
+
+
 _MARK_KEYS = ("ws_mib", "private_mib", "threads", "handles", "gdi", "user")
 
 
@@ -908,7 +1050,7 @@ def cycle_growth(marks: list[dict]) -> dict | None:
     """How much the app held more after its last cycle than after the second,
     each counted once the song closed: flat is what the cycles look for. Also
     the private bytes after the last against those before the first."""
-    closed = [m for m in marks if re.fullmatch(r"cycle \d+ closed", m["name"])]
+    closed = [m for m in marks if _CLOSED_CYCLE.fullmatch(m["name"])]
     if len(closed) < 2:
         return None
     second, last = closed[1], closed[-1]
@@ -921,6 +1063,107 @@ def cycle_growth(marks: list[dict]) -> dict | None:
                                 or last.get("private_mib") is None
                                 else last["private_mib"] - start["private_mib"])
     return growth
+
+
+def ps02_cycle_baseline(marks: list[dict], *, name: str | None = None,
+                        pages_kept: int | None = None,
+                        cycles_expected: int | None = None) -> dict:
+    """Compares closed-cycle memory and OS resource counts against the warmed
+    baseline (`cycle 2 closed`) and `start`, and explicitly marks deferred
+    detach/dock coverage and per-cycle retained-object counters."""
+    closed = sorted(
+        (m for m in marks if _CLOSED_CYCLE.fullmatch(m["name"])),
+        key=lambda m: int(_CLOSED_CYCLE.fullmatch(m["name"])[1]),  # type: ignore[index]
+    )
+    start = next((m for m in marks if m["name"] == "start"), None)
+    deltas: dict[str, float | None] = dict.fromkeys(_MARK_KEYS)
+    over_start: dict[str, float | None] = dict.fromkeys(_MARK_KEYS)
+    peak_closed: dict[str, float | None] = {"private_mib": None, "ws_mib": None}
+    baseline_mark = None
+    final_mark = None
+    missing: dict[str, str] = {
+        "retained_objects_delta": "app UseCycles does not emit per-cycle retained object, "
+                                  "QQuickWindow, ScoreDocument or subscription counts",
+        "detach_dock_covered": "UseCycles runs open/edit/views/continuous/undo/close without "
+                               "panel detach or dock steps",
+    }
+    if len(closed) < 2:
+        missing["deltas_from_baseline"] = (
+            f"need at least 2 closed cycles for a warmed baseline (saw {len(closed)})"
+        )
+    else:
+        second, last = closed[1], closed[-1]
+        baseline_mark = second["name"]
+        final_mark = last["name"]
+        for key in _MARK_KEYS:
+            deltas[key] = _span_diff(last.get(key), second.get(key))
+            if deltas[key] is None:
+                missing[f"cycle_delta_{key}"] = missing_counter_reason(key)
+        if start is not None:
+            for key in _MARK_KEYS:
+                over_start[key] = _span_diff(last.get(key), start.get(key))
+        else:
+            missing["over_start"] = "start mark was not emitted"
+        for key in ("private_mib", "ws_mib"):
+            vals = [m[key] for m in closed[1:] if m.get(key) is not None]
+            peak_closed[key] = max(vals) if vals else None
+
+    mem_key = "private_mib" if deltas["private_mib"] is not None else "ws_mib"
+    mem_delta = deltas[mem_key]
+    res_keys = ("threads", "handles", "gdi", "user")
+    res_grew = [k for k in res_keys if deltas[k] is not None and deltas[k] > 0]
+    if mem_delta is None and all(deltas[k] is None for k in res_keys):
+        pattern = "unavailable"
+        explanation = "insufficient cycle marks or OS counters to compare against warmed baseline"
+    elif res_grew and mem_delta is not None and mem_delta > 0:
+        pattern = "mixed-growth"
+        detail = ", ".join(f"{k} {deltas[k]:+.0f}" for k in res_grew)
+        explanation = (f"{mem_key} grew {mem_delta:+.1f} MiB and OS resources grew ({detail}); "
+                       "investigate leaked windows/handles/subscriptions and retained memory")
+    elif res_grew:
+        pattern = "resource-growth"
+        detail = ", ".join(f"{k} {deltas[k]:+.0f}" for k in res_grew)
+        explanation = f"OS resources grew ({detail}) without positive {mem_key} delta"
+    elif mem_delta is not None and mem_delta > 0:
+        pattern = "memory-only-growth"
+        explanation = (f"{mem_key} grew {mem_delta:+.1f} MiB while tracked OS resources stayed "
+                       "flat; consistent with heap page retention or uncounted retained objects "
+                       "(app emits no per-cycle object counts)")
+    else:
+        pattern = "flat"
+        mem_note = "unavailable" if mem_delta is None else f"{mem_delta:+.1f} MiB {mem_key}"
+        explanation = f"flat or shrinking from warmed baseline ({mem_note}, tracked OS resources flat)"
+
+    return {
+        "name": name,
+        "cycles_expected": cycles_expected,
+        "cycles_closed": len(closed),
+        "baseline_mark": baseline_mark,
+        "final_mark": final_mark,
+        "deltas_from_baseline": deltas,
+        "over_start": over_start,
+        "peak_closed": peak_closed,
+        "closed_series": [
+            {"name": m["name"], **{k: m.get(k) for k in _MARK_KEYS}} for m in closed
+        ],
+        "pages_kept_end": pages_kept,
+        "retained_objects_delta": None,
+        "detach_dock_covered": False,
+        "growth_pattern": pattern,
+        "growth_explanation": explanation,
+        "missing": missing,
+    }
+
+
+def build_ps02_report(results: list[dict], songs: dict) -> dict:
+    """Assembles the structured PS-02 baseline section for `--json` output."""
+    passing = [r for r in results if not r.get("failed")]
+    return {
+        "fixtures": {k: songs[k] for k in ("blank", "typical", "large") if k in songs},
+        "timing": [r["ps02_spans"] for r in passing if "ps02_spans" in r],
+        "cycles": [r["ps02_cycles"] for r in passing if "ps02_cycles" in r],
+        "deferred_app_hooks": list(DEFERRED_PS02_APP_HOOKS),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -945,7 +1188,8 @@ def _note(string: int, fret: int, duration: int, kind: str, *, chord: bool = Fal
             f"<string>{string}</string><fret>{fret}</fret></technical></notations></note>")
 
 
-def write_song(path: Path, tracks: int, measures: int) -> int:
+def _write_musicxml_score(path: Path, tracks: int, measures: int, *, title: str,
+                         rest_only: bool = False) -> int:
     """Writes a MusicXML song of guitar tracks; returns its number of notes."""
     seed = 12345
 
@@ -963,7 +1207,7 @@ def write_song(path: Path, tracks: int, measures: int) -> int:
     notes = 0
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0">\n'
-                  "<work><work-title>Usage Song</work-title></work>\n<part-list>\n")
+                  f"<work><work-title>{title}</work-title></work>\n<part-list>\n")
         for t in range(tracks):
             out.write(f'<score-part id="P{t + 1}"><part-name>Guitar {t + 1}</part-name>'
                       f"</score-part>\n")
@@ -983,6 +1227,10 @@ def write_song(path: Path, tracks: int, measures: int) -> int:
                         out.write('<direction placement="above"><direction-type><metronome>'
                                   "<beat-unit>quarter</beat-unit><per-minute>120</per-minute>"
                                   '</metronome></direction-type><sound tempo="120"/></direction>')
+                if rest_only:
+                    out.write("<note><rest/><duration>8</duration><voice>1</voice>"
+                              "<type>whole</type></note></measure>\n")
+                    continue
                 if m % 8 == 0:
                     out.write('<direction placement="below"><direction-type><dynamics>'
                               f"<{dynamics[(m // 8 + t) % 4]}/></dynamics></direction-type>"
@@ -1010,6 +1258,16 @@ def write_song(path: Path, tracks: int, measures: int) -> int:
             out.write("</part>\n")
         out.write("</score-partwise>\n")
     return notes
+
+
+def write_song(path: Path, tracks: int, measures: int) -> int:
+    """Writes a MusicXML song of guitar tracks; returns its number of notes."""
+    return _write_musicxml_score(path, tracks, measures, title="Usage Song")
+
+
+def write_blank_song(path: Path) -> int:
+    """Writes a blank 1-track, 1-measure whole-rest MusicXML song (0 notes)."""
+    return _write_musicxml_score(path, 1, 1, title="Blank Song", rest_only=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1087,8 +1345,20 @@ def _run_failure_reason(scenario: Scenario, run: Run) -> str | None:
         return "truncated output: missing held summary"
     if "--type-notes" in scenario.cmd and parse_keys(run.output) is None:
         return "truncated output: missing keys summary"
-    if "--cycles" in scenario.cmd and not run.marks:
-        return "truncated output: missing cycle marks"
+    if "--cycles" in scenario.cmd:
+        if not run.marks:
+            return "truncated output: missing cycle marks"
+        expected = expected_cycle_count(scenario.cmd)
+        closed = {
+            match[1]
+            for name, _ in run.marks
+            if (match := _CLOSED_CYCLE.fullmatch(name)) is not None
+        }
+        if expected is not None and len(closed) < expected:
+            return f"truncated output: expected {expected} closed cycles, saw {len(closed)}"
+        summary = parse_cycles_summary(run.output)
+        if expected is not None and summary is not None and summary["cycles"] != expected:
+            return f"truncated output: expected {expected} cycles summary, saw {summary['cycles']}"
     if "--chat-check" in scenario.cmd:
         result = parse_chat(run.output)
         if not result or result["mode"] != scenario.cmd[scenario.cmd.index("--chat-check") + 1]:
@@ -1239,7 +1509,34 @@ def run_scenarios(scenarios: list[Scenario], runs: int, env: dict[str, str], *,
         if any(r.marks for r in all_runs):
             row["marks"] = merge_marks([r.marks for r in all_runs])
             row["cycle_growth"] = cycle_growth(row["marks"])
+        pages_kept = [p for p in (parse_pages_kept(r.output) for r in all_runs) if p is not None]
+        if pages_kept:
+            row["pages_kept"] = _median(pages_kept)
+        worker_runs = [parse_worker_counts(r.output) for r in all_runs]
+        worker_counts: dict[str, dict[str, float | None]] = {}
+        for kind in ("layouts", "sequences"):
+            present = [w[kind] for w in worker_runs if kind in w]
+            if present:
+                worker_counts[kind] = {
+                    field: _median([entry[field] for entry in present])
+                    for field in ("asked", "run", "skipped", "stale")
+                }
+        if worker_counts:
+            row["worker_counts"] = worker_counts
         missing = _collect_missing_reasons(all_runs, row)
+        if "start_from" in row:
+            row["ps02_spans"] = ps02_timing_spans(row)
+            for key, reason in row["ps02_spans"]["missing"].items():
+                missing.setdefault(f"ps02_{key}", reason)
+        if row.get("marks"):
+            row["ps02_cycles"] = ps02_cycle_baseline(
+                row["marks"],
+                name=scenario.name,
+                pages_kept=(int(row["pages_kept"]) if row.get("pages_kept") is not None else None),
+                cycles_expected=expected_cycle_count(scenario.cmd),
+            )
+            for key, reason in row["ps02_cycles"]["missing"].items():
+                missing.setdefault(f"ps02_{key}", reason)
         if missing:
             row["missing"] = missing
         results.append(row)
@@ -1413,6 +1710,45 @@ def markdown(results: list[dict], *, system: str | None = None) -> str:
                          f"{_count(m['handles'])} | {_count(m['gdi'])} | "
                          f"{_count(m['user'])} |\n")
 
+    ps02_spans_rows = [r for r in passing if r.get("ps02_spans")]
+    if ps02_spans_rows:
+        text += ("\n| PS-02 span (ms) | Request | Resources | QML creation | Layout | First paint | "
+                 "First usable frame | Audio readiness | Hold ready proxy (s) | SoundFont load |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|\n")
+        for r in ps02_spans_rows:
+            s = r["ps02_spans"]
+            text += (f"| {r['name']} | {_fmt(s['request_ms'])} | {_fmt(s['resources_ms'])} | "
+                     f"{_fmt(s['qml_creation_ms'])} | {_fmt(s['layout_ms'])} | "
+                     f"{_fmt(s['first_paint_ms'])} | {_fmt(s['first_usable_frame_ms'])} | "
+                     f"{_fmt(s['audio_readiness_ms'])} | {_fmt(s['hold_ready_s'], 2)} | "
+                     f"{_fmt(s['sound_restored_ms'])} |\n")
+
+    ps02_cycle_rows = [r for r in passing if r.get("ps02_cycles")]
+    if ps02_cycle_rows:
+        text += ("\n| PS-02 cycle baseline | Warmed -> Final | Private MiB delta | "
+                 "WS/RSS MiB delta | Peak closed private MiB | Over start MiB | "
+                 "Threads | Handles | GDI | USER | Retained objects | Detach/dock | "
+                 "Assessment |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        for r in ps02_cycle_rows:
+            c = r["ps02_cycles"]
+            d = c["deltas_from_baseline"]
+            pair = (f"{c['baseline_mark']} -> {c['final_mark']}"
+                    if c["baseline_mark"] and c["final_mark"] else "-")
+            text += (f"| {r['name']} | {pair} | {_signed(d['private_mib'])} | "
+                     f"{_signed(d['ws_mib'])} | {_fmt(c['peak_closed']['private_mib'])} | "
+                     f"{_signed(c['over_start']['private_mib'])} | "
+                     f"{_signed(d['threads'], 0)} | {_signed(d['handles'], 0)} | "
+                     f"{_signed(d['gdi'], 0)} | {_signed(d['user'], 0)} | "
+                     f"{_signed(c['retained_objects_delta'], 0)} | "
+                     f"{'yes' if c['detach_dock_covered'] else 'no (deferred)'} | "
+                     f"{c['growth_explanation']} |\n")
+
+    if ps02_spans_rows or ps02_cycle_rows:
+        text += "\nPS-02 deferred app hooks:\n"
+        for item in DEFERRED_PS02_APP_HOOKS:
+            text += f"- {item}\n"
+
     graphics = [r for r in results if r.get("graphics_backend")]
     if graphics:
         backends = list(dict.fromkeys(r["graphics_backend"] for r in graphics))
@@ -1521,6 +1857,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="measures of the large song the app opens")
     parser.add_argument("--huge-measures", type=int, default=1500,
                         help="measures of the song the CLI works on")
+    parser.add_argument("--typical", type=Path, default=None,
+                        help="existing multitrack score for the typical PS-02 fixture "
+                             "(e.g. tests/corpus/gp/band.gp); default generates a 4-track "
+                             "x 64-measure song")
+    parser.add_argument("--typical-tracks", type=int, default=4,
+                        help="tracks of the generated typical song (default: 4)")
+    parser.add_argument("--typical-measures", type=int, default=64,
+                        help="measures of the generated typical song (default: 64)")
+    parser.add_argument("--ps02", action="store_true",
+                        help="run only the PS-02 timing and memory baseline matrix "
+                             "(welcome, blank, typical, large open/idle and cycle baseline)")
     parser.add_argument("--runs", type=int, default=3, help="runs per scenario (median)")
     parser.add_argument("--timeout", type=float, default=900.0,
                         help="hard wall-clock deadline in seconds per run")
@@ -1543,6 +1890,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.runs < 1:
         print(f"[usage] --runs must be at least 1 (got {args.runs})", file=sys.stderr)
         return 1
+    for flag, value in (("--tracks", args.tracks), ("--measures", args.measures),
+                        ("--huge-measures", args.huge_measures),
+                        ("--typical-tracks", args.typical_tracks),
+                        ("--typical-measures", args.typical_measures),
+                        ("--cycles", args.cycles)):
+        if value < 1:
+            print(f"[usage] {flag} must be at least 1 (got {value})", file=sys.stderr)
+            return 1
+    typical_override = args.typical.resolve() if args.typical is not None else None
+    if typical_override is not None and not typical_override.is_file():
+        print(f"[usage] --typical file is missing: {typical_override}", file=sys.stderr)
+        return 1
 
     stage = args.stage.resolve() if args.stage else None
     bin_dir = (args.bin.resolve() if args.bin is not None
@@ -1553,6 +1912,9 @@ def main(argv: list[str] | None = None) -> int:
     app = programs.app
     if not cli.exists():
         print(f"[usage] {cli} is missing: build it first (ghostnote.py usage does)", file=sys.stderr)
+        return 1
+    if args.ps02 and (args.no_app or not app.exists()):
+        print(f"[usage] --ps02 requires the ghostnote app binary ({app})", file=sys.stderr)
         return 1
     env = dict(os.environ)
     qt_root = env.get("QT_ROOT_DIR")
@@ -1598,6 +1960,47 @@ def main(argv: list[str] | None = None) -> int:
         for key, song in (("large", large), ("huge", huge)):
             report["songs"][key]["ghostnote_mib"] = song.stat().st_size / MIB
 
+        blank: Path | None = None
+        typical: Path | None = None
+        if (not args.no_app and app.exists()) or args.ps02:
+            blank_xml = work / "blank.musicxml"
+            blank = work / "blank.ghost"
+            report["songs"]["blank"] = {
+                "tracks": 1,
+                "measures": 1,
+                "notes": write_blank_song(blank_xml),
+                "musicxml_mib": blank_xml.stat().st_size / MIB,
+            }
+            done = subprocess.run([str(cli), "import", str(blank_xml), "--out", str(blank),
+                                   "--force"], env=env, capture_output=True, text=True)
+            if done.returncode != 0:
+                print(done.stdout + done.stderr, file=sys.stderr)
+                return 1
+            report["songs"]["blank"]["ghostnote_mib"] = blank.stat().st_size / MIB
+
+            if typical_override is not None:
+                typical = typical_override
+                report["songs"]["typical"] = {
+                    "path": str(typical),
+                    "file_mib": typical.stat().st_size / MIB,
+                }
+            else:
+                typical_xml = work / "typical.musicxml"
+                typical = work / "typical.ghost"
+                report["songs"]["typical"] = {
+                    "tracks": args.typical_tracks,
+                    "measures": args.typical_measures,
+                    "notes": write_song(typical_xml, args.typical_tracks, args.typical_measures),
+                    "musicxml_mib": typical_xml.stat().st_size / MIB,
+                }
+                done = subprocess.run([str(cli), "import", str(typical_xml), "--out",
+                                       str(typical), "--force"], env=env, capture_output=True,
+                                      text=True)
+                if done.returncode != 0:
+                    print(done.stdout + done.stderr, file=sys.stderr)
+                    return 1
+                report["songs"]["typical"]["ghostnote_mib"] = typical.stat().st_size / MIB
+
         out = work / "out"
         out.mkdir(exist_ok=True)
         c = str(cli)
@@ -1641,13 +2044,19 @@ def main(argv: list[str] | None = None) -> int:
         if sfzs:
             scenarios.append(Scenario("cli: read the included guitar SFZ",
                                       [c, "sfz", str(sfzs[0])]))
+        ps02_names: set[str] = set()
         if not args.no_app and app.exists():
             a = str(app)
             size = ["--size", "1280x860"]
             shot = str(out / "shot.png")
+            assert blank is not None and typical is not None
             scenarios += [
                 Scenario("app: start, show the welcome pane, quit",
                          [a, *size, "--screenshot", shot], app=True),
+                Scenario("app: open blank song",
+                         [a, str(blank), *size, "--screenshot", shot], app=True),
+                Scenario("app: open typical song",
+                         [a, str(typical), *size, "--screenshot", shot], app=True),
                 Scenario("app: open large song, first track", [a, str(large), *size,
                                                                "--screenshot", shot], app=True),
                 Scenario("app: open large song, all tracks",
@@ -1669,12 +2078,18 @@ def main(argv: list[str] | None = None) -> int:
                                        text=True).stdout
             if "--hold" in help_text:
                 hold = f"{args.hold:g}"
-                scenarios += [
+                ps02_hold = [
                     Scenario("app: welcome pane, idle", [a, *size, "--hold", hold],
                              hold=args.hold, app=True),
+                    Scenario("app: blank song open and idle", [a, str(blank), *size, "--hold",
+                                                               hold], hold=args.hold, app=True),
+                    Scenario("app: typical song open and idle", [a, str(typical), *size, "--hold",
+                                                                 hold], hold=args.hold, app=True),
                     Scenario("app: large song open and idle", [a, str(large), *size, "--hold",
                                                                hold], hold=args.hold, app=True),
                 ]
+                scenarios += ps02_hold
+                ps02_names.update(s.name for s in ps02_hold)
                 if "--chat-check" in help_text:
                     for mode in ("closed", "open", "turn"):
                         scenarios.append(Scenario(
@@ -1737,6 +2152,9 @@ def main(argv: list[str] | None = None) -> int:
                              [a, str(large), *size, "--hold", hold, "--play", "--minimised"],
                              hold=args.hold, app=True),
                 ]
+            elif args.ps02:
+                print("[usage] warning: app lacks --hold; PS-02 open/idle rows omitted",
+                      file=sys.stderr)
             if "--settings" in help_text:
                 # A person's start: settings of its own, the sound of the
                 # last session restored (with none saved, the included
@@ -1785,6 +2203,15 @@ def main(argv: list[str] | None = None) -> int:
             if "--cycles" in help_text:
                 songs = sorted(f for f in args.songs.glob("*") if f.suffix.lower() in SONGS) \
                     if args.songs and args.songs.is_dir() else []
+                ps02_cycle_name = (
+                    f"app: {args.cycles} cycles of open, edit, views, undo, close "
+                    "(blank, typical, large)"
+                )
+                scenarios.append(Scenario(
+                    ps02_cycle_name,
+                    [a, *size, "--cycles", str(args.cycles), str(blank), str(typical), str(large)],
+                    app=True, runs=1))
+                ps02_names.add(ps02_cycle_name)
                 scenarios.append(Scenario(
                     f"app: {args.cycles} cycles of open, edit, views, undo, close "
                     "(generated songs)",
@@ -1796,13 +2223,23 @@ def main(argv: list[str] | None = None) -> int:
                         f"({args.songs.name}, {len(songs)} songs)",
                         [a, *size, "--cycles", str(args.cycles), *map(str, songs)],
                         app=True, runs=1))
+            elif args.ps02:
+                print("[usage] warning: app lacks --cycles; PS-02 cycle baseline row omitted",
+                      file=sys.stderr)
+        if args.ps02:
+            scenarios = [s for s in scenarios if s.name in ps02_names]
         if args.only:
             scenarios = [s for s in scenarios if args.only in s.name]
         if not scenarios:
             detail = f" matching --only {args.only!r}" if args.only else ""
+            if args.ps02:
+                detail += " for --ps02"
             print(f"[usage] no scenarios selected{detail}", file=sys.stderr)
             return 1
         report["results"] = run_scenarios(scenarios, args.runs, env, timeout=args.timeout)
+        if args.ps02 or any(r.get("ps02_spans") or r.get("ps02_cycles")
+                            for r in report["results"]):
+            report["ps02"] = build_ps02_report(report["results"], report["songs"])
         graphics_backends = list(dict.fromkeys(
             r["graphics_backend"] for r in report["results"] if r.get("graphics_backend")))
         if graphics_backends:
@@ -1816,10 +2253,15 @@ def main(argv: list[str] | None = None) -> int:
             temporary.cleanup()
 
     print()
-    print("Songs: " + "; ".join(
-        f"{k} {v['tracks']} tracks x {v['measures']} measures, {v['notes']} notes, "
-        f"{_fmt(v['musicxml_mib'])} MiB MusicXML, {_fmt(v['ghostnote_mib'], 2)} MiB .ghost"
-        for k, v in report["songs"].items()))
+
+    def _song_summary(name: str, info: dict) -> str:
+        if "path" in info:
+            return f"{name} {info['path']} ({_fmt(info.get('file_mib'), 2)} MiB)"
+        return (f"{name} {info['tracks']} tracks x {info['measures']} measures, "
+                f"{info['notes']} notes, {_fmt(info['musicxml_mib'])} MiB MusicXML, "
+                f"{_fmt(info['ghostnote_mib'], 2)} MiB .ghost")
+
+    print("Songs: " + "; ".join(_song_summary(k, v) for k, v in report["songs"].items()))
     print()
     print(markdown(report["results"]))
     sz = report["sizes"]

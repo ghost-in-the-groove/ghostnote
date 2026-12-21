@@ -114,7 +114,7 @@ struct ChordBrowsePage {
 /// Maps rank metrics into an Easy / Intermediate / Advanced difficulty label.
 [[nodiscard]] ChordDifficultyLabel classifyChordDifficulty(const ChordRankScore& score) noexcept;
 
-/// Computes a chord diagram's starting fret (`1` at the nut when `highestFret <= 5`).
+/// Computes a chord diagram's starting fret (`1` at the nut when `highestFret <= 4`, ADR-0080).
 [[nodiscard]] int computeDiagramBaseFret(int lowestStoppedFret, int highestFret) noexcept;
 
 /// Converts a ranked fretted shape into a full UI-ready ChordPositionCard.

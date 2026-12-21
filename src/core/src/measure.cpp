@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/measure.hpp>
 
 #include "held_bytes.hpp"
@@ -13,7 +14,6 @@
 namespace ghostnote::core {
 
 ChordDiagram ChordDiagram::ofFrets(std::vector<std::int8_t> frets) {
-    constexpr int kFretsFromNut = 4; // a diagram shows four frets at least
     int lowest = Tuning::kMaxFret;
     int highest = 0;
     for (const std::int8_t fret : frets) {
@@ -22,7 +22,8 @@ ChordDiagram ChordDiagram::ofFrets(std::vector<std::int8_t> frets) {
             highest = std::max<int>(highest, fret);
         }
     }
-    return {.firstFret = static_cast<std::uint8_t>(highest > kFretsFromNut ? lowest : 1),
+    const int lowestStopped = highest > 0 ? lowest : 0;
+    return {.firstFret = static_cast<std::uint8_t>(diagramBaseFret(lowestStopped, highest)),
             .frets = std::move(frets)};
 }
 

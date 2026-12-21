@@ -3,6 +3,8 @@
 
 #include <ghostnote/core/chord_reverse.hpp>
 
+#include <vector>
+
 namespace ghostnote::app {
 namespace {
 QVariantList names(const core::ChordMomentIdentification& moment) {
@@ -43,9 +45,10 @@ QVariantList ChordInput::fromStrings(const QList<int>& frets) const {
     if (!instrument_.tuning) {
         return {};
     }
-    const auto result =
-        core::searchChordFromFretShape(*instrument_.tuning, std::span<const int>(frets),
-                                       instrument_.capo, instrument_.maxPhysicalFret);
+    // ChordBoard keeps frets low-to-high; core expects string 1 first.
+    const std::vector<int> stringFirst(frets.rbegin(), frets.rend());
+    const auto result = core::searchChordFromFretShape(
+        *instrument_.tuning, stringFirst, instrument_.capo, instrument_.maxPhysicalFret);
     return result ? names(result->identification) : QVariantList{};
 }
 
@@ -55,14 +58,20 @@ QVariantList ChordInput::fromKeys(const QList<int>& keys) const {
 }
 
 QList<int> ChordInput::soundingKeys(const QString& text) const {
-    const auto frets = parse(text);
+    if (!instrument_.tuning) {
+        return {};
+    }
+    const auto result = core::searchChordFromFretShape(
+        *instrument_.tuning, text.toStdString(), instrument_.capo, instrument_.maxPhysicalFret);
+    if (!result) {
+        return {};
+    }
     QList<int> keys;
-    int string = static_cast<int>(frets.size());
-    for (const int fret : frets) {
-        if (fret >= 0) {
-            keys.append(instrument_.tuning->midiAt(string, fret, instrument_.capo));
+    keys.reserve(static_cast<qsizetype>(result->strings.size()));
+    for (const core::ShapeStringPitch& str : result->strings) {
+        if (str.midi) {
+            keys.append(*str.midi);
         }
-        --string;
     }
     return keys;
 }
@@ -71,17 +80,19 @@ QList<int> ChordInput::parse(const QString& text) const {
     if (!instrument_.tuning) {
         return {};
     }
-    const auto parsed = core::parseFretShape(
-        text.toStdString(), static_cast<std::size_t>(instrument_.tuning->stringCount()));
+    const auto parsed =
+        core::parseCanonicalFretShape(text.toStdString(), instrument_.tuning->stringCount());
     if (!parsed) {
         return {};
     }
     QList<int> frets;
-    for (int fret : parsed->relativeFrets) {
-        if (fret > instrument_.availableFrets) {
+    frets.reserve(static_cast<qsizetype>(parsed->relativeFrets.size()));
+    // Return low-to-high order for ChordBoard.
+    for (auto it = parsed->relativeFrets.rbegin(); it != parsed->relativeFrets.rend(); ++it) {
+        if (*it > instrument_.availableFrets) {
             return {};
         }
-        frets.append(fret);
+        frets.append(*it);
     }
     return frets;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_browser.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/tuning.hpp>
 
@@ -87,10 +88,7 @@ ChordDifficultyLabel classifyChordDifficulty(const ChordRankScore& score) noexce
 }
 
 int computeDiagramBaseFret(int lowestStoppedFret, int highestFret) noexcept {
-    if (lowestStoppedFret <= 0 || highestFret <= 5) {
-        return 1;
-    }
-    return lowestStoppedFret;
+    return diagramBaseFret(lowestStoppedFret, highestFret);
 }
 
 ChordPositionCard buildFrettedPositionCard(const RankedChordCandidate& ranked, int capo) {

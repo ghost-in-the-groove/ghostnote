@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_write.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/midi.hpp>
 
 #include <algorithm>
@@ -260,46 +261,35 @@ ChordWritePreview previewChordNoteWrite(const Song& song, const Caret& caret,
                 preview.message = "NotesWithDiagram requires a fret shape.";
                 return preview;
             }
-            if (request.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
-                preview.code = "shape-string-mismatch";
-                preview.message = "Chord diagram must have 1 to 12 strings.";
-                return preview;
-            }
-            std::vector<std::int8_t> frets;
-            frets.reserve(request.relativeFrets->size());
-            bool anySounding = false;
-            for (const int fret : *request.relativeFrets) {
-                if (fret < -1 || fret > Tuning::kMaxFret) {
+            const auto built =
+                buildChordDiagram(*request.relativeFrets, std::nullopt, request.baseFret);
+            if (!built) {
+                switch (built.error().issue) {
+                case ChordDiagramIssue::EmptyOrTooManyStrings:
+                case ChordDiagramIssue::StringCountMismatch:
+                    preview.code = "shape-string-mismatch";
+                    preview.message = "Chord diagram must have 1 to 12 strings.";
+                    break;
+                case ChordDiagramIssue::FretOutOfRange:
                     preview.code = "invalid-fingering";
                     preview.message = "Diagram fret lies outside -1..30.";
-                    return preview;
-                }
-                if (fret >= 0) {
-                    anySounding = true;
-                }
-                frets.push_back(static_cast<std::int8_t>(fret));
-            }
-            if (!anySounding) {
-                preview.code = "invalid-fingering";
-                preview.message = "Diagram must contain at least one sounding string.";
-                return preview;
-            }
-            diagram = ChordDiagram::ofFrets(std::move(frets));
-            if (request.baseFret) {
-                if (*request.baseFret < 1 || *request.baseFret > Tuning::kMaxFret) {
+                    break;
+                case ChordDiagramIssue::AllMuted:
+                    preview.code = "invalid-fingering";
+                    preview.message = "Diagram must contain at least one sounding string.";
+                    break;
+                case ChordDiagramIssue::BaseFretOutOfRange:
                     preview.code = "invalid-base-fret";
                     preview.message = "Base fret must lie in 1..30.";
-                    return preview;
+                    break;
+                case ChordDiagramIssue::StoppedFretBelowBaseFret:
+                    preview.code = "invalid-base-fret";
+                    preview.message = "Stopped fret lies below the requested base fret.";
+                    break;
                 }
-                for (const std::int8_t fret : diagram->frets) {
-                    if (fret > 0 && fret < *request.baseFret) {
-                        preview.code = "invalid-base-fret";
-                        preview.message = "Stopped fret lies below the requested base fret.";
-                        return preview;
-                    }
-                }
-                diagram->firstFret = static_cast<std::uint8_t>(*request.baseFret);
+                return preview;
             }
+            diagram = *built;
         }
         preview.symbol = ChordSymbol{.name = trimmedSymbol, .diagram = std::move(diagram)};
     }

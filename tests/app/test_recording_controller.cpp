@@ -1335,3 +1335,158 @@ TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings a
     CHECK_FALSE(controller.hasRecording());
     CHECK(controller.error().isEmpty());
 }
+
+TEST_CASE("RecordingController preserves intra-measure GP sync points and honors Windows drive / "
+          "explicit-folder relocation rules",
+          "[app][recording_controller]") {
+    TempDir temp("gp_sync_and_paths");
+    const std::filesystem::path wavPath = temp.root / "linked-take.wav";
+    const std::array onsets{0.2, 0.8};
+    const auto samples = makeTransientStereoSamples(kTestSampleRate, 1.5, onsets);
+    writeTestAudioFile(wavPath, AudioFileFormat::Wav, kTestSampleRate, samples);
+    const std::string wavBytes = readRawBytes(wavPath);
+
+    // 1. Embedded GP score with 2 bars: intra-measure sync point at bar 0 position 0.5,
+    //    downbeat at bar 1, end-of-song boundary at bar 2 position 0, and out-of-range
+    //    intra-measure point at bar 2 position 0.5 (which must be dropped).
+    const std::string intraMeasureGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Intra GP]]></Title></Score>
+  <BackingTrack>
+    <Name><![CDATA[Backing]]></Name>
+    <AssetId>0</AssetId>
+    <Enabled>true</Enabled>
+    <PlaybackState>Default</PlaybackState>
+  </BackingTrack>
+  <Assets>
+    <Asset id="0">
+      <EmbeddedFilePath><![CDATA[Assets/backing.wav]]></EmbeddedFilePath>
+      <EmbeddedFileStoredPath><![CDATA[Content/Assets/backing.wav]]></EmbeddedFileStoredPath>
+    </Asset>
+  </Assets>
+  <MasterTrack>
+    <Tracks>0</Tracks>
+    <Automations>
+      <Automation><Type>Tempo</Type><Bar>0</Bar><Position>0</Position><Value>120 2</Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>0</Bar><Position>0.5</Position><Value><SyncPointValue><Seconds>0.4</Seconds></SyncPointValue></Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>1</Bar><Position>0</Position><Value><SyncPointValue><Seconds>1.0</Seconds></SyncPointValue></Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>2</Bar><Position>0</Position><Value><SyncPointValue><Seconds>2.0</Seconds></SyncPointValue></Value></Automation>
+      <Automation><Type>SyncPoint</Type><Bar>2</Bar><Position>0.5</Position><Value><SyncPointValue><Seconds>2.5</Seconds></SyncPointValue></Value></Automation>
+    </Automations>
+  </MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars>
+    <MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>
+    <MasterBar><Time>4/4</Time><Bars>1</Bars></MasterBar>
+  </MasterBars>
+  <Bars>
+    <Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar>
+    <Bar id="1"><Clef>G2</Clef><Voices>1 -1 -1 -1</Voices></Bar>
+  </Bars>
+  <Voices>
+    <Voice id="0"><Beats>0</Beats></Voice>
+    <Voice id="1"><Beats>1</Beats></Voice>
+  </Voices>
+  <Beats>
+    <Beat id="0"><Rhythm ref="0"/></Beat>
+    <Beat id="1"><Rhythm ref="0"/></Beat>
+  </Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+    const std::filesystem::path intraGp = temp.root / "intra.gp";
+    const std::array<std::pair<std::string, std::string>, 2> intraEntries = {{
+        {"Content/score.gpif", intraMeasureGpif},
+        {"Content/Assets/backing.wav", wavBytes},
+    }};
+    writeStoredZipFile(intraGp, intraEntries);
+
+    ScoreDocument doc;
+    RecordingController controller;
+    openScore(doc, controller, intraGp);
+    controller.loadFromGuitarPro(pathToQString(intraGp));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+    CHECK(controller.settings().syncPoints ==
+          std::vector<RecordingSyncPoint>{
+              {.measure = 0, .recordingSeconds = 0.4, .position = 0.5},
+              {.measure = 1, .recordingSeconds = 1.0, .position = 0.0},
+              {.measure = 2, .recordingSeconds = 2.0, .position = 0.0},
+          });
+
+    // 2. Drive-relative Windows path ("C:linked-take.wav") relocates to linked-take.wav
+    //    beside the .gp score on every platform.
+    const std::string driveRelGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Drive Rel GP]]></Title></Score>
+  <BackingTrack>
+    <Name><![CDATA[Linked]]></Name>
+    <OriginalFilePath><![CDATA[C:linked-take.wav]]></OriginalFilePath>
+    <Enabled>true</Enabled>
+    <PlaybackState>Default</PlaybackState>
+  </BackingTrack>
+  <MasterTrack><Tracks>0</Tracks></MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars>
+  <Bars><Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars>
+  <Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>
+  <Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+    const std::filesystem::path driveRelGp = temp.root / "drive-rel.gp";
+    writeStoredZipFile(driveRelGp, std::array<std::pair<std::string, std::string>, 1>{
+                                       {{"Content/score.gpif", driveRelGpif}}});
+
+    controller.loadFromGuitarPro(pathToQString(driveRelGp));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    REQUIRE(controller.hasRecording());
+    CHECK(controller.error().isEmpty());
+    CHECK(std::filesystem::equivalent(
+        std::filesystem::path(controller.resolvedPath().toStdU16String()), wavPath));
+
+    // 3. Relative path with an explicit folder ("missing_sub\linked-take.wav") does not
+    //    silently relocate to linked-take.wav beside the .gp score when the folder is missing.
+    const std::string explicitFolderGpif = R"(<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <Score><Title><![CDATA[Explicit Folder GP]]></Title></Score>
+  <BackingTrack>
+    <Name><![CDATA[Linked]]></Name>
+    <OriginalFilePath><![CDATA[missing_sub\linked-take.wav]]></OriginalFilePath>
+    <Enabled>true</Enabled>
+    <PlaybackState>Default</PlaybackState>
+  </BackingTrack>
+  <MasterTrack><Tracks>0</Tracks></MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name><![CDATA[Piano]]></Name>
+      <Sounds><Sound><MIDI><Program>0</Program></MIDI></Sound></Sounds>
+      <Staves><Staff><Properties></Properties></Staff></Staves>
+    </Track>
+  </Tracks>
+  <MasterBars><MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar></MasterBars>
+  <Bars><Bar id="0"><Clef>G2</Clef><Voices>0 -1 -1 -1</Voices></Bar></Bars>
+  <Voices><Voice id="0"><Beats>0</Beats></Voice></Voices>
+  <Beats><Beat id="0"><Rhythm ref="0"/></Beat></Beats>
+  <Rhythms><Rhythm id="0"><NoteValue>Whole</NoteValue></Rhythm></Rhythms>
+</GPIF>)";
+    const std::filesystem::path explicitFolderGp = temp.root / "explicit-folder.gp";
+    writeStoredZipFile(explicitFolderGp, std::array<std::pair<std::string, std::string>, 1>{
+                                             {{"Content/score.gpif", explicitFolderGpif}}});
+
+    controller.loadFromGuitarPro(pathToQString(explicitFolderGp));
+    REQUIRE(settle([&] { return !controller.loading(); }));
+    CHECK_FALSE(controller.hasRecording());
+    CHECK_FALSE(controller.error().isEmpty());
+}

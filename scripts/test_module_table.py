@@ -78,10 +78,10 @@ class DifferencesAreFound(unittest.TestCase):
 
     def test_a_stale_table_in_contributing_and_a_stale_path_list_are_found_and_written_back(self) -> None:
         self.edit("CONTRIBUTING.md", "   | `src/audio/backend_sndfile`", "   | `src/audio/backend_gone`")
-        self.edit(".github/workflows/fuzz.yml", "      - src/io/**\n", "")
-        self.edit(".github/workflows/callgrind.yml", "|notation|", "|")
+        self.edit(".github/workflows/sanitize.yml", "      - src/update/**\n", "")
+        self.edit(".github/workflows/callgrind.yml", "      - src/notation/**\n", "")
         stale = {path.relative_to(self.root).as_posix() for path in table.expected_files(self.root)}
-        self.assertEqual(stale, {"CONTRIBUTING.md", ".github/workflows/fuzz.yml", ".github/workflows/callgrind.yml"})
+        self.assertEqual(stale, {"CONTRIBUTING.md", ".github/workflows/sanitize.yml", ".github/workflows/callgrind.yml"})
         for path, text in table.expected_files(self.root).items():
             path.write_text(text, encoding="utf-8")
         self.assertEqual(table.problems(self.root), [])
@@ -115,9 +115,9 @@ class WhatTheTableDerives(unittest.TestCase):
         files = {path.name: path.read_text(encoding="utf-8")
                  for path in (table.ROOT / ".github/workflows").glob("*.yml")}
         self.assertNotIn("src/app/**", files["sanitize.yml"])
+        self.assertNotIn("src/app/**", files["callgrind.yml"])
         self.assertIn("      - src/update/**\n", files["sanitize.yml"])
-        self.assertIn("src/notation/**", files["fuzz.yml"])
-        self.assertIn("src/(core|files|audio|io|notation|update|steps|chat|cli)/", files["callgrind.yml"])
+        self.assertIn("      - src/notation/**\n", files["callgrind.yml"])
 
     def test_a_new_module_is_one_row(self) -> None:
         row = table.Module("dsp", uses=("core",), never=("Qt", "JUCE"))

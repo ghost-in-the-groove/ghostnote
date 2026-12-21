@@ -4,10 +4,34 @@ name: callgrind
 # build for Linux (docs/lab-study.md, section 6; LAB-13): shared runners are
 # too noisy to time, while Callgrind repeats across runs and catches
 # instruction-count regressions against tests/cli/instruction_counts.json.
+# Runs on pushes to main touching CLI inputs and on demand, not on pull
+# requests (ADR-0475).
 on:
   push:
     branches: [main]
-  pull_request:
+    paths:
+      - src/core/**
+      - src/files/**
+      - src/audio/**
+      - src/io/**
+      - src/notation/**
+      - src/update/**
+      - src/steps/**
+      - src/chat/**
+      - src/cli/**
+      - tests/**/CMakeLists.txt
+      - tests/audio/make_test_soundfont.cpp
+      - tests/audio/test_soundfont.hpp
+      - tests/cli/instruction_counts.json
+      - tests/corpus/**
+      - cmake/**
+      - CMakeLists.txt
+      - CMakePresets.json
+      - vcpkg.json
+      - scripts/callgrind_costs.py
+      - scripts/test_callgrind_costs.py
+      - .github/workflows/callgrind.yml
+      - .github/actions/**
   workflow_dispatch:
     inputs:
       record:
@@ -35,43 +59,18 @@ jobs:
     name: callgrind-linux
     runs-on: ubuntu-24.04
     steps:
-      # A pull request's checkout is the commit merging it into its base, and
-      # its first parent is the base: the two hold what the pull request changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
-      # The counts are ghostnote-cli's, so a pull request that changes nothing
-      # the CLI is built from or runs on builds nothing: documentation
-      # (ADR-0282), the app and its tests leave them as they were (ADR-0367).
-      - name: What the pull request changes
-        id: changes
-        shell: bash
-        run: |
-          build=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            echo "$changed"
-            cli='^(src/(core|files|audio|io|notation|update|steps|chat|cli)/|tests/((.*/)?CMakeLists\.txt$|audio/make_test_soundfont\.cpp$|audio/test_soundfont\.hpp$|cli/instruction_counts\.json$|corpus/)|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|scripts/(test_)?callgrind_costs\.py$|\.github/workflows/callgrind\.yml$|\.github/actions/)'
-            if [ -n "$changed" ] && ! grep -qE "$cli" <<< "$changed"; then
-              build=false
-              echo "Nothing the CLI is built from or runs on changes: nothing to count." | tee -a "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-
-      - if: steps.changes.outputs.build == 'true'
-        uses: $/.github/actions/toolchain
+      - uses: $/.github/actions/toolchain
         with:
           ccache: "true"
 
       - name: Install Valgrind
-        if: steps.changes.outputs.build == 'true'
         run: sudo apt-get install -y --no-install-recommends valgrind
 
       - name: Restore ccache
-        if: steps.changes.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -79,12 +78,10 @@ jobs:
           restore-keys: ccache-callgrind-
 
       - name: Reset ccache statistics
-        if: steps.changes.outputs.build == 'true'
         run: ccache --zero-stats
 
       - name: Configure and build ghostnote-cli (release)
         id: build
-        if: steps.changes.outputs.build == 'true'
         run: |
           cmake --preset release -DGHOSTNOTE_BUILD_APP=OFF
           cmake --build --preset release --target ghostnote-cli ghostnote_make_test_soundfont
@@ -93,17 +90,15 @@ jobs:
         if: always() && steps.build.outcome != 'skipped'
         run: ccache --show-stats
 
-      # Only main saves a cache, which pull requests restore: caches saved by a
-      # pull request would serve no other branch and evict main's.
+      # Only main saves a cache, which future runs restore.
       - name: Save ccache
-        if: always() && github.event_name == 'push' && steps.changes.outputs.build == 'true'
+        if: always() && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-callgrind-${{ github.sha }}
 
       - name: Count instructions with Callgrind
-        if: steps.changes.outputs.build == 'true'
         env:
           RECORD_MODE: ${{ inputs.record }}
         run: |

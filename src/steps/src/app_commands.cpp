@@ -54,6 +54,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.insertMeasure", "insert-measures <at> [n]"),
     byStep("menu: Edit > Duplicate last measure", "copy <m> <m>, paste <at> insert"),
     byStep("menu: Edit > Repeat selection", "copy <m> <n>, paste <at> insert"),
+    byStep("menu: Edit > Name section", "section <m> [name]"),
     byStep("edit.deleteMeasure", "remove-measures <at>"),
     byStep("edit.addTrack", "add-track <preset> [at]"),
     byStep("edit.insertMode", "typing <insert|overwrite>"),

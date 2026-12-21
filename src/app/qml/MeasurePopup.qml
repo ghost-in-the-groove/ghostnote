@@ -13,6 +13,7 @@ import Ghostnote.App
 Sheet {
     id: root
 
+    signal nameSectionRequested()
     signal batchRequested()
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
@@ -1079,6 +1080,14 @@ Sheet {
                         scopeText: qsTr("Scope: All tracks · Starts at measure %1.")
                                        .arg(root.document.caretMeasure + 1)
 
+                        TextButton {
+                            visible: root.document.hasSelection
+                            text: qsTr("Name selected passage…")
+                            onClicked: {
+                                root.close();
+                                root.nameSectionRequested();
+                            }
+                        }
                         FieldLabel {
                             text: qsTr("Section name")
                         }

@@ -373,8 +373,8 @@ Item {
                                      || followX.running || refit.running || shownZoom !== zoom
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
-    readonly property bool sheetOpen: [explorerLoader, batchLoader, fillPreview, creditEditor, measurePopupLoader, chordPopupLoader, textPopupLoader,
-                                       lyricsPopupLoader]
+    readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor,
+                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
     /// width up to the reading zoom ("page", as a song opens), the page's
@@ -471,13 +471,18 @@ Item {
     // Each song keeps its place while another is shown (ADR-0160): where the
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
-    onDocumentChanged: {
-        rangeDrag.stop();
+    function cancelScoreEdits() {
+        rangeDrag?.stop();
         activeNoteDrag?.cancel();
         clearWritePreview();
-        batchLoader.active = false;
-        fillPreview.active = false;
-        creditEditor.active = false;
+        for (const popup of [sectionLoader, batchLoader, fillPreview, creditEditor]) {
+            if (popup)
+                popup.active = false;
+        }
+        dismissedEnd = false;
+    }
+    onDocumentChanged: {
+        cancelScoreEdits();
         pendingHold = null;
         returnBand = null;
         if (shownSong)
@@ -752,10 +757,10 @@ Item {
     Loader {
         id: fillPreview
         active: false
-        sourceComponent: Dialog {
-            parent: root
+        sourceComponent: AppDialog {
+            parent: Overlay.overlay
             anchors.centerIn: parent
-            modal: true
+            width: Math.min(420, parent ? parent.width : 420)
             focus: true
             standardButtons: Dialog.Ok | Dialog.Cancel
             onAccepted: {
@@ -828,7 +833,7 @@ Item {
 
         // A song just opened or started: typing goes to it.
         function onSourceChanged() {
-            creditEditor.active = false;
+            root.cancelScoreEdits();
             root.forceActiveFocus();
         }
         // Another track or view lays the pages out anew, maybe with another
@@ -1102,6 +1107,15 @@ Item {
             const scale = root.unit * root.shownZoom;
             const px = (x - left) / scale;
             const py = (y - root.pageY(page)) / scale;
+            // The loop endpoints sit over the outer edges of the number band.
+            if (numbersOnly && root.looping && root.chordAudio) {
+                for (const firstEnd of [true, false]) {
+                    const box = root.document.measureBox(page, firstEnd ? root.loopFirst : root.loopLast);
+                    if (box.width > 0 && Math.abs(px - box.x - (firstEnd ? 0 : box.width)) * scale <= 9
+                            && Math.abs(py - box.y + 1.3) * scale <= 9)
+                        return -1;
+                }
+            }
             const hit = scoreGestures.numberAt(page, px, py);
             return numbersOnly || hit >= 0 ? hit : scoreGestures.measureUnder(page, px, py);
         }
@@ -2439,7 +2453,7 @@ Item {
                                         }
                                         const credit = scoreGestures.creditUnder(sheet.index, x, y);
                                         if (credit >= 0 && leftClick.tapCount === 2) {
-                                            root.made(creditEditor).edit(credit, paper.mapToItem(root, x * scale, y * scale));
+                                            root.made(creditEditor)?.edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
                                     }
@@ -2548,6 +2562,20 @@ Item {
         }
     }
 
+    function nameSection() {
+        made(sectionLoader)?.request();
+    }
+
+    Loader {
+        id: sectionLoader
+        active: false
+        sourceComponent: SectionPassageDialog {
+            objectName: "nameSectionDialog"
+            document: root.document
+            onClosed: root.forceActiveFocus()
+        }
+    }
+
     function openMeasureBatch(mode: int) {
         made(batchLoader)?.request(mode);
     }
@@ -2556,6 +2584,7 @@ Item {
         id: batchLoader
         active: false
         sourceComponent: MeasureBatchDialog {
+            objectName: "measureBatchDialog"
             document: root.document
             onBatchApplied: root.reveal()
             onClosed: root.forceActiveFocus()
@@ -2569,6 +2598,7 @@ Item {
         active: false
         sourceComponent: MeasurePopup {
             id: measurePopup
+            onNameSectionRequested: root.nameSection()
             onBatchRequested: root.openMeasureBatch(0)
             objectName: "measurePopup"
             parent: root

@@ -178,6 +178,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ToolTipStyle.qml
     qml/ScoreBarline.qml
     qml/MeasureBatchDialog.qml
+    qml/SectionPassageDialog.qml
     qml/ScoreView.qml
     qml/EntryBar.qml
     qml/EntryGroup.qml

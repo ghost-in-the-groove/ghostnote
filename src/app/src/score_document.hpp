@@ -703,6 +703,8 @@ public:
     Q_INVOKABLE QString sectionAt(int measure) const;
     /// Names the section that starts at `measure`, trimmed, as one undo step
     /// ("Change section"); an empty name takes it off.
+    Q_INVOKABLE QVariantMap sectionPassage() const;
+    Q_INVOKABLE bool namePassage(const QString& name, bool replace);
     Q_INVOKABLE void setSection(int measure, const QString& name);
     /// Saves measures `first` to `last` as the loop `name`, trimmed, in place
     /// of one of that name (core::saveLoop(), ADR-0197), as one undo step

@@ -365,6 +365,8 @@ writes songs.
 - Click a voice badge to fill its gap with rests. In Preferences, choose
   whether Right can fill a gap or extend the song in Write. Preview the
   total before inserting measures or repeating a selection.
+- Name a selected passage and see where the section ends before
+  replacing an existing name.
 
 - Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,

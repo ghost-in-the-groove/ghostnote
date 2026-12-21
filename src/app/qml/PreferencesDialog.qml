@@ -331,6 +331,9 @@ AppDialog {
             return labelForId(scoreStyles, windowSettings.scoreStyle, scoreStyles[0].name);
         case "staffStroke":
             return labelForId(staffStrokes, windowSettings.staffStroke, staffStrokes[0].name);
+        case "horizontalReading":
+            return windowSettings.horizontalReading ? qsTranslate("ScoreOrientationMenu", "Horizontal")
+                                                    : qsTranslate("ScoreOrientationMenu", "Vertical");
         case "continuous":
             return windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view");
         case "scoreView":
@@ -2216,7 +2219,7 @@ AppDialog {
                 title: qsTr("Score layout mode")
                 scope: root.scopeWindow
                 valueText: root.windowSettings.continuous ? qsTr("Continuous view") : qsTr("Page view")
-                helpText: qsTr("Displays the open score either as separate pages or as one continuous vertical scroll.")
+                helpText: qsTr("Show separate pages or one continuous sheet.")
                 isDefault: !root.windowSettings.continuous
                 onResetRequested: root.windowSettings.continuous = false
 
@@ -2225,6 +2228,21 @@ AppDialog {
                     labels: [qsTr("Page view"), qsTr("Continuous view")]
                     currentIndex: root.windowSettings.continuous ? 1 : 0
                     onActivated: index => root.windowSettings.continuous = (index === 1)
+                }
+            }
+
+            PreferenceRow {
+                prefId: "horizontalReading"
+                scope: root.scopeWindow
+                isDefault: !root.windowSettings.horizontalReading
+                onResetRequested: root.windowSettings.horizontalReading = false
+
+                SegmentedControl {
+                    objectName: "prefControl-horizontalReading"
+                    labels: [qsTranslate("ScoreOrientationMenu", "Vertical"),
+                             qsTranslate("ScoreOrientationMenu", "Horizontal")]
+                    currentIndex: root.windowSettings.horizontalReading ? 1 : 0
+                    onActivated: index => root.windowSettings.horizontalReading = index === 1
                 }
             }
 

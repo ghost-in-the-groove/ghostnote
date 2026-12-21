@@ -2771,6 +2771,10 @@
         <source>The last system is stretched to the full width only when it is at least this full</source>
         <translation>El último sistema se estira a todo el ancho solo cuando está al menos así de lleno</translation>
     </message>
+    <message>
+        <source>Paper orientation</source>
+        <translation>Orientación del papel</translation>
+    </message>
 </context>
 <context>
     <name>LimiterView</name>
@@ -6334,10 +6338,6 @@
         <translation>Modo de vista de la partitura</translation>
     </message>
     <message>
-        <source>Displays the open score either as separate pages or as one continuous vertical scroll.</source>
-        <translation>Muestra la partitura abierta como páginas separadas o como un desplazamiento vertical continuo.</translation>
-    </message>
-    <message>
         <source>Inactive voice dimming</source>
         <translation>Atenuación de voces inactivas</translation>
     </message>
@@ -6649,6 +6649,10 @@
         <source>Choose the colours used by the active theme.</source>
         <translation>Elige los colores del tema activo.</translation>
     </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
 </context>
 <context>
     <name>PreferencesDialog</name>
@@ -6763,10 +6767,6 @@
     <message>
         <source>Page view</source>
         <translation>Vista de página</translation>
-    </message>
-    <message>
-        <source>Displays the open score either as separate pages or as one continuous vertical scroll.</source>
-        <translation>Muestra la partitura abierta como páginas separadas o como un desplazamiento vertical continuo.</translation>
     </message>
     <message>
         <source>Inactive voice dimming</source>
@@ -7696,6 +7696,10 @@
     <message>
         <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
         <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
+    </message>
+    <message>
+        <source>Show separate pages or one continuous sheet.</source>
+        <translation>Muestra páginas separadas o una hoja continua.</translation>
     </message>
 </context>
 <context>

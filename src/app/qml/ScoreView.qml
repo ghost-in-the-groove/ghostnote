@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pages of a score on a desk, or the strips of one endless page (the
-// continuous view), scrolled vertically and zoomed smoothly.
+// continuous view), scrolled vertically or horizontally and zoomed smoothly.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
@@ -210,10 +210,69 @@ Item {
     property real centre: 0
     property bool zooming: false
 
+    // Reading direction changes only the placement of existing display lists.
+    property WindowState settings: null
+    property bool horizontal: settings ? settings.horizontalReading : false
+    function readHorizontally(on: bool) {
+        if (settings)
+            settings.horizontalReading = on;
+        else
+            horizontal = on;
+    }
+    readonly property real stride: pageWidth + gap
+    readonly property real rowWidth: Math.max(0, (tops.length - 1) * stride - gap)
+    readonly property real firstLeft: (list.contentWidth - (horizontal ? rowWidth : pageWidth)) / 2
+    readonly property real tallest: {
+        if (!horizontal)
+            return 0;
+        if (!document.showsStrips)
+            return document.pageSize.height;
+        let height = 0;
+        for (let i = 1; i < tops.length; ++i)
+            height = Math.max(height, tops[i] - tops[i - 1]);
+        return height;
+    }
+
+    function pageX(page: int): real {
+        return firstLeft + (horizontal ? page * stride : 0);
+    }
+    function boundedX(x: real): real {
+        return Math.max(0, Math.min(list.contentWidth - list.width, x));
+    }
+    function updateCentre() {
+        if (zooming)
+            return;
+        centre = horizontal ? (list.contentX + list.width / 2 - firstLeft) / Math.max(1, stride)
+                            : pagesAt(list.contentY - list.originY + list.height / 2);
+    }
+    function restoreCentre() {
+        if (horizontal)
+            list.contentX = boundedX(firstLeft + centre * stride - list.width / 2);
+        else
+            list.contentY = list.originY + yAt(centre) - list.height / 2;
+    }
+    function orient() {
+        pendingHold = null;
+        returnBand = null;
+        list.cancelFlick();
+        scrollX.stop();
+        scrollY.stop();
+        followX.stop();
+        followY.stop();
+        list.contentX = horizontal ? boundedX(pageX(document.caretPage) - sideMargin) : 0;
+        list.contentY = -list.topMargin;
+        if (playing && followCursor)
+            followAgain();
+        else
+            revealCaret(true);
+        updateCentre();
+    }
+    onHorizontalChanged: Qt.callLater(orient)
+
     /// Where page `page` starts, in pixels from the top of the first; for
     /// pageCount, where the last ends and a gap after it.
     function pageY(page: int): real {
-        if (tops.length === 0)
+        if (horizontal || tops.length === 0)
             return 0;
         const at = Math.max(0, Math.min(page, tops.length - 1));
         return tops[at] * unit * shownZoom + at * gap;
@@ -358,18 +417,30 @@ Item {
     }
     function toTop() {
         heldAtTop = true;
+        if (horizontal)
+            list.contentX = 0;
         list.contentY = list.originY - list.topMargin;
     }
     /// Whether the view shows the top of the first page.
     function atTop(): bool {
-        return list.contentY <= list.originY - list.topMargin + 1;
+        return (!horizontal || list.contentX <= 1) && list.contentY <= list.originY - list.topMargin + 1;
     }
     /// Set when the zoom starts to change with the view at its top, or the
     /// view is sent there meanwhile: it then stays at the top, so that a song
     /// that opens, or a window that changes size, shows the title whole
     /// instead of zooming into the middle of what was in view.
     property bool heldAtTop: false
-    onZoomChanged: heldAtTop = atTop()
+    property bool keepCaretOnZoom: false
+    onZoomChanged: {
+        heldAtTop = atTop();
+        if (horizontal && !playing && document.caretPage >= 0) {
+            const point = caretPoint();
+            keepCaretOnZoom = point.x >= 0 && point.x <= list.width
+                              && point.y >= 0 && point.y <= list.height;
+        } else {
+            keepCaretOnZoom = false;
+        }
+    }
 
     // Each song keeps its place while another is shown (ADR-0160): where the
     // view's middle was, in pages, goes back to the middle when it shows again.
@@ -395,7 +466,7 @@ Item {
         }
         heldAtTop = false;
         centre = document.viewCentre;
-        list.contentY = list.originY + yAt(centre) - list.height / 2;
+        restoreCentre();
     }
 
     // Keyboard entry: the caret follows the keys and stays in view.
@@ -445,12 +516,14 @@ Item {
             y = top - margin;
         else if (bottom + margin > y + list.height)
             y = bottom + margin - list.height;
-        const left = list.originX + (list.contentWidth - pageWidth) / 2 + caret.x * scale;
+        const left = list.originX + pageX(page) + caret.x * scale;
         const right = left + caret.width * scale;
         if (left - margin < x)
             x = Math.max(list.originX, left - margin);
         else if (right + margin > x + list.width)
             x = right + margin - list.width;
+        x = boundedX(x);
+        y = Math.max(-list.topMargin, Math.min(list.contentHeight + list.bottomMargin - list.height, y));
         if (jump) {
             scrollY.stop();
             scrollX.stop();
@@ -465,7 +538,7 @@ Item {
         const scale = unit * shownZoom;
         const caret = document.caretRect;
         const page = document.caretPage;
-        const x = list.originX + (list.contentWidth - pageWidth) / 2 + caret.x * scale - list.contentX;
+        const x = list.originX + pageX(page) + caret.x * scale - list.contentX;
         const y = list.y + list.originY + pageY(page) + (caret.y + caret.height) * scale
                   - list.contentY;
         return Qt.point(x, y);
@@ -563,7 +636,7 @@ Item {
         const measure = symbol.measure ?? document.caretMeasure;
         if (track >= 0 && measure >= 0)
             document.caretToNote(track, staff, measure, 0, 0, 0);
-        const left = list.originX + (list.contentWidth - pageWidth) / 2 + box.x * scale
+        const left = list.originX + pageX(page) + box.x * scale
                      - list.contentX;
         const top = list.y + list.originY + pageY(page) + box.y * scale - list.contentY;
         const below = top + box.height * scale + 10;
@@ -597,6 +670,14 @@ Item {
         const count = tops.length - 1;
         if (count <= 0)
             return;
+        if (horizontal) {
+            const x = scrollX.running ? scrollX.to : list.contentX;
+            const at = Math.round((x - firstLeft + sideMargin) / Math.max(1, stride));
+            const page = Math.max(0, Math.min(count - 1, at + step));
+            scrolledByHand();
+            scrollTo(-list.topMargin, boundedX(pageX(page) - sideMargin));
+            return;
+        }
         const y = scrollY.running ? scrollY.to : list.contentY;
         const at = Math.floor(pagesAt(y + 1));
         const page = Math.max(0, Math.min(count - 1, step > 0 ? at + step : (
@@ -691,6 +772,10 @@ Item {
             if (root.zooming || root.pageHeight <= 0)
                 return;
             const scale = root.unit * root.shownZoom;
+            if (root.horizontal && pages !== 0) {
+                root.revealCaret(true);
+                return;
+            }
             const shift = spaces * scale + pages * root.gap;
             const caret = root.document.caretRect;
             const y = scrollY.running ? scrollY.to : (list.beforeClamp ?? list.contentY);
@@ -823,7 +908,7 @@ Item {
                 followY.start();
             }
         }
-        const x = (list.contentWidth - pageWidth) / 2 + cursor.x * scale;
+        const x = pageX(cursor.page) + cursor.x * scale;
         const left = followX.running ? followX.to : list.contentX;
         if (list.contentWidth > list.width && (x < left + 40 || x > left + list.width - 40)) {
             const to = Math.max(0, Math.min(list.contentWidth - list.width, x - list.width / 3));
@@ -858,13 +943,19 @@ Item {
         pendingHold = null;
         returnBand = null;
         zooming = true;
-        if (heldAtTop) {
-            list.contentY = list.originY - list.topMargin;
-            centre = pagesAt(list.contentY - list.originY + list.height / 2);
-        } else {
-            list.contentY = list.originY + yAt(centre) - list.height / 2;
-        }
+        if (heldAtTop)
+            toTop();
+        else
+            restoreCentre();
         zooming = false;
+        if (heldAtTop)
+            updateCentre();
+        if (horizontal && shownZoom === zoom) {
+            if (playing && followCursor)
+                follow();
+            else if (keepCaretOnZoom)
+                revealCaret(true);
+        }
     }
 
     DragHandler {
@@ -898,11 +989,17 @@ Item {
         // Keep the last valid loading range until its geometry settles.
         property real viewportHeight: 0
         readonly property real buffer: Math.min(root.pageHeight, viewportHeight)
+        // Change the delegate range only at a page boundary while panning.
+        readonly property int firstSheet: root.horizontal
+                ? Math.floor((contentX - root.firstLeft) / Math.max(1, root.stride)) - 1 : 0
+        readonly property int lastSheet: root.horizontal
+                ? Math.floor((contentX + width - root.firstLeft) / Math.max(1, root.stride)) + 1 : 0
         property int loadedFirst: 0
         property int loadedLast: -1
-        readonly property point loadedRange: Qt.point(
-            root.firstPageEndingAtOrAfter(contentY - buffer),
-            root.lastPageStartingAtOrBefore(contentY + viewportHeight + buffer))
+        readonly property point loadedRange: root.horizontal
+            ? Qt.point(Math.max(0, firstSheet), Math.min(root.tops.length - 2, lastSheet))
+            : Qt.point(root.firstPageEndingAtOrAfter(contentY - buffer),
+                       root.lastPageStartingAtOrBefore(contentY + viewportHeight + buffer))
         readonly property int firstLoadedPage: loadedRange.x
         readonly property int lastLoadedPage: loadedRange.y
 
@@ -938,12 +1035,13 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
-        contentWidth: Math.max(width, root.pageWidth + 2 * root.sideMargin)
+        contentWidth: Math.max(width, (root.horizontal ? root.rowWidth : root.pageWidth) + 2 * root.sideMargin)
         // Flickable clamps contentY synchronously when the final page goes
         // away. The caretHeld signal follows layoutChanged and needs the
         // position from before that clamp.
         property var beforeClamp: null
-        readonly property real span: Math.max(0, root.pageY(root.tops.length - 1) - root.gap)
+        readonly property real span: root.horizontal ? root.tallest * root.unit * root.shownZoom
+                                                     : Math.max(0, root.pageY(root.tops.length - 1) - root.gap)
         contentHeight: 0
         onSpanChanged: {
             beforeClamp = span < contentHeight && contentY > span + bottomMargin - height
@@ -952,13 +1050,36 @@ Item {
         }
 
         onContentYChanged: {
-            if (!root.zooming)
-                root.centre = root.pagesAt(contentY - originY + height / 2);
+            if (!root.horizontal)
+                root.updateCentre();
+        }
+        onContentXChanged: {
+            if (root.horizontal)
+                root.updateCentre();
+        }
+        onWidthChanged: {
+            if (root.horizontal)
+                root.updateCentre();
         }
         onHeightChanged: {
             if (height > 0) {
                 viewportHeight = height;
-                root.centre = root.pagesAt(contentY - originY + height / 2);
+                root.updateCentre();
+            }
+        }
+
+        WheelHandler {
+            enabled: root.horizontal
+            target: null
+            acceptedModifiers: Qt.NoModifier
+            onWheel: event => {
+                if (event.pixelDelta.x || event.pixelDelta.y || !event.angleDelta.y) {
+                    event.accepted = false;
+                    return;
+                }
+                root.scrolledByHand();
+                list.contentX = root.boundedX(list.contentX - event.angleDelta.y);
+                event.accepted = true;
             }
         }
 
@@ -973,19 +1094,27 @@ Item {
             onWheel: event => {
                 root.fit = "";
                 const mouse = point.position;
-                const line = root.pagesAt(list.contentY - list.originY + mouse.y);
-                const across = (list.contentX + mouse.x - list.contentWidth / 2) / root.shownZoom;
+                const x = list.contentX + mouse.x;
+                const y = list.contentY - list.originY + mouse.y;
+                // Keep fixed gaps out of the zoom factor on either axis.
+                const page = root.horizontal
+                             ? Math.max(0, Math.min(root.tops.length - 2,
+                                       Math.floor((x - root.firstLeft) / Math.max(1, root.stride)))) : 0;
+                const line = root.horizontal ? y / root.shownZoom : root.pagesAt(y);
+                const across = (x - (root.horizontal ? root.pageX(page) : list.contentWidth / 2))
+                               / root.shownZoom;
                 root.scrolledByHand();
                 root.putZoom(root.zoom * Math.pow(1.0015, event.angleDelta.y));
-                list.panTo(list.contentWidth / 2 + across * root.shownZoom - mouse.x,
-                           list.originY + root.yAt(line) - mouse.y);
+                const left = root.horizontal ? root.pageX(page) : list.contentWidth / 2;
+                const top = root.horizontal ? line * root.shownZoom : root.yAt(line);
+                list.panTo(left + across * root.shownZoom - mouse.x, list.originY + top - mouse.y);
             }
         }
         function panTo(x: real, y: real) {
             contentX = Math.max(originX, Math.min(originX + contentWidth - width, x));
             contentY = Math.max(originY - topMargin,
                                 Math.min(originY + contentHeight + bottomMargin - height, y));
-            root.centre = root.pagesAt(contentY - originY + height / 2);
+            root.updateCentre();
         }
 
         // A drag, a flick or the wheel: scrolled by hand.
@@ -1022,8 +1151,8 @@ Item {
             id: scroll
 
             visible: root.document.showsStrips && root.document.pageCount > 0
-            x: (list.contentWidth - root.pageWidth) / 2
-            width: root.pageWidth
+            x: root.firstLeft
+            width: root.horizontal ? root.rowWidth : root.pageWidth
             height: list.contentHeight
             radius: 2
             color: Theme.pageVeiled ? Theme.veiledPage : root.paper
@@ -1065,8 +1194,9 @@ Item {
                 readonly property bool arriving: root.pendingHold?.page === index
                 property bool loaded: false
 
+                x: loaded || arriving ? (root.horizontal ? root.pageX(index) : 0) : 0
                 y: loaded || arriving ? root.pageY(index) : 0
-                width: loaded || arriving ? list.contentWidth : 0
+                width: loaded || arriving ? (root.horizontal ? root.pageWidth : list.contentWidth) : 0
                 height: loaded || arriving ? root.pageExtent(index) : 0
 
                 function lastPainted(): Item {
@@ -2373,7 +2503,7 @@ Item {
         width: Math.max(4, 1.45 * scale)
         radius: 2
         color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.23 : 0.14)
-        x: root.cursorShown ? (list.contentWidth - root.pageWidth) / 2 + root.cursor.x * scale
+        x: root.cursorShown ? root.pageX(root.cursor.page) + root.cursor.x * scale
                               - width / 2 : 0
         readonly property int pageIndex: root.cursorShown ? root.cursor.page : -1
         readonly property rect bounds: pageIndex >= 0 && root.document.selectionRevision >= 0

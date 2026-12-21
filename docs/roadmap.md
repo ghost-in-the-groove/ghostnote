@@ -1228,7 +1228,9 @@ limits.
             pull request; the main window's tab order goes as it is read
             (ADR-0235)
       - [ ] Then checked by hand with a screen reader on each platform, and the
-            themes' contrast measured
+            themes' contrast measured (themes, palettes and pages measured and
+            verified in `tests/app/test_themes.cpp` and `docs/interface.md`;
+            manual screen-reader checks on Narrator, VoiceOver and Orca remain)
   - [ ] 1.0, once these checks pass and every task before Milestone 10,
         including [9A–9E](editor-plan.md), is done unless marked "After 1.0"
 

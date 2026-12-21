@@ -233,6 +233,38 @@ switch, a chip) wears `accentWash` with `accentInk` on it and a hairline of
 the same. Secondary text uses `inkSoft`, not a lowered opacity; disabled
 controls drop to 38 %, never further, so that they stay readable.
 
+### Measured contrast (WCAG 2.1)
+
+Measured in `tests/app/test_themes.cpp` across every theme, palette and page
+(every track hue in the palettes also meets 3.00 against `surface` and
+`tintText`):
+
+| Theme / palette | `ink` (`surface`/`bar`) | `inkSoft` (`surface`/`bar`) | `pearl` / `pearlSoft` (`night`) | `accentText` (`accent`) | `accentInk` (`surface`/`bar`/`accentWash`) | `dangerInk` (`surface`/`bar`/`dangerSurface`) | `successInk` (`surface`/`successWash`) | `warning` (`surface`) | `tintText` (`danger`/`solo`) | `gauge` min | `line` min | Disabled (38 %) min |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ghost Daylight (`ghostnote-light`) | 15.53 / 14.10 | 6.44 / 5.85 | 14.45 / 6.29 | 5.26 | 6.26 / 5.68 / 4.69 | 7.21 / 6.55 / 6.54 | 6.11 / 4.69 | 5.81 | 4.68 / 8.97 | 3.09 | 1.40 | 2.26 |
+| — Ocean (`ocean`) | 14.36 / 13.20 | 6.08 / 5.59 | 13.23 / 5.94 | 5.43 | 6.08 / 5.58 / 4.64 | — | — | — | — | 3.01 | 1.39 | 2.21 |
+| — Jade (`jade`) | 12.68 / 11.45 | 6.30 / 5.68 | 12.45 / 5.70 | 5.49 | 6.77 / 6.11 / 5.04 | — | — | — | — | 3.05 | 1.37 | 2.12 |
+| — Coral (`coral`) | 13.81 / 12.79 | 6.32 / 5.85 | 12.69 / 5.76 | 5.44 | 6.26 / 5.79 / 4.73 | — | — | — | — | 3.10 | 1.43 | 2.19 |
+| Sepia (`sepia`) | 13.92 / 12.73 | 6.13 / 5.61 | 13.82 / 6.15 | 6.74 | 6.78 / 6.20 / 5.13 | 7.19 / 6.58 / 6.40 | 6.43 / 4.84 | 5.50 | 4.59 / 7.49 | 3.03 | 1.37 | 2.21 |
+| — Clay (`clay`) | 12.80 / 11.30 | 6.40 / 5.65 | 13.29 / 5.97 | 5.69 | 6.64 / 5.86 / 4.84 | — | — | — | — | 3.05 | 1.40 | 2.13 |
+| — Olive (`olive`) | 12.63 / 11.41 | 6.26 / 5.65 | 12.42 / 5.74 | 5.36 | 6.39 / 5.77 / 4.82 | — | — | — | — | 3.03 | 1.45 | 2.11 |
+| — Burgundy (`burgundy`) | 13.37 / 11.48 | 6.57 / 5.64 | 14.05 / 6.13 | 8.08 | 9.32 / 8.00 / 6.41 | — | — | — | — | 3.05 | 1.43 | 2.15 |
+| Ghost Midnight (`ghostnote-dark`) | 11.97 / 14.30 | 5.94 / 7.10 | 15.36 / 6.53 | 5.57 | 7.30 / 8.73 / 4.54 | 8.38 / 10.01 / 8.57 | 8.25 / 5.15 | 8.02 | 4.68 / 8.97 | 3.70 | 1.37 | 3.04 |
+| — Glacier (`glacier`) | 11.87 / 14.79 | 6.93 / 8.64 | 15.82 / 6.63 | 9.06 | 8.05 / 10.03 / 4.77 | — | — | — | — | 4.23 | 1.64 | 3.06 |
+| — Aurora (`aurora`) | 12.33 / 15.15 | 7.01 / 8.62 | 15.78 / 6.62 | 11.14 | 9.24 / 11.36 / 5.23 | — | — | — | — | 4.26 | 1.59 | 3.13 |
+| — Neon (`neon`) | 12.84 / 15.01 | 6.76 / 7.90 | 15.86 / 6.63 | 8.22 | 7.33 / 8.57 / 4.56 | — | — | — | — | 4.11 | 1.39 | 3.15 |
+| High contrast (`high-contrast`) | 18.42 / 19.68 | 13.05 / 13.94 | 21.00 / 7.85 | 14.88 | 13.05 / 13.94 / 7.49 | 9.67 / 10.33 / 8.43 | 10.57 / 6.55 | 10.07 | 7.09 / 10.23 | 6.87 | 5.70 | 3.52 |
+| — Cyan (`cyan`) | 17.33 / 19.25 | 15.97 / 17.74 | 21.00 / 7.85 | 14.67 | 12.11 / 13.45 / 6.85 | — | — | — | — | 8.32 | 7.41 | 3.53 |
+| — Lime (`lime`) | 17.36 / 19.24 | 16.15 / 17.90 | 21.00 / 7.85 | 17.27 | 14.28 / 15.82 / 7.58 | — | — | — | — | 8.41 | 7.80 | 3.55 |
+| — Pink (`pink`) | 18.92 / 19.83 | 16.62 / 17.43 | 21.00 / 7.85 | 9.33 | 8.41 / 8.81 / 5.60 | — | — | — | — | 8.39 | 7.61 | 3.48 |
+
+| Page | `ink` (`paper`) | `staff` (`paper`) | `accentInk` (`paper`) | `accentText` (`accent`) | `warning` (`paper`) | `playbackInk` (`paper`) | Veiled (`ink`/`staff`/`accentInk`/`warning`/`playbackInk`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| White (`white`) | 21.00 | 5.38 | 6.47 | 5.26 | 6.01 | 5.75 | 14.83 / 3.80 / 4.57 / 4.24 / 4.06 |
+| Cream (`cream`) | 14.64 | 5.06 | 7.13 | 6.74 | 5.79 | 5.33 | 10.37 / 3.58 / 5.05 / 4.10 / 3.78 |
+| Dark (`dark`) | 10.54 | 4.53 | 5.53 | 5.57 | 7.46 | 7.96 | — |
+| Black (`black`) | 17.40 | 9.98 | 12.33 | 14.88 | 9.52 | 10.53 | — |
+
 ## Sizes and timings
 
 | Name | Value | For |

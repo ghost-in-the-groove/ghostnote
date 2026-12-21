@@ -90,3 +90,27 @@ TEST_CASE("app.alt dragging empty space inserts a copy before the destination") 
     document.undo();
     REQUIRE(document.measureCount() == count);
 }
+
+TEST_CASE("app.score properties change just the picked chord note") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
+    waitForPage(doc);
+    const auto chord = [&] {
+        return doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats.front().notes;
+    };
+    const auto before = chord();
+    REQUIRE(before.size() == 2);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.editPickedNote(QStringLiteral("staccato"));
+    CHECK(chord()[0].effects.staccato);
+    CHECK(chord()[1] == before[1]);
+    doc.undo();
+    CHECK(chord() == before);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.editPickedNote(QStringLiteral("dynamic"), 6);
+    CHECK(chord()[0].effects.dynamic == core::Dynamic::FF);
+    CHECK(chord()[1] == before[1]);
+}

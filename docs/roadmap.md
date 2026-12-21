@@ -2105,7 +2105,7 @@ Let a player edit what they see and hear the selected passage. See the
 - [x] [SE-01](editor-plan.md#se-01-show-select-and-write-as-distinct-tools) Show Select and Write as distinct tools
 - [x] [SE-02](editor-plan.md#se-02-explain-replace-and-insert-at-the-point-of-entry) Explain Replace and Insert at the point of entry
 - [x] [SE-03](editor-plan.md#se-03-add-r-as-a-shortcut-for-a-rest) Add R as a shortcut for a rest
-- [ ] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
+- [x] [SE-04](editor-plan.md#se-04-select-notes-and-open-their-properties) Select notes and open their properties
 - [ ] [SE-05](editor-plan.md#se-05-preview-and-change-pitch-by-vertical-drag) Preview and change pitch by vertical drag
 - [ ] [SE-06](editor-plan.md#se-06-move-a-note-in-time-by-horizontal-drag) Move a note in time by horizontal drag
 - [ ] [SE-07](editor-plan.md#se-07-select-a-range-from-the-measure-numbers) Select a range from the measure numbers

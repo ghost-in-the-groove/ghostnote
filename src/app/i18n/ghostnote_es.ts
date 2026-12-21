@@ -8787,6 +8787,22 @@
         <source>Voice %1</source>
         <translation>Voz %1</translation>
     </message>
+    <message>
+        <source>Toggle vibrato</source>
+        <translation>Alternar vibrato</translation>
+    </message>
+    <message>
+        <source>Toggle staccato</source>
+        <translation>Alternar staccato</translation>
+    </message>
+    <message>
+        <source>Toggle accent</source>
+        <translation>Alternar acento</translation>
+    </message>
+    <message>
+        <source>Note dynamics</source>
+        <translation>Dinámica de la nota</translation>
+    </message>
 </context>
 <context>
     <name>SignatureFields</name>

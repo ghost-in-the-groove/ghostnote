@@ -2054,6 +2054,8 @@ Item {
                                         return;
                                     }
                                     if (root.notesByClick) {
+                                        if (leftClick.tapCount > 1)
+                                            return;
                                         const place = root.document.notePlaceAt(sheet.index, x, y);
                                         if (place.written !== undefined
                                                 && root.document.placeCaret(sheet.index, x, y)) {
@@ -2120,6 +2122,30 @@ Item {
             AppMenuItem {
                 text: noteMenu.title
                 enabled: false
+            }
+            AppMenu {
+                title: qsTr("Note dynamics")
+                Repeater {
+                    model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+                    delegate: AppMenuItem {
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        onTriggered: root.document.editPickedNote("dynamic", index)
+                    }
+                }
+            }
+            AppMenuItem {
+                text: qsTr("Toggle accent")
+                onTriggered: root.document.editPickedNote("accent")
+            }
+            AppMenuItem {
+                text: qsTr("Toggle staccato")
+                onTriggered: root.document.editPickedNote("staccato")
+            }
+            AppMenuItem {
+                text: qsTr("Toggle vibrato")
+                onTriggered: root.document.editPickedNote("vibrato")
             }
             AppMenuItem {
                 command: "roll.transposeUp"

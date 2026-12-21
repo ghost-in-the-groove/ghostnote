@@ -5558,6 +5558,41 @@ void ScoreDocument::setRollSelection(std::vector<core::RollNoteRef> notes) {
     selectionMoved();
 }
 
+void ScoreDocument::editPickedNote(const QString& property, int value) {
+    if (!document_ || rollSelection_.size() != 1) {
+        return;
+    }
+    const auto ref = rollSelection_.front();
+    const auto& song = document_->song();
+    const auto* original = rollNoteAt(song, ref);
+    if (!original) {
+        return;
+    }
+    auto content = song.track(ref.track).staff(ref.staff).measure(ref.measure);
+    auto& fx = content.voices[ref.voice].beats[ref.beat].notes[ref.note].effects;
+    if (property == QStringLiteral("dynamic") && value >= 0 &&
+        value <= static_cast<int>(core::Dynamic::FFF)) {
+        fx.dynamic = static_cast<core::Dynamic>(value);
+    } else if (property == QStringLiteral("staccato")) {
+        fx.staccato = !fx.staccato;
+        if (fx.staccato) {
+            fx.staccatissimo = false;
+        }
+    } else if (property == QStringLiteral("accent")) {
+        fx.accent = fx.accent == core::Accent::None ? core::Accent::Accent : core::Accent::None;
+    } else if (property == QStringLiteral("vibrato")) {
+        fx.vibrato =
+            fx.vibrato == core::Vibrato::None ? core::Vibrato::Slight : core::Vibrato::None;
+    }
+    if (fx == original->effects) {
+        return;
+    }
+    endTyping();
+    RollSelectionScope guard(this);
+    execute(std::make_unique<core::ReplaceMeasure>(ref.track, ref.staff, ref.measure,
+                                                   std::move(content), "Change note properties"));
+}
+
 void ScoreDocument::clearRollSelection() {
     if (clearRollSelectionInternal()) {
         selectionMoved();

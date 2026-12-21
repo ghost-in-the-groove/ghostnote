@@ -502,3 +502,5 @@ run with `python scripts/ghostnote.py bench`.
 ## Score editing
 
 Select and Write share the Notes by click command. Escape first clears the preview and then returns to Select without changing the insertion mode.
+
+SE-04. Double-click a selected note to edit its own dynamics, accent, staccato and vibrato. A second click in Write does not enter a second note.

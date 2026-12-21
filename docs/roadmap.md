@@ -1800,10 +1800,9 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
         has the same, into the same rig the board shows, the rest told (ADR-0433;
         the sounds a Sound automation switches to wait for the rig changes)
-- [ ] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
+- [x] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
       hold and release, a trigger filtered to the pick's attack; or opened by
-      the score's own notes, which no noise can fool (both done, ADR-0427, but
-      for the filter on the trigger)
+      the score's own notes, which no noise can fool (ADR-0427)
 - [x] Drives on the saturation core: overdrive and distortion (the drive,
       ADR-0203), fuzz (ADR-0411)
 - [x] Wahs: one filter swept by the pedal's position
@@ -2078,7 +2077,7 @@ Give the score more room and make the controls easy to find. See the
 [window and settings plan](editor-plan.md#9b-interface-and-usability).
 
 - [x] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
-- [ ] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
+- [x] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
 - [ ] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track
 - [x] [UX-04](editor-plan.md#ux-04-make-track-rows-compact-and-resizable) Make track rows compact and resizable
 - [x] [UX-05](editor-plan.md#ux-05-give-the-master-a-fixed-place) Give the master a fixed place

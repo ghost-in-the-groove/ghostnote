@@ -815,7 +815,7 @@ TEST_CASE("Preferences dialog: UX-14 general, appearance, editor, score, shortcu
         visualChild(window->contentItem(), QStringLiteral("appearanceScopeNote"));
     REQUIRE(appearanceNote != nullptr);
     CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Layout settings")));
-    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("Song and track")));
+    CHECK(appearanceNote->property("text").toString().contains(QStringLiteral("View ▸ Track")));
 
     auto* lightPageControl =
         visualChild(window->contentItem(), QStringLiteral("prefControl-lightThemePage"));

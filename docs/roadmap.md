@@ -14,7 +14,8 @@ the ones it needs, and the translations and the last checks at the end.
 Within a step, take the tasks in the order they have below. The
 [editor plan](editor-plan.md) adds Milestones 9A through 9E on 2026-12-13.
 All five are required for 1.0. Their letters preserve the numbers of the
-post-release milestones.
+post-release milestones. Milestone 9F, sampled libraries, joined on
+2026-12-21 (ADR-0473).
 
 1. **Foundations**, before four large panels are added, so that each is
    measured and built against the app as it is:
@@ -79,7 +80,9 @@ post-release milestones.
    once the new panels' strings and commands are in; the resource study's
    findings of low impact, and the smaller tasks found beside it (Milestone 5:
    saving at its edges, the first page before the sequence); Guitar Pro and
-   MusicXML files opened with nothing lost; the screen-reader checks; the
+   MusicXML files opened with nothing lost; sampled libraries played whole
+   (Milestone 9F, its tasks before 1.0), which need none of the steps above
+   and can be taken beside them, one at a time; the screen-reader checks; the
    packages installed, upgraded and removed as a person does, on the systems
    named (The lab); the update dialog's links built, not taken, and the
    packages signed or why not said (Security); the whole app measured again
@@ -2180,6 +2183,133 @@ See the [chord plan](editor-plan.md#9e-chord-explorer-and-harmony).
 - [x] [CH-13](editor-plan.md#ch-13-apply-a-strum-or-arpeggio) Apply a strum or arpeggio
 - [x] [CH-14](editor-plan.md#ch-14-keep-favourite-chords-and-personal-libraries) Keep favourite chords and personal libraries
 - [ ] [CH-15](editor-plan.md#ch-15-verify-the-complete-writing-workflow) Verify the complete writing workflow
+
+## Milestone 9F - Sampled libraries: SFZ in full and Decent Sampler
+
+The free libraries a player can download, heard as their makers meant: pianos,
+orchestras and drum kits written in SFZ, not only guitars, and the presets
+made for Decent Sampler, all through Ghostnote's one sampler. The decisions,
+what each format's words become and the order of the pull requests:
+[ADR-0473](adr/0473-sampled-libraries-sfz-in-full-and-decent-sampler.md).
+Every task records how many regions of the reference libraries are played
+whole before and after it; the libraries themselves never enter the
+repository. Every reader is bounded and fuzzed from its first pull request.
+
+### Measure, and make room for a second format
+
+- [ ] **SL-01** Count the regions played whole. `ghostnote-cli` reports, for
+      an instrument, how many regions play as written and, for each opcode
+      not played, how many regions it touches. A sweep prints one table for a
+      folder of libraries. Name the reference set and commit its totals.
+- [ ] **SL-24** Count idle opcodes apart: one that changes nothing at the
+      standing controller values (a vibrato on a wheel at rest) counts as
+      played and is reported by name. The first sweep found 0.4 % of the
+      reference set's regions played whole without this.
+- [ ] **SL-27** Includes as libraries write them: the budget counts the
+      files a program reaches apart from its `#include` lines, each file read
+      once, so the full drum kits of the reference set open.
+- [ ] **SL-02** One sampler, several readers. The region and the bank take
+      names of their own, apart from the SFZ text. A bank loads from a
+      folder, an archive or recordings in memory through one interface, with
+      the decoder passed in and the budgets in one place. No change in sound:
+      the renders of the tests are identical before and after.
+- [ ] **SL-03** `ghostnote-cli instrument FILE` and `--instrument
+      [PLACE=]FILE` replace `sfz` and `--sfz`; the app says "sampled
+      instrument". No alias is kept.
+- [ ] **SL-04** A sampled instrument named by one track (with RSE-07): the
+      library's name and the preset's path, never a path of the machine;
+      saved in the native format; an edit step and one undo step; the player
+      and the renderer resolve it alike. A song opened without the library
+      keeps the choice, plays through the place below and says so.
+
+### SFZ in full
+
+- [ ] **SL-05** Stereo. A stereo sample stays stereo when its channels
+      differ; `pan`, `width`, `position`. A library with neither keeps the
+      mono voice at its cost of today, measured.
+- [ ] **SL-06** Samples kept at the width they were recorded, 16-bit or
+      float, the budget counted in bytes as kept. Measure each reference
+      library's size and the peak while it opens, and decide from the
+      figures whether streaming from disk (SL-23) is needed before 1.0.
+- [ ] **SL-07** Filters: `fil_type`, `cutoff`, `resonance`, key and velocity
+      tracking, the filter envelope, the second filter and the three
+      `eqN` peaks, on the equaliser's state-variable core, made only for the
+      regions that ask. A stereo voice with one filter costs at most twice a
+      mono one.
+- [ ] **SL-08** Layers that fade into each other by velocity and key
+      (`xfin_`, `xfout_`, their curves), envelope shapes, and velocity moving
+      pitch and envelope times.
+- [ ] **SL-09** Chance and time: `delay`, `delay_random`, `offset_random`,
+      `pitch_random`, `amp_random`, from a generator seeded per track, so a
+      song renders the same samples twice.
+- [ ] **SL-10** Which region plays and how many: `sw_previous` and its kin,
+      `loprog`/`hiprog`, `on_loccN`, `note_polyphony`, `polyphony`,
+      `loop_crossfade`, `direction`, exclusive groups as sets, and up to 256
+      voices with the quietest released one taken first.
+- [ ] **SL-11** A sampled kit for the percussion tracks: a fourth place,
+      `percussion`. A stroke picks its key (ADR-0458), an open or closed
+      hi-hat sets the kit's controller for that note, chokes are the kit's
+      own groups.
+- [ ] **SL-12** AIFF samples through a bounded reader of Ghostnote's own,
+      fuzzed; Ogg Vorbis samples through the libsndfile backend.
+- [ ] **SL-25** LFOs and envelopes at the standing controller values: pitch,
+      volume, amplitude, cutoff and pan, each voice its own, with `<curve>`
+      and `_curveccN`; Decent Sampler's modulators into the same stage. A
+      vibrato that is always on stays; one on a wheel waits for the score.
+- [ ] **SL-26** The library's way first: for each technique the score asks
+      for, the library's recorded samples, then its own control, then
+      Ghostnote's imitation, never two at once. A vibrato mark picks the
+      library's vibrato articulation, else deepens its LFO for that note to
+      at least Ghostnote's depth for the mark's width, else plays Ghostnote's
+      own with the library's held still. Bends, slides and the mix stay
+      Ghostnote's.
+
+### Decent Sampler presets
+
+- [ ] **SL-13** Read a `.dspreset` in its folder into the same regions:
+      mapping, loops, tuning, volume and pan across the three levels, the
+      envelope, triggers, round robins and controller gates. A backend of its
+      own with its row in the module table. What a preset holds that is not
+      played is reported by name. XML within a budget; a fuzzer; each mapping
+      tested against the same instrument written as SFZ.
+- [ ] **SL-14** A library in one file: a `.dslibrary` read in place through
+      the bounded archive reader, nothing unpacked to disk. Its
+      `DSLibraryInfo.xml` names the presets, which the scan of sound
+      libraries lists.
+- [ ] **SL-15** Tags that silence and limit each other, their volume, true
+      legato samples, envelope curves and loop crossfades from a preset.
+- [ ] **SL-16** The starting values of a preset's panel applied through
+      their bindings when it loads. The panel itself is never drawn.
+- [ ] **SL-17** A group's filters and gain played in the voice. The preset's
+      own effects offered as effects of the track's chain when the
+      instrument is chosen for a track, in the same undo step; what has no
+      counterpart named.
+
+### In the app, and proved
+
+- [ ] **SL-18** A track's sound lists the instruments of the libraries
+      found, previews one and says what it loses (with RSE-09). Cancelling a
+      preview restores the old sound.
+- [ ] **SL-19** For players: what plays and what does not, where free
+      libraries are found and what they take in memory. The voice's cost,
+      the opening times and the peaks in `docs/performance.md`. At least
+      95 % of the reference set's regions played whole (idle opcodes counting
+      as played), the rest named with their counts.
+
+### After 1.0
+
+- [ ] **SL-20** After 1.0: controllers that move while a note sounds. The
+      sustain pedal reaches the library (`sustain_sw`, pedal samples), a
+      track's dynamics reach the controller a library names for them,
+      smoothed.
+- [ ] **SL-21** After 1.0: the modulation of SL-25 follows a moving
+      controller, with Decent Sampler's controller bindings.
+- [ ] **SL-22** After 1.0: a library's named controls listed, set per track,
+      kept with the song and shown as plain sliders and choices; a technique
+      pointed at a control by hand when the library's names are not found.
+- [ ] **SL-23** After 1.0, unless SL-06's figures say before: samples
+      streamed from disk, a head of each in memory and the rest handed to the
+      voice without a lock.
 
 ## Milestone 10 - VST3 and LV2 (after 1.0)
 

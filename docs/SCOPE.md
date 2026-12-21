@@ -51,6 +51,11 @@ guitar tablature and scores, on Windows, macOS and Linux.
   (hammer-on/pull-off), palm mute, dead notes, harmonics. Requires a free SFZ
   guitar library with a compatible licence (milestone 4 task); fallback:
   articulations simulated on SF2.
+- Sampled libraries beyond guitars: SFZ in full (stereo, filters, layers
+  that fade, LFOs, drum kits) and Decent Sampler presets through the same
+  sampler, each technique played the library's way first, and an instrument
+  chosen for one track (ADR-0473; 2026-12-21). Controllers that move during
+  a note and a library's own controls come after 1.0.
 - Basic mixer: volume, pan, mute, solo per track.
 - Mixing effects of Ghostnote's own: EQ, compressor, saturation, reverb and delay
   on send buses, a master limiter, a transient shaper, utility and meters

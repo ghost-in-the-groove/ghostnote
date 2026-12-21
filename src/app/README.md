@@ -512,3 +512,5 @@ SE-06. Horizontal drags keep pitch fixed and show the measure, offset and tied d
 SE-07. Drag a measure number or Shift-click another number to extend a range. The viewport scrolls at its edges and the timeline shades each played occurrence of the selection.
 
 SE-08. Ctrl or Alt with a drag copies the note. Hold Shift too for its chord. Drag a selected measure number with Ctrl to insert the range before the destination without replacing the clipboard.
+
+SE-09. The transport loop button uses the selection when no loop is active. The Edit menu also offers Loop selection. Timeline handles use played occurrences, leaving named loops unchanged.

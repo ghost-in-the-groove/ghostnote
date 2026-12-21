@@ -60,6 +60,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("edit.secondDigitShort", "settings"),
     inWindow("edit.secondDigitLong", "settings"),
     inWindow("edit.secondDigitUntilKey", "settings"),
+    inWindow("menu: Edit > Loop selection", "playing", "play"),
     byStep("edit.fillWithRests", "fill-rests <track> <first> [last]"),
     byStep("edit.chooseFrets", "fretting [measures <m> <n>] [tracks <t>...]", "fretting"),
     inWindow("edit.measureIssues", "view", "find --issues"),

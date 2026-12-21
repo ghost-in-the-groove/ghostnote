@@ -111,3 +111,20 @@ TEST_CASE("named loops: a loop's seconds, from the first time its first measure 
     CHECK(score.loopSpan(7, 8).isEmpty());
     CHECK(score.loopSpan(-1, 2).isEmpty());
 }
+
+TEST_CASE("app.score timeline loop preserves the second occurrence and saved ranges") {
+    SongToEdit song("new");
+    auto& score = song.score;
+    score.setRepeats(0, {{QStringLiteral("start"), true}, {QStringLiteral("times"), 2}});
+    REQUIRE(song.laidOut());
+    score.saveLoop(QStringLiteral("Verse"), 1, 2);
+    const auto saved = loops(score);
+    const auto span = score.playedLoopSpan(1, 1);
+    REQUIRE(span.size() == 2);
+    CHECK(score.measureAt(span[0].toDouble()) == 0);
+    CHECK(span[0].toDouble() > 0);
+    CHECK(span[1].toDouble() > span[0].toDouble());
+    CHECK(score.playedLoopSpan(2, 1).isEmpty());
+    CHECK(score.playedLoopSpan(-1, 0).isEmpty());
+    CHECK(loops(score) == saved);
+}

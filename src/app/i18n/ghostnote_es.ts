@@ -4873,6 +4873,10 @@
         <source>“%1” was not saved. The song is still open. Choose another name or folder.</source>
         <translation>No se guardó «%1». La canción sigue abierta. Elige otro nombre o carpeta.</translation>
     </message>
+    <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -6224,6 +6228,10 @@
     <message>
         <source>Mark an A–B loop to start</source>
         <translation>Marca un bucle A–B para empezar</translation>
+    </message>
+    <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
     </message>
 </context>
 <context>

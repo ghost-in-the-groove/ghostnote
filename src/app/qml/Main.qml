@@ -4622,6 +4622,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     visible: window.panelVisible("tuner")
                     opened: window.showTuner
+                    playback: audio
                     remember: window.rememberSettings
                     document: score
                     onCloseRequested: window.showTuner = false

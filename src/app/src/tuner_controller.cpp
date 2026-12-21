@@ -21,6 +21,7 @@
 #include <cmath>
 #include <exception>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -70,6 +71,10 @@ TunerController::TunerController(InputMaker makeInput, QObject* parent)
     using namespace std::chrono_literals;
     pollTimer_.setInterval(30ms);
     connect(&pollTimer_, &QTimer::timeout, this, &TunerController::poll);
+    connect(this, &TunerController::readingChanged, this, &TunerController::targetChanged);
+    connect(this, &TunerController::selectionChanged, this, &TunerController::targetChanged);
+    connect(this, &TunerController::tuningChanged, this, &TunerController::targetChanged);
+    connect(this, &TunerController::a4Changed, this, &TunerController::targetChanged);
     applyOptions();
 }
 
@@ -146,9 +151,11 @@ std::optional<Tuning> TunerController::tuningAt(int index) const {
 
 void TunerController::setTuning(int index) {
     const int last = presetCount() + (trackTuning_ ? 1 : 0);
-    if (tuning_ == index || index < 0 || index > last) {
+    if ((tuning_ == index && !custom_) || index < 0 || index > last) {
         return;
     }
+    custom_.reset();
+    setSelectedString(-1);
     tuning_ = index;
     applyOptions();
     emit tuningChanged();
@@ -177,9 +184,51 @@ void TunerController::showTuning(const QString& notes, const QString& track) {
         trackName_ = track;
         emit tuningLabelsChanged();
     }
+    custom_.reset();
+    setSelectedString(-1);
     tuning_ = presetCount() + 1;
     applyOptions();
     emit tuningChanged();
+}
+
+void TunerController::setSelectedString(int index) {
+    if (index >= -1 && index < stringNames_.size() && index != selectedString_) {
+        selectedString_ = index;
+        emit selectionChanged();
+    }
+}
+
+bool TunerController::setStringNotes(const QStringList& notes) {
+    if (notes.size() != stringNames_.size() || notes.isEmpty()) {
+        return false;
+    }
+    auto text = notes.join(QLatin1Char(' '));
+    text.replace(QChar(0x266F), QLatin1Char('#')).replace(QChar(0x266D), QLatin1Char('b'));
+    const auto parsed = Tuning::parse(text.toStdString());
+    if (!parsed || parsed->stringCount() != notes.size()) {
+        return false;
+    }
+    custom_ = parsed == tuningAt(tuning_) ? std::nullopt : parsed;
+    applyOptions();
+    emit tuningChanged();
+    return true;
+}
+
+double TunerController::stringHz(int index) const {
+    if (!current_ || index < 0 || index >= current_->stringCount()) {
+        return 0.0;
+    }
+    return current_->openString(current_->stringCount() - index).frequency(a4_);
+}
+
+double TunerController::targetHz() const {
+    if (selectedString_ >= 0) {
+        return stringHz(selectedString_);
+    }
+    if (!hasReading_) {
+        return a4_;
+    }
+    return stringIndex_ >= 0 ? stringHz(stringIndex_) : frequency_ * std::exp2(-cents_ / 1200.0);
 }
 
 void TunerController::setA4(int hz) {
@@ -349,7 +398,9 @@ void TunerController::poll() {
         applyOptions();
     }
     bool changed = false;
+    std::size_t latest = 0;
     for (std::size_t got = input_->read(block_); got > 0; got = input_->read(block_)) {
+        latest = got;
         changed = tuner_->push(std::span(block_).first(got)) || changed;
     }
     if (changed) {
@@ -357,6 +408,9 @@ void TunerController::poll() {
     }
     // A meter from -60 dBFS to full scale that falls back slowly.
     const double peak = std::max(1e-6, static_cast<double>(input_->takePeak()));
+    if (hasReading_ && latest > 0 && peak > 0.0015) {
+        measurePartials(std::span(block_).first(latest), rate);
+    }
     const double heard = std::clamp((20.0 * std::log10(peak) + 60.0) / 60.0, 0.0, 1.0);
     const double level = std::max(heard, level_ - 0.04);
     if (std::abs(level - level_) > 1e-3) {
@@ -365,8 +419,46 @@ void TunerController::poll() {
     }
 }
 
+// Project whole periods of the most recent input onto the first six modes
+// of a string. Reuse the poll buffer, sampling at most 384 points per mode.
+void TunerController::measurePartials(std::span<const float> samples, double rate) {
+    const double period = rate / frequency_;
+    const double cycles = std::min(8.0, std::floor(static_cast<double>(samples.size()) / period));
+    if (cycles < 1.0) {
+        return;
+    }
+    const auto length = std::min(samples.size(), static_cast<std::size_t>(cycles * period));
+    const auto stride = (length + 383) / 384;
+    double sum = 0;
+    for (std::size_t k = 0; k < partials_.size(); ++k) {
+        const double mode = static_cast<double>(k + 1);
+        const double angle = 2 * std::numbers::pi * mode * static_cast<double>(stride) / period;
+        const double cs = std::cos(angle);
+        const double sn = std::sin(angle);
+        double re = 0, im = 0, c = 1, s = 0;
+        for (std::size_t i = samples.size() - length; i < samples.size(); i += stride) {
+            const auto sample = static_cast<double>(samples[i]);
+            re += sample * c;
+            im += sample * s;
+            const double next = c * cs - s * sn;
+            s = s * cs + c * sn;
+            c = next;
+        }
+        partials_[k] = angle < std::numbers::pi ? std::hypot(re, im) / mode : 0;
+        sum += partials_[k];
+    }
+    if (sum > 1e-6) {
+        for (double& value : partials_) {
+            value /= sum;
+        }
+    } else {
+        partials_ = {1.0};
+    }
+}
+
 void TunerController::applyOptions() {
-    const std::optional<Tuning> tuning = tuningAt(tuning_);
+    current_ = custom_ ? custom_ : tuningAt(tuning_);
+    const auto& tuning = current_;
     QStringList names;
     if (tuning) {
         for (int string = tuning->stringCount(); string >= 1; --string) {

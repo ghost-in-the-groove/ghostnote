@@ -7,6 +7,9 @@ import QtQuick
 import Ghostnote.App
 
 QtObject {
+    readonly property string referenceNote: "M2.5 9.25H6L10.5 5.5V18.5L6 14.75H2.5Z M18 15.5V5.75C18.6 8 21.5 8.25 21.5 11 M18 15.5C18 13 13 14 13 16.5S18 18 18 15.5Z M14.5 16.4L16.5 15.6"
+    readonly property string gear: "M10 2H14L14.6 4.6L16 5.2L18.3 3.9L21 6.7L19.6 9L20.2 10.3L22 10.6V14L19.7 14.6L19 16L20.2 18.4L17.6 21L15.3 19.5L14 20L13.5 22H10L9.5 19.8L8 19.1L5.8 20.3L3.2 17.6L4.5 15.3L4 14L2 13.5V10L4.4 9.4L5 8L3.8 5.7L6.5 3.1L8.7 4.5L9.6 4Z M15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z"
+
     // Lower panel tabs and tools.
     readonly property string trackList: "M3 6H5M3 12H5M3 18H5M9 6H21M9 12H17M9 18H19"
     readonly property string keyboardKeys: "M3 5H21V19H3ZM9 13V19M15 13V19M8 5V13H10V5M14 5V13H16V5"

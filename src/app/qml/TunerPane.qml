@@ -5,7 +5,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Ghostnote.App
 
 Rectangle {
@@ -13,6 +12,7 @@ Rectangle {
 
     /// The score whose shown track the tuner follows; none without one.
     property ScoreDocument document: null
+    property AudioController playback: null
     /// Whether it shows: it listens only then.
     property bool opened: false
     /// Keep the reference A4 for the next start (off for checks and
@@ -21,17 +21,21 @@ Rectangle {
 
     signal closeRequested
 
+    readonly property TunerController controller: tuner
+    readonly property bool manual: tuner.selectedString >= 0
+    readonly property int current: manual ? tuner.selectedString : tuner.hasReading ? tuner.stringIndex : -1
+
     // With a tuning, the nearest string and how far it is from its pitch;
     // chromatic, the nearest note.
-    readonly property bool byString: tuner.hasReading && tuner.stringIndex >= 0
-                                     && tuner.stringIndex < tuner.stringNames.length
-    readonly property string target: byString ? tuner.stringNames[tuner.stringIndex] : ""
+    readonly property bool byString: current >= 0 && current < tuner.stringNames.length
+    readonly property string target: byString ? tuner.stringNames[current] : ""
     readonly property string shownName: byString ? target.replace(/-?[0-9]+$/, "")
                                                  : tuner.hasReading ? tuner.noteName : ""
     readonly property string shownOctave: byString ? target.replace(/^[^0-9-]+/, "")
                                                    : tuner.hasReading ? String(tuner.octave) : ""
-    readonly property real offset: byString ? tuner.stringCents : tuner.cents
-    readonly property real clampedOffset: Math.max(-50, Math.min(50, offset))
+    readonly property real offset: manual && tuner.hasReading && tuner.targetHz > 0
+                                   ? 1200 * Math.log2(tuner.frequency / tuner.targetHz)
+                                   : byString ? tuner.stringCents : tuner.cents
     // Require steady recent estimates before reporting in-tune or direction,
     // while still showing the note and needle immediately.
     readonly property bool steady: tuner.hasReading && tuner.stable
@@ -84,21 +88,13 @@ Rectangle {
     readonly property bool wideLayout: width >= 560 && width >= height * 1.15
     readonly property real contentWidthAvail: Math.max(180, width - 24)
     readonly property real contentHeightAvail: Math.max(140, height - 41 - 24)
-    readonly property real sidePanelWidth: Math.min(280, Math.max(210, Math.round(contentWidthAvail * 0.38)))
-    readonly property real readingWidthAvail: wideLayout
-                                              ? Math.max(200, contentWidthAvail - sidePanelWidth - 16)
-                                              : contentWidthAvail
-    readonly property real controlsWidthAvail: wideLayout ? sidePanelWidth : contentWidthAvail
-    readonly property real widthScale: Math.max(0.6, (readingWidthAvail - 16) / 280)
-    readonly property real readingHeightBudget: wideLayout
-                                                ? contentHeightAvail
-                                                : contentHeightAvail - (tuner.stringNames.length > 0 ? 194 : 148)
-    readonly property real heightScale: height > 120
-                                        ? Math.max(0.6, readingHeightBudget / 286)
-                                        : widthScale
-    /// How much larger or smaller than its 320 px baseline the reading is
-    /// drawn, bounded by both width and height (ADR-0290).
-    readonly property real grow: Math.max(0.6, Math.min(1.85, widthScale, heightScale))
+    readonly property real controlsWidthAvail: wideLayout ? Math.round(contentWidthAvail * 0.41)
+                                                          : contentWidthAvail
+    readonly property real readingWidthAvail: wideLayout ? contentWidthAvail - controlsWidthAvail - 24
+                                                         : contentWidthAvail
+    // The reading grows with either dimension in a detached window (ADR-0290).
+    readonly property real grow: Math.max(92, Math.min(290, readingWidthAvail / 2.2,
+        contentHeightAvail * (wideLayout ? 0.63 : 0.30))) / 150
 
     // The track and tuning followed last, so that a tuning picked by hand
     // stays until the track or its tuning changes.
@@ -129,11 +125,6 @@ Rectangle {
         tuner.showTuning(shown.notes, document.trackNames[document.track]);
     }
 
-    /// A size of the reading from Theme, grown with the pane.
-    function sized(size: real): int {
-        return Math.round(size * grow);
-    }
-
     /// A number with one decimal, written as the language writes it.
     function decimal(value: real): string {
         return Number(value).toLocaleString(Qt.locale(), "f", 1);
@@ -151,6 +142,7 @@ Rectangle {
     function wake() {
         if (!opened) {
             inputRequested = false;
+            if (panelReady) contents.item.dismiss();
             return;
         }
         followTrack();
@@ -254,6 +246,18 @@ Rectangle {
             }
 
             IconButton {
+                id: gear
+                objectName: "tunerGear"
+                implicitWidth: Theme.toolSmall
+                implicitHeight: Theme.toolSmall
+                padding: 5
+                iconPath: Icons.gear
+                tip: qsTr("Tuner settings")
+                enabled: root.panelReady
+                onClicked: contents.item.configure()
+            }
+
+            IconButton {
                 implicitWidth: Theme.toolSmall
                 implicitHeight: Theme.toolSmall
                 padding: 6
@@ -300,715 +304,331 @@ Rectangle {
         color: Theme.line
     }
 
+    component FocusRing: Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        radius: Theme.radiusCard
+        border.color: Theme.accentInk
+        visible: parent.activeFocus
+    }
+
     Component {
         id: body
 
         Flickable {
             id: flick
-
             contentWidth: width
-            contentHeight: parts.implicitHeight + 24
+            contentHeight: Math.max(height, parts.height + 24)
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-
             ScrollBar.vertical: Scroll {}
 
-            GridLayout {
-                id: parts
+            function configure() {
+                settings.show(TunerSettings.General, gear, gear.width / 2, gear.height, -1);
+            }
+            function dismiss() {
+                settings.close();
+            }
 
+            TunerSettings {
+                id: settings
+                tuner: root.controller
+            }
+
+            Item {
+                id: parts
                 objectName: "tunerParts"
                 x: 12
-                y: root.wideLayout ? Math.max(12, Math.round((flick.height - implicitHeight) / 2)) : 12
-                width: flick.width - 24
-                columns: root.wideLayout ? 2 : 1
-                columnSpacing: 16
-                rowSpacing: 12
+                y: Math.max(12, Math.round((flick.height - height) / 2))
+                width: root.contentWidthAvail
+                height: root.wideLayout ? Math.max(stage.height, controls.height)
+                                        : stage.height + controls.height + 8
 
-                // Zone 1: the reading stage — arc, target zone, note, direction
-                // arrows, cents and unambiguous state pill.
-                Rectangle {
-                    id: readingStage
-
+                Item {
+                    id: stage
                     objectName: "tunerReadingStage"
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    implicitHeight: stageColumn.implicitHeight + 16
-                    radius: 12
-                    color: root.inTune ? Theme.successWash : "transparent"
-                    border.width: root.inTune ? 2 : 1
-                    border.color: root.inTune ? Theme.success : Theme.line
-                    Accessible.role: Accessible.StaticText
+                    width: root.readingWidthAvail
+                    height: scope.y + (scope.visible ? scope.height : 3)
+                    y: root.wideLayout ? (parts.height - height) / 2 : 0
+                    Accessible.role: Accessible.Indicator
                     Accessible.name: root.readingAnnouncement
+                    readonly property real size: 150 * root.grow
 
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: Theme.calm
+                    TunerDial {
+                        id: dial
+                        objectName: "tunerDial"
+                        activeFocusOnTab: true
+                        Accessible.name: settings.labels[TunerSettings.Meter]
+                        Accessible.role: Accessible.Button
+                        function openMenu() {
+                            settings.show(TunerSettings.Meter, dial, width / 2, height / 2, -1);
+                        }
+                        Accessible.onPressAction: openMenu()
+                        Keys.onMenuPressed: openMenu()
+                        Keys.onReturnPressed: openMenu()
+                        Keys.onSpacePressed: openMenu()
+                        FocusRing {}
+                        width: parent.width
+                        height: stage.size
+                        y: Math.max(13, reference.height - stage.size * 0.125)
+                        style: settings.visible ? settings.draftDial : settings.dial
+                        marks: settings.visible ? settings.draftMarks : settings.marks
+                        reading: tuner.hasReading
+                        cents: root.offset
+                        tuned: root.inTune
+                        name: root.shownName
+                        octave: root.shownOctave
+                        frequency: !(settings.visible ? settings.draftHz : settings.showHz) ? "" : tuner.hasReading
+                                   ? qsTr("%1 Hz").arg(root.decimal(tuner.frequency))
+                                   : root.manual ? qsTr("Target · %1 Hz").arg(root.decimal(tuner.targetHz)) : ""
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => settings.show(TunerSettings.Meter, dial, mouse.x, mouse.y, -1)
+                        }
+                    }
+                    TunerReference {
+                        id: reference
+                        width: parent.width
+                        tuner: root.controller
+                        playback: root.playback
+                    }
+                    Item {
+                        id: reading
+                        objectName: "tunerReadout"
+                        width: parent.width
+                        y: dial.y + dial.height + 9
+                        height: Math.max(25, stage.size * 0.175)
+                        readonly property string message: {
+                            if (!tuner.hasReading) return root.readingAnnouncement;
+                            if (root.unstable) return qsTr("Unsteady");
+                            if (root.inTune) return qsTr("In tune");
+                            return root.isFlat ? qsTr("Tune up") : qsTr("Tune down");
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 9
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: (root.isFlat ? "↑  " : root.isSharp ? "↓  " : root.inTune ? "✓  " : "") + reading.message
+                                color: root.inTune ? Theme.successInk : root.steady ? Theme.accentInk : Theme.inkSoft
+                                font.pixelSize: Math.min(Theme.tunerWord, Math.max(14, stage.size * 0.109))
+                                font.weight: Font.DemiBold
+                                width: Math.min(implicitWidth, stage.width - (tuner.hasReading ? cents.width + 22 : 0))
+                                elide: Text.ElideRight
+                            }
+                            Rectangle {
+                                visible: tuner.hasReading
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 1
+                                height: reading.height * 0.62
+                                color: Theme.gauge
+                            }
+                            Text {
+                                id: cents
+                                objectName: "tunerCents"
+                                visible: tuner.hasReading
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("%1 cents").arg(root.signedCents(root.offset))
+                                color: Theme.ink
+                                font.pixelSize: Math.min(Theme.tunerWord * 0.8, Math.max(12, stage.size * 0.085))
+                            }
                         }
                     }
 
-                    ColumnLayout {
-                        id: stageColumn
-
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        spacing: 6
-
-                        // The reading, made to be read from a metre: an arc from ♭ to
-                        // ♯ over -50 to +50 cents with the marker on it, and in it the
-                        // note between two arrows.
-                        Item {
-                            id: gauge
-
-                            objectName: "tunerGauge"
-                            readonly property real radius: 124 * root.grow
-                            readonly property real centerY: radius + 16 * root.grow
-                            readonly property real degreesPerCent: 1.2
-                            readonly property real noteBaseline: 136 * root.grow
-                            // The arrows, level with the middle of the note's capitals.
-                            readonly property real arrowX: 88 * root.grow
-                            readonly property real arrowY: noteBaseline - root.sized(Theme.tunerNote) * 0.36
-
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: noteBaseline + 12 * root.grow
-
-                            // The scale, faded while there is no input to read.
-                            Item {
-                                anchors.fill: parent
-                                opacity: root.failed ? 0.38 : 1
-
-                                Shape {
-                                    anchors.fill: parent
-                                    preferredRendererType: Shape.CurveRenderer
-
-                                    ShapePath {
-                                        strokeColor: Theme.gauge
-                                        strokeWidth: 5 * root.grow
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-
-                                        PathAngleArc {
-                                            centerX: gauge.width / 2
-                                            centerY: gauge.centerY
-                                            radiusX: gauge.radius
-                                            radiusY: gauge.radius
-                                            startAngle: -150
-                                            sweepAngle: 120
-                                        }
-                                    }
-                                    ShapePath {
-                                        strokeColor: Theme.success
-                                        strokeWidth: 5 * root.grow
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-
-                                        PathAngleArc {
-                                            centerX: gauge.width / 2
-                                            centerY: gauge.centerY
-                                            radiusX: gauge.radius
-                                            radiusY: gauge.radius
-                                            startAngle: -90 - tuner.inTuneCents * gauge.degreesPerCent
-                                            sweepAngle: 2 * tuner.inTuneCents * gauge.degreesPerCent
-                                        }
-                                    }
-                                }
-
-                                // Directional offset arc from top center to the note's cents.
-                                Shape {
-                                    anchors.fill: parent
-                                    visible: tuner.hasReading && !root.inTune
-                                             && Math.abs(root.clampedOffset) > 0.5
-                                    preferredRendererType: Shape.CurveRenderer
-
-                                    ShapePath {
-                                        strokeColor: root.unstable ? Theme.inkSoft : Theme.accentInk
-                                        strokeWidth: 7 * root.grow
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-
-                                        PathAngleArc {
-                                            centerX: gauge.width / 2
-                                            centerY: gauge.centerY
-                                            radiusX: gauge.radius
-                                            radiusY: gauge.radius
-                                            startAngle: -90
-                                            sweepAngle: root.clampedOffset * gauge.degreesPerCent
-                                        }
-                                    }
-                                }
-
-                                Shape {
-                                    anchors.fill: parent
-                                    visible: root.inTune
-                                    preferredRendererType: Shape.CurveRenderer
-
-                                    ShapePath {
-                                        strokeColor: Theme.success
-                                        strokeWidth: 9 * root.grow
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-
-                                        // What counts as in tune, either side of the top:
-                                        // thicker while the note is in it.
-                                        PathAngleArc {
-                                            centerX: gauge.width / 2
-                                            centerY: gauge.centerY
-                                            radiusX: gauge.radius
-                                            radiusY: gauge.radius
-                                            startAngle: -90 - tuner.inTuneCents * gauge.degreesPerCent
-                                            sweepAngle: 2 * tuner.inTuneCents * gauge.degreesPerCent
-                                        }
-                                    }
-                                }
-
-                                Repeater {
-                                    model: 21
-
-                                    Rectangle {
-                                        required property int index
-
-                                        Accessible.ignored: true
-                                        x: gauge.width / 2 - width / 2
-                                        y: gauge.centerY - gauge.radius + 10 * root.grow
-                                        width: Math.round(2 * root.grow)
-                                        height: (index % 5 === 0 ? 11 : 6) * root.grow
-                                        radius: 1
-                                        color: Theme.gauge
-                                        antialiasing: true
-                                        transform: Rotation {
-                                            origin.x: width / 2
-                                            origin.y: gauge.radius - 10 * root.grow
-                                            angle: (index - 10) * 5 * gauge.degreesPerCent
-                                        }
-                                    }
-                                }
-
-                                // ♭ and ♯ above the ends of the arc, from the music font;
-                                // the active side stands out in full contrast.
-                                Repeater {
-                                    model: 2
-
-                                    MusicSymbol {
-                                        required property int index
-                                        readonly property int side: index === 0 ? -1 : 1
-                                        readonly property bool activeSide: side < 0 ? root.isFlat : root.isSharp
-                                        readonly property bool passed: tuner.hasReading && root.offset * side > 50
-
-                                        Accessible.ignored: true
-                                        x: Math.max(2, Math.min(gauge.width - width - 2,
-                                                                gauge.width / 2 + side * gauge.radius * 0.86 - width / 2))
-                                        y: gauge.centerY - gauge.radius * 0.78 - height / 2
-                                        symbol: side < 0 ? "\uE260" : "\uE262"
-                                        size: Theme.tunerSign * root.grow
-                                        color: activeSide || passed ? Theme.ink : Theme.inkSoft
-                                        scale: passed ? 1.25 : 1
-
-                                        Behavior on scale {
-                                            NumberAnimation {
-                                                duration: Theme.calm
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // The note, inside the arc; before one is heard, what to do.
-                            Row {
-                                id: noteRow
-
-                                objectName: "tunerNoteRow"
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: gauge.noteBaseline - noteName.baselineOffset
-                                visible: tuner.hasReading
-                                spacing: 2
-
-                                Text {
-                                    id: noteName
-
-                                    objectName: "tunerNoteName"
-                                    text: root.shownName
-                                    textFormat: Text.PlainText
-                                    font.pixelSize: root.sized(Theme.tunerNote)
-                                    font.weight: Font.Bold
-                                    color: root.inTune ? Theme.successInk : Theme.ink
-
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Theme.calm
-                                        }
-                                    }
-                                }
-                                Text {
-                                    id: noteOctave
-
-                                    objectName: "tunerNoteOctave"
-                                    y: noteName.baselineOffset - noteOctave.baselineOffset
-                                    text: root.shownOctave
-                                    textFormat: Text.PlainText
-                                    font.pixelSize: root.sized(Theme.tunerOctave)
-                                    font.weight: Font.DemiBold
-                                    color: root.inTune ? Theme.successInk : Theme.ink
-
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Theme.calm
-                                        }
-                                    }
-                                }
-                            }
-                            Label {
-                                objectName: "tunerPrompt"
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: gauge.arrowY - height / 2
-                                width: Math.min(implicitWidth, Math.max(40, gauge.width - 16))
-                                visible: !tuner.hasReading && !root.failed
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                // The input opens on a worker: a moment, longer for
-                                // a device that wakes up.
-                                text: !root.inputRequested || tuner.opening ? qsTr("Opening the input…") : qsTr("Play a note")
-                                font.pixelSize: root.sized(Theme.tunerWord)
-                                font.weight: Font.DemiBold
-                                color: Theme.inkSoft
-                            }
-
-                            Icon {
-                                objectName: "tunerNoInputIcon"
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: gauge.arrowY - height / 2
-                                width: root.sized(Theme.tunerArrow)
-                                height: root.sized(Theme.tunerArrow)
-                                visible: root.failed
-                                path: Icons.noInput
-                                color: Theme.ink
-                            }
-
-                            // An arrow either side of the note, pointing to the
-                            // middle: the one on the side the note is on lights up,
-                            // and in tune both do, in green.
-                            Repeater {
-                                model: 2
-
-                                Icon {
-                                    required property int index
-                                    readonly property int side: index === 0 ? -1 : 1
-                                    readonly property bool activeDirection: (side < 0 && root.isFlat)
-                                                                            || (side > 0 && root.isSharp)
-                                    readonly property real arrowDistance: Math.min(
-                                        gauge.width / 2 - width / 2 - 2,
-                                        Math.max(gauge.arrowX, noteRow.width / 2 + width / 2 + 8 * root.grow))
-
-                                    objectName: side < 0 ? "tunerArrowLeft" : "tunerArrowRight"
-                                    x: gauge.width / 2 + side * arrowDistance - width / 2
-                                    y: gauge.arrowY - height / 2
-                                    width: root.sized(Theme.tunerArrow)
-                                    height: root.sized(Theme.tunerArrow)
-                                    visible: tuner.hasReading
-                                    rotation: side < 0 ? 0 : 180
-                                    path: Icons.towards
-                                    filled: true
-                                    color: root.inTune ? Theme.success
-                                                       : activeDirection ? Theme.accentInk : Theme.faint
-
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Theme.quick
-                                        }
-                                    }
-                                }
-                            }
-
-                            // The marker slides along the arc, and shows only while a
-                            // note is heard: out of tune a ring, in tune a green disc
-                            // with a tick, unstable a muted ring.
-                            Item {
-                                x: gauge.width / 2
-                                y: gauge.centerY - gauge.radius
-                                width: 0
-                                height: gauge.radius
-                                visible: tuner.hasReading
-                                transformOrigin: Item.Bottom
-                                rotation: tuner.hasReading ? root.clampedOffset * gauge.degreesPerCent : 0
-
-                                Behavior on rotation {
-                                    SpringAnimation {
-                                        spring: 3.5
-                                        damping: 0.32
-                                        epsilon: 0.05
-                                    }
-                                }
-
-                                Rectangle {
-                                    readonly property real size: (root.inTune ? 30 : 24) * root.grow
-
-                                    x: -width / 2
-                                    y: -height / 2
-                                    width: size
-                                    height: size
-                                    radius: size / 2
-                                    color: root.inTune ? Theme.success : Theme.bar
-                                    border.color: root.inTune ? Theme.bar
-                                                              : root.unstable ? Theme.inkSoft : Theme.accentInk
-                                    border.width: 3 * root.grow
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        width: 20 * root.grow
-                                        height: 20 * root.grow
-                                        visible: root.inTune
-                                        path: Icons.check
-                                        lineWidth: 3
-                                        color: Theme.bar
-                                    }
+                    Item {
+                        id: scope
+                        objectName: "tunerScope"
+                        activeFocusOnTab: true
+                        Accessible.name: settings.labels[TunerSettings.String]
+                        Accessible.role: Accessible.Button
+                        function openMenu() {
+                            settings.show(TunerSettings.String, scope, width / 2, height / 2, -1);
+                        }
+                        Accessible.onPressAction: openMenu()
+                        Keys.onMenuPressed: openMenu()
+                        Keys.onReturnPressed: openMenu()
+                        Keys.onSpacePressed: openMenu()
+                        FocusRing {}
+                        visible: settings.visible ? settings.draftWire : settings.wire
+                        width: parent.width * 0.89
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: reading.y + reading.height + 1
+                        height: stage.size * 0.247
+                        TunerStrings {
+                            id: horizontal
+                            anchors.fill: parent
+                            tuner: root.controller
+                            live: true
+                            speed: settings.visible ? settings.draftSpeed : settings.speed
+                            ink: tuner.hasReading ? Theme.accentInk : Theme.gauge
+                            thickness: Math.min(2.5, Math.max(1.15, stage.size / 133))
+                        }
+                        Repeater {
+                            model: 2
+                            Rectangle {
+                                required property int index
+                                x: index * scope.width - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(6, stage.size * 0.042)
+                                height: width * 1.4
+                                radius: 2
+                                gradient: Gradient {
+                                    GradientStop { position: 0; color: Theme.gauge }
+                                    GradientStop { position: 0.35; color: Theme.inkSoft }
+                                    GradientStop { position: 1; color: Theme.gauge }
                                 }
                                 Rectangle {
-                                    x: -width / 2
-                                    y: 16 * root.grow
-                                    width: 2 * root.grow
-                                    height: 18 * root.grow
-                                    radius: 1
-                                    color: root.inTune ? Theme.success
-                                                       : root.unstable ? Theme.inkSoft : Theme.accentInk
+                                    anchors.centerIn: parent
+                                    width: parent.width * 0.7
+                                    height: width
+                                    radius: width / 2
+                                    color: Theme.bar
+                                    border.color: Theme.accentInk
                                 }
                             }
                         }
-
-                        // How far, in whole cents in a cell of fixed width, and an
-                        // explicit state pill; they keep their room while nothing
-                        // is heard, where a hint shows once the input stays silent.
-                        Item {
-                            objectName: "tunerReadout"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: reading.implicitHeight
-                            visible: !root.failed
-
-                            ColumnLayout {
-                                id: reading
-
-                                width: parent.width
-                                spacing: 4
-                                opacity: tuner.hasReading ? 1 : 0
-
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.maximumWidth: reading.width
-                                    spacing: 6
-
-                                    Label {
-                                        id: centsFigure
-
-                                        objectName: "tunerCents"
-                                        Layout.preferredWidth: Math.ceil(widestCents.advanceWidth)
-                                        Layout.alignment: Qt.AlignBaseline
-                                        horizontalAlignment: Text.AlignRight
-                                        text: root.signedCents(root.offset)
-                                        textFormat: Text.PlainText
-                                        font.pixelSize: root.sized(Theme.tunerCents)
-                                        font.weight: Font.DemiBold
-                                        font.preferShaping: false
-                                        font.features: {
-                                            "tnum": 1
-                                        }
-                                        color: root.inTune ? Theme.successInk
-                                                           : root.unstable ? Theme.inkSoft : Theme.ink
-
-                                        TextMetrics {
-                                            id: widestCents
-
-                                            font: centsFigure.font
-                                            text: "−888"
-                                        }
-                                    }
-                                    Label {
-                                        Layout.alignment: Qt.AlignBaseline
-                                        text: qsTr("cents")
-                                        font.pixelSize: root.sized(Theme.fontTitle)
-                                        color: Theme.inkSoft
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: stateBadge
-
-                                    objectName: "tunerStateBadge"
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.maximumWidth: Math.max(80, reading.width - 8)
-                                    implicitWidth: Math.min(Layout.maximumWidth, badgeRow.implicitWidth + 24)
-                                    implicitHeight: badgeRow.implicitHeight + 10
-                                    radius: implicitHeight / 2
-                                    color: root.inTune ? Theme.successWash
-                                                       : (root.isFlat || root.isSharp) ? Theme.accentWash
-                                                                                       : "transparent"
-                                    border.width: root.inTune ? 1.5 : 1
-                                    border.color: root.inTune ? Theme.success
-                                                              : (root.isFlat || root.isSharp) ? Theme.accentInk
-                                                                                              : Theme.gauge
-
-                                    RowLayout {
-                                        id: badgeRow
-
-                                        anchors.centerIn: parent
-                                        spacing: 6
-
-                                        Icon {
-                                            Layout.preferredWidth: root.sized(Theme.tunerWord)
-                                            Layout.preferredHeight: root.sized(Theme.tunerWord)
-                                            visible: root.inTune
-                                            path: Icons.check
-                                            lineWidth: 2.6
-                                            color: Theme.successInk
-                                        }
-                                        Label {
-                                            objectName: "tunerStateLabel"
-                                            Layout.maximumWidth: Math.max(40, reading.width - 44)
-                                            text: root.inTune ? qsTr("In tune")
-                                                  : root.isFlat ? qsTr("Flat · Tune up")
-                                                  : root.isSharp ? qsTr("Sharp · Tune down")
-                                                  : qsTr("Unsteady")
-                                            font.pixelSize: root.sized(Theme.tunerWord)
-                                            font.weight: Font.DemiBold
-                                            elide: Text.ElideRight
-                                            color: root.inTune ? Theme.successInk
-                                                               : (root.isFlat || root.isSharp) ? Theme.accentInk
-                                                                                               : Theme.inkSoft
-                                        }
-                                    }
-                                }
-
-                                Label {
-                                    objectName: "tunerDetail"
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                    // Chromatic, the note is the one heard.
-                                    text: root.unstable
-                                          ? qsTr("Hold the note steady")
-                                          : root.byString
-                                            ? qsTr("Heard %1%2 · %3 Hz").arg(tuner.noteName).arg(tuner.octave)
-                                              .arg(root.decimal(tuner.frequency))
-                                            : qsTr("%1 Hz").arg(root.decimal(tuner.frequency))
-                                    textFormat: Text.PlainText
-                                    font.pixelSize: Theme.fontSmall
-                                    font.preferShaping: false
-                                    color: Theme.inkSoft
-                                }
-                            }
-
-                            Label {
-                                objectName: "tunerSilentHint"
-                                anchors.centerIn: parent
-                                width: parent.width
-                                visible: root.unheard && !tuner.hasReading
-                                horizontalAlignment: Text.AlignHCenter
-                                text: qsTr("Nothing is heard. Check that the microphone is connected and that Ghostnote may use it.")
-                                font.pixelSize: Theme.fontBody
-                                color: Theme.inkSoft
-                                wrapMode: Text.Wrap
-                            }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => settings.show(TunerSettings.String, scope, mouse.x, mouse.y, -1)
                         }
                     }
                 }
 
-                // Zone 2: retry prompt (when failed), string chips, tuning picker,
-                // reference A4 and device label — always separate from the stage.
-                ColumnLayout {
+                Rectangle {
+                    visible: root.wideLayout
+                    x: stage.width + 12
+                    width: 1
+                    height: parts.height
+                    color: Theme.line
+                }
+
+                Column {
                     id: controls
-
                     objectName: "tunerControls"
-                    Layout.fillWidth: !root.wideLayout
-                    Layout.preferredWidth: root.wideLayout ? root.sidePanelWidth : -1
-                    Layout.maximumWidth: root.wideLayout ? root.sidePanelWidth : Number.POSITIVE_INFINITY
-                    Layout.alignment: root.wideLayout ? Qt.AlignVCenter : Qt.AlignTop
-                    spacing: 10
+                    width: root.controlsWidthAvail
+                    x: root.wideLayout ? parts.width - width : 0
+                    y: root.wideLayout ? (parts.height - height) / 2 : stage.height + 8
+                    spacing: 7
 
-                    // No input: what is wrong, what to do about it, the system's
-                    // reason and a way to try again.
-                    ColumnLayout {
-                        objectName: "tunerRetrySection"
-                        Layout.fillWidth: true
+                    PlainLabel {
+                        objectName: "tunerInputReason"
                         visible: root.failed
-                        spacing: 6
-
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("No audio input")
-                            font.pixelSize: root.sized(Theme.tunerWord)
-                            font.weight: Font.DemiBold
-                            color: Theme.ink
-                            wrapMode: Text.Wrap
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("Connect a microphone, or let Ghostnote use it in the system's privacy settings.")
-                            font.pixelSize: Theme.fontBody
-                            color: Theme.ink
-                            wrapMode: Text.Wrap
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            objectName: "tunerInputReason"
-                            text: tuner.errorMessage
-                            textFormat: Text.PlainText
-                            Accessible.name: text
-                            activeFocusOnTab: truncated
-                            HoverHandler { id: reasonHover }
-                            ToolTip.visible: truncated && (reasonHover.hovered || activeFocus)
-                            ToolTip.text: text
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.inkSoft
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideRight
-                            maximumLineCount: 2
-                        }
-                        TextButton {
-                            objectName: "tunerRetryButton"
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 4
-                            kind: "main"
-                            text: qsTr("Retry input")
-                            Accessible.description: qsTr("Open the microphone again after checking the connection and permissions.")
-                            onClicked: tuner.retry()
-                        }
+                        width: parent.width
+                        text: tuner.errorMessage
+                        color: Theme.inkSoft
+                        font.pixelSize: Theme.fontSmall
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        Accessible.name: text
+                        activeFocusOnTab: truncated
+                        HoverHandler { id: reasonHover }
+                        ToolTip.visible: truncated && (reasonHover.hovered || activeFocus)
+                        ToolTip.text: text
                     }
-
-                    // The strings, lowest first: the one heard wears the chosen
-                    // state, green once it is in tune. Chips size from the
-                    // controls column so eight fit even in narrow or side-by-side panels.
-                    RowLayout {
-                        id: strings
-
-                        objectName: "tunerStrings"
-                        readonly property int count: tuner.stringNames.length
-                        readonly property real availableWidth: Math.max(120, root.controlsWidthAvail)
-                        readonly property int chipSpacing: count > 6 || availableWidth < 260 ? 4 : 6
-                        readonly property real size: Math.max(
-                            18, Math.min(Math.round(34 * root.grow),
-                                         Math.floor((availableWidth - chipSpacing * Math.max(0, count - 1))
-                                                    / Math.max(1, count))))
-
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.maximumWidth: root.controlsWidthAvail
-                        Layout.topMargin: 4
-                        visible: count > 0
-                        spacing: chipSpacing
-
-                        Repeater {
-                            model: tuner.stringNames
-
-                            Rectangle {
-                                id: chip
-
-                                required property int index
-                                required property string modelData
-                                readonly property bool current: root.byString && index === tuner.stringIndex
-                                readonly property bool tuned: current && root.inTune
-
-                                Layout.preferredWidth: strings.size
-                                Layout.preferredHeight: strings.size
-                                radius: strings.size / 2
-                                color: tuned ? Theme.successWash : current ? Theme.accentWash : "transparent"
-                                border.color: tuned ? Theme.success : current ? Theme.accentInk : Theme.gauge
-                                border.width: current ? 2 : 1
-
-                                Label {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 2
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                    text: chip.modelData.replace(/-?[0-9]+$/, "")
-                                    font.pixelSize: Math.min(root.sized(Theme.fontTitle),
-                                                             Math.max(10, Math.floor(strings.size * 0.48)))
-                                    font.weight: Font.DemiBold
-                                    color: chip.current && !chip.tuned ? Theme.accentInk : Theme.ink
-                                }
-
-                                // Only the pointer reads the string's number and
-                                // octave; the big letter names the one heard.
-                                HoverHandler {
-                                    id: chipHover
-                                }
-
-                                ToolTip.visible: chipHover.hovered
-                                ToolTip.delay: Theme.tipDelay
-                                ToolTip.text: qsTr("String %1: %2").arg(tuner.stringNames.length - index)
-                                              .arg(modelData)
-                            }
-                        }
+                    TextButton {
+                        objectName: "tunerRetryButton"
+                        visible: root.failed
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: qsTr("Retry input")
+                        kind: "main"
+                        Accessible.description: qsTr("Open the microphone again after checking the connection and permissions.")
+                        onClicked: tuner.retry()
                     }
+                    Label {
+                        objectName: "tunerSilentHint"
+                        visible: root.unheard && !tuner.hasReading
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Nothing is heard. Check that the microphone is connected and that Ghostnote may use it.")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
+                    Item {
+                        width: parent.width
+                        height: Theme.control + 8
 
-                    // Its name above it, and the whole width under it, so that
-                    // long names ("Guitarra, medio tono abajo") are not cut.
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 6
-                        spacing: 4
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Instrument and tuning")
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.inkSoft
-                            elide: Text.ElideRight
-                        }
                         Picker {
+                            id: picker
                             objectName: "tunerTuningPicker"
-                            Layout.fillWidth: true
+                            height: parent.height
+                            width: Math.min(Theme.scaled(root.wideLayout ? 236 : 218), parent.width - (autoSwitch.visible ? autoSwitch.width + 10 : 0))
+                            filled: true
+                            font.weight: Font.DemiBold
                             model: tuner.tuningLabels
                             currentIndex: tuner.tuning
+                            displayText: tuner.customized ? qsTr("Custom tuning") : currentText.replace(", ", " · ")
+                            icons: tuner.tuningLabels.map((s, i) => i ? Icons.instrumentElectricGuitar : Icons.tuner)
                             onActivated: index => tuner.tuning = index
                             Accessible.name: qsTr("Instrument and tuning")
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Reference A4")
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.inkSoft
-                            elide: Text.ElideRight
-                        }
-
-                        Stepper {
-                            objectName: "tunerA4Stepper"
-                            Layout.preferredWidth: Math.min(140, Math.round(root.controlsWidthAvail * 0.56))
-                            Accessible.name: qsTr("Reference A4")
-                            from: 400
-                            to: 480
-                            value: tuner.a4
-                            textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                            valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, ""))
-                            onValueModified: tuner.a4 = value
                             ToolTip.visible: hovered
                             ToolTip.delay: Theme.tipDelay
-                            ToolTip.text: qsTr("Reference pitch of A4")
+                            ToolTip.text: displayText
+                        }
+                        TunerControls {
+                            id: autoSwitch
+                            objectName: "tunerAuto"
+                            visible: tuner.stringNames.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right
+                            text: qsTr("Auto")
+                            checked: !root.manual
+                            Accessible.name: qsTr("Automatic string detection")
+                            onToggled: tuner.selectedString = checked ? -1 : Math.max(0, root.current)
                         }
                     }
-
-                    // The device it listens to, on one line; the pointer reads
-                    // the whole of it.
+                    TunerHead {
+                        id: head
+                        objectName: "tunerStrings"
+                        activeFocusOnTab: true
+                        Accessible.name: settings.labels[TunerSettings.Instrument]
+                        Accessible.role: Accessible.Button
+                        function openMenu() {
+                            settings.show(TunerSettings.Instrument, head, width / 2, height / 2, -1);
+                        }
+                        Accessible.onPressAction: openMenu()
+                        Keys.onMenuPressed: openMenu()
+                        Keys.onReturnPressed: openMenu()
+                        Keys.onSpacePressed: openMenu()
+                        FocusRing {}
+                        visible: tuner.stringNames.length > 0
+                        width: parent.width
+                        height: Math.max(136, Math.min(400, width * (inlineHead ? 1.04 : root.wideLayout || bridge ? 0.86 : 0.718),
+                            root.contentHeightAvail - (root.wideLayout ? 0 : stage.height + 8)
+                            - picker.height - 29 - (root.failed ? 70 : 0)))
+                        tuner: root.controller
+                        design: settings.visible ? settings.draftHead : settings.head
+                        neck: settings.visible ? settings.draftNeck : settings.neck
+                        strum: settings.visible ? settings.draftStrum : settings.strum
+                        motion: settings.visible ? settings.draftMotion : settings.motion
+                        speed: settings.visible ? settings.draftSpeed : settings.speed
+                        current: root.current
+                        tuned: root.inTune
+                        onPicked: index => tuner.selectedString = index
+                        onPlucked: index => horizontal.pluck(tuner.stringHz(index))
+                        onEdit: index => settings.show(TunerSettings.Notes, head, width / 2, 0, index)
+                        MouseArea {
+                            z: -1
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => settings.show(TunerSettings.Instrument, head, mouse.x, mouse.y, -1)
+                        }
+                    }
                     PlainLabel {
                         objectName: "tunerDevice"
-                        Layout.fillWidth: true
-                        Layout.topMargin: 2
+                        width: parent.width
                         visible: text.length > 0
                         text: tuner.deviceDescription
+                        horizontalAlignment: Text.AlignHCenter
                         color: Theme.inkSoft
                         font.pixelSize: Theme.fontCaption
                         elide: Text.ElideRight
-
-                        HoverHandler {
-                            id: deviceHover
-                        }
-
+                        HoverHandler { id: deviceHover }
                         ToolTip.visible: deviceHover.hovered && truncated
                         ToolTip.delay: Theme.tipDelay
                         ToolTip.text: text

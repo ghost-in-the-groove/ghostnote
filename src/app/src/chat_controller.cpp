@@ -168,9 +168,14 @@ void ChatController::attach(DocumentSet* documents, AudioController* audio) {
         if (!active_) {
             return false;
         }
+        std::vector<std::string> editSteps;
+        if (r.kind == chat::Kind::Change && !r.steps.empty()) {
+            editSteps.assign(r.steps.begin(), r.steps.end());
+        }
         request(
             describe(r), r.kind == chat::Kind::Change,
-            [this, id](bool yes) { (void)socket_->answer(id, yes); }, id);
+            [this, id](bool yes) { (void)socket_->answer(id, yes); }, id, std::nullopt,
+            std::move(editSteps));
         return true;
     });
     process_ = std::make_unique<ChatProcess>(*socket_);
@@ -202,11 +207,13 @@ QString ChatController::promptBefore(int row) const {
 }
 
 QVariantMap ChatController::previewEdit(quint32 number) const {
-    if (!host_ || !number || number != requestNumber() || !repeatable() ||
-        !ask().startsWith(QStringLiteral("edit\n"))) {
+    if (!host_ || !number || number != requestNumber() || !repeatable()) {
         return {};
     }
-    return chatPreview(*host_, ask().mid(5));
+    const auto& pending = asks_.front();
+    const auto steps = pending.prepared ? pending.prepared->editSteps()
+                                        : std::span<const std::string>(pending.editSteps);
+    return steps.empty() ? QVariantMap{} : chatPreview(*host_, steps);
 }
 
 QString ChatController::usage() const {
@@ -474,16 +481,13 @@ bool ChatController::allowed(const chat::ToolRequest& r) {
     if (!local_) {
         log_.append(QStringLiteral("tool"), asText(r.name), asText(r.arguments));
     }
-    if (std::exchange(grant_, false) || permissions_.allows(r.kind, r.name)) {
-        return true;
-    }
-    denied_ = r.kind;
-    return false;
+    return permissions_.allows(r.kind, r.name);
 }
 void ChatController::request(QString title, bool repeat, std::function<void(bool)> respond,
-                             QString socketId) {
-    asks_.push_back(
-        {std::move(title), repeat, std::move(respond), std::move(socketId), ++nextRequest_});
+                             QString socketId, std::optional<chat::PreparedCall> prepared,
+                             std::vector<std::string> editSteps) {
+    asks_.push_back({std::move(title), repeat, std::move(respond), std::move(socketId),
+                     ++nextRequest_, std::move(prepared), std::move(editSteps)});
     emit changed();
 }
 void ChatController::answer(bool yes, bool remember) {
@@ -500,32 +504,39 @@ void ChatController::answer(bool yes, bool remember) {
         !permissions_.askTools.contains(QStringLiteral("edit"))) {
         permissions_.conversation = true;
     }
-    pending.respond(yes);
+    if (pending.prepared) {
+        if (!yes) {
+            server_.reply({"Permission denied", true});
+        } else {
+            const auto reply = pending.prepared->execute(*host_);
+            log_.append(QStringLiteral("tool"), asText(pending.prepared->name()),
+                        asText(pending.prepared->arguments()) + "\n" + asText(reply.text));
+            server_.reply(reply);
+        }
+    } else {
+        pending.respond(yes);
+    }
     emit changed();
 }
 void ChatController::tool(chat::LoopCall call) {
     if (!active_) {
         return;
     }
-    denied_.reset();
-    const auto reply = chat::callTool(*host_, call.name, call.arguments);
-    if (denied_) {
-        const bool repeat = *denied_ == chat::Kind::Change;
-        const auto title = asText(call.name) + QLatin1Char('\n') + asText(call.arguments);
-        request(title, repeat, [this, call = std::move(call)](bool yes) {
-            if (!yes) {
-                server_.reply({"Permission denied", true});
-                return;
-            }
-            grant_ = true;
-            tool(call);
-            grant_ = false;
-        });
+    auto prepared = chat::prepareTool(call.name, std::move(call.arguments));
+    if (!prepared) {
+        log_.append(QStringLiteral("tool"), asText(call.name), asText(prepared.error().text));
+        server_.reply(prepared.error());
         return;
     }
-    grant_ = false;
-    log_.append(QStringLiteral("tool"), asText(call.name),
-                asText(call.arguments) + "\n" + asText(reply.text));
+    if (!allowed(prepared->request())) {
+        const bool repeat = prepared->kind() == chat::Kind::Change;
+        const auto title = describe(prepared->request());
+        request(title, repeat, {}, {}, std::move(*prepared));
+        return;
+    }
+    const auto reply = prepared->execute(*host_);
+    log_.append(QStringLiteral("tool"), asText(prepared->name()),
+                asText(prepared->arguments()) + "\n" + asText(reply.text));
     server_.reply(reply);
 }
 void ChatController::update(const chat::LoopUpdate& event) {

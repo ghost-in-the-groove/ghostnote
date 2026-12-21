@@ -17,6 +17,9 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace ghostnote::app {
 class ChatController : public QObject {
@@ -108,6 +111,8 @@ private:
         std::function<void(bool)> respond;
         QString socketId;
         quint32 number;
+        std::optional<chat::PreparedCall> prepared;
+        std::vector<std::string> editSteps;
     };
     void fail(const QString& error);
     void finish();
@@ -116,7 +121,8 @@ private:
     void tool(chat::LoopCall call);
     void select(ChatProgram program, const QString& session);
     void request(QString title, bool repeatable, std::function<void(bool)> respond,
-                 QString socketId = {});
+                 QString socketId = {}, std::optional<chat::PreparedCall> prepared = std::nullopt,
+                 std::vector<std::string> editSteps = {});
     void watchRequests(DocumentSet* documents);
     QMetaObject::Connection historyChanged_;
     quint32 nextRequest_ = 0;
@@ -143,8 +149,6 @@ private:
     chat::LoopOptions settings_{};
     bool active_ = false;
     bool local_ = false;
-    bool grant_ = false;
-    std::optional<chat::Kind> denied_;
     int undoRow_ = -1;
     bool readOnly_ = false;
     qint64 bytes_ = 0;

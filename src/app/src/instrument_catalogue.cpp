@@ -431,6 +431,8 @@ QVariantMap instrumentCatalogueEntry(const core::InstrumentPreset& preset) {
     }
 
     const QString soundLabel = percussion ? QString() : soundName(preset.midiProgram);
+    const QString tuningPreset = qstring(preset.tuningPreset);
+    const QString tuningFamily = tuningPreset.section(QLatin1Char('-'), 0, 0);
     const QString tuningNotes = tuning ? qstring(tuning->toString()) : QString();
     const QStringList aliases = instrumentPresetAliases(preset.id);
 
@@ -450,7 +452,8 @@ QVariantMap instrumentCatalogueEntry(const core::InstrumentPreset& preset) {
         {QStringLiteral("clefs"), clefs},
         {QStringLiteral("fretted"), fretted},
         {QStringLiteral("stringCount"), strings},
-        {QStringLiteral("tuningPreset"), qstring(preset.tuningPreset)},
+        {QStringLiteral("tuningPreset"), tuningPreset},
+        {QStringLiteral("tuningFamily"), tuningFamily},
         {QStringLiteral("tuningNotes"), tuningNotes},
         {QStringLiteral("defaultView"),
          fretted ? QStringLiteral("both") : QStringLiteral("standard")},

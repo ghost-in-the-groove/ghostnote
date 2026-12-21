@@ -365,6 +365,13 @@ public:
 
     /// Audition one kit stroke on the built-in synth while stopped.
     void previewDrum(int id, bool brushes) noexcept;
+    /// Audition a short phrase for a candidate instrument while stopped, using
+    /// the player's current sound bank. Replaces any active instrument preview.
+    void previewInstrument(const core::Instrument& instrument, std::span<const int> midiKeys);
+    /// Silences and stops any active instrument preview immediately.
+    void stopInstrumentPreview() noexcept;
+    /// True while an instrument preview is pending or ringing.
+    [[nodiscard]] bool isInstrumentPreviewActive() const noexcept;
     /// Audio thread: writes the next frames to `left` and `right`, which have
     /// the same size.
     void render(std::span<float> left, std::span<float> right) noexcept override;
@@ -377,6 +384,7 @@ public:
     struct Loaded;
     struct KeptSound;
     struct RecordingSlot;
+    struct InstrumentPreview;
 
 private:
     /// Renders up to the size of `left`, stopping early at the start of a
@@ -467,6 +475,10 @@ private:
     std::atomic<RecordingSlot*> retiredRecording_{nullptr};
     std::atomic<bool> hasRecording_{false};
     RecordingSlot* currentRecording_ = nullptr; // audio thread
+    std::atomic<InstrumentPreview*> pendingInstrumentPreview_{nullptr};
+    std::atomic<InstrumentPreview*> retiredInstrumentPreview_{nullptr};
+    std::atomic<bool> instrumentPreviewActive_{false};
+    InstrumentPreview* currentInstrumentPreview_ = nullptr; // audio thread
     std::int64_t frame_ = 0;
     bool wasPlaying_ = false;
     std::uint64_t startGeneration_ = 0;

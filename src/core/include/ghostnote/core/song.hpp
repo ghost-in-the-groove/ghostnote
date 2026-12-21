@@ -182,6 +182,10 @@ public:
     [[nodiscard]] const std::string& shortName() const noexcept { return shortName_; }
     void setShortName(std::string name) { shortName_ = std::move(name); }
 
+    /// Optional icon key override (empty uses the instrument's default icon).
+    [[nodiscard]] const std::string& icon() const noexcept { return icon_; }
+    void setIcon(std::string icon) { icon_ = std::move(icon); }
+
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()
     /// gives one without nextTrackColour(). Until then a track may have none
@@ -249,6 +253,7 @@ private:
 
     std::string name_;
     std::string shortName_;
+    std::string icon_;
     std::optional<Colour> colour_;
     Instrument instrument_;
     std::vector<Staff> staves_;

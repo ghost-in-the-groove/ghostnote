@@ -403,6 +403,9 @@ QString tuningFamily(const core::Track& track) {
 }
 
 QString trackIcon(const core::Track& track) {
+    if (!track.icon().empty()) {
+        return qstring(track.icon());
+    }
     const core::Staff& staff = track.staff(0);
     const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
     return instrumentIcon(track.instrument().kind, track.instrument().midiProgram, staff.clef(),
@@ -1127,12 +1130,31 @@ bool ScoreDocument::followMoves(const core::Changes& changes) {
     moved = moved || kept != hiddenTracks_.size();
     hiddenTracks_.resize(kept);
     // Each view follows its track (ADR-0418); a track new to the song shows
-    // as it would in a song just opened.
+    // as it would in a song just opened, unless an initial view was chosen for it.
     std::vector<notation::TrackView> views = openingViews(*states_.song());
     for (std::size_t t = 0; t < trackViews_.size(); ++t) {
         const std::optional<std::size_t> now = tracks.follow(t);
         if (now && *now < count) {
             views[*now] = trackViews_[t];
+        }
+    }
+    if (changes.tracks.kind == core::IndexMove::Kind::Inserted && changes.tracks.count == 1 &&
+        changes.tracks.at < count) {
+        const std::uint64_t rev = document_ ? document_->revision() : 0;
+        if (pendingAddedView_) {
+            views[changes.tracks.at] = *pendingAddedView_;
+            if (rev != 0) {
+                std::erase_if(addedTrackViews_,
+                              [rev](const auto& item) { return item.first == rev; });
+                addedTrackViews_.emplace_back(rev, *pendingAddedView_);
+            }
+            pendingAddedView_.reset();
+        } else if (rev != 0) {
+            const auto found = std::ranges::find(
+                addedTrackViews_, rev, &std::pair<std::uint64_t, notation::TrackView>::first);
+            if (found != addedTrackViews_.end()) {
+                views[changes.tracks.at] = found->second;
+            }
         }
     }
     trackViews_ = std::move(views);
@@ -2164,6 +2186,10 @@ QVariantList ScoreDocument::generalMidiSounds() {
     return ghostnote::app::generalMidiSounds();
 }
 
+QVariantList ScoreDocument::instrumentIcons() {
+    return ghostnote::app::instrumentIconChoices();
+}
+
 QVariantList ScoreDocument::instrumentPresets() {
     return instrumentCataloguePresets();
 }
@@ -2436,6 +2462,8 @@ void ScoreDocument::newSong(const QString& presetId) {
     clampCaret(); // the session hears which track is shown
     trackViews_ = openingViews(*states_.song());
     trackTabRhythms_ = openingTabRhythms(*states_.song());
+    pendingAddedView_.reset();
+    addedTrackViews_.clear();
     preview_.reset();
     emit songReplaced();
     emit sourceChanged();
@@ -3628,14 +3656,140 @@ void ScoreDocument::setMeasureCount(int count) {
 }
 
 void ScoreDocument::addTrack(const QString& presetId) {
+    addConfiguredTrack(presetId, {});
+}
+
+QColor ScoreDocument::nextTrackColour() const {
+    const core::Colour colour =
+        states_.song() ? core::nextTrackColour(*states_.song()) : core::trackColours().front();
+    return QColor(colour.red, colour.green, colour.blue);
+}
+
+QVariantMap ScoreDocument::resolveTuning(const QString& text, int requiredStrings) const {
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("preset"), QString()},
+            {QStringLiteral("notes"), QString()},
+            {QStringLiteral("stringCount"), 0},
+            {QStringLiteral("error"),
+             tr("Enter open strings from the lowest, such as E2 A2 D3 G3 B3 E4.")},
+        };
+    }
+    const std::optional<core::Tuning> chosen = readTuning(trimmed);
+    if (!chosen) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("preset"), QString()},
+            {QStringLiteral("notes"), QString()},
+            {QStringLiteral("stringCount"), 0},
+            {QStringLiteral("error"),
+             tr("%1 is not a tuning: give open strings from the lowest, such as "
+                "D2 A2 D3 G3 B3 E4.")
+                 .arg(trimmed)},
+        };
+    }
+    if (requiredStrings > 0 && chosen->stringCount() != requiredStrings) {
+        return {
+            {QStringLiteral("valid"), false},
+            {QStringLiteral("preset"), QString()},
+            {QStringLiteral("notes"), QString()},
+            {QStringLiteral("stringCount"), chosen->stringCount()},
+            {QStringLiteral("error"),
+             tr("This instrument has %n string(s), not %1.", "", requiredStrings)
+                 .arg(chosen->stringCount())},
+        };
+    }
+    return {
+        {QStringLiteral("valid"), true},
+        {QStringLiteral("preset"), presetOf(*chosen)},
+        {QStringLiteral("notes"), qstring(chosen->toString())},
+        {QStringLiteral("stringCount"), chosen->stringCount()},
+        {QStringLiteral("error"), QString()},
+    };
+}
+
+void ScoreDocument::addConfiguredTrack(const QString& presetId, const QVariantMap& setup) {
     const auto* preset = core::findInstrumentPreset(presetId.toStdString());
     if (!document_ || preset == nullptr) {
         return;
     }
     core::Track track = core::Track::fromPreset(*preset);
-    track.setName(instrumentPresetName(preset->id).toStdString());
+    const QString requestedName = setup.value(QStringLiteral("name")).toString().trimmed();
+    track.setName(
+        (requestedName.isEmpty() ? instrumentPresetName(preset->id) : requestedName).toStdString());
+
+    if (preset->kind != core::InstrumentKind::Percussion &&
+        setup.contains(QStringLiteral("midiProgram"))) {
+        bool ok = false;
+        const int program = setup.value(QStringLiteral("midiProgram")).toInt(&ok);
+        if (ok && core::isMidi(program)) {
+            track.setMidiProgram(program);
+        }
+    }
+
+    if (track.staff(0).isFretted() && setup.contains(QStringLiteral("tuning"))) {
+        const QString tuningText = setup.value(QStringLiteral("tuning")).toString().trimmed();
+        if (!tuningText.isEmpty()) {
+            const std::optional<core::Tuning> chosen = readTuning(tuningText);
+            if (!chosen) {
+                emit editFailed(tr("%1 is not a tuning: give open strings from the lowest, such as "
+                                   "D2 A2 D3 G3 B3 E4.")
+                                    .arg(tuningText));
+                return;
+            }
+            const int expectedStrings = track.staff(0).tuning()->stringCount();
+            if (chosen->stringCount() != expectedStrings) {
+                emit editFailed(tr("This instrument has %n string(s), not %1.", "", expectedStrings)
+                                    .arg(chosen->stringCount()));
+                return;
+            }
+            track.staff(0).setTuning(*chosen, 0);
+        }
+    }
+
+    if (setup.contains(QStringLiteral("colour"))) {
+        const QVariant colourVal = setup.value(QStringLiteral("colour"));
+        QColor colour = colourVal.value<QColor>();
+        if (!colour.isValid()) {
+            colour = QColor::fromString(colourVal.toString().trimmed());
+        }
+        if (colour.isValid()) {
+            const QColor rgb = colour.toRgb();
+            track.setColour(core::Colour{.red = static_cast<std::uint8_t>(rgb.red()),
+                                         .green = static_cast<std::uint8_t>(rgb.green()),
+                                         .blue = static_cast<std::uint8_t>(rgb.blue())});
+        }
+    }
+
+    const QString defaultIcon = trackIcon(track);
+    const QString chosenIcon = setup.value(QStringLiteral("icon")).toString().trimmed();
+    if (!chosenIcon.isEmpty() && chosenIcon != defaultIcon) {
+        track.setIcon(chosenIcon.toStdString());
+    }
+
+    notation::TrackView initialView =
+        track.staff(0).isFretted() ? notation::TrackView::Both : notation::TrackView::Standard;
+    if (track.staff(0).isFretted() && setup.contains(QStringLiteral("view"))) {
+        bool ok = false;
+        const int rawView = setup.value(QStringLiteral("view")).toInt(&ok);
+        if (ok) {
+            if (rawView == static_cast<int>(View::Standard)) {
+                initialView = notation::TrackView::Standard;
+            } else if (rawView == static_cast<int>(View::Tablature)) {
+                initialView = notation::TrackView::Tablature;
+            } else if (rawView == static_cast<int>(View::Both)) {
+                initialView = notation::TrackView::Both;
+            }
+        }
+    }
+
     const std::size_t at = document_->song().trackCount();
-    if (execute(core::insertTrack(document_->song(), at, std::move(track)))) {
+    pendingAddedView_ = initialView;
+    const bool inserted = execute(core::insertTrack(document_->song(), at, std::move(track)));
+    pendingAddedView_.reset();
+    if (inserted) {
         if (track_ == kAllTracks) {
             focusTrack(static_cast<int>(at));
         } else {
@@ -4183,6 +4337,8 @@ bool ScoreDocument::execute(std::unique_ptr<core::Command> command, EditRun* run
         run->measures = document_->lastChanges().measures;
     }
     readings_.discardHistory(document_->oldestRevision(), parent);
+    const std::uint64_t oldest = document_->oldestRevision();
+    std::erase_if(addedTrackViews_, [oldest](const auto& item) { return item.first < oldest; });
     session_.songChanged(document_->song(), document_->lastChanges());
     edited();
     return true;

@@ -446,4 +446,84 @@ QString instrumentIcon(core::InstrumentKind kind, int program, core::Clef clef, 
     return bassClef ? QStringLiteral("bass") : QStringLiteral("violin");
 }
 
+QVariantList instrumentIconChoices() {
+    struct IconEntry {
+        const char* id;
+        const char* name;
+    };
+    static constexpr std::array<IconEntry, 60> kIcons{{
+        {"electric-guitar", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Electric guitar")},
+        {"distortion-guitar",
+         QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Distortion guitar")},
+        {"jazz-guitar", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Jazz guitar")},
+        {"acoustic-guitar", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Acoustic guitar")},
+        {"classical-guitar", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Classical guitar")},
+        {"seven-string-guitar",
+         QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "7-string guitar")},
+        {"eight-string-guitar",
+         QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "8-string guitar")},
+        {"bass", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Electric bass")},
+        {"five-string-bass", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "5-string bass")},
+        {"six-string-bass", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "6-string bass")},
+        {"fretless-bass", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Fretless bass")},
+        {"ukulele", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Ukulele")},
+        {"mandolin", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Mandolin")},
+        {"banjo", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Banjo")},
+        {"lute", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Lute")},
+        {"shamisen", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Shamisen")},
+        {"lyre", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Lyre")},
+        {"harp", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Harp")},
+        {"drums", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Drums")},
+        {"cymbal", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Cymbal")},
+        {"tom", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Tom")},
+        {"drum-machine", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Drum machine")},
+        {"bell", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Bell")},
+        {"chimes", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Chimes")},
+        {"claves", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Claves")},
+        {"cowbell", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Cowbell")},
+        {"chromatic-percussion",
+         QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Chromatic percussion")},
+        {"vibraphone", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Vibraphone")},
+        {"taiko", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Taiko drum")},
+        {"timpani", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Timpani")},
+        {"kalimba", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Kalimba")},
+        {"piano", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Piano")},
+        {"electric-piano", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Electric piano")},
+        {"organ", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Organ")},
+        {"harmonica", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Harmonica")},
+        {"accordion", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Accordion")},
+        {"synth", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Synthesizer")},
+        {"voice", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Voice")},
+        {"choir", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Choir")},
+        {"violin", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Violin")},
+        {"viola", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Viola")},
+        {"cello", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Cello")},
+        {"contrabass", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Contrabass")},
+        {"string-ensemble", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "String ensemble")},
+        {"french-horn", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Horn in F")},
+        {"trumpet", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Trumpet")},
+        {"tuba", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Tuba")},
+        {"trombone", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Trombone")},
+        {"brass-section", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Brass section")},
+        {"flute", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Flute")},
+        {"clarinet", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Clarinet")},
+        {"bassoon", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Bassoon")},
+        {"oboe", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Oboe")},
+        {"recorder", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Recorder")},
+        {"pan-flute", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Pan flute")},
+        {"ocarina", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Ocarina")},
+        {"saxophone", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Alto saxophone")},
+        {"tenor-sax", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Tenor saxophone")},
+        {"baritone-sax", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Baritone saxophone")},
+        {"soprano-sax", QT_TRANSLATE_NOOP("ghostnote::app::GeneralMidi", "Soprano saxophone")},
+    }};
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(kIcons.size()));
+    for (const IconEntry& item : kIcons) {
+        list.append(QVariantMap{{QStringLiteral("id"), QString::fromLatin1(item.id)},
+                                {QStringLiteral("name"), translated(item.name)}});
+    }
+    return list;
+}
+
 } // namespace ghostnote::app

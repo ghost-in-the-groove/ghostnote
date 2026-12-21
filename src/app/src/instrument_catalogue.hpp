@@ -31,8 +31,8 @@ namespace ghostnote::app {
 /// One catalogue preset as a QVariantMap:
 /// `id`, `name`, `family`, `familyName`, `group`, `kind`, `icon`,
 /// `midiProgram`, `soundName`, `writtenOffset`, `staffCount`, `clefs`,
-/// `fretted`, `stringCount`, `tuningPreset`, `tuningNotes`, `defaultView`,
-/// `aliases`, `keywords`.
+/// `fretted`, `stringCount`, `tuningPreset`, `tuningFamily`, `tuningNotes`,
+/// `defaultView`, `aliases`, `keywords`.
 [[nodiscard]] QVariantMap instrumentCatalogueEntry(const core::InstrumentPreset& preset);
 
 /// Looks up one catalogue preset by its stable id; empty map when unknown.

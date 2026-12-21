@@ -8,6 +8,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | canción / partitura | song / score | `Song` | Whole document |
 | datos de la canción | song info | `SongInfo` | Title, artist, album... |
 | pista | track | `Track` | One instrument |
+| golpe (de percusión) | stroke | `DrumSound`, `drumSound()`, `drumId()` | One row of core's table of drum strokes: name, group, output key, kit piece, staff place, head, foot and what it stops (ADR-0470). `drumId()` is a note's stroke, the output key when the note names none |
 | instrumento | instrument | `Instrument`, `InstrumentPreset` | Kind, GM program, written offset |
 | pentagrama | staff | `Staff` | Plural `staves` |
 | tablatura | tablature | view of a fretted `Staff` | Not a separate type (ADR-0004); `StaffView::Tablature` in layout, `TrackView` for whole tracks |

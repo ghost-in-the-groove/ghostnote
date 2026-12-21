@@ -6,6 +6,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/tuning.hpp>
 #include <ghostnote/core/tuplet_group.hpp>
@@ -229,84 +230,38 @@ double fourDecimals(double value) {
 
 constexpr std::array<std::string_view, 7> kStepNames{"C", "D", "E", "F", "G", "A", "B"};
 
-/// Where a drum is drawn on a five-line staff (docs/instruments.md, treble-clef
-/// positions) and its notehead.
+/// Where a stroke is drawn on a five-line staff, read from core's row for it
+/// (ADR-0470): its step below the top line (F5) as a note name in treble-clef
+/// positions, and its notehead.
 struct DrumDisplay {
-    int key = 0;
     std::string_view step{};
     int octave = 5;
     std::string_view notehead{};
 };
 
-constexpr std::array kDrumMap{
-    DrumDisplay{35, "F", 4, "normal"},   DrumDisplay{36, "F", 4, "normal"},
-    DrumDisplay{37, "C", 5, "circle-x"}, DrumDisplay{38, "C", 5, "normal"},
-    DrumDisplay{40, "C", 5, "normal"},   DrumDisplay{41, "A", 4, "normal"},
-    DrumDisplay{42, "G", 5, "x"},        DrumDisplay{43, "A", 4, "normal"},
-    DrumDisplay{44, "D", 4, "x"},        DrumDisplay{45, "D", 5, "normal"},
-    DrumDisplay{46, "G", 5, "x"},        DrumDisplay{47, "D", 5, "normal"},
-    DrumDisplay{48, "E", 5, "normal"},   DrumDisplay{49, "A", 5, "x"},
-    DrumDisplay{50, "E", 5, "normal"},   DrumDisplay{51, "F", 5, "x"},
-    DrumDisplay{53, "F", 5, "diamond"},  DrumDisplay{57, "A", 5, "x"},
-    DrumDisplay{59, "F", 5, "x"}};
-
-DrumDisplay drumDisplay(int key) {
-    const auto found = std::ranges::find(kDrumMap, key, &DrumDisplay::key);
-    return found != kDrumMap.end() ? *found : DrumDisplay{key, "C", 5, "normal"};
+DrumDisplay drumDisplay(int id) {
+    const core::DrumSound sound = core::drumSound(id);
+    const int diatonic = detail::kDrumTopLineDiatonic - sound.step;
+    std::string_view head = "normal";
+    switch (sound.head) {
+    case core::DrumHead::Normal:
+        break;
+    case core::DrumHead::X:
+        head = "x";
+        break;
+    case core::DrumHead::Diamond:
+        head = "diamond";
+        break;
+    case core::DrumHead::CircleX:
+        head = "circle-x";
+        break;
+    }
+    return {kStepNames[static_cast<std::size_t>(diatonic % 7)], diatonic / 7, head};
 }
 
-/// General MIDI percussion names, keys 35 to 81.
-constexpr std::array<std::string_view, 47> kDrumNames{"Acoustic Bass Drum",
-                                                      "Bass Drum 1",
-                                                      "Side Stick",
-                                                      "Acoustic Snare",
-                                                      "Hand Clap",
-                                                      "Electric Snare",
-                                                      "Low Floor Tom",
-                                                      "Closed Hi-Hat",
-                                                      "High Floor Tom",
-                                                      "Pedal Hi-Hat",
-                                                      "Low Tom",
-                                                      "Open Hi-Hat",
-                                                      "Low-Mid Tom",
-                                                      "Hi-Mid Tom",
-                                                      "Crash Cymbal 1",
-                                                      "High Tom",
-                                                      "Ride Cymbal 1",
-                                                      "Chinese Cymbal",
-                                                      "Ride Bell",
-                                                      "Tambourine",
-                                                      "Splash Cymbal",
-                                                      "Cowbell",
-                                                      "Crash Cymbal 2",
-                                                      "Vibraslap",
-                                                      "Ride Cymbal 2",
-                                                      "Hi Bongo",
-                                                      "Low Bongo",
-                                                      "Mute Hi Conga",
-                                                      "Open Hi Conga",
-                                                      "Low Conga",
-                                                      "High Timbale",
-                                                      "Low Timbale",
-                                                      "High Agogo",
-                                                      "Low Agogo",
-                                                      "Cabasa",
-                                                      "Maracas",
-                                                      "Short Whistle",
-                                                      "Long Whistle",
-                                                      "Short Guiro",
-                                                      "Long Guiro",
-                                                      "Claves",
-                                                      "Hi Wood Block",
-                                                      "Low Wood Block",
-                                                      "Mute Cuica",
-                                                      "Open Cuica",
-                                                      "Mute Triangle",
-                                                      "Open Triangle"};
-
 std::string drumName(int key) {
-    if (key >= 35 && key <= 81) {
-        return std::string(kDrumNames[static_cast<std::size_t>(key - 35)]);
+    if (core::drumKnown(key)) {
+        return std::string(core::drumSound(key).name);
     }
     return std::format("Percussion {}", key);
 }
@@ -535,6 +490,7 @@ public:
             if (track_.instrument().name != track_.name()) {
                 warnings_.add(track_.name(), "drum kit names other than the track name dropped", 0);
             }
+            warnDrumKit();
         }
         if (track_.mix().mute || track_.mix().solo) {
             warnings_.add(track_.name(), "mute and solo dropped");
@@ -641,6 +597,26 @@ private:
         return result;
     }
 
+    /// What MusicXML has no place for in a drum track's kit and strokes (ADR-0458, ADR-0470).
+    void warnDrumKit() {
+        if (const auto& kit = track_.instrument().kit) {
+            if (std::ranges::any_of(kit->levels, [](const core::DrumLevel& level) {
+                    return level != core::DrumLevel{};
+                })) {
+                warnings_.add(track_.name(), "drum kit mixer dropped", 0);
+            }
+            if (kit->brushes) {
+                warnings_.add(track_.name(), "drum brushes dropped", 0);
+            }
+            if (!kit->sources.empty()) {
+                warnings_.add(track_.name(), "drum kit sources dropped", 0);
+            }
+        }
+        if (strokesWrittenAsKeys_) {
+            warnings_.add(track_.name(), "drum strokes written as the key they sound", 0);
+        }
+    }
+
     void collectDrumKeys() {
         std::array<bool, core::kMidiValues> used{};
         for (std::size_t s = 0; s < track_.staffCount(); ++s) {
@@ -649,7 +625,9 @@ private:
                 for (const Voice& voice : staff.measure(m).voices) {
                     for (const Beat& beat : voice.beats) {
                         for (const Note& note : beat.notes) {
-                            used[static_cast<std::size_t>(note.pitch.midiNumber())] = true;
+                            const int key = core::drumExchangeKey(note);
+                            strokesWrittenAsKeys_ |= key != core::drumId(note);
+                            used[static_cast<std::size_t>(key)] = true;
                         }
                     }
                 }
@@ -1966,7 +1944,7 @@ private:
             xml.empty("chord");
         }
         if (percussion_) {
-            const DrumDisplay display = drumDisplay(midi);
+            const DrumDisplay display = drumDisplay(core::drumId(note));
             xml.open("unpitched");
             xml.text("display-step", display.step);
             xml.number("display-octave", display.octave);
@@ -1996,7 +1974,7 @@ private:
         }
         if (percussion_) {
             xml.start("instrument");
-            xml.attribute("id", std::format("{}-I{}", id_, midi + 1));
+            xml.attribute("id", std::format("{}-I{}", id_, core::drumExchangeKey(note) + 1));
             xml.endEmpty();
         }
         xml.number("voice", place.voice);
@@ -2174,7 +2152,7 @@ private:
             if (fx.deadNote) {
                 warn("dead notes on drums dropped", m);
             }
-            head = drumDisplay(note.pitch.midiNumber()).notehead;
+            head = drumDisplay(core::drumId(note)).notehead;
             if (head == "normal" && !fx.ghost) {
                 return;
             }
@@ -2322,6 +2300,7 @@ private:
     int xmlStaves_;
     Transposition transposition_{};
     std::vector<int> drumKeys_{};
+    bool strokesWrittenAsKeys_ = false;
     std::vector<Dynamic> dynamics_; // per model staff, at the end of the last measure
     std::vector<std::vector<RepeatStyle>> repeatStyles_{}; // per model staff and measure
     std::vector<std::vector<bool>> words_{}; // BeatPlace::words per model staff and voice

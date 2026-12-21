@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include <algorithm>
@@ -430,17 +431,21 @@ std::string_view generalMidiFamily(int program) noexcept {
 
 namespace {
 
-constexpr std::array kDrumPieces{
-    DrumPiece{49, "Crash cymbal"}, DrumPiece{42, "Closed hi-hat"}, DrumPiece{46, "Open hi-hat"},
-    DrumPiece{51, "Ride cymbal"},  DrumPiece{53, "Ride bell"},     DrumPiece{50, "High tom"},
-    DrumPiece{47, "Mid tom"},      DrumPiece{38, "Snare"},         DrumPiece{37, "Side stick"},
-    DrumPiece{43, "Floor tom"},    DrumPiece{36, "Bass drum"},     DrumPiece{44, "Hi-hat pedal"},
-};
+/// Top of the staff down, as the default drum map places them. A piece has no name
+/// of its own: it is called what its stroke is (ADR-0470).
+constexpr std::array<int, 12> kDrumPieceKeys{49, 42, 46, 51, 53, 50, 47, 38, 37, 43, 36, 44};
 
 } // namespace
 
 std::span<const DrumPiece> drumPieces() noexcept {
-    return kDrumPieces;
+    static const auto pieces = [] {
+        std::array<DrumPiece, kDrumPieceKeys.size()> made{};
+        for (std::size_t i = 0; i < made.size(); ++i) {
+            made[i] = {kDrumPieceKeys[i], drumSound(kDrumPieceKeys[i]).name};
+        }
+        return made;
+    }();
+    return pieces;
 }
 
 } // namespace ghostnote::core

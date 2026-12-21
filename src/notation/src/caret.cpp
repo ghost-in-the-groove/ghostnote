@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/notation/caret.hpp>
 
-#include "drum_map.hpp"
 #include "layout_common.hpp"
 
 #include <algorithm>
@@ -65,9 +65,7 @@ int laneCount() {
 
 // A lane's place, in staff spaces below the top line.
 double laneDepth(int lane) {
-    const auto pieces = core::drumPieces();
-    const auto index = static_cast<std::size_t>(std::clamp(lane, 1, laneCount()) - 1);
-    return detail::drumNote(pieces[index].key).step / 2.0;
+    return core::drumSound(core::drumLaneKeyAt(std::clamp(lane, 1, laneCount()))).step / 2.0;
 }
 
 // The lane nearest to `depth` staff spaces below the top line. Of lanes that

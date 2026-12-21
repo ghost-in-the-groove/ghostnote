@@ -15,6 +15,8 @@
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/shared_value.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -217,6 +219,23 @@ void addTrackWithNote(Song& song, core::Track track) {
     }
     staff.measure(0).voices[0].beats = {
         Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {note}}};
+}
+
+// A drum track whose kit `edit` changes, with one hit in its first measure.
+void addDrumsWithKit(Song& song, const std::function<void(core::DrumKit&)>& edit) {
+    const core::Track preset = presetTrack("drum-kit");
+    core::Instrument instrument = preset.instrument();
+    core::DrumKit kit;
+    edit(kit);
+    instrument.kit = core::SharedOptional<core::DrumKit>(std::move(kit));
+    addTrackWithNote(song, core::Track("Drums", std::move(instrument), {preset.staff(0)}));
+}
+
+// Whether the kit of the second track satisfies `test`.
+bool drumKitHas(const Song& song, const std::function<bool(const core::DrumKit&)>& test) {
+    return song.trackCount() > 1 &&
+           song.track(1).instrument().kind == core::InstrumentKind::Percussion &&
+           song.track(1).instrument().kit && test(*song.track(1).instrument().kit);
 }
 
 const std::vector<Feature>& kFeatures() {
@@ -514,6 +533,52 @@ const std::vector<Feature>& kFeatures() {
             [](const Song& song) {
                 return song.trackCount() > 1 &&
                        song.track(1).instrument().kind == InstrumentKind::Percussion;
+            }));
+        push(songFeature(
+            "drum kit mixer", {"mixer"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) {
+                    kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)].volume = 60;
+                });
+            },
+            [](const Song& song) {
+                return drumKitHas(song, [](const core::DrumKit& kit) {
+                    return kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)].volume ==
+                           60;
+                });
+            }));
+        push(songFeature(
+            "drum brushes", {"brushes"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) { kit.brushes = true; });
+            },
+            [](const Song& song) {
+                return drumKitHas(song, [](const core::DrumKit& kit) { return kit.brushes; });
+            }));
+        push(songFeature(
+            "drum kit sources", {"sources"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) {
+                    kit.sources = {
+                        {.piece = "Snare", .technique = "Hit", .midi = 38, .line = 3, .id = 38}};
+                });
+            },
+            [](const Song& song) {
+                return drumKitHas(song,
+                                  [](const core::DrumKit& kit) { return !kit.sources.empty(); });
+            }));
+        push(songFeature(
+            "drum stroke of its own", {"strokes"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                // A rimshot sounds key 40 and is told from the electric snare by its id.
+                Note& hit = song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0];
+                hit = core::drumNote(91);
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].drumArticulation == 91;
             }));
         push(songFeature(
             "keyboard track with two staves", {"staff", "staves", "keyboard"},
@@ -940,7 +1005,11 @@ struct KnownLosses {
 const std::vector<KnownLosses>& kKnownLosses() {
     static const std::vector<KnownLosses> losses = {
         {"midi",
-         {"gradual tempo change",
+         {"drum kit mixer",
+          "drum brushes",
+          "drum kit sources",
+          "drum stroke of its own",
+          "gradual tempo change",
           "double bar",
           "triplet feel eighth",
           "triplet feel sixteenth",
@@ -986,7 +1055,11 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "played start offset",
           "played length"}},
         {"midi strings",
-         {"gradual tempo change",
+         {"drum kit mixer",
+          "drum brushes",
+          "drum kit sources",
+          "drum stroke of its own",
+          "gradual tempo change",
           "double bar",
           "triplet feel eighth",
           "triplet feel sixteenth",

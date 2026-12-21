@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/notation/score_notes.hpp>
 
-#include "drum_map.hpp"
 #include "layout_common.hpp"
 
 #include <algorithm>
@@ -11,7 +11,7 @@ namespace ghostnote::notation {
 namespace {
 double depth(const core::Note& note, const core::Beat& beat, core::Clef clef, int offset) {
     if (clef == core::Clef::Percussion) {
-        return detail::drumNote(note.pitch.midiNumber()).step / 2.0;
+        return core::drumSound(core::drumId(note)).step / 2.0;
     }
     // The diatonic interval used for a transposing instrument, with the
     // octave line applied before converting pitch to staff steps.

@@ -5,6 +5,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/tempo.hpp>
 #include <ghostnote/steps/compact_notation.hpp>
@@ -331,26 +332,11 @@ struct Context {
     bool percussion = false;
     const core::DrumKit* kit = nullptr;
 
-    // An ordinary kit key already identifies its source if there is
-    // exactly one matching entry. Spell out all exceptions, including
-    // a newly written hit that has no link to that source.
+    // An ordinary kit key already identifies its source if there is exactly one
+    // matching entry (core::impliedDrumSource). Spell out all exceptions,
+    // including a newly written hit that has no link to that source.
     std::uint8_t impliedSource(const Note& note) const {
-        if (!kit || note.drumArticulation) {
-            return 0;
-        }
-        const int pitch = note.pitch.midiNumber();
-        std::uint8_t found = 0;
-        for (std::size_t i = 0; i < kit->sources.size(); ++i) {
-            const auto& item = kit->sources[i];
-            if (item.midi != pitch || item.id != pitch) {
-                continue;
-            }
-            if (found || i >= 255) {
-                return 0;
-            }
-            found = static_cast<std::uint8_t>(i + 1);
-        }
-        return found;
+        return core::impliedDrumSource(kit, note);
     }
 };
 

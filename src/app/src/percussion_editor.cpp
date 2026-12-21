@@ -254,12 +254,12 @@ void PercussionEditor::refresh() {
 }
 QVariantList PercussionEditor::choices() const {
     QVariantList choices;
-    if (lane_ <= 0 || static_cast<std::size_t>(lane_) > core::drumPieces().size()) {
+    const int key = core::drumLaneKeyAt(lane_);
+    if (key == 0) {
         return choices;
     }
     for (int n = 1; n <= 4; ++n) {
-        const int id =
-            core::drumChoice(core::drumPieces()[static_cast<std::size_t>(lane_ - 1)].key, n);
+        const int id = core::drumChoice(key, n);
         if (id >= 0) {
             choices.append(id);
         }

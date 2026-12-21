@@ -48,6 +48,13 @@ writes songs.
 
 ### Files
 
+- MusicXML export writes a drum stroke where the score draws it: a rimshot or a
+  half-open hi-hat keeps its diamond, and a splash, china, conga or cowbell tip is no
+  longer put on the middle line. A drum note with no key reads back through the same
+  table.
+- The cowbell tips are drawn, and clicked, where their cowbell is; a closed or pedal
+  hi-hat now stops a ringing open one on the built-in sounds, and a new open hi-hat
+  does on a SoundFont.
 - MusicXML export puts a triplet of mixed values (eighth, eighth, sixteenth,
   sixteenth) under one bracket, as the score does, instead of a second bracket
   over a lone sixteenth.

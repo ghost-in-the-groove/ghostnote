@@ -24,8 +24,8 @@ The instrument shares its optional kit across snapshots. Names from the file
 are data. Only the local catalogue provides translated labels. Source
 assignments change the affected notes, including grace notes, and the map
 together in a single undo step. The previous output pitch remains available
-for MIDI interchange. The local notation map chooses the staff position and
-head independently of the sample bank.
+for MIDI interchange. Core's stroke table (ADR-0470) says the staff position and
+head; they do not depend on the sample bank.
 
 The editor counts written strokes across every voice and staff, keeping
 shared measure handles while the pane is open. It revisits changed measures

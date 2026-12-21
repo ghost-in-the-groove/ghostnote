@@ -219,15 +219,11 @@ public:
             if (level.mute || level.volume == 0) {
                 return;
             }
-            if (core::drumChoke(key)) {
-                fluid_synth_noteoff(synth_.get(), c, hit.output);
-                return;
-            }
-            if (key == 42 || key == 44 || key == 92) {
-                fluid_synth_noteoff(synth_.get(), c, 46);
-            }
-            if (key == 80) {
-                fluid_synth_noteoff(synth_.get(), c, 81);
+            if (hit.cuts != 0) { // what the stroke stops while it rings (ADR-0470)
+                fluid_synth_noteoff(synth_.get(), c, hit.cuts);
+                if (hit.silent) {
+                    return;
+                }
             }
             key = hit.output;
         } else {

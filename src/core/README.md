@@ -185,4 +185,4 @@ Public headers live in `include/ghostnote/core/`, sources in `src/`, tests in
 `tests/core/`.
 ## Percussion (ADR-0458)
 
-`percussion.hpp` describes strokes, families and kit settings. `percussion_edit.hpp` provides stroke entry, assignments, mix changes, extraction and the incremental index of written hits. The twelve familiar caret lanes remain stable.
+`percussion.hpp` describes strokes, families and kit settings. `percussion_edit.hpp` provides stroke entry, assignments, mix changes, extraction and the incremental index of written hits. The twelve familiar caret lanes remain stable. A stroke's row (`drumSound()`) says its name, group, output key and piece, where it is written (staff step, head, foot) and what it stops (`cuts`, `silent`), once for notation, MusicXML and the sound banks; `drumIdAt()` reads a staff position back to a key (ADR-0470).

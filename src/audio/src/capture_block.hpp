@@ -7,6 +7,7 @@
 #include <ghostnote/audio/capture.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
 #include <atomic>
@@ -55,22 +56,12 @@ protected:
     void clear() noexcept override;
 
 private:
-    // A gain that glides to where it goes over kGlideFrames frames.
-    struct Gain {
-        float now = 1.0f;
-        float to = 1.0f;
-        float step = 0.0f;
-        int gliding = 0;
-        void set(float gain, bool snap) noexcept;
-        [[nodiscard]] float next() noexcept;
-    };
-
     std::unique_ptr<Capture> capture_;
     float levelling_ = 1.0f; // brings its loudness to kCaptureLoudness
     double input_ = 0.0;     // dB, as taken
     double level_ = 0.0;     // dB, as taken
-    Gain in_{};
-    Gain out_{};
+    Glide in_{.now = 1.0f, .to = 1.0f};
+    Glide out_{.now = 1.0f, .to = 1.0f};
     std::atomic<std::uint64_t> clips_{0};
 };
 

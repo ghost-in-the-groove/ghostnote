@@ -13,9 +13,8 @@ namespace ghostnote::audio::detail {
 namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
-constexpr double kTinyState = 1e-20; // below this a filter's memory is silence
-constexpr double kQuiet = 1e-5;      // -100 dB: a tail's end
-constexpr double kBumpQ = 0.9;       // the head bump's width
+constexpr double kQuiet = 1e-5; // -100 dB: a tail's end
+constexpr double kBumpQ = 0.9;  // the head bump's width
 constexpr std::size_t kGrid = Oversampler::kPiece;
 // The dynamics (ADR-0425): the level followed as a peak rising in 3 ms and
 // falling in 120 ms; the makeup for the drive it asks for estimated from 16
@@ -24,10 +23,6 @@ constexpr double kLevelRise = 0.003;
 constexpr double kLevelFall = 0.120;
 constexpr int kDynamicsPoints = 16;
 constexpr double kFloorDb = -120.0;
-// The highest a wet cut may sit, as a share of the top rate; the lowest
-// frequency a low cut's ringing is counted at.
-constexpr double kHighestCut = 0.45;
-constexpr double kLowestCut = 10.0;
 // The correction of the shaper's roll-off: the taps -a, 1 + 2a, -a.
 constexpr float kLiftSide = 0.125f;
 constexpr float kLift = 1.0f + (2.0f * kLiftSide);
@@ -59,7 +54,7 @@ Shelves shelf(bool low, double gain, double frequency, double rate) noexcept {
 // The tone's tilt at `rate`: a first-order shelf rising `tone` times
 // 2 kToneDb from the lows to the highs, 0 dB at kTonePivot.
 FirstOrder tilt(double tone, double rate) noexcept {
-    const double t = std::pow(10.0, tone * 2.0 * kToneDb / 20.0);
+    const double t = dbToGain(tone * 2.0 * kToneDb);
     // (t s + w) / (s + w) / sqrt t: sqrt(1/t) below, sqrt t above, 1 about
     // w / sqrt t, which is put at the pivot.
     const double w = kTwoPi * std::min(kTonePivot * std::sqrt(t), 0.45 * rate);
@@ -81,13 +76,6 @@ double decay(double radius, double rate, double base) noexcept {
     return (std::log(kQuiet) / std::log(r)) * base / rate;
 }
 
-template <class T>
-void flushed(T& value) noexcept {
-    if (std::abs(value) < static_cast<T>(kTinyState)) {
-        value = T{};
-    }
-}
-
 } // namespace
 
 double makeupAt(const SaturationSettings& settings, double drive, int points) noexcept {
@@ -98,33 +86,6 @@ double makeupAt(const SaturationSettings& settings, double drive, int points) no
                             .mostMakeup = settings.mostMakeup,
                             .mostLift = settings.mostLift},
                            points);
-}
-
-void SaturationCore::Glide::go(double target, std::size_t frames) noexcept {
-    // Where it stands now: a glide under way goes on from there.
-    if (frames == 0 || target == now) {
-        now = to = target;
-        step = 0.0;
-        left = 0;
-        return;
-    }
-    to = target;
-    left = frames;
-    step = (target - now) / static_cast<double>(frames);
-}
-
-void SaturationCore::Glide::advance(std::size_t frames) noexcept {
-    if (left == 0) {
-        return;
-    }
-    if (frames >= left) {
-        now = to;
-        left = 0;
-        step = 0.0;
-        return;
-    }
-    now += step * static_cast<double>(frames);
-    left -= frames;
 }
 
 SaturationCore::SaturationCore(double sampleRate, std::size_t mostFactor)
@@ -173,9 +134,9 @@ void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) 
     // from a reset state, the high cut from the highest it may sit, its
     // state started on the sound it first hears. A glide of 0 (the first
     // values, a seek) sets them at once.
-    const double topTan = std::tan(std::numbers::pi * kHighestCut);
+    const double topTan = std::tan(std::numbers::pi * kHighestCrossoverShare);
     const auto cutTan = [&](double frequency) {
-        return std::tan(std::numbers::pi * std::min(frequency, kHighestCut * top) / top);
+        return std::tan(std::numbers::pi * std::min(frequency, kHighestCrossoverShare * top) / top);
     };
     const std::size_t cutGlide = glide == 0 ? 0 : std::max<std::size_t>(high, kGrid);
     if (settings.wetLowCut > 0.0) {
@@ -209,7 +170,7 @@ void SaturationCore::set(const SaturationSettings& settings, std::size_t glide) 
     // The cuts' ringing, at the last frequency each was set to: gliding out,
     // they ring as they did.
     if (lowCutOn_) {
-        tail_ += crossoverTail(std::max(kLowestCut, lowCutHz_), rate_);
+        tail_ += crossoverTail(std::max(kLowestCrossover, lowCutHz_), rate_);
     }
     if (highCutOn_) {
         tail_ += crossoverTail(highCutHz_, rate_);
@@ -478,7 +439,7 @@ void SaturationCore::process(std::span<float> left, std::span<float> right) noex
         drive_.advance(high);
         wet_.advance(high);
         dry_.advance(high);
-        for (Glide& glide : tone_) {
+        for (BlockRamp& glide : tone_) {
             glide.advance(high);
         }
         lowTan_.advance(high);
@@ -540,7 +501,7 @@ void SaturationCore::follow(std::span<const float> left, std::span<const float> 
         const auto x = static_cast<double>(peak);
         level += (x > level ? rise : fall) * (x - level);
     }
-    level_ = level < kTinyState ? 0.0 : level;
+    level_ = flushDenormal(level);
 }
 
 void SaturationCore::aim() noexcept {
@@ -552,37 +513,37 @@ void SaturationCore::aim() noexcept {
         makeupTo_ = 1.0;
         return;
     }
-    const double levelDb = level_ > 0.0 ? std::max(kFloorDb, 20.0 * std::log10(level_)) : kFloorDb;
-    const double referenceDb = 20.0 * std::log10(kDynamicsLevel);
+    const double levelDb = level_ > 0.0 ? std::max(kFloorDb, gainToDb(level_)) : kFloorDb;
+    const double referenceDb = gainToDb(kDynamicsLevel);
     const double shiftDb =
         std::clamp(settings_.dynamics * (levelDb - referenceDb), -kMostDynamicsDb, kMostDynamicsDb);
-    gainTo_ = std::pow(10.0, shiftDb / 20.0);
+    gainTo_ = dbToGain(shiftDb);
     makeupTo_ = makeupAt(settings_, settings_.drive * gainTo_, kDynamicsPoints) / baseMakeup_;
 }
 
 void SaturationCore::flush() noexcept {
     for (Channel& channel : channels_) {
-        flushed(channel.lowCut.x1);
-        flushed(channel.lowCut.y1);
+        channel.lowCut.x1 = flushDenormal(channel.lowCut.x1);
+        channel.lowCut.y1 = flushDenormal(channel.lowCut.y1);
         for (FirstOrder& section : channel.emphasis) {
-            flushed(section.x1);
-            flushed(section.y1);
+            section.x1 = flushDenormal(section.x1);
+            section.y1 = flushDenormal(section.y1);
         }
         for (FirstOrder& section : channel.deemphasis) {
-            flushed(section.x1);
-            flushed(section.y1);
+            section.x1 = flushDenormal(section.x1);
+            section.y1 = flushDenormal(section.y1);
         }
-        flushed(channel.dryBefore);
-        flushed(channel.mixed[0]);
-        flushed(channel.mixed[1]);
-        flushed(channel.dcIn);
-        flushed(channel.dcOut);
-        flushed(channel.loss[0]);
-        flushed(channel.loss[1]);
-        flushed(channel.bump.s1);
-        flushed(channel.bump.s2);
-        flushed(channel.toneIn);
-        flushed(channel.toneOut);
+        channel.dryBefore = flushDenormal(channel.dryBefore);
+        channel.mixed[0] = flushDenormal(channel.mixed[0]);
+        channel.mixed[1] = flushDenormal(channel.mixed[1]);
+        channel.dcIn = flushDenormal(channel.dcIn);
+        channel.dcOut = flushDenormal(channel.dcOut);
+        channel.loss[0] = flushDenormal(channel.loss[0]);
+        channel.loss[1] = flushDenormal(channel.loss[1]);
+        channel.bump.s1 = flushDenormal(channel.bump.s1);
+        channel.bump.s2 = flushDenormal(channel.bump.s2);
+        channel.toneIn = flushDenormal(channel.toneIn);
+        channel.toneOut = flushDenormal(channel.toneOut);
     }
 }
 

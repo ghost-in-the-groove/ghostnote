@@ -110,19 +110,6 @@ public:
     [[nodiscard]] std::int64_t tailFrames() const noexcept { return tail_; }
 
 private:
-    struct Ramp {
-        double now = 0.0;
-        double to = 0.0;
-        double step = 0.0;
-        std::size_t left = 0;
-
-        void go(double target, std::size_t frames) noexcept;
-        [[nodiscard]] double at(std::size_t i) const noexcept {
-            return i < left ? now + (step * static_cast<double>(i + 1)) : to;
-        }
-        void advance(std::size_t frames) noexcept;
-    };
-
     // One stage's memory in one channel.
     struct StageState {
         Shaper shaper;
@@ -151,8 +138,8 @@ private:
     AmpSettings settings_{};
     Oversampler oversampler_;
     std::array<Channel, 2> channels_{};
-    std::array<Ramp, 3> gains_;      // at the top rate
-    Ramp master_;                    // at the base rate
+    std::array<BlockRamp, 3> gains_; // at the top rate
+    BlockRamp master_;               // at the base rate
     std::array<float, 3> offsets_{}; // each stage's output for silence
     float dcPass_ = 1.0f;
     float lowpassGain_ = 0.0f;

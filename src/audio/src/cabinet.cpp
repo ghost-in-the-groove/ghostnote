@@ -287,20 +287,7 @@ void Cabinet::offer(std::shared_ptr<const ConvolutionResponse> response) {
 }
 
 void Cabinet::take(std::span<const double> values, bool snap) noexcept {
-    const auto gain =
-        static_cast<float>(std::pow(10.0, values[core::CabinetParameter::kLevel] / 20.0));
-    if (snap) {
-        level_ = gain;
-        levelTo_ = gain;
-        gliding_ = 0;
-        return;
-    }
-    if (gain == levelTo_) {
-        return;
-    }
-    levelTo_ = gain;
-    levelStep_ = (levelTo_ - level_) / static_cast<float>(kGlideFrames);
-    gliding_ = kGlideFrames;
+    level_.retune(dbToGain(values[core::CabinetParameter::kLevel]), snap);
 }
 
 std::int64_t Cabinet::tailFrames() const noexcept {
@@ -386,12 +373,10 @@ void Cabinet::process(std::span<float> left, std::span<float> right) noexcept {
             previous_->process(input, wetBefore);
         }
         for (std::size_t i = 0; i < frames; ++i) {
-            if (gliding_ > 0) {
-                level_ = --gliding_ == 0 ? levelTo_ : level_ + levelStep_;
-            }
-            float out = current_ ? level_ * wetNow[i] : input[i];
+            const float level = level_.next();
+            float out = current_ ? level * wetNow[i] : input[i];
             if (fading_) {
-                const float was = previous_ ? level_ * wetBefore[i] : input[i];
+                const float was = previous_ ? level * wetBefore[i] : input[i];
                 const float share =
                     static_cast<float>(++faded_) / static_cast<float>(kCrossfadeFrames);
                 out = was + ((out - was) * share);

@@ -9,6 +9,7 @@
 #include <ghostnote/core/mix_effects.hpp>
 
 #include "convolution.hpp"
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
 #include <array>
@@ -139,10 +140,7 @@ private:
     std::unique_ptr<Convolution> previous_;
     bool fading_ = false;
     std::size_t faded_ = 0;
-    float level_ = 1.0f;
-    float levelTo_ = 1.0f;
-    float levelStep_ = 0.0f;
-    int gliding_ = 0;
+    Glide level_{.now = 1.0f, .to = 1.0f};
 };
 
 } // namespace ghostnote::audio::detail

@@ -720,7 +720,7 @@ public:
     Q_INVOKABLE void removeTrack(int index);
     /// Gives a track another name, with the spaces round it taken off, as one
     /// undo step ("Rename track"). An empty name leaves the track without one.
-    Q_INVOKABLE void setTrackName(int track, const QString& name);
+    Q_INVOKABLE void setTrackName(int track, const QString& name, bool abbreviated = false);
     /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
     Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
     [[nodiscard]] QList<QColor> trackColours() const;
@@ -1002,6 +1002,7 @@ public:
     /// and "bottom" (the staff's outer lines), "space" (its line space)};
     /// empty on tablature, a drum staff, away from the music or while the
     /// page is behind the song.
+    Q_INVOKABLE int writeStringAt(int page, double x, double y, bool chord) const;
     Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y) const;
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.
@@ -1117,6 +1118,7 @@ public:
     [[nodiscard]] std::vector<int>
     effectivePlayedLengthTicks(std::span<const core::RollNoteRef> refs) const;
     void setRollSelection(std::vector<core::RollNoteRef> notes);
+    Q_INVOKABLE void editPickedNote(const QString& property, int value = 0);
     Q_INVOKABLE void clearRollSelection();
     Q_INVOKABLE void selectRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, bool extendSelection = false,
@@ -1286,6 +1288,7 @@ signals:
     void sourceChanged();
     void statusChanged();
     void busyChanged();
+    void percussionRequested();
     void songChanged();
     /// Another song replaced the one being edited: a file was opened, or a new
     /// song made. Emitted before songChanged() and sequenceChanged(), with the

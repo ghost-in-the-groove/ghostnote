@@ -1,5 +1,17 @@
 # ghostnote_audio / ghostnote_audio_juce / ghostnote_audio_fluid / ghostnote_audio_nam / ghostnote_audio_sndfile
 
+`scanLibraries()` (RSE-04) lists candidate files on a worker without
+reading their contents. It skips symbolic links and overlapping directories,
+stopping at depth 8, 50,000 visits or 4,096 candidates. Inspect
+`truncated` and `unavailable` before treating a result as complete. A
+`.gp7bank` entry signals installation only (ADR-0467).
+
+For string-specific SFZ samples set `label_cc71=StringNumber` under
+`<control>` (any free controller works). Use `locc71=1 hicc71=1` for the
+first string, `locc71=2 hicc71=2` for the second and so on. The string
+comes from the tablature, even when two positions sound the same pitch.
+See ADR-0468 for fallback and release behaviour.
+
 Five targets with different rules:
 
 | Target | Files | May depend on | Must not include |
@@ -338,7 +350,7 @@ Five targets with different rules:
   (`mix`) adds up to four inputs, each at its level and pan, onto two sides.
   Where paths meet, the earlier ones go through a delay line, made with the
   rig, as long as the latest is late, so they meet in step
-  (`blockLatencies()`, `pathLatency()`). Widths (`kindWidth()`,
+  (`blockLatencies()`, `pathLatency()`). Widths (`kindWidth()`, read from core's `effectKindFacts()`;
   `rigWidths()`): a kind that makes two sides (a delay, a reverb, a mix)
   widens mono frames half on each side as a stereo sound's are; two sides
   reaching a kind that runs in mono (the drives, the amp, the cabinet) are
@@ -689,3 +701,6 @@ range and each stem, with the built-in synthesizer; tests in
 SoundFont of their own (`tests/audio/test_soundfont.hpp`): one sine wave
 that each preset plays from a different root key, so the pitch shows which
 preset sounded.
+## Percussion (ADR-0458)
+
+A played drum note keeps its output key and strike identity. The built-in synthesizer and FluidSynth resolve the strike and mix its group. The pedal cuts off a ringing hi-hat within its kit. The built-in sound also models the half-open hat and brushes.

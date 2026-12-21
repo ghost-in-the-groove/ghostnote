@@ -9,6 +9,7 @@
 #include <ghostnote/audio/rig_knob.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/asset.hpp>
+#include <ghostnote/core/effect_kind_facts.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/rig.hpp>
 
@@ -27,16 +28,12 @@
 namespace ghostnote::audio {
 
 /// What a block of a kind does to the width of the frames it gets
-/// (ADR-0410, section 4): fixed by kind, never by a value, so that a knob
-/// never changes the rig's structure.
-enum class KindWidth : std::uint8_t {
-    Either,   ///< runs at the width it gets
-    TwoSides, ///< makes two sides of one: from it on, the rig is stereo
-    Mono,     ///< runs in mono: two sides reaching it are summed first
-};
+/// (ADR-0410, section 4): core's KindWidth, said once per kind in its row
+/// (core::effectKindFacts()).
+using KindWidth = core::KindWidth;
 
 /// The width of `kind`'s blocks: a delay and a reverb make two sides; the
-/// drives run in mono (and gates, the amp, captures and cabinets will).
+/// drives run in mono (and gates, the amp, captures and cabinets do).
 [[nodiscard]] KindWidth kindWidth(core::EffectKind kind) noexcept;
 
 class Rig;

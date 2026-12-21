@@ -48,8 +48,8 @@ constexpr std::size_t kNotesPerBlock = 8192;   // written notes timed together o
 constexpr int kDynamicStep = 16;               // velocity between two dynamics (mf 80, f 96)
 constexpr double kClick = 0.05;                // seconds a metronome click is held at most
 constexpr double kStrumStep = 0.01;            // seconds between the strings of a strum
-constexpr int kAccentClick = 100;              // velocity of the first click of a measure
-constexpr int kClickVelocity = 80;
+constexpr std::int16_t kAccentClick = 100;     // velocity of the first click of a measure
+constexpr std::int16_t kClickVelocity = 80;
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -77,9 +77,9 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     std::vector<Release> releases;
     releases.reserve(mine.size());
     for (const std::size_t i : mine) {
-        if (notes[i].struck && notes[i].key >= 0 && notes[i].key < kKeys) {
+        if (notes[i].struck && notes[i].strikeKey() >= 0 && notes[i].strikeKey() < kKeys) {
             releases.push_back(
-                {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].key});
+                {.time = ends.empty() ? notes[i].end : ends[i], .key = notes[i].strikeKey()});
         }
     }
     std::ranges::sort(releases, {}, &Release::time);
@@ -101,13 +101,13 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     std::size_t next = 0;
     for (const std::size_t i : mine) {
         const PlayedNote& note = notes[i];
-        if (!note.struck || note.key < 0 || note.key >= kKeys) {
+        if (!note.struck || note.strikeKey() < 0 || note.strikeKey() >= kKeys) {
             continue;
         }
         while (next < releases.size() && releases[next].time <= note.start) {
             release(releases[next++]);
         }
-        const auto key = static_cast<std::size_t>(note.key);
+        const auto key = static_cast<std::size_t>(note.strikeKey());
         int& count = sounding[key];
         if (count > 0 && struck[key] == note.start) {
             ++count;
@@ -117,15 +117,16 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
             events.push_back({.time = note.start,
                               .kind = EventKind::NoteOff,
                               .track = track,
-                              .key = note.key,
+                              .key = note.strikeKey(),
                               .velocity = 0});
         }
         events.push_back({.time = note.start,
                           .kind = EventKind::NoteOn,
                           .touch = note.touch,
                           .track = track,
-                          .key = note.key,
-                          .velocity = note.velocity});
+                          .key = note.strikeKey(),
+                          .velocity = static_cast<std::int16_t>(note.velocity),
+                          .string = note.string});
         struck[key] = note.start;
         ++count;
     }
@@ -216,7 +217,7 @@ std::vector<MixPoint> notesLane(std::span<const NoteEvent> events) {
         for (; i < events.size() && events[i].time == time; ++i) {
             if (events[i].kind == EventKind::NoteOn) {
                 ++sounding;
-                value = std::max(events[i].velocity, 1) / 127.0;
+                value = std::max<int>(events[i].velocity, 1) / 127.0;
             } else if (events[i].kind == EventKind::NoteOff) {
                 sounding = std::max(sounding - 1, 0);
             }
@@ -269,6 +270,7 @@ struct Timing {
 
 // How a written note is played (ADR-0022).
 struct Articulation {
+    std::uint8_t drumArticulation = 0;
     int key = 60;
     int velocity = 80;
     Touch touch = Touch::Normal;
@@ -441,7 +443,7 @@ NoteEvent pitchEvent(double time, std::size_t track, int key, double cents, doub
 NoteEvent legatoEvent(double time, std::size_t track, int key, double cents, int velocity) {
     NoteEvent event = pitchEvent(time, track, key, cents, 0.0);
     event.kind = EventKind::Legato;
-    event.velocity = velocity;
+    event.velocity = static_cast<std::int16_t>(velocity);
     return event;
 }
 
@@ -514,6 +516,7 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     }
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         result.bass = core::BassTechnique::None;
+        result.drumArticulation = note.drumArticulation;
         return result; // keys are drums: no partials, no touches, no strings to strum
     }
     if (beatEffects.strum != core::Strum::None) {
@@ -1112,7 +1115,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .touch = articulation.touch,
                               .string = static_cast<std::int8_t>(articulation.string),
                               .velocityOverride = articulation.velocityOverride,
-                              .bass = articulation.bass};
+                              .bass = articulation.bass,
+                              .drumArticulation = articulation.drumArticulation};
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start = base + timing.start;
                 attack.end = timing.crosses ? endAfter(k, timing.endOffset) : base + timing.end;

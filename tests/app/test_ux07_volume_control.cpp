@@ -799,3 +799,95 @@ TEST_CASE("UX-03: a shared strip follows the caret and edits only the starting p
     CHECK(rig.score.trackNames().at(1) == QStringLiteral("Lead"));
     CHECK(rig.score.trackNames().at(0) != QStringLiteral("Lead"));
 }
+
+TEST_CASE("Track controls hide values before switching to short names", "[app][tracks]") {
+    SurfaceRig rig;
+    REQUIRE(rig.setupSurfaces(1));
+    rig.settings->setProperty("timeline", true);
+    rig.tracksPane->setWidth(900);
+    rig.settings->setProperty("side", 530);
+    REQUIRE(rig.tracksPane->property("showValues").toBool());
+    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
+    rig.settings->setProperty("side", 415);
+    CHECK_FALSE(rig.tracksPane->property("showValues").toBool());
+    CHECK_FALSE(rig.tracksPane->property("shortNames").toBool());
+    rig.settings->setProperty("side", 318);
+    CHECK(rig.tracksPane->property("shortNames").toBool());
+    CHECK(rig.tracksPane->property("names").toBool());
+    QCoreApplication::processEvents();
+    auto* row = findItem(rig.tracksPane, QStringLiteral("lowerTrackRow"));
+    REQUIRE(row);
+    row->forceActiveFocus();
+    sendKey(rig.window, Qt::Key_F2);
+    auto* name = findItem(row, QStringLiteral("trackRowNameField"));
+    REQUIRE(name);
+    REQUIRE(name->hasActiveFocus());
+    const auto fullName = rig.score.song()->track(0).name();
+    name->setProperty("text", QStringLiteral("Gtr."));
+    sendKey(rig.window, Qt::Key_Return);
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    CHECK(rig.score.song()->track(0).shortName() == "Gtr.");
+    CHECK(rig.score.song()->track(0).name() == fullName);
+    auto* sideName = findItem(rig.songPane, QStringLiteral("trackShortNameField"));
+    REQUIRE(sideName);
+    CHECK(sideName->property("text").toString() == QStringLiteral("Gtr."));
+    rig.score.undo();
+    REQUIRE(settle([&] { return !rig.score.busy(); }));
+    CHECK(rig.score.song()->track(0).shortName().empty());
+    INFO(rig.filteredWarnings().join(QLatin1Char('\n')).toStdString());
+    CHECK(rig.filteredWarnings().isEmpty());
+}
+
+TEST_CASE("Track controls share editable readouts and preview their own settings",
+          "[app][tracks]") {
+    SurfaceRig rig;
+    REQUIRE(rig.setupSurfaces(0));
+    auto* volume = findItem(rig.tracksPane, QStringLiteral("trackVolume"));
+    auto* pan = findItem(rig.tracksPane, QStringLiteral("trackPan"));
+    REQUIRE(volume);
+    REQUIRE(pan);
+    CHECK(volume->property("design").toInt() == 0);
+    CHECK(volume->property("stereo").toBool());
+    CHECK(volume->property("handleStyle").toInt() == 0);
+    CHECK(pan->property("design").toInt() == 0);
+
+    const auto typeValue = [&](const QString& name, const QString& field, const QString& text) {
+        auto* readout = findItem(rig.tracksPane, name);
+        REQUIRE(readout);
+        REQUIRE(readout->isVisible());
+        mouseClick(rig.window, readout->mapToScene(readout->boundingRect().center()));
+        auto* input = findItem(readout, field);
+        REQUIRE(input);
+        REQUIRE(input->hasActiveFocus());
+        input->setProperty("text", text);
+        sendKey(rig.window, Qt::Key_Return);
+        REQUIRE(settle([&] { return !rig.score.busy(); }));
+    };
+    typeValue(QStringLiteral("trackVolumeReadout"), QStringLiteral("editVolumeValue"),
+              QStringLiteral("72"));
+    typeValue(QStringLiteral("trackPanValue"), QStringLiteral("editPanValue"),
+              QStringLiteral("-25"));
+    CHECK(rig.score.song()->track(0).mix().volume == Approx(0.72));
+    CHECK(rig.score.song()->track(0).mix().pan == Approx(-0.25));
+    auto* sidePan = findItem(rig.songPane, QStringLiteral("songPanValue"));
+    REQUIRE(sidePan);
+    CHECK(sidePan->property("number").toInt() == -25);
+    for (auto* control : {volume, pan}) {
+        REQUIRE(QMetaObject::invokeMethod(control, "openMenu"));
+        auto* sheet = control->findChild<QObject*>(
+            control == volume ? QStringLiteral("volumeSettings") : QStringLiteral("panSettings"));
+        REQUIRE(sheet);
+        REQUIRE(settle([&] { return sheet->property("opened").toBool(); }));
+        CHECK((findItem(rig.window.contentItem(), QStringLiteral("handleOpacity")) != nullptr) ==
+              (control == volume));
+        REQUIRE(QMetaObject::invokeMethod(sheet, "close"));
+        REQUIRE(settle([&] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            return !control->findChild<QObject*>(control == volume
+                                                     ? QStringLiteral("volumeSettings")
+                                                     : QStringLiteral("panSettings"));
+        }));
+    }
+    INFO(rig.filteredWarnings().join(QLatin1Char('\n')).toStdString());
+    CHECK(rig.filteredWarnings().isEmpty());
+}

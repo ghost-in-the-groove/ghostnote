@@ -13,6 +13,8 @@ Rectangle {
     required property AudioController playback
     /// Whether a score is open.
     property bool hasScore: false
+    property bool remember: false
+    property real timelineHeight: Theme.fontCaption + 17
     /// The menus: an AppMenuBar, in the upper row.
     property alias menus: menuSlot.data
     // Keep the entry mode after the menus in the upper row for Tab.
@@ -37,15 +39,6 @@ Rectangle {
         const popover = tempoMapLoader.item;
         if (!popover)
             return;
-        const overlay = root.Overlay.overlay;
-        if (overlay) {
-            const point = tempoCell.mapToItem(overlay, 0, tempoCell.height + 6);
-            const margin = 8;
-            const maxX = Math.max(margin, overlay.width - popover.width - margin);
-            const maxY = Math.max(margin, overlay.height - popover.implicitHeight - margin);
-            popover.x = Math.max(margin, Math.min(point.x - popover.width + tempoCell.width, maxX));
-            popover.y = Math.max(margin, Math.min(point.y, maxY));
-        }
         popover.open();
     }
 
@@ -60,12 +53,20 @@ Rectangle {
         const played = hasScore ? document.measureAt(playback.position) : -1;
         return played >= 0 ? played + 1 : Math.max(1, document.caretMeasure + 1);
     }
-    /// The tempo written there, at the speed it plays.
-    readonly property int playingTempo: {
-        if (!hasScore)
-            return 0;
-        const written = document.tempoAt(playingMeasure - 1).bpm;
-        return Math.round((written > 0 ? written : document.tempo) * document.speed / 100);
+    TempoClock { id: meter }
+    property int sequenceRevision: 0
+    Connections {
+        target: root.document
+        function onSequenceChanged() { ++root.sequenceRevision; }
+    }
+    readonly property real writtenTempo: {
+        const revision = sequenceRevision;
+        return meter.writtenBpm(hasScore ? document : null, playback.position);
+    }
+    readonly property real playingTempo: Math.round(writtenTempo * document.speed / 10) / 10
+    function bpm(value: real): string {
+        const rounded = Math.round(value * 10) / 10;
+        return rounded.toLocaleString(Qt.locale(), "f", Number.isInteger(rounded) ? 0 : 1);
     }
 
     /// "m:ss" for a number of seconds.
@@ -122,7 +123,7 @@ Rectangle {
     readonly property bool roomySearch: searchSpace >= roomySearchWidth
     readonly property real searchReserve: searchAbove ? 0 : compactSearchWidth + rightGap
     // Keep the ruler stable when the first section is named or removed.
-    implicitHeight: menuRowHeight + mainRowHeight + (hasScore ? Theme.fontCaption + 17 : 0)
+    implicitHeight: menuRowHeight + mainRowHeight + (hasScore ? timelineHeight : 0)
     color: Theme.night
 
     TextMetrics {
@@ -487,9 +488,10 @@ Rectangle {
 
                     objectName: "tempoReadout"
                     caption: qsTr("Tempo")
+                    alignSuffix: true
                     interactive: root.hasScore
                     active: tempoMapLoader.item !== null && tempoMapLoader.item.opened
-                    value: root.playingTempo
+                    value: root.bpm(root.playingTempo)
                     rest: " BPM"
                     widest: "8888 BPM"
                     tip: KeyMap.tip(ActionLabels.tempoMap, KeyMap.labels["edit.tempoMap"] ?? "")
@@ -511,7 +513,17 @@ Rectangle {
                 active: false
                 sourceComponent: TempoMapPopover {
                     objectName: "tempoMapPopover"
-                    parent: root.Overlay.overlay ? root.Overlay.overlay : root
+                    parent: playButton
+                    remember: root.remember
+                    transportHeight: root.height - root.timelineHeight
+                    reading: visible ? root.bpm(root.writtenTempo) : ""
+                    effectiveReading: visible ? root.bpm(root.playingTempo) : ""
+                    unitGlyph: {
+                        if (!visible)
+                            return "";
+                        const t = root.writtenTempo, position = root.playback.position;
+                        return meter.beatSymbol();
+                    }
                     document: root.document
                     playback: root.playback
                     currentMeasure: Math.max(0, root.playingMeasure - 1)

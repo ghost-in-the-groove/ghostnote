@@ -14,6 +14,8 @@
 #include <QAbstractItemModel>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -89,6 +91,25 @@ QQuickItem* findVisibleVisualChild(QQuickItem* parent, const QString& objectName
         }
     }
     return nullptr;
+}
+
+void clickItem(QQuickWindow& window, QQuickItem& item, const QPointF& point) {
+    const auto at = item.mapToScene(point);
+    for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent mouse(type, at, window.mapToGlobal(at), Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &mouse);
+        QCoreApplication::processEvents();
+    }
+}
+
+void historyKey(QQuickWindow& window, int key) {
+    QKeyEvent press(QEvent::KeyPress, key, Qt::ControlModifier);
+    QKeyEvent release(QEvent::KeyRelease, key, Qt::ControlModifier);
+    QCoreApplication::sendEvent(&window, &press);
+    QCoreApplication::sendEvent(&window, &release);
+    QCoreApplication::processEvents();
 }
 
 QStringList& capturedWarnings() {
@@ -371,8 +392,19 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
 
     auto* readout = window->findChild<QQuickItem*>(QStringLiteral("tempoReadout"));
     REQUIRE(readout);
+    auto* percent = window->findChild<QQuickItem*>(QStringLiteral("practiceSpeedLabel"));
+    auto* button = window->findChild<QQuickItem*>(QStringLiteral("speedButton"));
+    REQUIRE(percent);
+    REQUIRE(button);
+    for (const int value : {100, 75}) {
+        document.setSpeed(value);
+        QCoreApplication::processEvents();
+        const auto centre = percent->mapToItem(button, QPointF(percent->width() / 2, 0));
+        CHECK(std::abs(centre.x() - button->width() / 2) <= 1.);
+    }
     CHECK(readout->property("interactive").toBool());
     CHECK(readout->property("value").toInt() == 90);
+    REQUIRE(settle([&] { return !document.busy(); }));
 
     REQUIRE(QMetaObject::invokeMethod(readout, "clicked"));
 
@@ -400,6 +432,40 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     REQUIRE(graph);
     CHECK(graph->measureAtX(0.0) == 0);
     CHECK(graph->measureAtX(graph->width()) == document.measureCount() - 1);
+
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapAuditionButton")) == nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapEditor")) == nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapFit")) != nullptr);
+    CHECK(popover->findChild<QObject*>(QStringLiteral("tempoMapShowList")) != nullptr);
+
+    REQUIRE(graph->height() > 100.);
+    REQUIRE(graph->width() > 500.);
+    auto* speed = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapSpeed"));
+    REQUIRE(speed);
+    const auto width = readout->width();
+    speed->setProperty("text", QStringLiteral("81"));
+    REQUIRE(QMetaObject::invokeMethod(speed, "editingFinished"));
+    REQUIRE(settle([&] { return document.speed() == 81 && !document.busy(); }));
+    CHECK(readout->width() == width);
+    auto* undoSpeed = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapUndo"));
+    REQUIRE(undoSpeed);
+    REQUIRE(QMetaObject::invokeMethod(undoSpeed, "clicked"));
+    REQUIRE(settle([&] { return document.speed() == 75 && !document.busy(); }));
+    CHECK(speed->property("text").toString() == QStringLiteral("75"));
+    CHECK(readout->width() == width);
+
+    const auto target = 40. + (graph->width() - 52.) * 3. / document.measureCount();
+    clickItem(*window, *graph, QPointF(target, graph->height() - 12.));
+    CHECK(playback.position() == Catch::Approx(document.measureStart(3)).margin(.03));
+    CHECK(model->rowCount() == 2);
+    clickItem(*window, *graph, QPointF(target, 80.));
+    REQUIRE(settle([&] { return model->rowCount() == 3; }));
+    historyKey(*window, Qt::Key_Z);
+    REQUIRE(settle([&] { return model->rowCount() == 2; }));
+    historyKey(*window, Qt::Key_Y);
+    REQUIRE(settle([&] { return model->rowCount() == 3; }));
+    historyKey(*window, Qt::Key_Z);
+    REQUIRE(settle([&] { return model->rowCount() == 2 && !document.busy(); }));
 
     // Jump to measure 3 (row 1, 0-based measure 2) through the popover action.
     REQUIRE(QMetaObject::invokeMethod(popover, "jumpToMeasure", Q_ARG(int, 2)));
@@ -624,74 +690,45 @@ TEST_CASE("Tempo map: popover UI adds, validates, handles conflicts, edits and r
     REQUIRE(popover != nullptr);
 
     auto* model = popover->findChild<TempoMapModel*>(QStringLiteral("tempoMapModel"));
-    auto* addButton = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapAddButton"));
-    auto* editor = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapEditor"));
-    auto* measureField = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapMeasureField"));
-    auto* beatPicker = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapBeatPicker"));
-    auto* bpmField = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapBpmField"));
-    auto* applyButton = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapApplyButton"));
-    auto* errorLabel = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapError"));
-    auto* conflictBanner = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapConflict"));
-    auto* keepButton =
-        popover->findChild<QQuickItem*>(QStringLiteral("tempoMapConflictCancelButton"));
-    auto* replaceButton = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapReplaceButton"));
     REQUIRE(model);
-    REQUIRE(addButton);
-    REQUIRE(editor);
-    REQUIRE(measureField);
-    REQUIRE(beatPicker);
-    REQUIRE(bpmField);
-    REQUIRE(applyButton);
-    REQUIRE(errorLabel);
-    REQUIRE(conflictBanner);
-    REQUIRE(keepButton);
-    REQUIRE(replaceButton);
     REQUIRE(model->rowCount() == 2);
-
-    // 1. Open Add editor, enter invalid BPM, check error shown and map unchanged.
-    QMetaObject::invokeMethod(addButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(editor->property("visible").toBool());
-    measureField->setProperty("text",
-                              QStringLiteral("4")); // 1-based measure 4 == index 3 (occupied)
-    bpmField->setProperty("text", QStringLiteral("bad"));
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(errorLabel->property("visible").toBool());
-    CHECK_FALSE(conflictBanner->property("visible").toBool());
+    auto* graph = popover->findChild<TempoMapGraph*>(QStringLiteral("tempoMapGraph"));
+    auto* show = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapShowList"));
+    REQUIRE(graph);
+    REQUIRE(show);
+    auto* list = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapTable"));
+    REQUIRE(list);
+    CHECK_FALSE(list->isVisible());
+    REQUIRE(QMetaObject::invokeMethod(show, "clicked"));
+    REQUIRE(settle([&] {
+        return list->isVisible() &&
+               findVisibleVisualChild(list, QStringLiteral("tempoMapBpmField"));
+    }));
+    auto* field = findVisibleVisualChild(list, QStringLiteral("tempoMapBpmField"));
+    field->setProperty("text", QStringLiteral("bad"));
+    REQUIRE(QMetaObject::invokeMethod(field, "editingFinished"));
+    auto* error = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapError"));
+    REQUIRE(error);
+    CHECK(error->isVisible());
+    CHECK(document.tempo() == 120);
+    const auto occupied = graph->pointPosition(1);
+    CHECK_FALSE(graph->addPointAtPosition(occupied.x(), occupied.y()).value("ok").toBool());
     CHECK(model->rowCount() == 2);
-
-    // 2. Enter valid BPM on already occupied measure 4 -> conflict banner offers Replace / Keep.
-    bpmField->setProperty("text", QStringLiteral("165"));
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(conflictBanner->property("visible").toBool());
-    CHECK(roleValue(*model, 1, TempoMapModel::WrittenBpmRole).toDouble() == Catch::Approx(150.0));
-
-    // Keep existing dismisses conflict, then change measure to 6 and add cleanly.
-    QMetaObject::invokeMethod(keepButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK_FALSE(conflictBanner->property("visible").toBool());
-    measureField->setProperty("text", QStringLiteral("6"));
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
-    REQUIRE(model->rowCount() == 3);
-    CHECK(document.tempoAt(5).value(QStringLiteral("bpm")).toInt() == 165);
-
-    // 3. Edit first point via popover: Measure field locks, beat unit changes to eighth note.
-    QMetaObject::invokeMethod(popover, "openEditRow", Q_ARG(int, 0), Q_ARG(int, 1), Q_ARG(int, 4),
-                              Q_ARG(bool, false), Q_ARG(QString, QStringLiteral("120")),
-                              Q_ARG(bool, false), Q_ARG(bool, true));
-    QCoreApplication::processEvents();
-    CHECK(measureField->property("readOnly").toBool());
-    const int eighthIdx = model->beatUnitOptionIndex(8, false);
-    REQUIRE(eighthIdx >= 0);
-    beatPicker->setProperty("currentIndex", eighthIdx);
-    bpmField->setProperty("text", QStringLiteral("108"));
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(document.tempo() == 108);
-    CHECK(document.tempoAt(0).value(QStringLiteral("beat")).toInt() == 8);
+    auto* picker = findVisibleVisualChild(list, QStringLiteral("tempoMapBeatPicker"));
+    REQUIRE(picker);
+    REQUIRE(QMetaObject::invokeMethod(picker, "activated",
+                                      Q_ARG(int, model->beatUnitOptionIndex(8, false))));
+    REQUIRE(settle([&] { return document.tempoAt(0).value("beat").toInt() == 8; }));
+    REQUIRE(settle([&] {
+        field = findVisibleVisualChild(list, QStringLiteral("tempoMapBpmField"));
+        return field != nullptr;
+    }));
+    field->setProperty("text", QStringLiteral("108"));
+    REQUIRE(QMetaObject::invokeMethod(field, "editingFinished"));
+    REQUIRE(settle([&] { return document.tempo() == 108; }));
+    const auto x = 40. + (graph->width() - 52.) * 5. / document.measureCount();
+    REQUIRE(graph->addPointAtPosition(x, 80.).value("ok").toBool());
+    REQUIRE(settle([&] { return model->rowCount() == 3; }));
 
     // 4. Remove interior point (row 1) via the delegate's delete button.
     auto* table = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapTable"));
@@ -788,6 +825,15 @@ TEST_CASE("Tempo map: 80 -> 120 -> 90 BPM compares graph, table, step vs ramp, r
     CHECK(starts[4] - starts[2] == Catch::Approx(expectedRampDown));
     CHECK(starts[6] - starts[4] == Catch::Approx(expectedTailHold));
 
+    REQUIRE(settle([&] { return !document.busy() && document.sequence() != nullptr; }));
+    ghostnote::app::TempoClock clock;
+    const auto middle = document.sequence()->measures()[1].start;
+    CHECK(clock.writtenBpm(&document, middle) == Catch::Approx(100.));
+    TempoMapGraph plot;
+    plot.setModel(&model);
+    CHECK(plot.measureGuide(1).value("bpm").toDouble() == Catch::Approx(100.));
+    CHECK_FALSE(plot.measureGuide(1).value("occupied").toBool());
+    CHECK(plot.measureGuide(2).value("occupied").toBool());
     const ghostnote::audio::Sequence rampSeq(*document.editedSong());
     REQUIRE(rampSeq.measures().size() == 6);
     CHECK(rampSeq.measures()[2].start - rampSeq.measures()[0].start ==
@@ -845,7 +891,7 @@ TEST_CASE("Tempo map: 80 -> 120 -> 90 BPM compares graph, table, step vs ramp, r
 }
 
 TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one undo step, and "
-          "double-click adds points",
+          "a single click adds a point at the nearest measure",
           "[app]") {
     ScoreDocument document;
     document.newSong(QStringLiteral("electric-guitar"));
@@ -923,15 +969,16 @@ TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one u
     CHECK(roleValue(model, 1, TempoMapModel::WrittenBpmRole).toDouble() == Catch::Approx(100.0));
 
     // Adding a point at a plot pixel position creates 1 undoable point.
-    const QVariantMap added = graph.addPointAtPosition(340.0, 40.0);
+    // Six is free. The nearest measure to x=340 is seven, already occupied.
+    CHECK(graph.guideAt(340., 40.).value("occupied").toBool());
+    const QVariantMap added = graph.addPointAtPosition(295.0, 40.0);
     REQUIRE(added.value(QStringLiteral("ok")).toBool());
     REQUIRE(model.rowCount() == 4);
     document.undo();
     REQUIRE(model.rowCount() == 3);
 }
 
-TEST_CASE("Tempo map: popover Hold/Gradual chips, final-point hold hint and audition button",
-          "[app]") {
+TEST_CASE("Tempo map: inline transitions, zoom, undo and the shared play button", "[app]") {
     capturedWarnings().clear();
     previousHandler() = qInstallMessageHandler(collectWarnings);
     struct HandlerGuard {
@@ -1001,48 +1048,45 @@ TEST_CASE("Tempo map: popover Hold/Gradual chips, final-point hold hint and audi
     REQUIRE(popover != nullptr);
 
     auto* model = popover->findChild<TempoMapModel*>(QStringLiteral("tempoMapModel"));
-    auto* auditionBtn = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapAuditionButton"));
-    auto* holdChip = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapHoldChip"));
-    auto* gradualChip = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapGradualChip"));
-    auto* finalHint = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapFinalHoldHint"));
-    auto* applyButton = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapApplyButton"));
     REQUIRE(model);
-    REQUIRE(auditionBtn);
-    REQUIRE(holdChip);
-    REQUIRE(gradualChip);
-    REQUIRE(finalHint);
-    REQUIRE(applyButton);
-
-    // Edit row 0 (measure 1): toggle Gradual to next -> Accelerando!
-    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 0));
-    QCoreApplication::processEvents();
-    CHECK(holdChip->property("visible").toBool());
-    CHECK(gradualChip->property("visible").toBool());
-    CHECK_FALSE(finalHint->property("visible").toBool());
-    QMetaObject::invokeMethod(gradualChip, "clicked");
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(roleValue(*model, 0, TempoMapModel::TransitionRole).toString() ==
-          QStringLiteral("accelerando"));
-
-    // Edit final row (row 1): enabling Gradual to next displays the final-point hold explanation.
-    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 1));
-    QCoreApplication::processEvents();
-    QMetaObject::invokeMethod(gradualChip, "clicked");
-    QCoreApplication::processEvents();
-    CHECK(finalHint->property("visible").toBool());
-    QMetaObject::invokeMethod(applyButton, "clicked");
-    QCoreApplication::processEvents();
+    auto* graph = popover->findChild<TempoMapGraph*>(QStringLiteral("tempoMapGraph"));
+    REQUIRE(graph);
+    const double full = graph->pointPosition(1).x() - 40.;
+    REQUIRE(graph->setProperty("viewSpan", 0.5));
+    CHECK(graph->pointPosition(1).x() - 40. == Catch::Approx(2 * full));
+    REQUIRE(graph->setProperty("viewStart", 0.5));
+    CHECK(graph->measureAtX(40.) == model->measureCount() / 2);
+    REQUIRE(graph->setProperty("viewStart", 0.));
+    REQUIRE(graph->setProperty("viewSpan", 1.));
+    CHECK(graph->secondsAtX(40. + full) == Catch::Approx(document.measureStart(2)));
+    CHECK(graph->secondsAtX(44. + full, true) == Catch::Approx(document.measureStart(2)));
+    CHECK(graph->secondsAtX(44. + full) > document.measureStart(2));
+    auto* show = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapShowList"));
+    REQUIRE(show);
+    REQUIRE(QMetaObject::invokeMethod(show, "clicked"));
+    auto* table = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapTable"));
+    REQUIRE(table);
+    REQUIRE(settle([&] {
+        return findVisibleVisualChild(table, QStringLiteral("tempoMapTransition")) != nullptr;
+    }));
+    auto* transition = findVisibleVisualChild(table, QStringLiteral("tempoMapTransition"));
+    REQUIRE(QMetaObject::invokeMethod(transition, "activated", Q_ARG(int, 1)));
+    REQUIRE(settle([&] { return roleValue(*model, 0, TempoMapModel::GradualRole).toBool(); }));
+    auto* undo = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapUndo"));
+    auto* redo = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapRedo"));
+    REQUIRE(undo);
+    REQUIRE(redo);
+    REQUIRE(QMetaObject::invokeMethod(undo, "clicked"));
+    REQUIRE(settle([&] { return !roleValue(*model, 0, TempoMapModel::GradualRole).toBool(); }));
+    REQUIRE(QMetaObject::invokeMethod(redo, "clicked"));
+    REQUIRE(settle([&] { return roleValue(*model, 0, TempoMapModel::GradualRole).toBool(); }));
     CHECK(roleValue(*model, 1, TempoMapModel::TransitionRole).toString() == QStringLiteral("hold"));
-
-    // Audition button seeks and starts playback from the selected row's measure, then stops.
-    QMetaObject::invokeMethod(popover, "openEditRowByIndex", Q_ARG(int, 1));
-    QCoreApplication::processEvents();
-    QMetaObject::invokeMethod(auditionBtn, "clicked");
+    auto* play = window->findChild<QQuickItem*>(QStringLiteral("playButton"));
+    REQUIRE(play);
+    clickItem(*window, *play, play->boundingRect().center());
     REQUIRE(settle([&] { return playback.playingSong(); }));
-    CHECK(document.caretMeasure() == 2);
-    CHECK(playback.position() == Catch::Approx(document.measureStart(2)).margin(0.05));
-    QMetaObject::invokeMethod(auditionBtn, "clicked");
+    CHECK(popover->property("opened").toBool());
+    clickItem(*window, *play, play->boundingRect().center());
     REQUIRE(settle([&] { return !playback.playingSong(); }));
 
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));

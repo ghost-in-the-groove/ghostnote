@@ -5,8 +5,10 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
+#include <ghostnote/core/voice_dynamic.hpp>
 
 #include "note_edits.hpp"
 
@@ -63,7 +65,7 @@ int laneKey(int lane) {
 /// Where a hit sits among the lanes; keys without a lane go after them.
 std::size_t laneOf(const Note& note) {
     const auto pieces = drumPieces();
-    const auto found = std::ranges::find(pieces, note.pitch.midiNumber(), &DrumPiece::key);
+    const auto found = std::ranges::find(pieces, drumLaneKey(note), &DrumPiece::key);
     return static_cast<std::size_t>(found - pieces.begin());
 }
 
@@ -112,9 +114,15 @@ Fraction caretStart(const Song& song, const Caret& caret) {
 
 /// The loudest struck dynamic at each start of measure m of `staff` with struck
 /// notes, over every voice, from `from` on.
-std::map<Fraction, Dynamic> struckStarts(const Staff& staff, std::size_t m, const Fraction& from) {
+std::map<Fraction, Dynamic> struckStarts(const Staff& staff, std::size_t m, const Fraction& from,
+                                         std::optional<std::size_t> only) {
     std::map<Fraction, Dynamic> starts;
-    for (const Voice& voice : staff.measure(m).voices) {
+    const auto& voices = staff.measure(m).voices;
+    for (std::size_t v = 0; v < voices.size(); ++v) {
+        if (only && *only != v) {
+            continue;
+        }
+        const Voice& voice = voices[v];
         Fraction start;
         for (const Beat& beat : voice.beats) {
             if (const std::optional<Dynamic> struck = struckDynamic(beat.notes);
@@ -279,7 +287,7 @@ bool isEffectTarget(const Note& note, const Staff& staff, int string) {
     if (staff.isFretted()) {
         return isOnString(note, string);
     }
-    return !isDrumStaff(staff) || note.pitch.midiNumber() == laneKey(string);
+    return !isDrumStaff(staff) || (drumLaneKey(note)) == laneKey(string);
 }
 
 } // namespace
@@ -622,7 +630,7 @@ Entry deleteAtCaret(const Song& song, const Caret& at) {
     const bool fretted = staff.isFretted();
     const auto removed = std::ranges::remove_if(beat->notes, [&](const Note& note) {
         if (drums) {
-            return note.pitch.midiNumber() == laneKey(caret.string);
+            return drumLaneKey(note) == laneKey(caret.string);
         }
         return !fretted || isOnString(note, caret.string);
     });
@@ -653,32 +661,68 @@ Entry insertRest(const Song& song, const Caret& at, Duration duration) {
     return replace(caret, std::move(content), std::string(edit_names::kInsertRest));
 }
 
+Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bool toggle) {
+    Caret caret = clampCaret(song, at);
+    if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
+        return refuse(caret, Refusal::NeedsDrums);
+    }
+    if (!isMidi(id)) {
+        throw std::invalid_argument("Invalid percussion sound");
+    }
+    const auto sound = drumSound(id);
+    Note hit{.pitch = Pitch::fromMidi(sound.output)};
+    if (id != sound.output) {
+        hit.drumArticulation = static_cast<std::uint8_t>(id);
+    }
+    const auto hitLane = laneOf(hit);
+    if (hitLane < drumPieces().size()) {
+        caret.string = static_cast<int>(hitLane) + 1;
+    }
+    Measure content = measureAt(song, caret);
+    auto& beats = content.voices.at(caret.voice).beats;
+    if (caret.beat == beats.size()) {
+        beats.push_back(Beat{.duration = duration});
+    }
+    auto& notes = beats[caret.beat].notes;
+    auto found = std::ranges::find_if(notes, [&](const Note& n) { return drumId(n) == id; });
+    if (found != notes.end()) {
+        if (!toggle) {
+            return unchanged(caret);
+        }
+        notes.erase(found);
+        return replace(caret, std::move(content), std::string(edit_names::kDelete));
+    }
+    found = std::ranges::find_if(
+        notes, [&](const Note& n) { return drumSound(drumId(n)).piece == sound.piece; });
+
+    if (found != notes.end()) {
+        hit.effects = found->effects;
+        *found = std::move(hit);
+    } else {
+        hit.effects.dynamic = dynamicAt(song, caret);
+        const auto lane = laneOf(hit);
+        const auto below =
+            std::ranges::find_if(notes, [lane](const Note& n) { return laneOf(n) > lane; });
+        notes.insert(below, std::move(hit));
+    }
+    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
+}
+
 Entry toggleDrum(const Song& song, const Caret& at, Duration duration) {
     const Caret caret = clampCaret(song, at);
     if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
         return refuse(caret, Refusal::NeedsDrums);
     }
     const int key = laneKey(caret.string);
-    Note hit{.pitch = Pitch::fromMidi(key)};
-    hit.effects.dynamic = dynamicAt(song, caret);
-    Measure content = measureAt(song, caret);
-    std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
-    if (caret.beat == beats.size()) {
-        beats.push_back(Beat{.duration = duration, .notes = {std::move(hit)}});
-        return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
+    const auto& beats = voiceAt(song, caret).beats;
+    if (caret.beat < beats.size()) {
+        for (const auto& note : beats[caret.beat].notes) {
+            if (drumLaneKey(note) == key) {
+                return enterDrum(song, caret, duration, drumId(note), true);
+            }
+        }
     }
-    std::vector<Note>& notes = beats[caret.beat].notes;
-    const auto same = std::ranges::find_if(
-        notes, [key](const Note& note) { return note.pitch.midiNumber() == key; });
-    if (same != notes.end()) {
-        notes.erase(same);
-        return replace(caret, std::move(content), std::string(edit_names::kDelete));
-    }
-    const std::size_t lane = laneOf(hit);
-    const auto below =
-        std::ranges::find_if(notes, [lane](const Note& note) { return laneOf(note) > lane; });
-    notes.insert(below, std::move(hit));
-    return replace(caret, std::move(content), std::string(edit_names::kEnterNote));
+    return enterDrum(song, caret, duration, key, true);
 }
 
 Entry toggleEffect(const Song& song, const Caret& at, NoteEffect effect) {
@@ -1509,7 +1553,29 @@ Dynamic dynamicAt(const Song& song, const Caret& at) {
                                   caretStart(song, caret));
 }
 
-Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+VoiceDynamic voiceDynamicAt(const Song& song, const Caret& at) {
+    const auto caret = clampCaret(song, at);
+    const auto& staff = song.track(caret.track).staff(caret.staff);
+    const auto& here = staff.measure(caret.measure).voices[caret.voice].beats;
+    const auto current =
+        caret.beat < here.size() ? struckDynamic(here[caret.beat].notes) : std::nullopt;
+    auto previous = Dynamic::MF;
+    for (std::size_t m = caret.measure + 1; m > 0; --m) {
+        const auto& beats = staff.measure(m - 1).voices[caret.voice].beats;
+        for (std::size_t b = m - 1 == caret.measure ? std::min(caret.beat, beats.size())
+                                                    : beats.size();
+             b > 0; --b) {
+            if (const auto level = struckDynamic(beats[b - 1].notes)) {
+                previous = *level;
+                return {current.value_or(previous), previous, current && *current != previous};
+            }
+        }
+    }
+    return {current.value_or(previous), previous, current && *current != previous};
+}
+
+namespace {
+Entry changeDynamic(const Song& song, const Caret& at, Dynamic dynamic, bool singleVoice) {
     const Caret caret = clampCaret(song, at);
     const Staff& staff = song.track(caret.track).staff(caret.staff);
     const Fraction from = caretStart(song, caret);
@@ -1521,7 +1587,8 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     for (std::size_t m = caret.measure;
          m < staff.measureCount() && endMeasure == staff.measureCount(); ++m) {
         for (const auto& [start, loudest] :
-             struckStarts(staff, m, m == caret.measure ? from : Fraction{})) {
+             struckStarts(staff, m, m == caret.measure ? from : Fraction{},
+                          singleVoice ? std::optional{caret.voice} : std::nullopt)) {
             if (!passage) {
                 passage = loudest;
             } else if (loudest != *passage) {
@@ -1551,6 +1618,9 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
         }
         Measure content = staff.measure(m);
         for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+            if (singleVoice && v != caret.voice) {
+                continue;
+            }
             const TieChains chains(song, staff, v);
             std::vector<TiePlace> next;
             Fraction start;
@@ -1591,6 +1661,15 @@ Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
     return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeDynamic),
                                                            std::move(commands)),
                  .caret = caret};
+}
+
+} // namespace
+
+Entry setDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+    return changeDynamic(song, at, dynamic, false);
+}
+Entry setVoiceDynamic(const Song& song, const Caret& at, Dynamic dynamic) {
+    return changeDynamic(song, at, dynamic, true);
 }
 
 namespace {

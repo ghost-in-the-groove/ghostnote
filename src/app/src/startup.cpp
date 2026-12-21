@@ -38,9 +38,11 @@
 #include "rig_board_drag.hpp"
 #include "rig_board_model.hpp"
 #include "rig_browser.hpp"
+#include "rig_cables_item.hpp"
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "saturation_editor.hpp"
+#include "saturation_split_editor.hpp"
 #include "score_page.hpp"
 #include "themes.hpp"
 #include "time_ruler.hpp"
@@ -3539,7 +3541,60 @@ void Startup::queueLowerPanel() {
                   score_->undoName() != lastStep,
               "the saturation's drive dragged changed nothing");
         score_->undo();
+        // Its sound split in three next: the splits on the spectrum (ADR-0465).
+        if (chain != nullptr) {
+            chain->setValue(0, QStringLiteral("bands"), 2.0);
+        }
+        return true;
+    });
+    steps_.emplace_back([this, check] {
+        auto* plot = findItem(window_->contentItem(), QStringLiteral("saturationSplitsDisplay"));
+        auto* low = findItem(window_->contentItem(), QStringLiteral("saturationLowSplit"));
+        auto* high = findItem(window_->contentItem(), QStringLiteral("saturationHighSplit"));
+        auto* splits = window_->findChild<ghostnote::app::SaturationSplitEditor*>(
+            QStringLiteral("saturationSplitEditor"));
+        if (plot == nullptr || low == nullptr || high == nullptr || splits == nullptr ||
+            !plot->isVisible() || plot->width() <= 0.0 || plot->height() <= 0.0 ||
+            !low->isVisible() || !high->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        auto* chain = window_->findChild<EffectChainEditor*>(QStringLiteral("effectChain"));
+        check(splits->active() && splits->bands() == 3,
+              "the saturation's view shows no split sound");
+        // The sound before and after it ask for their spectrum while it shows.
+        const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (chain != nullptr && hub != nullptr) {
+            for (const char* side : {"before", "after"}) {
+                const auto inside = ghostnote::app::meterPointOf(QStringLiteral("track:%1:%2:%3")
+                                                                     .arg(chain->track())
+                                                                     .arg(QString::fromLatin1(side))
+                                                                     .arg(chain->openId()));
+                check(inside && hub->askers(*inside) >= 1,
+                      "the saturation's splits ask for no spectrum inside its chain");
+            }
+        }
+        check(low->activeFocusOnTab() && high->activeFocusOnTab(),
+              "a saturation's split is not reached by Tab");
+        const QString lastStep = score_->undoName();
+        using Split = ghostnote::app::SaturationSplitEditor;
+        splits->grab(Split::LowSplit);
+        splits->move(Split::LowSplit, 0.3, 0.0);
+        splits->cancel(Split::LowSplit);
+        check(score_->undoName() == lastStep, "a saturation's split given up changed the song");
+        const double highWas = splits->highSplit();
+        splits->grab(Split::HighSplit);
+        splits->move(Split::HighSplit, 0.8, 0.0);
+        splits->release(Split::HighSplit);
+        check(splits->highSplit() != highWas && splits->held() == -1,
+              "the saturation's split dragged changed nothing");
         score_->undo();
+        check(splits->typeValue(Split::LowSplit, QStringLiteral("250")) &&
+                  splits->lowSplit() > 249.0 && splits->lowSplit() < 251.0,
+              "a saturation's split typed changed nothing");
+        score_->undo();
+        score_->undo(); // the bands
+        score_->undo(); // the saturation added
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the saturation added was not undone, or its view stayed open");
         // A reverb's own view next (ADR-0446).
@@ -4255,6 +4310,111 @@ void Startup::queueLowerPanel() {
         }
         check(findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
               "the strip came back with the board still made");
+        return true;
+    });
+    // What the board costs (roadmap, Milestone 9): while it is open it asks the
+    // meters for nothing and writes no cable again until the rig changes; once
+    // the tab is closed nothing of it is made, so playback, which the board
+    // never reads, runs past no item, model, drag or cable of it. The figures
+    // are printed for docs/performance.md.
+    struct BoardFigures {
+        int asked = 0;
+        int items = 0;
+        int writes = 0;
+        qint64 since = 0;
+        qint64 began = -1;
+    };
+    const auto figures = std::make_shared<BoardFigures>();
+    steps_.emplace_back([this, figures] {
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (rig == nullptr || hub == nullptr) {
+            again_ = true;
+            return false;
+        }
+        figures->asked = hub->asked();
+        rig->setBoard(true);
+        return true;
+    });
+    steps_.emplace_back([this, figures] {
+        auto* loader = findItem(window_->contentItem(), QStringLiteral("rigBoardLoader"));
+        auto* board = findItem(window_->contentItem(), QStringLiteral("rigBoard"));
+        auto* cables = findItem(window_->contentItem(), QStringLiteral("rigCables"));
+        if (loader == nullptr || board == nullptr || cables == nullptr || !board->isVisible()) {
+            again_ = true;
+            return false;
+        }
+        const auto count = [](auto&& self, const QQuickItem* item) -> int {
+            int found = 1;
+            for (const QQuickItem* child : item->childItems()) {
+                found += self(self, child);
+            }
+            return found;
+        };
+        // The count starts once the cables have held still for 200 ms (a slow
+        // runner may still be laying the board out); after 5 s it starts anyway,
+        // so a board that never settles still fails the check below.
+        const qint64 now = clock_.elapsed();
+        const int writes = cables->property("vertexWrites").toInt();
+        if (figures->began < 0) {
+            figures->began = now;
+            figures->writes = writes;
+            figures->since = now;
+        } else if (writes != figures->writes) {
+            figures->writes = writes;
+            figures->since = now;
+        }
+        if (now - figures->since < 200 && now - figures->began < 5000) {
+            again_ = true;
+            return false;
+        }
+        figures->items = count(count, loader);
+        figures->since = now;
+        return true;
+    });
+    steps_.emplace_back([this, check, figures] {
+        if (clock_.elapsed() - figures->since < 500) {
+            again_ = true;
+            return false;
+        }
+        auto* rig = window_->findChild<ghostnote::app::RigEditor*>(QStringLiteral("rigEditor"));
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        auto* cables = findItem(window_->contentItem(), QStringLiteral("rigCables"));
+        if (rig == nullptr || hub == nullptr || cables == nullptr) {
+            again_ = true;
+            return false;
+        }
+        const int rewritten = cables->property("vertexWrites").toInt() - figures->writes;
+        check(rewritten == 0, "an open board that nothing changed wrote its cables again");
+        check(hub->asked() <= figures->asked, "the board asked the meters for a point");
+        std::printf("rig board open: %d items, %d cable writes in 500 ms, %d meter points asked "
+                    "(the strip: %d)\n",
+                    figures->items, rewritten, hub->asked(), figures->asked);
+        rig->setBoard(false);
+        setLowerPanel("tab", QStringLiteral("piano-roll"));
+        setLowerPanel("open", false);
+        return true;
+    });
+    steps_.emplace_back([this, check, figures] {
+        auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
+        if (hub == nullptr ||
+            findItem(window_->contentItem(), QStringLiteral("rigPane")) != nullptr) {
+            again_ = true;
+            return false;
+        }
+        const auto models = window_->findChildren<ghostnote::app::RigBoardModel*>().size();
+        const auto drags = window_->findChildren<ghostnote::app::RigBoardDrag*>().size();
+        const auto cables = window_->findChildren<ghostnote::app::RigCablesItem*>().size();
+        check(models == 0 && drags == 0 && cables == 0 &&
+                  findItem(window_->contentItem(), QStringLiteral("rigBoard")) == nullptr,
+              "something of the board is made while the Rig tab is closed");
+        check(hub->asked() <= figures->asked, "a rig point is asked for while the tab is closed");
+        std::printf("rig board closed: 0 items, %lld models, %lld drags, %lld cable items, "
+                    "%d meter points asked\n",
+                    static_cast<long long>(models), static_cast<long long>(drags),
+                    static_cast<long long>(cables), hub->asked());
+        setLowerPanel("open", true);
+        setLowerPanel("tab", QStringLiteral("rig"));
         return true;
     });
     // Its files (ADR-0441, section 7): a cabinet's view says what its response

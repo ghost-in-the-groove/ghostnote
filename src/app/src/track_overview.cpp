@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 namespace ghostnote::app {
 
@@ -33,13 +34,27 @@ void TrackOverview::setAxis(TimeAxis* axis) {
 
 void TrackOverview::refresh() {
     update();
-    if (!axis_ || !axis_->song() || !axis_->sequence() || indexed_.lock() == axis_->sequence()) {
+    if (!axis_ || !axis_->song() || !axis_->sequence()) {
         return;
     }
-    // A mix or colour edit can keep the same sequence. Cache only the
-    // pitch span per track and a bound for notes crossing the left edge.
+    const auto& song = *axis_->song();
+    const bool reindex =
+        indexed_.lock() != axis_->sequence() || ranges_.size() != song.trackCount();
+    if (reindex) {
+        ranges_.assign(song.trackCount(), Range{});
+    }
+    // A mix or colour edit can keep the same sequence. Resolve solos once
+    // per change without rescanning the notes or doing work on each paint.
+    const bool anySolo =
+        std::ranges::any_of(std::views::iota(std::size_t{}, song.trackCount()),
+                            [&song](std::size_t t) { return song.track(t).mix().solo; });
+    for (std::size_t t = 0; t < ranges_.size(); ++t) {
+        ranges_[t].audible = song.track(t).mix().audible(anySolo);
+    }
+    if (!reindex) {
+        return;
+    }
     indexed_ = axis_->sequence();
-    ranges_.assign(axis_->song()->trackCount(), Range{});
     longest_ = 0;
     for (const auto& note : axis_->sequence()->notes()) {
         if (note.track < ranges_.size()) {
@@ -62,13 +77,24 @@ void TrackOverview::paint(QPainter* painter) {
     for (Range& range : ranges_) {
         range.shadedTo = 0;
     }
+    // Only the visible passes, including repeated measures. The playhead
+    // remains a separate item, so it never invalidates the note drawing.
+    if (currentMeasure_ >= 0) {
+        for (const auto& pass : time->measuresInView()) {
+            if (pass.measure == static_cast<std::size_t>(currentMeasure_)) {
+                const double x = std::max(0.0, time->x(pass.start));
+                painter->fillRect(QRectF(x, 0, std::min(width(), time->x(pass.end)) - x, height()),
+                                  highlight_);
+            }
+        }
+    }
     const auto measures = time->sequence().measures();
     const auto& notes = time->sequence().notes();
     auto it =
         std::ranges::lower_bound(notes, time->from() - longest_, {}, &audio::PlayedNote::start);
     const double end = time->to();
     const double from = time->from();
-    const double thickness = std::clamp(rowHeight_ / 16, 2.0, 4.0);
+    const double thickness = std::clamp(rowHeight_ / 14, 2.5, 4.0);
     for (; it != notes.end() && it->start < end; ++it) {
         const auto track = it->track;
         const double y = track * rowHeight_ - scroll_;
@@ -81,7 +107,10 @@ void TrackOverview::paint(QPainter* painter) {
             0.5 + (0.5 * (range.low + range.high) - it->key) / std::max(12, range.high - range.low);
         const double x = std::max(0.0, time->x(it->start));
         const double right = std::min(width(), time->x(it->end));
-        const QColor& hue = hues_.at(track);
+        QColor hue = hues_.at(track);
+        if (!range.audible) {
+            hue.setAlphaF(0.42f);
+        }
         const double top = y + 6;
         const double room = rowHeight_ - 12;
         // Notes arrive in attack order. Tint each sounding measure once,
@@ -92,7 +121,8 @@ void TrackOverview::paint(QPainter* painter) {
             const double limit = std::max(right, std::min(width(), time->x(measure.end)));
             if (limit > left) {
                 QColor wash = hue;
-                wash.setAlphaF(0.14f);
+                wash.setAlphaF(hue.alphaF() *
+                               (static_cast<int>(track) == currentTrack_ ? 0.16f : 0.09f));
                 painter->fillRect(QRectF(left, top, limit - left, room), wash);
                 range.shadedTo = limit;
             }

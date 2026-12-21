@@ -277,6 +277,21 @@ int runInstruments(bool json) {
                 out.beginObject().field("key", piece.key).field("name", piece.name).endObject();
             }
             out.endArray();
+            out.key("percussion").beginArray();
+            for (int id = 0; id <= 127; ++id) {
+                const auto sound = core::drumSound(id);
+                if (sound.name == "Unmapped") {
+                    continue;
+                }
+                out.beginObject()
+                    .field("id", id)
+                    .field("name", sound.name)
+                    .field("output", sound.output)
+                    .field("group", static_cast<int>(sound.group))
+                    .field("family", core::drumGroupName(sound.group))
+                    .endObject();
+            }
+            out.endArray();
         }
         out.endObject();
     }

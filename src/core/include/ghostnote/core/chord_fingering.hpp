@@ -74,8 +74,9 @@ struct FingeringValidation {
 };
 
 /// Parses a standard low-to-high chord fret notation (`"x32010"`, `"133211"`,
-/// or dash/space-separated `"10-12-12-11-10-10"`) into a 1-based-string-1-first
-/// vector of length `stringCount` (`-1` for muted `x`/`X`).
+/// or delimited `"10-12-12-11-10-10"`, `"x 3 2 0 1 0"`, `"x/3/2/0/1/0"`) into
+/// a string-1-first vector of length `stringCount` (`-1` for muted `x`/`X`).
+/// Thin wrapper around `parseCanonicalFretShape()`.
 [[nodiscard]] std::optional<std::vector<int>> parseFretShape(std::string_view text,
                                                              int stringCount);
 

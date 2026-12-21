@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_insert.hpp>
 #include <ghostnote/core/edit_names.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include <algorithm>
@@ -126,42 +127,46 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
         }
 
         if (request.relativeFrets) {
-            if (request.relativeFrets->empty() ||
-                request.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
-                preview.code = "shape-string-mismatch";
-                preview.message = "Chord diagram must have 1 to 12 strings.";
-                return preview;
-            }
-            if (const Tuning* tuning = staff.tuningAt(caret.measure);
-                tuning != nullptr &&
-                request.relativeFrets->size() != static_cast<std::size_t>(tuning->stringCount())) {
-                preview.code = "shape-string-mismatch";
-                preview.message =
-                    std::format("Chord diagram has {} strings, expected {} for the target staff.",
-                                request.relativeFrets->size(), tuning->stringCount());
-                return preview;
-            }
-
-            std::vector<std::int8_t> frets;
-            frets.reserve(request.relativeFrets->size());
-            bool anySounding = false;
-            for (const int fret : *request.relativeFrets) {
-                if (fret < -1 || fret > Tuning::kMaxFret) {
+            const Tuning* tuning = staff.tuningAt(caret.measure);
+            const std::optional<int> expectedStrings =
+                tuning != nullptr ? std::optional<int>(tuning->stringCount()) : std::nullopt;
+            const auto built =
+                buildChordDiagram(*request.relativeFrets, expectedStrings, request.baseFret);
+            if (!built) {
+                const ChordDiagramError& err = built.error();
+                switch (err.issue) {
+                case ChordDiagramIssue::EmptyOrTooManyStrings:
+                    preview.code = "shape-string-mismatch";
+                    preview.message = "Chord diagram must have 1 to 12 strings.";
+                    break;
+                case ChordDiagramIssue::StringCountMismatch:
+                    preview.code = "shape-string-mismatch";
+                    preview.message = std::format(
+                        "Chord diagram has {} strings, expected {} for the target staff.",
+                        err.value, err.expected);
+                    break;
+                case ChordDiagramIssue::FretOutOfRange:
                     preview.code = "invalid-fret";
                     preview.message = "Diagram frets must lie in -1..30.";
-                    return preview;
+                    break;
+                case ChordDiagramIssue::AllMuted:
+                    preview.code = "invalid-fret";
+                    preview.message = "Chord diagram must include at least one non-muted string.";
+                    break;
+                case ChordDiagramIssue::BaseFretOutOfRange:
+                    preview.code = "invalid-base-fret";
+                    preview.message = "Diagram base fret must lie in 1..30.";
+                    break;
+                case ChordDiagramIssue::StoppedFretBelowBaseFret:
+                    preview.code = "invalid-base-fret";
+                    preview.message =
+                        std::format("Stopped fret {} sits below requested base fret {}.", err.value,
+                                    err.expected);
+                    break;
                 }
-                if (fret >= 0) {
-                    anySounding = true;
-                }
-                frets.push_back(static_cast<std::int8_t>(fret));
-            }
-            if (!anySounding) {
-                preview.code = "invalid-fret";
-                preview.message = "Chord diagram must include at least one non-muted string.";
                 return preview;
             }
-            diagram = ChordDiagram::ofFrets(std::move(frets));
+            diagram = *built;
         } else {
             if (beatPtr == nullptr) {
                 preview.code = "missing-shape";
@@ -175,24 +180,18 @@ ChordSymbolInsertPreview previewChordSymbolInsert(const Song& song, const Caret&
                     "Provide a fret shape to attach a diagram to an empty or unfretted beat.";
                 return preview;
             }
-        }
-
-        if (request.baseFret) {
-            if (*request.baseFret < 1 || *request.baseFret > Tuning::kMaxFret) {
-                preview.code = "invalid-base-fret";
-                preview.message = "Diagram base fret must lie in 1..30.";
-                return preview;
-            }
-            for (const std::int8_t fret : diagram->frets) {
-                if (fret > 0 && fret < *request.baseFret) {
+            if (request.baseFret) {
+                if (const auto err = validateDiagramBaseFret(diagram->frets, *request.baseFret)) {
                     preview.code = "invalid-base-fret";
                     preview.message =
-                        std::format("Stopped fret {} sits below requested base fret {}.", fret,
-                                    *request.baseFret);
+                        err->issue == ChordDiagramIssue::BaseFretOutOfRange
+                            ? "Diagram base fret must lie in 1..30."
+                            : std::format("Stopped fret {} sits below requested base fret {}.",
+                                          err->value, err->expected);
                     return preview;
                 }
+                diagram->firstFret = static_cast<std::uint8_t>(*request.baseFret);
             }
-            diagram->firstFret = static_cast<std::uint8_t>(*request.baseFret);
         }
     }
 

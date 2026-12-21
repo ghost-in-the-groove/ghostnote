@@ -7,6 +7,7 @@
 #include <ghostnote/core/chord_filters.hpp>
 #include <ghostnote/core/chord_fingering.hpp>
 #include <ghostnote/core/chord_instrument.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -148,10 +149,6 @@ private:
     std::size_t cachedBytes_ = 0;
     std::unique_ptr<Impl> impl_;
 };
-
-/// Formats a string-1-first `relativeFrets` shape into standard low-to-high
-/// fret notation (`"x32010"` when every fret <= 9, else `"10-12-12-11-10-10"`).
-[[nodiscard]] std::string formatFretShape(std::span<const int> relativeFrets);
 
 /// Searches bounded, deduplicated, playable shapes for `request`, returning page
 /// `[pageOffset, pageOffset + bounds.pageSize)`. Reuses cached results when

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/chord_fingering.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/midi.hpp>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
-#include <charconv>
 #include <format>
 #include <set>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core {
@@ -27,26 +27,6 @@ struct FingerAssignment {
     std::vector<int> stringFinger; // indexed by string - 1
     int fingersUsed = 0;
 };
-
-bool isSeparator(char ch) noexcept {
-    return ch == '-' || ch == ' ' || ch == ',' || ch == '\t';
-}
-
-std::optional<int> parseSingleToken(std::string_view token) {
-    if (token == "x" || token == "X") {
-        return -1;
-    }
-    if (token.empty()) {
-        return std::nullopt;
-    }
-    int value = 0;
-    const auto* end = token.data() + token.size();
-    const auto [ptr, err] = std::from_chars(token.data(), end, value);
-    if (err != std::errc{} || ptr != end || value < 0 || value > Tuning::kMaxFret) {
-        return std::nullopt;
-    }
-    return value;
-}
 
 bool validBarreRange(std::span<const int> frets, int fret, int highString, int lowString,
                      bool& blockedByOpen) {
@@ -207,59 +187,11 @@ std::optional<FingerAssignment> tryAssignWithBarres(std::span<const int> frets,
 } // namespace
 
 std::optional<std::vector<int>> parseFretShape(std::string_view text, int stringCount) {
-    if (stringCount < 1 || stringCount > Tuning::kMaxStrings || text.empty()) {
+    auto parsed = parseCanonicalFretShape(text, stringCount);
+    if (!parsed) {
         return std::nullopt;
     }
-
-    bool hasSeparators = false;
-    for (char ch : text) {
-        if (isSeparator(ch)) {
-            hasSeparators = true;
-            break;
-        }
-    }
-
-    std::vector<int> lowToHigh;
-    if (hasSeparators) {
-        std::size_t i = 0;
-        while (i < text.size()) {
-            while (i < text.size() && isSeparator(text[i])) {
-                ++i;
-            }
-            if (i >= text.size()) {
-                break;
-            }
-            std::size_t j = i;
-            while (j < text.size() && !isSeparator(text[j])) {
-                ++j;
-            }
-            const auto parsed = parseSingleToken(text.substr(i, j - i));
-            if (!parsed) {
-                return std::nullopt;
-            }
-            lowToHigh.push_back(*parsed);
-            i = j;
-        }
-    } else {
-        if (static_cast<int>(text.size()) != stringCount) {
-            return std::nullopt;
-        }
-        for (char ch : text) {
-            if (ch == 'x' || ch == 'X') {
-                lowToHigh.push_back(-1);
-            } else if (ch >= '0' && ch <= '9') {
-                lowToHigh.push_back(ch - '0');
-            } else {
-                return std::nullopt;
-            }
-        }
-    }
-
-    if (static_cast<int>(lowToHigh.size()) != stringCount) {
-        return std::nullopt;
-    }
-    std::ranges::reverse(lowToHigh); // return string 1 (highest) first
-    return lowToHigh;
+    return std::move(parsed->relativeFrets);
 }
 
 std::vector<int> reservedStringsAt(const Song& song, std::size_t track, std::size_t staff,

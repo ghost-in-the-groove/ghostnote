@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_library.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 
 #include <algorithm>
 #include <array>
@@ -159,25 +160,25 @@ std::optional<std::string> ChordLibraryTraits::validate(Entry& item) {
     }
 
     if (item.relativeFrets) {
-        if (item.relativeFrets->empty() ||
-            item.relativeFrets->size() > static_cast<std::size_t>(Tuning::kMaxStrings)) {
-            return "Chord shape must have 1 to 12 strings.";
-        }
-        const int shapeStrings = static_cast<int>(item.relativeFrets->size());
-        if (item.stringCount <= 0) {
-            item.stringCount = shapeStrings;
-        } else if (item.stringCount != shapeStrings) {
-            return "Saved fret shape string count does not match library item strings.";
-        }
-        bool anySounding = false;
-        for (const int fret : *item.relativeFrets) {
-            if (fret < -1 || fret > Tuning::kMaxFret) {
+        const std::optional<int> expectedStrings =
+            item.stringCount > 0 ? std::optional<int>(item.stringCount) : std::nullopt;
+        if (const auto err = validateDiagramFrets(*item.relativeFrets, expectedStrings)) {
+            switch (err->issue) {
+            case ChordDiagramIssue::EmptyOrTooManyStrings:
+                return "Chord shape must have 1 to 12 strings.";
+            case ChordDiagramIssue::StringCountMismatch:
+                return "Saved fret shape string count does not match library item strings.";
+            case ChordDiagramIssue::FretOutOfRange:
                 return "Chord fret values must lie in -1..30.";
+            case ChordDiagramIssue::AllMuted:
+                return "Chord shape must sound at least one string.";
+            case ChordDiagramIssue::BaseFretOutOfRange:
+            case ChordDiagramIssue::StoppedFretBelowBaseFret:
+                return "Invalid chord diagram.";
             }
-            anySounding = anySounding || fret >= 0;
         }
-        if (!anySounding) {
-            return "Chord shape must sound at least one string.";
+        if (item.stringCount <= 0) {
+            item.stringCount = static_cast<int>(item.relativeFrets->size());
         }
     } else if (item.stringCount < 0 || item.stringCount > Tuning::kMaxStrings) {
         return "String count must be in 0..12.";

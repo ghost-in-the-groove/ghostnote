@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/chord_instrument.hpp>
 #include <ghostnote/core/chord_search.hpp>
+#include <ghostnote/core/fret_shape.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/song.hpp>
@@ -144,24 +145,18 @@ std::optional<core::ChordLibraryItem> buildItem(const QString& name, const QStri
 
     const QString trimmedShape = shapeText.trimmed();
     if (!trimmedShape.isEmpty()) {
-        const int maxCount = parsedTuning ? parsedTuning->stringCount() : core::Tuning::kMaxStrings;
-        std::optional<std::vector<int>> frets;
-        if (parsedTuning) {
-            frets = core::parseFretShape(trimmedShape.toStdString(), maxCount);
-        } else {
-            for (int n = 1; n <= core::Tuning::kMaxStrings; ++n) {
-                if (const auto attempt = core::parseFretShape(trimmedShape.toStdString(), n)) {
-                    frets = *attempt;
-                    item.stringCount = n;
-                    break;
-                }
-            }
-        }
-        if (!frets) {
+        const std::optional<int> expectedStrings =
+            parsedTuning ? std::optional<int>(parsedTuning->stringCount()) : std::nullopt;
+        const auto parsed =
+            core::parseCanonicalFretShape(trimmedShape.toStdString(), expectedStrings);
+        if (!parsed) {
             errorOut = QStringLiteral("Invalid fretboard shape string.");
             return std::nullopt;
         }
-        item.relativeFrets = std::move(frets);
+        if (!parsedTuning) {
+            item.stringCount = static_cast<int>(parsed->relativeFrets.size());
+        }
+        item.relativeFrets = parsed->relativeFrets;
     }
     return item;
 }

@@ -93,37 +93,6 @@ void ChordSearchCacheAccess::store(ChordSearchCache& cache, const std::string& k
     cache.cachedBytes_ += entryBytes;
 }
 
-std::string formatFretShape(std::span<const int> relativeFrets) {
-    if (relativeFrets.empty()) {
-        return {};
-    }
-    bool compact = true;
-    for (const int fret : relativeFrets) {
-        if (fret > 9 || fret < -1) {
-            compact = false;
-            break;
-        }
-    }
-    std::string text;
-    if (compact) {
-        text.reserve(relativeFrets.size());
-    }
-    for (auto it = relativeFrets.rbegin(); it != relativeFrets.rend(); ++it) {
-        if (!compact && !text.empty()) {
-            text.push_back('-');
-        }
-        const int fret = *it;
-        if (fret < 0) {
-            text.push_back('x');
-        } else if (compact) {
-            text.push_back(static_cast<char>('0' + fret));
-        } else {
-            text += std::to_string(fret);
-        }
-    }
-    return text;
-}
-
 namespace {
 
 int positiveMod(int value, int mod) noexcept {

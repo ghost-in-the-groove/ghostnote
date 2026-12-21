@@ -67,6 +67,7 @@ add_library(ghostnote_core STATIC
   src/eq_response.cpp
   src/fraction.cpp
   src/fret_placement.cpp
+  src/fret_shape.cpp
   src/fretting.cpp
   src/instrument.cpp
   src/percussion.cpp

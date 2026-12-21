@@ -4355,7 +4355,7 @@ The `"preset files benchmarks"` rows of `tests/bench/bench_io.cpp`
 
 The reference set of ADR-0473, swept on 2026-12-21 with
 `scripts/library_sweep.py` (text only, `ghostnote-cli sfz --no-samples`, dev
-build): 452 instruments in 85 s. A region is *played whole* when every opcode
+build): 452 instruments in about a minute. A region is *played whole* when every opcode
 that reaches it is played or left out on purpose. The libraries stay on the
 machine that swept them; only these counts are kept.
 
@@ -4367,9 +4367,9 @@ machine that swept them; only these counts are kept.
 | Salamander Grand Piano V3 (CC BY 3.0, 3382bf9) | 1 (0) | 161 | 0 | `amplitude_curveccN`, `pan_onccN`, `pan_curveccN`, `off_time`, `set_hdccN`, `note_polyphony` |
 | VSCO 2 Community Edition, SFZ branch (CC0, 6dd651d) | 75 (0) | 3 163 | 0 | `ampeg_dynamic` only |
 | Virtual Playing Orchestra 3.3 standard (mixed, see its site) | 299 (0) | 19 840 | 15 (0.1 %) | `pitch_random`, `amp_random`, `delay_random`, key crossfades (`xfin_`, `xfout_`), `pan`, `eqN_*`, `pitchlfo_depth` |
-| Karoryfer Big Rusty Drums (CC0, f07ce00) | 29 (15) | 10 245 | 89 (0.9 %) | `eqN_*`, `tune_curveccN`, `pan_curveccN`, `pan_ccN`, envelope curves, `polyphony` |
-| Virtuosity Drums (CC0, 9f04cf9) | 24 (2) | 10 618 | 40 (0.4 %) | `note_polyphony`, `tune_curveccN`, `width`, `width_onccN`, controller crossfades |
-| **All** | **452 (17)** | **110 553** | **416 (0.4 %)** | `cutoff` 37 710, pitch LFO 35 342, `ampeg_decay_curveccN` 31 286, the filter envelope 30 912, `tune_curveccN` 20 734, `pan_onccN` 19 585, `pitch_random` 19 365, `amp_random` 19 176 |
+| Karoryfer Big Rusty Drums (CC0, f07ce00) | 29 (14) | 18 261 | 89 (0.5 %) | `eqN_*`, `tune_curveccN`, `pan_curveccN`, `pan_ccN`, envelope curves, `polyphony` |
+| Virtuosity Drums (CC0, 9f04cf9) | 24 (1) | 19 520 | 40 (0.2 %) | `note_polyphony`, `tune_curveccN`, `width`, `width_onccN`, controller crossfades |
+| **All** | **452 (15)** | **127 471** | **416 (0.3 %)** | LFOs (`lfoN_*`) 66 608, `pan_onccN` 46 447, `ampeg_sustain_curveccN` 41 842, `cutoff` 38 892, `offset_onccN` 37 710, `tune_curveccN` 37 652, `off_time` 31 073, the filter envelope 30 912 |
 
 What the sweep shows:
 
@@ -4385,10 +4385,11 @@ What the sweep shows:
   1.0: SL-05 to SL-10, and SL-25 for LFOs and curves at the standing
   controller values. Only controllers that move during a note wait until
   after 1.0 (SL-20, SL-21).
-- 17 instruments do not open. In both full drum kits (`01-full.sfz`,
-  `02-full-kit.sfz`), the includes go past the budget of 256 files
-  (`SfzBudget::maxIncludeFiles`). In 11 copies of Big Rusty Drums' programs
-  under `Programs/default/`, an include written from the folder above them
-  (`keymap/keymap.sfz`) is not found. The 4 others are mapping files that
-  other programs include through a `#define`, which the sweep takes for
-  instruments. SL-27 fixes the first two.
+- 15 instruments do not open. 11 are copies of Big Rusty Drums' programs
+  under `Programs/default/` and `Programs/ekit/`, which name their maps and
+  samples from the folder above them: they are meant to be moved there. The
+  4 others are mapping files that other programs include through a
+  `#define`, which the sweep takes for instruments. The two full drum kits
+  (`01-full.sfz`, `02-full-kit.sfz`) went past the include budget until
+  SL-27 counted the files they reach (309 and 388) apart from the lines that
+  include them (528 and 677).

@@ -399,12 +399,15 @@ private:
         return result;
     }
 
+    // Libraries include the same maps from many lines (a full drum kit reaches
+    // a few hundred files from several hundred more lines), so lines and files
+    // are counted apart and each file is read once.
     std::expected<void, std::string> includeFile(std::string_view rest, int depth) {
-        if (includeCount_ >= budget_.maxIncludeFiles) {
+        if (includeLines_ >= budget_.maxIncludeLines) {
             return std::unexpected(
-                std::format("includes exceed the {} file limit", budget_.maxIncludeFiles));
+                std::format("includes exceed the {} line limit", budget_.maxIncludeLines));
         }
-        ++includeCount_;
+        ++includeLines_;
         auto path = substituted(trim(rest));
         if (!path) {
             return std::unexpected(path.error());
@@ -417,11 +420,20 @@ private:
         if (name.find('\0') != std::string_view::npos) {
             return std::unexpected(std::string("cannot include path with NUL byte"));
         }
-        auto text = include_(name);
-        if (!text) {
-            return std::unexpected(std::format("cannot include {}: {}", name, text.error()));
+        auto known = included_.find(name);
+        if (known == included_.end()) {
+            if (included_.size() >= budget_.maxIncludeFiles) {
+                return std::unexpected(
+                    std::format("includes exceed the {} file limit", budget_.maxIncludeFiles));
+            }
+            auto text = include_(name);
+            if (!text) {
+                return std::unexpected(std::format("cannot include {}: {}", name, text.error()));
+            }
+            known = included_.emplace(std::string(name), std::move(*text)).first;
         }
-        return parse(*text, depth + 1);
+        // The map's nodes stay put while the included text includes more.
+        return parse(known->second, depth + 1);
     }
 
     // Headers and opcodes on one line. A value runs to the next opcode or
@@ -825,7 +837,9 @@ private:
     std::string defaultPath_;
     std::unordered_map<std::string, std::string, StringHash, std::equal_to<>> defines_;
     std::vector<std::size_t> defineLengths_;
-    std::size_t includeCount_ = 0;
+    std::size_t includeLines_ = 0;
+    /// The text of each file included, by the name it was included with.
+    std::unordered_map<std::string, std::string, StringHash, std::equal_to<>> included_;
     std::size_t inputBytes_ = 0;
     std::size_t expandedBytes_ = 0;
     std::size_t defineBytes_ = 0;

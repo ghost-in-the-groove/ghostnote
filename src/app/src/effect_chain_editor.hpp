@@ -43,6 +43,8 @@ class EffectChainEditor : public EffectEditor {
     /// "delay" or "master".
     Q_PROPERTY(QString chain READ chain WRITE setChain NOTIFY chainChanged)
     /// The track whose chain it shows; -1 for a bus's, or without a song.
+    // A console channel can be edited without changing the displayed score.
+    Q_PROPERTY(int pinnedTrack READ pinnedTrack WRITE setPinnedTrack NOTIFY pinnedTrackChanged)
     Q_PROPERTY(int track READ track NOTIFY placeChanged)
     /// Whether it shows a chain: a song is open.
     Q_PROPERTY(bool ready READ ready NOTIFY placeChanged)
@@ -65,6 +67,8 @@ public:
     [[nodiscard]] ScoreDocument* document() const noexcept { return document_; }
     void setDocument(ScoreDocument* document);
     [[nodiscard]] QString chain() const { return chain_; }
+    [[nodiscard]] int pinnedTrack() const noexcept { return pinnedTrack_; }
+    void setPinnedTrack(int track);
     void setChain(const QString& chain);
     [[nodiscard]] int track() const noexcept;
     [[nodiscard]] bool ready() const noexcept { return place_.has_value(); }
@@ -117,6 +121,7 @@ public:
 signals:
     void documentChanged();
     void chainChanged();
+    void pinnedTrackChanged();
     void placeChanged();
 
 public:
@@ -157,6 +162,7 @@ private:
     std::vector<EffectPresetStore::Entry> chainList_;
     // The effects a chain preset handed over, by identifier, and which values.
     std::vector<std::pair<core::EffectId, std::vector<bool>>> chainHeard_;
+    int pinnedTrack_ = -1;
     QString chain_ = QStringLiteral("track");
     std::optional<core::ChainPlace> place_;
 };

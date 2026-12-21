@@ -90,8 +90,7 @@ withMovedMix(const core::Song& song, std::size_t track, core::MixParameter param
 /// "gradual"). Empty for a track without changes.
 [[nodiscard]] QVariantMap mixLanes(const core::Song& song, std::size_t track);
 
-/// The parameter a lane of the song panel edits, by its name ("volume" or
-/// "pan"); nothing for another name. The app does not edit program changes
+/// The lane parameter by name (volume, pan or either send). The app does not edit program changes
 /// (ADR-0208) as lanes.
 [[nodiscard]] std::optional<core::MixParameter> laneParameter(const QString& name);
 

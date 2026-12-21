@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 class QHoverEvent;
 class QKeyEvent;
@@ -38,6 +39,7 @@ class MixLaneView : public QQuickPaintedItem {
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
+    Q_PROPERTY(int pinnedTrack READ pinnedTrack WRITE setPinnedTrack NOTIFY parameterChanged)
     Q_PROPERTY(QString parameter READ parameter WRITE setParameter NOTIFY parameterChanged)
     /// The caret's track's effect whose parameter `parameter` names, by its
     /// identifier (ADR-0415), so the lane follows it wherever its chain puts
@@ -62,6 +64,8 @@ public:
     [[nodiscard]] ScoreDocument* document() const { return document_; }
     void setDocument(ScoreDocument* document);
     [[nodiscard]] QString parameter() const { return parameter_; }
+    [[nodiscard]] int pinnedTrack() const noexcept { return pinnedTrack_; }
+    void setPinnedTrack(int track);
     void setParameter(const QString& parameter);
     [[nodiscard]] int effectId() const noexcept { return effectId_; }
     void setEffectId(int effectId);
@@ -83,6 +87,11 @@ public:
 
     void paint(QPainter* painter) override;
 
+    // Samples are transient until release. A change of song or target cancels them.
+    Q_INVOKABLE void capture(double share);
+    Q_INVOKABLE bool finishCapture();
+    Q_INVOKABLE bool clearAutomation();
+    Q_INVOKABLE void cancelCapture() { samples_.clear(); }
     Q_INVOKABLE void toggleContextGradual();
     Q_INVOKABLE void removeContextPoint();
     Q_INVOKABLE void addContextPoint();
@@ -173,6 +182,13 @@ private:
     QColor ink_{Qt::black};
     QFont font_;
 
+    struct Sample {
+        MixLanePlace place;
+        double value;
+    };
+    std::vector<Sample> samples_;
+    bool applyCapture(bool clear);
+    int pinnedTrack_ = -1;
     int lastCaretTrack_ = -1;
     mutable MixLaneGeometry geometry_;
     mutable bool geometryDirty_ = true;

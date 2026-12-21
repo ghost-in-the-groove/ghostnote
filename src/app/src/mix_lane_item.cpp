@@ -2,6 +2,7 @@
 #include "mix_lane_item.hpp"
 
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/song.hpp>
@@ -23,6 +24,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <memory>
+#include <string>
+#include <type_traits>
 #include <utility>
 
 namespace ghostnote::app {
@@ -55,6 +59,7 @@ void MixLaneView::setAxis(TimeAxis* axis) {
     if (axis_ != nullptr) {
         disconnect(axis_, nullptr, this, nullptr);
     }
+    cancelCapture();
     axis_ = axis;
     if (axis_ != nullptr) {
         connect(axis_, &TimeAxis::viewChanged, this, &MixLaneView::invalidateGeometry);
@@ -72,10 +77,12 @@ void MixLaneView::setDocument(ScoreDocument* document) {
     if (document_ != nullptr) {
         disconnect(document_, nullptr, this, nullptr);
     }
+    cancelCapture();
     document_ = document;
     lastCaretTrack_ = document_ != nullptr ? document_->caretTrack() : -1;
     if (document_ != nullptr) {
         connect(document_, &ScoreDocument::songChanged, this, [this] {
+            cancelCapture();
             if (dragging_) {
                 cancelDrag(false);
             }
@@ -87,7 +94,8 @@ void MixLaneView::setDocument(ScoreDocument* document) {
         });
         connect(document_, &ScoreDocument::caretChanged, this, [this] {
             const int nowTrack = document_ != nullptr ? document_->caretTrack() : -1;
-            if (nowTrack != lastCaretTrack_) {
+            if (pinnedTrack_ < 0 && nowTrack != lastCaretTrack_) {
+                cancelCapture();
                 lastCaretTrack_ = nowTrack;
                 selected_.reset();
                 cancelDrag();
@@ -104,11 +112,116 @@ void MixLaneView::setDocument(ScoreDocument* document) {
     emit parameterChanged();
 }
 
+void MixLaneView::capture(double share) {
+    if (!std::isfinite(share) || !hasSongAndSequence() || !axis_->cursorShown()) {
+        return;
+    }
+    const auto time = played();
+    const auto target = resolvedTarget();
+    if (!time || !target) {
+        return;
+    }
+    const auto at = mixLanePlaceAt(*time, axis_->cursorX());
+    if (!at) {
+        return;
+    }
+    const double position = std::clamp(share, 0.0, 1.0);
+    const double value =
+        target->mix ? (*target->mix == core::MixParameter::Pan ? 2 * position - 1 : position)
+                    : effectValueAt(target->spec, position);
+    if (!samples_.empty() && samples_.back().place == *at) {
+        samples_.back().value = value;
+    } else {
+        samples_.push_back({*at, value});
+    }
+}
+
+bool MixLaneView::finishCapture() {
+    return !samples_.empty() && applyCapture(false);
+}
+
+bool MixLaneView::clearAutomation() {
+    cancelCapture();
+    return applyCapture(true);
+}
+
+bool MixLaneView::applyCapture(bool clear) {
+    const auto samples = std::exchange(samples_, {});
+    const auto target = resolvedTarget();
+    const int track = currentTrack();
+    if (!document_ || !document_->editedSong() || !target || track < 0) {
+        return false;
+    }
+    const auto t = static_cast<std::size_t>(track);
+    const auto& song = *document_->editedSong();
+    if (t >= song.trackCount()) {
+        return false;
+    }
+    const auto& of = song.track(t);
+    // Keep the last visit to a repeated beat. Other parameters and beats
+    // outside this gesture stay intact.
+    const bool glide = target->mix.has_value() || target->spec.glides();
+    const auto write = [&](auto& changes, auto parameter, auto before) {
+        using Change = typename std::remove_reference_t<decltype(changes)>::value_type;
+        if (clear) {
+            std::erase_if(changes, [parameter](const Change& change) {
+                return change.parameter == parameter;
+            });
+            return;
+        }
+        for (const auto& sample : samples) {
+            const Change point{.measure = sample.place.measure,
+                               .offset = sample.place.offset,
+                               .parameter = parameter,
+                               .value = sample.value,
+                               .gradual = glide};
+            const auto it = std::lower_bound(changes.begin(), changes.end(), point, before);
+            if (it != changes.end() && !before(point, *it)) {
+                *it = point;
+            } else {
+                changes.insert(it, point);
+            }
+        }
+    };
+    if (target->mix) {
+        auto changes = of.mixChanges();
+        write(changes, *target->mix, core::mixChangeBefore);
+        return changes != of.mixChanges() &&
+               document_->executeEdit(std::make_unique<core::SetMixChanges>(t, std::move(changes)));
+    }
+    auto effects = of.effects();
+    if (target->effectPlace >= effects.size() ||
+        effects[target->effectPlace].id != static_cast<core::EffectId>(effectId_)) {
+        return false;
+    }
+    auto& changes = effects[target->effectPlace].changes;
+    write(changes, *target->effectParam, core::effectChangeBefore);
+    return changes != of.effects()[target->effectPlace].changes &&
+           document_->executeEdit(std::make_unique<core::SetEffects>(
+               core::ChainPlace::ofTrack(t), std::move(effects),
+               std::string(core::edit_names::kChangeEffectChanges)));
+}
+
+void MixLaneView::setPinnedTrack(int track) {
+    if (track == pinnedTrack_) {
+        return;
+    }
+    cancelDrag();
+    cancelCapture();
+    pinnedTrack_ = track;
+    selected_.reset();
+    contextPoint_.reset();
+    contextPlace_.reset();
+    invalidateGeometry();
+    emit parameterChanged();
+}
+
 void MixLaneView::setParameter(const QString& parameter) {
     if (parameter == parameter_) {
         return;
     }
     cancelDrag();
+    cancelCapture();
     parameter_ = parameter;
     selected_.reset();
     invalidateGeometry();
@@ -121,6 +234,7 @@ void MixLaneView::setEffectId(int effectId) {
         return;
     }
     cancelDrag();
+    cancelCapture();
     effectId_ = known;
     selected_.reset();
     invalidateGeometry();
@@ -209,6 +323,12 @@ std::optional<PlayedTime> MixLaneView::played() const {
 }
 
 int MixLaneView::currentTrack() const noexcept {
+    if (pinnedTrack_ >= 0) {
+        return document_ && document_->song() &&
+                       static_cast<std::size_t>(pinnedTrack_) < document_->song()->trackCount()
+                   ? pinnedTrack_
+                   : -1;
+    }
     return document_ != nullptr ? document_->caretTrack() : -1;
 }
 
@@ -304,7 +424,7 @@ bool MixLaneView::hasZeroGuide(const Target& target) const noexcept {
 
 QString MixLaneView::formatMixValue(core::MixParameter parameter, double value) const {
     const int percent = static_cast<int>(std::lround(std::abs(value) * 100.0));
-    if (parameter == core::MixParameter::Volume) {
+    if (parameter != core::MixParameter::Pan) {
         return tr("%1%").arg(percent);
     }
     if (percent == 0) {
@@ -469,6 +589,9 @@ void MixLaneView::previewDragValue(const Target& target, int track, double value
     }
     const auto t = static_cast<std::size_t>(track);
     if (target.mix) {
+        if (*target.mix != core::MixParameter::Volume && *target.mix != core::MixParameter::Pan) {
+            return;
+        }
         const core::TrackMix& mix = document_->song()->track(t).mix();
         const double vol = *target.mix == core::MixParameter::Volume ? value : mix.volume;
         const double pan = *target.mix == core::MixParameter::Pan ? value : mix.pan;

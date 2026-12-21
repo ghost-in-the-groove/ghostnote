@@ -252,6 +252,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackMeter.qml
     qml/TrackTimeline.qml
     qml/EffectCard.qml
+    qml/EffectsConsole.qml
+    qml/ConsoleButton.qml
+    qml/ConsoleStrip.qml
+    qml/ConsoleFader.qml
+    qml/ConsoleAutomation.qml
+    qml/ConsoleInspector.qml
+    qml/ConsoleInsert.qml
     qml/EffectChain.qml
     qml/EffectPresetPopup.qml
     qml/RigPane.qml
@@ -417,6 +424,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/effect_editor.cpp
     src/effect_preset_store.hpp
     src/effect_preset_store.cpp
+    src/mix_console.hpp
+    src/mix_console.cpp
     src/effect_chain_editor.hpp
     src/effect_chain_editor.cpp
     src/rig_editor.hpp

@@ -1624,6 +1624,9 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         `ghostnote-cli meters` (ADR-0386)
   - [x] The meters shown in the lower panel (the strip at the end of the
         Effects tab's chain, ADR-0413; the utility's own view too, ADR-0449)
+  - [x] Effects console with linked channel strips, returns, stereo meters,
+        a collapsible inspector and editable automation for the track mix,
+        sends and effect parameters
 - [ ] Multiband dynamics, last: up to three bands whose crossovers sum flat
       (Linkwitz-Riley with allpass compensation), and one depth control for the
       common case

@@ -1051,6 +1051,8 @@ ApplicationWindow {
     // not; Main's QtObjects keep it off the window's signals.
     EffectChainEditor {
         id: effectChain
+        signal chainRequested()
+        signal inspectorRequested()
 
         objectName: "effectChain"
         document: score
@@ -1063,17 +1065,22 @@ ApplicationWindow {
         /// Shows effect `effectId` of `track`'s chain open (a door of the
         /// track's card).
         function showEffect(track: int, effectId: int) {
+            pinnedTrack = -1;
             score.setCaretTrack(track);
             view = "track:" + effectId;
+            current = open;
             show();
+            inspectorRequested();
         }
         /// Shows the chain of the bus `bus` ("reverb" or "delay"), where the
         /// track's send to it is set, closing any full view.
         function showSend(track: int, bus: string) {
+            pinnedTrack = -1;
             score.setCaretTrack(track);
             openId = 0;
             chain = bus;
             show();
+            chainRequested();
         }
     }
 
@@ -3570,6 +3577,7 @@ ApplicationWindow {
                             text: qsTr("The track's effects")
                             chosen: effectChain.chain === "track"
                             onTriggered: {
+                                effectChain.pinnedTrack = -1;
                                 effectChain.chain = "track";
                                 effectChain.show();
                             }

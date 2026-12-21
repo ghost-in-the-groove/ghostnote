@@ -851,12 +851,15 @@ Rectangle {
                         implicitHeight: Theme.toolSmall
                         takesFocus: false
                         font.pixelSize: Theme.fontSmall
-                        model: [root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
+                        model: [root.effects.track >= 0 ? root.document.trackNames[root.effects.track] ?? root.effectsTrackName : root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
                             qsTr("Master")]
-                        swatches: [Theme.trackHue(root.document ? root.document.caretTrack : 0),
+                        swatches: [Theme.trackHue(root.effects.track >= 0 ? root.effects.track : (root.document ? root.document.caretTrack : 0)),
                             "transparent", "transparent", "transparent"]
                         currentIndex: Math.max(0, chains.indexOf(root.effects.chain))
-                        onActivated: index => root.effects.chain = chains[index]
+                        onActivated: index => {
+                            root.effects.pinnedTrack = -1;
+                            root.effects.chain = chains[index];
+                        }
                         Accessible.name: qsTr("Chain of effects")
                     }
                 }
@@ -1853,8 +1856,9 @@ Rectangle {
         height: Math.max(0, parent.height - y)
         active: root.activeTab === "effects" && root.effects !== null
         visible: active
-        sourceComponent: EffectChain {
-            objectName: "effectStrip"
+        sourceComponent: EffectsConsole {
+            objectName: "effectsConsole"
+            panel: root
             editor: root.effects
             trackName: root.effectsTrackName
             meters: root.meters

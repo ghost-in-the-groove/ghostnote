@@ -18,6 +18,7 @@
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -163,6 +164,53 @@ public:
 };
 
 } // namespace
+
+TEST_CASE("Score view: voice gap bars clear the tempo and the next system", "[app][viewport]") {
+    Viewport v(QSizeF(1050.0, 1400.0), 32);
+    auto& score = v.document;
+    score.setView(ScoreDocument::View::Both);
+    for (int voice = 1; voice <= 4; ++voice) {
+        score.setCaretVoice(voice);
+        score.setInputValue(8);
+        score.typeDigit(voice);
+        score.moveCaret(ScoreDocument::CaretMove::StringDown);
+    }
+    REQUIRE(settle([&] { return !score.busy() && !v.settling(); }));
+    const auto page = score.page(0);
+    REQUIRE(page);
+    REQUIRE(page->systems.size() >= 2);
+    const auto tempo = std::ranges::find(page->texts, ghostnote::notation::Role::Tempo,
+                                         &ghostnote::notation::TextItem::role);
+    REQUIRE(tempo != page->texts.end());
+    // The digits of "= 120" are shorter than the metronome note beside them.
+    const double digits = ghostnote::notation::capHeight(tempo->size);
+    const QRectF ink(tempo->origin.x, tempo->origin.y - digits,
+                     ghostnote::notation::textWidth(*tempo), digits);
+    for (double zoom : {1.0, 0.5, 2.0}) {
+        v.view->setProperty("zoom", zoom);
+        REQUIRE(settle([&] { return !v.settling(); }));
+        const double scale = v.view->property("unit").toDouble() * zoom;
+        QList<QQuickItem*> lines;
+        shown(v.view, "gapLine", lines);
+        REQUIRE(lines.size() == 4);
+        for (auto* line : lines) {
+            const auto* gap = line->parentItem();
+            const double diameter = gap->property("badgeSize").toDouble();
+            const double height = std::max(diameter, line->height());
+            const double centre = gap->y() + line->y() + line->height() / 2;
+            const QRectF marker(gap->x() / scale, (centre - height / 2) / scale,
+                                gap->width() / scale, height / scale);
+            CAPTURE(zoom, marker.top(), marker.bottom(), ink.top(), ink.bottom());
+            CHECK_FALSE(marker.intersects(ink));
+            CHECK(marker.top() >= page->top);
+            CHECK(marker.bottom() < page->systems[1].y);
+            CHECK(diameter <= gap->width());
+            if (zoom == 0.5) {
+                CHECK(diameter == 0.0);
+            }
+        }
+    }
+}
 
 TEST_CASE("Score view: a touch parks playback at the caret and hides the cursor",
           "[app][viewport]") {

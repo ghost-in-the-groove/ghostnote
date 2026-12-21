@@ -61,6 +61,34 @@ std::size_t geometryBytes(const std::vector<ghostnote::notation::DisplayList>& p
 
 } // namespace
 
+TEST_CASE("Voice gap bars", "[benchmark][notation][gap-bars]") {
+    auto song = ghostnote::bench::largeSong(1);
+    auto& staff = song.track(0).staff(0);
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        auto& voices = staff.measure(m).voices;
+        voices[0].beats.resize(4);
+        for (std::size_t v = 1; v < voices.size(); ++v) {
+            voices[v].beats = voices[0].beats;
+            for (auto& beat : voices[v].beats) {
+                beat.notes = {staff.frettedNote(static_cast<int>(v), 1)};
+            }
+        }
+    }
+    const auto& font = bravura();
+    const std::array<StaffSelection, 2> both{StaffSelection{.view = StaffView::Standard},
+                                             StaffSelection{.view = StaffView::Tablature}};
+    const std::array<std::size_t, 1> tracks{0};
+    const auto issues = ghostnote::core::voiceLengthIssues(song, tracks);
+    const auto pages = layoutPages(song, both, font);
+    const auto& page = pages.front();
+    const auto count = ghostnote::notation::gapMarks(page, song, issues, font).size();
+    std::printf("%zu short voices on the first page of 500 measures\n", count);
+    REQUIRE(count == 4 * page.measures.size());
+    BENCHMARK("place four gap bars per measure over notation and tablature on one page") {
+        return ghostnote::notation::gapMarks(page, song, issues, font);
+    };
+}
+
 TEST_CASE("Notation benchmarks", "[benchmark][notation]") {
     const auto song = ghostnote::bench::largeSong();
     const EngravingFont& font = bravura();

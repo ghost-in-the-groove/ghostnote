@@ -11,6 +11,7 @@ add_library(ghostnote_notation STATIC
   src/display_geometry.cpp
   src/display_list.cpp
   src/font_outlines.cpp
+  src/gap_clearance.cpp
   src/layout_common.cpp
   src/layout_issues.cpp
   src/layout_marks.cpp

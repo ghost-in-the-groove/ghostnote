@@ -80,6 +80,9 @@ struct GapMark {
     std::size_t measure = 0;
     std::size_t voice = 0;
     Rect box;
+    bool polyphonic = false; ///< more than one voice used in this measure
+    double barY = 0.0;       ///< centre of the voice bar in page coordinates
+    double barHeight = 0.0;  ///< maximum height including the badge, zero if no bar fits
     friend bool operator==(const GapMark&, const GapMark&) = default;
 };
 

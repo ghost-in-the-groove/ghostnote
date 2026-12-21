@@ -594,3 +594,49 @@ TEST_CASE("A short voice's gap shows from its free slot to the end of its measur
     elsewhere.track = 1;
     CHECK(gapMarks(both, song, std::span(&elsewhere, 1), bravura()).empty());
 }
+
+TEST_CASE("Gap bars share the space between staves and yield to the music", "[notation][caret]") {
+    Song song = guitar({{play(1, 0)}});
+    song.addTrack(song.track(0));
+    for (std::size_t track : {0U, 1U}) {
+        auto& voices = song.track(track).staff(0).measure(0).voices;
+        voices[1].beats = {play(2, 0)};
+        voices[2].beats = {play(3, 0)};
+        voices[3].beats = {play(4, 0)};
+    }
+    const std::array<std::size_t, 2> tracks{0, 1};
+    const auto issues = voiceLengthIssues(song, tracks);
+    // Two four-line-space staves with four spaces between them.
+    DisplayList page;
+    page.bottom = 36;
+    page.measures.push_back({.width = 20, .y = 12, .height = 12});
+    page.staves.push_back({.y = 12, .width = 20});
+    page.staves.push_back({.track = 1, .y = 20, .width = 20});
+    const auto marks = gapMarks(page, song, issues, bravura());
+    REQUIRE(marks.size() == 8);
+    const auto top = [](const GapMark& gap) {
+        return gap.barY - gap.barHeight / 2;
+    };
+    const auto bottom = [](const GapMark& gap) {
+        return gap.barY + gap.barHeight / 2;
+    };
+    for (const auto& gap : marks) {
+        CHECK(gap.barHeight > 0);
+    }
+    CHECK(top(marks[1]) > 16);
+    CHECK(bottom(marks[1]) < top(marks[3]));
+    CHECK(bottom(marks[3]) < top(marks[6]));
+    CHECK(bottom(marks[6]) < top(marks[4]));
+    CHECK(bottom(marks[4]) < 20);
+
+    // A crescendo occupies all the space under the upper staff. The
+    // original gap still exists for the caret wash and the tooltip.
+    page.lines.push_back(
+        {.from = {8, 16}, .to = {18, 19}, .thickness = 0.1, .role = Role::Hairpin});
+    const auto crowded = gapMarks(page, song, issues, bravura());
+    REQUIRE(crowded.size() == marks.size());
+    CHECK(crowded[1].box == marks[1].box);
+    CHECK(crowded[1].barHeight == 0);
+    CHECK(crowded[3].barHeight == 0);
+    CHECK(crowded[0].barY == marks[0].barY);
+}

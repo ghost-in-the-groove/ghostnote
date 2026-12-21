@@ -3,6 +3,7 @@
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/notation/caret.hpp>
 
+#include "gap_clearance.hpp"
 #include "layout_common.hpp"
 
 #include <algorithm>
@@ -257,8 +258,9 @@ std::vector<GapMark> gapMarks(const DisplayList& list, const core::Song& song,
             continue;
         }
         const MeasureBox* box = measureBox(list, issue.measure);
-        const core::Voice& voice =
-            song.track(issue.track).staff(issue.staff).measure(issue.measure).voices[issue.voice];
+        const auto& voices =
+            song.track(issue.track).staff(issue.staff).measure(issue.measure).voices;
+        const core::Voice& voice = voices[issue.voice];
         const std::optional<Rect> slot = caretColumn(list, song,
                                                      core::Caret{.track = issue.track,
                                                                  .staff = issue.staff,
@@ -276,10 +278,14 @@ std::vector<GapMark> gapMarks(const DisplayList& list, const core::Song& song,
                 .staff = issue.staff,
                 .measure = issue.measure,
                 .voice = issue.voice,
-                .box = Rect{
-                    .x = slot->x, .y = slot->y, .width = end - slot->x, .height = slot->height}});
+                .box =
+                    Rect{
+                        .x = slot->x, .y = slot->y, .width = end - slot->x, .height = slot->height},
+                .polyphonic =
+                    std::ranges::count_if(voices, [](const auto& v) { return !v.isEmpty(); }) > 1});
         }
     }
+    detail::placeGapBars(marks, list, font);
     return marks;
 }
 

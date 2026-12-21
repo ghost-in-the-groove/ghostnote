@@ -1790,15 +1790,13 @@ Item {
                                     readonly property color hue: Theme.voiceHue(voice, true)
                                     readonly property bool caretVoice: root.document.caretVoice === voice
                                     readonly property bool strong: caretVoice || !root.dimInactiveVoices
-                                    readonly property bool above: voice % 2 === 1
-                                    readonly property real thickness: Math.max(3, 0.45 * scale)
-                                    readonly property real badgeSize: Math.max(12, Math.min(18, 1.3 * scale))
-                                    // Voices 1 and 2 nearest the staff, 3 and 4 a
-                                    // badge further, so that gaps starting together
-                                    // stay apart.
-                                    readonly property real reach: Math.max(4, 0.6 * scale)
-                                                                  + (voice > 2 ? badgeSize + 3 : 0)
-                                                                  + badgeSize / 2
+                                    // Fit the whole marker inside the clear strip.
+                                    // Keep just the line if the digit would be illegible.
+                                    readonly property real room: modelData.barHeight * scale
+                                    readonly property real thickness: Math.min(room, Math.max(3, 0.45 * scale))
+                                    readonly property real badgeSize: Math.min(width, room) >= 10
+                                                                      ? Math.min(width, room, 18, Math.max(12, 1.3 * scale))
+                                                                      : 0
 
                                     objectName: "gapMark"
                                     Accessible.role: Accessible.StaticText
@@ -1815,10 +1813,11 @@ Item {
                                         radius: 3
                                         color: Theme.gapWash
                                         clip: true
-                                        // A fixed number of diagonal marks, even at high zoom.
+                                        // Another voice can still have notes inside this gap.
                                         Repeater {
                                             id: hatches
-                                            model: gap.caretVoice ? Math.min(8, Math.floor(gap.width / 10)) : 0
+                                            model: gap.caretVoice && !gap.modelData.polyphonic
+                                                   ? Math.min(8, Math.floor(gap.width / 10)) : 0
                                             delegate: Rectangle {
                                                 required property int index
                                                 x: (index + 0.5) * gap.width / Math.max(1, hatches.count)
@@ -1834,12 +1833,11 @@ Item {
                                         id: line
 
                                         objectName: "gapLine"
-                                        visible: true
-                                        x: badge.width / 2
+                                        visible: gap.thickness >= 1
+                                        x: gap.badgeSize / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
-                                        y: gap.above ? -gap.reach - height / 2
-                                                     : parent.height + gap.reach - height / 2
+                                        y: (gap.modelData.barY - gap.modelData.y) * gap.scale - height / 2
                                         radius: height / 2
                                         color: gap.strong ? gap.hue : "transparent"
                                         border.width: gap.strong ? 0 : 1
@@ -1849,7 +1847,7 @@ Item {
                                     Rectangle {
                                         id: badge
 
-                                        visible: line.visible
+                                        visible: line.visible && gap.badgeSize > 0
                                         width: gap.badgeSize
                                         height: width
                                         radius: width / 2
@@ -1862,12 +1860,13 @@ Item {
                                         Text {
                                             anchors.centerIn: parent
                                             text: gap.voice
-                                            font.pixelSize: Math.round(parent.height * 0.62)
+                                            font.pixelSize: Math.max(1, Math.round(parent.height * 0.62))
                                             font.weight: Font.DemiBold
                                             color: gap.strong ? Theme.voiceBadgeText(gap.voice) : gap.hue
                                         }
                                     }
                                     AbstractButton {
+                                        visible: badge.visible
                                         hoverEnabled: true
                                         objectName: "fillVoiceGap"
                                         anchors.centerIn: badge

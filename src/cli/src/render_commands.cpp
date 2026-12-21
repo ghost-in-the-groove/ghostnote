@@ -258,10 +258,15 @@ CursorReport gapsReport(std::span<const notation::DisplayList> pages, const core
     for (std::size_t p = 0; p < pages.size(); ++p) {
         for (const notation::GapMark& gap : notation::gapMarks(pages[p], song, issues, font)) {
             report.json += std::format(
-                R"({}{{"page":{},"track":{},"staff":{},"measure":{},"voice":{},"x":{},"y":{},"width":{},"height":{}}})",
+                R"({}{{"page":{},"track":{},"staff":{},"measure":{},"voice":{},"x":{},"y":{},"width":{},"height":{})",
                 first ? "" : ",", p, gap.track, gap.staff, gap.measure, gap.voice,
                 jsonNumber(gap.box.x), jsonNumber(gap.box.y), jsonNumber(gap.box.width),
                 jsonNumber(gap.box.height));
+            if (gap.polyphonic) {
+                report.json += std::format(R"(,"barY":{},"barHeight":{})", jsonNumber(gap.barY),
+                                           jsonNumber(gap.barHeight));
+            }
+            report.json += '}';
             first = false;
             report.text += std::format(
                 "gap: measure {}, track {}, staff {}, voice {} on page {}, x {}, y {}, width {}, "

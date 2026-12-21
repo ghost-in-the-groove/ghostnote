@@ -1929,6 +1929,7 @@ int runSoundFont(bool json, const SoundFontOptions& options) {
 
 struct SfzOptions {
     std::string file;
+    bool noSamples = false; ///< the text only: regions and opcodes, no sample read
 };
 
 // A JSON array of strings.
@@ -1938,6 +1939,28 @@ void writeStrings(JsonWriter& json, std::string_view name, const std::vector<std
         json.value(value);
     }
     json.endArray();
+}
+
+// How much of an instrument plays as written (ADR-0473): its regions, those
+// played whole, each opcode not played with the regions it reaches, and each
+// left out on purpose with why.
+void writeCoverage(JsonWriter& json, const audio::SfzCoverage& coverage) {
+    json.beginObject()
+        .field("regions", coverage.regions)
+        .field("playedWhole", coverage.playedWhole)
+        .key("notPlayed")
+        .beginArray();
+    for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
+        json.beginObject()
+            .field("opcode", opcode.opcode)
+            .field("regions", opcode.regions)
+            .endObject();
+    }
+    json.endArray().key("ignored").beginArray();
+    for (const audio::SfzIgnoredOpcode& opcode : coverage.ignored) {
+        json.beginObject().field("opcode", opcode.opcode).field("why", opcode.why).endObject();
+    }
+    json.endArray().endObject();
 }
 
 // The touches an SFZ library can play itself, and its legato, with its
@@ -1973,7 +1996,45 @@ void writeTechniques(JsonWriter& json, const audio::SfzBank& bank) {
     json.endObject();
 }
 
+// An instrument's text without its samples: what it writes and how much of it
+// Ghostnote plays (ADR-0473), quick enough to sweep a folder of libraries.
+int runSfzText(bool json, const SfzOptions& options) {
+    const std::filesystem::path path = files::pathFromUtf8(options.file);
+    const auto program = audio::readSfz(path);
+    if (!program) {
+        return fail(program.error());
+    }
+    const std::string name = files::utf8(path.stem());
+    const audio::SfzCoverage& coverage = program->coverage;
+    if (json) {
+        JsonWriter out;
+        out.beginObject()
+            .field("file", options.file)
+            .field("name", name)
+            .field("regions", program->regions.size())
+            .key("asWritten");
+        writeCoverage(out, coverage);
+        writeStrings(out, "skippedHeaders", program->skippedHeaders);
+        out.endObject();
+        std::cout << out.text() << '\n';
+        return kExitOk;
+    }
+    std::cout << std::format("{}: {} of {} regions played as written\n", name, coverage.playedWhole,
+                             coverage.regions);
+    if (!coverage.notPlayed.empty()) {
+        std::cout << "  opcodes not played (regions):";
+        for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
+            std::cout << std::format(" {} ({})", opcode.opcode, opcode.regions);
+        }
+        std::cout << '\n';
+    }
+    return kExitOk;
+}
+
 int runSfz(bool json, const SfzOptions& options) {
+    if (options.noSamples) {
+        return runSfzText(json, options);
+    }
     const auto started = std::chrono::steady_clock::now();
     const auto bank = audio::openSampleBank(files::pathFromUtf8(options.file));
     if (!bank) {
@@ -1999,7 +2060,8 @@ int runSfz(bool json, const SfzOptions& options) {
             .field("lowestKey", lowest)
             .field("highestKey", highest);
         writeStrings(out, "missingSamples", (*bank)->missingSamples());
-        writeStrings(out, "unknownOpcodes", program.unknownOpcodes);
+        out.key("asWritten");
+        writeCoverage(out, program.coverage);
         writeStrings(out, "skippedHeaders", program.skippedHeaders);
         out.key("techniques");
         writeTechniques(out, **bank);
@@ -2015,10 +2077,20 @@ int runSfz(bool json, const SfzOptions& options) {
     for (const std::string& missing : (*bank)->missingSamples()) {
         std::cout << std::format("  missing sample: {}\n", missing);
     }
-    if (!program.unknownOpcodes.empty()) {
-        std::cout << "  opcodes not played:";
-        for (const std::string& opcode : program.unknownOpcodes) {
-            std::cout << ' ' << opcode;
+    const audio::SfzCoverage& coverage = program.coverage;
+    std::cout << std::format("  {} of {} regions played as written\n", coverage.playedWhole,
+                             coverage.regions);
+    if (!coverage.notPlayed.empty()) {
+        std::cout << "  opcodes not played (regions):";
+        for (const audio::SfzOpcodeCount& opcode : coverage.notPlayed) {
+            std::cout << std::format(" {} ({})", opcode.opcode, opcode.regions);
+        }
+        std::cout << '\n';
+    }
+    if (!coverage.ignored.empty()) {
+        std::cout << "  left out on purpose:";
+        for (const audio::SfzIgnoredOpcode& opcode : coverage.ignored) {
+            std::cout << ' ' << opcode.opcode;
         }
         std::cout << '\n';
     }
@@ -2410,6 +2482,8 @@ void addAudioCommands(CLI::App& app, Context& context) {
     auto sfz = std::make_shared<SfzOptions>();
     auto* sfzCommand = app.add_subcommand("sfz", "Read a local SFZ or GP bank");
     sfzCommand->add_option("file", sfz->file, "An .sfz or licensed .gp7bank file")->required();
+    sfzCommand->add_flag("--no-samples", sfz->noSamples,
+                         "Read the text only: its regions and what of it plays, no sample");
     sfzCommand->callback([&context, sfz] { context.exitCode = runSfz(context.json, *sfz); });
 
     auto render = std::make_shared<RenderOptions>();

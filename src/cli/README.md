@@ -109,7 +109,7 @@ ghostnote-cli [--json] trainer <FILE> (--loop FROM TO | --loop-named NAME) [--sp
                             [--recording FILE | --no-recording] [--recording-volume V]
                             [--recording-mute] [--recording-a4 HZ] [--sync-point MEASURE=SECONDS]...   # the speed trainer, with no device
 ghostnote-cli [--json] soundfont <FILE.sf2>                       # a SoundFont's presets
-ghostnote-cli [--json] sfz <FILE.sfz>                             # what Ghostnote plays of an SFZ
+ghostnote-cli [--json] sfz [--no-samples] <FILE.sfz>              # what Ghostnote plays of an SFZ
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
                            [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
@@ -1163,8 +1163,17 @@ instrument takes its tracks from the earlier ones, and a file named twice is
 read once. `render-audio --json` says `"sfz"`, a list of `{"file", "tracks"}`,
 and the tracks an instrument plays sound as its name. `sfz FILE --json` reads the instrument and its
 samples: `{"file", "name", "regions", "samples", "sampleBytes", "lowestKey",
-"highestKey", "missingSamples", "unknownOpcodes", "skippedHeaders",
-"techniques", "loadSeconds"}`, where `techniques` gives the library's control
+"highestKey", "missingSamples", "asWritten", "skippedHeaders", "techniques",
+"loadSeconds"}`. `asWritten` says how much of the file plays as it is written
+(ADR-0473): `{"regions", "playedWhole", "notPlayed": [{"opcode",
+"regions"}], "ignored": [{"opcode", "why"}]}`, counted over the regions with
+a sample before any is read; a region is played whole when every opcode that
+reaches it, from its headers or a `<control>` before it, is played or left
+out on purpose (`ignored`, with the reason); `notPlayed` names each other
+opcode by kind, its numbers as `N`, with the regions it reaches, most first.
+The text form prints the same counts. With `--no-samples` it reads the text
+only and prints `{"file", "name", "regions", "asWritten", "skippedHeaders"}`,
+fast enough to sweep a folder of libraries. `techniques` gives the library's control
 for `"palm-mute"`, `"dead"` and `"harmonic"` notes and its `"legato"`
 keyswitch, `{"keyswitch"` or `"cc": N, "label"}` or null when the sampler
 imitates the touch (ADR-0068, ADR-0070); it fails when no sample can be read.

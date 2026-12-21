@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <map>
+#include <optional>
 #include <set>
 #include <system_error>
 #include <unordered_map>
@@ -134,6 +136,33 @@ std::optional<int> suffixNumber(std::string_view name, std::string_view prefix) 
     return number<int>(digits);
 }
 
+// Why an opcode Ghostnote leaves out on purpose changes nothing it plays; empty
+// for one it does not play and should. A region these alone reach is played
+// whole (ADR-0473).
+std::optional<std::string_view> ignoredReason(std::string_view name) {
+    if (name.starts_with("bend_")) {
+        return "the pitch wheel's range and steps: the score bends each note itself";
+    }
+    if (name.find("_smoothcc") != std::string_view::npos) {
+        return "smoothing of a controller, which keeps its value while a note sounds";
+    }
+    if (name.starts_with("hint_") || name == "sample_quality") {
+        return "a setting for another player's engine";
+    }
+    if (name == "global_label" || name == "master_label" || name == "group_label" ||
+        name == "region_label") {
+        return "a name, which changes no sound";
+    }
+    return std::nullopt;
+}
+
+// What setting an opcode on a region did.
+enum class Applied : std::uint8_t {
+    Played,
+    Ignored,   ///< left out on purpose (ignoredReason())
+    NotPlayed, ///< left out, and the region does not sound as written
+};
+
 using Opcode = std::pair<std::string, std::string>;
 
 enum class Level : std::uint8_t { Control, Global, Master, Group, Region, Skipped };
@@ -202,7 +231,19 @@ public:
         if (auto ok = endRegion(); !ok) {
             return std::unexpected(ok.error());
         }
-        program_.unknownOpcodes.assign(unknown_.begin(), unknown_.end());
+        SfzCoverage& coverage = program_.coverage;
+        coverage.regions = program_.regions.size();
+        coverage.playedWhole = playedWhole_;
+        coverage.notPlayed.reserve(notPlayed_.size());
+        for (const auto& [opcode, regions] : notPlayed_) {
+            coverage.notPlayed.push_back({.opcode = opcode, .regions = regions});
+        }
+        std::ranges::stable_sort(coverage.notPlayed, std::ranges::greater{},
+                                 &SfzOpcodeCount::regions);
+        coverage.ignored.reserve(ignored_.size());
+        for (const auto& [opcode, why] : ignored_) {
+            coverage.ignored.push_back({.opcode = opcode, .why = why});
+        }
         program_.skippedHeaders.assign(skipped_.begin(), skipped_.end());
         return std::move(program_);
     }
@@ -506,8 +547,15 @@ private:
             if (core::isMidi(*label)) {
                 program_.ccLabels[static_cast<std::size_t>(*label)] = value;
             }
+        } else if (const auto why = ignoredReason(name); why) {
+            ignored_.try_emplace(kindOf(name), *why);
         } else {
-            unknown_.insert(kindOf(name));
+            // It reaches every region after it, until the end of the file.
+            std::string kind = kindOf(name);
+            notPlayed_.try_emplace(kind, 0);
+            if (std::ranges::find(controlNotPlayed_, kind) == controlNotPlayed_.end()) {
+                controlNotPlayed_.push_back(std::move(kind));
+            }
         }
     }
 
@@ -517,29 +565,55 @@ private:
         }
         inRegion_ = false;
         SfzRegion region;
+        regionNotPlayed_.clear();
         for (const auto* opcodes : {&global_, &master_, &group_, &region_}) {
             for (const auto& [name, value] : *opcodes) {
-                if (!apply(region, name, value)) {
-                    unknown_.insert(kindOf(name));
+                switch (apply(region, name, value)) {
+                case Applied::Played:
+                    break;
+                case Applied::Ignored:
+                    if (const auto why = ignoredReason(name); why) {
+                        ignored_.try_emplace(kindOf(name), *why);
+                    }
+                    break;
+                case Applied::NotPlayed:
+                    regionNotPlayed_.push_back(kindOf(name));
+                    break;
                 }
             }
         }
-        if (!region.sample.empty()) {
-            if (program_.regions.size() >= budget_.maxRegions) {
-                return std::unexpected(
-                    std::format("SFZ instrument exceeds the {} region limit", budget_.maxRegions));
+        if (region.sample.empty()) {
+            for (std::string& kind : regionNotPlayed_) {
+                notPlayed_.try_emplace(std::move(kind), 0);
             }
-            if (!region.sample.starts_with('*') && !detail::hasRootOrDrivePrefix(region.sample)) {
-                region.sample = defaultPath_ + region.sample;
-            }
-            clampRegionBounds(region);
-            program_.regions.push_back(std::move(region));
+            return {};
         }
+        if (program_.regions.size() >= budget_.maxRegions) {
+            return std::unexpected(
+                std::format("SFZ instrument exceeds the {} region limit", budget_.maxRegions));
+        }
+        // A kind counts once per region, however many of its opcodes reach it.
+        regionNotPlayed_.insert(regionNotPlayed_.end(), controlNotPlayed_.begin(),
+                                controlNotPlayed_.end());
+        std::ranges::sort(regionNotPlayed_);
+        const auto repeated = std::ranges::unique(regionNotPlayed_);
+        regionNotPlayed_.erase(repeated.begin(), repeated.end());
+        for (std::string& kind : regionNotPlayed_) {
+            ++notPlayed_.try_emplace(std::move(kind), 0).first->second;
+        }
+        if (regionNotPlayed_.empty()) {
+            ++playedWhole_;
+        }
+        if (!region.sample.starts_with('*') && !detail::hasRootOrDrivePrefix(region.sample)) {
+            region.sample = defaultPath_ + region.sample;
+        }
+        clampRegionBounds(region);
+        program_.regions.push_back(std::move(region));
         return {};
     }
 
-    // Sets one opcode on a region. False for one Ghostnote does not play.
-    static bool apply(SfzRegion& region, const std::string& name, const std::string& value) {
+    // Sets one opcode on a region, and says whether Ghostnote plays it.
+    static Applied apply(SfzRegion& region, const std::string& name, const std::string& value) {
         const auto key = [&value] {
             return sfzKey(value);
         };
@@ -617,7 +691,7 @@ private:
         } else if (const auto velocity = suffixNumber(name, "amp_velcurve_"); velocity) {
             const auto gain = real();
             if (!gain || !std::isfinite(*gain) || !core::isMidi(*velocity)) {
-                return true;
+                return Applied::Played;
             }
             std::erase_if(region.ampVelcurve,
                           [&](const auto& point) { return point.first == *velocity; });
@@ -686,14 +760,10 @@ private:
             setClampedReal(region.rtDecay, kRtDecayRange);
         } else if (name == "sw_label") {
             region.swLabel = value;
-        } else if (name.starts_with("bend_") || name.starts_with("amplitude_smoothcc")) {
-            // Nothing to play: the pitch wheel's range and smoothing (Ghostnote
-            // bends each note by its own glides); smoothing of a controller,
-            // which holds its value.
         } else {
-            return false;
+            return ignoredReason(name) ? Applied::Ignored : Applied::NotPlayed;
         }
-        return true;
+        return Applied::Played;
     }
 
     // What a controller opcode moves and the controller: "amplitude_oncc100"
@@ -759,7 +829,12 @@ private:
     std::size_t inputBytes_ = 0;
     std::size_t expandedBytes_ = 0;
     std::size_t defineBytes_ = 0;
-    std::set<std::string> unknown_;
+    /// Opcodes not played, by kind, with the regions each reaches.
+    std::map<std::string, std::size_t, std::less<>> notPlayed_;
+    std::map<std::string, std::string_view, std::less<>> ignored_;
+    std::vector<std::string> controlNotPlayed_; ///< kinds a `<control>` wrote, in force
+    std::vector<std::string> regionNotPlayed_;  ///< the region being folded's, reused
+    std::size_t playedWhole_ = 0;
     std::set<std::string> skipped_;
 };
 

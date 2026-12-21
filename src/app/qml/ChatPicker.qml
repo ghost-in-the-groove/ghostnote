@@ -22,11 +22,24 @@ Popup {
     }
 
     contentItem: ColumnLayout {
-        Label {
-            text: qsTr("Choose where to send messages")
-            font.pixelSize: Theme.fontTitle
-            font.bold: true
+        RowLayout {
             Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Choose a service")
+                color: Theme.ink
+                font.pixelSize: Theme.fontTitle
+                font.bold: true
+                wrapMode: Text.Wrap
+            }
+            IconButton { iconPath: Icons.close; tip: qsTr("Close"); onClicked: picker.close() }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: picker.controller.destination.length > 0
+            color: Theme.inkSoft
+            font.pixelSize: Theme.fontSmall
+            text: qsTr("Changing services starts a new chat. Your draft stays here.")
             wrapMode: Text.Wrap
         }
         ListView {
@@ -43,9 +56,10 @@ Popup {
                 readonly property bool other: !!modelData.url || modelData.name === "OpenCode"
                 visible: other === custom.checked
                 height: visible ? implicitHeight : 0
-                width: ListView.view.width
+                width: ListView.view.width - Theme.scaled(8)
                 text: modelData.name
-                Accessible.name: text
+                enabled: modelData.installed
+                Accessible.name: enabled ? text : qsTr("%1 is not installed").arg(text)
                 highlighted: choice.text === picker.controller.destination
                 contentItem: RowLayout {
                     ChatMark { service: choice.modelData.url || choice.text }
@@ -54,8 +68,8 @@ Popup {
                         Label {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
-                            text: choice.text
-                            color: Theme.ink
+                            text: choice.Accessible.name
+                            color: choice.enabled ? Theme.ink : Theme.inkSoft
                             wrapMode: Text.Wrap
                         }
                         Label {
@@ -71,8 +85,10 @@ Popup {
                     Icon { visible: choice.highlighted; path: Icons.check; color: Theme.accentInk }
                 }
                 onClicked: {
-                    if (!modelData.installed)
+                    if (highlighted) {
+                        picker.close();
                         return;
+                    }
                     if (modelData.url && !modelData.tokens) {
                         custom.checked = true;
                         address.text = modelData.url;
@@ -89,7 +105,7 @@ Popup {
             id: custom
             Layout.fillWidth: true
             checkable: true
-            onCheckedChanged: services.positionViewAtBeginning()
+            onCheckedChanged: Qt.callLater(services.positionViewAtBeginning)
             text: checked ? qsTr("Back") : qsTr("Local or other model")
         }
         Field {
@@ -111,9 +127,9 @@ Popup {
             Field {
                 id: tokens
                 Layout.preferredWidth: Theme.scaled(100)
-                placeholderText: qsTr("Context")
+                placeholderText: qsTr("Tokens")
                 Accessible.name: qsTr("Context size in tokens")
-                validator: IntValidator { bottom: 1 }
+                validator: IntValidator { bottom: 1; locale: "C" }
             }
         }
         Field {
@@ -127,9 +143,9 @@ Popup {
         Button {
             visible: custom.checked
             text: qsTr("Use server")
-            enabled: address.text.length > 0 && modelField.text.length > 0 && tokens.acceptableInput
+            enabled: address.text.trim().length > 0 && modelField.text.trim().length > 0 && tokens.acceptableInput
             onClicked: {
-                picker.controller.chooseServer(address.text, modelField.text, Number(tokens.text), key.text);
+                picker.controller.chooseServer(address.text.trim(), modelField.text.trim(), Number(tokens.text), key.text);
                 key.clear();
                 picker.close();
             }

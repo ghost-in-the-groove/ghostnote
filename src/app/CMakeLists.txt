@@ -222,6 +222,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ChatSettings.qml
     qml/ChatServices.qml
     qml/ChatThread.qml
+    qml/ChatWelcome.qml
     qml/TunerPane.qml
     qml/TunerControls.qml
     qml/TunerDial.qml

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ghostnote.App
 
@@ -29,14 +30,22 @@ Rectangle {
     color: Theme.surface
     function compose(prompt: string) {
         showOutside = false;
-        if (prompt.length)
+        if (prompt.length) {
             input.text = prompt;
+            input.cursorPosition = input.length;
+        }
         input.forceActiveFocus();
     }
 
     function run(command: string) {
         switch (command) {
-        case "chat.new": controller.newChat(); input.clear(); break;
+        case "chat.new":
+            if (!controller.busy) {
+                controller.newChat();
+                input.clear();
+                compose("");
+            }
+            break;
         case "chat.history": history.open(); break;
         case "chat.stop": controller.stop(); break;
         case "chat.undo": pane.shown.undo(); break;
@@ -45,8 +54,11 @@ Rectangle {
             controller.contextScope = (controller.contextScope + 1) % 4;
             break;
         case "chat.send":
-            if (canSend && controller.send(input.text.trim()))
+            if (canSend && controller.send(input.text.trim())) {
                 input.clear();
+                thread.latest();
+                input.forceActiveFocus();
+            }
             break;
         }
     }
@@ -69,6 +81,7 @@ Rectangle {
     ChatPicker {
         id: picker
         controller: pane.chatSession
+        onClosed: input.forceActiveFocus()
     }
     Loader {
         id: settings
@@ -117,35 +130,67 @@ Rectangle {
         focus: true
         onOpened: previous.model = controller.history()
         contentItem: ColumnLayout {
-            Label { text: qsTr("Chat history"); font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Chat history")
+                    font.bold: true
+                    color: Theme.ink
+                }
+                IconButton { iconPath: Icons.close; tip: qsTr("Close"); onClicked: history.close() }
+            }
             ListView {
                 id: previous
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 clip: true
+                ScrollBar.vertical: ScrollBar {}
+                Label {
+                    anchors.centerIn: parent
+                    visible: !previous.count
+                    text: qsTr("No chats yet")
+                    color: Theme.inkSoft
+                }
                 delegate: RowLayout {
                     required property string modelData
                     required property int index
-                    width: previous.width
+                    width: previous.width - Theme.scaled(9)
                     ItemDelegate {
                         Layout.fillWidth: true
                         text: parent.modelData
                         contentItem: Label { text: parent.text; textFormat: Text.PlainText; elide: Text.ElideRight }
-                        onClicked: { controller.openHistory(parent.index); history.close(); }
+                        onClicked: {
+                            pane.showOutside = false;
+                            controller.openHistory(parent.index);
+                            history.close();
+                            thread.latest();
+                        }
                     }
                     IconButton {
                         iconPath: Icons.trash
                         tip: qsTr("Delete chat")
-                        onClicked: { controller.removeHistory(parent.index); previous.model = controller.history(); }
+                        danger: true
+                        onClicked: confirmDelete.ask(parent.index)
                     }
                 }
             }
-            Button { text: qsTr("Delete all chats"); enabled: previous.count > 0; onClicked: confirmDelete.open() }
+            TextButton {
+                text: qsTr("Delete all chats")
+                kind: "danger"
+                visible: previous.count > 0
+                onClicked: confirmDelete.ask(-1)
+            }
         }
     }
     AppDialog {
         id: confirmDelete
-        title: qsTr("Delete all chats?")
+        property int row: -1
+        function ask(index: int) {
+            row = index;
+            open();
+        }
+        title: row < 0 ? qsTr("Delete all chats?") : qsTr("Delete this chat?")
         modal: true
         anchors.centerIn: parent
         width: Math.min(Theme.scaled(300), parent.width)
@@ -157,7 +202,12 @@ Rectangle {
             tint: Theme.dangerInk
         }
         standardButtons: Dialog.Yes | Dialog.No
-        onAccepted: { controller.removeHistory(-1); history.close(); }
+        onAccepted: {
+            controller.removeHistory(row);
+            previous.model = controller.history();
+            if (row < 0)
+                history.close();
+        }
     }
     ColumnLayout {
         anchors.fill: parent
@@ -165,7 +215,12 @@ Rectangle {
         spacing: Theme.scaled(8)
         RowLayout {
             Layout.fillWidth: true
-            Icon { path: Icons.chat; color: Theme.accentInk }
+            PublisherLogo {
+                visible: thread.count > 0 || pane.showOutside || conversation.compact
+                implicitHeight: Theme.icon
+                color: Theme.accentInk
+                Accessible.ignored: true
+            }
             Label {
                 text: qsTr("Chat")
                 font.pixelSize: Theme.fontTitle
@@ -175,20 +230,21 @@ Rectangle {
             }
             IconButton { iconPath: Icons.plus; tip: qsTr("New chat"); enabled: !controller.busy; onClicked: pane.run("chat.new") }
             IconButton { iconPath: "M3 4 V9 H8 M3.5 9 A9 9 0 1 1 4 17 M12 7 V12 L15 14"; tip: qsTr("Chat history"); enabled: !controller.busy; onClicked: history.open() }
-            IconButton { iconPath: Icons.more; tip: qsTr("Chat settings"); onClicked: settings.open() }
+            IconButton { iconPath: Icons.effectSliders; tip: qsTr("Chat settings"); onClicked: settings.open() }
             IconButton { iconPath: Icons.close; tip: qsTr("Close chat"); onClicked: pane.closeRequested() }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Theme.inkSoft
-            font.pixelSize: Theme.fontSmall
-            textFormat: Text.PlainText
-            visible: !pane.showOutside && (controller.historyOnly || !thread.count)
-            text: controller.historyOnly ? qsTr("This chat is read-only. Start a new chat to send a message.")
-                  : controller.destination ? qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination)
-                                         : qsTr("Choose a service before sending a message.")
+            visible: !pane.showOutside && controller.historyOnly
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.inkSoft
+                font.pixelSize: Theme.fontSmall
+                text: qsTr("This chat is read-only.")
+            }
+            TextButton { text: qsTr("New chat"); iconPath: Icons.plus; onClicked: pane.run("chat.new") }
         }
         Button {
             Layout.fillWidth: true
@@ -197,47 +253,59 @@ Rectangle {
             highlighted: !pane.showOutside && (pane.outside?.ask.length ?? 0) > 0
             onClicked: pane.showOutside = !pane.showOutside
         }
-        ChatThread {
-            id: thread
+        Item {
+            id: conversation
+            readonly property bool compact: height < Theme.scaled(260)
             Layout.minimumHeight: 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: pane.shown.messages
-            controller: pane.shown
-            canRetry: !pane.showOutside && !pane.chatSession.historyOnly && !pane.chatSession.busy && !input.length
-            onRetry: prompt => pane.compose(prompt)
-            ColumnLayout {
-                anchors.centerIn: parent
-                width: parent.width - Theme.scaled(12)
-                visible: thread.count === 0 && parent.height > implicitHeight && !pane.showOutside
-                spacing: Theme.scaled(8)
-                ChatMark {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Theme.scaled(44)
-                    Layout.preferredHeight: Theme.scaled(44)
-                    service: ""
-                }
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("What would you like to try?")
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                    wrapMode: Text.Wrap
-                    color: Theme.ink
-                }
-                Repeater {
-                    model: [qsTr("Add movement to the bass"), qsTr("Simplify the chorus"), qsTr("Which chords are playing here?")]
-                    Button {
-                        required property string modelData
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.maximumWidth: thread.width - Theme.scaled(16)
-                        enabled: !input.length
-                        text: modelData
-                        onClicked: pane.compose(modelData)
+            ChatThread {
+                id: thread
+                objectName: "chatThread"
+                anchors.fill: parent
+                model: pane.shown.messages
+                controller: pane.shown
+                canRetry: !pane.showOutside && !controller.historyOnly && !controller.busy && !input.length
+                onRetry: prompt => pane.compose(prompt)
+            }
+            Loader {
+                anchors.fill: parent
+                active: !thread.count && !pane.showOutside && !controller.historyOnly
+                sourceComponent: Flickable {
+                    clip: true
+                    contentHeight: welcome.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    ChatWelcome {
+                        id: welcome
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.max(0, Math.min(conversation.width - Theme.scaled(16), Theme.scaled(360)))
+                        y: Math.max(0, (conversation.height - implicitHeight) * 0.44)
+                        drafting: input.length > 0
+                        compact: conversation.compact
+                        configured: service.configured
+                        onSelected: prompt => pane.compose(prompt)
                     }
                 }
             }
+            TextButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Theme.scaled(6)
+                visible: !thread.following && thread.count > 0 && parent.height > height
+                text: qsTr("Latest message")
+                iconPath: Icons.chevronDown
+                kind: "main"
+                onClicked: thread.latest()
+            }
+        }
+        PlainLabel {
+            Layout.fillWidth: true
+            visible: !pane.showOutside && !controller.historyOnly && !thread.count && controller.destination.length > 0
+            text: service.disclosure
+            color: Theme.inkSoft
+            font.pixelSize: Theme.fontSmall
+            wrapMode: Text.Wrap
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -300,13 +368,16 @@ Rectangle {
                 spacing: Theme.scaled(3)
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: controller.contextScope !== 0
-                    spacing: 0
-                    Button {
+                    spacing: Theme.scaled(2)
+                    AbstractButton {
                         id: context
                         objectName: "chatContext"
-                        Layout.maximumWidth: composer.width - Theme.tool * 2
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: implicitWidth
                         Layout.minimumWidth: 0
+                        implicitWidth: implicitContentWidth + 2 * horizontalPadding
+                        implicitHeight: Theme.tool
+                        horizontalPadding: Theme.scaled(8)
                         readonly property int scope: controller.contextScope
                         readonly property ScoreDocument score: pane.songs.current
                         readonly property string track: score.trackNames[score.caretTrack] ?? ""
@@ -314,11 +385,20 @@ Rectangle {
                         readonly property list<string> scopes: [qsTr("No context"),
                             qsTr("%1 · m%2").arg(track).arg(score.caretMeasure + 1),
                             qsTr("Track · %1").arg(track), qsTr("Whole song")]
-                        contentItem: PlainLabel {
-                            text: context.text
-                            elide: Text.ElideRight
-                            color: Theme.accentInk
-                            verticalAlignment: Text.AlignVCenter
+                        hoverEnabled: true
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.text: Accessible.name
+                        contentItem: RowLayout {
+                            spacing: Theme.scaled(2)
+                            PlainLabel {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: context.text
+                                elide: Text.ElideMiddle
+                                font.pixelSize: Theme.fontBody
+                                color: Theme.accentInk
+                            }
+                            Icon { path: Icons.chevronDown; color: Theme.accentInk }
                         }
                         background: Rectangle {
                             color: Theme.accentWash
@@ -328,9 +408,32 @@ Rectangle {
                         Accessible.name: qsTr("Change context, currently %1").arg(text)
                         onClicked: scopeMenu.popup()
                     }
-                    IconButton { iconPath: Icons.close; tip: qsTr("No context"); onClicked: controller.contextScope = 0 }
-                    IconButton { iconPath: Icons.eye; tip: qsTr("Preview"); onClicked: preview.open() }
+                    IconButton {
+                        visible: context.scope > 0 && composer.width >= Theme.scaled(260)
+                        iconPath: Icons.close
+                        tip: qsTr("Remove context")
+                        onClicked: controller.contextScope = 0
+                    }
                     Item { Layout.fillWidth: true }
+                    IconButton {
+                        visible: context.scope > 0
+                        iconPath: Icons.eye
+                        tip: qsTr("Preview context")
+                        onClicked: preview.open()
+                    }
+                    TextButton {
+                        visible: controller.contextScope > 0
+                        text: "@"
+                        Layout.preferredWidth: Theme.tool
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.text: Accessible.name
+                        Accessible.name: qsTr("Insert a track, section or measure")
+                        onClicked: {
+                            const pos = input.cursorPosition;
+                            input.insert(pos, pos && !/\s/.test(input.text[pos - 1]) ? " @" : "@");
+                            input.forceActiveFocus();
+                        }
+                    }
                 }
                 AppMenu {
                     id: scopeMenu
@@ -350,23 +453,31 @@ Rectangle {
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(Theme.scaled(120), Math.max(Theme.scaled(42), input.implicitHeight))
-                    TextArea {
+                    Basic.TextArea {
                         id: input
                         objectName: "chatInput"
                         enabled: !pane.showOutside && !controller.historyOnly
                         background: null
+                        font.pixelSize: Theme.scaled(14)
+                        padding: Theme.scaled(8)
+                        leftPadding: padding
                         color: Theme.ink
                         placeholderTextColor: Theme.inkSoft
                         placeholderText: qsTr("Ask or request a change…")
                         Accessible.name: placeholderText
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers & Qt.ShiftModifier)
+                        function submit(event) {
+                            if (event.modifiers & Qt.ShiftModifier || inputMethodComposing) {
                                 event.accepted = false;
-                            else
+                            } else if (!controller.destination && text.trim().length) {
+                                picker.open();
+                            } else {
                                 pane.run("chat.send");
+                            }
                         }
+                        Keys.onReturnPressed: event => submit(event)
+                        Keys.onEnterPressed: event => submit(event)
                     }
                 }
                 PopupComboBox {
@@ -391,17 +502,6 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Theme.scaled(2)
-                    IconButton { iconPath: Icons.plus; tip: qsTr("Context for this message"); onClicked: scopeMenu.popup() }
-                    TextButton {
-                        visible: controller.contextScope > 0
-                        text: "@"
-                        Accessible.name: qsTr("Insert a track, section or measure")
-                        onClicked: {
-                            const pos = input.cursorPosition;
-                            input.insert(pos, pos && !/\s/.test(input.text[pos - 1]) ? " @" : "@");
-                            input.forceActiveFocus();
-                        }
-                    }
                     AbstractButton {
                         id: service
                         objectName: "chatPicker"
@@ -409,42 +509,55 @@ Rectangle {
                         Layout.minimumWidth: 0
                         implicitHeight: Theme.tool
                         enabled: !controller.busy
+                        readonly property bool configured: controller.destination.length > 0
+                        horizontalPadding: Theme.scaled(8)
                         text: controller.destination || qsTr("Choose a service")
                         Accessible.name: text
                         hoverEnabled: true
-                        ToolTip.visible: hovered
-                        ToolTip.text: controller.destination ? qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination) : text
+                        ToolTip.visible: hovered || visualFocus
+                        readonly property string disclosure: qsTr("Messages go to %1. The service can read this score and request edits.").arg(controller.destination)
+                        ToolTip.text: configured ? disclosure : text
                         background: Rectangle {
-                            color: service.hovered || service.visualFocus ? Theme.hover : "transparent"
-                            radius: Theme.radiusSmall
+                            color: service.down ? Theme.pressed : service.hovered ? Theme.hover
+                                   : service.configured ? "transparent" : Theme.accentWash
+                            border.color: service.visualFocus ? Theme.accentInk : "transparent"
+                            radius: Theme.radiusCard
                         }
                         contentItem: RowLayout {
-                            ChatMark { service: controller.destination }
+                            ChatMark {
+                                active: service.configured
+                                visible: active
+                                service: controller.destination
+                            }
                             PlainLabel {
-                                Layout.maximumWidth: Math.max(0, service.width - Theme.icon * 3)
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: service.text
-                                color: Theme.ink
+                                color: service.configured ? Theme.ink : Theme.accentInk
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
-                            Icon { path: Icons.chevronDown; color: Theme.inkSoft }
-                            Item { Layout.fillWidth: true }
+                            Icon { path: Icons.chevronDown; color: Theme.accentInk }
                         }
                         onClicked: picker.open()
                     }
-                    Button {
+                    AbstractButton {
                         id: send
                         objectName: "chatSend"
+                        visible: service.configured || pane.canStop
                         Layout.preferredWidth: Theme.tool
                         Layout.preferredHeight: Theme.tool
                         enabled: pane.canStop || pane.canSend
+                        hoverEnabled: true
                         text: pane.canStop ? qsTr("Stop") : qsTr("Send")
                         Accessible.name: text
-                        ToolTip.visible: hovered
-                        ToolTip.text: text
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.text: pane.canStop ? text : qsTr("Enter to send · Shift+Enter for a new line")
                         padding: Theme.scaled(6)
                         background: Rectangle {
                             radius: Theme.radiusSheet
-                            color: Theme.accent
+                            color: send.down ? Qt.darker(Theme.accent, 1.18)
+                                             : send.hovered ? Qt.lighter(Theme.accent, 1.12) : Theme.accent
                             opacity: send.enabled ? 1 : 0.55
                             border.color: send.visualFocus ? Theme.ink : "transparent"
                         }

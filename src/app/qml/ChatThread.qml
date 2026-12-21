@@ -13,12 +13,39 @@ ListView {
     clip: true
     reuseItems: true
     spacing: Theme.scaled(15)
-    ScrollBar.vertical: ScrollBar {}
-    onCountChanged: Qt.callLater(positionViewAtEnd)
-    onContentHeightChanged: {
-        if (!moving && contentY + height >= contentHeight - Theme.panelRow)
-            Qt.callLater(positionViewAtEnd);
+    ScrollBar.vertical: ScrollBar {
+        id: scroll
+        objectName: "chatScroll"
+        onPressedChanged: if (!pressed) thread.following = thread.atYEnd
     }
+
+    // Only the reader can pause following. A streamed paragraph can move the
+    // end by several lines before ListView has finished laying out its row.
+    property bool following: true
+    function followIfIdle() {
+        if (following && !moving && !scroll.pressed && count)
+            positionViewAtEnd();
+    }
+    function latest() {
+        cancelFlick();
+        following = true;
+        Qt.callLater(followIfIdle);
+    }
+    onContentYChanged: {
+        if (moving || scroll.pressed)
+            following = atYEnd;
+    }
+    onMovementEnded: following = atYEnd
+    onAtYEndChanged: if (atYEnd) following = true
+    onModelChanged: latest()
+    onCountChanged: {
+        if (!count)
+            following = true;
+        if (following)
+            Qt.callLater(followIfIdle);
+    }
+    onContentHeightChanged: if (following) Qt.callLater(followIfIdle)
+    onHeightChanged: if (following) Qt.callLater(followIfIdle)
 
     delegate: ColumnLayout {
         id: line
@@ -38,11 +65,13 @@ ListView {
             Layout.fillWidth: true
             visible: !line.mine && line.speaker !== "usage"
             ChatMark {
-                visible: line.answer
+                active: line.answer
+                visible: active
                 service: thread.controller.speakerName
             }
             Label {
-                Layout.maximumWidth: Math.max(0, line.width - Theme.tool * 3)
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: line.answer ? (thread.controller.speakerName || qsTr("Reply"))
@@ -58,7 +87,6 @@ ListView {
                 color: Theme.inkSoft
                 font.pixelSize: Theme.fontSmall
             }
-            Item { Layout.fillWidth: true }
             IconButton {
                 visible: line.index === thread.controller.undoRow
                 iconPath: Icons.undo

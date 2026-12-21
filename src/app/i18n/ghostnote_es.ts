@@ -720,10 +720,6 @@
         <translation>%1 chats</translation>
     </message>
     <message>
-        <source>Choose a service before sending a message.</source>
-        <translation>Elige un servicio antes de enviar un mensaje.</translation>
-    </message>
-    <message>
         <source>Return to chat</source>
         <translation>Volver al chat</translation>
     </message>
@@ -768,10 +764,6 @@
         <translation>Cambiar el contexto actual (%1)</translation>
     </message>
     <message>
-        <source>Preview</source>
-        <translation>Vista previa</translation>
-    </message>
-    <message>
         <source>Insert a track, section or measure</source>
         <translation>Insertar una pista, una sección o un compás</translation>
     </message>
@@ -784,24 +776,36 @@
         <translation>Enviar</translation>
     </message>
     <message>
-        <source>This chat is read-only. Start a new chat to send a message.</source>
-        <translation>Este chat es de solo lectura. Inicia uno nuevo para enviar un mensaje.</translation>
+        <source>Close</source>
+        <translation>Cerrar</translation>
     </message>
     <message>
-        <source>What would you like to try?</source>
-        <translation>¿Qué quieres probar?</translation>
+        <source>No chats yet</source>
+        <translation>Todavía no hay chats</translation>
     </message>
     <message>
-        <source>Add movement to the bass</source>
-        <translation>Dale más movimiento al bajo</translation>
+        <source>Delete this chat?</source>
+        <translation>¿Eliminar este chat?</translation>
     </message>
     <message>
-        <source>Simplify the chorus</source>
-        <translation>Simplifica el estribillo</translation>
+        <source>This chat is read-only.</source>
+        <translation>Este chat es de solo lectura.</translation>
     </message>
     <message>
-        <source>Which chords are playing here?</source>
-        <translation>¿Qué acordes suenan aquí?</translation>
+        <source>Latest message</source>
+        <translation>Último mensaje</translation>
+    </message>
+    <message>
+        <source>Remove context</source>
+        <translation>Quitar contexto</translation>
+    </message>
+    <message>
+        <source>Preview context</source>
+        <translation>Ver contexto</translation>
+    </message>
+    <message>
+        <source>Enter to send · Shift+Enter for a new line</source>
+        <translation>Intro para enviar · Mayús+Intro para saltar de línea</translation>
     </message>
     <message>
         <source>Ask or request a change…</source>
@@ -819,20 +823,12 @@
 <context>
     <name>ChatPicker</name>
     <message>
-        <source>Choose where to send messages</source>
-        <translation>Elige dónde enviar los mensajes</translation>
-    </message>
-    <message>
         <source>Chat completions URL</source>
         <translation>URL de respuestas del chat</translation>
     </message>
     <message>
         <source>Model</source>
         <translation>Modelo</translation>
-    </message>
-    <message>
-        <source>Context</source>
-        <translation>Contexto</translation>
     </message>
     <message>
         <source>Context size in tokens</source>
@@ -853,6 +849,26 @@
     <message>
         <source>Local or other model</source>
         <translation>Modelo local u otro</translation>
+    </message>
+    <message>
+        <source>Choose a service</source>
+        <translation>Elegir un servicio</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Changing services starts a new chat. Your draft stays here.</source>
+        <translation>Al cambiar de servicio se inicia otro chat y se conserva el borrador.</translation>
+    </message>
+    <message>
+        <source>%1 is not installed</source>
+        <translation>%1 no está instalado</translation>
+    </message>
+    <message>
+        <source>Tokens</source>
+        <translation>Tokens</translation>
     </message>
 </context>
 <context>
@@ -1065,6 +1081,37 @@
     <message>
         <source>Edit previous prompt</source>
         <translation>Editar mensaje anterior</translation>
+    </message>
+</context>
+<context>
+    <name>ChatWelcome</name>
+    <message>
+        <source>What would you like to try?</source>
+        <translation>¿Qué quieres probar?</translation>
+    </message>
+    <message>
+        <source>Add movement to the bass</source>
+        <translation>Dale más movimiento al bajo</translation>
+    </message>
+    <message>
+        <source>Simplify the chorus</source>
+        <translation>Simplifica el estribillo</translation>
+    </message>
+    <message>
+        <source>Which chords are playing here?</source>
+        <translation>¿Qué acordes suenan aquí?</translation>
+    </message>
+    <message>
+        <source>Enter to send</source>
+        <translation>Intro para enviar</translation>
+    </message>
+    <message>
+        <source>Enter to choose a service</source>
+        <translation>Intro para elegir un servicio</translation>
+    </message>
+    <message>
+        <source>Shift+Enter for a new line</source>
+        <translation>Mayús+Intro para saltar de línea</translation>
     </message>
 </context>
 <context>

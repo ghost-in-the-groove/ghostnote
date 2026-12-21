@@ -1021,6 +1021,10 @@ Item {
             if (!tracking)
                 return;
             const m = target(false);
+            if (copying) {
+                previous = m;
+                return;
+            }
             if (m >= 0 && m !== previous) {
                 previous = m;
                 scoreGestures.selectMeasure(m, true);
@@ -1041,13 +1045,28 @@ Item {
             previous = first;
             tracking = true;
             extend = !!(mouse.modifiers & Qt.ShiftModifier);
-            scoreGestures.selectMeasure(first, extend);
+            copying = !!(mouse.modifiers & (Qt.ControlModifier | Qt.AltModifier));
+            if (!copying)
+                scoreGestures.selectMeasure(first, extend);
         }
         onPositionChanged: mouse => {
             at = Qt.point(mouse.x, mouse.y);
             updateRange();
         }
-        onReleased: stop()
+        HoverHandler {
+            enabled: rangeDrag.tracking && rangeDrag.copying
+            cursorShape: Qt.DragCopyCursor
+        }
+        readonly property int copyCount: root.document.hasSelection && first >= root.document.selectionFirst
+                                        && first <= root.document.selectionLast
+                                        ? root.document.selectionLast - root.document.selectionFirst + 1 : 1
+        ToolTip.visible: tracking && copying && previous >= 0 && previous !== first
+        ToolTip.text: qsTr("Insert %1 measure(s) before %2").arg(copyCount).arg(previous + 1)
+        onReleased: {
+            if (tracking && copying && previous >= 0)
+                ScoreNotePicker.copyRange(root.document, first, previous);
+            stop();
+        }
         onCanceled: stop()
         onEnabledChanged: if (!enabled) stop()
         Timer {

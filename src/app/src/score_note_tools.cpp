@@ -43,14 +43,6 @@ std::optional<ScoreNote> pick(ScoreDocument* document, int index, QPointF point)
     return closest;
 }
 
-void move(ScoreDocument& document, const core::RollNoteRef& ref, std::size_t measure,
-          core::Fraction offset, int key) {
-    document.moveRollNote(static_cast<int>(ref.track), static_cast<int>(ref.staff),
-                          static_cast<int>(ref.measure), static_cast<int>(ref.voice),
-                          static_cast<int>(ref.beat), static_cast<int>(ref.note),
-                          static_cast<int>(measure), static_cast<int>(offset.numerator()),
-                          static_cast<int>(offset.denominator()), key);
-}
 } // namespace
 
 bool ScoreNotePicker::hit(ScoreDocument* document, int page, QPointF point) const {
@@ -156,18 +148,36 @@ void ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF fro
     if (!source || !destination || *source == *destination) {
         return;
     }
+    copyRange(document, static_cast<int>(*source), static_cast<int>(*destination));
+}
+
+void ScoreNotePicker::copyRange(ScoreDocument* document, int source, int destination) const {
+    if (!document || !document->editedSong() || document->busy() || source < 0 || destination < 0 ||
+        source >= document->measureCount() || destination >= document->measureCount()) {
+        return;
+    }
+    const bool selected = document->hasSelection() && source >= document->selectionFirst() &&
+                          source <= document->selectionLast();
+    const auto first = selected ? document->selectionFirst() : source;
+    const auto last = selected ? document->selectionLast() : source;
+    if (destination >= first && destination <= last) {
+        return;
+    }
     // Inserting before the drop preserves the destination and leaves the
     // shared clipboard untouched.
     const auto& song = *document->editedSong();
     const bool all = document->multiTrack();
     const std::size_t track = all ? 0 : static_cast<std::size_t>(document->track());
     try {
-        const auto clip = core::copyMeasures(song, *source, 1, track, all ? 0 : 1);
-        auto command = core::makePaste(song, clip, *destination, track, core::PasteMode::Insert);
+        const auto clip =
+            core::copyMeasures(song, static_cast<std::size_t>(first),
+                               static_cast<std::size_t>(last - first + 1), track, all ? 0 : 1);
+        auto command = core::makePaste(song, clip, static_cast<std::size_t>(destination), track,
+                                       core::PasteMode::Insert);
         document->endTyping();
         if (document->executeEdit(std::move(command))) {
             document->clearSelection();
-            document->caretToMeasure(static_cast<int>(*destination));
+            document->caretToMeasure(destination);
         }
     } catch (const std::exception& error) {
         document->refuse(QString::fromUtf8(error.what()));
@@ -175,7 +185,7 @@ void ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF fro
 }
 
 QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF from, QPointF to,
-                                  bool vertical, bool apply) const {
+                                  bool vertical, bool apply, bool copy, bool chord) const {
     const auto note = pick(document, page, from);
     if (!note) {
         return {};
@@ -200,7 +210,7 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     int key = note->key;
     const bool drums = track.instrument().kind == core::InstrumentKind::Percussion ||
                        staff.clefAt(ref.measure) == core::Clef::Percussion;
-    if (vertical) {
+    if (vertical && !copy) {
         const int steps = static_cast<int>(std::lround((from.y() - to.y()) / note->space));
         if (drums) {
             const auto kit = core::drumPieces();
@@ -263,7 +273,8 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         return reject(tr("This position is occupied."));
     }
     try {
-        auto entry = core::moveRollNote(song, ref, measure, offset, key);
+        auto entry = copy ? core::copyRollNotes(song, ref, measure, offset, chord)
+                          : core::moveRollNote(song, ref, measure, offset, key);
         if (entry.refused) {
             return reject(ScoreDocument::refusalText(*entry.refused));
         }
@@ -285,7 +296,10 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             }
             label += tr(" · String %1, fret %2").arg(entry.caret.string).arg(*fret);
         }
-        if (!vertical) {
+        if (copy) {
+            label = tr("Copy %1 · ").arg(chord ? beat.notes.size() : 1) + label;
+        }
+        if (!vertical || copy) {
             label += tr(" · Measure %1 + %2 · Length %3")
                          .arg(measure + 1)
                          .arg(QString::fromStdString(offset.toString()),
@@ -301,36 +315,4 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     }
 }
 
-void ScoreNotePicker::drop(ScoreDocument* document, int page, QPointF from, QPointF to,
-                           bool copy) const {
-    const auto note = pick(document, page, from);
-    const auto* font = ScoreDocument::musicFont();
-    if (!note || !font) {
-        return;
-    }
-    const auto& ref = note->ref;
-    const auto& song = *document->editedSong();
-    auto current = document->caret();
-    current.voice = ref.voice;
-    const auto caret =
-        notation::caretAt(*document->page(page), song, {to.x(), to.y()}, current, *font);
-    if (!caret || caret->track != ref.track || caret->staff != ref.staff) {
-        return;
-    }
-    const auto& staff = song.track(ref.track).staff(ref.staff);
-    const auto& voice = staff.measure(caret->measure).voices[ref.voice];
-    const auto offset =
-        caret->beat < voice.beats.size() ? voice.startOf(caret->beat) : voice.length();
-    const int key = note->key + static_cast<int>(std::lround((from.y() - to.y()) / note->space));
-    if (copy) {
-        // A single selection sets the piano roll's insertion duration.
-        tap(document, page, from, 0);
-        document->addRollNoteAt(static_cast<int>(ref.track), static_cast<int>(ref.staff),
-                                static_cast<int>(caret->measure), static_cast<int>(ref.voice),
-                                static_cast<int>(offset.numerator()),
-                                static_cast<int>(offset.denominator()), key);
-    } else {
-        move(*document, ref, caret->measure, offset, key);
-    }
-}
 } // namespace ghostnote::app

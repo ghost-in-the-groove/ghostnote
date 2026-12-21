@@ -53,6 +53,11 @@ struct RollPlace {
                                 Duration duration,
                                 std::optional<int> preferredString = std::nullopt);
 
+/// Copy one attack or its whole chord into free space in the same voice.
+/// Reject continuations and partial chains instead of shortening a copy.
+[[nodiscard]] Entry copyRollNotes(const Song& song, const RollNoteRef& source, std::size_t measure,
+                                  Fraction offset, bool chord);
+
 /// Removes the note at `ref` and any tied continuation notes across subsequent
 /// beats and measures ("Delete note"). Turns a beat into a rest of the same
 /// duration when its last note is removed so later beats keep their offsets.

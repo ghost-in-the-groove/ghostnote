@@ -158,3 +158,27 @@ TEST_CASE("app.score horizontal drag keeps pitch across a measure and rejects co
     doc.undo();
     CHECK(doc.editedSong()->track(0).staff(0).measure(1).voices[0].beats.empty());
 }
+
+TEST_CASE("app.score copying a range inserts all its measures in one step") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    app::ScoreNotePicker tools;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setMeasureCount(4);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64);
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 67);
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.editPickedNote(QStringLiteral("accent"));
+    waitForPage(doc);
+    const auto& song = *doc.editedSong();
+    const auto before = song.track(0).staff(0).measure(0);
+    const auto copy = core::copyRollNotes(song, {0, 0, 0, 0, 0, 0}, 2, core::Fraction{}, true);
+    REQUIRE(copy.command != nullptr);
+    doc.caretToMeasure(0);
+    doc.extendSelection(1);
+    tools.copyRange(&doc, 1, 3);
+    CHECK(doc.measureCount() == 6);
+    CHECK(doc.editedSong()->track(0).staff(0).measure(3).voices == before.voices);
+    doc.undo();
+    CHECK(doc.measureCount() == 4);
+}

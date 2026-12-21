@@ -50,6 +50,7 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
+#include "track_icons.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
 #include <QByteArray>
@@ -380,7 +381,6 @@ ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, boo
     }
 }
 
-// The instrument icon key matching Icons.instrument() in QML.
 QString tuningFamily(const core::Track& track) {
     const auto& instrument = track.instrument();
     if (instrument.name == "Ukulele") {
@@ -400,16 +400,6 @@ QString tuningFamily(const core::Track& track) {
         return QStringLiteral("guitar");
     }
     return {};
-}
-
-QString trackIcon(const core::Track& track) {
-    if (!track.icon().empty()) {
-        return qstring(track.icon());
-    }
-    const core::Staff& staff = track.staff(0);
-    const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
-    return instrumentIcon(track.instrument().kind, track.instrument().midiProgram, staff.clef(),
-                          strings);
 }
 
 // "6 strings · E A D G B E", "Percussion", "2 staves".
@@ -2152,12 +2142,14 @@ QVariantList ScoreDocument::tracks() const {
         const bool kit = track.instrument().kind == core::InstrumentKind::Percussion;
         const int program = kit ? -1 : track.instrument().midiProgram;
         const bool visible = trackVisible(static_cast<int>(t));
+        const auto automatic = automaticIcon(track);
         QVariantMap row{{QStringLiteral("name"), names[static_cast<qsizetype>(t)]},
                         {QStringLiteral("shortName"), qstring(track.shortName())},
                         {QStringLiteral("program"), program},
                         {QStringLiteral("sound"), soundName(program)},
                         {QStringLiteral("detail"), trackDetail(track)},
-                        {QStringLiteral("icon"), trackIcon(track)},
+                        {QStringLiteral("icon"), trackIcon(track, automatic)},
+                        {QStringLiteral("automaticIcon"), automatic},
                         {QStringLiteral("volume"), mix.volume},
                         {QStringLiteral("pan"), mix.pan},
                         {QStringLiteral("mute"), mix.mute},
@@ -3655,8 +3647,9 @@ void ScoreDocument::setMeasureCount(int count) {
     }
 }
 
-void ScoreDocument::addTrack(const QString& presetId) {
-    addConfiguredTrack(presetId, {});
+void ScoreDocument::addTrack(const QString& presetId, const QString& icon) {
+    addConfiguredTrack(presetId, icon.isEmpty() ? QVariantMap{}
+                                                : QVariantMap{{QStringLiteral("icon"), icon}});
 }
 
 QColor ScoreDocument::nextTrackColour() const {
@@ -3763,9 +3756,10 @@ void ScoreDocument::addConfiguredTrack(const QString& presetId, const QVariantMa
         }
     }
 
-    const QString defaultIcon = trackIcon(track);
+    const QString defaultIcon = automaticIcon(track);
     const QString chosenIcon = setup.value(QStringLiteral("icon")).toString().trimmed();
-    if (!chosenIcon.isEmpty() && chosenIcon != defaultIcon) {
+    if (!chosenIcon.isEmpty() && chosenIcon != defaultIcon &&
+        (iconAlternatives(defaultIcon).contains(chosenIcon) || isInstrumentIcon(chosenIcon))) {
         track.setIcon(chosenIcon.toStdString());
     }
 
@@ -3784,7 +3778,6 @@ void ScoreDocument::addConfiguredTrack(const QString& presetId, const QVariantMa
             }
         }
     }
-
     const std::size_t at = document_->song().trackCount();
     pendingAddedView_ = initialView;
     const bool inserted = execute(core::insertTrack(document_->song(), at, std::move(track)));
@@ -4393,6 +4386,21 @@ void ScoreDocument::setTrackName(int track, const QString& name, bool abbreviate
     }
     if (auto change = core::changeTrackName(document_->song(), static_cast<std::size_t>(track),
                                             name.trimmed().toStdString(), abbreviated)) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::setTrackIcon(int track, const QString& key) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    const auto index = static_cast<std::size_t>(track);
+    const auto& song = document_->song();
+    if (!key.isEmpty() && !iconAlternatives(automaticIcon(song.track(index))).contains(key)) {
+        return;
+    }
+    if (auto change = core::changeTrackIcon(song, index, key.toStdString())) {
         execute(std::move(change));
     }
 }

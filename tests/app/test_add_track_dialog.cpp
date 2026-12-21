@@ -381,6 +381,30 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
         }
     }
     CHECK_FALSE(removeBtn->isVisible());
+
+    // The existing colour menu reaches the same filtered picker as Add track.
+    auto* tile = visualChild(trackPanel, QStringLiteral("trackColourTile"));
+    REQUIRE(tile != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(tile, "clicked"));
+    QQuickItem* changeIcon = nullptr;
+    REQUIRE(settle([&] {
+        changeIcon = visualChild(window->contentItem(), QStringLiteral("chooseTrackIcon"));
+        return changeIcon && changeIcon->isVisible();
+    }));
+    REQUIRE(QMetaObject::invokeMethod(changeIcon, "clicked"));
+    QQuickItem* body = nullptr;
+    REQUIRE(settle([&] {
+        body = visualChild(window->contentItem(), QStringLiteral("trackIconChoice-guitar_body_sg"));
+        return body && body->isVisible();
+    }));
+    CHECK(visualChild(window->contentItem(), QStringLiteral("trackIconChoice-piano_keys")) ==
+          nullptr);
+    REQUIRE(QMetaObject::invokeMethod(body, "clicked"));
+    REQUIRE(score->tracks().front().toMap().value(QStringLiteral("icon")).toString() ==
+            QStringLiteral("guitar_body_sg"));
+    score->undo();
+    CHECK(score->tracks().front().toMap().value(QStringLiteral("icon")).toString() ==
+          QStringLiteral("electric-guitar"));
     score->addTrack(QStringLiteral("electric-bass"));
     REQUIRE(settle([&] { return removeBtn->isVisible() && !score->busy(); }));
 
@@ -668,12 +692,27 @@ TEST_CASE("Add track dialog: bilingual search, empty state, keyboard, favourites
         epRow = visualChild(window.contentItem(), QStringLiteral("addTrackRow-electric-piano"));
         return epRow != nullptr && epRow->isVisible();
     }));
+    auto* icon = visualChild(epRow, QStringLiteral("addTrackIcon-electric-piano"));
+    REQUIRE(icon != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(icon, "clicked"));
+    QQuickItem* keys = nullptr;
+    REQUIRE(settle([&] {
+        keys = visualChild(window.contentItem(), QStringLiteral("trackIconChoice-piano_keys"));
+        return keys != nullptr && keys->isVisible();
+    }));
+    CHECK(visualChild(window.contentItem(), QStringLiteral("trackIconChoice-guitar_body_sg")) ==
+          nullptr);
+    REQUIRE(QMetaObject::invokeMethod(keys, "clicked"));
+    REQUIRE(
+        settle([&] { return icon->property("key").toString() == QStringLiteral("piano_keys"); }));
     sendDoubleClick(epRow);
     // Simulate any extra activation while closing.
     REQUIRE(QMetaObject::invokeMethod(dialog, "addPreset",
                                       Q_ARG(QString, QStringLiteral("electric-piano"))));
     REQUIRE(waitForDialogClose(dialog));
-    CHECK(song.score.tracks().size() == 3);
+    REQUIRE(song.score.tracks().size() == 3);
+    CHECK(song.score.tracks().at(2).toMap().value(QStringLiteral("icon")).toString() ==
+          QStringLiteral("piano_keys"));
     CHECK(host->property("addedCount").toInt() == 2);
     CHECK(choices->recentIds().front() == QStringLiteral("electric-piano"));
 

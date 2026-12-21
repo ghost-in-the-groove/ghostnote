@@ -501,7 +501,7 @@ Item {
                         hue: row.hue
                         iconPath: Icons.instrument(row.modelData.icon ?? "")
                         trackName: row.modelData.name
-                        ToolTip.text: qsTr("%1 · Right-click to change colour").arg(row.modelData.name)
+                        ToolTip.text: qsTr("%1 · Right-click to change colour or icon").arg(row.modelData.name)
                         onClicked: root.document.focusTrack(row.index)
                         Keys.onMenuPressed: trackColours.openFor(row.index, tile)
                         TapHandler {

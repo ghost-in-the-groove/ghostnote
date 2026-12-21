@@ -66,6 +66,11 @@ Sheet {
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+    TrackIconPicker {
+        id: icons
+        document: root.document
+    }
+
     component Swatch: AbstractButton {
         id: swatch
 
@@ -129,6 +134,17 @@ Sheet {
             font.weight: Font.DemiBold
             color: Theme.ink
             elide: Text.ElideRight
+        }
+
+        TextButton {
+            objectName: "chooseTrackIcon"
+            Layout.fillWidth: true
+            text: qsTr("Change icon")
+            onClicked: {
+                const from = root.parent;
+                root.close();
+                icons.openFor(root.track, from);
+            }
         }
 
         Flow {

@@ -100,6 +100,10 @@
         <translation>Borrar búsqueda</translation>
     </message>
     <message>
+        <source>Choose icon for %1</source>
+        <translation>Elegir icono para %1</translation>
+    </message>
+    <message>
         <source>Remove %1 from favourites</source>
         <translation>Quitar %1 de favoritos</translation>
     </message>
@@ -1783,6 +1787,10 @@
         <translation>Elegir canal</translation>
     </message>
     <message>
+        <source>Choose channel · Right-click to change icon</source>
+        <translation>Elegir canal · Clic derecho para cambiar el icono</translation>
+    </message>
+    <message>
         <source>Chain presets</source>
         <translation>Presets de cadena</translation>
     </message>
@@ -1826,10 +1834,6 @@
 <context>
     <name>ConsoleStrip</name>
     <message>
-        <source>%1 · Ctrl+click to link channels</source>
-        <translation>%1 · Ctrl+clic para vincular canales</translation>
-    </message>
-    <message>
         <source>Enable chain</source>
         <translation>Activar cadena</translation>
     </message>
@@ -1860,6 +1864,10 @@
     <message>
         <source>Inputs</source>
         <translation>Entradas</translation>
+    </message>
+    <message>
+        <source>%1 · Ctrl+click to link channels · Right-click to change icon</source>
+        <translation>%1 · Ctrl+clic para vincular canales · Clic derecho para cambiar el icono</translation>
     </message>
     <message>
         <source>Find tracks feeding this return</source>
@@ -3671,6 +3679,10 @@
     <message>
         <source>Chain of effects</source>
         <translation>Cadena de efectos</translation>
+    </message>
+    <message>
+        <source>Change icon</source>
+        <translation>Cambiar icono</translation>
     </message>
     <message>
         <source>Zoom out</source>
@@ -5549,6 +5561,10 @@
     <message>
         <source>Show all tracks</source>
         <translation>Mostrar todas las pistas</translation>
+    </message>
+    <message>
+        <source>Right-click to change the track icon</source>
+        <translation>Clic derecho para cambiar el icono de la pista</translation>
     </message>
     <message>
         <source>Drop to open</source>
@@ -11251,6 +11267,10 @@
         <translation>Paleta</translation>
     </message>
     <message>
+        <source>Change icon</source>
+        <translation>Cambiar icono</translation>
+    </message>
+    <message>
         <source>In this song</source>
         <translation>En esta canción</translation>
     </message>
@@ -11272,6 +11292,233 @@
     <message>
         <source>Track volume (%)</source>
         <translation>Volumen de pista (%)</translation>
+    </message>
+</context>
+<context>
+    <name>TrackIconPicker</name>
+    <message>
+        <source>Automatic</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Two guitars</source>
+        <translation>Dos guitarras</translation>
+    </message>
+    <message>
+        <source>Double neck</source>
+        <translation>Doble mástil</translation>
+    </message>
+    <message>
+        <source>Full bass</source>
+        <translation>Bajo completo</translation>
+    </message>
+    <message>
+        <source>Electro-acoustic</source>
+        <translation>Electroacústica</translation>
+    </message>
+    <message>
+        <source>Parlor</source>
+        <translation>Parlor</translation>
+    </message>
+    <message>
+        <source>Small acoustic</source>
+        <translation>Acústica pequeña</translation>
+    </message>
+    <message>
+        <source>Classical guitar</source>
+        <translation>Guitarra clásica</translation>
+    </message>
+    <message>
+        <source>Ukulele body</source>
+        <translation>Cuerpo de ukelele</translation>
+    </message>
+    <message>
+        <source>Compact drum kit</source>
+        <translation>Batería compacta</translation>
+    </message>
+    <message>
+        <source>Electronic drum kit</source>
+        <translation>Batería electrónica</translation>
+    </message>
+    <message>
+        <source>Closed hi-hat</source>
+        <translation>Charles cerrado</translation>
+    </message>
+    <message>
+        <source>Hi-hat stand</source>
+        <translation>Soporte de charles</translation>
+    </message>
+    <message>
+        <source>Ride cymbal</source>
+        <translation>Plato ride</translation>
+    </message>
+    <message>
+        <source>Rack tom</source>
+        <translation>Tom aéreo</translation>
+    </message>
+    <message>
+        <source>Octagonal tom</source>
+        <translation>Tom octogonal</translation>
+    </message>
+    <message>
+        <source>Grand piano, side view</source>
+        <translation>Piano de cola de perfil</translation>
+    </message>
+    <message>
+        <source>Piano keys</source>
+        <translation>Teclas de piano</translation>
+    </message>
+    <message>
+        <source>Upright piano</source>
+        <translation>Piano vertical</translation>
+    </message>
+    <message>
+        <source>Modular synthesizer</source>
+        <translation>Sintetizador modular</translation>
+    </message>
+    <message>
+        <source>Workstation</source>
+        <translation>Estación de trabajo</translation>
+    </message>
+    <message>
+        <source>MIDI keyboard</source>
+        <translation>Teclado MIDI</translation>
+    </message>
+    <message>
+        <source>Condenser microphone</source>
+        <translation>Micrófono de condensador</translation>
+    </message>
+    <message>
+        <source>Vintage microphone</source>
+        <translation>Micrófono retro</translation>
+    </message>
+    <message>
+        <source>Dynamic microphone</source>
+        <translation>Micrófono dinámico</translation>
+    </message>
+    <message>
+        <source>Microphone stand</source>
+        <translation>Pie de micrófono</translation>
+    </message>
+    <message>
+        <source>Female singer</source>
+        <translation>Cantante femenina</translation>
+    </message>
+    <message>
+        <source>Male singer</source>
+        <translation>Cantante masculino</translation>
+    </message>
+    <message>
+        <source>Violin with label</source>
+        <translation>Violín con etiqueta</translation>
+    </message>
+    <message>
+        <source>Upright violin</source>
+        <translation>Violín vertical</translation>
+    </message>
+    <message>
+        <source>Wide violin with label</source>
+        <translation>Violín ancho con etiqueta</translation>
+    </message>
+    <message>
+        <source>Wide viola with label</source>
+        <translation>Viola ancha con etiqueta</translation>
+    </message>
+    <message>
+        <source>Saxophone and trombone</source>
+        <translation>Saxofón y trombón</translation>
+    </message>
+    <message>
+        <source>Transverse flute</source>
+        <translation>Flauta travesera</translation>
+    </message>
+    <message>
+        <source>Acoustic headstock · 3+3</source>
+        <translation>Pala acústica · 3+3</translation>
+    </message>
+    <message>
+        <source>Curved headstock · 7</source>
+        <translation>Pala curva · 7</translation>
+    </message>
+    <message>
+        <source>Inline headstock · 8</source>
+        <translation>Pala en línea · 8</translation>
+    </message>
+    <message>
+        <source>Reverse headstock · 6</source>
+        <translation>Pala invertida · 6</translation>
+    </message>
+    <message>
+        <source>Pointed headstock · 6</source>
+        <translation>Pala en punta · 6</translation>
+    </message>
+    <message>
+        <source>Angular headstock · 6</source>
+        <translation>Pala angular · 6</translation>
+    </message>
+    <message>
+        <source>Strat headstock · 6</source>
+        <translation>Pala Strat · 6</translation>
+    </message>
+    <message>
+        <source>Tele headstock · 6</source>
+        <translation>Pala Tele · 6</translation>
+    </message>
+    <message>
+        <source>Reverse headstock · 5</source>
+        <translation>Pala invertida · 5</translation>
+    </message>
+    <message>
+        <source>Angled headstock · 2+2</source>
+        <translation>Pala inclinada · 2+2</translation>
+    </message>
+    <message>
+        <source>Modern headstock · 2+2</source>
+        <translation>Pala moderna · 2+2</translation>
+    </message>
+    <message>
+        <source>Wide headstock · 2+2</source>
+        <translation>Pala ancha · 2+2</translation>
+    </message>
+    <message>
+        <source>Inline headstock · 4</source>
+        <translation>Pala en línea · 4</translation>
+    </message>
+    <message>
+        <source>Modern bass · 5</source>
+        <translation>Bajo moderno · 5</translation>
+    </message>
+    <message>
+        <source>Silhouette · %1</source>
+        <translation>Silueta · %1</translation>
+    </message>
+    <message>
+        <source>Body · %1</source>
+        <translation>Cuerpo · %1</translation>
+    </message>
+    <message>
+        <source>Headstock · %1</source>
+        <translation>Pala · %1</translation>
+    </message>
+    <message>
+        <source>Full guitar · %1</source>
+        <translation>Guitarra completa · %1</translation>
+    </message>
+    <message>
+        <source>Icon %1</source>
+        <translation>Icono %1</translation>
+    </message>
+    <message>
+        <source>Icon for %1</source>
+        <translation>Icono de %1</translation>
+    </message>
+    <message>
+        <source>Only one icon available</source>
+        <translation>Solo hay un icono disponible</translation>
+    </message>
+    <message>
+        <source>First icon follows the instrument</source>
+        <translation>El primer icono se adapta al instrumento</translation>
     </message>
 </context>
 <context>
@@ -11355,12 +11602,12 @@
 <context>
     <name>TrackTile</name>
     <message>
-        <source>Colour of %1</source>
-        <translation>Color de %1</translation>
+        <source>Colour and icon of %1</source>
+        <translation>Color e icono de %1</translation>
     </message>
     <message>
-        <source>Change colour</source>
-        <translation>Cambiar color</translation>
+        <source>Change colour or icon</source>
+        <translation>Cambiar color o icono</translation>
     </message>
 </context>
 <context>
@@ -11437,16 +11684,16 @@
         <translation>Añadir pista</translation>
     </message>
     <message>
+        <source>%1 · Right-click to change colour or icon</source>
+        <translation>%1 · Clic derecho para cambiar el color o el icono</translation>
+    </message>
+    <message>
         <source>M / S</source>
         <translation>M / S</translation>
     </message>
     <message>
         <source>Select %1</source>
         <translation>Seleccionar %1</translation>
-    </message>
-    <message>
-        <source>%1 · Right-click to change colour</source>
-        <translation>%1 · Clic derecho para cambiar el color</translation>
     </message>
     <message>
         <source>%1 · Double-click or press F2 to rename</source>
@@ -16857,6 +17104,10 @@
     <message>
         <source>Change slide</source>
         <translation>Cambiar deslizamiento</translation>
+    </message>
+    <message>
+        <source>Change track icon</source>
+        <translation>Cambiar icono de pista</translation>
     </message>
     <message>
         <source>Change vibrato</source>

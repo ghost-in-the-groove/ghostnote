@@ -396,6 +396,10 @@ std::size_t SetSongInfo::heldBytes() const noexcept {
     return songInfoBytes(info_);
 }
 
+std::size_t SetTrackIcon::heldBytes() const noexcept {
+    return detail::heapBytes(key_);
+}
+
 std::size_t SetTrackName::heldBytes() const noexcept {
     return detail::heapBytes(name_);
 }
@@ -1137,6 +1141,13 @@ std::unique_ptr<Command> changeTrackName(const Song& song, std::size_t track, st
         return nullptr;
     }
     return std::make_unique<SetTrackName>(track, std::move(name), abbreviated);
+}
+
+std::unique_ptr<Command> changeTrackIcon(const Song& song, std::size_t track, std::string key) {
+    if (key == song.track(track).icon()) {
+        return nullptr;
+    }
+    return std::make_unique<SetTrackIcon>(track, std::move(key));
 }
 
 std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {

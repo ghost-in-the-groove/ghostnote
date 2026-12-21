@@ -81,6 +81,9 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
         if (!track.shortName().empty()) {
             json.field("shortName", track.shortName());
         }
+        if (!track.icon().empty()) {
+            json.field("icon", track.icon());
+        }
         json.field("kind", core::nameOf(instrument.kind));
         if (instrument.kind == core::InstrumentKind::Percussion) {
             json.key("program").null().key("sound").null(); // the kit, whatever the program

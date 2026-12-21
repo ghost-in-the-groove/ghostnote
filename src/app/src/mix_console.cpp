@@ -5,8 +5,8 @@
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/names.hpp>
 
-#include "general_midi.hpp"
 #include "mix_lane.hpp"
+#include "track_icons.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -110,11 +110,7 @@ QVariantMap MixConsole::channelMix(int channel) const {
     }
     const auto& track = document_->editedSong()->track(*place->track);
     const auto& mix = track.mix();
-    const auto& staff = track.staff(0);
-    const int strings = staff.tuning() ? static_cast<int>(staff.tuning()->stringCount()) : 0;
-    const auto icon = instrumentIcon(track.instrument().kind, track.instrument().midiProgram,
-                                     staff.clef(), strings);
-    return {{QStringLiteral("icon"), icon},
+    return {{QStringLiteral("icon"), trackIcon(track, automaticIcon(track))},
             {QStringLiteral("volume"), mix.volume},
             {QStringLiteral("pan"), mix.pan},
             {QStringLiteral("mute"), mix.mute},

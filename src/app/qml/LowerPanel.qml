@@ -268,6 +268,14 @@ Rectangle {
         following: root.playing && root.visible && root.activeTab === "piano-roll"
     }
 
+    TrackIconPicker {
+        id: caretIcons
+        document: root.document
+    }
+    readonly property string caretIcon: (activeTab === "piano-roll" || activeTab === "instrument"
+                                         || instrumentEditor.caretOnDrums)
+        ? (root.document?.tracks[root.document.caretTrack]?.icon ?? "") : ""
+
     component TabPill: AbstractButton {
         id: tabButton
 
@@ -327,6 +335,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.width >= 560
                     path: tabButton.glyph
+                    solid: tabButton.panel === "instrument" && instrumentEditor.caretOnDrums
                     color: tabButton.active ? Theme.accentInk : Theme.inkSoft
                 }
                 Label {
@@ -739,7 +748,7 @@ Rectangle {
             TabPill {
                 objectName: "lowerTabInstrument"
                 panel: "instrument"
-                glyph: instrumentEditor.caretOnDrums ? Icons.instrument("drums")
+                glyph: instrumentEditor.caretOnDrums ? Icons.instrument(root.caretIcon)
                        : instrumentEditor.caretFretted ? Icons.fretboard : Icons.keyboardKeys
                 text: instrumentEditor.caretOnDrums ? qsTr("Percussion")
                       : instrumentEditor.caretFretted ? qsTr("Fretboard") : qsTr("Keyboard")
@@ -841,7 +850,19 @@ Rectangle {
                         color: Theme.line
                     }
                     Picker {
+                        id: chainPicker
                         readonly property var chains: ["track", "reverb", "delay", "master"]
+                        readonly property int channel: root.effects.track >= 0
+                            ? root.effects.track : (root.document?.caretTrack ?? -1)
+                        icons: channel >= 0 ? [Icons.instrument(root.document?.tracks[channel]?.icon ?? "")] : []
+                        editableIcons: channel >= 0
+                        iconSolid: true
+                        onEditIcon: index => {
+                            if (index === 0) {
+                                popup.close();
+                                caretIcons.openFor(channel, chainPicker);
+                            }
+                        }
 
                         objectName: "lowerEffectsChain"
                         anchors.verticalCenter: parent.verticalCenter
@@ -853,7 +874,7 @@ Rectangle {
                         font.pixelSize: Theme.fontSmall
                         model: [root.effects.track >= 0 ? root.document.trackNames[root.effects.track] ?? root.effectsTrackName : root.effectsTrackName, qsTr("Reverb bus"), qsTr("Delay bus"),
                             qsTr("Master")]
-                        swatches: [Theme.trackHue(root.effects.track >= 0 ? root.effects.track : (root.document ? root.document.caretTrack : 0)),
+                        swatches: [Theme.trackHue(Math.max(0, channel)),
                             "transparent", "transparent", "transparent"]
                         currentIndex: Math.max(0, chains.indexOf(root.effects.chain))
                         onActivated: index => {
@@ -874,19 +895,22 @@ Rectangle {
             }
 
             // The caret's track, in its icon and hue.
-            Icon {
+            ConsoleButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.activeTab === "piano-roll" && trackName.text.length > 0
-                width: 16
-                height: 16
+                visible: (root.activeTab === "piano-roll" || root.activeTab === "instrument")
+                         && root.caretIcon.length > 0
+                id: caretTile
+                width: Theme.toolSmall
                 solid: true
-                path: {
-                    const tracks = root.document ? root.document.tracks : [];
-                    const caret = root.document ? root.document.caretTrack : -1;
-                    return caret >= 0 && caret < tracks.length
-                           ? Icons.instrument(tracks[caret].icon ?? "") : "";
+                checked: true
+                hint: qsTr("Change icon")
+                path: Icons.instrument(root.caretIcon)
+                tint: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                onClicked: caretIcons.openFor(root.document.caretTrack, this)
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: caretIcons.openFor(root.document.caretTrack, caretTile)
                 }
-                color: Theme.trackHue(root.document ? root.document.caretTrack : 0)
             }
             PlainLabel {
                 id: trackName

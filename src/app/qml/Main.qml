@@ -4151,6 +4151,18 @@ ApplicationWindow {
 
                 Picker {
                     id: trackPicker
+                    editableIcons: true
+                    ToolTip.visible: hovered && !popup.visible
+                    ToolTip.text: qsTr("Right-click to change the track icon")
+                    ToolTip.delay: Theme.tipDelay
+                    TrackIconPicker {
+                        id: trackIcons
+                        document: window.score
+                    }
+                    onEditIcon: index => {
+                        popup.close();
+                        trackIcons.openFor(index, trackPicker);
+                    }
 
                     objectName: "trackPicker"
                     width: Math.max(88, Math.min(200, toolRow.spare))
@@ -4185,9 +4197,6 @@ ApplicationWindow {
                                 trackPicker.showTrack();
                         }
                     }
-                    ToolTip.visible: hovered && !popup.visible
-                    ToolTip.delay: Theme.tipDelay
-                    ToolTip.text: qsTr("Track")
                 }
             }
 

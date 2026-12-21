@@ -24,6 +24,7 @@ inline constexpr std::string_view kChangeRigChanges = "Change rig changes";
 inline constexpr std::string_view kChangeSends = "Change sends";
 inline constexpr std::string_view kChangeRecording = "Change recording";
 inline constexpr std::string_view kRenameTrack = "Rename track";
+inline constexpr std::string_view kChangeTrackIcon = "Change track icon";
 inline constexpr std::string_view kChangeTrackColour = "Change track colour";
 inline constexpr std::string_view kChangeSound = "Change sound";
 inline constexpr std::string_view kChangeTuning = "Change tuning";
@@ -170,6 +171,7 @@ inline constexpr std::array kCoreEditNames{
     kChangeSends,
     kChangeRecording,
     kRenameTrack,
+    kChangeTrackIcon,
     kChangeTrackColour,
     kChangeSound,
     kChangeTuning,

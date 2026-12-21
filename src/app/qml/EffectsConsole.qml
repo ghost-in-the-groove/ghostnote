@@ -185,6 +185,19 @@ FocusScope {
             root.automating = false;
         }
     }
+    function channelIcon(index: int): string {
+        if (index < 0)
+            return index === -3 ? Icons.sound : Icons.rigOutput;
+        return Icons.instrument(editor.document?.tracks[index]?.icon ?? "");
+    }
+    function editIcon(index: int, from: Item) {
+        if (index >= 0)
+            iconPicker.openFor(index, from);
+    }
+    TrackIconPicker {
+        id: iconPicker
+        document: root.editor.document
+    }
     MixConsole {
         id: mixer
         document: root.editor.document
@@ -585,7 +598,23 @@ FocusScope {
                 ScrollBar.vertical: Scroll {}
                 delegate: ConsoleButton {
                     required property int modelData
+                    id: match
                     width: matches.width - 8
+                    path: root.channelIcon(modelData)
+                    solid: modelData >= 0
+                    function changeIcon() {
+                        if (modelData >= 0) {
+                            const index = modelData;
+                            finder.close();
+                            root.editIcon(index, root);
+                        }
+                    }
+                    Keys.onMenuPressed: changeIcon()
+                    TapHandler {
+                        enabled: match.solid
+                        acceptedButtons: Qt.RightButton
+                        onTapped: match.changeIcon()
+                    }
                     checked: ListView.isCurrentItem
                     tint: root.hue(modelData)
                     text: (modelData >= 0 ? String(modelData + 1) + " · " : "") + root.nameOf(modelData)

@@ -22,15 +22,18 @@ Rectangle {
         ConsoleButton {
             width: parent.width - 3 * root.line
             text: root.desk.nameOf(root.desk.channel)
-            readonly property string instrumentName: {
-                root.desk.names;
-                return root.desk.backend.channelMix(root.desk.channel).icon ?? "";
-            }
+            id: channelButton
             solid: root.desk.channel >= 0
-            path: solid ? Icons.channelInstrument(instrumentName) : root.desk.channel === -3 ? Icons.sound : Icons.rigOutput
+            path: root.desk.channelIcon(root.desk.channel)
             checked: true
             tint: root.tint
-            hint: qsTr("Choose channel")
+            hint: solid ? qsTr("Choose channel · Right-click to change icon") : qsTr("Choose channel")
+            Keys.onMenuPressed: root.desk.editIcon(root.desk.channel, channelButton)
+            TapHandler {
+                enabled: channelButton.solid
+                acceptedButtons: Qt.RightButton
+                onTapped: root.desk.editIcon(root.desk.channel, channelButton)
+            }
             onClicked: channels.popup(this, 0, height)
         }
         ConsoleButton {
@@ -62,7 +65,23 @@ Rectangle {
             delegate: AppMenuItem {
                 required property int index
                 readonly property int channel: index < root.desk.count ? index : root.desk.count - index - 1
+                id: option
                 text: root.desk.nameOf(channel)
+                iconPath: root.desk.channelIcon(channel)
+                iconSolid: channel >= 0
+                function changeIcon() {
+                    if (channel >= 0) {
+                        const index = channel;
+                        channels.close();
+                        root.desk.editIcon(index, channelButton);
+                    }
+                }
+                Keys.onMenuPressed: changeIcon()
+                TapHandler {
+                    enabled: option.iconSolid
+                    acceptedButtons: Qt.RightButton
+                    onTapped: option.changeIcon()
+                }
                 chosen: root.desk.channel === channel
                 onTriggered: root.desk.select(channel)
             }

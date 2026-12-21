@@ -28,6 +28,17 @@ AppDialog {
     property int currentResultIndex: -1
     property string preservePresetId: ""
     property bool addPending: false
+    property var previewIcons: ({})
+    TrackIconPicker {
+        id: instrumentIcons
+        property string presetId
+        onChosen: key => {
+            root.previewIcons = Object.assign({}, root.previewIcons, {[presetId]: key});
+            if (presetId === root.selectedPresetId)
+                root.draftIcon = key.length > 0 ? key
+                                                : (root.selectedEntry?.icon ?? "electric-guitar");
+        }
+    }
 
     // Per-selection configuration draft (reset to IT-01 defaults on selection).
     property string draftName: ""
@@ -452,7 +463,7 @@ AppDialog {
         draftName = entry.name ?? "";
         draftProgram = entry.midiProgram ?? 0;
         draftView = entry.fretted ? ScoreDocument.Both : ScoreDocument.Standard;
-        draftIcon = entry.icon ?? "electric-guitar";
+        draftIcon = previewIcons[entry.id] || (entry.icon ?? "electric-guitar");
         draftColour = document ? document.nextTrackColour() : "#4c78a8";
         draftTuningPreset = entry.fretted ? (entry.tuningPreset ?? "") : "";
         draftTuningNotes = entry.fretted ? (entry.tuningNotes ?? "") : "";
@@ -515,7 +526,7 @@ AppDialog {
         if (useDraft)
             document.addConfiguredTrack(presetId, setup);
         else
-            document.addTrack(presetId);
+            document.addTrack(presetId, previewIcons[presetId] ?? "");
         if (document.tracks.length > index)
             added(index);
     }
@@ -572,6 +583,7 @@ AppDialog {
     onOpened: {
         addPending = false;
         stopAudition();
+        previewIcons = {};
         configureButtons();
         categoryBeforeSearch = "";
         currentCategory = "all";
@@ -979,6 +991,32 @@ AppDialog {
                                 anchors.rightMargin: 8
                                 spacing: 8
 
+                                TrackTile {
+                                    id: presetTile
+                                    objectName: "addTrackIcon-" + rowDelegate.presetId
+                                    size: 28
+                                    iconSize: 18
+                                    hue: rowDelegate.selected ? Theme.accentInk : Theme.ink
+                                    trackName: rowDelegate.preset?.name ?? ""
+                                    readonly property string automatic: rowDelegate.preset?.icon ?? ""
+                                    readonly property string key: root.previewIcons[rowDelegate.presetId] || automatic
+                                    iconPath: Icons.instrument(key)
+                                    Accessible.name: qsTr("Choose icon for %1").arg(trackName)
+                                    ToolTip.text: Accessible.name
+                                    onClicked: {
+                                        root.selectRow(rowDelegate.index);
+                                        instrumentIcons.presetId = rowDelegate.presetId;
+                                        instrumentIcons.show(automatic, key, trackName, presetTile);
+                                    }
+                                    Keys.onMenuPressed: click()
+                                    Keys.onReturnPressed: click()
+                                    Keys.onEnterPressed: click()
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: presetTile.click()
+                                    }
+                                }
+
                                 Item {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -1003,16 +1041,6 @@ AppDialog {
                                     RowLayout {
                                         anchors.fill: parent
                                         spacing: 10
-
-                                        Icon {
-                                            Layout.preferredWidth: 18
-                                            Layout.preferredHeight: 18
-                                            path: Icons.instrument(rowDelegate.preset
-                                                                   ? (rowDelegate.preset.icon ?? "")
-                                                                   : "")
-                                            solid: true
-                                            color: rowDelegate.selected ? Theme.accentInk : Theme.ink
-                                        }
 
                                         ColumnLayout {
                                             Layout.fillWidth: true
@@ -1407,8 +1435,15 @@ AppDialog {
                                     currentIndex: Math.max(0, root.iconLibrary.findIndex(item => item.id === root.draftIcon))
                                     Accessible.name: qsTr("Icon")
                                     onActivated: index => {
-                                        if (index >= 0 && index < root.iconLibrary.length)
+                                        if (index >= 0 && index < root.iconLibrary.length) {
                                             root.draftIcon = root.iconLibrary[index].id;
+                                            if (root.selectedPresetId.length > 0 &&
+                                                root.previewIcons[root.selectedPresetId]) {
+                                                const next = Object.assign({}, root.previewIcons);
+                                                delete next[root.selectedPresetId];
+                                                root.previewIcons = next;
+                                            }
+                                        }
                                     }
                                 }
                             }

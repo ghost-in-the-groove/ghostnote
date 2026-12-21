@@ -731,6 +731,11 @@ Rectangle {
                             iconPath: Icons.instrument(trackPanel.info.icon ?? "")
                             trackName: trackPanel.info.name ?? ""
                             onClicked: trackColours.openFor(trackPanel.index, trackTile)
+                            Keys.onMenuPressed: trackColours.openFor(trackPanel.index, trackTile)
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: trackColours.openFor(trackPanel.index, trackTile)
+                            }
                         }
 
                         ColumnLayout {

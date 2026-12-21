@@ -182,9 +182,10 @@ public:
     [[nodiscard]] const std::string& shortName() const noexcept { return shortName_; }
     void setShortName(std::string name) { shortName_ = std::move(name); }
 
-    /// Optional icon key override (empty uses the instrument's default icon).
+    /// The chosen instrument silhouette or icon key override, empty for automatic (ADR-0474).
     [[nodiscard]] const std::string& icon() const noexcept { return icon_; }
-    void setIcon(std::string icon) { icon_ = std::move(icon); }
+    void setIcon(std::string key) { icon_ = std::move(key); }
+    void swapIcon(std::string& key) noexcept { icon_.swap(key); }
 
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()

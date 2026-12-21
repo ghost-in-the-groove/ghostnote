@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A track's instrument on a wash of its colour, at the head of its row: a
-// context action opens the colours to choose another (ADR-0419).
+// context action opens its colour and icon choices (ADR-0419, ADR-0474).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -21,7 +21,7 @@ AbstractButton {
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Colour of %1").arg(trackName)
+    Accessible.name: qsTr("Colour and icon of %1").arg(trackName)
 
     background: Rectangle {
         radius: Theme.radiusSmall
@@ -43,5 +43,5 @@ AbstractButton {
 
     ToolTip.visible: hovered && !pressed
     ToolTip.delay: Theme.tipDelay
-    ToolTip.text: qsTr("Change colour")
+    ToolTip.text: qsTr("Change colour or icon")
 }

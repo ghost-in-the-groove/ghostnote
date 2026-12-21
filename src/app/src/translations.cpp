@@ -76,6 +76,8 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change recording")},
     Translation{names::kRenameTrack,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Rename track")},
+    Translation{names::kChangeTrackIcon,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change track icon")},
     Translation{names::kChangeTrackColour,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change track colour")},
     Translation{names::kChangeSound,

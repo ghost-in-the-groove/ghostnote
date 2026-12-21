@@ -1800,10 +1800,9 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [x] Guitar Pro's pedals and amps read where the file holds them and Ghostnote
         has the same, into the same rig the board shows, the rest told (ADR-0433;
         the sounds a Sound automation switches to wait for the rig changes)
-- [ ] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
+- [x] A gate for high-gain guitars: threshold with hysteresis, floor, attack,
       hold and release, a trigger filtered to the pick's attack; or opened by
-      the score's own notes, which no noise can fool (both done, ADR-0427, but
-      for the filter on the trigger)
+      the score's own notes, which no noise can fool (ADR-0427)
 - [x] Drives on the saturation core: overdrive and distortion (the drive,
       ADR-0203), fuzz (ADR-0411)
 - [x] Wahs: one filter swept by the pedal's position

@@ -5,16 +5,21 @@
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
 #include <themes.hpp>
+#include <track_colours.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
+using ghostnote::app::kTrackColourContrast;
 using ghostnote::app::PageColours;
 using ghostnote::app::PageStyle;
+using ghostnote::app::shownTrackColour;
 using ghostnote::app::Theme;
 using ghostnote::app::ThemeColours;
 using ghostnote::app::Themes;
+using ghostnote::app::trackPalettes;
 
 namespace {
 
@@ -74,6 +79,187 @@ struct Pair {
     double least;
 };
 
+struct MeasuredSummary {
+    double inkSurface = 0.0;
+    double inkBar = 0.0;
+    double inkSoftSurface = 0.0;
+    double inkSoftBar = 0.0;
+    double pearlNight = 0.0;
+    double pearlSoftNight = 0.0;
+    double lilacNight = 0.0;
+    double accentText = 0.0;
+    double accentInkSurface = 0.0;
+    double accentInkBar = 0.0;
+    double accentInkWash = 0.0;
+    double dangerInkSurface = 0.0;
+    double dangerInkBar = 0.0;
+    double dangerInkDangerSurface = 0.0;
+    double successInkSurface = 0.0;
+    double successInkWash = 0.0;
+    double warningSurface = 0.0;
+    double tintDanger = 0.0;
+    double tintSolo = 0.0;
+    double gaugeMin = 0.0;
+    double lineMin = 0.0;
+    double disabledMin = 0.0;
+    double trackMin = 0.0;
+};
+
+// Check every contrast pair and structural invariant of a resolved ThemeColours
+// (either a base theme or one of its palettes), and return its measured summary.
+MeasuredSummary checkThemeColours(const ThemeColours& colours, bool dark, bool highContrast,
+                                  bool checkPageBrightest, const QString& ownPageId,
+                                  const std::string& label) {
+    INFO(label);
+    const double textMin = highContrast ? 7.0 : 4.5;
+    const double graphicMin = highContrast ? 4.5 : 3.0;
+    const Pair pairs[] = {
+        {"ink", "desk", 7.0},
+        {"ink", "bar", 7.0},
+        {"ink", "surface", 7.0},
+        {"ink", "dangerSurface", 7.0},
+        {"pearl", "night", 7.0},
+        {"inkSoft", "bar", textMin},
+        {"inkSoft", "surface", textMin},
+        {"lilac", "night", textMin},
+        {"accentText", "accent", textMin},
+        {"accentInk", "bar", textMin},
+        {"accentInk", "surface", textMin},
+        {"dangerInk", "surface", textMin},
+        {"dangerInk", "bar", textMin},
+        {"dangerInk", "dangerSurface", textMin},
+        {"warning", "surface", textMin},
+        {"warning", "bar", textMin},
+        {"tintText", "solo", textMin},
+        {"tintText", "danger", textMin},
+        {"success", "surface", highContrast ? 7.0 : 3.0},
+        {"success", "bar", highContrast ? 7.0 : 3.0},
+        {"successInk", "bar", textMin},
+        {"successInk", "surface", textMin},
+        {"accent", "bar", highContrast ? 7.0 : 3.0},
+        {"accent", "surface", highContrast ? 7.0 : 3.0},
+        {"danger", "bar", 3.0},
+        {"danger", "surface", 3.0},
+    };
+    for (const Pair& pair : pairs) {
+        const double ratio = contrast(colour(colours, pair.text), colour(colours, pair.ground));
+        INFO(std::string(pair.text) + " on " + pair.ground + " = " + std::to_string(ratio));
+        CHECK(ratio >= pair.least);
+    }
+
+    // Command bar quiet text (pearlSoft = pearl at 62 % over night).
+    const double pearlSoftRatio =
+        contrast(over(colours.pearl, 0.62F, colours.night), colours.night);
+    INFO("pearlSoft on night = " << pearlSoftRatio);
+    CHECK(pearlSoftRatio >= textMin);
+
+    // The tuner's arc and ticks (Theme.gauge: inkSoft at 70 %) on panels and cards.
+    const double gaugeBar = contrast(over(colours.inkSoft, 0.7F, colours.bar), colours.bar);
+    const double gaugeSurface =
+        contrast(over(colours.inkSoft, 0.7F, colours.surface), colours.surface);
+    INFO("gauge on bar = " << gaugeBar << ", on surface = " << gaugeSurface);
+    CHECK(gaugeBar >= graphicMin);
+    CHECK(gaugeSurface >= graphicMin);
+
+    // Selection and chosen chips (accentWash: accentInk at 22 % dark / 13 % light),
+    // hover (ink at 7 %) and pressed (ink at 14 %), and tuner in-tune badge
+    // (successWash: success at 22 % dark / 16 % light).
+    const float accentAlpha = dark ? 0.22F : 0.13F;
+    const float successAlpha = dark ? 0.22F : 0.16F;
+    double accentWashMin = 21.0;
+    double successWashMin = 21.0;
+    for (const QColor& ground : {colours.bar, colours.surface}) {
+        const QColor accentWash = over(colours.accentInk, accentAlpha, ground);
+        const double aiWash = contrast(colours.accentInk, accentWash);
+        const double inkWash = contrast(colours.ink, accentWash);
+        INFO("accentInk on accentWash = " << aiWash << ", ink on accentWash = " << inkWash);
+        CHECK(aiWash >= 4.5);
+        CHECK(inkWash >= (highContrast ? 7.0 : 4.5));
+        accentWashMin = std::min(accentWashMin, aiWash);
+
+        const QColor successWash = over(colours.success, successAlpha, ground);
+        const double siWash = contrast(colours.successInk, successWash);
+        const double inkSuccessWash = contrast(colours.ink, successWash);
+        INFO("successInk on successWash = " << siWash);
+        CHECK(siWash >= 4.5);
+        CHECK(inkSuccessWash >= 7.0);
+        successWashMin = std::min(successWashMin, siWash);
+
+        const double inkHover = contrast(colours.ink, over(colours.ink, 0.07F, ground));
+        const double inkPressed = contrast(colours.ink, over(colours.ink, 0.14F, ground));
+        CHECK(inkHover >= 7.0);
+        CHECK(inkPressed >= 7.0);
+    }
+
+    // Disabled controls drop to 38 %, never further (docs/interface.md).
+    const double disabledBar = contrast(over(colours.ink, 0.38F, colours.bar), colours.bar);
+    const double disabledSurface =
+        contrast(over(colours.ink, 0.38F, colours.surface), colours.surface);
+    const double disabledMin = std::min(disabledBar, disabledSurface);
+    INFO("disabled (38%) min = " << disabledMin);
+    CHECK(disabledMin >= 2.0);
+
+    // Borders and hinting marks; High contrast requires non-text 3:1 on hairlines and faint marks.
+    const double lineBar = contrast(colours.line, colours.bar);
+    const double lineSurface = contrast(colours.line, colours.surface);
+    const double lineMin = std::min(lineBar, lineSurface);
+    if (highContrast) {
+        INFO("high-contrast line min = " << lineMin);
+        CHECK(lineMin >= 3.0);
+        CHECK(contrast(colours.faint, colours.bar) >= 3.0);
+        CHECK(contrast(colours.faint, colours.surface) >= 3.0);
+    }
+
+    // Track colours adapted for this theme (ADR-0419).
+    double trackMin = 21.0;
+    for (const QVariant& entry : trackPalettes()) {
+        for (const QVariant& hex : entry.toMap().value(QStringLiteral("colours")).toList()) {
+            const QColor shown = shownTrackColour(QColor(hex.toString()), colours);
+            const double onSurface = contrast(shown, colours.surface);
+            const double onTintText = contrast(shown, colours.tintText);
+            CHECK(onSurface >= kTrackColourContrast);
+            CHECK(onTintText >= kTrackColourContrast);
+            trackMin = std::min({trackMin, onSurface, onTintText});
+        }
+    }
+
+    // The surfaces come nearer as they lighten, and the theme's own page
+    // stays the brightest of them in both kinds (ADR-0114).
+    CHECK(luminance(colours.desk) <= luminance(colours.bar));
+    CHECK(luminance(colours.bar) <= luminance(colours.surface));
+    if (checkPageBrightest) {
+        CHECK(luminance(colours.surface) <= luminance(Themes::findPage(ownPageId)->colours.paper));
+    }
+    // A dark theme writes light on dark, a light one dark on light.
+    CHECK(dark == (luminance(colours.ink) > luminance(colours.surface)));
+
+    return {
+        .inkSurface = contrast(colours.ink, colours.surface),
+        .inkBar = contrast(colours.ink, colours.bar),
+        .inkSoftSurface = contrast(colours.inkSoft, colours.surface),
+        .inkSoftBar = contrast(colours.inkSoft, colours.bar),
+        .pearlNight = contrast(colours.pearl, colours.night),
+        .pearlSoftNight = pearlSoftRatio,
+        .lilacNight = contrast(colours.lilac, colours.night),
+        .accentText = contrast(colours.accentText, colours.accent),
+        .accentInkSurface = contrast(colours.accentInk, colours.surface),
+        .accentInkBar = contrast(colours.accentInk, colours.bar),
+        .accentInkWash = accentWashMin,
+        .dangerInkSurface = contrast(colours.dangerInk, colours.surface),
+        .dangerInkBar = contrast(colours.dangerInk, colours.bar),
+        .dangerInkDangerSurface = contrast(colours.dangerInk, colours.dangerSurface),
+        .successInkSurface = contrast(colours.successInk, colours.surface),
+        .successInkWash = successWashMin,
+        .warningSurface = contrast(colours.warning, colours.surface),
+        .tintDanger = contrast(colours.tintText, colours.danger),
+        .tintSolo = contrast(colours.tintText, colours.solo),
+        .gaugeMin = std::min(gaugeBar, gaugeSurface),
+        .lineMin = lineMin,
+        .disabledMin = disabledMin,
+        .trackMin = trackMin,
+    };
+}
+
 // Counts what `themes` says has changed.
 struct Changes {
     explicit Changes(Themes& themes) {
@@ -129,58 +315,87 @@ TEST_CASE("Themes: what is on each page reads against it", "[app][themes]") {
     // The ink at 7 to 1, the staves' lines at 4 (ADR-0174); the lines and
     // the words drawn over the page, the caret, the cursor, the note a click
     // puts, at 4.5, and what is written on the accent's fill; the gaps'
-    // marks at 3.
+    // marks at 3; the playback cursor (Theme.playbackInk) at 4.5.
     const Pair pairs[] = {
         {"ink", "paper", 7.0},         {"staff", "paper", 4.0},   {"accentInk", "paper", 4.5},
-        {"accentText", "accent", 4.5}, {"warning", "paper", 3.0},
+        {"accentText", "accent", 4.5}, {"warning", "paper", 3.0}, {"accent", "paper", 3.0},
     };
+    const QColor veil(QColor::fromRgbF(0.07F, 0.06F, 0.03F));
+    std::printf("\n[Page Contrast Summary (WCAG 2.1)]\n");
     for (const PageStyle& page : Themes::pageStyles()) {
         INFO(page.id.toStdString());
+        const bool isBlack = page.id == QStringLiteral("black");
         for (const Pair& pair : pairs) {
-            INFO(std::string(pair.text) + " on " + pair.ground);
-            CHECK(contrast(colour(page.colours, pair.text), colour(page.colours, pair.ground)) >=
-                  pair.least);
+            const double ratio =
+                contrast(colour(page.colours, pair.text), colour(page.colours, pair.ground));
+            INFO(std::string(pair.text) + " on " + pair.ground + " = " + std::to_string(ratio));
+            CHECK(ratio >= pair.least);
+            if (isBlack) {
+                CHECK(ratio >= 7.0);
+            }
         }
+        const QColor playbackInk =
+            page.dark ? QColor(QStringLiteral("#58dec9")) : QColor(QStringLiteral("#007368"));
+        const double playbackRatio = contrast(playbackInk, page.colours.paper);
+        INFO("playbackInk on paper = " << playbackRatio);
+        CHECK(playbackRatio >= (isBlack ? 7.0 : 4.5));
+
         // A dark page has light ink.
         CHECK(page.dark == (luminance(page.colours.ink) > luminance(page.colours.paper)));
+
+        const double inkPaper = contrast(page.colours.ink, page.colours.paper);
+        const double staffPaper = contrast(page.colours.staff, page.colours.paper);
+        const double accentInkPaper = contrast(page.colours.accentInk, page.colours.paper);
+        const double accentTextAccent = contrast(page.colours.accentText, page.colours.accent);
+        const double warningPaper = contrast(page.colours.warning, page.colours.paper);
+        std::printf("  %-8s | ink=%.2f staff=%.2f accentInk=%.2f accentText=%.2f "
+                    "warning=%.2f playback=%.2f\n",
+                    page.id.toUtf8().constData(), inkPaper, staffPaper, accentInkPaper,
+                    accentTextAccent, warningPaper, playbackRatio);
+
+        // Light pages viewed in a dark theme sit under pageVeil (16% dark dimming).
+        if (!page.dark) {
+            const QColor veiled = over(veil, 0.16F, page.colours.paper);
+            const double veiledInk = contrast(page.colours.ink, veiled);
+            const double veiledStaff = contrast(page.colours.staff, veiled);
+            const double veiledAccentInk = contrast(page.colours.accentInk, veiled);
+            const double veiledWarning = contrast(page.colours.warning, veiled);
+            const double veiledPlayback = contrast(playbackInk, veiled);
+            INFO("veiled: ink=" << veiledInk << " staff=" << veiledStaff << " accentInk="
+                                << veiledAccentInk << " warning=" << veiledWarning);
+            CHECK(veiledInk >= 7.0);
+            CHECK(veiledStaff >= 3.5);
+            CHECK(veiledAccentInk >= 4.5);
+            CHECK(veiledWarning >= 3.0);
+            CHECK(veiledPlayback >= 3.0);
+            std::printf(
+                "    veiled | ink=%.2f staff=%.2f accentInk=%.2f warning=%.2f playback=%.2f\n",
+                veiledInk, veiledStaff, veiledAccentInk, veiledWarning, veiledPlayback);
+        }
     }
 }
 
 TEST_CASE("Themes: each theme's colours read against what they lie on", "[app][themes]") {
     // Text at 7 to 1 (WCAG's AAA), what explains or is written on a fill at
     // 4.5, hues and what is a shape or a short bold word on a hue at 3
-    // (WCAG's non-text contrast).
-    const Pair pairs[] = {
-        {"ink", "desk", 7.0},          {"ink", "bar", 7.0},
-        {"ink", "surface", 7.0},       {"pearl", "night", 7.0},
-        {"inkSoft", "bar", 4.5},       {"inkSoft", "surface", 4.5},
-        {"lilac", "night", 4.5},       {"accentText", "accent", 4.5},
-        {"accentInk", "bar", 4.5},     {"accentInk", "surface", 4.5},
-        {"dangerInk", "surface", 4.5}, {"dangerInk", "dangerSurface", 4.5},
-        {"warning", "surface", 4.5},   {"tintText", "solo", 4.5},
-        {"tintText", "danger", 4.5},   {"success", "surface", 3.0},
-        {"successInk", "bar", 4.5},    {"successInk", "surface", 4.5},
-    };
+    // (WCAG's non-text contrast), and High contrast held to 7:1 on text and
+    // 3:1 on hairlines.
+    std::printf("\n[Theme & Palette Contrast Summary (WCAG 2.1)]\n");
     for (const Theme& theme : Themes::all()) {
-        INFO(theme.id.toStdString());
-        for (const Pair& pair : pairs) {
-            INFO(std::string(pair.text) + " on " + pair.ground);
-            CHECK(contrast(colour(theme.colours, pair.text), colour(theme.colours, pair.ground)) >=
-                  pair.least);
-        }
-        // The tuner's arc and ticks, Theme.gauge: inkSoft at 70 per cent, a
-        // scale to be read from a metre at 3 to 1 on the panel it is in.
-        for (const QColor& ground : {theme.colours.bar, theme.colours.surface}) {
-            CHECK(contrast(over(theme.colours.inkSoft, 0.7F, ground), ground) >= 3.0);
-        }
-        // The surfaces come nearer as they lighten, and the theme's own page
-        // stays the brightest of them in both kinds (ADR-0114).
-        const ThemeColours& colours = theme.colours;
-        CHECK(luminance(colours.desk) <= luminance(colours.bar));
-        CHECK(luminance(colours.bar) <= luminance(colours.surface));
-        CHECK(luminance(colours.surface) <= luminance(Themes::findPage(theme.page)->colours.paper));
-        // A dark theme writes light on dark, a light one dark on light.
-        CHECK(theme.dark == (luminance(colours.ink) > luminance(colours.surface)));
+        const bool isHighContrast = theme.id == QStringLiteral("high-contrast");
+        const MeasuredSummary s = checkThemeColours(theme.colours, theme.dark, isHighContrast, true,
+                                                    theme.page, theme.id.toStdString());
+        std::printf(
+            "  %-15s %-11s | ink/surf=%.2f ink/bar=%.2f soft/surf=%.2f soft/bar=%.2f "
+            "pearl/night=%.2f pSoft=%.2f lilac=%.2f accTxt=%.2f accInk/surf=%.2f accInk/bar=%.2f "
+            "accWash=%.2f dngInk/surf=%.2f dngInk/bar=%.2f dngInk/dngS=%.2f sucInk/surf=%.2f "
+            "sucWash=%.2f warn=%.2f tint/dng=%.2f tint/solo=%.2f gauge=%.2f line=%.2f dis=%.2f "
+            "trk=%.2f\n",
+            theme.id.toUtf8().constData(), "(default)", s.inkSurface, s.inkBar, s.inkSoftSurface,
+            s.inkSoftBar, s.pearlNight, s.pearlSoftNight, s.lilacNight, s.accentText,
+            s.accentInkSurface, s.accentInkBar, s.accentInkWash, s.dangerInkSurface, s.dangerInkBar,
+            s.dangerInkDangerSurface, s.successInkSurface, s.successInkWash, s.warningSurface,
+            s.tintDanger, s.tintSolo, s.gaugeMin, s.lineMin, s.disabledMin, s.trackMin);
     }
 }
 
@@ -337,18 +552,45 @@ TEST_CASE("Themes: the page is the theme's own, or the one chosen for its kind",
 
 TEST_CASE("Themes: palettes are independent per theme and restore by id", "[app][themes]") {
     Themes themes;
+    std::printf("\n[Palette Contrast Summary (WCAG 2.1)]\n");
     for (const auto& theme : Themes::all()) {
         REQUIRE(themes.choose(theme.id));
+        const bool isHighContrast = theme.id == QStringLiteral("high-contrast");
         const auto choices = themes.palettes();
         REQUIRE(choices.size() == 4);
         CHECK(themes.colours() == theme.colours);
         for (const auto& choice : choices) {
-            themes.setPalette(choice.toMap().value(QStringLiteral("id")).toString());
+            const QString paletteId = choice.toMap().value(QStringLiteral("id")).toString();
+            themes.setPalette(paletteId);
             const auto c = themes.colours();
             checkEveryColour(c);
-            CHECK(contrast(c.ink, c.surface) >= 7.0);
-            CHECK(contrast(c.accentText, c.accent) >= 4.5);
-            CHECK(contrast(c.accentInk, c.bar) >= 4.5);
+            const std::string label = theme.id.toStdString() + "/" +
+                                      (paletteId.isEmpty() ? "default" : paletteId.toStdString());
+            const MeasuredSummary s =
+                checkThemeColours(c, theme.dark, isHighContrast, false, theme.page, label);
+
+            // Own-page accent overrides when a palette is active (Themes::page()).
+            const PageColours page = themes.page();
+            const double pageAccentInk = contrast(page.accentInk, page.paper);
+            const double pageAccentText = contrast(page.accentText, page.accent);
+            const double pageAccent = contrast(page.accent, page.paper);
+            INFO(label << " own-page accentInk=" << pageAccentInk
+                       << " accentText=" << pageAccentText);
+            CHECK(pageAccentInk >= (isHighContrast ? 7.0 : 4.5));
+            CHECK(pageAccentText >= (isHighContrast ? 7.0 : 4.5));
+            CHECK(pageAccent >= (isHighContrast ? 7.0 : 3.0));
+
+            if (!paletteId.isEmpty()) {
+                std::printf(
+                    "  %-15s %-11s | ink/surf=%.2f ink/bar=%.2f soft/surf=%.2f soft/bar=%.2f "
+                    "pearl/night=%.2f pSoft=%.2f lilac=%.2f accTxt=%.2f accInk/surf=%.2f "
+                    "accInk/bar=%.2f accWash=%.2f gauge=%.2f line=%.2f dis=%.2f trk=%.2f "
+                    "pgAccInk=%.2f\n",
+                    theme.id.toUtf8().constData(), paletteId.toUtf8().constData(), s.inkSurface,
+                    s.inkBar, s.inkSoftSurface, s.inkSoftBar, s.pearlNight, s.pearlSoftNight,
+                    s.lilacNight, s.accentText, s.accentInkSurface, s.accentInkBar, s.accentInkWash,
+                    s.gaugeMin, s.lineMin, s.disabledMin, s.trackMin, pageAccentInk);
+            }
         }
         CHECK_FALSE(themes.colours() == theme.colours);
     }

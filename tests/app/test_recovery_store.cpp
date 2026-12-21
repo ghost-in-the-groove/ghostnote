@@ -14,7 +14,9 @@
 #include <recovery_store.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -266,4 +268,155 @@ TEST_CASE("Recovery discovery and discard leave unrelated files alone", "[app][r
     REQUIRE(recovery.discard(recovered->file));
     CHECK(QFileInfo::exists(manual));
     CHECK(QFileInfo::exists(sidecar));
+}
+
+TEST_CASE("Recovery copies: unchanged description is reused without leaving temporary files",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QUrl source = QUrl::fromLocalFile(dir.filePath(QStringLiteral("riff.ghost")));
+    const QUrl moved = QUrl::fromLocalFile(dir.filePath(QStringLiteral("moved.ghost")));
+    const QDateTime earlier = QDateTime::currentDateTimeUtc().addSecs(-120);
+
+    {
+        RecoveryStore writer(dir.path());
+        REQUIRE(
+            writer.write(songTitled("First"), source, QStringLiteral("Riff"), writer.removals()));
+        const QString base = dir.filePath(QFileInfo(writer.copyFile()).baseName());
+        const QString sourceFile = base + QStringLiteral(".json");
+        {
+            QFile file(sourceFile);
+            REQUIRE(file.open(QIODevice::ReadWrite));
+            REQUIRE(file.setFileTime(earlier, QFileDevice::FileModificationTime));
+        }
+        const QDateTime backdated = QFileInfo(sourceFile).lastModified();
+        REQUIRE(backdated.toUTC() < QDateTime::currentDateTimeUtc().addSecs(-60));
+
+        // Same source and title: description file is left untouched, song is replaced.
+        REQUIRE(
+            writer.write(songTitled("Second"), source, QStringLiteral("Riff"), writer.removals()));
+        CHECK(QFileInfo(sourceFile).lastModified() == backdated);
+        CHECK(QDir(dir.path()).entryList(QDir::Files | QDir::NoDotAndDotDot).size() == 3);
+
+        // updateSource() with identical metadata is also a no-op on disk.
+        REQUIRE(writer.updateSource(source, QStringLiteral("Riff"), writer.removals()));
+        CHECK(QFileInfo(sourceFile).lastModified() == backdated);
+
+        // External removal of the description file forces it to be written again.
+        REQUIRE(QFile::remove(sourceFile));
+        REQUIRE(
+            writer.write(songTitled("Third"), source, QStringLiteral("Riff"), writer.removals()));
+        CHECK(QFileInfo(sourceFile).isFile());
+
+        // Changing source or title rewrites the description file.
+        {
+            QFile file(sourceFile);
+            REQUIRE(file.open(QIODevice::ReadWrite));
+            REQUIRE(file.setFileTime(earlier, QFileDevice::FileModificationTime));
+        }
+        REQUIRE(
+            writer.write(songTitled("Fourth"), moved, QStringLiteral("Riff"), writer.removals()));
+        CHECK(QFileInfo(sourceFile).lastModified() > backdated);
+        CHECK(QDir(dir.path()).entryList(QDir::Files | QDir::NoDotAndDotDot).size() == 3);
+
+        // remove() clears the cached description so a later write recreates it.
+        writer.remove();
+        REQUIRE(
+            writer.write(songTitled("Fifth"), moved, QStringLiteral("Riff"), writer.removals()));
+        CHECK(QFileInfo(sourceFile).isFile());
+    }
+
+    const auto left = RecoveryStore(dir.path()).left();
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].source == moved);
+    CHECK(left[0].title == QStringLiteral("Riff"));
+    CHECK(titleIn(left[0]) == "Fifth");
+}
+
+TEST_CASE("Recovery copies: previous generation stays recoverable when description is reused",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QUrl source = QUrl::fromLocalFile(dir.filePath(QStringLiteral("song.ghost")));
+    QString current;
+    {
+        RecoveryStore writer(dir.path());
+        REQUIRE(
+            writer.write(songTitled("First"), source, QStringLiteral("Song"), writer.removals()));
+        REQUIRE(
+            writer.write(songTitled("Second"), source, QStringLiteral("Song"), writer.removals()));
+        current = writer.copyFile();
+    }
+    const QString base = dir.filePath(QFileInfo(current).baseName());
+    // Simulate a crash after moving the song to .previous.ghost while leaving
+    // the reused .json description in place with no .previous.json.
+    REQUIRE(QFile::rename(current, base + QStringLiteral(".previous.ghost")));
+    REQUIRE_FALSE(QFileInfo::exists(base + QStringLiteral(".previous.json")));
+
+    RecoveryStore next(dir.path());
+    const auto left = next.left();
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().source == source);
+    CHECK(left.front().title == QStringLiteral("Song"));
+    CHECK(titleIn(left.front()) == "Second");
+}
+
+TEST_CASE("Recovery copies: failed description preparation preserves the previous generation",
+          "[app][recovery]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QUrl source = QUrl::fromLocalFile(dir.filePath(QStringLiteral("source.ghost")));
+    const QUrl nextSource = QUrl::fromLocalFile(dir.filePath(QStringLiteral("next.ghost")));
+    QString base;
+    {
+        RecoveryStore writer(dir.path());
+        REQUIRE(
+            writer.write(songTitled("First"), source, QStringLiteral("First"), writer.removals()));
+        base = dir.filePath(QFileInfo(writer.copyFile()).baseName());
+
+        // Block preparation of the replacement description file.
+        const QString sourcePart = base + QStringLiteral(".json.part");
+        REQUIRE(QDir().mkdir(sourcePart));
+
+        CHECK_FALSE(writer.write(songTitled("Second"), nextSource, QStringLiteral("Second"),
+                                 writer.removals()));
+        CHECK_FALSE(QFileInfo::exists(base + QStringLiteral(".ghost.part")));
+        CHECK_FALSE(writer.updateSource(nextSource, QStringLiteral("Second"), writer.removals()));
+
+        REQUIRE(QDir().rmdir(sourcePart));
+    }
+
+    RecoveryStore next(dir.path());
+    const auto left = next.left();
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().source == source);
+    CHECK(left.front().title == QStringLiteral("First"));
+    CHECK(titleIn(left.front()) == "First");
+}
+
+TEST_CASE("Recovery copies: write duration and adaptive delay calculation", "[app][recovery]") {
+    using namespace std::chrono_literals;
+    CHECK(RecoveryStore::nextWriteDelay(-10ms) == 5000ms);
+    CHECK(RecoveryStore::nextWriteDelay(0ms) == 5000ms);
+    CHECK(RecoveryStore::nextWriteDelay(250ms) == 5000ms);
+    CHECK(RecoveryStore::nextWriteDelay(251ms) == 5020ms);
+    CHECK(RecoveryStore::nextWriteDelay(300ms) == 6000ms);
+    CHECK(RecoveryStore::nextWriteDelay(1000ms) == 20000ms);
+    CHECK(RecoveryStore::nextWriteDelay(std::chrono::milliseconds::max()) ==
+          std::chrono::milliseconds::max());
+
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    RecoveryStore store(dir.path());
+    CHECK(store.lastWriteDuration() == 0ms);
+
+    const auto stale = store.removals();
+    store.remove();
+    CHECK_FALSE(store.write(songTitled("Dropped"), QUrl(), QStringLiteral("Dropped"), stale));
+    CHECK(store.lastWriteDuration() == 0ms);
+
+    REQUIRE(store.write(songTitled("Saved"), QUrl(), QStringLiteral("Saved"), store.removals()));
+    CHECK(store.lastWriteDuration() >= 0ms);
+    CHECK(RecoveryStore::nextWriteDelay(store.lastWriteDuration()) >=
+          RecoveryStore::kMinWriteDelay);
 }

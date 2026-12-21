@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <exception>
 #include <filesystem>
 #include <set>
@@ -112,17 +113,29 @@ bool syncFile(const QString& file) {
 }
 #endif
 
-bool prepareSource(const QString& prepared, const QUrl& source, const QString& title) {
+QByteArray encodeSource(const QUrl& source, const QString& title) {
     const QJsonObject about{{QStringLiteral("source"), source.toString(QUrl::FullyEncoded)},
                             {QStringLiteral("title"), title}};
-    const QByteArray json = QJsonDocument(about).toJson(QJsonDocument::Compact);
+    return QJsonDocument(about).toJson(QJsonDocument::Compact);
+}
+
+// Writes the description to a preparation file and syncs it before rename.
+// Keeps the prepare-and-rename split outside RecoveryStore::mutex_ (ADR-0106)
+// instead of calling io::detail::writeFileAtomically directly, so remove() on
+// the interface thread never waits for the disk and the previous generation
+// stays intact across both renames.
+bool prepareSource(const QString& prepared, const QByteArray& json) {
     QFile file(prepared);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(json) != json.size() ||
-        !file.flush()) {
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return false;
     }
+    const bool written = file.write(json) == json.size() && file.flush();
     file.close();
-    return syncFile(prepared);
+    if (!written || file.error() != QFile::NoError || !syncFile(prepared)) {
+        QFile::remove(prepared);
+        return false;
+    }
+    return true;
 }
 
 // The temporary names were already durable. The second rename needs a
@@ -132,7 +145,7 @@ bool syncPublication(const QString& folder, const QString& source, const QString
 #if defined(_WIN32)
     static_cast<void>(folder);
     static_cast<void>(newFolderParent);
-    return syncFile(source) && (song.isEmpty() || syncFile(song));
+    return (source.isEmpty() || syncFile(source)) && (song.isEmpty() || syncFile(song));
 #else
     static_cast<void>(source);
     static_cast<void>(song);
@@ -175,9 +188,15 @@ std::uint64_t RecoveryStore::removals() const {
     return removals_;
 }
 
+std::chrono::milliseconds RecoveryStore::lastWriteDuration() const noexcept {
+    return std::chrono::milliseconds{lastWriteDurationMs_.load(std::memory_order_relaxed)};
+}
+
 bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QString& title,
                           std::uint64_t removals) {
     const std::scoped_lock writing(writing_);
+    const QByteArray sourceJson = encodeSource(source, title);
+    bool sourceUnchanged = false;
     {
         const std::scoped_lock guard(mutex_);
         if (removals != removals_) {
@@ -205,7 +224,15 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
             }
             lock_ = std::move(lock);
         }
+        sourceUnchanged = !lastSourceJson_.isEmpty() && lastSourceJson_ == sourceJson;
     }
+    const auto started = std::chrono::steady_clock::now();
+    const auto recordDuration = [this, started] {
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        lastWriteDurationMs_.store(std::chrono::ceil<std::chrono::milliseconds>(elapsed).count(),
+                                   std::memory_order_relaxed);
+    };
+
     // Prepared beside the copy, without the mutex, so that a removal on the
     // interface thread never waits for the disk; then renamed into place.
     const QString songFile = pathOf(id_, kSongExtension);
@@ -214,10 +241,13 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
     const QString sourcePrepared = sourceFile + QLatin1StringView(kPreparing);
     const QString previousSong = pathOf(id_, kPreviousSong);
     const QString previousSource = pathOf(id_, kPreviousSource);
+    if (sourceUnchanged) {
+        sourceUnchanged = QFileInfo(sourceFile).isFile();
+    }
     bool prepared = false;
     try {
         io::saveNative(song, pathFrom(songPrepared));
-        prepared = prepareSource(sourcePrepared, source, title);
+        prepared = sourceUnchanged || prepareSource(sourcePrepared, sourceJson);
     } catch (const std::exception&) {
         prepared = false;
     }
@@ -232,47 +262,83 @@ bool RecoveryStore::write(const core::Song& song, const QUrl& source, const QStr
         const std::scoped_lock guard(mutex_);
         // The last acknowledged generation stays recoverable through the
         // change of names, including if this process stops between renames.
-        published = removals == removals_ && preserve(sourceFile, previousSource) &&
-                    preserve(songFile, previousSong) && renameOver(songPrepared, songFile) &&
-                    renameOver(sourcePrepared, sourceFile);
+        if (removals == removals_) {
+            if (!sourceUnchanged) {
+                lastSourceJson_.clear();
+            }
+            published = (sourceUnchanged || preserve(sourceFile, previousSource)) &&
+                        preserve(songFile, previousSong) && renameOver(songPrepared, songFile) &&
+                        (sourceUnchanged || renameOver(sourcePrepared, sourceFile));
+        }
     }
-    if (published && syncPublication(folder_, sourceFile, songFile, newFolderParent_)) {
+    bool ok = false;
+    const QString syncedSource = sourceUnchanged ? QString() : sourceFile;
+    if (published && syncPublication(folder_, syncedSource, songFile, newFolderParent_)) {
         const std::scoped_lock guard(mutex_);
         if (removals == removals_) {
             QFile::remove(previousSong);
             QFile::remove(previousSource);
             newFolderParent_.clear();
-            return true;
+            lastSourceJson_ = sourceJson;
+            ok = true;
         }
     }
-    QFile::remove(songPrepared);
-    QFile::remove(sourcePrepared);
-    return false;
+    if (!ok) {
+        QFile::remove(songPrepared);
+        if (!sourceUnchanged) {
+            QFile::remove(sourcePrepared);
+        }
+    }
+    recordDuration();
+    return ok;
 }
 
 bool RecoveryStore::updateSource(const QUrl& source, const QString& title, std::uint64_t removals) {
     const std::scoped_lock writing(writing_);
+    const QByteArray sourceJson = encodeSource(source, title);
     const QString file = pathOf(id_, kSourceExtension);
+    bool sourceUnchanged = false;
+    {
+        const std::scoped_lock guard(mutex_);
+        if (removals != removals_) {
+            return false;
+        }
+        sourceUnchanged = !lastSourceJson_.isEmpty() && lastSourceJson_ == sourceJson;
+    }
+    if (sourceUnchanged && QFileInfo(copyFile()).isFile() && QFileInfo(file).isFile()) {
+        const std::scoped_lock guard(mutex_);
+        return removals == removals_ && lastSourceJson_ == sourceJson;
+    }
     const QString prepared = file + QLatin1StringView(kPreparing);
-    if (!prepareSource(prepared, source, title)) {
+    if (!prepareSource(prepared, sourceJson)) {
         return false;
     }
     bool published = false;
     {
         const std::scoped_lock guard(mutex_);
-        published =
-            removals == removals_ && QFileInfo::exists(copyFile()) && renameOver(prepared, file);
+        if (removals == removals_ && QFileInfo::exists(copyFile())) {
+            lastSourceJson_.clear();
+            published = renameOver(prepared, file);
+        }
     }
     if (!published) {
         QFile::remove(prepared);
         return false;
     }
-    return syncPublication(folder_, file) && removals == this->removals();
+    if (syncPublication(folder_, file)) {
+        const std::scoped_lock guard(mutex_);
+        if (removals == removals_) {
+            lastSourceJson_ = sourceJson;
+            return true;
+        }
+    }
+    return false;
 }
 
 void RecoveryStore::remove() {
     const std::scoped_lock guard(mutex_);
     ++removals_;
+    lastSourceJson_.clear();
     QFile::remove(pathOf(id_, kSongExtension));
     QFile::remove(pathOf(id_, kSourceExtension));
     QFile::remove(pathOf(id_, kPreviousSong));

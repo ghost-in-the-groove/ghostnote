@@ -2,9 +2,6 @@
 #include "chat_preview.hpp"
 
 #include "chat_host.hpp"
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <algorithm>
 #include <exception>
@@ -86,17 +83,14 @@ QVariantMap compare(const core::Song& before, const core::Song& after) {
 }
 } // namespace
 
-QVariantMap chatPreview(const ChatHost& host, const QString& arguments) {
-    if (arguments.size() > 8192) {
+QVariantMap chatPreview(const ChatHost& host, std::span<const std::string> lines) {
+    if (lines.empty() || lines.size() > 64) {
         return {};
     }
-    const auto args = QJsonDocument::fromJson(arguments.toUtf8()).object();
-    const auto lines = args.value("steps").toArray();
-    if (lines.isEmpty() || lines.size() > 64 || args.contains("help")) {
-        return {};
-    }
-    for (const auto& value : lines) {
-        if (!noteStep(value.toString().toStdString())) {
+    std::size_t bytes = 0;
+    for (const auto& line : lines) {
+        bytes += line.size();
+        if (bytes > 8192 || !noteStep(line)) {
             return {};
         }
     }
@@ -104,8 +98,8 @@ QVariantMap chatPreview(const ChatHost& host, const QString& arguments) {
         const auto& original = host.song();
         core::Document scratch(original);
         auto state = host.stepState();
-        for (const auto& value : lines) {
-            steps::runStep(scratch, value.toString().toStdString(), state);
+        for (const auto& line : lines) {
+            steps::runStep(scratch, line, state);
         }
         return compare(original, scratch.song());
     } catch (const std::exception&) {

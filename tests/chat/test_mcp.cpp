@@ -100,4 +100,84 @@ TEST_CASE("MCP refuses malformed calls and never runs a notification", "[chat][m
     CHECK(server.receive(kEdit).contains(R"("isError":true)"));
     CHECK(host.doc.undoCount() == 0);
 }
+
+TEST_CASE("MCP prepares, authorizes and executes deferred calls once", "[chat][mcp]") {
+    struct CountingHost final : chat::Host {
+        core::Document doc;
+        mutable int allowCalls = 0;
+        mutable int stepStateCalls = 0;
+        int applyCalls = 0;
+        bool permit = false;
+        const core::Song& song() const override { return doc.song(); }
+        steps::StepState stepState() const override {
+            ++stepStateCalls;
+            return {};
+        }
+        bool allow(const chat::ToolRequest&) const override {
+            ++allowCalls;
+            return permit;
+        }
+        void apply(std::unique_ptr<core::Command> change,
+                   std::span<const steps::MeasureSpan>) override {
+            ++applyCalls;
+            doc.execute(std::move(change));
+        }
+    } host;
+
+    int askCalls = 0;
+    std::vector<std::string> seenSteps;
+    std::string token;
+    chat::McpServer server(host, [&](std::string_view id, const chat::ToolRequest& request) {
+        ++askCalls;
+        token = id;
+        seenSteps.assign(request.steps.begin(), request.steps.end());
+        return request.kind == chat::Kind::Change;
+    });
+    REQUIRE(server.receive(kInit).contains("serverInfo"));
+
+    // Invalid calls fail in prepareTool() before allow() or ask() is ever consulted.
+    CHECK(
+        server
+            .receive(
+                R"({"jsonrpc":"2.0","id":"bad","method":"tools/call","params":{"name":"edit","arguments":{"steps":["append-measures 5x"]}}})")
+            .contains(R"("isError":true)"));
+    CHECK(host.allowCalls == 0);
+    CHECK(askCalls == 0);
+
+    // Denied deferred edit: allow() and ask() run once; stepState() and apply() never run.
+    REQUIRE(server.receive(kEdit).empty());
+    CHECK(host.allowCalls == 1);
+    CHECK(askCalls == 1);
+    CHECK(host.stepStateCalls == 0);
+    CHECK(host.applyCalls == 0);
+    REQUIRE(seenSteps.size() == 1);
+    CHECK(seenSteps.front() == "add-track electric-guitar");
+    const auto denied = server.answer(token, false);
+    CHECK(denied.contains(R"("isError":true)"));
+    CHECK(denied.contains("Permission denied"));
+    CHECK(host.allowCalls == 1);
+    CHECK(host.stepStateCalls == 0);
+    CHECK(host.applyCalls == 0);
+
+    // Approved deferred edit: allow() is not re-entered and execution runs exactly once.
+    REQUIRE(server.receive(kEdit).empty());
+    CHECK(host.allowCalls == 2);
+    CHECK(askCalls == 2);
+    CHECK(host.stepStateCalls == 0);
+    CHECK(host.applyCalls == 0);
+    const auto approved = server.answer(token, true);
+    CHECK(approved.contains(R"("isError":false)"));
+    CHECK(host.allowCalls == 2);
+    CHECK(host.stepStateCalls == 1);
+    CHECK(host.applyCalls == 1);
+    CHECK(host.doc.undoCount() == 1);
+
+    // Without an ask callback, McpServer still honors host.allow() == false.
+    chat::McpServer headless(host);
+    REQUIRE(headless.receive(kInit).contains("serverInfo"));
+    const auto refused = headless.receive(kEdit);
+    CHECK(refused.contains("Permission denied"));
+    CHECK(host.allowCalls == 3);
+    CHECK(host.applyCalls == 1);
+}
 } // namespace

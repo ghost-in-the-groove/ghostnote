@@ -192,7 +192,7 @@ Reply replyOf(std::expected<std::string, steps::Failure> reply) {
 }
 // No one step may allocate an unbounded number of new measures. Use the same
 // bound as the window's batch operations before handing the count to core.
-void checkGrowth(std::string_view line, const core::Song& song) {
+std::optional<std::size_t> parseMeasureGrowth(std::string_view line) {
     auto word = [&] {
         line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
         const auto token = line.substr(0, line.find(' '));
@@ -201,7 +201,7 @@ void checkGrowth(std::string_view line, const core::Song& song) {
     };
     const auto verb = word();
     if (verb != "insert-measures" && verb != "append-measures") {
-        return;
+        return std::nullopt;
     }
     if (verb == "insert-measures") {
         (void)word();
@@ -218,191 +218,295 @@ void checkGrowth(std::string_view line, const core::Song& song) {
             throw std::invalid_argument("Invalid measure count");
         }
     }
-    if (count > core::kMaxMeasureBatchCount ||
-        count + song.measureCount() > core::kMaxSongMeasures) {
+    if (count > core::kMaxMeasureBatchCount) {
         throw std::invalid_argument("Too many measures for a single edit");
     }
+    return count;
 }
-Reply edit(Host& host, ToolRequest& request, yyjson_val* args, bool asJson, std::size_t limit) {
-    auto* batch = member(args, "steps");
-    auto* help = member(args, "help");
-    if (help) {
-        if (batch) {
-            return {"Choose help or steps", true};
-        }
-        request.kind = Kind::Read;
-        if (!host.allow(request)) {
-            return {"Permission denied", true};
-        }
-        return stepHelp(text(help));
-    }
-    const auto count = yyjson_arr_size(batch);
-    if (!count || count > 512) {
-        return {"edit takes 1 to 512 steps", true};
-    }
-    bool needsSources = false;
-    auto it = yyjson_arr_iter_with(batch);
-    while (auto* value = yyjson_arr_iter_next(&it)) {
-        const auto line = text(value);
-        if (line.empty() || line.contains('\0') ||
-            line.find_first_not_of(' ') == std::string_view::npos) {
-            return {"Each step must be a nonempty string", true};
-        }
-        auto access = steps::stepAccess(line);
-        if (access.effect == steps::StepEffect::Save) {
-            return {"Use the file tool to save", true};
-        }
-        if (!access.path.empty()) {
-            request.kind = Kind::Files;
-            request.paths.push_back(std::move(access.path));
-        }
-        needsSources |= access.usesSources;
-    }
-    if (!host.allow(request)) {
-        return {"Permission denied", true};
-    }
-    const auto& original = host.song();
-    core::Document scratch(original);
-    auto state = host.stepState();
-    if (needsSources) {
-        state.sources = host.sources();
-    }
-    it = yyjson_arr_iter_with(batch);
-    std::size_t index = 0;
-    while (auto* value = yyjson_arr_iter_next(&it)) {
-        ++index;
-        const auto line = text(value);
-        try {
-            checkGrowth(line, scratch.song());
-            steps::runStep(scratch, line, state);
-            if (scratch.oldestRevision() != 0) {
-                return {"This edit exceeds the undo budget", true};
-            }
-        } catch (const steps::StepSyntaxError& e) {
-            return failure({.message = std::format("step {}: {}", index, e.what()),
-                            .hint = e.hint(),
-                            .valid = e.valid()});
-        } catch (const std::exception& e) {
-            return {std::format("step {}: {}", index, e.what()), true};
+Reply truncateReply(Reply reply, std::size_t limit) {
+    if (reply.text.size() > limit) {
+        const auto tail = std::format("\n{} bytes total; request a narrower range or more bytes",
+                                      reply.text.size());
+        if (reply.text.starts_with('{')) {
+            reply.text = R"({"truncated":true,"bytes":)" + std::to_string(reply.text.size()) + "}";
+        } else {
+            reply.text = prefix(reply.text, limit - tail.size()) + tail;
         }
     }
-    steps::SongChanges details;
-    auto result = steps::changesReply(asJson, original, scratch, state, limit, &details);
-    auto name = host.undoName();
-    const auto commands = scratch.undoCount();
-    if (asJson) {
-        result = R"({"changes":)" + result + R"(,"undoName":)" + (commands ? quote(name) : "null") +
-                 R"(,"warnings":[)";
-        for (std::size_t i = 0; i < state.warnings.size(); ++i) {
-            if (i) {
-                result += ',';
-            }
-            result += quote(state.warnings[i]);
-        }
-        result += "]}";
-    } else {
-        // Scratch history is private to this call. Report only the group a
-        // player can actually undo.
-        const auto pos = result.find("\nundo: ");
-        if (pos != std::string::npos) {
-            result.replace(pos, result.find('\n', pos + 1) - pos,
-                           "\nundo: " + (commands ? name : "-"));
-        }
-        for (const auto& warning : state.warnings) {
-            result += "warning: " + warning + '\n';
-        }
-    }
-    if (commands) {
-        auto group = std::make_unique<core::CommandGroup>(std::move(name), scratch.takeSteps());
-        host.apply(std::move(group), details.measures);
-    }
-    return {std::move(result)};
-}
-Reply dispatch(Host& host, std::string_view name, std::string_view arguments, std::size_t& limit) {
-    const auto tool = std::ranges::find(kTools, name, &Tool::name);
-    if (tool == kTools.end()) {
-        return {"Unknown tool", true};
-    }
-    auto doc = json::parse(arguments);
-    if (!doc || !yyjson_is_obj(yyjson_doc_get_root(doc.get()))) {
-        return {"Expected an object of tool arguments", true};
-    }
-    auto* args = yyjson_doc_get_root(doc.get());
-    validate(*tool, args);
-    ToolRequest request{tool->kind, name, arguments};
-    const auto bytes = number(args, "maxBytes", steps::kReplyBytes);
-    if (bytes < steps::kLeastReplyBytes || bytes > steps::kMostReplyBytes) {
-        return {"maxBytes must be 512 to 32768", true};
-    }
-    limit = bytes;
-    const bool asJson = yyjson_is_true(member(args, "json"));
-    if (name == "edit") {
-        return edit(host, request, args, asJson, limit);
-    }
-    if (name == "file" || name == "play") {
-        request.action = text(member(args, "action"));
-        if (request.action.empty()) {
-            return {"Missing action", true};
-        }
-    }
-    if (!host.allow(request)) {
-        return {"Permission denied", true};
-    }
-    if (name == "context") {
-        return {contextHeader(host) + "\n" + songSummary(host.song())};
-    }
-    if (name != "read" && name != "find") {
-        return host.window(name, arguments);
-    }
-    const auto& song = host.song();
-    steps::FindOptions opts;
-    auto& range = opts.range;
-    if (member(args, "first") || member(args, "last")) {
-        range.measures = {number(args, "first", 0),
-                          number(args, "last", song.measureCount() ? song.measureCount() - 1 : 0)};
-    }
-    if (auto* tracks = member(args, "tracks")) {
-        if (yyjson_arr_size(tracks) > song.trackCount()) {
-            return {"Too many tracks", true};
-        }
-        auto it = yyjson_arr_iter_with(tracks);
-        while (auto* track = yyjson_arr_iter_next(&it)) {
-            const auto index = number(track);
-            if (std::ranges::contains(range.tracks, index)) {
-                return {"Duplicate track", true};
-            }
-            range.tracks.push_back(index);
-        }
-    }
-    range.page = {.maxBytes = limit, .from = number(args, "from", 0)};
-    if (name == "read") {
-        return replyOf(steps::readReply(song, range, asJson));
-    }
-    opts.notes = text(member(args, "notes"));
-    opts.technique = text(member(args, "technique"));
-    opts.section = text(member(args, "section"));
-    opts.sections = yyjson_is_true(member(args, "sections"));
-    opts.issues = yyjson_is_true(member(args, "issues"));
-    return replyOf(steps::findReply(song, opts, asJson));
+    return reply;
 }
 } // namespace
-Reply callTool(Host& host, std::string_view name, std::string_view arguments) {
+
+PreparedCall::PreparedCall(ToolRequest request, std::string arguments,
+                           std::vector<std::string> steps, Payload payload, std::size_t limit,
+                           bool asJson) noexcept
+    : arguments_(std::move(arguments)), steps_(std::move(steps)), request_(std::move(request)),
+      payload_(std::move(payload)), limit_(limit), asJson_(asJson) {
+    syncViews();
+}
+
+PreparedCall::PreparedCall(PreparedCall&& other) noexcept
+    : arguments_(std::move(other.arguments_)), steps_(std::move(other.steps_)),
+      request_(std::move(other.request_)), payload_(std::move(other.payload_)),
+      limit_(other.limit_), asJson_(other.asJson_) {
+    syncViews();
+}
+
+PreparedCall& PreparedCall::operator=(PreparedCall&& other) noexcept {
+    if (this != &other) {
+        arguments_ = std::move(other.arguments_);
+        steps_ = std::move(other.steps_);
+        request_ = std::move(other.request_);
+        payload_ = std::move(other.payload_);
+        limit_ = other.limit_;
+        asJson_ = other.asJson_;
+        syncViews();
+    }
+    return *this;
+}
+
+void PreparedCall::syncViews() noexcept {
+    request_.arguments = arguments_;
+    request_.steps = steps_;
+}
+
+std::size_t PreparedCall::retainedBytes() const noexcept {
+    std::size_t total = request_.name.size() + arguments_.size() + request_.action.size();
+    for (const auto& path : request_.paths) {
+        total += path.size();
+    }
+    for (const auto& step : steps_) {
+        total += step.size();
+    }
+    return total;
+}
+
+Reply PreparedCall::execute(Host& host) const {
+    try {
+        Reply reply;
+        if (const auto* help = std::get_if<HelpArgs>(&payload_)) {
+            reply = stepHelp(help->section);
+        } else if (const auto* edit = std::get_if<EditArgs>(&payload_)) {
+            const auto& original = host.song();
+            core::Document scratch(original);
+            auto state = host.stepState();
+            if (edit->usesSources) {
+                state.sources = host.sources();
+            }
+            std::size_t growthIndex = 0;
+            for (std::size_t i = 0; i < steps_.size(); ++i) {
+                const auto index = i + 1;
+                const auto& line = steps_[i];
+                try {
+                    if (growthIndex < edit->growthCounts.size() &&
+                        edit->growthCounts[growthIndex].first == index) {
+                        const auto count = edit->growthCounts[growthIndex].second;
+                        if (count > core::kMaxSongMeasures ||
+                            scratch.song().measureCount() > core::kMaxSongMeasures - count) {
+                            throw std::invalid_argument("Too many measures for a single edit");
+                        }
+                        ++growthIndex;
+                    }
+                    steps::runStep(scratch, line, state);
+                    if (scratch.oldestRevision() != 0) {
+                        return truncateReply({"This edit exceeds the undo budget", true}, limit_);
+                    }
+                } catch (const steps::StepSyntaxError& e) {
+                    return truncateReply(
+                        failure({.message = std::format("step {}: {}", index, e.what()),
+                                 .hint = e.hint(),
+                                 .valid = e.valid()}),
+                        limit_);
+                } catch (const std::exception& e) {
+                    return truncateReply({std::format("step {}: {}", index, e.what()), true},
+                                         limit_);
+                }
+            }
+            steps::SongChanges details;
+            auto result = steps::changesReply(asJson_, original, scratch, state, limit_, &details);
+            auto name = host.undoName();
+            const auto commands = scratch.undoCount();
+            if (asJson_) {
+                result = R"({"changes":)" + result + R"(,"undoName":)" +
+                         (commands ? quote(name) : "null") + R"(,"warnings":[)";
+                for (std::size_t i = 0; i < state.warnings.size(); ++i) {
+                    if (i) {
+                        result += ',';
+                    }
+                    result += quote(state.warnings[i]);
+                }
+                result += "]}";
+            } else {
+                // Scratch history is private to this call. Report only the group a
+                // player can actually undo.
+                const auto pos = result.find("\nundo: ");
+                if (pos != std::string::npos) {
+                    result.replace(pos, result.find('\n', pos + 1) - pos,
+                                   "\nundo: " + (commands ? name : "-"));
+                }
+                for (const auto& warning : state.warnings) {
+                    result += "warning: " + warning + '\n';
+                }
+            }
+            if (commands) {
+                auto group =
+                    std::make_unique<core::CommandGroup>(std::move(name), scratch.takeSteps());
+                host.apply(std::move(group), details.measures);
+            }
+            reply = {std::move(result)};
+        } else if (request_.name == "context") {
+            reply = {contextHeader(host) + "\n" + songSummary(host.song())};
+        } else if (const auto* args = std::get_if<RangeArgs>(&payload_)) {
+            const auto& song = host.song();
+            if (args->tracks.size() > song.trackCount()) {
+                return truncateReply({"Too many tracks", true}, limit_);
+            }
+            steps::FindOptions opts;
+            auto& range = opts.range;
+            if (args->first || args->last) {
+                const auto lastFallback = song.measureCount() ? song.measureCount() - 1 : 0;
+                range.measures = {args->first.value_or(0), args->last.value_or(lastFallback)};
+            }
+            range.tracks = args->tracks;
+            range.page = {.maxBytes = limit_, .from = args->from};
+            if (request_.name == "read") {
+                reply = replyOf(steps::readReply(song, range, asJson_));
+            } else {
+                opts.notes = args->notes;
+                opts.technique = args->technique;
+                opts.section = args->section;
+                opts.sections = args->sections;
+                opts.issues = args->issues;
+                reply = replyOf(steps::findReply(song, opts, asJson_));
+            }
+        } else {
+            reply = host.window(request_.name, arguments_);
+        }
+        return truncateReply(std::move(reply), limit_);
+    } catch (const std::exception& error) {
+        return {prefix(error.what(), limit_), true};
+    }
+}
+
+std::expected<PreparedCall, Reply> prepareTool(std::string_view name, std::string arguments) {
     std::size_t limit = steps::kReplyBytes;
     try {
-        auto reply = dispatch(host, name, arguments, limit);
-        if (reply.text.size() > limit) {
-            const auto tail = std::format(
-                "\n{} bytes total; request a narrower range or more bytes", reply.text.size());
-            if (reply.text.starts_with('{')) {
-                reply.text =
-                    R"({"truncated":true,"bytes":)" + std::to_string(reply.text.size()) + "}";
-            } else {
-                reply.text = prefix(reply.text, limit - tail.size()) + tail;
-            }
+        const auto tool = std::ranges::find(kTools, name, &Tool::name);
+        if (tool == kTools.end()) {
+            return std::unexpected(Reply{"Unknown tool", true});
         }
-        return reply;
+        auto doc = json::parse(arguments);
+        if (!doc || !yyjson_is_obj(yyjson_doc_get_root(doc.get()))) {
+            return std::unexpected(Reply{"Expected an object of tool arguments", true});
+        }
+        auto* args = yyjson_doc_get_root(doc.get());
+        validate(*tool, args);
+        const auto bytes = number(args, "maxBytes", steps::kReplyBytes);
+        if (bytes < steps::kLeastReplyBytes || bytes > steps::kMostReplyBytes) {
+            return std::unexpected(Reply{"maxBytes must be 512 to 32768", true});
+        }
+        limit = bytes;
+        const bool asJson = yyjson_is_true(member(args, "json"));
+        ToolRequest request{tool->kind, tool->name, {}};
+        std::vector<std::string> parsedSteps;
+        PreparedCall::Payload payload;
+
+        if (tool->name == "edit") {
+            auto* batch = member(args, "steps");
+            auto* help = member(args, "help");
+            if (help) {
+                if (batch) {
+                    return std::unexpected(Reply{"Choose help or steps", true});
+                }
+                request.kind = Kind::Read;
+                payload = PreparedCall::HelpArgs{std::string(text(help))};
+            } else {
+                const auto count = yyjson_arr_size(batch);
+                if (!count || count > 512) {
+                    return std::unexpected(Reply{"edit takes 1 to 512 steps", true});
+                }
+                PreparedCall::EditArgs editArgs;
+                parsedSteps.reserve(count);
+                auto it = yyjson_arr_iter_with(batch);
+                std::size_t index = 0;
+                while (auto* value = yyjson_arr_iter_next(&it)) {
+                    ++index;
+                    const auto line = text(value);
+                    if (line.empty() || line.contains('\0') ||
+                        line.find_first_not_of(' ') == std::string_view::npos) {
+                        return std::unexpected(Reply{"Each step must be a nonempty string", true});
+                    }
+                    auto access = steps::stepAccess(line);
+                    if (access.effect == steps::StepEffect::Save) {
+                        return std::unexpected(Reply{"Use the file tool to save", true});
+                    }
+                    if (!access.path.empty()) {
+                        request.kind = Kind::Files;
+                        request.paths.push_back(std::move(access.path));
+                    }
+                    editArgs.usesSources |= access.usesSources;
+                    try {
+                        if (const auto growth = parseMeasureGrowth(line)) {
+                            editArgs.growthCounts.emplace_back(index, *growth);
+                        }
+                    } catch (const std::exception& e) {
+                        return std::unexpected(truncateReply(
+                            {std::format("step {}: {}", index, e.what()), true}, limit));
+                    }
+                    parsedSteps.emplace_back(line);
+                }
+                payload = std::move(editArgs);
+            }
+        } else if (tool->name == "file" || tool->name == "play") {
+            request.action = text(member(args, "action"));
+            if (request.action.empty()) {
+                return std::unexpected(Reply{"Missing action", true});
+            }
+        } else if (tool->name == "read" || tool->name == "find") {
+            PreparedCall::RangeArgs rangeArgs;
+            if (auto* first = member(args, "first")) {
+                rangeArgs.first = number(first);
+            }
+            if (auto* last = member(args, "last")) {
+                rangeArgs.last = number(last);
+            }
+            if (auto* tracks = member(args, "tracks")) {
+                rangeArgs.tracks.reserve(yyjson_arr_size(tracks));
+                auto it = yyjson_arr_iter_with(tracks);
+                while (auto* track = yyjson_arr_iter_next(&it)) {
+                    const auto index = number(track);
+                    if (std::ranges::contains(rangeArgs.tracks, index)) {
+                        return std::unexpected(Reply{"Duplicate track", true});
+                    }
+                    rangeArgs.tracks.push_back(index);
+                }
+            }
+            rangeArgs.from = number(args, "from", 0);
+            if (tool->name == "find") {
+                rangeArgs.notes = text(member(args, "notes"));
+                rangeArgs.technique = text(member(args, "technique"));
+                rangeArgs.section = text(member(args, "section"));
+                rangeArgs.sections = yyjson_is_true(member(args, "sections"));
+                rangeArgs.issues = yyjson_is_true(member(args, "issues"));
+            }
+            payload = std::move(rangeArgs);
+        }
+
+        return PreparedCall(std::move(request), std::move(arguments), std::move(parsedSteps),
+                            std::move(payload), limit, asJson);
     } catch (const std::exception& error) {
-        return {prefix(error.what(), limit), true};
+        return std::unexpected(Reply{prefix(error.what(), limit), true});
     }
+}
+
+Reply callTool(Host& host, std::string_view name, std::string_view arguments) {
+    auto prepared = prepareTool(name, std::string(arguments));
+    if (!prepared) {
+        return std::move(prepared.error());
+    }
+    if (!host.allow(prepared->request())) {
+        return {"Permission denied", true};
+    }
+    return prepared->execute(host);
 }
 } // namespace ghostnote::chat

@@ -13,6 +13,9 @@
 #include <QUrl>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <string>
+
 namespace {
 
 using namespace ghostnote;
@@ -35,16 +38,20 @@ TEST_CASE("chat: comparing a proposed passage never edits the live document") {
     app::ChatHost host(documents);
     host.beginTurn("Add a note");
     const auto revision = score.editRevision();
-    const auto preview = app::chatPreview(host, R"({"steps":["roll-add 0 0 0 E3 4 string 5"]})");
+    const std::array<std::string, 1> addNote{"roll-add 0 0 0 E3 4 string 5"};
+    const auto preview = app::chatPreview(host, addNote);
     REQUIRE_FALSE(preview.isEmpty());
     CHECK(preview["original"].toList().isEmpty());
     const auto notes = preview["proposal"].toList();
     REQUIRE(notes.size() == 1);
     CHECK(notes.front().toMap()["key"].toInt() == 52);
-    const auto written = app::chatPreview(host, R"({"steps":["write 0 0 4 6:0 6:2 6:3 6:5"]})");
+    const std::array<std::string, 1> writeRiff{"write 0 0 4 6:0 6:2 6:3 6:5"};
+    const auto written = app::chatPreview(host, writeRiff);
     CHECK(written["proposal"].toList().size() == 4);
-    CHECK(app::chatPreview(host, R"({"steps":["section 0 Intro"]})").isEmpty());
-    CHECK(app::chatPreview(host, R"({"steps":["save out.ghost"]})").isEmpty());
+    const std::array<std::string, 1> section{"section 0 Intro"};
+    const std::array<std::string, 1> save{"save out.ghost"};
+    CHECK(app::chatPreview(host, section).isEmpty());
+    CHECK(app::chatPreview(host, save).isEmpty());
     CHECK(score.editRevision() == revision);
     CHECK_FALSE(host.canUndoTurn());
 }

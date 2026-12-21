@@ -29,8 +29,7 @@ private:
     struct Call {
         std::string token;
         std::string id;
-        std::string name;
-        std::string arguments;
+        PreparedCall prepared;
         bool modern;
     };
     Host& host_;

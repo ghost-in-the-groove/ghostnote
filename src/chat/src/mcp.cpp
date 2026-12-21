@@ -5,7 +5,6 @@
 #include "json.hpp"
 
 #include <algorithm>
-#include <exception>
 #include <format>
 #include <utility>
 
@@ -103,49 +102,6 @@ struct Request {
                       true);
     }
 };
-
-// Forward one call only. The first run stops at allow if the player needs
-// to decide. A retry executes exactly the recorded tool and arguments.
-class Gate final : public Host {
-public:
-    Gate(Host& host, const McpServer::Ask* ask, std::string_view token)
-        : host_(host), ask_(ask), token_(token) {}
-    const core::Song& song() const override { return host_.song(); }
-    steps::StepState stepState() const override { return host_.stepState(); }
-    std::vector<core::Song> sources() const override { return host_.sources(); }
-    std::string undoName() const override { return host_.undoName(); }
-    std::string selection() const override { return host_.selection(); }
-    std::string viewName() const override { return host_.viewName(); }
-    bool allow(const ToolRequest& request) const override {
-        if (!ask_ || host_.allow(request)) {
-            return true;
-        }
-        waiting_ = !token_.empty() && (*ask_)(token_, request);
-        return false;
-    }
-    void apply(std::unique_ptr<core::Command> change,
-               std::span<const steps::MeasureSpan> measures) override {
-        host_.apply(std::move(change), measures);
-    }
-    Reply window(std::string_view name, std::string_view args) override {
-        return host_.window(name, args);
-    }
-    bool waiting() const { return waiting_; }
-
-private:
-    Host& host_;
-    const McpServer::Ask* ask_;
-    std::string_view token_;
-    mutable bool waiting_ = false;
-};
-
-Reply invoke(Host& host, std::string_view name, std::string_view args) {
-    try {
-        return callTool(host, name, args);
-    } catch (const std::exception& error) {
-        return {error.what(), true};
-    }
-}
 } // namespace
 
 McpServer::McpServer(Host& host, Ask ask) : host_(host), ask_(std::move(ask)) {}
@@ -165,8 +121,7 @@ std::string McpServer::answer(std::string_view id, bool allowOnce) {
     if (!allowOnce) {
         return request.tool({"Permission denied", true});
     }
-    Gate approved(host_, nullptr, {});
-    return request.tool(invoke(approved, call.name, call.arguments));
+    return request.tool(call.prepared.execute(host_));
 }
 
 std::string McpServer::receive(std::string_view line) {
@@ -251,24 +206,29 @@ std::string McpServer::receive(std::string_view line) {
         return request.error(-32602, "Expected tool name and object arguments");
     }
     auto args = arguments ? write(arguments) : std::string("{}");
-    if (!ask_) {
-        return request.tool(invoke(host_, name, args));
+    auto prepared = prepareTool(name, std::move(args));
+    if (!prepared) {
+        return request.tool(prepared.error());
     }
-    std::size_t retained = request.id.size() + name.size() + args.size();
+    if (host_.allow(prepared->request())) {
+        return request.tool(prepared->execute(host_));
+    }
+    if (!ask_) {
+        return request.tool({"Permission denied", true});
+    }
+    std::size_t retained = request.id.size() + prepared->retainedBytes();
     for (const auto& call : pending_) {
-        retained += call.id.size() + call.name.size() + call.arguments.size();
+        retained += call.id.size() + call.prepared.retainedBytes();
     }
     // Never use a peer-selected id as a local permission token. A delayed
     // click on a cancelled request must not approve a later reuse of its id.
     auto token = retained <= json::kMaxBytes && pending_.size() < 64 ? std::to_string(++next_)
                                                                      : std::string{};
-    Gate gate(host_, &ask_, token);
-    auto reply = invoke(gate, name, args);
-    if (gate.waiting()) {
-        pending_.push_back({std::move(token), std::move(request.id), std::string(name),
-                            std::move(args), request.modern});
+    if (!token.empty() && ask_(token, prepared->request())) {
+        pending_.push_back(
+            {std::move(token), std::move(request.id), std::move(*prepared), request.modern});
         return {};
     }
-    return request.tool(reply);
+    return request.tool({"Permission denied", true});
 }
 } // namespace ghostnote::chat

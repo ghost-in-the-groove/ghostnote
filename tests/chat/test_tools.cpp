@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/chat/tools.hpp>
+#include <ghostnote/core/measure_batch.hpp>
 
 #include "json.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -95,5 +96,94 @@ TEST_CASE("chat: file steps ask before running and help never edits") {
     CHECK(chat::callTool(host, "edit", R"({"steps":[],"help":"notes"})").error);
     CHECK(chat::callTool(host, "view", "{}").error);
     CHECK(chat::callTool(host, "file", R"({"action":"save","path":"other"})").error);
+}
+
+TEST_CASE("chat: prepareTool validates and classifies before execution", "[chat]") {
+    struct CountingHost final : chat::Host {
+        core::Document doc;
+        mutable int allows = 0;
+        int applies = 0;
+        const core::Song& song() const override { return doc.song(); }
+        bool allow(const chat::ToolRequest&) const override {
+            ++allows;
+            return false;
+        }
+        void apply(std::unique_ptr<core::Command> change,
+                   std::span<const steps::MeasureSpan>) override {
+            ++applies;
+            doc.execute(std::move(change));
+        }
+    } host;
+
+    CHECK_FALSE(chat::prepareTool("unknown", "{}"));
+    CHECK_FALSE(chat::prepareTool("read", "[").has_value());
+    CHECK_FALSE(chat::prepareTool("read", R"({"tracks":[0,0]})").has_value());
+    CHECK_FALSE(chat::prepareTool("file", "{}").has_value());
+    CHECK_FALSE(chat::prepareTool("edit", R"({"steps":[],"help":"notes"})").has_value());
+    CHECK_FALSE(chat::prepareTool("edit", R"({"steps":["save"]})").has_value());
+    auto badGrowth = chat::prepareTool("edit", R"({"steps":["append-measures 5x"]})");
+    REQUIRE_FALSE(badGrowth);
+    CHECK(badGrowth.error().text.find("step 1:") != std::string::npos);
+    CHECK_FALSE(chat::prepareTool("edit", R"({"steps":["append-measures +513"]})").has_value());
+
+    auto fileEdit = chat::prepareTool(
+        "edit", R"({"steps":["add-track electric-guitar","rig-load 0 some/file.gnrig"]})");
+    REQUIRE(fileEdit);
+    CHECK(fileEdit->kind() == chat::Kind::Files);
+    REQUIRE(fileEdit->request().paths.size() == 1);
+    CHECK(fileEdit->request().paths.front() == "some/file.gnrig");
+    CHECK(fileEdit->editSteps().size() == 2);
+
+    auto help = chat::prepareTool("edit", R"({"help":"notes"})");
+    REQUIRE(help);
+    CHECK(help->kind() == chat::Kind::Read);
+    CHECK(help->editSteps().empty());
+
+    // Moving a PreparedCall keeps its request views valid (including SSO arguments).
+    auto small = chat::prepareTool("read", R"({})");
+    REQUIRE(small);
+    auto movedSmall = std::move(*small);
+    CHECK(movedSmall.request().arguments == "{}");
+    CHECK(movedSmall.request().name == "read");
+
+    auto edit = chat::prepareTool(
+        "edit", R"({"steps":["\u0061dd-track electric-guitar","append-measures 2"]})");
+    REQUIRE(edit);
+    CHECK(edit->kind() == chat::Kind::Change);
+    REQUIRE(edit->editSteps().size() == 2);
+    CHECK(edit->editSteps()[0] == "add-track electric-guitar");
+    CHECK(edit->request().steps.size() == 2);
+    std::vector<chat::PreparedCall> queue;
+    queue.push_back(std::move(*edit));
+    CHECK(queue.front().request().steps.data() == queue.front().editSteps().data());
+    CHECK(queue.front().request().arguments.data() == queue.front().arguments().data());
+    const auto reply = queue.front().execute(host);
+    CHECK_FALSE(reply.error);
+    CHECK(host.allows == 0);
+    CHECK(host.applies == 1);
+    CHECK(host.doc.song().trackCount() == 1);
+    CHECK(host.doc.song().measureCount() == 2);
+}
+
+TEST_CASE("chat: growth limit is still enforced against the live song on execute", "[chat]") {
+    MemoryHost host;
+    auto grow = chat::prepareTool("edit", R"({"steps":["append-measures 10"]})");
+    REQUIRE(grow);
+    for (std::size_t i = 0; i < core::kMaxSongMeasures / core::kMaxMeasureBatchCount; ++i) {
+        auto batch =
+            chat::prepareTool("edit", R"({"steps":["append-measures )" +
+                                          std::to_string(core::kMaxMeasureBatchCount) + R"("]})");
+        REQUIRE(batch);
+        REQUIRE_FALSE(batch->execute(host).error);
+    }
+    const auto remaining = core::kMaxSongMeasures - host.song().measureCount();
+    if (remaining > 0) {
+        auto fill = chat::prepareTool("edit", R"({"steps":["append-measures )" +
+                                                  std::to_string(remaining) + R"("]})");
+        REQUIRE(fill);
+        REQUIRE_FALSE(fill->execute(host).error);
+    }
+    CHECK(grow->execute(host).error);
+    CHECK(host.song().measureCount() == core::kMaxSongMeasures);
 }
 } // namespace

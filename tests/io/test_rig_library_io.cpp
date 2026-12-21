@@ -136,6 +136,9 @@ TEST_CASE("rig library: the index there and back", "[io][rig][library]") {
     bad.error = "not a Ghostnote rig file (not a zip archive)";
     index.entries = {bad, good};
     const std::string text = io::serializeRigLibraryIndex(index);
+    CHECK_FALSE(text.empty());
+    CHECK(text.back() != '\n');
+    CHECK(text.find(R"("format":"ghostnote-rig-library")") != std::string::npos);
     const auto parsed = io::parseRigLibraryIndex(text);
     REQUIRE(parsed.has_value());
     CHECK(*parsed == index);
@@ -144,16 +147,41 @@ TEST_CASE("rig library: the index there and back", "[io][rig][library]") {
     CHECK_FALSE(io::parseRigLibraryIndex("[1,2]").has_value());
     CHECK_FALSE(io::parseRigLibraryIndex(R"({"format":"other"})").has_value());
     CHECK_FALSE(
-        io::parseRigLibraryIndex(
-            R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":"../x.ghostrig","size":1,"modified":1}]})")
-            .has_value());
+        io::parseRigLibraryIndex(R"({"format":"ghostnote-rig-library","rigs":[]})").has_value());
+    CHECK_FALSE(io::parseRigLibraryIndex(
+                    R"({"format":"ghostnote-rig-library","formatVersion":99,"rigs":[]})")
+                    .has_value());
+    CHECK_FALSE(io::parseRigLibraryIndex(R"({"format":"ghostnote-rig-library","formatVersion":1})")
+                    .has_value());
+    CHECK_FALSE(io::parseRigLibraryIndex(
+                    R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":{}})")
+                    .has_value());
+    CHECK_FALSE(io::parseRigLibraryIndex(
+                    R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[42]})")
+                    .has_value());
+    for (const std::string_view badFile : {"", ".", "..", "../x.ghostrig", R"(sub\x.ghostrig)"}) {
+        CHECK_FALSE(
+            io::parseRigLibraryIndex(
+                std::string(
+                    R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":")") +
+                std::string(badFile) + R"(","size":1,"modified":1}]})")
+                .has_value());
+    }
     CHECK_FALSE(
         io::parseRigLibraryIndex(
             R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":"a.ghostrig","size":1,"modified":1},{"file":"a.ghostrig","size":1,"modified":1}]})")
             .has_value());
     CHECK_FALSE(
         io::parseRigLibraryIndex(
+            R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":"a.ghostrig"}]})")
+            .has_value());
+    CHECK_FALSE(
+        io::parseRigLibraryIndex(
             R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":"a.ghostrig","size":1,"modified":1,"style":"loud"}]})")
+            .has_value());
+    CHECK_FALSE(
+        io::parseRigLibraryIndex(
+            R"({"format":"ghostnote-rig-library","formatVersion":1,"rigs":[{"file":"a.ghostrig","size":1,"modified":1,"gain":"extreme"}]})")
             .has_value());
 }
 

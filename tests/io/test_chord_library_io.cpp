@@ -90,16 +90,33 @@ TEST_CASE("Chord library IO refuses a bad file and skips a bad item", "[io][chor
     CHECK_FALSE(io::parseChordLibraryJson(R"({"formatVersion":999,"items":[]})").has_value());
     CHECK_FALSE(io::parseChordLibraryJson(R"({"version":1,"items":[]})").has_value());
     CHECK_FALSE(io::parseChordLibraryJson(R"([1,2,3])").has_value());
+    CHECK_FALSE(io::parseChordLibraryJson(R"({"formatVersion":1,"items":{}})").has_value());
+    CHECK_FALSE(
+        io::parseChordLibraryJson(R"({"formatVersion":1,"builtinFavourites":"bad","items":[]})")
+            .has_value());
+    CHECK_FALSE(
+        io::parseChordLibraryJson(R"({"formatVersion":1,"builtinFavourites":[1],"items":[]})")
+            .has_value());
+
+    const auto withoutItems =
+        io::parseChordLibraryJson(R"({"formatVersion":1,"builtinFavourites":["builtin:c-open"]})");
+    REQUIRE(withoutItems.has_value());
+    CHECK(withoutItems->problems.empty());
+    CHECK(withoutItems->library.personalItems().empty());
+    CHECK(withoutItems->library.builtinFavouriteIds() ==
+          std::vector<std::string>{"builtin:c-open"});
 
     const auto parsed = io::parseChordLibraryJson(R"({"formatVersion": 1, "items": [
         {"name": "Nonsense", "chordSymbol": "Qzz"},
         {"name": "Mine", "chordSymbol": "C", "relativeFrets": [0, 3, 2, 0, 1, 0]},
-        {"chordSymbol": "D"}
+        {"chordSymbol": "D"},
+        123
     ]})");
     REQUIRE(parsed.has_value());
     REQUIRE(parsed->library.personalItems().size() == 1);
     CHECK(parsed->library.personalItems()[0].name == "Mine");
-    REQUIRE(parsed->problems.size() == 2);
+    REQUIRE(parsed->problems.size() == 3);
     CHECK(parsed->problems[0].starts_with("Entry 1 ('Nonsense'): "));
     CHECK(parsed->problems[1].starts_with("Entry 3: "));
+    CHECK(parsed->problems[2] == "Entry 4: it is not an object");
 }

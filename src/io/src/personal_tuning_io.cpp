@@ -3,7 +3,6 @@
 
 #include "personal_library_json.hpp"
 
-#include <cstddef>
 #include <format>
 #include <optional>
 #include <string>
@@ -14,7 +13,11 @@ namespace ghostnote::io {
 
 namespace {
 
-constexpr std::string_view kWhat = "personal tunings";
+constexpr detail::PersonalLibraryJsonSpec kTuningsSpec{
+    .what = "personal tunings",
+    .version = kPersonalTuningsFormatVersion,
+    .entriesKey = "tunings",
+};
 
 // The preset an entry holds, or why it cannot be taken.
 std::expected<core::TuningPresetEntry, std::string> readEntry(yyjson_val* item) {
@@ -62,46 +65,27 @@ std::string serializePersonalTuningsJson(const core::PersonalTuningLibrary& libr
     yyjson_mut_doc* doc = writer.doc.get();
     for (const core::TuningPresetEntry& entry : library.personalPresets()) {
         yyjson_mut_val* obj = yyjson_mut_obj(doc);
-        yyjson_mut_obj_add_strncpy(doc, obj, "id", entry.id.data(), entry.id.size());
-        yyjson_mut_obj_add_strncpy(doc, obj, "name", entry.name.data(), entry.name.size());
-        const std::string_view family = core::nameOf(entry.family);
-        yyjson_mut_obj_add_strncpy(doc, obj, "family", family.data(), family.size());
+        detail::addJsonString(doc, obj, "id", entry.id);
+        detail::addJsonString(doc, obj, "name", entry.name);
+        detail::addJsonString(doc, obj, "family", core::nameOf(entry.family));
         yyjson_mut_obj_add_int(doc, obj, "stringCount", entry.stringCount());
-        const std::string_view order = core::nameOf(entry.stringOrder);
-        yyjson_mut_obj_add_strncpy(doc, obj, "stringOrder", order.data(), order.size());
-        const std::string openStrings = entry.tuning.toString();
-        yyjson_mut_obj_add_strncpy(doc, obj, "openStrings", openStrings.data(), openStrings.size());
+        detail::addJsonString(doc, obj, "stringOrder", core::nameOf(entry.stringOrder));
+        detail::addJsonString(doc, obj, "openStrings", entry.tuning.toString());
         yyjson_mut_arr_append(writer.entries, obj);
     }
     return detail::finishPersonalLibraryJson(writer);
 }
 
 std::expected<PersonalTuningsLoad, std::string> parsePersonalTuningsJson(std::string_view json) {
-    auto parsed =
-        detail::parsePersonalLibraryJson(json, kWhat, kPersonalTuningsFormatVersion, "tunings");
-    if (!parsed) {
-        return std::unexpected(std::move(parsed.error()));
-    }
-    PersonalTuningsLoad load;
-    if (parsed->entries == nullptr) {
-        return load;
-    }
-    std::size_t index = 0;
-    yyjson_arr_iter iter = yyjson_arr_iter_with(parsed->entries);
-    while (yyjson_val* item = yyjson_arr_iter_next(&iter)) {
-        std::expected<core::TuningPresetEntry, std::string> entry = readEntry(item);
-        std::optional<std::string> refused;
-        if (entry) {
-            refused = load.library.addLoadedEntry(std::move(*entry));
-        } else {
-            refused = std::move(entry.error());
-        }
-        if (refused) {
-            load.problems.push_back(detail::entryProblem(index, item, *refused));
-        }
-        ++index;
-    }
-    return load;
+    return detail::parsePersonalLibrary(
+        json, kTuningsSpec, [] { return PersonalTuningsLoad{}; },
+        [](PersonalTuningsLoad& load, yyjson_val* item) -> std::optional<std::string> {
+            std::expected<core::TuningPresetEntry, std::string> entry = readEntry(item);
+            if (!entry) {
+                return std::move(entry.error());
+            }
+            return load.library.addLoadedEntry(std::move(*entry));
+        });
 }
 
 std::expected<void, std::string>
@@ -112,14 +96,8 @@ savePersonalTuningsFile(const std::filesystem::path& path,
 
 std::expected<PersonalTuningsLoad, std::string>
 loadPersonalTuningsFile(const std::filesystem::path& path) {
-    auto text = readPersonalLibraryFile(path);
-    if (!text) {
-        return std::unexpected(std::move(text.error()));
-    }
-    if (!*text) {
-        return PersonalTuningsLoad{};
-    }
-    return parsePersonalTuningsJson(**text);
+    return detail::loadPersonalLibraryFile(
+        path, [] { return PersonalTuningsLoad{}; }, parsePersonalTuningsJson);
 }
 
 } // namespace ghostnote::io

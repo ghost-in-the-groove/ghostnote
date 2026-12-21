@@ -191,6 +191,7 @@ public:
     [[nodiscard]] bool fits(const TrackLayers& layers) const noexcept;
 
     void noteOn(int key, int velocity, Touch touch) noexcept override;
+    void noteOnString(int key, int velocity, Touch touch, int string) noexcept override;
     void noteOff(int key) noexcept override;
     void glide(int key, double cents, double seconds) noexcept override;
     void legato(int key, double cents, int velocity) noexcept override;
@@ -280,14 +281,18 @@ private:
     // The same held (holdLevels(), holdPosition()): not a number for none.
     std::vector<std::atomic<double>> heldLevels_;
     std::vector<std::atomic<double>> heldHands_;
-    std::vector<Gain> gains_;              // by rig then member
-    std::vector<Bend> bends_;              // by key
-    std::vector<std::uint8_t> held_;       // by key: whether its note is held
-    std::vector<std::uint8_t> velocities_; // by key: its note's velocity
-    std::vector<Touch> touches_;           // by key: how it was struck
-    std::vector<float> scratchLeft_;       // a grid's frames
-    std::vector<float> scratchRight_;      // a grid's frames, when stereo
-    std::vector<float> gainFrames_;        // a grid's frames
+    std::vector<Gain> gains_;        // by rig then member
+    std::vector<Bend> bends_;        // by key
+    std::vector<std::uint8_t> held_; // by key: whether its note is held
+    struct Strike {
+        std::uint8_t velocity = 0;
+        Touch touch = Touch::Normal;
+        std::int8_t string = 0;
+    };
+    std::vector<Strike> strikes_;     // by key, for layers joining a held note
+    std::vector<float> scratchLeft_;  // a grid's frames
+    std::vector<float> scratchRight_; // a grid's frames, when stereo
+    std::vector<float> gainFrames_;   // a grid's frames
     double rate_;
     bool stereo_ = false;
     std::int64_t frame_ = 0;     // the song's frame of the next render

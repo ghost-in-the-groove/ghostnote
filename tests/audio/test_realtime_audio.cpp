@@ -1295,3 +1295,34 @@ TEST_CASE("Player realtime: a rig's knob dragged on one thread while another ren
     CHECK(heard);
     CHECK(finite.load());
 }
+
+TEST_CASE("Player realtime: a level-mode gate filters its trigger without allocations or locks",
+          "[audio][realtime][player][rig][gate]") {
+    namespace core = ghostnote::core;
+    using GateP = core::GateParameter;
+    Song song = builtinSong();
+    core::Effect gate = core::Effect::of(core::EffectKind::Gate);
+    gate.values[GateP::kMode] = static_cast<double>(core::GateMode::Level);
+    gate.values[GateP::kThreshold] = -50.0;
+    gate.values[GateP::kHysteresis] = 6.0;
+    gate.values[GateP::kAttack] = 1.0;
+    gate.values[GateP::kHold] = 20.0;
+    gate.values[GateP::kRelease] = 50.0;
+    gate.values[GateP::kRange] = -80.0;
+    core::Rig rig{.id = 1,
+                  .name = "Rig",
+                  .blocks = {{.id = 1, .effect = gate, .from = {core::RigCable::ofInput()}}},
+                  .nextBlock = 2};
+    song.setRigs(1, {rig});
+    const Sequence sequence(song);
+    Player player(kRate, kMaxBlockFrames);
+    player.load(song, sequence);
+    std::vector<float> left(1024, 0.0f);
+    std::vector<float> right(1024, 0.0f);
+    player.play();
+    const float peak = renderBlocksRealtime(player, left, right, 9600, 256);
+    CHECK(peak > 0.001f);
+    player.seek(0.0);
+    const float afterSeek = renderBlocksRealtime(player, left, right, 4800, 256);
+    CHECK(afterSeek > 0.001f);
+}

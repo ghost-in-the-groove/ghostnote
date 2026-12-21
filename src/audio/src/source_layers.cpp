@@ -321,8 +321,7 @@ LayeredSound::LayeredSound(std::vector<std::unique_ptr<TrackSound>> sounds,
     : levels_(layers.rigs.size() * layers.members.size()), hands_(layers.pedals.size()),
       heldLevels_(layers.rigs.size() * layers.members.size()), heldHands_(layers.pedals.size()),
       gains_(layers.rigs.size() * layers.members.size()), bends_(kKeys), held_(kKeys, 0),
-      velocities_(kKeys, 0), touches_(kKeys, Touch::Normal),
-      scratchLeft_(static_cast<std::size_t>(kGrid), 0.0f),
+      strikes_(kKeys), scratchLeft_(static_cast<std::size_t>(kGrid), 0.0f),
       gainFrames_(static_cast<std::size_t>(kGrid), 0.0f), rate_(sampleRate) {
     const std::size_t count = layers.members.size();
     for (std::vector<std::atomic<double>>* held : {&heldLevels_, &heldHands_}) {
@@ -549,7 +548,7 @@ void LayeredSound::strike(Member& m, int key) noexcept {
         return;
     }
     const auto k = static_cast<std::size_t>(key);
-    m.sound->noteOn(struck, velocities_[k], touches_[k]);
+    m.sound->noteOnString(struck, strikes_[k].velocity, strikes_[k].touch, strikes_[k].string);
     if (const double cents = bendAt(key, frame_) + rest(m, false); cents != 0.0) {
         m.sound->glide(struck, cents, 0.0);
     }
@@ -565,13 +564,18 @@ void LayeredSound::strike(Member& m, int key) noexcept {
 }
 
 void LayeredSound::noteOn(int key, int velocity, Touch touch) noexcept {
+    noteOnString(key, velocity, touch, 0);
+}
+
+void LayeredSound::noteOnString(int key, int velocity, Touch touch, int string) noexcept {
     if (!validKey(key)) {
         return;
     }
     const auto k = static_cast<std::size_t>(key);
     held_[k] = 1;
-    velocities_[k] = static_cast<std::uint8_t>(std::clamp(velocity, 0, core::kMidiMax));
-    touches_[k] = touch;
+    strikes_[k] = {.velocity = static_cast<std::uint8_t>(core::clampMidi(velocity)),
+                   .touch = touch,
+                   .string = static_cast<std::int8_t>(core::clampMidi(string))};
     bends_[k] = {.start = frame_};
     for (Member& m : members_) {
         if (m.awake) {
@@ -623,7 +627,7 @@ void LayeredSound::legato(int key, double cents, int velocity) noexcept {
     }
     const auto k = static_cast<std::size_t>(key);
     held_[k] = 1;
-    velocities_[k] = static_cast<std::uint8_t>(std::clamp(velocity, 0, core::kMidiMax));
+    strikes_[k].velocity = static_cast<std::uint8_t>(core::clampMidi(velocity));
     bends_[k] = {.from = cents, .to = cents, .start = frame_};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {

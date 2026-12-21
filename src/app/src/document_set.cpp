@@ -150,7 +150,7 @@ void DocumentSet::newSong(const QString& presetId) {
 void DocumentSet::pasteTablature() {
     const QString text = QGuiApplication::clipboard()->text();
     if (text.trimmed().isEmpty()) {
-        emit failed(tr("The clipboard holds no text."));
+        emit failed(tr("Nothing was pasted. Copy tablature as text, then paste it here."));
         return;
     }
     openTablature(text);
@@ -314,7 +314,8 @@ void DocumentSet::saveTo(ScoreDocument* document, const QUrl& file) {
     const int other = indexOfFile(destination);
     if (other >= 0 && other != index) {
         cancelSavePath(document);
-        emit failed(tr("This file is already in use by another tab."));
+        emit failed(tr("This song was not saved. Another tab uses that file. Choose Save as and "
+                       "pick a different name."));
         return;
     }
     Entry& entry = entries_[static_cast<std::size_t>(index)];
@@ -447,9 +448,12 @@ void DocumentSet::statusChanged(ScoreDocument* document) {
         return;
     }
     // A file that did not open, or text without tablature: its song goes again.
-    emit failed(pasting ? tr("Pasted text: %1").arg(document->errorMessage())
-                        : tr("%1: %2").arg(QFileInfo(opening.toLocalFile()).fileName(),
-                                           document->errorMessage()));
+    emit failed(
+        pasting ? tr("Pasted text: %1. Copy the full tablature, including the string lines, and "
+                     "try again.")
+                      .arg(document->errorMessage())
+                : tr("%1: %2. Check the file and open it again. Other tabs are unchanged.")
+                      .arg(QFileInfo(opening.toLocalFile()).fileName(), document->errorMessage()));
     close(row);
 }
 

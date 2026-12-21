@@ -15,6 +15,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "caret_editor.hpp"
 #include "dynamics_lane.hpp"
 #include "dynamics_lane_item.hpp"
 #include "lower_panel.hpp"
@@ -43,6 +44,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <vector>
 
 namespace {
@@ -81,6 +83,7 @@ using ghostnote::core::Dynamic;
 using ghostnote::core::Entry;
 using ghostnote::core::Finger;
 using ghostnote::core::Fraction;
+using ghostnote::core::FretPosition;
 using ghostnote::core::Harmonic;
 using ghostnote::core::HarmonicKind;
 using ghostnote::core::Instrument;
@@ -489,4 +492,281 @@ TEST_CASE("Piano roll roadmap: song-driven setup, string/fret choice, and preser
     CHECK(restored.isShown(QStringLiteral("volume")));
     CHECK(restored.height(QStringLiteral("volume")) == 112);
     (void)baseline;
+}
+
+TEST_CASE("Piano roll roadmap: opens on caret notes zoomed to range and takes all song context",
+          "[app][lower][piano_roll]") {
+    using ghostnote::app::notesLaneInitialView;
+    using ghostnote::app::NotesLaneInitialView;
+    using ghostnote::core::TimeSignature;
+
+    Song song;
+    // Track 0: guitar with custom tuning (Drop D) and capo 2, narrow range (D3..G3).
+    Staff guitarStaff(Clef::Treble8vb, Tuning::preset("drop-d"), 2);
+    song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                        {guitarStaff}));
+    // Track 1: keyboard with wide 3-octave range (C3..C6) and caret on E4 (64).
+    song.addTrack(
+        Track("Keys", Instrument{.name = "Keys", .kind = InstrumentKind::Keyboard}, {Staff{}}));
+    // Track 2: percussion with 2 active kit pieces.
+    song.addTrack(Track("Drums", Instrument{.name = "Drums", .kind = InstrumentKind::Percussion},
+                        {Staff{Clef::Percussion}}));
+    song.appendMeasures(2);
+    song.measureHeader(0).keySignature = KeySignature(3, KeyMode::Major); // A major
+    song.measureHeader(1).keySignature = KeySignature(3, KeyMode::Major);
+    song.measureHeader(0).timeSignature = TimeSignature(6, 8);
+    song.measureHeader(1).timeSignature = TimeSignature(6, 8);
+
+    // Track 0 notes: MIDI 52..57 (6 semitones) with PP dynamic in force.
+    {
+        Note n0{.pitch = Pitch::fromMidi(52), .position = FretPosition{.string = 5, .fret = 5}};
+        n0.effects.dynamic = Dynamic::PP;
+        Note n1{.pitch = Pitch::fromMidi(57), .position = FretPosition{.string = 4, .fret = 5}};
+        n1.effects.dynamic = Dynamic::PP;
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            Beat{.duration = Duration(NoteValue::Quarter, 1), .notes = {n0}},
+            Beat{.duration = Duration(NoteValue::Quarter, 1), .notes = {n1}},
+        };
+    }
+    // Track 1 notes: wide range C3 (48) .. C6 (84), caret on E4 (64).
+    song.track(1).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Quarter, 1),
+             .notes = {Note{.pitch = Pitch::fromMidi(48)}}},
+        Beat{.duration = Duration(NoteValue::Quarter, 1),
+             .notes = {Note{.pitch = Pitch::fromMidi(84)}}},
+    };
+    song.track(1).staff(0).measure(1).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Quarter, 1),
+             .notes = {Note{.pitch = Pitch::fromMidi(64)}}},
+    };
+    // Track 2 drums: kick (36) and snare (38).
+    song.track(2).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Quarter, 1),
+             .notes = {Note{.pitch = Pitch::fromMidi(36)}}},
+        Beat{.duration = Duration(NoteValue::Quarter, 1),
+             .notes = {Note{.pitch = Pitch::fromMidi(38)}}},
+    };
+
+    const Sequence seq(song);
+    constexpr double kViewH = 180.0;
+
+    // 1. Narrow range zooms in above default 14px and keeps full range inside viewport.
+    const std::vector<PitchRow> guitarRows =
+        notesLaneRows(seq, song, 0, song.measureHeader(0).keySignature, false);
+    const NotesLaneInitialView narrowView = notesLaneInitialView(guitarRows, kViewH, 52, seq, 0);
+    CHECK(narrowView.rowHeight > 14.0);
+    CHECK(narrowView.rowHeight <= 22.0);
+    const auto rowOf = [&](const std::vector<PitchRow>& r, int key) {
+        return static_cast<int>(std::ranges::find(r, key, &PitchRow::key) - r.begin());
+    };
+    const int gLowRow = rowOf(guitarRows, 57);
+    const int gHighRow = rowOf(guitarRows, 52);
+    CHECK(static_cast<double>(gLowRow) * narrowView.rowHeight >= narrowView.scrollY);
+    CHECK(static_cast<double>(gHighRow + 1) * narrowView.rowHeight <= narrowView.scrollY + kViewH);
+
+    // 2. Wide range zooms out to minimum readable rowHeight and centres on caret's focus note.
+    const std::vector<PitchRow> keysRows =
+        notesLaneRows(seq, song, 1, song.measureHeader(1).keySignature, false);
+    const NotesLaneInitialView wideView = notesLaneInitialView(keysRows, kViewH, 64, seq, 1);
+    CHECK(wideView.rowHeight == 8.0);
+    const int caretRow = rowOf(keysRows, 64);
+    const double caretCenterY =
+        (static_cast<double>(caretRow) + 0.5) * wideView.rowHeight - wideView.scrollY;
+    CHECK(caretCenterY >= 0.0);
+    CHECK(caretCenterY <= kViewH);
+    CHECK(std::abs(caretCenterY - kViewH * 0.5) <= wideView.rowHeight);
+
+    // 3. Drums: shows only played kit pieces and zooms to fit them.
+    const std::vector<PitchRow> drumRows =
+        notesLaneRows(seq, song, 2, song.measureHeader(0).keySignature, false);
+    REQUIRE(drumRows.size() == 2);
+    const NotesLaneInitialView drumView = notesLaneInitialView(drumRows, kViewH, 36, seq, 2);
+    CHECK(drumView.rowHeight == 22.0);
+    CHECK(drumView.scrollY == 0.0);
+
+    // 4. End-to-end in NotesLaneView + ScoreDocument: opening applies range zoom, takes time
+    // signature / key / dynamic / tuning+capo, and closing+reopening re-centres on moved caret.
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setMeasureCount(2);
+    doc.setTimeSignatureFrom(0, 6, 8);
+    doc.setKeySignatureFrom(0, 3, false);
+    REQUIRE(doc.setTrackTuning(0, QStringLiteral("D2 A2 D3 G3 B3 E4"), 2, false) >= 0);
+    REQUIRE(loaded.laidOut());
+    // Add two notes 10 semitones apart (MIDI 57..67) inside 6/8 (length 3/4) so range fits.
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 57);
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 4, 67);
+    REQUIRE(loaded.laidOut());
+    loaded.editor.setDynamic(static_cast<int>(Dynamic::PP));
+    REQUIRE(loaded.laidOut());
+    // A new note added in the roll inherits the PP dynamic in force.
+    doc.addRollNoteAt(0, 0, 0, 0, 1, 2, 64);
+    REQUIRE(loaded.laidOut());
+    {
+        const Voice& v0 = doc.song()->track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() >= 3);
+        CHECK(v0.beats.back().notes[0].pitch.midiNumber() == 64);
+        CHECK(v0.beats.back().notes[0].effects.dynamic == Dynamic::PP);
+    }
+
+    QQuickWindow window;
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(640.0);
+    axis.showWholeSong();
+
+    NotesLaneView notesView(window.contentItem());
+    notesView.setSize(QSizeF(640.0, 180.0));
+    notesView.setTrackHues({QVariant::fromValue(QColor(0x17, 0x8f, 0x86))});
+    notesView.setAxis(&axis);
+    notesView.setDocument(&doc);
+    notesView.setVisible(true);
+    paintItem(notesView, 640, 180);
+
+    // 11-row span (+2 pad = 13) in 180px -> ~13.85px, distinct from hardcoded 14px, both endpoints
+    // visible.
+    CHECK(notesView.rowHeight() < 14.0);
+    CHECK(notesView.rowHeight() >= 8.0);
+    const auto viewRowOf = [&](int key) {
+        return static_cast<int>(std::ranges::find(notesView.rows(), key, &PitchRow::key) -
+                                notesView.rows().begin());
+    };
+    CHECK(static_cast<double>(viewRowOf(67)) * notesView.rowHeight() >= notesView.scrollY());
+    CHECK(static_cast<double>(viewRowOf(57) + 1) * notesView.rowHeight() <=
+          notesView.scrollY() + notesView.height());
+
+    // Closing, adding a high note in measure 1, and reopening centres & zooms to new range.
+    notesView.setVisible(false);
+    doc.addRollNoteAt(0, 0, 1, 0, 0, 1, 81);
+    REQUIRE(loaded.laidOut());
+    notesView.setVisible(true);
+    paintItem(notesView, 640, 180);
+    CHECK(notesView.rowHeight() == 8.0);
+    const int highCaretRow = viewRowOf(81);
+    const double highCaretY =
+        (static_cast<double>(highCaretRow) + 0.5) * notesView.rowHeight() - notesView.scrollY();
+    CHECK(highCaretY >= 0.0);
+    CHECK(highCaretY <= notesView.height());
+}
+
+TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal message, and undo",
+          "[app][lower][piano_roll]") {
+    using ghostnote::core::BendForm;
+    using ghostnote::core::PickStroke;
+    using ghostnote::core::Strum;
+
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.setMeasureCount(2);
+    REQUIRE(loaded.laidOut());
+
+    // 1. Moving a whole chord beat (all notes selected) preserves strum, whammy bar, text, lyrics,
+    //    and note techniques, and undo brings the original song back.
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 64); // string 1 open E4
+    doc.addRollNoteAt(0, 0, 0, 0, 0, 1, 59); // string 2 open B3
+    REQUIRE(loaded.laidOut());
+    loaded.editor.setStrum(static_cast<int>(Strum::Down));
+    loaded.editor.setWhammy(static_cast<int>(BendForm::BendRelease), -300);
+    loaded.editor.setPickStroke(static_cast<int>(PickStroke::Down));
+    loaded.editor.setBeatText(QStringLiteral("Chorus"));
+    loaded.editor.setVerse(0, 0, QStringLiteral("go_"));
+    loaded.editor.setChordSymbol(QStringLiteral("Em"));
+    loaded.editor.toggleGraceNote();
+    loaded.editor.setFingering(static_cast<int>(Finger::Middle));
+    loaded.editor.setAccent(static_cast<int>(Accent::Accent));
+    REQUIRE(loaded.laidOut());
+    const Song beforeChordMove = *doc.song();
+    doc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    doc.selectRollNote(0, 0, 0, 0, 0, 1, false, true);
+    REQUIRE(doc.rollSelectionCount() == 2);
+
+    doc.moveRollNote(0, 0, 0, 0, 0, 0, 0, 1, 4, 64);
+    REQUIRE(loaded.laidOut());
+    {
+        const Voice& v0 = doc.song()->track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() >= 2);
+        CHECK(v0.beats[0].isRest());
+        CHECK(v0.beats[0].effects.strum == Strum::None);
+        CHECK(v0.beats[0].effects.whammyBar.isEmpty());
+        CHECK_FALSE(v0.beats[0].text);
+        CHECK_FALSE(v0.beats[0].lyrics);
+
+        const Beat& moved = v0.beats[1];
+        CHECK(moved.notes.size() == 2);
+        CHECK(moved.effects.strum == Strum::Down);
+        CHECK_FALSE(moved.effects.whammyBar.isEmpty());
+        CHECK(moved.effects.pickStroke == PickStroke::Down);
+        REQUIRE(moved.text);
+        CHECK(*moved.text == "Chorus");
+        REQUIRE(moved.lyrics);
+        CHECK((*moved.lyrics)[0].text == "go");
+        CHECK((*moved.lyrics)[0].extend);
+        REQUIRE(moved.chord);
+        CHECK(moved.chord->name == "Em");
+        CHECK(moved.graces.size() == 1);
+        const Note& movedB3 = moved.notes[1]; // string 2 (B3) had caret when fingering/accent set
+        CHECK(movedB3.effects.fingering == Finger::Middle);
+        CHECK(movedB3.effects.accent == Accent::Accent);
+    }
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    CHECK(*doc.song() == beforeChordMove);
+
+    // 2. Natural harmonic moved to a fret without one is reported via editFailed rather than
+    //    silently dropped, leaves the harmonic intact, and undo stays clean.
+    SongToEdit harmLoaded("new");
+    ScoreDocument& harmDoc = harmLoaded.score;
+    // Place D4 (62) on string 4 (D3 = 50, fret 12) and apply natural harmonic.
+    harmDoc.addRollNoteAt(0, 0, 0, 0, 0, 1, 62);
+    REQUIRE(harmLoaded.laidOut());
+    while (
+        harmDoc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].position->string <
+        4) {
+        harmDoc.shiftRollString(false);
+        REQUIRE(harmLoaded.laidOut());
+    }
+    REQUIRE(harmDoc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0].position ==
+            FretPosition{.string = 4, .fret = 12});
+    harmLoaded.editor.setHarmonic(static_cast<int>(HarmonicKind::Natural));
+    REQUIRE(harmLoaded.laidOut());
+
+    QString lastFailure;
+    int failures = 0;
+    QObject::connect(&harmDoc, &ScoreDocument::editFailed, &harmDoc, [&](const QString& msg) {
+        ++failures;
+        lastFailure = msg;
+    });
+
+    const Song beforeRefusedHarmonic = *harmDoc.song();
+    // Fret 6 (G#3 = 56) has no natural harmonic node -> refused with spoken message, nothing
+    // dropped.
+    harmDoc.moveRollNote(0, 0, 0, 0, 0, 0, 0, 1, 4, 56);
+    CHECK(failures == 1);
+    CHECK(lastFailure == ScoreDocument::tr("That fret has no natural harmonic."));
+    CHECK(*harmDoc.song() == beforeRefusedHarmonic);
+
+    // Transposing selected natural harmonic onto fret 11 (C#4 = 61) also reports instead of
+    // dropping.
+    harmDoc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
+    harmDoc.transposeSelection(-1);
+    CHECK(failures == 2);
+    CHECK(lastFailure == ScoreDocument::tr("That fret has no natural harmonic."));
+    CHECK(*harmDoc.song() == beforeRefusedHarmonic);
+
+    // Moving to fret 7 (A3 = 57, a valid natural harmonic node) succeeds and updates fretTenths,
+    // and undo restores fret 12 cleanly.
+    harmDoc.moveRollNote(0, 0, 0, 0, 0, 0, 0, 1, 4, 57);
+    REQUIRE(harmLoaded.laidOut());
+    {
+        const Voice& v0 = harmDoc.song()->track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() >= 2);
+        const Note& moved = v0.beats[1].notes[0];
+        CHECK(moved.position == ghostnote::core::FretPosition{.string = 4, .fret = 7});
+        CHECK(moved.effects.harmonic == Harmonic{.kind = HarmonicKind::Natural, .fretTenths = 70});
+    }
+    harmDoc.undo();
+    REQUIRE(harmLoaded.laidOut());
+    CHECK(*harmDoc.song() == beforeRefusedHarmonic);
 }

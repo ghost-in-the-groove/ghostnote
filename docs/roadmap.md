@@ -777,9 +777,9 @@ limits.
         live drag preview `102.65 µs`, `NotesLaneView::paint` `8.33 ms`,
         `ScoreDocument` edit dispatch `0.64–0.73 ms` and full round-trip
         `40.4–47.8 ms`)
-- [ ] Simple, done for the player, nothing lost: held by tests and by the app's
+- [x] Simple, done for the player, nothing lost: held by tests and by the app's
       smoke test
-  - [ ] Few controls and no settings to make it work: what it needs it takes
+  - [x] Few controls and no settings to make it work: what it needs it takes
         from the song (the key, the time signature, the tuning and capo, the
         kit's pieces, the dynamics) and it opens on the caret's notes, zoomed to
         their range
@@ -787,7 +787,7 @@ limits.
         beams written, the grid following the zoom and the tuplets in the
         measure, a lane shown when its track has something to show; each of
         these can be changed by hand, and what the player chose is kept
-  - [ ] Nothing lost: a note moved, lengthened or given another pitch keeps its
+  - [x] Nothing lost: a note moved, lengthened or given another pitch keeps its
         techniques, finger, accent and ties; a beat moved whole keeps its own
         (strum, whammy bar, text, lyrics); what the new place cannot hold, such
         as a natural harmonic on a fret without one, is said rather than

@@ -62,6 +62,21 @@ struct PitchRow {
                                              double viewHeight, std::optional<int> focusKey,
                                              const audio::Sequence& sequence, std::size_t track);
 
+/// Initial vertical zoom (`rowHeight`) and scroll offset (`scrollY`) for
+/// `NotesLaneView`: zooms `rowHeight` so `track`'s played pitch range fits
+/// comfortably in `viewHeight` (clamped to `[8.0, 22.0]`, defaulting to `14.0`
+/// when empty), and centres on that range or `focusKey`.
+struct NotesLaneInitialView {
+    double rowHeight = 14.0;
+    double scrollY = 0.0;
+    friend bool operator==(const NotesLaneInitialView&, const NotesLaneInitialView&) = default;
+};
+
+[[nodiscard]] NotesLaneInitialView
+notesLaneInitialView(std::span<const PitchRow> rows, double viewHeight, std::optional<int> focusKey,
+                     const audio::Sequence& sequence, std::size_t track,
+                     std::optional<double> fixedRowHeight = std::nullopt);
+
 /// Curved connector joining a hammer-on, pull-off, or legato-slide note to the
 /// preceding note on its string without a new attack.
 struct LegatoJoin {

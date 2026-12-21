@@ -1216,3 +1216,140 @@ TEST_CASE(
     tieDoc.redo();
     CHECK(tieDoc.song() == afterTieMove);
 }
+
+TEST_CASE("Piano roll: moving a beat whole keeps strum, whammy bar, text, lyrics, and undo",
+          "[core][piano-roll][nothing-lost]") {
+    Document doc(makeSong("electric-guitar", 2));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 64, kQuarter, 1));
+    {
+        Song edited = doc.song();
+        Beat& b0 = edited.track(0).staff(0).measure(0).voices[0].beats[0];
+        b0.effects.strum = Strum::Down;
+        b0.effects.whammyBar = whammyCurve(BendForm::BendRelease, -200);
+        b0.effects.pickStroke = PickStroke::Up;
+        b0.effects.tremoloPicking = NoteValue::Sixteenth;
+        b0.text = SharedOptional(std::string("Dive"));
+        b0.lyrics = SharedOptional(std::vector<Syllable>{Syllable{.text = "ah", .hyphen = true}});
+        b0.chord = SharedOptional(ChordSymbol{.name = "Em"});
+        b0.graces.push_back(
+            Grace{.duration = kEighth, .notes = {Note{.pitch = Pitch::fromMidi(62)}}});
+        b0.notes[0].effects.fingering = Finger::Index;
+        b0.notes[0].effects.accent = Accent::Marcato;
+        b0.notes[0].effects.vibrato = Vibrato::Slight;
+        doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, edited.track(0).staff(0).measure(0),
+                                                     "Set beat metadata"));
+    }
+    const Song original = doc.song();
+    const RollNoteRef ref0{.measure = 0, .beat = 0, .note = 0};
+
+    // Moving the single-note beat in time and pitch moves all beat metadata and clears the rest.
+    applyEntry(doc, moveRollNote(doc.song(), ref0, 0, Fraction(1, 4), 67), "Move note");
+    {
+        const Voice& v0 = doc.song().track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() >= 2);
+        const Beat& vacated = v0.beats[0];
+        CHECK(vacated.isRest());
+        CHECK(vacated.effects.strum == Strum::None);
+        CHECK(vacated.effects.whammyBar.isEmpty());
+        CHECK_FALSE(vacated.effects.tremoloPicking.has_value());
+        CHECK_FALSE(vacated.text);
+        CHECK_FALSE(vacated.lyrics);
+        CHECK_FALSE(vacated.chord);
+        CHECK(vacated.graces.empty());
+
+        const Beat& moved = v0.beats[1];
+        CHECK(moved.effects.strum == Strum::Down);
+        CHECK_FALSE(moved.effects.whammyBar.isEmpty());
+        CHECK(moved.effects.pickStroke == PickStroke::Up);
+        CHECK(moved.effects.tremoloPicking == NoteValue::Sixteenth);
+        REQUIRE(moved.text);
+        CHECK(*moved.text == "Dive");
+        REQUIRE(moved.lyrics);
+        REQUIRE(moved.lyrics->size() == 1);
+        CHECK((*moved.lyrics)[0].text == "ah");
+        CHECK((*moved.lyrics)[0].hyphen);
+        REQUIRE(moved.chord);
+        CHECK(moved.chord->name == "Em");
+        CHECK(moved.graces.size() == 1);
+        CHECK(moved.notes[0].pitch.midiNumber() == 67);
+        CHECK(moved.notes[0].effects.fingering == Finger::Index);
+        CHECK(moved.notes[0].effects.accent == Accent::Marcato);
+        CHECK(moved.notes[0].effects.vibrato == Vibrato::Slight);
+    }
+
+    // Repitching in place preserves beat metadata too.
+    const Song afterTimeMove = doc.song();
+    applyEntry(doc,
+               moveRollNote(doc.song(), RollNoteRef{.measure = 0, .beat = 1, .note = 0}, 0,
+                            Fraction(1, 4), 69),
+               "Move note");
+    {
+        const Beat& repitched = doc.song().track(0).staff(0).measure(0).voices[0].beats[1];
+        CHECK(repitched.effects.strum == Strum::Down);
+        CHECK_FALSE(repitched.effects.whammyBar.isEmpty());
+        REQUIRE(repitched.text);
+        CHECK(*repitched.text == "Dive");
+        REQUIRE(repitched.lyrics);
+        CHECK((*repitched.lyrics)[0].text == "ah");
+        CHECK(repitched.notes[0].pitch.midiNumber() == 69);
+    }
+
+    doc.undo();
+    CHECK(doc.song() == afterTimeMove);
+    doc.undo();
+    CHECK(doc.song() == original);
+
+    // Moving one note out of a chord leaves the chord's beat metadata on the source beat.
+    Document chordDoc(makeSong("electric-guitar", 1));
+    applyEntry(chordDoc,
+               addRollNote(chordDoc.song(), RollPlace{.offset = Fraction(0)}, 64, kQuarter, 1));
+    applyEntry(chordDoc,
+               addRollNote(chordDoc.song(), RollPlace{.offset = Fraction(0)}, 59, kQuarter, 2));
+    {
+        Song edited = chordDoc.song();
+        Beat& b0 = edited.track(0).staff(0).measure(0).voices[0].beats[0];
+        b0.effects.strum = Strum::Up;
+        b0.text = SharedOptional(std::string("Ring"));
+        chordDoc.execute(std::make_unique<ReplaceMeasure>(
+            0, 0, 0, edited.track(0).staff(0).measure(0), "Set chord metadata"));
+    }
+    applyEntry(chordDoc,
+               moveRollNote(chordDoc.song(), RollNoteRef{.measure = 0, .beat = 0, .note = 0}, 0,
+                            Fraction(1, 4), 64),
+               "Move note");
+    {
+        const Voice& v0 = chordDoc.song().track(0).staff(0).measure(0).voices[0];
+        REQUIRE(v0.beats.size() >= 2);
+        CHECK(v0.beats[0].effects.strum == Strum::Up);
+        REQUIRE(v0.beats[0].text);
+        CHECK(*v0.beats[0].text == "Ring");
+        CHECK(v0.beats[1].effects.strum == Strum::None);
+        CHECK_FALSE(v0.beats[1].text);
+    }
+
+    // Lengthening a natural harmonic across a tuning change onto a non-harmonic fret refuses
+    // cleanly.
+    Document tuningHarmDoc(makeSong("electric-guitar", 2));
+    applyEntry(tuningHarmDoc,
+               addRollNote(tuningHarmDoc.song(), RollPlace{.measure = 0, .offset = Fraction(3, 4)},
+                           62, kQuarter, 4));
+    applyEntry(tuningHarmDoc,
+               setHarmonic(tuningHarmDoc.song(), Caret{.measure = 0, .beat = 1, .string = 4},
+                           HarmonicKind::Natural));
+    {
+        Song edited = tuningHarmDoc.song();
+        // Raise string 4 from D3 (50) to G#3 (56) so D4 (62) becomes fret 6 (no harmonic node).
+        const Tuning raisedString4{Pitch(Step::E, 0, 4), Pitch(Step::B, 0, 3),
+                                   Pitch(Step::G, 0, 3), Pitch(Step::G, 1, 3),
+                                   Pitch(Step::A, 0, 2), Pitch(Step::E, 0, 2)};
+        edited.track(0).staff(0).measure(1).tuning = SharedOptional(raisedString4);
+        tuningHarmDoc.execute(std::make_unique<ReplaceMeasure>(
+            0, 0, 1, edited.track(0).staff(0).measure(1), "Raise string 4"));
+    }
+    const Song beforeBadResize = tuningHarmDoc.song();
+    const Entry badResize = resizeRollNote(
+        tuningHarmDoc.song(), RollNoteRef{.measure = 0, .beat = 1, .note = 0}, Fraction(1, 2));
+    CHECK(badResize.command == nullptr);
+    CHECK(badResize.refused == Refusal::NoNaturalHarmonic);
+    CHECK(tuningHarmDoc.song() == beforeBadResize);
+}

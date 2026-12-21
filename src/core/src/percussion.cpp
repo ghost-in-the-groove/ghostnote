@@ -1,207 +1,257 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 namespace ghostnote::core {
-DrumSound drumSound(int id) noexcept {
-    switch (id) {
-    case 27:
-        return {"High Q", DrumGroup::Other, 27, 27};
-    case 28:
-        return {"Slap", DrumGroup::Other, 28, 28};
-    case 30:
-        return {"Reverse cymbal", DrumGroup::Auxiliary, 49, 30};
-    case 31:
-        return {"Side stick (alternate)", DrumGroup::Snare, 37, 38};
-    case 33:
-        return {"Metronome", DrumGroup::Other, 76, 33};
-    case 34:
-        return {"Metronome bell", DrumGroup::Other, 77, 34};
-    case 35:
-        return {"Acoustic kick", DrumGroup::Kick, 35, 35};
-    case 36:
-        return {"Kick", DrumGroup::Kick, 36, 36};
-    case 37:
-        return {"Side stick", DrumGroup::Snare, 37, 38};
-    case 38:
-        return {"Snare", DrumGroup::Snare, 38, 38};
-    case 39:
-        return {"Hand clap", DrumGroup::Auxiliary, 39, 39};
-    case 40:
-        return {"Electric snare", DrumGroup::Snare, 40, 40};
-    case 41:
-        return {"Low floor tom", DrumGroup::Toms, 41, 41};
-    case 42:
-        return {"Closed hi-hat", DrumGroup::Hats, 42, 42};
-    case 43:
-        return {"Floor tom", DrumGroup::Toms, 43, 43};
-    case 44:
-        return {"Hi-hat pedal", DrumGroup::Hats, 44, 44};
-    case 45:
-        return {"Low tom", DrumGroup::Toms, 45, 45};
-    case 46:
-        return {"Open hi-hat", DrumGroup::Hats, 46, 42};
-    case 47:
-        return {"Mid tom", DrumGroup::Toms, 47, 47};
-    case 48:
-        return {"High-mid tom", DrumGroup::Toms, 48, 48};
-    case 49:
-        return {"High crash", DrumGroup::Crashes, 49, 49};
-    case 50:
-        return {"High tom", DrumGroup::Toms, 50, 50};
-    case 51:
-        return {"Ride", DrumGroup::Ride, 51, 51};
-    case 52:
-        return {"China", DrumGroup::China, 52, 52};
-    case 53:
-        return {"Ride bell", DrumGroup::Ride, 53, 51};
-    case 54:
-        return {"Tambourine", DrumGroup::Shakers, 54, 54};
-    case 55:
-        return {"Splash", DrumGroup::Splash, 55, 55};
-    case 56:
-        return {"Cowbell", DrumGroup::Bells, 56, 56};
-    case 57:
-        return {"Medium crash", DrumGroup::Crashes, 57, 57};
-    case 58:
-        return {"Vibraslap", DrumGroup::Auxiliary, 58, 58};
-    case 59:
-        return {"Second ride", DrumGroup::Ride, 59, 59};
-    case 60:
-        return {"High bongo", DrumGroup::Bongos, 60, 60};
-    case 61:
-        return {"Low bongo", DrumGroup::Bongos, 61, 61};
-    case 62:
-        return {"Muted high conga", DrumGroup::Congas, 62, 63};
-    case 63:
-        return {"Open high conga", DrumGroup::Congas, 63, 63};
-    case 64:
-        return {"Low conga", DrumGroup::Congas, 64, 64};
-    case 65:
-        return {"High timbale", DrumGroup::Timbales, 65, 65};
-    case 66:
-        return {"Low timbale", DrumGroup::Timbales, 66, 66};
-    case 67:
-        return {"High agogo", DrumGroup::Bells, 67, 67};
-    case 68:
-        return {"Low agogo", DrumGroup::Bells, 68, 68};
-    case 69:
-        return {"Cabasa", DrumGroup::Shakers, 69, 69};
-    case 70:
-        return {"Maracas", DrumGroup::Shakers, 70, 70};
-    case 71:
-        return {"Short whistle", DrumGroup::Auxiliary, 71, 71};
-    case 72:
-        return {"Long whistle", DrumGroup::Auxiliary, 72, 72};
-    case 73:
-        return {"Short guiro", DrumGroup::Auxiliary, 73, 73};
-    case 74:
-        return {"Long guiro", DrumGroup::Auxiliary, 74, 74};
-    case 75:
-        return {"Claves", DrumGroup::Auxiliary, 75, 75};
-    case 76:
-        return {"High woodblock", DrumGroup::Auxiliary, 76, 76};
-    case 77:
-        return {"Low woodblock", DrumGroup::Auxiliary, 77, 77};
-    case 78:
-        return {"Muted cuica", DrumGroup::Auxiliary, 78, 79};
-    case 79:
-        return {"Open cuica", DrumGroup::Auxiliary, 79, 79};
-    case 80:
-        return {"Muted triangle", DrumGroup::Triangle, 80, 81};
-    case 81:
-        return {"Open triangle", DrumGroup::Triangle, 81, 81};
-    case 82:
-        return {"Shaker", DrumGroup::Shakers, 70, 82};
-    case 83:
-        return {"Jingle bell", DrumGroup::Bells, 56, 83};
-    case 84:
-        return {"Bell tree", DrumGroup::Bells, 56, 84};
-    case 85:
-        return {"Castanets", DrumGroup::Auxiliary, 75, 85};
-    case 86:
-        return {"Surdo", DrumGroup::Auxiliary, 41, 86};
-    case 87:
-        return {"Muted surdo", DrumGroup::Auxiliary, 43, 86};
-    case 91:
-        return {"Rimshot", DrumGroup::Snare, 40, 38};
-    case 92:
-        return {"Half-open hi-hat", DrumGroup::Hats, 46, 42};
-    case 93:
-        return {"Ride edge", DrumGroup::Ride, 51, 51};
-    case 94:
-        return {"Ride choke", DrumGroup::Ride, 51, 51};
-    case 95:
-        return {"Splash choke", DrumGroup::Splash, 55, 55};
-    case 96:
-        return {"China choke", DrumGroup::China, 52, 52};
-    case 97:
-        return {"High crash choke", DrumGroup::Crashes, 49, 49};
-    case 98:
-        return {"Medium crash choke", DrumGroup::Crashes, 57, 57};
-    case 99:
-        return {"Low cowbell", DrumGroup::Bells, 56, 99};
-    case 100:
-        return {"Low cowbell tip", DrumGroup::Bells, 56, 99};
-    case 101:
-        return {"Cowbell tip", DrumGroup::Bells, 56, 56};
-    case 102:
-        return {"High cowbell", DrumGroup::Bells, 56, 102};
-    case 103:
-        return {"High cowbell tip", DrumGroup::Bells, 56, 102};
-    case 104:
-        return {"Muted high bongo", DrumGroup::Bongos, 60, 60};
-    case 105:
-        return {"High bongo slap", DrumGroup::Bongos, 60, 60};
-    case 106:
-        return {"Muted low bongo", DrumGroup::Bongos, 61, 61};
-    case 107:
-        return {"Low bongo slap", DrumGroup::Bongos, 61, 61};
-    case 108:
-        return {"Low conga slap", DrumGroup::Congas, 64, 64};
-    case 109:
-        return {"Muted low conga", DrumGroup::Congas, 64, 64};
-    case 110:
-        return {"High conga slap", DrumGroup::Congas, 63, 63};
-    case 111:
-        return {"Tambourine return", DrumGroup::Shakers, 54, 54};
-    case 112:
-        return {"Tambourine roll", DrumGroup::Shakers, 54, 54};
-    case 113:
-        return {"Tambourine hand", DrumGroup::Shakers, 54, 54};
-    case 114:
-        return {"Gran cassa", DrumGroup::Auxiliary, 36, 114};
-    case 115:
-        return {"Piatti", DrumGroup::Auxiliary, 49, 115};
-    case 116:
-        return {"Piatti hand", DrumGroup::Auxiliary, 49, 115};
-    case 117:
-        return {"Cabasa return", DrumGroup::Shakers, 69, 69};
-    case 118:
-        return {"Left maraca return", DrumGroup::Shakers, 70, 70};
-    case 119:
-        return {"Right maraca", DrumGroup::Shakers, 70, 119};
-    case 120:
-        return {"Right maraca return", DrumGroup::Shakers, 70, 119};
-    case 122:
-        return {"Shaker return", DrumGroup::Shakers, 70, 82};
-    case 123:
-        return {"Bell tree return", DrumGroup::Bells, 56, 84};
-    case 124:
-        return {"Thumb tap", DrumGroup::Auxiliary, 75, 124};
-    case 125:
-        return {"Finger tap", DrumGroup::Auxiliary, 75, 125};
-    case 126:
-        return {"Alternate ride", DrumGroup::Ride, 59, 59};
-    case 127:
-        return {"Alternate ride bell", DrumGroup::Ride, 53, 59};
-    default:
-        return {"Unmapped", DrumGroup::Other, id, id};
+namespace {
+using enum DrumGroup;
+using enum DrumHead;
+
+/// Where a stroke is written, in half staff spaces below the top line (the
+/// top line is 0, the middle line 4), and how.
+struct Place {
+    int step = 4;
+    DrumHead head = Normal;
+    bool foot = false;
+};
+constexpr std::optional<Place> at(int step, DrumHead head = Normal, bool foot = false) {
+    return Place{step, head, foot};
+}
+
+struct Row {
+    int id;
+    std::string_view name;
+    DrumGroup group;
+    int output;
+    int piece;
+    std::optional<Place> place; ///< none: a variant takes its piece's place
+    int cuts;                   ///< the output key it stops while it rings; 0 for none
+    bool silent;                ///< a choke: it stops a sound and plays none
+    constexpr Row(int id_, std::string_view name_, DrumGroup group_, int output_, int piece_,
+                  std::optional<Place> place_ = std::nullopt, int cuts_ = 0, bool silent_ = false)
+        : id(id_), name(name_), group(group_), output(output_), piece(piece_), place(place_),
+          cuts(cuts_), silent(silent_) {}
+};
+
+// One row for each stroke, in order of id (ADR-0470). A new stroke is one row.
+constexpr auto kRows = std::to_array<Row>({
+    {27, "High Q", DrumGroup::Other, 27, 27},
+    {28, "Slap", DrumGroup::Other, 28, 28},
+    {30, "Reverse cymbal", DrumGroup::Auxiliary, 49, 30},
+    {31, "Side stick (alternate)", DrumGroup::Snare, 37, 38, at(3, CircleX)},
+    {33, "Metronome", DrumGroup::Other, 76, 33},
+    {34, "Metronome bell", DrumGroup::Other, 77, 34},
+    {35, "Acoustic kick", DrumGroup::Kick, 35, 35, at(7, Normal, true)},
+    {36, "Kick", DrumGroup::Kick, 36, 36, at(7, Normal, true)},
+    {37, "Side stick", DrumGroup::Snare, 37, 38, at(3, CircleX)},
+    {38, "Snare", DrumGroup::Snare, 38, 38, at(3)},
+    {39, "Hand clap", DrumGroup::Auxiliary, 39, 39},
+    {40, "Electric snare", DrumGroup::Snare, 40, 40, at(3)},
+    {41, "Low floor tom", DrumGroup::Toms, 41, 41, at(5)},
+    {42, "Closed hi-hat", DrumGroup::Hats, 42, 42, at(-1, X), 46},
+    {43, "Floor tom", DrumGroup::Toms, 43, 43, at(5)},
+    {44, "Hi-hat pedal", DrumGroup::Hats, 44, 44, at(9, X, true), 46},
+    {45, "Low tom", DrumGroup::Toms, 45, 45, at(2)},
+    {46, "Open hi-hat", DrumGroup::Hats, 46, 42, at(-1, X), 46},
+    {47, "Mid tom", DrumGroup::Toms, 47, 47, at(2)},
+    {48, "High-mid tom", DrumGroup::Toms, 48, 48, at(1)},
+    {49, "High crash", DrumGroup::Crashes, 49, 49, at(-2, X)},
+    {50, "High tom", DrumGroup::Toms, 50, 50, at(1)},
+    {51, "Ride", DrumGroup::Ride, 51, 51, at(0, X)},
+    {52, "China", DrumGroup::China, 52, 52, at(-3, X)},
+    {53, "Ride bell", DrumGroup::Ride, 53, 51, at(0, Diamond)},
+    {54, "Tambourine", DrumGroup::Shakers, 54, 54},
+    {55, "Splash", DrumGroup::Splash, 55, 55, at(-3, X)},
+    {56, "Cowbell", DrumGroup::Bells, 56, 56, at(1, Diamond)},
+    {57, "Medium crash", DrumGroup::Crashes, 57, 57, at(-2, X)},
+    {58, "Vibraslap", DrumGroup::Auxiliary, 58, 58},
+    {59, "Second ride", DrumGroup::Ride, 59, 59, at(0, X)},
+    {60, "High bongo", DrumGroup::Bongos, 60, 60, at(2)},
+    {61, "Low bongo", DrumGroup::Bongos, 61, 61, at(4)},
+    {62, "Muted high conga", DrumGroup::Congas, 62, 63, at(2, X)},
+    {63, "Open high conga", DrumGroup::Congas, 63, 63, at(2)},
+    {64, "Low conga", DrumGroup::Congas, 64, 64, at(4)},
+    {65, "High timbale", DrumGroup::Timbales, 65, 65},
+    {66, "Low timbale", DrumGroup::Timbales, 66, 66},
+    {67, "High agogo", DrumGroup::Bells, 67, 67},
+    {68, "Low agogo", DrumGroup::Bells, 68, 68},
+    {69, "Cabasa", DrumGroup::Shakers, 69, 69},
+    {70, "Maracas", DrumGroup::Shakers, 70, 70},
+    {71, "Short whistle", DrumGroup::Auxiliary, 71, 71},
+    {72, "Long whistle", DrumGroup::Auxiliary, 72, 72},
+    {73, "Short guiro", DrumGroup::Auxiliary, 73, 73},
+    {74, "Long guiro", DrumGroup::Auxiliary, 74, 74},
+    {75, "Claves", DrumGroup::Auxiliary, 75, 75},
+    {76, "High woodblock", DrumGroup::Auxiliary, 76, 76},
+    {77, "Low woodblock", DrumGroup::Auxiliary, 77, 77},
+    {78, "Muted cuica", DrumGroup::Auxiliary, 78, 79},
+    {79, "Open cuica", DrumGroup::Auxiliary, 79, 79},
+    {80, "Muted triangle", DrumGroup::Triangle, 80, 81, std::nullopt, 81},
+    {81, "Open triangle", DrumGroup::Triangle, 81, 81},
+    {82, "Shaker", DrumGroup::Shakers, 70, 82},
+    {83, "Jingle bell", DrumGroup::Bells, 56, 83},
+    {84, "Bell tree", DrumGroup::Bells, 56, 84},
+    {85, "Castanets", DrumGroup::Auxiliary, 75, 85},
+    {86, "Surdo", DrumGroup::Auxiliary, 41, 86},
+    {87, "Muted surdo", DrumGroup::Auxiliary, 43, 86},
+    {91, "Rimshot", DrumGroup::Snare, 40, 38, at(3, Diamond)},
+    {92, "Half-open hi-hat", DrumGroup::Hats, 46, 42, at(-1, Diamond), 46},
+    {93, "Ride edge", DrumGroup::Ride, 51, 51, at(0, X)},
+    {94, "Ride choke", DrumGroup::Ride, 51, 51, at(0, Diamond), 51, true},
+    {95, "Splash choke", DrumGroup::Splash, 55, 55, at(-3, Diamond), 55, true},
+    {96, "China choke", DrumGroup::China, 52, 52, at(-3, Diamond), 52, true},
+    {97, "High crash choke", DrumGroup::Crashes, 49, 49, at(-2, Diamond), 49, true},
+    {98, "Medium crash choke", DrumGroup::Crashes, 57, 57, at(-2, Diamond), 57, true},
+    {99, "Low cowbell", DrumGroup::Bells, 56, 99, at(1, Diamond)},
+    {100, "Low cowbell tip", DrumGroup::Bells, 56, 99},
+    {101, "Cowbell tip", DrumGroup::Bells, 56, 56},
+    {102, "High cowbell", DrumGroup::Bells, 56, 102, at(1, Diamond)},
+    {103, "High cowbell tip", DrumGroup::Bells, 56, 102},
+    {104, "Muted high bongo", DrumGroup::Bongos, 60, 60, at(2, X)},
+    {105, "High bongo slap", DrumGroup::Bongos, 60, 60, at(2, Diamond)},
+    {106, "Muted low bongo", DrumGroup::Bongos, 61, 61, at(4, X)},
+    {107, "Low bongo slap", DrumGroup::Bongos, 61, 61, at(4, Diamond)},
+    {108, "Low conga slap", DrumGroup::Congas, 64, 64, at(4, Diamond)},
+    {109, "Muted low conga", DrumGroup::Congas, 64, 64, at(4, X)},
+    {110, "High conga slap", DrumGroup::Congas, 63, 63, at(2, Diamond)},
+    {111, "Tambourine return", DrumGroup::Shakers, 54, 54},
+    {112, "Tambourine roll", DrumGroup::Shakers, 54, 54},
+    {113, "Tambourine hand", DrumGroup::Shakers, 54, 54},
+    {114, "Gran cassa", DrumGroup::Auxiliary, 36, 114},
+    {115, "Piatti", DrumGroup::Auxiliary, 49, 115},
+    {116, "Piatti hand", DrumGroup::Auxiliary, 49, 115},
+    {117, "Cabasa return", DrumGroup::Shakers, 69, 69},
+    {118, "Left maraca return", DrumGroup::Shakers, 70, 70},
+    {119, "Right maraca", DrumGroup::Shakers, 70, 119},
+    {120, "Right maraca return", DrumGroup::Shakers, 70, 119},
+    {122, "Shaker return", DrumGroup::Shakers, 70, 82},
+    {123, "Bell tree return", DrumGroup::Bells, 56, 84},
+    {124, "Thumb tap", DrumGroup::Auxiliary, 75, 124},
+    {125, "Finger tap", DrumGroup::Auxiliary, 75, 125},
+    {126, "Alternate ride", DrumGroup::Ride, 59, 59, at(0, X)},
+    {127, "Alternate ride bell", DrumGroup::Ride, 53, 59, at(0, Diamond)},
+});
+
+constexpr std::array<std::uint8_t, 128> kRowOf = [] {
+    std::array<std::uint8_t, 128> index{};
+    for (std::size_t i = 0; i < kRows.size(); ++i) {
+        index[static_cast<std::size_t>(kRows[i].id)] = static_cast<std::uint8_t>(i + 1);
     }
+    return index;
+}();
+
+constexpr bool rowsInOrder() {
+    for (std::size_t i = 0; i < kRows.size(); ++i) {
+        const Row& row = kRows[i];
+        if (row.id < 0 || row.id > 127 || (i > 0 && kRows[i - 1].id >= row.id)) {
+            return false;
+        }
+        if (row.piece < 0 || row.piece > 127 || row.output < 0 || row.output > 127) {
+            return false;
+        }
+    }
+    return true;
+}
+static_assert(rowsInOrder(), "the rows of kRows run in order of id, each id once");
+
+/// The place of every id: its own, else its piece's, else the middle line.
+constexpr std::array<Place, 128> kPlaces = [] {
+    std::array<Place, 128> places{};
+    for (const Row& row : kRows) {
+        if (row.place) {
+            places[static_cast<std::size_t>(row.id)] = *row.place;
+        }
+    }
+    for (const Row& row : kRows) {
+        if (!row.place && row.piece != row.id) {
+            const auto piece = kRowOf[static_cast<std::size_t>(row.piece)];
+            if (piece != 0 && kRows[piece - 1].place) {
+                places[static_cast<std::size_t>(row.id)] = *kRows[piece - 1].place;
+            }
+        }
+    }
+    return places;
+}();
+} // namespace
+
+DrumSound drumSound(int id) noexcept {
+    if (id < 0 || id > 127 || kRowOf[static_cast<std::size_t>(id)] == 0) {
+        return {"Unmapped", DrumGroup::Other, id, id, Place{}.step, DrumHead::Normal, false, 0,
+                false};
+    }
+    const Row& row = kRows[kRowOf[static_cast<std::size_t>(id)] - 1u];
+    const Place& place = kPlaces[static_cast<std::size_t>(id)];
+    return {row.name,   row.group,  row.output, row.piece, place.step,
+            place.head, place.foot, row.cuts,   row.silent};
+}
+bool drumKnown(int id) noexcept {
+    return id >= 0 && id <= 127 && kRowOf[static_cast<std::size_t>(id)] != 0;
+}
+Note drumNote(int id) {
+    const DrumSound sound = drumSound(id);
+    Note note;
+    note.pitch = Pitch::fromMidi(sound.output);
+    if (id != sound.output) {
+        note.drumArticulation = static_cast<std::uint8_t>(id);
+    }
+    return note;
+}
+Note drumNoteOfKey(int key) {
+    if (key >= 27 && key <= 87 && drumKnown(key)) {
+        return drumNote(key);
+    }
+    Note note;
+    note.pitch = Pitch::fromMidi(key);
+    return note;
+}
+int drumExchangeKey(int id) noexcept {
+    return id >= 27 && id <= 87 && drumKnown(id) ? id : drumSound(id).output;
+}
+int drumExchangeKey(const Note& note) noexcept {
+    return note.drumArticulation ? drumExchangeKey(static_cast<int>(note.drumArticulation))
+                                 : note.pitch.midiNumber();
+}
+std::uint8_t impliedDrumSource(const DrumKit* kit, const Note& note) noexcept {
+    if (!kit || note.drumArticulation) {
+        return 0;
+    }
+    const int pitch = note.pitch.midiNumber();
+    std::uint8_t found = 0;
+    for (std::size_t i = 0; i < kit->sources.size(); ++i) {
+        const auto& item = kit->sources[i];
+        if (item.midi != pitch || item.id != pitch) {
+            continue;
+        }
+        if (found || i >= 255) {
+            return 0;
+        }
+        found = static_cast<std::uint8_t>(i + 1);
+    }
+    return found;
+}
+int drumIdAt(int step, DrumHead head) noexcept {
+    int sameStep = -1;
+    for (int id = 35; id <= 81; ++id) {
+        if (kRowOf[static_cast<std::size_t>(id)] == 0 ||
+            kPlaces[static_cast<std::size_t>(id)].step != step) {
+            continue;
+        }
+        if (kPlaces[static_cast<std::size_t>(id)].head == head) {
+            return id;
+        }
+        if (sameStep < 0) {
+            sameStep = id;
+        }
+    }
+    return sameStep;
 }
 bool drumChoke(int id) noexcept {
-    return id >= 94 && id <= 98;
+    return drumSound(id).silent;
 }
 std::string_view drumGroupName(DrumGroup group) noexcept {
     constexpr std::array<std::string_view, kDrumGroups> names{
@@ -215,6 +265,24 @@ int drumId(const Note& note) noexcept {
 int drumLaneKey(const Note& note) noexcept {
     const int id = drumId(note);
     return id == 46 || id == 53 || id == 37 ? id : drumSound(id).piece;
+}
+int drumLaneOf(int laneKey) noexcept {
+    const auto pieces = drumPieces();
+    const auto found = std::ranges::find(pieces, laneKey, &DrumPiece::key);
+    return found == pieces.end() ? 0 : static_cast<int>(found - pieces.begin()) + 1;
+}
+int drumLaneKeyAt(int lane) noexcept {
+    const auto pieces = drumPieces();
+    return lane < 1 || static_cast<std::size_t>(lane) > pieces.size()
+               ? 0
+               : pieces[static_cast<std::size_t>(lane) - 1].key;
+}
+int drumLane(const Note& note) noexcept {
+    return drumLaneOf(drumLaneKey(note));
+}
+std::size_t drumLaneOrder(const Note& note) noexcept {
+    const int lane = drumLane(note);
+    return lane == 0 ? drumPieces().size() : static_cast<std::size_t>(lane) - 1;
 }
 int drumChoice(int laneKey, int digit) noexcept {
     if (digit < 1 || digit > 4) {

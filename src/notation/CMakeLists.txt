@@ -10,7 +10,6 @@ add_library(ghostnote_notation STATIC
   src/cursor.cpp
   src/display_geometry.cpp
   src/display_list.cpp
-  src/drum_map.cpp
   src/font_outlines.cpp
   src/layout_common.cpp
   src/layout_issues.cpp

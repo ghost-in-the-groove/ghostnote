@@ -580,15 +580,14 @@ Synth& Synth::operator=(Synth&&) noexcept = default;
 
 void Synth::strikeDrum(int id, int velocity, float gain, float pan, bool brushes) noexcept {
     const auto hit = core::drumSound(id);
-    if (core::drumChoke(id) || id == 92 || id == 46 || id == 80) {
-        const int prior = id == 92 || id == 46 ? 46 : id == 80 ? 81 : hit.output;
+    if (hit.cuts != 0) { // what the stroke stops while it rings (ADR-0470)
         for (auto& voice : voices_) {
-            if (voice.stage != Stage::Off && voice.key == prior) {
+            if (voice.stage != Stage::Off && voice.key == hit.cuts) {
                 voice.stage = Stage::Released;
                 voice.release = fall60(0.035, sampleRate_);
             }
         }
-        if (core::drumChoke(id)) {
+        if (hit.silent) {
             return;
         }
     }

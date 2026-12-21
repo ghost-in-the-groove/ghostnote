@@ -25,6 +25,10 @@ inline constexpr std::array<std::string_view, 9> kTypeNames{
     "breve", "whole", "half", "quarter", "eighth", "16th", "32nd", "64th", "128th"};
 
 /// Semitones above C of each core::Step.
+/// The top line of a drum staff, F5, as a diatonic index (C is 0 in each octave): core's
+/// stroke rows count their staff step down from it (ADR-0470).
+inline constexpr int kDrumTopLineDiatonic = 5 * 7 + 3;
+
 inline constexpr std::array<int, 7> kStepSemitones{0, 2, 4, 5, 7, 9, 11};
 
 /// MIDI number of a spelled note; may fall outside 0..127 (written pitches).

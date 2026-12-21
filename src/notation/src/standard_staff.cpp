@@ -4,11 +4,11 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
-#include "drum_map.hpp"
 #include "layout_common.hpp"
 
 #include <algorithm>
@@ -234,16 +234,17 @@ bool hasStem(NoteValue value) {
     return valueIndex(value) >= valueIndex(NoteValue::Half);
 }
 
-Glyph noteheadFor(NoteValue value, detail::DrumHead head) {
+Glyph noteheadFor(NoteValue value, core::DrumHead head) {
     const int shape = value == NoteValue::DoubleWhole || value == NoteValue::Whole ? 0
                       : value == NoteValue::Half                                   ? 1
                                                                                    : 2;
     switch (head) {
-    case detail::DrumHead::X:
+    case core::DrumHead::X:
+    case core::DrumHead::CircleX: // drawn as an x until the font has the circled one
         return offsetGlyph(Glyph::NoteheadXWhole, shape);
-    case detail::DrumHead::Diamond:
+    case core::DrumHead::Diamond:
         return offsetGlyph(Glyph::NoteheadDiamondWhole, shape);
-    case detail::DrumHead::Normal:
+    case core::DrumHead::Normal:
         break;
     }
     return value == NoteValue::DoubleWhole ? Glyph::NoteheadDoubleWhole
@@ -1280,7 +1281,7 @@ private:
         head.tied = note.effects.tiedFromPrevious;
         head.ghost = note.effects.ghost;
         if (percussion_) {
-            const detail::DrumNote drum = detail::drumNote(core::drumId(note));
+            const core::DrumSound drum = core::drumSound(core::drumId(note));
             head.step = drum.step;
             head.foot = drum.foot;
             head.glyph = noteheadFor(value, drum.head);
@@ -1293,10 +1294,10 @@ private:
         head.alter = written.alter();
         // A dead note is a cross; a natural harmonic, written where it is
         // touched, a diamond (ADR-0100).
-        const detail::DrumHead shape = note.effects.deadNote ? detail::DrumHead::X
-                                       : note.effects.harmonic.kind == core::HarmonicKind::Natural
-                                           ? detail::DrumHead::Diamond
-                                           : detail::DrumHead::Normal;
+        const core::DrumHead shape = note.effects.deadNote ? core::DrumHead::X
+                                     : note.effects.harmonic.kind == core::HarmonicKind::Natural
+                                         ? core::DrumHead::Diamond
+                                         : core::DrumHead::Normal;
         head.glyph = noteheadFor(value, shape);
         return head;
     }

@@ -37,3 +37,22 @@ TEST_CASE("Percussion: preview a stroke on a stopped player without advancing tr
     CHECK(std::ranges::any_of(left, [](float x) { return x != 0.0f; }));
     CHECK(left == right);
 }
+TEST_CASE("Percussion: a closed or pedal hi-hat stops the open one on the built-in bank",
+          "[audio][percussion]") {
+    const core::Instrument instrument{.kind = core::InstrumentKind::Percussion};
+    const auto ringing = [&](std::initializer_list<int> strokes) {
+        auto sound = audio::builtinBank()->sound(instrument, 44100);
+        for (const int id : strokes) {
+            sound->noteOn(id, 100, audio::Touch::Normal);
+        }
+        std::array<float, 256> left{}, right{};
+        for (int block = 0; block < 50; ++block) { // 0.29 s
+            sound->renderStereo(left, right);
+        }
+        return sound->activeVoices();
+    };
+    CHECK(ringing({46}) > 0); // the open hat alone outlasts the others
+    CHECK(ringing({46, 42}) == 0);
+    CHECK(ringing({46, 44}) == 0);
+    CHECK(ringing({46, 80}) > 0); // a triangle's mute does not stop a hat
+}

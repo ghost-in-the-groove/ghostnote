@@ -3,6 +3,7 @@
 #include <ghostnote/core/duration_split.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/validation.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -2227,11 +2228,11 @@ private:
             }
             note.pitch = *sounding;
         } else if (parts.unpitched) {
-            const auto key = drumKey(parts.instrument, parts.unpitched, index);
+            const auto key = drumKey(parts.instrument, parts.unpitched, parts.notehead, index);
             if (!key) {
                 return chord ? std::nullopt : std::optional<Event>(std::move(event));
             }
-            note.pitch = Pitch::fromMidi(*key);
+            note = core::drumNoteOfKey(*key);
         } else {
             return event; // no pitch: keep the time as a rest
         }
@@ -2431,7 +2432,7 @@ private:
     }
 
     std::optional<int> drumKey(pugi::xml_node instrument, pugi::xml_node unpitched,
-                               std::size_t index) {
+                               pugi::xml_node notehead, std::size_t index) {
         if (instrument) {
             const std::string_view id = instrument.attribute("id").value();
             for (const auto& [instrumentId, key] : info_.drumKeys) {
@@ -2442,11 +2443,23 @@ private:
         } else if (!info_.drumKeys.empty()) {
             return info_.drumKeys.front().second;
         }
-        // No MIDI key: keep the staff position as the pitch.
-        warn("drum notes without a MIDI key placed by their staff position", index);
+        // No MIDI key: the stroke written at that staff position and head, the
+        // inverse of core's row for a stroke (ADR-0470).
         const auto step = stepOf(textOf(unpitched.child("display-step")));
-        const int midi =
-            midiOf(step.value_or(Step::C), 0, intIn(unpitched.child("display-octave"), 4, -1, 9));
+        const int octave = intIn(unpitched.child("display-octave"), 4, -1, 9);
+        const std::string_view shape = textView(notehead);
+        const core::DrumHead head = shape == "x"          ? core::DrumHead::X
+                                    : shape == "diamond"  ? core::DrumHead::Diamond
+                                    : shape == "circle-x" ? core::DrumHead::CircleX
+                                                          : core::DrumHead::Normal;
+        const int diatonic = octave * 7 + static_cast<int>(step.value_or(Step::C));
+        warn("drum notes without a MIDI key placed by their staff position", index);
+        if (const int key = core::drumIdAt(detail::kDrumTopLineDiatonic - diatonic, head);
+            key >= 0) {
+            return key;
+        }
+        // No stroke is written there: keep the staff position as the pitch.
+        const int midi = midiOf(step.value_or(Step::C), 0, octave);
         if (!core::isMidi(midi)) {
             return std::nullopt;
         }

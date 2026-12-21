@@ -54,19 +54,74 @@ struct DrumKit {
     bool brushes = false;
     friend bool operator==(const DrumKit&, const DrumKit&) = default;
 };
+/// The head a stroke is written with. Side stick is a circled x in a drum map;
+/// a drawing without that glyph may use an x.
+enum class DrumHead : std::uint8_t { Normal, X, Diamond, CircleX };
+/// What a stroke is, said once (ADR-0470): its name, the group its mix level
+/// belongs to, the key it sounds (`output`), the kit piece it belongs to
+/// (`piece`, the id of its own lane), where and how it is written, and what it
+/// stops while it rings. Notation, MusicXML, the sound banks and the window
+/// read this row; none keeps a table of strokes of its own.
 struct DrumSound {
     std::string_view name;
     DrumGroup group;
     int output;
     int piece;
+    int step; ///< half staff spaces below the top line of a five-line staff (4 is the middle line)
+    DrumHead head;
+    bool foot;   ///< played with a foot: stems down when hands and feet share a staff
+    int cuts;    ///< the output key a hit stops while that key rings; 0 for none
+    bool silent; ///< a choke: it stops a sound and plays none
 };
+/// The row of `id`. A variant with no place of its own is written where its piece is;
+/// an id with no row is on the middle line with a normal head, named "Unmapped".
 /// Extended IDs are stable editing identities, not universal MIDI assignments.
 [[nodiscard]] DrumSound drumSound(int id) noexcept;
+/// Whether `id` has a row of its own (else it is "Unmapped").
+[[nodiscard]] bool drumKnown(int id) noexcept;
+/// The note of stroke `id`: the key it sounds as its pitch and, when that key alone does not say
+/// the stroke (a rimshot sounds key 40, a shaker key 70), `id` as its articulation. Every
+/// reader and every entry makes a drum note this way, so one stroke is one note whichever file
+/// it came from.
+[[nodiscard]] Note drumNote(int id);
+/// The note for a General MIDI percussion key read from a file. Keys 27 to 87 that the table
+/// names are strokes of their own (key 82 is the shaker); any other key, and the extended ids
+/// (91 and up), which are no universal MIDI assignments, are only the key they sound.
+[[nodiscard]] Note drumNoteOfKey(int key);
+/// The key a stroke is written as in a format that has General MIDI keys only: its own id when
+/// that is one of keys 27 to 87 the table names, else the key it sounds. The inverse of
+/// `drumNoteOfKey()` for those strokes, so a file that is read and written keeps its keys.
+[[nodiscard]] int drumExchangeKey(int id) noexcept;
+/// The key a drum note is exchanged as: that of its stroke when it names one, else its own key
+/// (a key read from a file stays itself, even one that is the id of an extended stroke).
+[[nodiscard]] int drumExchangeKey(const Note& note) noexcept;
+/// The one-based source of `kit` that `note`'s key alone names: the only entry whose key and
+/// stroke are the key; 0 when there is none, several, a stroke of its own (the note names it)
+/// or `kit` has none.
+[[nodiscard]] std::uint8_t impliedDrumSource(const DrumKit* kit, const Note& note) noexcept;
+/// The General MIDI key (35 to 81) written at `step` with `head`: the first one with that
+/// step and head, else the first with that step, else -1. The inverse of the row for a
+/// reader that has only a position on the staff.
+[[nodiscard]] int drumIdAt(int step, DrumHead head) noexcept;
 [[nodiscard]] std::string_view drumGroupName(DrumGroup group) noexcept;
 [[nodiscard]] int drumId(const Note& note) noexcept;
 [[nodiscard]] int drumLaneKey(const Note& note) noexcept;
+/// The lane (1 is the top) of the kit piece whose key is `laneKey` (a `drumLaneKey()` or the
+/// key of a `drumPieces()` entry); 0 when the kit has no such lane.
+[[nodiscard]] int drumLaneOf(int laneKey) noexcept;
+/// The key of lane `lane` (1 is the top); 0 outside the lanes.
+[[nodiscard]] int drumLaneKeyAt(int lane) noexcept;
+/// The lane of `note` on a drum staff, by its stroke (never by the key it sounds: a rimshot
+/// sounds key 40 and lies with the snare); 0 when the kit has no lane for it (a conga, a
+/// shaker). A caller that must put such a note somewhere puts it after the lanes
+/// (`drumLaneOrder()`), never in lane 1.
+[[nodiscard]] int drumLane(const Note& note) noexcept;
+/// Where a note sorts among the lanes: its lane less one, and the number of lanes for a note
+/// that has none.
+[[nodiscard]] std::size_t drumLaneOrder(const Note& note) noexcept;
 [[nodiscard]] int drumChoice(int laneKey, int digit) noexcept;
 [[nodiscard]] DrumLevel drumMix(const Instrument& instrument, int id) noexcept;
+/// A choke stops the sound of its piece and plays none (`drumSound(id).silent`).
 [[nodiscard]] bool drumChoke(int id) noexcept;
 struct DrumUsage {
     std::array<std::size_t, 128> used{};

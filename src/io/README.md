@@ -108,4 +108,4 @@ Public headers live in `include/ghostnote/io/`, sources in `src/`, tests in
 `tests/io/`.
 ## Percussion (ADR-0458)
 
-Guitar Pro 6 element and variation pairs resolve to strokes. Guitar Pro instrument sets retain the first 255 source entries. Optional native fields `instrument.drumKit`, `note.drumSource` and `note.drumArticulation` keep those identities separate from the pitch.
+Guitar Pro 6 element and variation pairs resolve to strokes. Guitar Pro instrument sets retain the first 255 source entries. Optional native fields `instrument.drumKit`, `note.drumSource` and `note.drumArticulation` keep those identities separate from the pitch. MusicXML writes a drum stroke by its General MIDI key where it has one (`core::drumExchangeKey()`) and its staff place and head from core's row for the stroke, and reads a key back as the stroke it names (`core::drumNoteOfKey()`) or, with no key, the stroke written at the staff position (`core::drumIdAt()`; ADR-0470).

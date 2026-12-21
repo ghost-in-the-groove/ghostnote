@@ -155,12 +155,12 @@ json_has = [
   '{"id":"piano","family":"keyboards","kind":"keyboard","staves":2,"tuning":null,"strings":0}',
   '{"id":"drum-kit","family":"percussion","kind":"percussion","staves":1,"tuning":null,"strings":0}',
 ]
-stdout = ['"families":\[', '"id":"drum-kit",[^}]*"drums":\[{"key":49,"name":"Crash cymbal"},', '"aliases":\["guitar","clean guitar"']
+stdout = ['"families":\[', '"id":"drum-kit",[^}]*"drums":\[{"key":49,"name":"High crash"},', '"aliases":\["guitar","clean guitar"']
 
 [[case]]
 name = 'list_instruments_text'
 run = 'instruments'
-stdout = ['Guitars[\r\n]+  electric-guitar +Electric Guitar, fretted, program 27, tuning guitar', 'Keyboards[\r\n]+  piano +Piano, keyboard, program 0, two staves', '  drum 36 +Bass drum']
+stdout = ['Guitars[\r\n]+  electric-guitar +Electric Guitar, fretted, program 27, tuning guitar', 'Keyboards[\r\n]+  piano +Piano, keyboard, program 0, two staves', '  drum 36 +Kick']
 
 [[case]]
 name = 'list_keys'

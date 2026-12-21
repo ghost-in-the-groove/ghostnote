@@ -2,6 +2,7 @@
 #include "recording_controller.hpp"
 
 #include <ghostnote/audio/audio_files.hpp>
+#include <ghostnote/core/song.hpp>
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/gp_recording.hpp>
 
@@ -61,7 +62,6 @@ struct GpRecordingLoadResult {
 namespace {
 
 constexpr double kDefaultVolume = 0.8;
-constexpr double kMaxVolume = 2.0;
 constexpr std::size_t kCacheHexPrefixBytes = 16;
 
 QString localPath(const QString& file) {
@@ -81,7 +81,7 @@ double clampVolume(double volume) noexcept {
     if (!std::isfinite(volume)) {
         return kDefaultVolume;
     }
-    return std::clamp(volume, 0.0, kMaxVolume);
+    return std::clamp(volume, core::kMinRecordingVolume, core::kMaxRecordingVolume);
 }
 
 audio::RecordingSettings normalizeSettings(audio::RecordingSettings settings) {
@@ -150,11 +150,6 @@ private:
     bool previous_;
 };
 
-std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
-    const std::size_t slash = rawPath.find_last_of("/\\");
-    return slash == std::string_view::npos ? rawPath : rawPath.substr(slash + 1);
-}
-
 bool isGpArchivePath(const QString& filePath) {
     return filePath.endsWith(QStringLiteral(".gp"), Qt::CaseInsensitive);
 }
@@ -163,10 +158,13 @@ std::vector<audio::RecordingSyncPoint>
 extractGpSyncPoints(const io::GpRecordingInfo& info, std::optional<std::size_t> measureCount) {
     audio::RecordingSettings settings;
     for (const io::GpSyncPoint& pt : info.syncPoints) {
-        if (pt.position == 0.0 && (!measureCount || pt.measure <= *measureCount) &&
+        const bool inside = !measureCount || pt.measure < *measureCount ||
+                            (pt.measure == *measureCount && pt.position == 0.0);
+        if (inside && std::isfinite(pt.position) && pt.position >= 0.0 && pt.position < 1.0 &&
             std::isfinite(pt.recordingSeconds) && pt.recordingSeconds >= 0.0) {
-            settings.syncPoints.push_back(
-                {.measure = pt.measure, .recordingSeconds = pt.recordingSeconds});
+            settings.syncPoints.push_back({.measure = pt.measure,
+                                           .recordingSeconds = pt.recordingSeconds,
+                                           .position = pt.position});
         }
     }
     if (settings.syncPoints.empty() && std::isfinite(info.framePaddingSeconds) &&
@@ -380,7 +378,7 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
     audio::RecordingSettings settings;
     settings.volume = clampVolume(info.volume);
     settings.muted = info.muted;
-    settings.referenceA4Hz = 440.0;
+    settings.referenceA4Hz = core::kDefaultRecordingReferenceA4Hz;
     settings.syncPoints = extractGpSyncPoints(info, measureCount);
 
     if (!info.embeddedAudioBytes.empty()) {
@@ -405,29 +403,23 @@ runGpLoadWorker(const std::filesystem::path& gpPath, std::vector<std::filesystem
         result.embeddedAudioPath = *written;
         result.tempDir = std::move(tempDir);
     } else if (!info.originalFilePath.empty()) {
-        const std::array<std::uint8_t, 32> noSha256{};
-        const std::filesystem::path originalPath = files::pathFromUtf8(info.originalFilePath);
-        std::optional<std::filesystem::path> found =
-            audio::findRecordingFile(originalPath, noSha256, searchDirs);
-        if (!found) {
-            // On POSIX, Windows-style `\` separators are not treated as path
-            // separators by std::filesystem::path::filename().
-            const std::string_view basename = crossPlatformBasename(info.originalFilePath);
-            if (!basename.empty() && basename != "." && basename != "..") {
-                const std::filesystem::path basePath = files::pathFromUtf8(basename);
-                if (basePath != originalPath) {
-                    found = audio::findRecordingFile(basePath, noSha256, searchDirs);
-                }
+        const audio::ExternalRecordingPath parsed =
+            audio::parseExternalRecordingPath(info.originalFilePath);
+        const std::filesystem::path baseDir = gpPath.parent_path();
+        const std::optional<std::filesystem::path> found = audio::findExternalRecordingFile(
+            info.originalFilePath, info.suggestedFilename, baseDir, searchDirs);
+        if (found) {
+            settings.path = files::utf8(*found);
+        } else {
+            const std::filesystem::path fallbackPath = (parsed.relative && !baseDir.empty())
+                                                           ? (baseDir / parsed.portablePath)
+                                                           : parsed.portablePath;
+            settings.path =
+                fallbackPath.empty() ? info.originalFilePath : files::utf8(fallbackPath);
+            if (parsed.explicitFolder) {
+                searchDirs.clear();
             }
         }
-        if (!found && !info.suggestedFilename.empty() &&
-            info.suggestedFilename != "recording.audio") {
-            const std::filesystem::path suggestedPath = files::pathFromUtf8(info.suggestedFilename);
-            if (suggestedPath != originalPath) {
-                found = audio::findRecordingFile(suggestedPath, noSha256, searchDirs);
-            }
-        }
-        settings.path = found ? files::utf8(*found) : info.originalFilePath;
     } else {
         return result;
     }
@@ -836,7 +828,7 @@ void RecordingController::previewVolume(double volume) {
     if (!std::isfinite(volume)) {
         return;
     }
-    const double clamped = std::clamp(volume, 0.0, kMaxVolume);
+    const double clamped = std::clamp(volume, core::kMinRecordingVolume, core::kMaxRecordingVolume);
     if (clamped == settings_.volume) {
         return;
     }
@@ -848,7 +840,7 @@ void RecordingController::setVolume(double volume) {
     if (!std::isfinite(volume)) {
         return;
     }
-    const double clamped = std::clamp(volume, 0.0, kMaxVolume);
+    const double clamped = std::clamp(volume, core::kMinRecordingVolume, core::kMaxRecordingVolume);
     if (clamped != settings_.volume) {
         settings_.volume = clamped;
         emit settingsChanged();

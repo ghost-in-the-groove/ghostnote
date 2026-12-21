@@ -5,6 +5,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo.hpp>
 #include <ghostnote/core/tempo_map.hpp>
+#include <ghostnote/files/file_name.hpp>
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -26,7 +28,7 @@ namespace ghostnote::audio {
 
 namespace {
 
-constexpr double kReferenceA4Hz = 440.0;
+constexpr double kReferenceA4Hz = core::kDefaultRecordingReferenceA4Hz;
 constexpr std::size_t kMaxRelocationScanEntries = 1024;
 
 double clampReferenceA4Hz(double referenceA4Hz) noexcept {
@@ -149,13 +151,41 @@ bool matchesCandidate(const std::filesystem::path& candidate, bool hasExpected,
     return actual.has_value() && std::ranges::equal(*actual, expectedSha256);
 }
 
+bool isUsableFilename(const std::filesystem::path& filename) {
+    return !filename.empty() && filename != "." && filename != "..";
+}
+
+std::optional<std::filesystem::path>
+findFilenameInSearchDirs(const std::filesystem::path& filename, bool hasExpected,
+                         std::span<const std::uint8_t, 32> expectedSha256,
+                         std::span<const std::filesystem::path> searchDirs,
+                         const RecordingHashFn& hashFn) {
+    if (!isUsableFilename(filename)) {
+        return std::nullopt;
+    }
+    for (const std::filesystem::path& dir : searchDirs) {
+        if (dir.empty()) {
+            continue;
+        }
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dir, ec) || ec) {
+            continue;
+        }
+        const std::filesystem::path candidate = dir / filename;
+        if (matchesCandidate(candidate, hasExpected, expectedSha256, hashFn)) {
+            return candidate;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 double RecordingSettings::clampedVolume() const noexcept {
-    if (std::isnan(volume)) {
-        return 0.0;
+    if (!std::isfinite(volume)) {
+        return core::kMinRecordingVolume;
     }
-    return std::clamp(volume, 0.0, 1.0);
+    return std::clamp(volume, core::kMinRecordingVolume, core::kMaxRecordingVolume);
 }
 
 double RecordingSettings::clampedReferenceA4Hz() const noexcept {
@@ -171,11 +201,12 @@ bool RecordingSettings::hasSha256() const noexcept {
 }
 
 bool RecordingSettings::isValid() const noexcept {
-    if (!std::isfinite(volume) || volume < 0.0 || volume > 1.0) {
+    if (!std::isfinite(volume) || volume < core::kMinRecordingVolume ||
+        volume > core::kMaxRecordingVolume) {
         return false;
     }
-    if (!std::isfinite(referenceA4Hz) || referenceA4Hz < kMinReferenceA4Hz ||
-        referenceA4Hz > kMaxReferenceA4Hz) {
+    if (!std::isfinite(referenceA4Hz) || referenceA4Hz < core::kMinRecordingReferenceA4Hz ||
+        referenceA4Hz > core::kMaxRecordingReferenceA4Hz) {
         return false;
     }
     for (std::size_t i = 0; i < syncPoints.size(); ++i) {
@@ -421,21 +452,10 @@ std::optional<std::filesystem::path> findRecordingFile(
     }
 
     const std::filesystem::path filename = savedPath.filename();
-    const bool usableFilename = !filename.empty() && filename != "." && filename != "..";
-    if (usableFilename) {
-        for (const std::filesystem::path& dir : searchDirs) {
-            if (dir.empty()) {
-                continue;
-            }
-            std::error_code ec;
-            if (!std::filesystem::is_directory(dir, ec) || ec) {
-                continue;
-            }
-            const std::filesystem::path candidate = dir / filename;
-            if (matchesCandidate(candidate, hasExpected, expectedSha256, hashFn)) {
-                return candidate;
-            }
-        }
+    const bool usableFilename = isUsableFilename(filename);
+    if (auto found =
+            findFilenameInSearchDirs(filename, hasExpected, expectedSha256, searchDirs, hashFn)) {
+        return found;
     }
 
     if (!hasExpected) {
@@ -472,6 +492,70 @@ std::optional<std::filesystem::path> findRecordingFile(
             if (actual.has_value() && std::ranges::equal(*actual, expectedSha256)) {
                 return candidate;
             }
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::string_view crossPlatformBasename(std::string_view rawPath) noexcept {
+    const std::size_t sep = rawPath.find_last_of("/\\");
+    if (sep != std::string_view::npos) {
+        return rawPath.substr(sep + 1);
+    }
+    if (rawPath.size() >= 2 && std::isalpha(static_cast<unsigned char>(rawPath[0])) != 0 &&
+        rawPath[1] == ':') {
+        return rawPath.substr(2);
+    }
+    return rawPath;
+}
+
+ExternalRecordingPath parseExternalRecordingPath(std::string_view rawPath) {
+    ExternalRecordingPath parsed;
+    if (rawPath.empty()) {
+        return parsed;
+    }
+    std::string portable(rawPath);
+    std::ranges::replace(portable, '\\', '/');
+    parsed.portablePath = files::pathFromUtf8(portable);
+    const bool drivePath = portable.size() >= 2 && portable[1] == ':' &&
+                           std::isalpha(static_cast<unsigned char>(portable.front())) != 0;
+    parsed.relative = !parsed.portablePath.has_root_path() && !drivePath;
+    parsed.explicitFolder = parsed.relative && parsed.portablePath.has_parent_path();
+    parsed.basename = std::string(crossPlatformBasename(rawPath));
+    return parsed;
+}
+
+std::optional<std::filesystem::path>
+findExternalRecordingFile(std::string_view originalPath, std::string_view suggestedFilename,
+                          const std::filesystem::path& baseDir,
+                          std::span<const std::filesystem::path> searchDirs) {
+    const std::array<std::uint8_t, 32> noSha256{};
+    const ExternalRecordingPath parsed = parseExternalRecordingPath(originalPath);
+    if (!parsed.portablePath.empty()) {
+        const std::filesystem::path candidate = (parsed.relative && !baseDir.empty())
+                                                    ? (baseDir / parsed.portablePath)
+                                                    : parsed.portablePath;
+        if (matchesCandidate(candidate, false, noSha256, {})) {
+            return candidate;
+        }
+    }
+
+    if (parsed.explicitFolder) {
+        return std::nullopt;
+    }
+
+    if (!parsed.basename.empty()) {
+        const std::filesystem::path basePath = files::pathFromUtf8(parsed.basename);
+        if (auto found = findFilenameInSearchDirs(basePath, false, noSha256, searchDirs, {})) {
+            return found;
+        }
+    }
+
+    if (!suggestedFilename.empty() && suggestedFilename != "recording.audio") {
+        const std::filesystem::path suggestedPath = files::pathFromUtf8(suggestedFilename);
+        if (auto found = findFilenameInSearchDirs(suggestedPath, false, noSha256, searchDirs, {})) {
+            return found;
         }
     }
 

@@ -47,9 +47,15 @@
 #endif
 
 using Catch::Matchers::WithinAbs;
+using ghostnote::audio::crossPlatformBasename;
+using ghostnote::audio::ExternalRecordingPath;
+using ghostnote::audio::findExternalRecordingFile;
 using ghostnote::audio::findRecordingFile;
+using ghostnote::audio::kMaxRecordingVolume;
 using ghostnote::audio::kMaxReferenceA4Hz;
+using ghostnote::audio::kMinRecordingVolume;
 using ghostnote::audio::kMinReferenceA4Hz;
+using ghostnote::audio::parseExternalRecordingPath;
 using ghostnote::audio::RecordingPosition;
 using ghostnote::audio::RecordingSettings;
 using ghostnote::audio::RecordingSyncMap;
@@ -154,15 +160,31 @@ TEST_CASE("RecordingSync: settings clamping, fine tuning, validation, and normal
 
         RecordingSettings volLow{.volume = -0.2};
         CHECK_FALSE(volLow.isValid());
-        CHECK_THAT(volLow.clampedVolume(), WithinAbs(0.0, kEps));
+        CHECK_THAT(volLow.clampedVolume(), WithinAbs(kMinRecordingVolume, kEps));
 
-        RecordingSettings volHigh{.volume = 1.8};
+        RecordingSettings volInRange{.volume = 1.8};
+        CHECK(volInRange.isValid());
+        CHECK_THAT(volInRange.clampedVolume(), WithinAbs(1.8, kEps));
+
+        RecordingSettings volAtMax{.volume = kMaxRecordingVolume};
+        CHECK(volAtMax.isValid());
+        CHECK_THAT(volAtMax.clampedVolume(), WithinAbs(kMaxRecordingVolume, kEps));
+
+        RecordingSettings volHigh{.volume = 2.5};
         CHECK_FALSE(volHigh.isValid());
-        CHECK_THAT(volHigh.clampedVolume(), WithinAbs(1.0, kEps));
+        CHECK_THAT(volHigh.clampedVolume(), WithinAbs(kMaxRecordingVolume, kEps));
 
         RecordingSettings volNan{.volume = std::numeric_limits<double>::quiet_NaN()};
         CHECK_FALSE(volNan.isValid());
-        CHECK_THAT(volNan.clampedVolume(), WithinAbs(0.0, kEps));
+        CHECK_THAT(volNan.clampedVolume(), WithinAbs(kMinRecordingVolume, kEps));
+
+        RecordingSettings volPosInf{.volume = std::numeric_limits<double>::infinity()};
+        CHECK_FALSE(volPosInf.isValid());
+        CHECK_THAT(volPosInf.clampedVolume(), WithinAbs(kMinRecordingVolume, kEps));
+
+        RecordingSettings volNegInf{.volume = -std::numeric_limits<double>::infinity()};
+        CHECK_FALSE(volNegInf.isValid());
+        CHECK_THAT(volNegInf.clampedVolume(), WithinAbs(kMinRecordingVolume, kEps));
     }
 
     SECTION("sync point validation and normalization") {
@@ -693,4 +715,95 @@ TEST_CASE("RecordingSync: suggestSyncPointNear", "[audio][recording_sync]") {
     CHECK_FALSE(
         suggestSyncPointNear(attacks, std::numeric_limits<double>::quiet_NaN()).has_value());
     CHECK_FALSE(suggestSyncPointNear(attacks, 1.25, -0.1).has_value());
+}
+
+TEST_CASE("RecordingSync: cross-platform external path parsing and relocation",
+          "[audio][recording_sync]") {
+    SECTION("crossPlatformBasename handles POSIX, Windows, and drive-prefixed paths") {
+        CHECK(crossPlatformBasename("take.wav") == "take.wav");
+        CHECK(crossPlatformBasename("/Users/artist/Audio/take.wav") == "take.wav");
+        CHECK(crossPlatformBasename(R"(C:\Users\Artist\Audio\take.wav)") == "take.wav");
+        CHECK(crossPlatformBasename("C:take.wav") == "take.wav");
+        CHECK(crossPlatformBasename("D:") == "");
+        CHECK(crossPlatformBasename(R"(sub\folder\)") == "");
+        CHECK(crossPlatformBasename("") == "");
+    }
+
+    SECTION("parseExternalRecordingPath normalizes slashes and classifies relative/folder paths") {
+        const ExternalRecordingPath winAbs =
+            parseExternalRecordingPath(R"(C:\Users\Artist\Audio\take.wav)");
+        CHECK(winAbs.portablePath == std::filesystem::path("C:/Users/Artist/Audio/take.wav"));
+        CHECK_FALSE(winAbs.relative);
+        CHECK_FALSE(winAbs.explicitFolder);
+        CHECK(winAbs.basename == "take.wav");
+
+        const ExternalRecordingPath winDriveRel = parseExternalRecordingPath("C:take.wav");
+        CHECK_FALSE(winDriveRel.relative);
+        CHECK_FALSE(winDriveRel.explicitFolder);
+        CHECK(winDriveRel.basename == "take.wav");
+
+        const ExternalRecordingPath posixAbs =
+            parseExternalRecordingPath("/Users/artist/Audio/take.wav");
+        CHECK_FALSE(posixAbs.relative);
+        CHECK_FALSE(posixAbs.explicitFolder);
+        CHECK(posixAbs.basename == "take.wav");
+
+        const ExternalRecordingPath relSub = parseExternalRecordingPath(R"(audio\takes\take.wav)");
+        CHECK(relSub.portablePath == std::filesystem::path("audio/takes/take.wav"));
+        CHECK(relSub.relative);
+        CHECK(relSub.explicitFolder);
+        CHECK(relSub.basename == "take.wav");
+
+        const ExternalRecordingPath bareRel = parseExternalRecordingPath("take.wav");
+        CHECK(bareRel.relative);
+        CHECK_FALSE(bareRel.explicitFolder);
+        CHECK(bareRel.basename == "take.wav");
+    }
+
+    SECTION("findExternalRecordingFile relocates drive paths and honors explicitFolder") {
+        const std::filesystem::path tempRoot =
+            ghostnote::testing::temporaryPath("ghostnote_recording_sync_external");
+        const ghostnote::testing::RemovedAfter cleanup(tempRoot);
+        std::error_code ec;
+        std::filesystem::remove_all(tempRoot, ec);
+        std::filesystem::create_directories(tempRoot, ec);
+
+        const std::filesystem::path scoreDir = tempRoot / "score";
+        const std::filesystem::path subDir = scoreDir / "sub";
+        const std::filesystem::path altDir = tempRoot / "alt";
+        const std::filesystem::path takeBeside = scoreDir / "take.wav";
+        const std::filesystem::path takeInSub = subDir / "nested.wav";
+        const std::filesystem::path suggestedInAlt = altDir / "suggested.wav";
+        writeTextFile(takeBeside, "beside");
+        writeTextFile(takeInSub, "nested");
+        writeTextFile(suggestedInAlt, "suggested");
+
+        const std::array search{scoreDir, altDir};
+
+        const auto winFound = findExternalRecordingFile(R"(C:\Users\Artist\Audio\take.wav)",
+                                                        "recording.audio", scoreDir, search);
+        REQUIRE(winFound.has_value());
+        CHECK(*winFound == takeBeside);
+
+        const auto driveRelFound =
+            findExternalRecordingFile("C:take.wav", "recording.audio", scoreDir, search);
+        REQUIRE(driveRelFound.has_value());
+        CHECK(*driveRelFound == takeBeside);
+
+        const auto suggestedFound =
+            findExternalRecordingFile(R"(D:\Missing\other.wav)", "suggested.wav", scoreDir, search);
+        REQUIRE(suggestedFound.has_value());
+        CHECK(*suggestedFound == suggestedInAlt);
+
+        const auto subFound =
+            findExternalRecordingFile(R"(sub\nested.wav)", "take.wav", scoreDir, search);
+        REQUIRE(subFound.has_value());
+        CHECK(*subFound == takeInSub);
+
+        // A relative path with an explicit parent folder must not silently fall back to
+        // an unrelated file with the same basename or suggestedFilename in searchDirs.
+        CHECK_FALSE(
+            findExternalRecordingFile(R"(missing_sub\take.wav)", "suggested.wav", scoreDir, search)
+                .has_value());
+    }
 }

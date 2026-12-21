@@ -88,6 +88,14 @@ The optional short label belongs to the track (ADR-0460). Changing it leaves
 the notation and playback sequence intact. Both panels read the same track
 data and commit edits through the document.
 
+### Sound libraries
+
+The CLI and desktop use the same bounded directory scan in `audio`.
+Opening the library panel starts a worker. Folder preferences stay on
+the machine. Discovery does not load samples or change a song (ADR-0467).
+The sequencer passes the tablature string through both playback and
+offline rendering to SFZ instruments that request it (ADR-0468).
+
 ### Chord exploration
 
 The score view loads the explorer on demand. A modal session keeps the

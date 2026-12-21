@@ -493,6 +493,11 @@ when the window closes or after ten idle minutes. The test executable
 on the offscreen platform and checks the pixels: lines, beams, glyphs, knocked-out
 text, ties, a laid-out page inside its margins. Its hidden painting benchmarks
 run with `python scripts/ghostnote.py bench`.
+
 ## Percussion (ADR-0458)
 
 `PercussionPane` shares a `PercussionEditor` between Kit, Pads, Map and Mix. It follows the active score and playback. See [the instrument guide](../../docs/instruments.md#drum-kit-and-percussion) for the numbered strokes and family extraction.
+
+## Score editing
+
+Select and Write share the Notes by click command. Escape first clears the preview and then returns to Select without changing the insertion mode.

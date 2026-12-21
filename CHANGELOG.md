@@ -350,6 +350,9 @@ writes songs.
 
 ### Editing
 
+- Select notes or switch to Write on the score. Shift-click adds to a
+  chord. Escape dismisses a preview or returns to Select.
+
 - Open the chord explorer from the chord symbol field in Edit. Build a chord
   by name, identify notes on a fretboard or keyboard, listen to positions,
   save favourites and insert a symbol with an optional diagram.

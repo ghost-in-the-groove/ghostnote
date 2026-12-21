@@ -5076,6 +5076,7 @@ QVariantMap ScoreDocument::notePlaceAt(int index, double x, double y) const {
     const int octave = place->written >= 0 ? place->written / 7 : -((-place->written + 6) / 7);
     const QChar step = QStringLiteral("CDEFGAB").at(place->written - 7 * octave);
     QVariantMap map;
+    map.insert(QStringLiteral("voice"), static_cast<int>(place->caret.voice) + 1);
     map.insert(QStringLiteral("written"), place->written);
     map.insert(QStringLiteral("name"), QString(step) + QString::number(octave));
     map.insert(QStringLiteral("x"), place->head.x);
@@ -5084,6 +5085,24 @@ QVariantMap ScoreDocument::notePlaceAt(int index, double x, double y) const {
     map.insert(QStringLiteral("bottom"), place->bottom);
     map.insert(QStringLiteral("space"), place->space);
     return map;
+}
+
+int ScoreDocument::writeStringAt(int index, double x, double y, bool chord) const {
+    const auto list = page(index);
+    const auto* font = musicMetrics();
+    if (!document_ || !list || busy() || !font || !hasCaret(document_->song())) {
+        return 0;
+    }
+    const auto& song = document_->song();
+    const auto place = notation::notePlaceAt(*list, song, {x, y}, session_.caret(), *font);
+    if (!place || !song.track(place->caret.track).staff(place->caret.staff).isFretted()) {
+        return 0;
+    }
+    // Ask the entry rule only when the hovered slot changes, never on a frame tick.
+    const auto entry = core::enterWritten(
+        song, place->caret, place->written, session_.input(),
+        chord ? core::PitchMode::AddToChord : core::PitchMode::Replace, session_.typing());
+    return entry.refused ? 0 : entry.caret.string;
 }
 
 void ScoreDocument::caretToMeasure(int measure) {

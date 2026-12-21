@@ -435,6 +435,16 @@ name = 'render_no_gaps'
 run = 'render {corpus}/musicxml/melody.musicxml --layout page --gaps'
 stdout = 'gaps: none'
 
+[[case]]
+name = 'edit_voice_gap_bars'
+run = 'edit --out {out}/cli-gap-bars.ghost "add-track electric-guitar" "append-measures 1" "caret 0 0 0" "fret 1" "voice 2" "fret 3"'
+makes = 'cli-gap-bars.ghost'
+
+[[case]]
+name = 'render_voice_gap_bars'
+run = '--json render {out}/cli-gap-bars.ghost --layout page --view both --gaps'
+stdout = '"gaps":\[.*"voice":0,.*"barY":[0-9.]+,"barHeight":[1-9][0-9.]*}.*"voice":1,.*"barY":[0-9.]+,"barHeight":[1-9][0-9.]*}\]'
+
 # The page layout keeps them: the second track alone reads its own, a page
 # break at measure 5 and measure 4 kept with the one before.
 [[case]]

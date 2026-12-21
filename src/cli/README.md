@@ -517,8 +517,10 @@ system's ink. The text output prints one line per mark, or `marks: none`.
 `--gaps` adds `"gaps": [{"page", "track", "staff", "measure", "voice", "x",
 "y", "width", "height"}]`: where the short voices of the tracks shown leave a
 gap, as the app marks it over the pages (ADR-0021), from the free slot after
-the last beat to the barline, across every view of the staff. A long voice
-has none. The text output prints one line per gap, tracks, staves, voices,
+the last beat to the barline, across every view of the staff. In a measure
+with several voices each gap also gives `barY`, the centre of its voice bar,
+and `barHeight`, its maximum height including the number, in staff spaces.
+A zero height means no room for a bar. A long voice has no gap. The text output prints one line per gap, tracks, staves, voices,
 measures and pages from 1, or `gaps: none`.
 
 `edit` applies quoted steps to a new song, or to `--in FILE`, through the undo

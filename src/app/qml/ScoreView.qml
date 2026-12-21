@@ -48,6 +48,7 @@ Item {
     /// off, every voice shows in full, voices 2 to 4 in their colours.
     property bool extendOnWriteAdvance: false
     property bool showVoiceGaps: true
+    property bool fillOnWriteAdvance: false
     property bool dimInactiveVoices: true
     readonly property list<color> voiceInks: dimInactiveVoices
                                              ? []
@@ -474,6 +475,7 @@ Item {
         rangeDrag.stop();
         activeNoteDrag?.cancel();
         clearWritePreview();
+        fillPreview.active = false;
         creditEditor.active = false;
         pendingHold = null;
         returnBand = null;
@@ -732,6 +734,37 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Score")
 
+    function tryGapAdvance(): bool {
+        const preview = document.advanceGapPreview(extendOnWriteAdvance);
+        if (!preview)
+            return false;
+        if (document.caretMeasure + 1 === document.measureCount) {
+            const dialog = made(fillPreview);
+            dialog.title = preview;
+            dialog.open();
+        } else if (document.fillAndAdvance(false)) {
+            reveal();
+        }
+        return true;
+    }
+
+    Loader {
+        id: fillPreview
+        active: false
+        sourceComponent: Dialog {
+            parent: root
+            anchors.centerIn: parent
+            modal: true
+            focus: true
+            standardButtons: Dialog.Ok | Dialog.Cancel
+            onAccepted: {
+                if (!root.playing && root.notesByClick && root.fillOnWriteAdvance
+                        && root.document.fillAndAdvance(root.extendOnWriteAdvance))
+                    root.reveal();
+            }
+        }
+    }
+
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
@@ -770,6 +803,10 @@ Item {
                    && root.atEnd && !root.dismissedEnd && root.extendOnWriteAdvance) {
             if (!event.isAutoRepeat && root.document.extendWriting(false))
                 root.reveal();
+            event.accepted = true;
+        } else if (root.notesByClick && !root.playing && root.fillOnWriteAdvance
+                   && event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
+                   && !event.isAutoRepeat && root.tryGapAdvance()) {
             event.accepted = true;
         } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;
@@ -1813,6 +1850,30 @@ Item {
                                             font.pixelSize: Math.round(parent.height * 0.62)
                                             font.weight: Font.DemiBold
                                             color: gap.strong ? Theme.voiceBadgeText(gap.voice) : gap.hue
+                                        }
+                                    }
+                                    AbstractButton {
+                                        hoverEnabled: true
+                                        objectName: "fillVoiceGap"
+                                        anchors.centerIn: badge
+                                        width: badge.width + 4
+                                        height: width
+                                        enabled: !root.playing && !root.document.busy
+                                        background: Rectangle {
+                                            color: "transparent"
+                                            radius: width / 2
+                                            border.color: gap.hue
+                                            border.width: parent.hovered || parent.visualFocus ? 1 : 0
+                                        }
+                                        Accessible.name: qsTr("Fill %1 in voice %2 with rests")
+                                                         .arg(gap.modelData.remaining).arg(gap.voice)
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: Theme.tipDelay
+                                        ToolTip.text: Accessible.name
+                                        onClicked: {
+                                            const mark = gap.modelData;
+                                            root.forceActiveFocus();
+                                            root.document.fillGap(mark.track, mark.staff, mark.measure, gap.voice);
                                         }
                                     }
                                     HoverHandler {

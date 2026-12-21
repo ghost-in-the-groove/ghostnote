@@ -4123,6 +4123,7 @@ ApplicationWindow {
             editor: caretEditor
             notesByClick: window.notesByClick
             onLeaveWrite: window.notesByClick = false
+            fillOnWriteAdvance: windowState.fillOnWriteAdvance
             showVoiceGaps: windowState.showVoiceGaps
             extendOnWriteAdvance: windowState.extendOnWriteAdvance
             dimInactiveVoices: windowState.dimInactiveVoices

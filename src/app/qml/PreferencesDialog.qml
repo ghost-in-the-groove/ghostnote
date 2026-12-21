@@ -323,6 +323,8 @@ AppDialog {
             return windowSettings.extendOnWriteAdvance ? qsTr("On") : qsTr("Off");
         case "showVoiceGaps":
             return windowSettings.showVoiceGaps ? qsTr("On") : qsTr("Off");
+        case "fillOnWriteAdvance":
+            return windowSettings.fillOnWriteAdvance ? qsTr("On") : qsTr("Off");
         case "keyPreset":
             return KeyMap.presetLabel(KeyMap.preset);
         case "keyboardShortcuts": {
@@ -2019,6 +2021,19 @@ AppDialog {
                         settingId: "showVoiceGaps"
                         currentIndex: root.windowSettings.showVoiceGaps ? 1 : 0
                         onActivated: index => root.windowSettings.showVoiceGaps = (index === 1)
+                    }
+                }
+
+                PreferenceRow {
+                    prefId: "fillOnWriteAdvance"
+                    scope: root.scopeWindow
+                    isDefault: root.windowSettings.fillOnWriteAdvance === false
+                    onResetRequested: root.windowSettings.fillOnWriteAdvance = false
+
+                    PreferenceSwitch {
+                        settingId: "fillOnWriteAdvance"
+                        currentIndex: root.windowSettings.fillOnWriteAdvance ? 1 : 0
+                        onActivated: index => root.windowSettings.fillOnWriteAdvance = (index === 1)
                     }
                 }
 

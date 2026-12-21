@@ -1013,6 +1013,9 @@ public:
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.
     [[nodiscard]] bool canExtendWriting() const;
+    Q_INVOKABLE bool fillGap(int track, int staff, int measure, int voice);
+    Q_INVOKABLE QString advanceGapPreview(bool append) const;
+    Q_INVOKABLE bool fillAndAdvance(bool append);
     Q_INVOKABLE bool extendWriting(bool clicked);
     Q_INVOKABLE void caretToMeasure(int measure);
     /// Types a digit: a fret on the caret's string. A second digit within

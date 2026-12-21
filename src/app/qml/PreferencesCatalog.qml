@@ -208,6 +208,14 @@ QtObject {
             keywords: "gap voice remaining hueco voz tiempo"
         },
         {
+            prefId: "fillOnWriteAdvance",
+            categoryId: "editor",
+            sectionId: "",
+            title: qsTr("Fill gaps in Write"),
+            description: qsTr("Press Right in the empty slot after a beat to complete this voice with rests."),
+            keywords: "fill gaps rests voice hueco voz silencio"
+        },
+        {
             prefId: "keyPreset",
             categoryId: "editor",
             sectionId: "",

@@ -144,6 +144,7 @@ inline constexpr std::array kAll{
     numbers("secondDigit", "editor", 700, kSecondDigitTimes),
     flag("extendOnWriteAdvance", "editor", false),
     flag("showVoiceGaps", "editor", true),
+    flag("fillOnWriteAdvance", "editor", false),
     names("scoreStyle", "score", "Bravura", kFaceNames),
     names("staffStroke", "score", "auto", notation::kStaffStrokes),
     flag("continuous", "score", false),

@@ -48,13 +48,12 @@ RowLayout {
         implicitWidth: on ? loopRow.implicitWidth + 14 : 30
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
-        Accessible.name: root.playback.looping ? qsTr("End the A-B loop")
-                                            : root.playback.loopMarked ? qsTr("Mark B of the loop")
-                                                                    : qsTr("Mark A of the loop")
-        ToolTip.visible: hovered
+        text: ActionLabels.loop(root.playback.loopMarked, root.playback.looping)
+        Accessible.name: text
+        Accessible.description: ActionLabels.loopHelp(root.playback.loopMarked, root.playback.looping)
+        ToolTip.visible: hovered || visualFocus
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: KeyMap.tip(qsTr("Loop: mark A, then B, at the playback position; again to end it"),
-                                 KeyMap.labels["sound.loop"] ?? "")
+        ToolTip.text: KeyMap.tip(text, KeyMap.labels["sound.loop"] ?? "") + "\n" + Accessible.description
         onClicked: root.playback.markLoop()
 
         Behavior on implicitWidth {
@@ -184,9 +183,10 @@ RowLayout {
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.name: qsTr("Playback speed: %1 %").arg(root.document.speed)
-        ToolTip.visible: hovered && !speedPopup.visible
+        Accessible.description: ActionLabels.speedHelp
+        ToolTip.visible: (hovered || visualFocus) && !speedPopup.visible
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: trainerOn ? qsTr("Playback speed (Speed trainer active)") : qsTr("Playback speed")
+        ToolTip.text: trainerOn ? qsTr("Playback speed (Speed trainer active)") : ActionLabels.speedHelp
         onClicked: speedPopup.opened ? speedPopup.close() : speedPopup.open()
 
         // As wide as the widest speed, so that a change moves nothing.
@@ -284,7 +284,8 @@ RowLayout {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Speed")
+                        text: ActionLabels.playbackSpeed
+                        elide: Text.ElideRight
                         font.pixelSize: Theme.fontBody
                         font.weight: Font.DemiBold
                         color: Theme.ink
@@ -292,7 +293,7 @@ RowLayout {
                     IconButton {
                         objectName: "slowerButton"
                         iconPath: Icons.minus
-                        tip: qsTr("Slower by 1 %")
+                        tip: ActionLabels.slower
                         keys: KeyMap.labels["sound.slower"] ?? ""
                         enabled: root.document.speed > speedSlider.from
                         onClicked: root.document.speed = root.document.speed - 1
@@ -312,7 +313,7 @@ RowLayout {
                     IconButton {
                         objectName: "fasterButton"
                         iconPath: Icons.plus
-                        tip: qsTr("Faster by 1 %")
+                        tip: ActionLabels.faster
                         keys: KeyMap.labels["sound.faster"] ?? ""
                         enabled: root.document.speed < speedSlider.to
                         onClicked: root.document.speed = root.document.speed + 1
@@ -323,6 +324,8 @@ RowLayout {
                     id: speedSlider
 
                     objectName: "speedSlider"
+                    Accessible.name: ActionLabels.playbackSpeed
+                    Accessible.description: ActionLabels.speedHelp
                     Layout.fillWidth: true
                     from: 25
                     to: 200
@@ -412,7 +415,7 @@ RowLayout {
                         objectName: "trainerChip"
                         text: root.playback.trainer ? qsTr("On") : qsTr("Off")
                         on: root.playback.trainer
-                        tip: qsTr("While the A-B loop plays, play each pass at the next speed")
+                        tip: qsTr("Change playback speed after the selected number of loop passes.")
                         onClicked: root.playback.trainer = !root.playback.trainer
                     }
                 }
@@ -493,7 +496,7 @@ RowLayout {
                     font.pixelSize: Theme.fontSmall
                     color: Theme.inkSoft
                     text: root.playback.trainerPass === 0
-                          ? KeyMap.tip(qsTr("Mark an A-B loop to start"),
+                          ? KeyMap.tip(qsTr("Mark an A–B loop to start"),
                                        KeyMap.labels["sound.loop"] ?? "")
                           : root.playback.trainerPass <= root.playback.trainerPasses
                             ? qsTr("Pass %1 of %2 at %3 %").arg(root.playback.trainerPass)

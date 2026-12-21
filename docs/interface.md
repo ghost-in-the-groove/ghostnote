@@ -255,6 +255,9 @@ change never moves what is beside them.
 
 ## Tool tips
 
+See [window command names](command-labels.md) for action names, scope and
+their Spanish equivalents.
+
 One look and one timing for every tip of the window, set in `ToolTipStyle.qml`
 (placed once in `Main.qml`); a control writes `ToolTip.visible`,
 `ToolTip.text` and `ToolTip.delay: Theme.tipDelay`.

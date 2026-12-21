@@ -123,7 +123,7 @@ Item {
         onTapped: root.clicked()
     }
 
-    ToolTip.visible: hover.hovered && tip.length > 0 && !active
+    ToolTip.visible: (hover.hovered || activeFocus) && tip.length > 0 && !active
     ToolTip.delay: Theme.tipDelay
     ToolTip.text: tip
 }

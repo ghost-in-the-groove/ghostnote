@@ -2,6 +2,49 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>ActionLabels</name>
+    <message>
+        <source>Decrease playback speed by 1 %</source>
+        <translation>Reducir la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Increase playback speed by 1 %</source>
+        <translation>Aumentar la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Playback speed</source>
+        <translation>Velocidad de reproducción</translation>
+    </message>
+    <message>
+        <source>Change playback speed without editing the written tempo.</source>
+        <translation>Cambia la velocidad de reproducción sin modificar el tempo escrito.</translation>
+    </message>
+    <message>
+        <source>Clear A–B loop</source>
+        <translation>Quitar bucle A–B</translation>
+    </message>
+    <message>
+        <source>Mark loop end (B)</source>
+        <translation>Marcar fin del bucle (B)</translation>
+    </message>
+    <message>
+        <source>Mark loop start (A)</source>
+        <translation>Marcar inicio del bucle (A)</translation>
+    </message>
+    <message>
+        <source>Stop repeating. Saved loops stay in the song.</source>
+        <translation>Deja de repetir el pasaje. La canción conserva los bucles guardados.</translation>
+    </message>
+    <message>
+        <source>Mark the playback position and repeat from A to B.</source>
+        <translation>Marca la posición de reproducción y repite de A a B.</translation>
+    </message>
+    <message>
+        <source>Mark the playback position, then move to the end of the passage.</source>
+        <translation>Marca la posición de reproducción y avanza hasta el final del pasaje.</translation>
+    </message>
+</context>
+<context>
     <name>AddTrackDialog</name>
     <message>
         <source>All</source>
@@ -1126,16 +1169,12 @@
         <translation>Tiempo</translation>
     </message>
     <message>
-        <source>Tempo — Open written tempo map</source>
-        <translation>Tempo — Abrir el mapa de tempo escrito</translation>
-    </message>
-    <message>
-        <source>Tempo at %1 % of the speed written — Open written tempo map</source>
-        <translation>Tempo al %1 % de la velocidad escrita — Abrir el mapa de tempo escrito</translation>
-    </message>
-    <message>
         <source>Find a command</source>
         <translation>Buscar un comando</translation>
+    </message>
+    <message>
+        <source>Playback at %1 %. Open to edit the tempo saved in the song.</source>
+        <translation>Reproducción al %1 %. Abre el mapa para editar el tempo guardado en la canción.</translation>
     </message>
 </context>
 <context>
@@ -4483,28 +4522,12 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
-        <source>End the A-B loop</source>
-        <translation>Terminar el bucle A-B</translation>
-    </message>
-    <message>
-        <source>Mark B of the loop</source>
-        <translation>Marcar el punto B del bucle</translation>
-    </message>
-    <message>
-        <source>Mark A of the loop</source>
-        <translation>Marcar el punto A del bucle</translation>
-    </message>
-    <message>
         <source>Saved loops</source>
         <translation>Bucles guardados</translation>
     </message>
     <message>
         <source>%1 (measures %2 to %3)</source>
         <translation>%1 (compases %2 a %3)</translation>
-    </message>
-    <message>
-        <source>Save the A-B loop…</source>
-        <translation>Guardar el bucle A-B…</translation>
     </message>
     <message>
         <source>Save the selected measures as a loop…</source>
@@ -4537,14 +4560,6 @@
     <message>
         <source>Speed trainer</source>
         <translation>Entrenador de velocidad</translation>
-    </message>
-    <message>
-        <source>Slower by 1 %</source>
-        <translation>Más lento un 1 %</translation>
-    </message>
-    <message>
-        <source>Faster by 1 %</source>
-        <translation>Más rápido un 1 %</translation>
     </message>
     <message>
         <source>Remove the sound change here</source>
@@ -4825,6 +4840,18 @@
     <message>
         <source>Hear notes while dragging</source>
         <translation>Escuchar notas al arrastrar</translation>
+    </message>
+    <message>
+        <source>Save the A–B loop…</source>
+        <translation>Guardar el bucle A–B…</translation>
+    </message>
+    <message>
+        <source>Switch to Replace to edit the current beat</source>
+        <translation>Cambia a Sustituir para editar el pulso actual</translation>
+    </message>
+    <message>
+        <source>Insert a beat before the current beat</source>
+        <translation>Inserta un pulso antes del actual</translation>
     </message>
 </context>
 <context>
@@ -6080,22 +6107,6 @@
         <translation>Cuenta previa: un compás de clics antes de tocar</translation>
     </message>
     <message>
-        <source>End the A-B loop</source>
-        <translation>Terminar el bucle A-B</translation>
-    </message>
-    <message>
-        <source>Mark B of the loop</source>
-        <translation>Marcar el punto B del bucle</translation>
-    </message>
-    <message>
-        <source>Mark A of the loop</source>
-        <translation>Marcar el punto A del bucle</translation>
-    </message>
-    <message>
-        <source>Loop: mark A, then B, at the playback position; again to end it</source>
-        <translation>Bucle: marca A y luego B en la posición de reproducción; otra vez para terminarlo</translation>
-    </message>
-    <message>
         <source>A–B</source>
         <translation>A–B</translation>
     </message>
@@ -6108,28 +6119,12 @@
         <translation>Velocidad de reproducción: %1 %</translation>
     </message>
     <message>
-        <source>Playback speed</source>
-        <translation>Velocidad de reproducción</translation>
-    </message>
-    <message>
         <source>Playback speed (Speed trainer active)</source>
         <translation>Velocidad de reproducción (Entrenador de velocidad activo)</translation>
     </message>
     <message>
         <source>%1 %</source>
         <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Speed</source>
-        <translation>Velocidad</translation>
-    </message>
-    <message>
-        <source>Slower by 1 %</source>
-        <translation>Más lento un 1 %</translation>
-    </message>
-    <message>
-        <source>Faster by 1 %</source>
-        <translation>Más rápido un 1 %</translation>
     </message>
     <message>
         <source>Speed trainer</source>
@@ -6142,10 +6137,6 @@
     <message>
         <source>Off</source>
         <translation>Desactivado</translation>
-    </message>
-    <message>
-        <source>While the A-B loop plays, play each pass at the next speed</source>
-        <translation>Mientras suena el bucle A-B, toca cada pasada a la velocidad siguiente</translation>
     </message>
     <message>
         <source>First pass (%)</source>
@@ -6199,16 +6190,20 @@
         </translation>
     </message>
     <message>
-        <source>Mark an A-B loop to start</source>
-        <translation>Marca un bucle A-B para empezar</translation>
-    </message>
-    <message>
         <source>Pass %1 of %2 at %3 %</source>
         <translation>Pasada %1 de %2 al %3 %</translation>
     </message>
     <message>
         <source>Pass %1 at %2 %</source>
         <translation>Pasada %1 al %2 %</translation>
+    </message>
+    <message>
+        <source>Change playback speed after the selected number of loop passes.</source>
+        <translation>Cambia la velocidad de reproducción tras el número de pasadas indicado.</translation>
+    </message>
+    <message>
+        <source>Mark an A–B loop to start</source>
+        <translation>Marca un bucle A–B para empezar</translation>
     </message>
 </context>
 <context>
@@ -7316,22 +7311,6 @@
         <translation>Abre una canción con compases para marcar un bucle A–B. Los bucles guardados y el entrenador de velocidad están en Sonido ▸ Bucles guardados y el panel de velocidad.</translation>
     </message>
     <message>
-        <source>Saved loops and Speed trainer ramps are configured in Sound ▸ Saved loops and the command bar speed popup.</source>
-        <translation>Los bucles guardados y las rampas del entrenador de velocidad se configuran en Sonido ▸ Bucles guardados y el panel de velocidad de la barra de comandos.</translation>
-    </message>
-    <message>
-        <source>End A–B loop</source>
-        <translation>Terminar el bucle A–B</translation>
-    </message>
-    <message>
-        <source>Mark B</source>
-        <translation>Marcar B</translation>
-    </message>
-    <message>
-        <source>Mark A</source>
-        <translation>Marcar A</translation>
-    </message>
-    <message>
         <source>Open a song with measures to scale playback speed.</source>
         <translation>Abre una canción con compases para escalar la velocidad de reproducción.</translation>
     </message>
@@ -7695,15 +7674,19 @@
     </message>
     <message>
         <source>Use View ▸ Song for credits and tempo, View ▸ Track for tuning and mix, and Layout ▸ Layout settings for paper.</source>
-        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Diseño ▸ Ajustes de diseño para el papel.</translation>
+        <translation>Usa Ver ▸ Canción para los créditos y el tempo, Ver ▸ Pista para la afinación y la mezcla, y Formato ▸ Ajustes de maquetación para el papel.</translation>
     </message>
     <message>
         <source>These choices set the default appearance of this window. Per-song paper size, margins, and staff spacing live in Layout ▸ Layout settings; change track colours in View ▸ Track.</source>
-        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Diseño ▸ Ajustes de diseño y los colores de las pistas en Ver ▸ Pista.</translation>
+        <translation>Estas opciones definen el aspecto predeterminado de la ventana. Ajusta el tamaño del papel, los márgenes y la separación de pentagramas en Formato ▸ Ajustes de maquetación y los colores de las pistas en Ver ▸ Pista.</translation>
     </message>
     <message>
         <source>Show separate pages or one continuous sheet.</source>
         <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
+    <message>
+        <source>Sound ▸ Saved loops stores passages in the song. Use Playback speed on the command bar to set up Speed trainer.</source>
+        <translation>Sonido ▸ Bucles guardados guarda pasajes en la canción. Abre Velocidad de reproducción en la barra de comandos para configurar el entrenador de velocidad.</translation>
     </message>
 </context>
 <context>
@@ -12626,18 +12609,6 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
-        <source>The A-B loop: A, then B, then its end</source>
-        <translation>El bucle A-B: A, luego B, luego su fin</translation>
-    </message>
-    <message>
-        <source>Slower</source>
-        <translation>Más lento</translation>
-    </message>
-    <message>
-        <source>Faster</source>
-        <translation>Más rápido</translation>
-    </message>
-    <message>
         <source>Undo</source>
         <translation>Deshacer</translation>
     </message>
@@ -12672,10 +12643,6 @@
     <message>
         <source>Zoom the piano roll out</source>
         <translation>Alejar el piano roll</translation>
-    </message>
-    <message>
-        <source>Find any command by its name</source>
-        <translation>Buscar cualquier comando por su nombre</translation>
     </message>
     <message>
         <source>Previous or next note</source>
@@ -12764,6 +12731,30 @@
     <message>
         <source>Playing and the window</source>
         <translation>Reproducción y ventana</translation>
+    </message>
+    <message>
+        <source>Decrease playback speed by 1 %</source>
+        <translation>Reducir la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Increase playback speed by 1 %</source>
+        <translation>Aumentar la velocidad de reproducción un 1 %</translation>
+    </message>
+    <message>
+        <source>Mark loop start (A), mark loop end (B), then clear A–B loop</source>
+        <translation>Marcar inicio del bucle (A), marcar fin del bucle (B) y quitar bucle A–B</translation>
+    </message>
+    <message>
+        <source>Song — credits, tempo and length</source>
+        <translation>Canción — créditos, tempo y duración</translation>
+    </message>
+    <message>
+        <source>Settings — window and playback preferences</source>
+        <translation>Configuración — preferencias de ventana y reproducción</translation>
+    </message>
+    <message>
+        <source>Find a command</source>
+        <translation>Buscar un comando</translation>
     </message>
 </context>
 <context>

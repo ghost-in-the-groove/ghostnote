@@ -63,6 +63,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     byStep("edit.fillWithRests", "fill-rests <track> <first> [last]"),
     byStep("edit.chooseFrets", "fretting [measures <m> <n>] [tracks <t>...]", "fretting"),
     inWindow("edit.measureIssues", "view", "find --issues"),
+    byStep("edit.tempoMap", "tempo-from <m> <bpm|none>, tempo-gradual <m> <on|off>"),
     byStep("edit.swapVoices12", "swap-voices 1 2"),
     byStep("edit.clearVoice", "clear-voice"),
     byStep("edit.measure",

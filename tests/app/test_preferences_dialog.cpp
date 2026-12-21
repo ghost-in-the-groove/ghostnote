@@ -1174,9 +1174,27 @@ TEST_CASE("Preferences dialog: UX-15 playback, files, advanced, restart flags, s
     REQUIRE(QMetaObject::invokeMethod(resetFollow, "clicked"));
     REQUIRE(settle([&] { return view->property("followCursor").toBool(); }));
 
+    // Search reads the same command that the toolbar and Settings display.
+    auto* loopMenu = findCommandItem(window, QStringLiteral("sound.loop"));
+    auto* loopButton = visualChild(window->contentItem(), QStringLiteral("loopButton"));
+    auto* loopAction =
+        visualChild(window->contentItem(), QStringLiteral("prefControl-playbackLoop"));
+    REQUIRE(loopMenu);
+    REQUIRE(loopButton);
+    REQUIRE(loopAction);
+    const auto checkLoop = [&](const QString& name) {
+        CHECK(loopMenu->property("text").toString() == name);
+        CHECK(loopButton->property("text").toString() == name);
+        CHECK(loopAction->property("text").toString() == name);
+    };
+    checkLoop(QStringLiteral("Mark loop start (A)"));
+    audio->markLoop();
+    checkLoop(QStringLiteral("Mark loop end (B)"));
+    audio->clearLoop();
     // A-B loop mark + reset.
     audio->setLoop(1.0, 4.0);
     REQUIRE(settle([&] { return audio->looping(); }));
+    checkLoop(QStringLiteral("Clear A–B loop"));
     CHECK(loopValue->property("text").toString().contains(QStringLiteral("0:01")));
     REQUIRE(loopReset->property("enabled").toBool());
     REQUIRE(QMetaObject::invokeMethod(loopReset, "clicked"));

@@ -1988,6 +1988,14 @@ ApplicationWindow {
                     }
                     AppMenuSeparator {}
                     AppMenuItem {
+                        command: "edit.tempoMap"
+                        text: ActionLabels.tempoMap
+                        enabled: window.hasScore
+                        disabledReason: menuBar.songHint
+                        readonly property string paletteWords: "bpm tempo map gradual accelerando ritardando mapa"
+                        onTriggered: commandBar.toggleTempoMap()
+                    }
+                    AppMenuItem {
                         command: "edit.insertMeasure"
                         text: qsTr("Insert a measure")
                         disabledReason: menuBar.caretHint
@@ -2015,6 +2023,10 @@ ApplicationWindow {
                         objectName: "insertModeItem"
                         command: "edit.insertMode"
                         text: qsTr("Insert mode")
+                        readonly property string paletteWords: "replace overwrite insert beat sustituir reemplazar insertar pulso"
+                        readonly property string paletteNote: score.insertMode
+                            ? qsTr("Switch to Replace to edit the current beat")
+                            : qsTr("Insert a beat before the current beat")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && score.insertMode
@@ -2628,6 +2640,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.songAndTracks"
                         text: PanelNames.title("song")
+                        readonly property string paletteWords: "song title artist credits tempo canción título artista créditos"
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
@@ -2636,6 +2649,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.track"
                         text: PanelNames.title("track")
+                        readonly property string paletteWords: "track instrument tuning capo mix effects pista instrumento afinación cejilla mezcla efectos"
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.track.open
@@ -3061,9 +3075,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "sound.loop"
-                        text: audio.looping ? qsTr("End the A-B loop")
-                                            : audio.loopMarked ? qsTr("Mark B of the loop")
-                                                               : qsTr("Mark A of the loop")
+                        text: ActionLabels.loop(audio.loopMarked, audio.looping)
+                        readonly property string paletteWords: "A-B loop repeat start end bucle repetir inicio fin"
+                        readonly property string paletteNote: ActionLabels.loopHelp(audio.loopMarked, audio.looping)
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTriggered: audio.markLoop()
@@ -3098,7 +3112,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             objectName: "saveLoopItem"
-                            text: audio.looping ? qsTr("Save the A-B loop…")
+                            text: audio.looping ? qsTr("Save the A–B loop…")
                                                 : qsTr("Save the selected measures as a loop…")
                             disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Select measures or mark an A–B loop.")
                             enabled: audio.looping || score.hasSelection
@@ -3165,7 +3179,8 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "slowerItem"
                         command: "sound.slower"
-                        text: qsTr("Slower by 1 %")
+                        text: ActionLabels.slower
+                        readonly property string paletteWords: "slower practice tempo lento práctica"
                         disabledReason: qsTr("Speed is at its minimum of 25%.")
                         enabled: score.speed > 25
                         onTriggered: score.speed = score.speed - 1
@@ -3173,7 +3188,8 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "fasterItem"
                         command: "sound.faster"
-                        text: qsTr("Faster by 1 %")
+                        text: ActionLabels.faster
+                        readonly property string paletteWords: "faster practice tempo rápido práctica"
                         disabledReason: qsTr("Speed is at its maximum of 200%.")
                         enabled: score.speed < 200
                         onTriggered: score.speed = score.speed + 1

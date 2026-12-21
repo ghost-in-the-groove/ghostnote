@@ -825,6 +825,33 @@ ApplicationWindow {
             function onEditFailed(message) {
                 toast.show(message);
             }
+            function onSaveFinished(file, saved) {
+                if (saved) {
+                    if (toast.saveTarget === document)
+                        toast.shown = false;
+                    return;
+                }
+                // Failed saves emit editFailed with the full path and system
+                // diagnostic immediately before saveFinished.
+                const diagnostic = toast.message;
+                toast.show(qsTr("“%1” was not saved. The song is still open. Choose another name or folder.")
+                           .arg(document.title));
+                toast.details = [diagnostic];
+                toast.saveTarget = document;
+                toast.actionText = qsTr("Save as…");
+                toast.action = () => {
+                    const target = toast.saveTarget;
+                    if (target && documents.indexOf(target) >= 0)
+                        window.saveAs(target);
+                };
+            }
+            function onImportWarningsChanged() {
+                if (document.importWarnings.length === 0)
+                    return;
+                toast.inform(qsTr("“%1” opened with changes. Review them before saving a copy.")
+                             .arg(document.title), document.importWarnings);
+                toast.detailText = qsTr("Review changes");
+            }
             function onNotice(message) {
                 toast.inform(message, []);
             }
@@ -1170,8 +1197,12 @@ ApplicationWindow {
         document: score
         recordingController: recording
         onErrorMessageChanged: {
-            if (errorMessage.length > 0)
-                toast.show(errorMessage);
+            if (errorMessage.length > 0) {
+                toast.show(qsTr("Check the audio output and sound source in Settings. Your score is unchanged."));
+                toast.details = [errorMessage];
+                toast.actionText = qsTr("Audio settings");
+                toast.action = () => window.made(preferencesDialogLoader).openPreference("outputDevice");
+            }
         }
     }
 
@@ -1452,7 +1483,7 @@ ApplicationWindow {
 
             PlainLabel {
                 width: unsavedDialog.availableWidth
-                text: qsTr("“%1” has changes that are not saved.").arg(score.title)
+                text: qsTr("“%1” has unsaved changes. Save keeps them. Discard closes the song and loses these changes. Cancel keeps it open.").arg(score.title)
                 wrapMode: Text.Wrap
                 color: Theme.ink
             }
@@ -4540,33 +4571,43 @@ ApplicationWindow {
             objectName: "toast"
             property string message
             property bool error: true
-            property var details: []
+            property list<string> details
             /// What the button of a notice that offers one does, and its name.
             property var action: null
             property string actionText
+            property string detailText
+            property ScoreDocument saveTarget: null
+
+            function resetAction() {
+                saveTarget = null;
+                detailText = qsTr("Details");
+                actionText = "";
+                action = null;
+            }
 
             /// An error, in the danger colours.
             function show(text: string) {
+                resetAction();
                 message = text;
                 error = true;
                 details = [];
-                action = null;
                 shown = true;
                 hideTimer.restart();
             }
 
             /// Something done, with `lines` to read on demand.
             function inform(text: string, lines: var) {
+                resetAction();
                 message = text;
                 error = false;
                 details = lines;
-                action = null;
                 shown = true;
                 hideTimer.restart();
             }
 
             /// News, with a button named `button` that calls `act`.
             function offer(text: string, button: string, act: var) {
+                resetAction();
                 message = text;
                 error = false;
                 details = [];
@@ -4579,9 +4620,11 @@ ApplicationWindow {
             property bool shown: false
 
             // Over the score, between the panels.
-            x: Math.round(scoreView.x + (scoreView.width - width) / 2)
+            x: Math.max(8, Math.min(parent.width - width - 8,
+                                    Math.round(scoreView.x + (scoreView.width - width) / 2)))
             y: shown ? parent.height - height - 20 : parent.height + 8
-            width: Math.min(Math.max(240, scoreView.width - 32), toastRow.implicitWidth + 36)
+            readonly property real available: Math.max(360, scoreView.width - 32)
+            width: Math.min(available, toastRow.implicitWidth + 36)
             height: toastRow.implicitHeight + 20
             radius: Theme.radiusCard
             color: error ? Theme.dangerSurface : Theme.surface
@@ -4605,7 +4648,13 @@ ApplicationWindow {
                 id: hideTimer
 
                 interval: toast.details.length > 0 || toast.action !== null ? 10000 : 6000
-                onTriggered: toast.shown = false
+                onTriggered: {
+                    if (toastHover.hovered || detailsButton.activeFocus || actionButton.activeFocus
+                            || (detailsDialogLoader.item && detailsDialogLoader.item.visible))
+                        restart();
+                    else
+                        toast.shown = false;
+                }
             }
 
             // A sheet at the caret would cover a notice: it goes. An error stays.
@@ -4618,8 +4667,8 @@ ApplicationWindow {
                 }
             }
 
-            // A click puts it away sooner; it goes by itself, so the keyboard
-            // needs no way to it (ADR-0235).
+            HoverHandler { id: toastHover }
+            // Clicking outside the actions dismisses the notice.
             MouseArea {
                 anchors.fill: parent
                 Accessible.ignored: true
@@ -4635,8 +4684,9 @@ ApplicationWindow {
                 PlainLabel {
                     id: toastText
 
-                    Layout.maximumWidth: Math.max(140, scoreView.width - 104)
+                    Layout.maximumWidth: Math.max(100, toast.available - 36
                                          - (detailsButton.visible ? detailsButton.implicitWidth + 12 : 0)
+                                         - (actionButton.visible ? actionButton.implicitWidth + 12 : 0))
                     text: toast.message
                     wrapMode: Text.Wrap
                     color: toast.error ? Theme.dangerInk : Theme.ink
@@ -4644,23 +4694,30 @@ ApplicationWindow {
                 TextButton {
                     id: detailsButton
 
-                    objectName: "toastButton"
-                    visible: toast.details.length > 0 || toast.action !== null
-                    text: toast.action !== null ? toast.actionText : qsTr("Details")
+                    objectName: toast.action === null ? "toastButton" : "toastDetails"
+                    visible: toast.details.length > 0
+                    text: toast.detailText
                     onClicked: {
-                        if (toast.action !== null) {
-                            const act = toast.action;
-                            toast.shown = false;
-                            act();
-                            return;
-                        }
                         const dialog = window.made(detailsDialogLoader);
                         if (!dialog)
                             return;
                         dialog.title = toast.message;
                         dialog.lines = toast.details;
-                        toast.shown = false;
+                        if (toast.action === null)
+                            toast.shown = false;
                         dialog.open();
+                    }
+                }
+                TextButton {
+                    id: actionButton
+                    objectName: toast.action !== null ? "toastButton" : "toastAction"
+                    visible: toast.action !== null
+                    text: toast.actionText
+                    onClicked: {
+                        const act = toast.action;
+                        toast.shown = false;
+                        if (act)
+                            act();
                     }
                 }
             }

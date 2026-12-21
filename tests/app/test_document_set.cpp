@@ -193,7 +193,7 @@ TEST_CASE("songs: tablature pasted opens in a song of its own, saying what was g
     songs.pasteTablature();
     CHECK(songs.count() == 1);
     REQUIRE(failures.size() == 2);
-    CHECK(failures.back() == QStringLiteral("The clipboard holds no text."));
+    CHECK(failures.back().contains(QStringLiteral("Copy tablature")));
 }
 
 TEST_CASE("songs: reading options read the tablature again, as one undo step") {
@@ -749,7 +749,7 @@ TEST_CASE("songs: Save As reserves its destination while the write is pending") 
     songs.saveTo(first, destination);
     REQUIRE(first->saving());
     songs.saveTo(second, destination);
-    CHECK_FALSE(refusal.isEmpty());
+    CHECK(refusal.contains(QStringLiteral("Save as")));
     CHECK_FALSE(second->saving());
     CHECK(second->modified());
 

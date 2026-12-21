@@ -355,6 +355,15 @@ Rules that keep the parts one family:
   marks and arrows of the menus, the tiles of the palette. Measure the start
   (`--screenshot` timed against `main`) after adding a panel.
 
+## Errors and recovery
+
+A failed save identifies the song and keeps the original diagnostic under
+Details. Save as targets that song even if playback or editing moved to
+another tab. The import summary offers Review changes. The status bar keeps
+the full list after the summary closes. Reading options are available for
+text tablature. An audio fault keeps the driver message available alongside
+Audio settings. The tuner can retry an input after a device is connected.
+
 ## Checking a change
 
 The app runs without a screen (`CONTRIBUTING.md`). For the interface:

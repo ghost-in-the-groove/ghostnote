@@ -2558,20 +2558,20 @@
         <translation>pantalla</translation>
     </message>
     <message>
-        <source>Use it</source>
-        <translation>Usarlo</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
         <source>Not now</source>
         <translation>Ahora no</translation>
     </message>
     <message>
         <source>Dismiss</source>
         <translation>Descartar</translation>
+    </message>
+    <message>
+        <source>Add block</source>
+        <translation>Añadir bloque</translation>
+    </message>
+    <message>
+        <source>Use this file</source>
+        <translation>Usar este archivo</translation>
     </message>
 </context>
 <context>
@@ -3762,10 +3762,6 @@
         <translation>¿Guardar los cambios?</translation>
     </message>
     <message>
-        <source>“%1” has changes that are not saved.</source>
-        <translation>«%1» tiene cambios sin guardar.</translation>
-    </message>
-    <message>
         <source>About Ghostnote</source>
         <translation>Acerca de Ghostnote</translation>
     </message>
@@ -4852,6 +4848,30 @@
     <message>
         <source>Insert a beat before the current beat</source>
         <translation>Inserta un pulso antes del actual</translation>
+    </message>
+    <message>
+        <source>Audio settings</source>
+        <translation>Ajustes de audio</translation>
+    </message>
+    <message>
+        <source>Check the audio output and sound source in Settings. Your score is unchanged.</source>
+        <translation>Comprueba la salida de audio y la fuente de sonido en Configuración. La partitura no ha cambiado.</translation>
+    </message>
+    <message>
+        <source>Review changes</source>
+        <translation>Revisar cambios</translation>
+    </message>
+    <message>
+        <source>“%1” has unsaved changes. Save keeps them. Discard closes the song and loses these changes. Cancel keeps it open.</source>
+        <translation>«%1» tiene cambios sin guardar. Guardar los conserva. Descartar cierra la canción y pierde los cambios. Cancelar la mantiene abierta.</translation>
+    </message>
+    <message>
+        <source>“%1” opened with changes. Review them before saving a copy.</source>
+        <translation>«%1» se abrió con cambios. Revísalos antes de guardar una copia.</translation>
+    </message>
+    <message>
+        <source>“%1” was not saved. The song is still open. Choose another name or folder.</source>
+        <translation>No se guardó «%1». La canción sigue abierta. Elige otro nombre o carpeta.</translation>
     </message>
     <message>
         <source>Loop selection</source>
@@ -7785,20 +7805,24 @@
         <translation>¿Recuperar los cambios sin guardar?</translation>
     </message>
     <message>
-        <source>Ghostnote closed before these changes were saved. Recover a song to go on with it, or discard it.</source>
-        <translation>Ghostnote se cerró antes de guardar estos cambios. Recupera una canción para seguir con ella, o descártala.</translation>
-    </message>
-    <message>
         <source>Never saved</source>
         <translation>Nunca guardada</translation>
     </message>
     <message>
-        <source>Discard</source>
-        <translation>Descartar</translation>
-    </message>
-    <message>
         <source>Recover</source>
         <translation>Recuperar</translation>
+    </message>
+    <message>
+        <source>Discard copy</source>
+        <translation>Descartar copia</translation>
+    </message>
+    <message>
+        <source>Recover opens an unsaved copy in a new tab. Save it to keep your changes. Close keeps the copies for next time. Discard permanently deletes a copy.</source>
+        <translation>Recuperar abre una copia sin guardar en una pestaña nueva. Guárdala para conservar los cambios. Cerrar conserva las copias para la próxima vez. Descartar elimina una copia definitivamente.</translation>
+    </message>
+    <message>
+        <source>The copy is still listed. Check access to the recovery folder and try again.</source>
+        <translation>La copia sigue en la lista. Comprueba el acceso a la carpeta de recuperación y vuelve a intentarlo.</translation>
     </message>
 </context>
 <context>
@@ -7841,6 +7865,10 @@
     <message>
         <source>Notes changing position: %1. For example, lowering a string from E to D moves its open E to fret 2.</source>
         <translation>Cambian de posición %1 notas. Por ejemplo, al bajar una cuerda de mi a re, el mi al aire pasa al traste 2.</translation>
+    </message>
+    <message>
+        <source>Apply tuning</source>
+        <translation>Aplicar afinación</translation>
     </message>
 </context>
 <context>
@@ -10057,10 +10085,6 @@
         <translation>Conecta un micrófono o permite que Ghostnote lo use en los ajustes de privacidad del sistema.</translation>
     </message>
     <message>
-        <source>Try again</source>
-        <translation>Reintentar</translation>
-    </message>
-    <message>
         <source>String %1: %2</source>
         <translation>Cuerda %1: %2</translation>
     </message>
@@ -10087,6 +10111,14 @@
     <message>
         <source>Reference pitch of A4</source>
         <translation>Frecuencia de referencia de A4</translation>
+    </message>
+    <message>
+        <source>Open the microphone again after checking the connection and permissions.</source>
+        <translation>Vuelve a abrir el micrófono tras comprobar la conexión y los permisos.</translation>
+    </message>
+    <message>
+        <source>Retry input</source>
+        <translation>Reintentar entrada</translation>
     </message>
 </context>
 <context>
@@ -10986,20 +11018,20 @@
         <translation>Sin título</translation>
     </message>
     <message>
-        <source>The clipboard holds no text.</source>
-        <translation>El portapapeles no tiene texto.</translation>
+        <source>%1: %2. Check the file and open it again. Other tabs are unchanged.</source>
+        <translation>%1: %2. Comprueba el archivo y vuelve a abrirlo. Las demás pestañas no han cambiado.</translation>
     </message>
     <message>
-        <source>This file is already in use by another tab.</source>
-        <translation>Otra pestaña ya está usando este archivo.</translation>
+        <source>Nothing was pasted. Copy tablature as text, then paste it here.</source>
+        <translation>No se ha pegado nada. Copia la tablatura como texto y pégala aquí.</translation>
     </message>
     <message>
-        <source>Pasted text: %1</source>
-        <translation>Texto pegado: %1</translation>
+        <source>Pasted text: %1. Copy the full tablature, including the string lines, and try again.</source>
+        <translation>Texto pegado: %1. Copia toda la tablatura, incluidas las líneas de las cuerdas, y vuelve a intentarlo.</translation>
     </message>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
+        <source>This song was not saved. Another tab uses that file. Choose Save as and pick a different name.</source>
+        <translation>No se guardó la canción. Otra pestaña usa ese archivo. Elige Guardar como y escribe otro nombre.</translation>
     </message>
 </context>
 <context>
@@ -15329,14 +15361,6 @@
         <translation>Una sección repetida se toca de 2 a 255 veces, no %1.</translation>
     </message>
     <message>
-        <source>A loop needs a name.</source>
-        <translation>Un bucle necesita un nombre.</translation>
-    </message>
-    <message>
-        <source>A loop is measures of the song.</source>
-        <translation>Un bucle son compases de la canción.</translation>
-    </message>
-    <message>
         <source>Saved the loop %1: measures %2 to %3.</source>
         <translation>Bucle %1 guardado: compases %2 a %3.</translation>
     </message>
@@ -15378,10 +15402,6 @@
     <message>
         <source>Exported %1.</source>
         <translation>Exportado %1.</translation>
-    </message>
-    <message>
-        <source>Only a track with strings has a tuning.</source>
-        <translation>Solo una pista con cuerdas tiene afinación.</translation>
     </message>
     <message>
         <source>%1 is not a tuning: give open strings from the lowest, such as D2 A2 D3 G3 B3 E4.</source>
@@ -15474,50 +15494,6 @@
         </translation>
     </message>
     <message>
-        <source>. Try the other option or adjust the tuning.</source>
-        <translation>. Prueba la otra opción o ajusta la afinación.</translation>
-    </message>
-    <message>
-        <source>That goes on a note: put the caret on one.</source>
-        <translation>Eso va sobre una nota: pon el cursor en una.</translation>
-    </message>
-    <message>
-        <source>That needs a track with strings.</source>
-        <translation>Eso necesita una pista con cuerdas.</translation>
-    </message>
-    <message>
-        <source>Hits are typed on a drum track.</source>
-        <translation>Los golpes se escriben en una pista de batería.</translation>
-    </message>
-    <message>
-        <source>Drums take no note names.</source>
-        <translation>La batería no admite nombres de nota.</translation>
-    </message>
-    <message>
-        <source>No string can play that note.</source>
-        <translation>Ninguna cuerda puede tocar esa nota.</translation>
-    </message>
-    <message>
-        <source>The note would leave the neck.</source>
-        <translation>La nota se saldría del mástil.</translation>
-    </message>
-    <message>
-        <source>That note is out of range.</source>
-        <translation>Esa nota está fuera de rango.</translation>
-    </message>
-    <message>
-        <source>There is no note to tie to.</source>
-        <translation>No hay ninguna nota a la que ligar.</translation>
-    </message>
-    <message>
-        <source>That fret has no natural harmonic.</source>
-        <translation>Ese traste no tiene armónico natural.</translation>
-    </message>
-    <message>
-        <source>A trill goes at most an octave away.</source>
-        <translation>Un trino llega como mucho a una octava.</translation>
-    </message>
-    <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
     </message>
@@ -15552,6 +15528,62 @@
     <message>
         <source>Remove chord symbol</source>
         <translation>Quitar cifrado</translation>
+    </message>
+    <message>
+        <source>. Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
+        <translation>. La afinación no ha cambiado. Alterna entre Alturas y Posiciones de traste o ajusta las cuerdas al aire.</translation>
+    </message>
+    <message>
+        <source>Choose a track with strings to apply this edit.</source>
+        <translation>Elige una pista de cuerda para aplicar este cambio.</translation>
+    </message>
+    <message>
+        <source>Choose a trill interval of one octave or less.</source>
+        <translation>Elige un intervalo de trino de una octava o menos.</translation>
+    </message>
+    <message>
+        <source>Enter a name to save this loop.</source>
+        <translation>Escribe un nombre para guardar este bucle.</translation>
+    </message>
+    <message>
+        <source>No matching note to tie. Enter the same pitch on the adjacent beat.</source>
+        <translation>No hay una nota que ligar. Introduce la misma altura en el pulso contiguo.</translation>
+    </message>
+    <message>
+        <source>No natural harmonic at this fret. Try fret 5, 7 or 12.</source>
+        <translation>Este traste no tiene armónico natural. Prueba el 5, el 7 o el 12.</translation>
+    </message>
+    <message>
+        <source>No note selected. Move the caret to a note and try again.</source>
+        <translation>No hay ninguna nota seleccionada. Coloca el cursor en una nota y vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>No string can play that pitch. Choose another octave or change the tuning.</source>
+        <translation>Ninguna cuerda puede tocar esa altura. Elige otra octava o cambia la afinación.</translation>
+    </message>
+    <message>
+        <source>Select a drum track to enter hits.</source>
+        <translation>Selecciona una pista de batería para introducir golpes.</translation>
+    </message>
+    <message>
+        <source>Select measures in this song, then save the loop again.</source>
+        <translation>Selecciona compases de esta canción y vuelve a guardar el bucle.</translation>
+    </message>
+    <message>
+        <source>The note is outside the fretboard. Choose another string or a smaller interval.</source>
+        <translation>La nota queda fuera del diapasón. Elige otra cuerda o un intervalo menor.</translation>
+    </message>
+    <message>
+        <source>The pitch is out of range. Try a note closer to the middle of the keyboard.</source>
+        <translation>La nota está fuera del registro. Prueba con una nota más cercana al centro del teclado.</translation>
+    </message>
+    <message>
+        <source>Tuning unchanged. Choose a track with strings and try again.</source>
+        <translation>La afinación no ha cambiado. Elige una pista de cuerda y vuelve a intentarlo.</translation>
+    </message>
+    <message>
+        <source>Use the drum lanes to enter hits instead of note names.</source>
+        <translation>Usa las filas de batería para introducir golpes en lugar de nombres de notas.</translation>
     </message>
 </context>
 <context>

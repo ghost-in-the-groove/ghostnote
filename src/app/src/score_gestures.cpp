@@ -5,6 +5,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/cursor.hpp>
 
+#include <algorithm>
 #include <array>
 #include <utility>
 #include <vector>
@@ -69,6 +70,7 @@ int ScoreGestures::creditUnder(int page, double x, double y) const {
     const std::array fields{core::Credit::Title, core::Credit::Subtitle, core::Credit::Artist,
                             core::Credit::Words, core::Credit::Music};
     std::size_t line = 0;
+    int linesLeft = 0;
     for (const auto& item : list->texts) {
         if (item.role != notation::Role::Credit) {
             continue;
@@ -79,7 +81,14 @@ int ScoreGestures::creditUnder(int page, double x, double y) const {
         if (line == fields.size()) {
             break;
         }
-        const auto field = fields[line++];
+        const auto field = fields[line];
+        if (linesLeft == 0) {
+            linesLeft = 1 + static_cast<int>(std::min<std::ptrdiff_t>(
+                                31, std::ranges::count(core::creditOf(info, field), '\n')));
+        }
+        if (--linesLeft == 0) {
+            ++line;
+        }
         if (y < item.origin.y - item.size || y > item.origin.y + 0.25 * item.size) {
             continue;
         }

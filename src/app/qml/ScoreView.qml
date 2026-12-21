@@ -760,6 +760,7 @@ Item {
 
         // A song just opened or started: typing goes to it.
         function onSourceChanged() {
+            creditEditor.active = false;
             root.forceActiveFocus();
         }
         // Another track or view lays the pages out anew, maybe with another
@@ -2606,27 +2607,71 @@ Item {
         }
     }
 
+    function editHeading(field: int) {
+        const card = made(creditEditor);
+        if (card)
+            card.edit(field, Qt.point(width / 2, 20));
+    }
     Loader {
         id: creditEditor
         active: false
-        sourceComponent: TextField {
+        sourceComponent: Popup {
+            id: credits
+            parent: root
+            width: Math.min(380, root.width)
+            height: Math.min(222, root.height)
+            focus: true
             property int key
             function edit(field: int, at: point) {
                 key = field;
-                text = root.document.credits[field];
-                creditEditor.x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
-                creditEditor.y = Math.max(0, Math.min(root.height - height, at.y - height / 2));
-                forceActiveFocus();
-                selectAll();
+                value.text = root.document.credits[field] ?? "";
+                x = Math.max(0, Math.min(root.width - width, at.x - width / 2));
+                y = Math.max(0, Math.min(root.height - height, at.y));
+                open();
+                value.forceActiveFocus();
+                value.selectAll();
             }
-            width: Math.min(360, root.width)
-            Accessible.name: key === 0 ? qsTr("Title") : key === 2 ? qsTr("Artist") : text
-            onAccepted: {
-                root.document.setCredit(key, text);
-                root.forceActiveFocus();
+            function applyText() {
+                root.document.setCredit(key, value.text);
+                close();
             }
-            onActiveFocusChanged: if (!activeFocus) creditEditor.active = false
-            Keys.onEscapePressed: root.forceActiveFocus()
+            onClosed: root.forceActiveFocus()
+            contentItem: Item {
+                Label {
+                    id: caption
+                    text: [qsTr("Title"), qsTr("Subtitle"), qsTr("Artist"), "", qsTr("Words by"), qsTr("Music by")][credits.key]
+                }
+                ScrollView {
+                    anchors.top: caption.bottom
+                    anchors.bottom: actions.top
+                    anchors.topMargin: 6
+                    anchors.bottomMargin: 6
+                    width: parent.width
+                    TextArea {
+                        id: value
+                        objectName: "scoreCreditText"
+                        Accessible.name: caption.text
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                if (!(event.modifiers & Qt.ShiftModifier)) {
+                                    event.accepted = true;
+                                    credits.applyText();
+                                }
+                            }
+                        }
+                    }
+                }
+                Row {
+                    id: actions
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    spacing: 6
+                    TextButton { text: qsTr("Cancel"); onClicked: credits.close() }
+                    TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
+                }
+            }
         }
     }
 

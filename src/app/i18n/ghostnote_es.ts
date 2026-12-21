@@ -4877,6 +4877,30 @@
         <source>Loop selection</source>
         <translation>Repetir selección en bucle</translation>
     </message>
+    <message>
+        <source>Music by</source>
+        <translation>Música de</translation>
+    </message>
+    <message>
+        <source>Words by</source>
+        <translation>Letra de</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artista</translation>
+    </message>
+    <message>
+        <source>Subtitle</source>
+        <translation>Subtítulo</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Page heading</source>
+        <translation>Encabezado de página</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -8845,6 +8869,26 @@
     <message>
         <source>Insert %1 measure(s) before %2</source>
         <translation>Insertar %1 compás(es) antes de %2</translation>
+    </message>
+    <message>
+        <source>Music by</source>
+        <translation>Música de</translation>
+    </message>
+    <message>
+        <source>Words by</source>
+        <translation>Letra de</translation>
+    </message>
+    <message>
+        <source>Subtitle</source>
+        <translation>Subtítulo</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>

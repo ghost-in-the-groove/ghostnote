@@ -11,7 +11,6 @@ namespace ghostnote::audio::detail {
 namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
-constexpr double kTiny = 1e-20;
 constexpr double kQuiet = 1e-5;
 constexpr std::size_t kGrid = 64; // frames between flushes
 constexpr std::size_t kStep = 32; // frames between a glide's redesigns
@@ -70,10 +69,6 @@ Analog analog(const ToneStackKnobs& knobs) noexcept {
     return out;
 }
 
-double gainOf(double db) noexcept {
-    return std::pow(10.0, db / 20.0);
-}
-
 // How a voicing drives its stages: for the gain knob at 0 and at 1, the
 // stage's gain in dB.
 struct StageVoicing {
@@ -127,13 +122,6 @@ constexpr double kMostPresenceDb = 9.0;
 // What the stage levels and the tone stack leave, brought to a guitar's level by the
 // master.
 constexpr double kStackMakeup = 0.6;
-
-template <class T>
-void flushed(T& value) noexcept {
-    if (std::abs(value) < static_cast<T>(kTiny)) {
-        value = T{};
-    }
-}
 
 // The polynomial coefficients in z^-1 of c^k (1 - z^-1)^k (1 + z^-1)^(3 - k).
 std::array<double, 4> bilinearTerm(std::size_t k, double c) noexcept {
@@ -225,7 +213,8 @@ AmpSettings ampSettings(std::span<const double> values, bool exporting) noexcept
         const StageVoicing& stage = voicing.stages[i];
         settings.stages[i] = {.curve = stage.curve,
                               .bias = stage.bias,
-                              .gain = gainOf(stage.lowDb + ((stage.highDb - stage.lowDb) * knob))};
+                              .gain =
+                                  dbToGain(stage.lowDb + ((stage.highDb - stage.lowDb) * knob))};
     }
     settings.inputCut = voicing.inputCut;
     settings.coupling = voicing.coupling;
@@ -233,32 +222,9 @@ AmpSettings ampSettings(std::span<const double> values, bool exporting) noexcept
     settings.stack = toneStackKnobs(values[P::kBass], values[P::kMiddle], values[P::kTreble]);
     settings.presenceDb = kMostPresenceDb * values[P::kPresence] / 100.0;
     settings.presenceFrequency = voicing.presenceFrequency;
-    settings.master = gainOf(values[P::kMaster]) * kStackMakeup * voicing.makeup;
+    settings.master = dbToGain(values[P::kMaster]) * kStackMakeup * voicing.makeup;
     settings.factor = exporting ? 8 : 4;
     return settings;
-}
-
-void AmpCore::Ramp::go(double target, std::size_t frames) noexcept {
-    if (frames == 0 || target == now) {
-        now = to = target;
-        step = 0.0;
-        left = 0;
-        return;
-    }
-    to = target;
-    left = frames;
-    step = (target - now) / static_cast<double>(frames);
-}
-
-void AmpCore::Ramp::advance(std::size_t frames) noexcept {
-    if (frames >= left) {
-        now = to;
-        left = 0;
-        step = 0.0;
-        return;
-    }
-    now += step * static_cast<double>(frames);
-    left -= frames;
 }
 
 AmpCore::AmpCore(double sampleRate) : rate_(sampleRate), oversampler_(sampleRate, 4, 8) {
@@ -331,7 +297,7 @@ void AmpCore::design() noexcept {
 void AmpCore::designStack(const ToneStackKnobs& knobs, double presenceDb) noexcept {
     stack_ = toneStackFilter(knobs, rate_);
     // A high shelf (Bristow-Johnson's, slope 1) at the presence frequency.
-    const double a = std::pow(10.0, presenceDb / 40.0);
+    const double a = dbToGain(presenceDb * 0.5);
     const double w0 = kTwoPi * settings_.presenceFrequency / rate_;
     const double cosw = std::cos(w0);
     const double alpha = std::sin(w0) / 2.0 * std::sqrt(2.0);
@@ -390,7 +356,7 @@ void AmpCore::stages(Channel& channel, std::span<float> frames) noexcept {
         const float offset = offsets_[k];
         const float pass = dcPass_;
         const float lowpassGain = lowpassGain_;
-        const Ramp& ramp = gains_[k];
+        const BlockRamp& ramp = gains_[k];
         const bool moving = ramp.left > 0;
         const auto gain = static_cast<float>(ramp.to);
         float dcIn = state.dcIn;
@@ -466,7 +432,7 @@ void AmpCore::process(std::span<float> left, std::span<float> right) noexcept {
             if (!hr.empty()) {
                 stages(channels_[1], hr);
             }
-            for (Ramp& ramp : gains_) {
+            for (BlockRamp& ramp : gains_) {
                 ramp.advance(hl.size());
             }
         });
@@ -499,18 +465,18 @@ void AmpCore::process(std::span<float> left, std::span<float> right) noexcept {
 
 void AmpCore::flush() noexcept {
     for (Channel& channel : channels_) {
-        flushed(channel.inputCut.x1);
-        flushed(channel.inputCut.y1);
+        channel.inputCut.x1 = flushDenormal(channel.inputCut.x1);
+        channel.inputCut.y1 = flushDenormal(channel.inputCut.y1);
         for (StageState& state : channel.stages) {
-            flushed(state.dcIn);
-            flushed(state.dcOut);
-            flushed(state.lowpass);
+            state.dcIn = flushDenormal(state.dcIn);
+            state.dcOut = flushDenormal(state.dcOut);
+            state.lowpass = flushDenormal(state.lowpass);
         }
         for (double& v : channel.stack) {
-            flushed(v);
+            v = flushDenormal(v);
         }
-        flushed(channel.presence.s1);
-        flushed(channel.presence.s2);
+        channel.presence.s1 = flushDenormal(channel.presence.s1);
+        channel.presence.s2 = flushDenormal(channel.presence.s2);
     }
 }
 

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Small parts the time-based effects share as the audio thread runs them
-// (the reverb, ADR-0345; the delay, ADR-0346; the transient shaper, ADR-0349):
-// a value gliding over the grid, states flushed before they turn denormal,
-// the low and high cuts and the Linkwitz-Riley crossover made of them (the
-// utility's lows, ADR-0386; the multiband dynamics, ADR-0389), times in note
-// values, and a logarithm and a power of two several times as fast as the
-// library's (ADR-0343).
+// Small parts the effects share as the audio thread runs them (the reverb,
+// ADR-0345; the delay, ADR-0346; the transient shaper, ADR-0349; dynamics,
+// ADR-0343 and ADR-0389; saturation, ADR-0344 and ADR-0425; the amp, ADR-0416;
+// the equaliser, ADR-0341; captures and cabinets, ADR-0410): values gliding
+// linearly over the grid or a block, states flushed before they turn denormal,
+// dB/gain conversions, low and high cuts and Linkwitz-Riley crossovers (ADR-0386,
+// ADR-0389), times in note values, and a fast logarithm and power of two
+// (ADR-0343).
 #pragma once
 
 #include <ghostnote/core/fraction.hpp>
@@ -17,6 +18,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
@@ -26,10 +28,29 @@ namespace ghostnote::audio::detail {
 
 /// A state below this is silence (ADR-0340): flushed as it is written.
 inline constexpr float kTiny = 1e-20f;
+inline constexpr double kTinyState = 1e-20;
+
+/// `x`, or 0 below the silence floor (kTiny / kTinyState), so that nothing
+/// turns denormal (ADR-0340).
+template <std::floating_point T>
+[[nodiscard]] inline T flushDenormal(T x) noexcept {
+    constexpr T kFloor = static_cast<T>(kTinyState);
+    return std::abs(x) < kFloor ? T{0} : x;
+}
 
 /// `x`, or 0 below kTiny, so that nothing turns denormal (ADR-0340).
 [[nodiscard]] inline float flush(float x) noexcept {
-    return std::abs(x) < kTiny ? 0.0f : x;
+    return flushDenormal(x);
+}
+
+/// Linear amplitude gain for `decibels` (dB).
+[[nodiscard]] inline double dbToGain(double decibels) noexcept {
+    return std::pow(10.0, decibels / 20.0);
+}
+
+/// Level in decibels (dB) for a positive linear amplitude `gain`.
+[[nodiscard]] inline double gainToDb(double gain) noexcept {
+    return 20.0 * std::log10(gain);
 }
 
 // log2 of a positive, finite, normal `x`, within 1e-9: its exponent, and
@@ -80,18 +101,21 @@ inline constexpr float kTiny = 1e-20f;
     return length ? length->toDouble() : 0.0;
 }
 
-/// A value moving to where it goes over kGlideFrames frames, a step a frame.
-struct Glide {
-    float now = 0.0f;
-    float to = 0.0f;
-    float step = 0.0f;
+/// A value gliding linearly to where it goes, a frame at a time: retuning to
+/// the current target leaves an active glide undisturbed.
+template <std::floating_point T>
+struct LinearGlide {
+    T now{};
+    T to{};
+    T step{};
     int left = 0;
 
-    void retune(double target, bool snap) noexcept {
-        const auto value = static_cast<float>(target);
-        if (snap) {
+    void retune(double target, int frames, bool snap) noexcept {
+        const auto value = static_cast<T>(target);
+        if (snap || frames <= 0) {
             now = value;
             to = value;
+            step = T{};
             left = 0;
             return;
         }
@@ -99,13 +123,15 @@ struct Glide {
             return;
         }
         to = value;
-        step = (to - now) / static_cast<float>(kGlideFrames);
-        left = kGlideFrames;
+        step = (to - now) / static_cast<T>(frames);
+        left = frames;
     }
+
+    void retune(double target, bool snap) noexcept { retune(target, kGlideFrames, snap); }
 
     [[nodiscard]] bool gliding() const noexcept { return left > 0; }
 
-    float next() noexcept {
+    void advance() noexcept {
         if (left > 0) {
             if (--left == 0) {
                 now = to;
@@ -113,9 +139,68 @@ struct Glide {
                 now += step;
             }
         }
+    }
+
+    T next() noexcept {
+        advance();
         return now;
     }
 };
+
+/// A float value moving to where it goes over kGlideFrames frames, a step a
+/// frame.
+using Glide = LinearGlide<float>;
+
+/// A double value gliding linearly over a caller-chosen number of frames,
+/// queried by block offset with at() and stepped forward with advance(). Unlike
+/// LinearGlide, retuning to the current value snaps immediately and cancels any
+/// active glide.
+struct BlockRamp {
+    double now = 0.0;
+    double to = 0.0;
+    double step = 0.0;
+    std::size_t left = 0;
+
+    void go(double target, std::size_t frames) noexcept {
+        if (frames == 0 || target == now) {
+            now = to = target;
+            step = 0.0;
+            left = 0;
+            return;
+        }
+        to = target;
+        left = frames;
+        step = (target - now) / static_cast<double>(frames);
+    }
+
+    [[nodiscard]] double at(std::size_t i) const noexcept {
+        return i < left ? now + (step * static_cast<double>(i + 1)) : to;
+    }
+
+    void advance(std::size_t frames) noexcept {
+        if (left == 0) {
+            return;
+        }
+        if (frames >= left) {
+            now = to;
+            left = 0;
+            step = 0.0;
+            return;
+        }
+        now += step * static_cast<double>(frames);
+        left -= frames;
+    }
+
+    [[nodiscard]] bool moving() const noexcept { return left > 0; }
+};
+
+/// The lowest frequency a crossover is tuned to: a lower one works there,
+/// so that the filters' tail stays short (ADR-0386).
+inline constexpr double kLowestCrossover = 10.0;
+
+/// The highest frequency a crossover or wet cut is tuned to, as a share of the
+/// sample rate, so its filters stay well below Nyquist (ADR-0386, ADR-0389).
+inline constexpr double kHighestCrossoverShare = 0.45;
 
 /// A second-order Butterworth high-pass or low-pass (a trapezoidal state
 /// variable filter, Simper), for a low or a high cut.
@@ -125,7 +210,8 @@ struct Cut {
     float a3 = 0.0f;
 
     void tune(double frequency, double rate) noexcept {
-        *this = at(std::tan(std::numbers::pi * std::min(frequency, 0.45 * rate) / rate));
+        *this = at(
+            std::tan(std::numbers::pi * std::min(frequency, kHighestCrossoverShare * rate) / rate));
     }
 
     /// At `g`, its frequency's tan(pi f / rate): what a frequency that
@@ -176,9 +262,12 @@ struct CutState {
     }
 };
 
-/// The lowest frequency a crossover is tuned to: a lower one works there,
-/// so that the filters' tail stays short (ADR-0386).
-inline constexpr double kLowestCrossover = 10.0;
+/// A crossover's tan(pi f / rate), clamped to [kLowestCrossover,
+/// kHighestCrossoverShare * rate] (ADR-0389).
+[[nodiscard]] inline double crossoverTan(double frequency, double rate) noexcept {
+    const double f = std::clamp(frequency, kLowestCrossover, kHighestCrossoverShare * rate);
+    return std::tan(std::numbers::pi * f / rate);
+}
 
 /// The frames a Butterworth pair's ringing at `frequency` takes to fall to
 /// -100 dB (ADR-0340): its poles' decay, e^(-2 pi f t / sqrt 2), over 16 of
@@ -207,6 +296,46 @@ struct CrossoverState {
         split.step(c, x, v1, v2);
         below = low.low(c, v2);
         above = high.high(c, x - (std::numbers::sqrt2_v<float> * v1) - v2);
+    }
+};
+
+/// A phase-aligned three-band Linkwitz-Riley crossover of the fourth order, on
+/// one signal (ADR-0389): the low crossover splits the signal into lows and the
+/// rest, the high crossover splits the rest into middle and highs, and the lows
+/// pass through the high crossover's allpass so that the three bands sum flat
+/// in magnitude (to two allpasses in series).
+struct ThreeBandSplit {
+    CrossoverState low;
+    CrossoverState high;
+    CutState lowsAllpass;
+
+    /// Splits `x` into three phase-aligned bands: `bands[0]` (low), `bands[1]`
+    /// (mid), `bands[2]` (high).
+    void run(const Cut& lowCut, const Cut& highCut, float x, std::array<float, 3>& bands) noexcept {
+        float lows = 0.0f;
+        float rest = 0.0f;
+        low.run(lowCut, x, lows, rest);
+        high.run(highCut, rest, bands[1], bands[2]);
+        bands[0] = lowsAllpass.allpass(highCut, lows);
+    }
+
+    /// Splits `x` into three phase-aligned bands when `three` is true, or two
+    /// bands (`bands[0]` low, `bands[1]` rest, `bands[2]` zero) when false.
+    void run(const Cut& lowCut, const Cut& highCut, bool three, float x,
+             std::array<float, 3>& bands) noexcept {
+        if (three) {
+            run(lowCut, highCut, x, bands);
+            return;
+        }
+        low.run(lowCut, x, bands[0], bands[1]);
+        bands[2] = 0.0f;
+    }
+
+    /// Clears the high crossover and allpass state (used when switching from
+    /// two bands to three).
+    void resetHigh() noexcept {
+        high = {};
+        lowsAllpass = {};
     }
 };
 

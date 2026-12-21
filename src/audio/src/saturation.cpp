@@ -13,7 +13,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <numbers>
 #include <span>
 
 namespace ghostnote::audio::detail {
@@ -63,7 +62,7 @@ SaturationSettings saturationSettings(std::span<const double> values, bool expor
     if (crush) {
         // The drive sets how many steps full scale holds (core's); the gain
         // into the curve follows the drive down in dB as the bits do.
-        dbPerDriveDb = -(kMostBits - kFewestBits) / kMostDriveDb * 20.0 * std::log10(2.0);
+        dbPerDriveDb = -(kMostBits - kFewestBits) / kMostDriveDb * gainToDb(2.0);
     }
     settings.matched = shape.rule.matched;
     settings.perDrive = shape.rule.perDrive;
@@ -104,38 +103,6 @@ std::array<double, P::kCount> bandValues(std::span<const double> values,
     out[P::kStyle] = values[band == 0 ? P::kLowStyle : P::kHighStyle];
     return out;
 }
-
-// A split's tan(pi f / rate), kept where its filters work (ADR-0389).
-double splitTan(double frequency, double rate) noexcept {
-    constexpr double kHighestShare = 0.45;
-    const double f = std::clamp(frequency, kLowestCrossover, kHighestShare * rate);
-    return std::tan(std::numbers::pi * f / rate);
-}
-
-// One side's splits, as the multiband dynamics' (ADR-0389): the lows below
-// the low split, the rest split again at the high one, and the lows through
-// the high split's allpass, so that the three add up flat.
-struct Splits {
-    CrossoverState low;
-    CrossoverState high;
-    CutState lowsAllpass;
-
-    // `x` into `bands`: with three, the lows, the middle and the highs; with
-    // two, the lows and the rest.
-    void run(const Cut& lowCut, const Cut& highCut, bool three, float x,
-             std::array<float, 3>& bands) noexcept {
-        float lows = 0.0f;
-        float rest = 0.0f;
-        low.run(lowCut, x, lows, rest);
-        if (three) {
-            high.run(highCut, rest, bands[1], bands[2]);
-            bands[0] = lowsAllpass.allpass(highCut, lows);
-        } else {
-            bands[0] = lows;
-            bands[1] = rest;
-        }
-    }
-};
 
 class Saturation final : public EffectProcessor {
 public:
@@ -275,17 +242,16 @@ private:
                 highCore_->set(saturationSettings(bandValues(values, 2), exporting_),
                                startHigh ? 0 : glide);
             }
-            lowTan_.retune(splitTan(values[P::kLowSplit], rate_), split || snap);
-            highTan_.retune(splitTan(values[P::kHighSplit], rate_), split || snap);
+            lowTan_.retune(crossoverTan(values[P::kLowSplit], rate_), split || snap);
+            highTan_.retune(crossoverTan(values[P::kHighSplit], rate_), split || snap);
             if (split && !first_) {
                 lowCore_->reset();
                 splits_ = {};
             }
             if (bands_ < 3 && bands == 3 && !first_) {
                 highCore_->reset();
-                for (Splits& side : splits_) {
-                    side.high = {};
-                    side.lowsAllpass = {};
+                for (ThreeBandSplit& side : splits_) {
+                    side.resetHigh();
                 }
             }
             splitTail_ = crossoverTail(std::max(kLowestCrossover, values[P::kLowSplit]), rate_);
@@ -422,7 +388,7 @@ private:
     Glide lowTan_;
     Glide highTan_;
     std::array<Glide, 3> heard_{}; // each band's share heard, 0 or 1
-    std::array<Splits, 2> splits_{};
+    std::array<ThreeBandSplit, 2> splits_{};
     std::int64_t splitTail_ = 0;
     std::array<float, kPiece> lowLeft_{};
     std::array<float, kPiece> lowRight_{};

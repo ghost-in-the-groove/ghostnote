@@ -16,7 +16,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <numbers>
 #include <span>
 
 namespace ghostnote::audio::detail {
@@ -33,42 +32,6 @@ constexpr double kRangeDb = 60.0;
 // The tail: a band's reduction falls from its range to this (dB) once the
 // sound stops, as the compressor's does.
 constexpr double kTailFloorDb = 0.01;
-// The lowest and highest a crossover may sit, whatever the rate.
-constexpr double kLowestCrossover = 10.0;
-constexpr double kHighestShare = 0.45;
-
-// A crossover's tan(pi f / rate), the frequency kept where its filters work.
-double crossoverTan(double frequency, double rate) noexcept {
-    const double f = std::clamp(frequency, kLowestCrossover, kHighestShare * rate);
-    return std::tan(std::numbers::pi * f / rate);
-}
-
-// The frames a crossover at `frequency` rings for: its Butterworth poles'
-// decay, e^(-2 pi f t / sqrt 2), over 16 of their time constants (to -139
-// dB), as the utility's lows count it (ADR-0386).
-std::int64_t crossoverTail(double frequency, double rate) noexcept {
-    const double decay = 2.0 * std::numbers::pi * frequency / std::numbers::sqrt2;
-    return static_cast<std::int64_t>(std::ceil(16.0 / decay * rate));
-}
-
-// What one side's filters remember: the low crossover, the high crossover
-// over what is above the low one, and the lows' allpass at the high one.
-struct SideFilters {
-    CrossoverState low;
-    CrossoverState high;
-    CutState lowsAllpass;
-
-    // Splits `x` into the three bands, which add up to x through two
-    // allpasses.
-    void run(const Cut& lowCut, const Cut& highCut, float x,
-             std::array<float, kBands>& bands) noexcept {
-        float lows = 0.0f;
-        float rest = 0.0f;
-        low.run(lowCut, x, lows, rest);
-        high.run(highCut, rest, bands[1], bands[2]);
-        bands[0] = lowsAllpass.allpass(highCut, lows);
-    }
-};
 
 class Multiband final : public EffectProcessor {
 public:
@@ -123,7 +86,7 @@ protected:
                              .slope = ratio >= 1.0 ? 1.0 / ratio : 1.0,
                              .knee = kKneeDb,
                              .range = kRangeDb};
-            quiet_[band] = std::pow(10.0, (curves_[band].threshold - (kKneeDb / 2.0)) / 20.0);
+            quiet_[band] = dbToGain(curves_[band].threshold - (kKneeDb / 2.0));
             compresses_ = compresses_ || curves_[band].slope < 1.0;
             gains_[band].retune(values[MbP::gain(own)], kGlideFrames, snap);
         }
@@ -179,7 +142,7 @@ private:
     // locals, so that stores to the frames do not make them read again.
     template <bool kStereo>
     void run(std::span<float> left, std::span<float> right) noexcept {
-        std::array<SideFilters, 2> filters = filters_;
+        std::array<ThreeBandSplit, 2> filters = filters_;
         std::array<Detector, kBands> detectors = detectors_;
         std::array<Moving, kBands> gains = gains_;
         Glide lowTan = lowTan_;
@@ -283,7 +246,7 @@ private:
     Moving mix_{};
     std::array<Moving, kBands> gains_{};
     // Its memory of the sound.
-    std::array<SideFilters, 2> filters_{};
+    std::array<ThreeBandSplit, 2> filters_{};
     std::array<Detector, kBands> detectors_{};
     // For the meters: how many bands are heard, and what each took off at
     // most in the last block.

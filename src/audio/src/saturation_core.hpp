@@ -381,22 +381,6 @@ public:
     [[nodiscard]] static double curve(const SaturationSettings& settings, double x) noexcept;
 
 private:
-    // A value gliding linearly over a number of frames at the top rate.
-    struct Glide {
-        double now = 0.0;
-        double to = 0.0;
-        double step = 0.0;
-        std::size_t left = 0;
-
-        void go(double target, std::size_t frames) noexcept;
-        // Its value `i` frames into the piece, from 0.
-        [[nodiscard]] double at(std::size_t i) const noexcept {
-            return i < left ? now + (step * static_cast<double>(i + 1)) : to;
-        }
-        void advance(std::size_t frames) noexcept;
-        [[nodiscard]] bool moving() const noexcept { return left > 0; }
-    };
-
     // One channel's memory.
     struct Channel {
         FirstOrder lowCut;
@@ -441,12 +425,12 @@ private:
     Oversampler oversampler_;
     std::array<Channel, 2> channels_{};
     // At the top rate.
-    Glide drive_;
-    Glide wet_;                 // mix times makeup
-    Glide dry_;                 // 1 - mix
-    std::array<Glide, 3> tone_; // the tilt's b0, b1, a1
+    BlockRamp drive_;
+    BlockRamp wet_;                 // mix times makeup
+    BlockRamp dry_;                 // 1 - mix
+    std::array<BlockRamp, 3> tone_; // the tilt's b0, b1, a1
     // At the base rate.
-    Glide output_;
+    BlockRamp output_;
     float offset_ = 0.0f; // the shaper's output for silence
     float dcPass_ = 1.0f;
     float lossPass_ = 0.0f;
@@ -456,8 +440,8 @@ private:
     std::int64_t tail_ = 0;
     std::size_t sinceFlush_ = 0;
     // The wet cuts (ADR-0425): their tan(pi f / top rate), gliding.
-    Glide lowTan_;
-    Glide highTan_;
+    BlockRamp lowTan_;
+    BlockRamp highTan_;
     bool lowCutOn_ = false;
     bool highCutOn_ = false;
     double lowCutHz_ = 0.0; // the last each was set to, for their tail

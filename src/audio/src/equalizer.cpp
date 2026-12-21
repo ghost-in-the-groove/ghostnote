@@ -7,6 +7,7 @@
 #include <ghostnote/core/eq_response.hpp>
 
 #include "colour.hpp"
+#include "effect_parts.hpp"
 #include "effect_processor.hpp"
 
 #include <algorithm>
@@ -27,13 +28,6 @@ using core::BandDesign;
 using core::designBand;
 using core::kMaxSections;
 using core::SvfCoefficients;
-
-// Below this a section's state is silence (ADR-0340).
-constexpr double kTiny = 1e-20;
-
-double flushed(double value) noexcept {
-    return std::abs(value) < kTiny ? 0.0 : value;
-}
 
 // The coefficients one frame of a section runs on. Simper's
 // "SvfLinearTrapOptimised2" computes, from the input v0 and the states,
@@ -206,85 +200,9 @@ struct Section {
 
     void flush() noexcept {
         for (std::size_t side = 0; side < 2; ++side) {
-            low[side] = flushed(low[side]);
-            band[side] = flushed(band[side]);
+            low[side] = flushDenormal(low[side]);
+            band[side] = flushDenormal(band[side]);
         }
-    }
-};
-
-// A gain that glides to new values over kGlideFrames frames.
-struct Glide {
-    double now = 1.0;
-    double to = 1.0;
-    double step = 0.0;
-    int gliding = 0;
-
-    void retune(double target, bool snap) noexcept {
-        if (snap) {
-            now = target;
-            to = target;
-            gliding = 0;
-            return;
-        }
-        if (target == to) {
-            return;
-        }
-        to = target;
-        step = (to - now) / kGlideFrames;
-        gliding = kGlideFrames;
-    }
-
-    [[nodiscard]] bool unity() const noexcept { return gliding == 0 && now == 1.0; }
-
-    void apply(std::span<float> left, std::span<float> right) noexcept {
-        const bool stereo = !right.empty();
-        std::size_t i = 0;
-        for (; i < left.size() && gliding > 0; ++i) {
-            now = --gliding == 0 ? to : now + step;
-            const auto gain = static_cast<float>(now);
-            left[i] *= gain;
-            if (stereo) {
-                right[i] *= gain;
-            }
-        }
-        if (now == 1.0) {
-            return;
-        }
-        const auto gain = static_cast<float>(now);
-        for (std::size_t j = i; j < left.size(); ++j) {
-            left[j] *= gain;
-        }
-        if (stereo) {
-            for (std::size_t j = i; j < right.size(); ++j) {
-                right[j] *= gain;
-            }
-        }
-    }
-};
-
-// A share from 0 to 1 that glides over kGlideFrames frames, a step a frame.
-struct Ramp {
-    double now = 0.0;
-    double to = 0.0;
-    double step = 0.0;
-    int gliding = 0;
-
-    void retune(double target) noexcept {
-        if (target == to) {
-            return;
-        }
-        to = target;
-        step = (to - now) / kGlideFrames;
-        gliding = kGlideFrames;
-    }
-
-    [[nodiscard]] bool off() const noexcept { return gliding == 0 && now == 0.0; }
-
-    double next() noexcept {
-        if (gliding > 0) {
-            now = --gliding == 0 ? to : now + step;
-        }
-        return now;
     }
 };
 
@@ -322,7 +240,7 @@ protected:
             output += std::clamp(-core::eqLevelChange(estimate_.bands()), -core::kMostAutoGain,
                                  core::kMostAutoGain);
         }
-        output_.retune(std::pow(10.0, output / 20.0), snap);
+        output_.retune(dbToGain(output), snap);
         // The amount opens the warm sound's share and drives it alike, so
         // that a little is gentle (ADR-0412).
         const double warmth = values[EqP::kWarmth] / 100.0;
@@ -357,21 +275,21 @@ protected:
     void takeSolo(std::size_t band) noexcept override {
         if (band >= EqP::kBands) {
             soloing_ = kNoSolo;
-            solo_.retune(0.0);
+            solo_.retune(0.0, false);
             return;
         }
-        const bool starting = solo_.off();
+        const bool starting = soloOff();
         soloing_ = band;
         if (starting) {
             soloSection_.low = {};
             soloSection_.band = {};
         }
         tuneSolo(starting);
-        solo_.retune(1.0);
+        solo_.retune(1.0, false);
     }
 
     [[nodiscard]] bool changes() const noexcept override {
-        if (!output_.unity() || warmth_.sounds() || !solo_.off()) {
+        if (!outputUnity() || warmth_.sounds() || !soloOff()) {
             return true;
         }
         for (const std::array<Section, kMaxSections>& band : sections_) {
@@ -394,7 +312,7 @@ protected:
                 }
             }
         }
-        if (!solo_.off()) {
+        if (!soloOff()) {
             frames = std::max(frames, soloSection_.tail);
         }
         return static_cast<std::int64_t>(frames) + warmth_.tailFrames();
@@ -405,7 +323,7 @@ protected:
     }
 
     void process(std::span<float> left, std::span<float> right) noexcept override {
-        if (solo_.off()) {
+        if (soloOff()) {
             run(left, right);
             return;
         }
@@ -442,7 +360,7 @@ protected:
                 }
             }
         }
-        if (solo_.off()) {
+        if (soloOff()) {
             soloSection_.low = {}; // faded out: it starts afresh next time
             soloSection_.band = {};
         }
@@ -488,7 +406,37 @@ private:
             at += count;
         }
         warmth_.process(left, right);
-        output_.apply(left, right);
+        applyOutput(left, right);
+    }
+
+    [[nodiscard]] bool outputUnity() const noexcept {
+        return !output_.gliding() && output_.now == 1.0;
+    }
+
+    [[nodiscard]] bool soloOff() const noexcept { return !solo_.gliding() && solo_.now == 0.0; }
+
+    void applyOutput(std::span<float> left, std::span<float> right) noexcept {
+        const bool stereo = !right.empty();
+        std::size_t i = 0;
+        for (; i < left.size() && output_.gliding(); ++i) {
+            const auto gain = static_cast<float>(output_.next());
+            left[i] *= gain;
+            if (stereo) {
+                right[i] *= gain;
+            }
+        }
+        if (output_.now == 1.0) {
+            return;
+        }
+        const auto gain = static_cast<float>(output_.now);
+        for (std::size_t j = i; j < left.size(); ++j) {
+            left[j] *= gain;
+        }
+        if (stereo) {
+            for (std::size_t j = i; j < right.size(); ++j) {
+                right[j] *= gain;
+            }
+        }
     }
 
     // The band heard alone tuned to its band's values as they stand: a
@@ -528,7 +476,7 @@ private:
     double rate_;
     std::size_t sinceFlush_ = 0;
     bool primed_ = false;
-    Glide output_{};
+    LinearGlide<double> output_{.now = 1.0, .to = 1.0};
     Colour warmth_;
     // The bands' response on the auto gain's grid, kept band by band.
     core::EqCurve estimate_;
@@ -536,7 +484,7 @@ private:
     // is heard, and its buffers.
     std::size_t soloing_ = kNoSolo;
     Section soloSection_{};
-    Ramp solo_{};
+    LinearGlide<double> solo_{};
     std::array<float, kSoloFrames> soloLeft_{};
     std::array<float, kSoloFrames> soloRight_{};
     std::array<core::EqBand, EqP::kBands> bands_{};

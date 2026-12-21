@@ -8,6 +8,8 @@
 
 #include <ghostnote/core/compressor_curve.hpp>
 
+#include "effect_parts.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -84,33 +86,7 @@ struct Detector {
     [[nodiscard]] bool idle() const noexcept { return fast == 0.0 && slow == 0.0 && peak == 0.0; }
 };
 
-// A value that glides to new values over kGlideFrames base frames.
-struct Moving {
-    double now = 0.0;
-    double to = 0.0;
-    double step = 0.0;
-    int left = 0;
-
-    void retune(double target, int samples, bool snap) noexcept {
-        if (snap) {
-            now = target;
-            to = target;
-            left = 0;
-            return;
-        }
-        if (target == to) {
-            return;
-        }
-        to = target;
-        step = (to - now) / samples;
-        left = samples;
-    }
-
-    void advance() noexcept {
-        if (left > 0) {
-            now = --left == 0 ? to : now + step;
-        }
-    }
-};
+// A value that glides to new values over a caller-chosen number of frames.
+using Moving = LinearGlide<double>;
 
 } // namespace ghostnote::audio::detail

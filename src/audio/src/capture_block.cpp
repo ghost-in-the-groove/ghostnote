@@ -12,33 +12,7 @@ namespace {
 
 using CapP = core::CaptureParameter;
 
-float gainOf(double decibels) noexcept {
-    return static_cast<float>(std::pow(10.0, decibels / 20.0));
-}
-
 } // namespace
-
-void CaptureBlock::Gain::set(float gain, bool snap) noexcept {
-    if (snap) {
-        now = gain;
-        to = gain;
-        gliding = 0;
-        return;
-    }
-    if (gain == to) {
-        return;
-    }
-    to = gain;
-    step = (to - now) / static_cast<float>(kGlideFrames);
-    gliding = kGlideFrames;
-}
-
-float CaptureBlock::Gain::next() noexcept {
-    if (gliding > 0) {
-        now = --gliding == 0 ? to : now + step;
-    }
-    return now;
-}
 
 CaptureBlock::CaptureBlock(const core::Effect& effect, double sampleRate)
     : EffectProcessor(effect) {
@@ -51,15 +25,15 @@ CaptureBlock::~CaptureBlock() = default;
 void CaptureBlock::hold(std::unique_ptr<Capture> capture) noexcept {
     capture_ = std::move(capture);
     const std::optional<double> loudness = capture_ ? capture_->loudness() : std::nullopt;
-    levelling_ = loudness ? gainOf(kCaptureLoudness - *loudness) : 1.0f;
-    out_.set(levelling_ * gainOf(level_), true);
+    levelling_ = loudness ? static_cast<float>(dbToGain(kCaptureLoudness - *loudness)) : 1.0f;
+    out_.retune(static_cast<double>(levelling_ * static_cast<float>(dbToGain(level_))), true);
 }
 
 void CaptureBlock::take(std::span<const double> values, bool snap) noexcept {
     input_ = values[CapP::kInput];
     level_ = values[CapP::kLevel];
-    in_.set(gainOf(input_), snap);
-    out_.set(levelling_ * gainOf(level_), snap);
+    in_.retune(dbToGain(input_), snap);
+    out_.retune(static_cast<double>(levelling_ * static_cast<float>(dbToGain(level_))), snap);
 }
 
 std::int64_t CaptureBlock::tailFrames() const noexcept {

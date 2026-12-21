@@ -223,6 +223,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ChatServices.qml
     qml/ChatThread.qml
     qml/TunerPane.qml
+    qml/TunerControls.qml
+    qml/TunerDial.qml
+    qml/TunerHead.qml
+    qml/TunerNote.qml
+    qml/TunerReference.qml
+    qml/TunerSettings.qml
+    qml/TunerStrings.qml
     qml/UpdatesDialog.qml
     qml/LayoutSettingsDialog.qml
     qml/SongPane.qml
@@ -546,6 +553,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chat_log.cpp
     src/tuner_controller.hpp
     src/tuner_controller.cpp
+    src/tuner_wire.hpp
+    src/tuner_wire.cpp
     src/pedal_controller.hpp
     src/pedal_controller.cpp
     src/chord_input.hpp

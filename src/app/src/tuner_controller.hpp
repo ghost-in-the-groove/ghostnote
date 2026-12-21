@@ -10,10 +10,12 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -50,6 +52,10 @@ class TunerController : public QObject {
     Q_PROPERTY(QStringList tuningLabels READ tuningLabels NOTIFY tuningLabelsChanged)
     Q_PROPERTY(int tuning READ tuning WRITE setTuning NOTIFY tuningChanged)
     Q_PROPERTY(QStringList stringNames READ stringNames NOTIFY tuningChanged)
+    Q_PROPERTY(bool customized READ customized NOTIFY tuningChanged)
+    Q_PROPERTY(
+        int selectedString READ selectedString WRITE setSelectedString NOTIFY selectionChanged)
+    Q_PROPERTY(double targetHz READ targetHz NOTIFY targetChanged)
     Q_PROPERTY(int a4 READ a4 WRITE setA4 NOTIFY a4Changed)
     Q_PROPERTY(QString deviceDescription READ deviceDescription NOTIFY listeningChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
@@ -114,6 +120,16 @@ public:
     Q_INVOKABLE void showTuning(const QString& notes, const QString& track);
     /// The open strings of the tuning, lowest first; empty for chromatic.
     [[nodiscard]] QStringList stringNames() const { return stringNames_; }
+    /// -1 follows the nearest string. A manual selection stays fixed even in silence.
+    [[nodiscard]] int selectedString() const { return selectedString_; }
+    void setSelectedString(int index);
+    [[nodiscard]] double targetHz() const;
+    [[nodiscard]] bool customized() const { return custom_.has_value(); }
+    /// Override this preset locally, preserving string order and the track's tuning.
+    Q_INVOKABLE bool setStringNotes(const QStringList& notes);
+    Q_INVOKABLE double stringHz(int index) const;
+    using Partials = std::array<double, 6>;
+    [[nodiscard]] const Partials& partials() const { return partials_; }
 
     [[nodiscard]] int a4() const { return a4_; }
     void setA4(int hz);
@@ -135,6 +151,8 @@ signals:
     void readingChanged();
     void levelChanged();
     void tuningChanged();
+    void selectionChanged();
+    void targetChanged();
     void tuningLabelsChanged();
     void a4Changed();
     void errorMessageChanged();
@@ -152,6 +170,8 @@ private:
     void stopListening();
     void setOpening(bool opening);
     void poll();
+    void measurePartials(std::span<const float> samples, double rate);
+    Partials partials_{1.0};
     void applyOptions();
     void showReading();
     void setErrorMessage(const QString& message);
@@ -186,6 +206,9 @@ private:
     std::optional<ghostnote::core::Tuning> trackTuning_;
     QString trackName_;
     QStringList stringNames_;
+    std::optional<ghostnote::core::Tuning> custom_;
+    std::optional<ghostnote::core::Tuning> current_;
+    int selectedString_ = -1;
     int a4_ = 440;
     bool remember_ = false;
     QString settingsFile_;

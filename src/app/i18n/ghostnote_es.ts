@@ -11991,10 +11991,21 @@
     </message>
 </context>
 <context>
+    <name>TunerHead</name>
+    <message>
+        <source>String %1: %2</source>
+        <translation>Cuerda %1: %2</translation>
+    </message>
+</context>
+<context>
     <name>TunerPane</name>
     <message>
         <source>Tuner</source>
         <translation>Afinador</translation>
+    </message>
+    <message>
+        <source>Tuner settings</source>
+        <translation>Ajustes del afinador</translation>
     </message>
     <message>
         <source>Close</source>
@@ -12025,32 +12036,40 @@
         <translation>%1, %2 cents, inestable</translation>
     </message>
     <message>
-        <source>cents</source>
-        <translation>cents</translation>
+        <source>Target · %1 Hz</source>
+        <translation>Objetivo · %1 Hz</translation>
+    </message>
+    <message>
+        <source>Tune up</source>
+        <translation>Sube el tono</translation>
+    </message>
+    <message>
+        <source>Tune down</source>
+        <translation>Baja el tono</translation>
+    </message>
+    <message>
+        <source>%1 cents</source>
+        <translation>%1 cents</translation>
+    </message>
+    <message>
+        <source>Custom tuning</source>
+        <translation>Afinación personalizada</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Automatic string detection</source>
+        <translation>Detección automática de cuerdas</translation>
     </message>
     <message>
         <source>In tune</source>
         <translation>Afinado</translation>
     </message>
     <message>
-        <source>Flat · Tune up</source>
-        <translation>Bajo · Sube</translation>
-    </message>
-    <message>
-        <source>Sharp · Tune down</source>
-        <translation>Alto · Baja</translation>
-    </message>
-    <message>
         <source>Unsteady</source>
         <translation>Inestable</translation>
-    </message>
-    <message>
-        <source>Hold the note steady</source>
-        <translation>Mantén la nota estable</translation>
-    </message>
-    <message>
-        <source>Heard %1%2 · %3 Hz</source>
-        <translation>Suena %1%2 · %3 Hz</translation>
     </message>
     <message>
         <source>Nothing is heard. Check that the microphone is connected and that Ghostnote may use it.</source>
@@ -12061,20 +12080,8 @@
         <translation>Sin entrada de audio</translation>
     </message>
     <message>
-        <source>Connect a microphone, or let Ghostnote use it in the system&apos;s privacy settings.</source>
-        <translation>Conecta un micrófono o permite que Ghostnote lo use en los ajustes de privacidad del sistema.</translation>
-    </message>
-    <message>
-        <source>String %1: %2</source>
-        <translation>Cuerda %1: %2</translation>
-    </message>
-    <message>
         <source>Instrument and tuning</source>
         <translation>Instrumento y afinación</translation>
-    </message>
-    <message>
-        <source>Reference A4</source>
-        <translation>A4 de referencia</translation>
     </message>
     <message>
         <source>%1 Hz</source>
@@ -12089,16 +12096,154 @@
         <translation>Escuchando %1</translation>
     </message>
     <message>
-        <source>Reference pitch of A4</source>
-        <translation>Frecuencia de referencia de A4</translation>
-    </message>
-    <message>
         <source>Open the microphone again after checking the connection and permissions.</source>
         <translation>Vuelve a abrir el micrófono tras comprobar la conexión y los permisos.</translation>
     </message>
     <message>
         <source>Retry input</source>
         <translation>Reintentar entrada</translation>
+    </message>
+</context>
+<context>
+    <name>TunerReference</name>
+    <message>
+        <source>Play reference tone (%1 Hz)</source>
+        <translation>Escuchar la nota de referencia (%1 Hz)</translation>
+    </message>
+    <message>
+        <source>Reference A4 · Scroll to adjust</source>
+        <translation>Referencia A4 · Ajusta con la rueda</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>Reference A4</source>
+        <translation>Referencia A4</translation>
+    </message>
+    <message>
+        <source>Reset to 440 Hz</source>
+        <translation>Volver a 440 Hz</translation>
+    </message>
+</context>
+<context>
+    <name>TunerSettings</name>
+    <message>
+        <source>Tuner settings</source>
+        <translation>Ajustes del afinador</translation>
+    </message>
+    <message>
+        <source>Indicator</source>
+        <translation>Indicador</translation>
+    </message>
+    <message>
+        <source>Headstock</source>
+        <translation>Clavijero</translation>
+    </message>
+    <message>
+        <source>String vibration</source>
+        <translation>Vibración de la cuerda</translation>
+    </message>
+    <message>
+        <source>Edit notes</source>
+        <translation>Editar notas</translation>
+    </message>
+    <message>
+        <source>Arc</source>
+        <translation>Arco</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Escala</translation>
+    </message>
+    <message>
+        <source>Ring</source>
+        <translation>Anillo</translation>
+    </message>
+    <message>
+        <source>Segments</source>
+        <translation>Segmentos</translation>
+    </message>
+    <message>
+        <source>In line</source>
+        <translation>En línea</translation>
+    </message>
+    <message>
+        <source>Reversed</source>
+        <translation>Invertido</translation>
+    </message>
+    <message>
+        <source>Headless</source>
+        <translation>Sin pala</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Reference A4</source>
+        <translation>Referencia A4</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>Show frequency</source>
+        <translation>Mostrar frecuencia</translation>
+    </message>
+    <message>
+        <source>Reference marks</source>
+        <translation>Marcas de referencia</translation>
+    </message>
+    <message>
+        <source>Show fretboard</source>
+        <translation>Ver mástil</translation>
+    </message>
+    <message>
+        <source>Check each pitch, for example E2 or Bb3.</source>
+        <translation>Revisa las notas. Usa formatos como E2 o Bb3.</translation>
+    </message>
+    <message>
+        <source>These notes only affect the tuner.</source>
+        <translation>Estos cambios solo afectan al afinador.</translation>
+    </message>
+    <message>
+        <source>String %1</source>
+        <translation>Cuerda %1</translation>
+    </message>
+    <message>
+        <source>Show horizontal string</source>
+        <translation>Mostrar cuerda horizontal</translation>
+    </message>
+    <message>
+        <source>Animate instrument strings</source>
+        <translation>Animar las cuerdas del instrumento</translation>
+    </message>
+    <message>
+        <source>Strum by dragging</source>
+        <translation>Rasguear al arrastrar</translation>
+    </message>
+    <message>
+        <source>Vibration speed · %1%</source>
+        <translation>Velocidad de vibración · %1%</translation>
+    </message>
+    <message>
+        <source>Vibration speed</source>
+        <translation>Velocidad de vibración</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
     </message>
 </context>
 <context>

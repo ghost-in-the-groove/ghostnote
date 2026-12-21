@@ -8,6 +8,7 @@ AbstractButton {
 
     required property real value
     required property color tint
+    property int horizontalAlignment: Text.AlignHCenter
     property bool pan: false
     property bool editing: false
     readonly property int number: Math.round(value * 100)
@@ -53,7 +54,7 @@ AbstractButton {
         visible: !root.editing
         text: root.text
         color: Theme.ink
-        horizontalAlignment: Text.AlignHCenter
+        horizontalAlignment: root.horizontalAlignment
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: Theme.fontCaption
         fontSizeMode: Text.HorizontalFit

@@ -5,18 +5,19 @@
 #include <ghostnote/io/rig_library_io.hpp>
 
 #include "archive.hpp"
-#include <yyjson.h>
+#include "personal_library_json.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <exception>
 #include <format>
-#include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::io {
@@ -27,18 +28,17 @@ namespace fs = std::filesystem;
 using core::RigLibraryEntry;
 using core::RigLibraryIndex;
 
-using MutDocPtr = std::unique_ptr<yyjson_mut_doc, decltype(&yyjson_mut_doc_free)>;
-using DocPtr = std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)>;
+constexpr std::string_view kRigLibraryFormat = "ghostnote-rig-library";
+constexpr detail::PersonalLibraryJsonSpec kRigIndexSpec{
+    .what = "rig library index",
+    .version = kRigLibraryFormatVersion,
+    .entriesKey = "rigs",
+    .format = kRigLibraryFormat,
+    .requireEntries = true,
+};
 
 bool hasRigExtension(const fs::path& path) {
     return core::equalsIgnoringAsciiCase(files::utf8(path.extension()), core::kRigFileExtension);
-}
-
-// A name that stays inside the library's folder.
-bool isPlainFileName(std::string_view file) {
-    return !file.empty() && file != "." && file != ".." &&
-           file.find_first_of("/\\") == std::string_view::npos &&
-           file.find('\0') == std::string_view::npos;
 }
 
 std::int64_t modifiedOf(const fs::path& path, std::error_code& ec) {
@@ -134,129 +134,102 @@ std::expected<void, std::string> rewrite(const fs::path& folder, RigLibraryIndex
 } // namespace
 
 std::string serializeRigLibraryIndex(const RigLibraryIndex& index) {
-    const MutDocPtr doc(yyjson_mut_doc_new(nullptr), &yyjson_mut_doc_free);
-    yyjson_mut_val* root = yyjson_mut_obj(doc.get());
-    yyjson_mut_doc_set_root(doc.get(), root);
-    yyjson_mut_obj_add_str(doc.get(), root, "format", "ghostnote-rig-library");
-    yyjson_mut_obj_add_int(doc.get(), root, "formatVersion", kRigLibraryFormatVersion);
-    yyjson_mut_obj_add_uint(doc.get(), root, "lastRecent", index.lastRecent);
-    yyjson_mut_val* rigs = yyjson_mut_arr(doc.get());
+    const detail::PersonalLibraryJsonWriter writer =
+        detail::startPersonalLibraryJson(kRigLibraryFormatVersion, "rigs", kRigLibraryFormat);
+    yyjson_mut_doc* doc = writer.doc.get();
+    yyjson_mut_obj_add_uint(doc, writer.root, "lastRecent", index.lastRecent);
     for (const RigLibraryEntry& entry : index.entries) {
-        yyjson_mut_val* object = yyjson_mut_obj(doc.get());
-        yyjson_mut_obj_add_strn(doc.get(), object, "file", entry.file.data(), entry.file.size());
-        yyjson_mut_obj_add_uint(doc.get(), object, "size", entry.size);
-        yyjson_mut_obj_add_sint(doc.get(), object, "modified", entry.modified);
+        yyjson_mut_val* object = yyjson_mut_obj(doc);
+        detail::addJsonString(doc, object, "file", entry.file);
+        yyjson_mut_obj_add_uint(doc, object, "size", entry.size);
+        yyjson_mut_obj_add_sint(doc, object, "modified", entry.modified);
         if (!entry.error.empty()) {
-            yyjson_mut_obj_add_strn(doc.get(), object, "error", entry.error.data(),
-                                    entry.error.size());
+            detail::addJsonString(doc, object, "error", entry.error);
         } else {
-            yyjson_mut_obj_add_strn(doc.get(), object, "name", entry.name.data(),
-                                    entry.name.size());
+            detail::addJsonString(doc, object, "name", entry.name);
             if (entry.tags.style) {
-                const std::string_view style = core::nameOf(*entry.tags.style);
-                yyjson_mut_obj_add_strn(doc.get(), object, "style", style.data(), style.size());
+                detail::addJsonString(doc, object, "style", core::nameOf(*entry.tags.style));
             }
             if (entry.tags.gain) {
-                const std::string_view gain = core::nameOf(*entry.tags.gain);
-                yyjson_mut_obj_add_strn(doc.get(), object, "gain", gain.data(), gain.size());
+                detail::addJsonString(doc, object, "gain", core::nameOf(*entry.tags.gain));
             }
         }
         if (entry.favourite) {
-            yyjson_mut_obj_add_bool(doc.get(), object, "favourite", true);
+            yyjson_mut_obj_add_bool(doc, object, "favourite", true);
         }
         if (entry.recent != 0) {
-            yyjson_mut_obj_add_uint(doc.get(), object, "recent", entry.recent);
+            yyjson_mut_obj_add_uint(doc, object, "recent", entry.recent);
         }
-        yyjson_mut_arr_add_val(rigs, object);
+        yyjson_mut_arr_append(writer.entries, object);
     }
-    yyjson_mut_obj_add_val(doc.get(), root, "rigs", rigs);
-    size_t length = 0;
-    char* text = yyjson_mut_write(doc.get(), YYJSON_WRITE_NOFLAG, &length);
-    std::string out(text != nullptr ? text : "", length);
-    std::free(text);
-    return out;
+    return detail::finishPersonalLibraryJson(writer, /*pretty=*/false);
 }
 
 std::expected<RigLibraryIndex, std::string> parseRigLibraryIndex(std::string_view jsonText) {
-    const DocPtr doc(yyjson_read(jsonText.data(), jsonText.size(), YYJSON_READ_NOFLAG),
-                     &yyjson_doc_free);
-    if (!doc) {
-        return std::unexpected("the index is not JSON");
-    }
-    yyjson_val* root = yyjson_doc_get_root(doc.get());
-    if (!yyjson_is_obj(root)) {
-        return std::unexpected("the index is not a JSON object");
-    }
-    yyjson_val* format = yyjson_obj_get(root, "format");
-    if (!yyjson_is_str(format) ||
-        std::string_view(yyjson_get_str(format)) != "ghostnote-rig-library") {
-        return std::unexpected("not a rig library index");
-    }
-    yyjson_val* version = yyjson_obj_get(root, "formatVersion");
-    if (!yyjson_is_int(version) || yyjson_get_sint(version) != kRigLibraryFormatVersion) {
-        return std::unexpected("the index is of another version");
-    }
-    yyjson_val* rigs = yyjson_obj_get(root, "rigs");
-    if (!yyjson_is_arr(rigs)) {
-        return std::unexpected("the index has no list of rigs");
+    auto parsed = detail::parsePersonalLibraryJson(jsonText, kRigIndexSpec);
+    if (!parsed) {
+        return std::unexpected(std::move(parsed.error()));
     }
     RigLibraryIndex index;
-    if (yyjson_val* last = yyjson_obj_get(root, "lastRecent"); yyjson_is_uint(last)) {
+    if (yyjson_val* last = yyjson_obj_get(parsed->root, "lastRecent"); yyjson_is_uint(last)) {
         index.lastRecent = yyjson_get_uint(last);
     }
-    std::unordered_set<std::string> seen;
-    const auto text = [](yyjson_val* object, const char* key) -> std::optional<std::string> {
-        yyjson_val* value = yyjson_obj_get(object, key);
-        if (!yyjson_is_str(value)) {
-            return std::nullopt;
-        }
-        return std::string(yyjson_get_str(value), yyjson_get_len(value));
-    };
-    yyjson_arr_iter iter = yyjson_arr_iter_with(rigs);
-    while (yyjson_val* object = yyjson_arr_iter_next(&iter)) {
-        if (!yyjson_is_obj(object)) {
-            return std::unexpected("an entry of the index is not an object");
-        }
-        RigLibraryEntry entry;
-        const auto file = text(object, "file");
-        if (!file || !isPlainFileName(*file)) {
-            return std::unexpected("an entry of the index has no usable file name");
-        }
-        if (!seen.insert(*file).second) {
-            return std::unexpected(std::format("the index lists {} twice", *file));
-        }
-        entry.file = *file;
-        yyjson_val* size = yyjson_obj_get(object, "size");
-        yyjson_val* modified = yyjson_obj_get(object, "modified");
-        if (!yyjson_is_uint(size) || !yyjson_is_int(modified)) {
-            return std::unexpected(std::format("the index lacks the size or date of {}", *file));
-        }
-        entry.size = yyjson_get_uint(size);
-        entry.modified = yyjson_get_sint(modified);
-        entry.error = text(object, "error").value_or("");
-        entry.name = text(object, "name").value_or("");
-        if (const auto style = text(object, "style")) {
-            entry.tags.style = core::parseName<core::RigStyle>(*style);
-            if (!entry.tags.style) {
+    std::unordered_set<std::string_view> seen;
+    auto readAll = detail::forEachPersonalLibraryEntry(
+        parsed->entries, [&](yyjson_val* object) -> std::expected<void, std::string> {
+            if (!yyjson_is_obj(object)) {
+                return std::unexpected("an entry of the index is not an object");
+            }
+            RigLibraryEntry entry;
+            const auto file = detail::jsonString(object, "file");
+            if (!file || !detail::isPlainFileName(*file)) {
+                return std::unexpected("an entry of the index has no usable file name");
+            }
+            if (!seen.insert(*file).second) {
+                return std::unexpected(std::format("the index lists {} twice", *file));
+            }
+            entry.file = std::string(*file);
+            yyjson_val* size = yyjson_obj_get(object, "size");
+            yyjson_val* modified = yyjson_obj_get(object, "modified");
+            if (!yyjson_is_uint(size) || !yyjson_is_int(modified)) {
                 return std::unexpected(
-                    std::format("the index gives {} the style {}", *file, *style));
+                    std::format("the index lacks the size or date of {}", *file));
             }
-        }
-        if (const auto gain = text(object, "gain")) {
-            entry.tags.gain = core::parseName<core::RigGain>(*gain);
-            if (!entry.tags.gain) {
-                return std::unexpected(std::format("the index gives {} the gain {}", *file, *gain));
+            entry.size = yyjson_get_uint(size);
+            entry.modified = yyjson_get_sint(modified);
+            if (const auto error = detail::jsonString(object, "error")) {
+                entry.error = std::string(*error);
             }
-        }
-        if (yyjson_val* favourite = yyjson_obj_get(object, "favourite");
-            yyjson_is_bool(favourite)) {
-            entry.favourite = yyjson_get_bool(favourite);
-        }
-        if (yyjson_val* recent = yyjson_obj_get(object, "recent"); yyjson_is_uint(recent)) {
-            entry.recent = yyjson_get_uint(recent);
-            index.lastRecent = std::max(index.lastRecent, entry.recent);
-        }
-        index.entries.push_back(std::move(entry));
+            if (const auto name = detail::jsonString(object, "name")) {
+                entry.name = std::string(*name);
+            }
+            if (const auto style = detail::jsonString(object, "style")) {
+                entry.tags.style = core::parseName<core::RigStyle>(*style);
+                if (!entry.tags.style) {
+                    return std::unexpected(
+                        std::format("the index gives {} the style {}", *file, *style));
+                }
+            }
+            if (const auto gain = detail::jsonString(object, "gain")) {
+                entry.tags.gain = core::parseName<core::RigGain>(*gain);
+                if (!entry.tags.gain) {
+                    return std::unexpected(
+                        std::format("the index gives {} the gain {}", *file, *gain));
+                }
+            }
+            if (yyjson_val* favourite = yyjson_obj_get(object, "favourite");
+                yyjson_is_bool(favourite)) {
+                entry.favourite = yyjson_get_bool(favourite);
+            }
+            if (yyjson_val* recent = yyjson_obj_get(object, "recent"); yyjson_is_uint(recent)) {
+                entry.recent = yyjson_get_uint(recent);
+                index.lastRecent = std::max(index.lastRecent, entry.recent);
+            }
+            index.entries.push_back(std::move(entry));
+            return {};
+        });
+    if (!readAll) {
+        return std::unexpected(std::move(readAll.error()));
     }
     keepOrdered(index);
     return index;

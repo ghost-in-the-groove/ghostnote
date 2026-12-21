@@ -3,7 +3,6 @@
 
 #include "personal_library_json.hpp"
 
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,10 +13,33 @@ namespace ghostnote::io {
 
 namespace {
 
-constexpr std::string_view kWhat = "chord library";
+constexpr detail::PersonalLibraryJsonSpec kChordLibrarySpec{
+    .what = "chord library",
+    .version = kChordLibraryFormatVersion,
+    .entriesKey = "items",
+};
 
-void addString(yyjson_mut_doc* doc, yyjson_mut_val* obj, const char* key, std::string_view value) {
-    yyjson_mut_obj_add_strncpy(doc, obj, key, value.data(), value.size());
+std::expected<void, std::string> readBuiltinFavourites(yyjson_val* root,
+                                                       core::ChordLibrary& library) {
+    yyjson_val* favourites = yyjson_obj_get(root, "builtinFavourites");
+    if (favourites == nullptr) {
+        return {};
+    }
+    if (!yyjson_is_arr(favourites)) {
+        return std::unexpected("In the chord library file, 'builtinFavourites' is not a list.");
+    }
+    std::vector<std::string> ids;
+    ids.reserve(yyjson_arr_size(favourites));
+    yyjson_arr_iter iter = yyjson_arr_iter_with(favourites);
+    while (yyjson_val* id = yyjson_arr_iter_next(&iter)) {
+        if (!yyjson_is_str(id)) {
+            return std::unexpected(
+                "In the chord library file, 'builtinFavourites' is not all text.");
+        }
+        ids.emplace_back(yyjson_get_str(id), yyjson_get_len(id));
+    }
+    library.setBuiltinFavouriteIds(ids);
+    return {};
 }
 
 // The item an entry holds, or why it cannot be taken.
@@ -89,10 +111,10 @@ std::string serializeChordLibraryJson(const core::ChordLibrary& library) {
 
     for (const core::ChordLibraryItem& item : library.personalItems()) {
         yyjson_mut_val* entry = yyjson_mut_obj(doc);
-        addString(doc, entry, "id", item.id);
-        addString(doc, entry, "name", item.name);
-        addString(doc, entry, "chordSymbol", item.chordSymbol);
-        addString(doc, entry, "tuning", item.tuning);
+        detail::addJsonString(doc, entry, "id", item.id);
+        detail::addJsonString(doc, entry, "name", item.name);
+        detail::addJsonString(doc, entry, "chordSymbol", item.chordSymbol);
+        detail::addJsonString(doc, entry, "tuning", item.tuning);
         yyjson_mut_obj_add_int(doc, entry, "stringCount", item.stringCount);
         yyjson_mut_obj_add_int(doc, entry, "capo", item.capo);
         yyjson_mut_obj_add_bool(doc, entry, "favourite", item.favourite);
@@ -115,48 +137,21 @@ std::string serializeChordLibraryJson(const core::ChordLibrary& library) {
 
 std::expected<ChordLibraryLoad, std::string> parseChordLibraryJson(std::string_view jsonText,
                                                                    bool includeBuiltins) {
-    auto parsed =
-        detail::parsePersonalLibraryJson(jsonText, kWhat, kChordLibraryFormatVersion, "items");
-    if (!parsed) {
-        return std::unexpected(std::move(parsed.error()));
-    }
-    ChordLibraryLoad load{.library = core::ChordLibrary(includeBuiltins), .problems = {}};
-
-    if (yyjson_val* favourites = yyjson_obj_get(parsed->root, "builtinFavourites")) {
-        if (!yyjson_is_arr(favourites)) {
-            return std::unexpected("In the chord library file, 'builtinFavourites' is not a list.");
-        }
-        std::vector<std::string> ids;
-        yyjson_arr_iter iter = yyjson_arr_iter_with(favourites);
-        while (yyjson_val* id = yyjson_arr_iter_next(&iter)) {
-            if (!yyjson_is_str(id)) {
-                return std::unexpected(
-                    "In the chord library file, 'builtinFavourites' is not all text.");
+    return detail::parsePersonalLibrary(
+        jsonText, kChordLibrarySpec,
+        [includeBuiltins] {
+            return ChordLibraryLoad{.library = core::ChordLibrary(includeBuiltins), .problems = {}};
+        },
+        [](ChordLibraryLoad& load, yyjson_val* root) {
+            return readBuiltinFavourites(root, load.library);
+        },
+        [](ChordLibraryLoad& load, yyjson_val* obj) -> std::optional<std::string> {
+            std::expected<core::ChordLibraryItem, std::string> item = readItem(obj);
+            if (!item) {
+                return std::move(item.error());
             }
-            ids.emplace_back(yyjson_get_str(id), yyjson_get_len(id));
-        }
-        load.library.setBuiltinFavouriteIds(ids);
-    }
-
-    if (parsed->entries == nullptr) {
-        return load;
-    }
-    std::size_t index = 0;
-    yyjson_arr_iter iter = yyjson_arr_iter_with(parsed->entries);
-    while (yyjson_val* obj = yyjson_arr_iter_next(&iter)) {
-        std::expected<core::ChordLibraryItem, std::string> item = readItem(obj);
-        std::optional<std::string> refused;
-        if (item) {
-            refused = load.library.addLoadedItem(std::move(*item));
-        } else {
-            refused = std::move(item.error());
-        }
-        if (refused) {
-            load.problems.push_back(detail::entryProblem(index, obj, *refused));
-        }
-        ++index;
-    }
-    return load;
+            return load.library.addLoadedItem(std::move(*item));
+        });
 }
 
 std::expected<void, std::string> saveChordLibrary(const core::ChordLibrary& library,
@@ -166,14 +161,14 @@ std::expected<void, std::string> saveChordLibrary(const core::ChordLibrary& libr
 
 std::expected<ChordLibraryLoad, std::string> loadChordLibrary(const std::filesystem::path& path,
                                                               bool includeBuiltins) {
-    auto text = readPersonalLibraryFile(path);
-    if (!text) {
-        return std::unexpected(std::move(text.error()));
-    }
-    if (!*text) {
-        return ChordLibraryLoad{.library = core::ChordLibrary(includeBuiltins), .problems = {}};
-    }
-    return parseChordLibraryJson(**text, includeBuiltins);
+    return detail::loadPersonalLibraryFile(
+        path,
+        [includeBuiltins] {
+            return ChordLibraryLoad{.library = core::ChordLibrary(includeBuiltins), .problems = {}};
+        },
+        [includeBuiltins](std::string_view text) {
+            return parseChordLibraryJson(text, includeBuiltins);
+        });
 }
 
 } // namespace ghostnote::io

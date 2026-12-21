@@ -85,6 +85,12 @@ TEST_CASE("Personal tuning JSON reader refuses a bad file and skips a bad entry"
     CHECK_FALSE(parsePersonalTuningsJson(R"({"version": 1, "tunings": []})").has_value());
     CHECK_FALSE(parsePersonalTuningsJson(R"({"formatVersion": 1, "tunings": {}})").has_value());
 
+    // Missing "tunings" loads cleanly as empty.
+    const auto withoutTunings = parsePersonalTuningsJson(R"({"formatVersion": 1})");
+    REQUIRE(withoutTunings.has_value());
+    CHECK(withoutTunings->problems.empty());
+    CHECK(withoutTunings->library.personalPresets().empty());
+
     // An entry that cannot be taken is named; the others load.
     const auto parsed = parsePersonalTuningsJson(R"({"formatVersion": 1, "tunings": [
         {"id": "a", "name": "Bad pitches", "family": "guitars",
@@ -96,15 +102,17 @@ TEST_CASE("Personal tuning JSON reader refuses a bad file and skips a bad entry"
         {"id": "d", "name": "Fine", "family": "guitars",
          "stringOrder": "lowest-to-highest", "openStrings": "D2 A2 D3 G3 B3 E4"},
         {"id": "e", "name": "fine", "family": "guitars",
-         "stringOrder": "lowest-to-highest", "openStrings": "D2 A2 D3 G3 B3 E4"}
+         "stringOrder": "lowest-to-highest", "openStrings": "D2 A2 D3 G3 B3 E4"},
+        null
     ]})");
     REQUIRE(parsed.has_value());
     REQUIRE(parsed->library.personalPresets().size() == 1);
     CHECK(parsed->library.personalPresets()[0].name == "Fine");
-    REQUIRE(parsed->problems.size() == 4);
+    REQUIRE(parsed->problems.size() == 5);
     CHECK(parsed->problems[0].starts_with("Entry 1 ('Bad pitches'): "));
     CHECK(parsed->problems[2].starts_with("Entry 3 ('Guitar Standard'): "));
     CHECK(parsed->problems[3].starts_with("Entry 5 ('fine'): "));
+    CHECK(parsed->problems[4] == "Entry 6: it is not an object");
 }
 
 TEST_CASE("Personal tuning file larger than the bound is not read", "[personal_tuning][io]") {

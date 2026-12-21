@@ -2021,6 +2021,11 @@ ApplicationWindow {
                         onTriggered: score.insertMode = !score.insertMode
                     }
                     AppMenuItem {
+                        text: qsTr("Hear notes while dragging")
+                        chosen: scoreView.hearDrag
+                        onTriggered: scoreView.hearDrag = !scoreView.hearDrag
+                    }
+                    AppMenuItem {
                         objectName: "notesByClickItem"
                         command: "edit.notesByClick"
                         text: qsTr("Notes by click")

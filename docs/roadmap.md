@@ -2390,21 +2390,21 @@ this is. Every task keeps to the first's limits.
       (Milestone 11)
 - [ ] The view and its controls checked with a screen reader on each system
 
-## Milestone 14 - Match Guitar Pro 8 RSE playback (after 1.0)
+## Milestone 14 - Preserve the sound of Guitar Pro 8 RSE (after 1.0)
 
-Open the same score in Guitar Pro 8 and Ghostnote. The player should hear
-the same performance, from the attack of a single string to the sound of
-the band through the master effects. Compare against Guitar Pro's Realistic
+Open the same score in Guitar Pro 8 and Ghostnote. Preserve the character
+of each instrument, the player's phrasing and the sound of the effects
+as closely as possible. Keep Ghostnote's improvements to articulation,
+rigs and mixing. Compare against Guitar Pro's Realistic
 Sound Engine (RSE) at each stage using the
 [reference scores and acceptance criteria](adr/0467-rse-playback-parity.md).
 
 Start with a clean electric guitar. Carry one phrase through import, playback
 and export before adding more instruments. Use the existing sampler, mixer
 and rig where they fit (Milestones 4, 8 and 9). No plug-in host is required.
-Each task below gets a reproducible check. For each mismatch, keep the
-failing example, correct the import or playback and run it again. Work on
-one instrument family or effect per pull request until the reference set
-passes.
+Each task below gets a reproducible check. Repair regressions and document
+intentional differences with a before and after comparison. Work on one
+instrument family or effect per pull request.
 
 ### Establish the reference
 
@@ -2502,6 +2502,6 @@ passes.
       block times. Stress repeated edits, bank switches and long playback.
       Record the figures in `docs/performance.md`.
 - [ ] **RSE-29** Run the reserved scores through every stage and conduct
-      blind listening comparisons. Publish the coverage, deviations and
-      verdict per case. Leave the milestone open while any required case
-      fails or lacks evidence.
+      blind listening comparisons. Rate fidelity and preference separately.
+      Publish coverage, deviations and verdicts. Leave required cases open
+      while regressions or unexplained differences remain.

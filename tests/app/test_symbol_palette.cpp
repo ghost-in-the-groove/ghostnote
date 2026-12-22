@@ -193,6 +193,16 @@ TEST_CASE("symbol palette: a card puts its symbol on, the note's line says so an
     test.quiet();
 }
 
+TEST_CASE("symbol palette: the curve under the forms opened comes into sight") {
+    Palette test(332, 700);
+    test.click("forms-bend");
+    test.click("form-bend-bend");
+    QQuickItem* graph = test.at("curveGraph");
+    CHECK(graph->mapToScene({0, graph->height()}).y() <= test.at("symbolInfo")->mapToScene({}).y());
+    CHECK(graph->mapToScene({}).y() >= test.at("symbolList")->mapToScene({}).y());
+    test.quiet();
+}
+
 TEST_CASE("symbol palette: the forms unfold under the card and the curve is dragged") {
     Palette test(332, 1400);
     test.click("symbol-bend");

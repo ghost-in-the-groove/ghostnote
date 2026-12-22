@@ -222,6 +222,11 @@ Rectangle {
                 if (hidden > 0 && spare > 0)
                     flick.contentY += Math.min(hidden, spare);
             }
+            /// The same when an editor appears in a `box` that is on show.
+            function keepInSight(box: Item) {
+                if (box && box.mapToItem(list, 0, 0).y < flick.contentY + flick.height)
+                    bringInSight(box);
+            }
             /// Brings `symbol` into sight, as its chip asks.
             function reveal(symbol: PanelSymbolState) {
                 field.clear();
@@ -724,6 +729,7 @@ Rectangle {
                                     onUnfold: (symbol, over) => body.unfold(symbol, over)
                                     onMenuRequested: (symbol, over) => body.unfold(symbol, over)
                                     onFormsShown: box => Qt.callLater(body.bringInSight, box)
+                                    onFormsGrown: box => Qt.callLater(body.keepInSight, box)
                                     onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
                                     onPassed: body.leave()
                                 }

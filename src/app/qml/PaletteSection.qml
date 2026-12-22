@@ -38,8 +38,9 @@ Item {
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal unfold(PanelSymbolState symbol, Item over)
     signal menuRequested(PanelSymbolState symbol, Item over)
-    /// The forms of one opened, in `box`.
+    /// The forms of one opened, in `box`, or grew there.
     signal formsShown(Item box)
+    signal formsGrown(Item box)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)
     signal passed
 
@@ -167,7 +168,10 @@ Item {
                         visible: active
                         onLoaded: root.formsShown(item)
                         sourceComponent: Rectangle {
+                            id: box
+
                             implicitHeight: forms.height + 14
+                            onImplicitHeightChanged: root.formsGrown(box)
                             radius: 8
                             color: Theme.surface
                             border.width: 1

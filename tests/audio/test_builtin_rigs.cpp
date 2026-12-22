@@ -65,6 +65,17 @@ core::Rig withMacro(core::Rig rig, std::uint8_t slot, double value) {
     return rig;
 }
 
+std::vector<float> renderedAt(const core::Rig& rig, std::uint8_t slot, double value) {
+    return rendered(guitarThrough(withMacro(rig, slot, value)), 48000.0);
+}
+
+void checkChangesTheSound(std::uint8_t slot) {
+    for (const core::BuiltinRig& each : core::builtinRigs()) {
+        CAPTURE(each.name);
+        CHECK(renderedAt(each.rig, slot, 0.0) != renderedAt(each.rig, slot, 1.0));
+    }
+}
+
 } // namespace
 
 TEST_CASE("Built-in rigs: each renders sound at 48 and 44.1 kHz", "[audio][rig][builtin]") {
@@ -79,24 +90,29 @@ TEST_CASE("Built-in rigs: each renders sound at 48 and 44.1 kHz", "[audio][rig][
     }
 }
 
-TEST_CASE("Built-in rigs: the macros move what they say", "[audio][rig][builtin]") {
+// One test for each macro: the tests of a suite run side by side, and all the
+// macros of all the rigs in one took nearly two minutes.
+TEST_CASE("Built-in rigs: the level macro moves the level", "[audio][rig][builtin]") {
     for (const core::BuiltinRig& each : core::builtinRigs()) {
         CAPTURE(each.name);
-        const auto at = [&](std::uint8_t slot, double value) {
-            return rendered(guitarThrough(withMacro(each.rig, slot, value)), 48000.0);
-        };
-        // Level: 12 dB across its whole travel, the end at 0 above the end at 1.
-        const double level =
-            rmsDb(at(core::kRigMacroLevel, 1.0)) - rmsDb(at(core::kRigMacroLevel, 0.0));
+        // 12 dB across its whole travel, the end at 0 above the end at 1.
+        const double level = rmsDb(renderedAt(each.rig, core::kRigMacroLevel, 1.0)) -
+                             rmsDb(renderedAt(each.rig, core::kRigMacroLevel, 0.0));
         CHECK(level > 10.5);
         CHECK(level < 13.5);
-        // Gain, tone and ambience each change the sound.
-        for (const std::uint8_t slot :
-             {core::kRigMacroGain, core::kRigMacroTone, core::kRigMacroAmbience}) {
-            CAPTURE(slot);
-            CHECK(at(slot, 0.0) != at(slot, 1.0));
-        }
     }
+}
+
+TEST_CASE("Built-in rigs: the gain macro changes the sound", "[audio][rig][builtin]") {
+    checkChangesTheSound(core::kRigMacroGain);
+}
+
+TEST_CASE("Built-in rigs: the tone macro changes the sound", "[audio][rig][builtin]") {
+    checkChangesTheSound(core::kRigMacroTone);
+}
+
+TEST_CASE("Built-in rigs: the ambience macro changes the sound", "[audio][rig][builtin]") {
+    checkChangesTheSound(core::kRigMacroAmbience);
 }
 
 TEST_CASE("Built-in rigs: all come out near one level", "[audio][rig][builtin]") {

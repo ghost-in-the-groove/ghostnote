@@ -242,6 +242,14 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     }
 }
 
+void TechniqueRows::bend(int cents, const MarkPlace& place) {
+    std::string figure = toneText(cents);
+    const double half = textWidth(figure, kLabelSize, TextFace::Bold) / 2;
+    text(Row::Bend, std::move(figure), {place.centre, -kBaseline}, kLabelSize, place,
+         TextAlign::Centre, TextFace::Bold, Role::Bend);
+    reserve(Row::Bend, place.centre - half, place.centre + half, kRunHeight);
+}
+
 void TechniqueRows::vibrato(core::Vibrato vibrato, const MarkPlace& place) {
     const bool wide = vibrato == core::Vibrato::Wide;
     const double from = place.centre - kWaveBefore;

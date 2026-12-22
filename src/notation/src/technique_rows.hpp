@@ -77,6 +77,9 @@ public:
         return marks.any() || palmMute_.open || letRing_.open || whammyRun_;
     }
 
+    /// How far a bend goes, over the note, where the staff cannot write it.
+    void bend(int cents, const MarkPlace& place);
+
     /// The wave of a vibrato over the staff.
     void vibrato(core::Vibrato vibrato, const MarkPlace& place);
 

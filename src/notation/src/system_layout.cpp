@@ -1133,7 +1133,8 @@ std::vector<std::unique_ptr<StaffWriter>> makeWriters(const core::Song& song,
         const core::Staff& staff = song.track(selection.track).staff(selection.staff);
         if (selection.view == StaffView::Standard) {
             writers.push_back(makeStandardWriter(song, selection.track, selection.staff, font,
-                                                 !shows(selection, StaffView::Tablature)));
+                                                 !shows(selection, StaffView::Tablature),
+                                                 selection.drawings));
             continue;
         }
         if (!staff.isFretted()) {

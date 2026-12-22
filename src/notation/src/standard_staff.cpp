@@ -10,6 +10,7 @@
 #include <ghostnote/core/song.hpp>
 
 #include "layout_common.hpp"
+#include "technique_rows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -110,6 +111,12 @@ constexpr double kArpeggioOverhang = 0.5;  // beyond the outer noteheads' centre
 constexpr double kArpeggioArrow = 0.6;     // length of a downward roll's arrowhead
 constexpr double kArpeggioMinLength = 2.0; // a single note's line, centred on it
 constexpr double kGraceGap = 0.35;         // between grace notes, and before their chord
+// The small notes a bend goes to, after its chord (ADR-0476).
+constexpr double kReachGap = 0.45;         // before each of them
+constexpr double kReachArcOff = 0.15;      // between a notehead and the arc of its bend
+constexpr double kReachArcHeight = 0.45;   // of the arc
+constexpr std::size_t kReachesWritten = 4; // of a bend that goes up and down many times
+constexpr int kSemitoneCents = 100;
 // An acciaccatura's slash, at full size: its centre down the stem from the
 // tip and off the stem, and half its run and rise.
 constexpr double kSlashDrop = 1.1;
@@ -186,6 +193,68 @@ Pitch writtenPitch(const Pitch& sounding, int offset) {
         return Pitch::fromMidi(midi);
     }
     return Pitch(step, alter, octave);
+}
+
+// A note at half staff spaces from the C of octave 0, and its alteration.
+struct WrittenNote {
+    int diatonic = 0;
+    int alter = 0;
+};
+
+// `from` moved by `semitones`, as a bend does: on the letter that interval
+// usually has, a half step on the letter `key` writes or else, sharp or flat, as
+// it alters notes.
+WrittenNote bentNote(WrittenNote from, int semitones, const KeySignature& key) {
+    constexpr std::array<int, 7> kNatural{0, 2, 4, 5, 7, 9, 11};
+    const auto midiOf = [&](int diatonic) {
+        const int octave = floorDiv(diatonic, 7);
+        return kNatural[static_cast<std::size_t>(diatonic - 7 * octave)] +
+               core::kSemitonesPerOctave * octave;
+    };
+    const int sounding = midiOf(from.diatonic) + from.alter + semitones;
+    const auto on = [&](int diatonic) {
+        return WrittenNote{.diatonic = diatonic, .alter = sounding - midiOf(diatonic)};
+    };
+    const WrittenNote next =
+        on(from.diatonic + static_cast<int>(std::lround(semitones * 7.0 / 12.0)));
+    const auto inKey = [&](const WrittenNote& note) {
+        return note.alter ==
+               key.alterFor(static_cast<Step>(note.diatonic - 7 * floorDiv(note.diatonic, 7)));
+    };
+    if (std::abs(semitones) % core::kSemitonesPerOctave == 1 && !inKey(next)) {
+        const WrittenNote same = on(next.diatonic - (semitones > 0 ? 1 : -1));
+        const bool sharps = key.fifths() >= 0;
+        if (std::abs(same.alter) <= 1 &&
+            (inKey(same) || same.alter == 0 || (next.alter != 0 && (same.alter > 0) == sharps))) {
+            return same;
+        }
+    }
+    if (const int midi = sounding + core::kSemitonesPerOctave;
+        std::abs(next.alter) > Pitch::kMaxAlter && core::isMidi(midi)) { // of one altered twice
+        const Pitch plain = Pitch::fromMidi(midi);
+        return {.diatonic = diatonicIndex(plain), .alter = plain.alter()};
+    }
+    return next;
+}
+
+// Where the pitch of a bend turns or stops, in cents from the written note: the
+// top of a bend, then where a release takes it.
+void bendReaches(const core::BendCurve& curve, std::vector<int>& reaches) {
+    reaches.clear();
+    int last = 0;
+    for (const core::BendPoint& point : curve.points()) {
+        if (std::abs(point.cents - last) < kSemitoneCents / 4) {
+            continue;
+        }
+        const std::size_t count = reaches.size();
+        const int before = count > 1 ? reaches[count - 2] : 0;
+        if (count > 0 && (point.cents > last) == (last > before)) {
+            reaches.back() = point.cents; // still going the same way
+        } else {
+            reaches.push_back(point.cents);
+        }
+        last = point.cents;
+    }
 }
 
 // The key the part is written in: the concert key moved by the same interval.
@@ -295,6 +364,7 @@ struct Head {
     // The finger of a fretting hand, small left of the notehead (ADR-0093).
     std::optional<Glyph> fingering;
     double fingeringX = 0.0; // its origin, from the chord's x
+    int bentFrom = 0;        // a note a bend goes to: the step of the one it comes from
 };
 
 struct Chord {
@@ -327,6 +397,11 @@ struct Chord {
     // size around its own x, which is from this chord's x.
     std::vector<Chord> graces;
     bool slash = false; // a grace note before the beat: its stem is slashed
+    // The notes its bends go to, small, one after the other, each around its own
+    // x, which is from this chord's x (ADR-0476).
+    std::vector<Chord> reaches;
+    bool struckBent = false; // the first of them is where the string is struck
+    double reachRight = 0.0; // where the last of them ends, from x
     // The outer edge of its staccato and accents, on the notehead side.
     std::optional<double> marks;
     double breathX = 0.0; // a breath mark's or a caesura's left, from x (ADR-0095)
@@ -455,7 +530,8 @@ struct HeldAccidental {
 class StandardWriter final : public StaffWriter {
 public:
     StandardWriter(const core::Song& song, const core::Track& track, const core::Staff& staff,
-                   bool lowerStaff, const EngravingFont& font, bool techniques)
+                   bool lowerStaff, const EngravingFont& font, bool techniques,
+                   const SymbolDrawings& drawings)
         : StaffWriter(font, kStaffHeight, 5), song_(song), staff_(staff), clef_(staff.clef()),
           fretting_(track.instrument().kind == core::InstrumentKind::Fretted),
           lowerStaff_(lowerStaff),
@@ -463,7 +539,7 @@ public:
                       track.instrument().kind == core::InstrumentKind::Percussion),
           offset_(percussion_ ? 0 : track.instrument().writtenOffset), techniques_(techniques),
           rolls_(!percussion_ && track.instrument().kind != core::InstrumentKind::Fretted),
-          lanes_(font), dynamics_(font),
+          rows_(font, overStaff(drawings)), dynamics_(font),
           aboveRow_(font, staff.isFretted() && !percussion_, lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
 
@@ -477,16 +553,26 @@ public:
     void draw(std::span<const ColumnPosition> positions, double start, double barline) override;
 
 private:
+    // Without strings to draw on, a sleeve round the numbers is a bar and the
+    // arc of each ringing note one line.
+    [[nodiscard]] static SymbolDrawings overStaff(SymbolDrawings drawings) {
+        if (drawings.palmMute == PalmMuteDrawing::Sleeve) {
+            drawings.palmMute = PalmMuteDrawing::Bar;
+        }
+        drawings.letRing = LetRingDrawing::Line;
+        return drawings;
+    }
+
     void close(double width) override {
         tiesOut(width - defaults_.thinBarlineThickness - kTieGap);
         slidesOut(width - defaults_.thinBarlineThickness - kSlideGap);
         slursOut(width - defaults_.thinBarlineThickness - kSlurLineGap);
         octaveLinesOut(width);
-        if (techniques_ && !lanes_.empty()) {
+        if (techniques_ && !rows_.empty()) {
             const std::size_t next = measureIndex_ + 1;
-            lanes_.place(list_, inkTop(), width,
-                         next < song_.measureCount() ? openingTechniques(staff_.measure(next))
-                                                     : ColumnTechniques{});
+            rows_.place(list_, inkTop(), width - defaults_.thinBarlineThickness,
+                        next < song_.measureCount() ? openingTechniques(staff_.measure(next))
+                                                    : ColumnTechniques{});
         }
         if (!aboveRow_.empty()) {
             aboveRow_.place(list_, inkTop(), width);
@@ -627,6 +713,7 @@ private:
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
             draw(chord);
             drawGraces(chord);
+            drawReaches(chord);
             ties(chord);
             slides(chord);
             articulations(chord);
@@ -890,6 +977,7 @@ private:
                     chord.heads.push_back(headOf(note, beat.duration.value(), beat.effects.ottava));
                 }
                 std::ranges::sort(chord.heads, {}, &Head::step);
+                readBends(chord, m);
                 for (const core::Grace& grace : beat.graces) {
                     if (grace.notes.empty()) {
                         continue;
@@ -1358,6 +1446,9 @@ private:
                 std::ranges::for_each(grace.heads, mark);
             }
             std::ranges::for_each(chords_[c].heads, mark);
+            for (Chord& reach : chords_[c].reaches) { // bends go to theirs after it
+                std::ranges::for_each(reach.heads, mark);
+            }
         }
     }
 
@@ -1505,6 +1596,7 @@ private:
             chord.left = std::min(chord.left, centre - half);
             chord.right = std::max(chord.right, centre + half);
         }
+        placeReaches(chord);
         makeRoomForBreath(chord);
     }
 
@@ -1995,6 +2087,109 @@ private:
         graceSlides(chord);
     }
 
+    // ---- Bends (ADR-0476) ----
+
+    // The notes the bends of `chord` go to. One that stops between two notes of
+    // the staff has none: how far it goes is written over it.
+    void readBends(Chord& chord, std::size_t m) {
+        if (percussion_) {
+            return;
+        }
+        for (const Head& head : chord.heads) {
+            if (head.note->effects.bend.isEmpty() || head.note->effects.deadNote) {
+                continue;
+            }
+            const core::BendCurve& bend = head.note->effects.bend;
+            bendReaches(bend, reachesOf_);
+            int from = head.step;
+            for (std::size_t i = 0; i < std::min(reachesOf_.size(), kReachesWritten); ++i) {
+                const int semitones = semitonesOf(reachesOf_[i]);
+                if (std::abs(reachesOf_[i] - semitones * kSemitoneCents) > kSemitoneCents / 4) {
+                    break;
+                }
+                const WrittenNote note =
+                    semitones == 0 ? WrittenNote{.diatonic = head.diatonic, .alter = head.alter}
+                                   : bentNote({.diatonic = head.diatonic, .alter = head.alter},
+                                              semitones, keyAt(m));
+                if (chord.reaches.size() == i) {
+                    Chord reach;
+                    reach.voice = chord.voice;
+                    reach.duration = core::Duration(NoteValue::Quarter);
+                    chord.reaches.push_back(std::move(reach));
+                }
+                Head small;
+                small.diatonic = note.diatonic;
+                small.step = topLineIndex(clef_) - note.diatonic;
+                small.alter = note.alter;
+                small.bentFrom = from;
+                from = small.step;
+                chord.reaches[i].heads.push_back(small);
+            }
+            chord.struckBent = chord.struckBent || bend.points().front().cents != 0;
+        }
+        for (Chord& reach : chord.reaches) {
+            std::ranges::sort(reach.heads, {}, &Head::step);
+        }
+    }
+
+    [[nodiscard]] static int semitonesOf(int cents) {
+        return static_cast<int>(std::lround(cents / static_cast<double>(kSemitoneCents)));
+    }
+
+    // Puts them right of the chord's ink, which then reaches over them.
+    void placeReaches(Chord& chord) {
+        for (Chord& reach : chord.reaches) {
+            reach.stemUp = chord.stemUp;
+            shape(reach);
+            reach.x = chord.right + kReachGap - reach.left * kGraceScale;
+            chord.right = chord.reachRight = reach.x + reach.right * kGraceScale;
+        }
+    }
+
+    // Draws them without stems, for they are not struck, with the arc of the
+    // bend from each note to the next; none to the first when the string is
+    // bent before it is struck.
+    void drawReaches(Chord& chord) {
+        constexpr double kScale = kGraceScale;
+        const Chord* before = &chord;
+        for (Chord& reach : chord.reaches) {
+            const double x = chord.x + reach.x;
+            for (const Head& head : reach.heads) {
+                const double y = yOf(head.step);
+                glyph(head.glyph, x + head.dx * kScale, y, Role::Bend, kScale);
+                chord.inkTop = std::min(chord.inkTop, y - 0.5 * kScale);
+                chord.inkBottom = std::max(chord.inkBottom, y + 0.5 * kScale);
+                if (head.accidental) {
+                    const BoundingBox& box = metrics(*head.accidental).box;
+                    glyph(*head.accidental, x + head.accidentalX * kScale, y, Role::Bend, kScale);
+                    chord.inkTop = std::min(chord.inkTop, y - box.northEast.y * kScale);
+                    chord.inkBottom = std::max(chord.inkBottom, y - box.southWest.y * kScale);
+                }
+            }
+            ledgerLines(reach, x, kScale);
+            const bool first = before == &chord;
+            if (!first || !chord.struckBent) {
+                const double from = first ? chord.x + (chord.headLeft + chord.headRight) / 2
+                                          : chord.x + before->x + middle(*before) * kScale;
+                for (std::size_t i = 0; i < reach.heads.size(); ++i) {
+                    const Head& head = reach.heads[i];
+                    const double way = tieAbove(reach, i) ? -1.0 : 1.0;
+                    const double near = (first ? 0.5 : 0.5 * kScale) + kReachArcOff;
+                    curve({from, yOf(head.bentFrom) + way * near},
+                          {x + middle(reach) * kScale,
+                           yOf(head.step) + way * (0.5 * kScale + kReachArcOff)},
+                          way * kReachArcHeight, defaults_.slurMidpointThickness * kScale,
+                          defaults_.slurEndpointThickness, Role::Bend);
+                }
+            }
+            before = &reach;
+        }
+    }
+
+    [[nodiscard]] static double middle(const Chord& chord) {
+        return (chord.headLeft + chord.headRight) / 2;
+    }
+
     // ---- Slides (ADR-0098) ----
 
     // A slide into a note goes left of the chord's ink and one out of it right
@@ -2027,8 +2222,12 @@ private:
                (head.ghost ? chord.ghostPad : 0.0);
     }
 
-    // The right of a notehead of the chord, after its parentheses and dots.
+    // The right of a notehead of the chord, after its parentheses, its dots and
+    // the notes it is bent to.
     [[nodiscard]] double inkRightOf(const Chord& chord, const Head& head) const {
+        if (!chord.reaches.empty() && head.note != nullptr && !head.note->effects.bend.isEmpty()) {
+            return chord.x + chord.reachRight;
+        }
         return chord.x + head.dx + metrics(head.glyph).box.northEast.x + chord.ghostPad +
                dotsWidth(chord.duration.dots());
     }
@@ -2326,14 +2525,10 @@ private:
         if (chord.rest) {
             return;
         }
-        const double dots = dotsWidth(chord.duration.dots());
         for (std::size_t i = 0; i < count; ++i) {
             const Head& head = chord.heads[i];
-            previous.push_back(TieStart{.step = head.step,
-                                        .right = chord.x + head.dx +
-                                                 metrics(head.glyph).box.northEast.x +
-                                                 chord.ghostPad + dots,
-                                        .above = tieAbove(chord, i)});
+            previous.push_back(TieStart{
+                .step = head.step, .right = inkRightOf(chord, head), .above = tieAbove(chord, i)});
         }
     }
 
@@ -2679,10 +2874,11 @@ private:
               Role::Slur);
     }
 
-    // Palm mutes, let ring, vibrato and pick strokes of the measure's columns.
+    // Palm mutes, let ring, vibrato, harmonics and strokes of the measure's
+    // columns, in the rows of a tablature (ADR-0476).
     void markTechniques(std::span<const ColumnPosition> positions, double barline) {
         if (columns_.empty()) {
-            lanes_.column({}, barline, barline, measure_);
+            rows_.column({}, {.centre = barline, .end = barline, .measure = measure_});
             return;
         }
         const double centre = widthOf(Glyph::NoteheadBlack) / 2;
@@ -2699,9 +2895,32 @@ private:
                 marks.strum = core::Strum::None; // an arpeggio line instead of an arrow
             }
             marks.tremoloStrokes = 0; // slashes through the stems instead (ADR-0101)
-            if (lanes_.wants(marks)) {
-                const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
-                lanes_.column(marks, column.x + centre, end, measure_);
+            const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
+            const MarkPlace place{.centre = column.x + centre, .end = end, .measure = measure_};
+            for (const std::size_t c : column.chords) {
+                bendFigures(chords_[c], place);
+            }
+            if (marks.harmonic != core::HarmonicKind::None &&
+                marks.harmonic != core::HarmonicKind::Natural) {
+                rows_.harmonic(marks.harmonic, {}, place);
+            }
+            if (marks.vibrato != core::Vibrato::None) {
+                rows_.vibrato(marks.vibrato, place);
+            }
+            if (rows_.wants(marks)) {
+                rows_.column(marks, place);
+            }
+        }
+    }
+
+    // How far the bends of `chord` go that stop between two notes of the staff.
+    void bendFigures(const Chord& chord, const MarkPlace& place) {
+        for (const Head& head : chord.heads) {
+            if (head.note != nullptr && !percussion_ && !head.note->effects.deadNote) {
+                const int cents = head.note->effects.bend.maxCents();
+                if (std::abs(cents - semitonesOf(cents) * kSemitoneCents) > kSemitoneCents / 4) {
+                    rows_.bend(cents, place);
+                }
             }
         }
     }
@@ -2992,7 +3211,8 @@ private:
     int offset_;
     bool techniques_;
     bool rolls_; // strums are arpeggio lines (ADR-0076), not arrows above the staff
-    TechniqueLanes lanes_;
+    TechniqueRows rows_;
+    std::vector<int> reachesOf_; // of the bend being read
     DynamicMarks dynamics_;
     AboveRow aboveRow_; // chord symbols, beat text, tuning and sound changes
     LyricsRow lyrics_;  // ADR-0084
@@ -3060,10 +3280,10 @@ void StandardWriter::draw(std::span<const ColumnPosition> positions, double star
 
 std::unique_ptr<StaffWriter> makeStandardWriter(const core::Song& song, std::size_t track,
                                                 std::size_t staff, const EngravingFont& font,
-                                                bool techniques) {
+                                                bool techniques, const SymbolDrawings& drawings) {
     const core::Track& part = song.track(track);
     return std::make_unique<StandardWriter>(song, part, part.staff(staff), staff > 0, font,
-                                            techniques);
+                                            techniques, drawings);
 }
 
 } // namespace ghostnote::notation::detail

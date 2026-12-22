@@ -353,7 +353,7 @@ TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the 
     Palette test(332, 1400);
     test.click("forms-strum");
     CHECK(test.has("spreadRefusal")); // one note alone
-    test.song.score.moveCaretString(1);
+    test.song.score.moveCaret(ScoreDocument::CaretMove::StringDown);
     test.song.score.typeDigit(7);
     test.settle();
     CHECK_FALSE(test.has("spreadRefusal"));

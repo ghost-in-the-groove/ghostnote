@@ -110,6 +110,7 @@ Beats beatsFor(Symbol symbol, std::string_view form, SymbolPlayer player) {
     case Symbol::Harmonic:
         return one({form == "natural" ? 12 : 7});
     case Symbol::Strum:
+    case Symbol::Rasgueado:
     case Symbol::Arpeggio: {
         if (!strings) {
             return one({0, 3, 7});

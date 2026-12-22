@@ -59,22 +59,21 @@
 <text class="t fretNumber" x="25.856" y="39.394" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
 <rect class="knockout" x="31.993" y="36.454" width="2.29" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="33.138" y="37.894" style="font-size:1.8px" text-anchor="middle" stroke="none">10</text>
-<rect class="knockout" x="34.198" y="37.046" width="3.737" height="0.4" fill="white" stroke="none"/>
-<text class="t vibrato" x="36.066" y="37.409" style="font-size:0.455px" text-anchor="middle" stroke="none">                             </text>
 <text class="t whammy" x="13.191" y="34.296" style="font-size:1.25px;font-weight:bold" text-anchor="start" stroke="none">w/bar</text>
 <text class="t whammy" x="17.911" y="33.496" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t whammy" x="20.911" y="33.496" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t whammy" x="23.911" y="33.496" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">3</text>
+<text class="t whammy" x="29.473" y="35.046" style="font-size:1.25px;font-weight:bold" text-anchor="start" stroke="none">w/bar</text>
 <text class="t bend" x="27.286" y="33.046" style="font-size:1.65px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t tempo" x="17.861" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 100</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
 <path class="bend" stroke-width="0.1" stroke-linejoin="round" d="M25.856,24.646 C26.212,23.951 26.923,23.788 27.279,24.321 C26.923,23.817 26.212,23.979 25.856,24.646Z"/>
 <path class="bend" stroke-width="0.1" stroke-linejoin="round" d="M27.279,24.321 C27.778,23.832 28.775,24.082 29.274,24.821 C28.775,24.111 27.778,23.861 27.279,24.321Z"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M34.389,37.246 C34.651,36.579 34.847,36.579 35.11,37.246"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M35.11,37.246 C35.372,37.912 35.568,37.912 35.831,37.246"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M35.831,37.246 C36.094,36.579 36.289,36.579 36.552,37.246"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M36.552,37.246 C36.815,37.912 37.01,37.912 37.273,37.246"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M37.273,37.246 C37.536,36.579 37.731,36.579 37.994,37.246"/>
+<path class="whammy" fill="none" stroke-width="0.27" d="M33.138,34.426 C33.466,33.626 33.711,33.626 34.039,34.426"/>
+<path class="whammy" fill="none" stroke-width="0.27" d="M34.039,34.426 C34.367,35.226 34.612,35.226 34.94,34.426"/>
+<path class="whammy" fill="none" stroke-width="0.27" d="M34.94,34.426 C35.269,33.626 35.513,33.626 35.842,34.426"/>
+<path class="whammy" fill="none" stroke-width="0.27" d="M35.842,34.426 C36.17,35.226 36.415,35.226 36.743,34.426"/>
+<path class="whammy" fill="none" stroke-width="0.27" d="M36.743,34.426 C37.071,33.626 37.316,33.626 37.644,34.426"/>
 <path class="bend" fill="none" stroke-width="0.21" d="M26.436,38.466 C27.031,38.466 27.286,37.946 27.286,37.046"/>
 <path class="bend" fill="none" stroke-width="0.21" d="M27.586,33.746 C28.286,33.796 28.636,34.496 28.636,37.396"/>
 <polygon class="bend" stroke="none" points="27.286,33.296 26.816,34.346 27.286,34.096 27.756,34.346"/>

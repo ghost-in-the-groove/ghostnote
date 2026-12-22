@@ -159,7 +159,8 @@
            }
           ],
           "effects": {
-           "strum": "down"
+           "strum": "down",
+           "strumStyle": "arpeggio"
           }
          },
          {
@@ -206,7 +207,8 @@
            }
           ],
           "effects": {
-           "strum": "up"
+           "strum": "up",
+           "strumStyle": "arpeggio"
           }
          },
          {

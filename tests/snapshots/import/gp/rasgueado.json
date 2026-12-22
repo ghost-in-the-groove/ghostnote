@@ -1,9 +1,7 @@
 {
  "format": "guitarpro",
  "out": null,
- "warnings": [
-  "Guitar: rasgueado dropped (measure 1)"
- ],
+ "warnings": [],
  "song": {
   "format": "ghostnote",
   "formatVersion": 1,
@@ -69,7 +67,11 @@
             "string": 2,
             "fret": 1
            }
-          ]
+          ],
+          "effects": {
+           "strum": "down",
+           "strumStyle": "rasgueado"
+          }
          },
          {
           "duration": "2",

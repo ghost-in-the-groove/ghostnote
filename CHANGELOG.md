@@ -39,6 +39,8 @@ writes songs.
 - Draw a bend or a whammy bar dive as a curve over the note.
 - See a chord's strum or arpeggio beside its numbers. Drag how long it takes and whether it
   starts or ends on the beat.
+- Read crowded marks one by one: none is written over another, the accents of two voices go
+  outside the staff, and the notes of a chord hammered on together share one arc.
 - Listen to a symbol before putting it on, and to a bend or a strum as you draw it.
 - Write fades and volume swells, sforzandos, rasgueados, golpes, pick scrapes, left-hand taps and
   vibratos with the bar; pizzicato and arco for bowed strings; buzz rolls, drags and the hand of

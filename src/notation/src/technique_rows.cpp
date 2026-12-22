@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "technique_rows.hpp"
 
+#include "ink.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -42,6 +44,8 @@ constexpr double kLetRingLeast = 0.8; // a shorter line is left out
 constexpr double kWaveBefore = 0.2;
 constexpr double kWaveLeast = 1.1;
 constexpr double kWaveMiddle = 0.82;
+constexpr double kWaveSlight = 1.45; // the room a wave takes over the bottom of its row
+constexpr double kWaveWide = 1.75;
 
 constexpr double kOrnamentScale = 0.8;
 constexpr double kFretSize = 1.25; // the frets over a sign
@@ -232,7 +236,7 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         vibrato(marks.vibrato, place);
     }
     if (marks.whammy.isEmpty()) {
-        whammyRun_ = false;
+        whammyRun_ = whammyRun_ && marks.barVibrato != core::Vibrato::None;
     } else {
         whammy(marks.whammy, place);
     }
@@ -326,27 +330,47 @@ void TechniqueRows::words(Row row, std::string content, const MarkPlace& place) 
     reserve(row, left, left + width, over + kRunHeight, over);
 }
 
-// "w/bar" and the wave of a vibrato made with it, in the bar's row: its depth
-// is not written, as no file says it (ADR-0478).
+// The wave of a vibrato made with the bar, in the bar's row: its depth is not
+// written, as no file says it (ADR-0478). The first of a run says "w/bar" before
+// it; a curve on the same beat, or on one too near, is under it.
 void TechniqueRows::barVibrato(core::Vibrato vibrato, const MarkPlace& place) {
-    const double name = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
-    const double left = std::max(0.0, place.centre - name - kWhammyNameGap);
-    text(Row::Whammy, "w/bar", {left, -kBaseline}, kWhammyNameSize, place, TextAlign::Left,
+    double start = place.centre + kWaveBefore;
+    if (!std::exchange(whammyRun_, true)) {
+        start += barName(place, kBaseline);
+    }
+    const double height = vibrato == core::Vibrato::Wide ? kWaveWide : kWaveSlight;
+    wave(Row::Whammy, vibrato, start, Role::Whammy, place,
+         stepOver(Row::Whammy, start - kWaveBefore, waveEnd(start, place), height));
+}
+
+// "w/bar" before what the bar does at `place`, `baseline` over the bottom of its
+// row or over what is there. Returns how far it pushes that to the right.
+double TechniqueRows::barName(const MarkPlace& place, double baseline) {
+    const double width = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
+    const double left = std::max(0.0, place.centre - width - kWhammyNameGap);
+    const double height = baseline + kWhammyNameSize * detail::kTextAscent;
+    const double over = stepOver(Row::Whammy, left, left + width, height);
+    text(Row::Whammy, "w/bar", {left, -over - baseline}, kWhammyNameSize, place, TextAlign::Left,
          TextFace::Bold);
-    reserve(Row::Whammy, left, left + name, kRunHeight);
-    wave(Row::Whammy, vibrato, left + name + kWhammyNameGap + kWaveBefore, Role::Whammy, place);
+    reserve(Row::Whammy, left, left + width, over + height, over);
+    return std::max(0.0, left + width + kWhammyNameGap - place.centre);
+}
+
+double TechniqueRows::waveEnd(double start, const MarkPlace& place) {
+    return std::max(place.end - kRunLift, start - kWaveBefore + kWaveLeast);
 }
 
 void TechniqueRows::wave(Row row, core::Vibrato vibrato, double start, Role role,
-                         const MarkPlace& place) {
+                         const MarkPlace& place, double over) {
     const bool wide = vibrato == core::Vibrato::Wide;
     const double from = start - kWaveBefore;
-    const double to = std::max(place.end - kRunLift, from + kWaveLeast);
+    const double to = waveEnd(start, place);
+    const double middle = -over - kWaveMiddle;
     CurveItem pen;
     pen.thickness = pen.endThickness = wide ? 0.27 : 0.23;
-    waveLine(ink(row), {from, -kWaveMiddle}, {to, -kWaveMiddle}, wide ? 0.6 : 0.33,
-             wide ? 1.75 : 1.25, tagged(pen, place, role));
-    reserve(row, from, to, wide ? 1.75 : 1.45);
+    waveLine(ink(row), {from, middle}, {to, middle}, wide ? 0.6 : 0.33, wide ? 1.75 : 1.25,
+             tagged(pen, place, role));
+    reserve(row, from, to, over + (wide ? kWaveWide : kWaveSlight), over);
 }
 
 void TechniqueRows::ornament(Glyph glyph, std::string frets, const MarkPlace& place) {
@@ -483,15 +507,10 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
     if (points.size() == 1) {
         segment(at(0, points.front().cents), at(100, points.front().cents));
     }
-    double left = place.centre;
     double right = place.centre + width;
-    if (!whammyRun_) {
-        const double name = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
-        left = std::max(0.0, place.centre - name - kWhammyNameGap);
-        text(Row::Whammy, "w/bar", {left, -kWhammyNameY}, kWhammyNameSize, place, TextAlign::Left,
-             TextFace::Bold);
+    if (!std::exchange(whammyRun_, true)) {
+        barName(place, kWhammyNameY);
     }
-    whammyRun_ = true;
     const int depth = core::whammyCents(curve);
     if (std::string label = toneText(depth); !label.empty()) {
         label.insert(0, depth > 0 ? "+" : "");
@@ -503,7 +522,7 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
             right = std::max(right, whammyRight_);
         }
     }
-    reserve(Row::Whammy, left, right, kWhammyHeight);
+    reserve(Row::Whammy, place.centre, right, kWhammyHeight);
 }
 
 // "P.M." once along the line, before the first muted note, and again after a

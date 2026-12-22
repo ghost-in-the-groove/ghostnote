@@ -3666,6 +3666,18 @@
         <translation>palanca whammy predive return tremolo subir bar</translation>
     </message>
     <message>
+        <source>Whammy bar vibrato</source>
+        <translation>Vibrato con palanca</translation>
+    </message>
+    <message>
+        <source>The bar goes up and down while the note sounds.</source>
+        <translation>Mueves la palanca arriba y abajo mientras suena.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy shake waver</source>
+        <translation>palanca whammy vibrato tremolo ondular temblar bar</translation>
+    </message>
+    <message>
         <source>Whammy bar of your own</source>
         <translation>Palanca a medida</translation>
     </message>
@@ -3982,6 +3994,78 @@
         <translation>bajar volumen decrescendo regulador &gt;</translation>
     </message>
     <message>
+        <source>Fade in</source>
+        <translation>Entrada gradual</translation>
+    </message>
+    <message>
+        <source>The note comes out of nothing, with no attack.</source>
+        <translation>La nota sale de la nada, sin ataque.</translation>
+    </message>
+    <message>
+        <source>volume swell violin appear</source>
+        <translation>fade in fundido swell volumen aparecer violin</translation>
+    </message>
+    <message>
+        <source>Fade out</source>
+        <translation>Salida gradual</translation>
+    </message>
+    <message>
+        <source>It sounds and dies away little by little.</source>
+        <translation>Suena y se apaga poco a poco.</translation>
+    </message>
+    <message>
+        <source>volume disappear</source>
+        <translation>fade out fundido volumen desaparecer</translation>
+    </message>
+    <message>
+        <source>Volume swell</source>
+        <translation>Oleada</translation>
+    </message>
+    <message>
+        <source>It comes out of nothing, grows and dies away.</source>
+        <translation>Entra desde la nada, crece y se apaga.</translation>
+    </message>
+    <message>
+        <source>fade volume up down</source>
+        <translation>volume swell fundido fade volumen subir bajar</translation>
+    </message>
+    <message>
+        <source>Sforzando (sf)</source>
+        <translation>Sforzando (sf)</translation>
+    </message>
+    <message>
+        <source>A strong accent, on this note alone.</source>
+        <translation>Un acento fuerte y solo en esta nota.</translation>
+    </message>
+    <message>
+        <source>loud accent</source>
+        <translation>sforzato acento fuerte</translation>
+    </message>
+    <message>
+        <source>Sforzando (sfz)</source>
+        <translation>Sforzando (sfz)</translation>
+    </message>
+    <message>
+        <source>Like sf, and drier still.</source>
+        <translation>Como sf, aún más seco.</translation>
+    </message>
+    <message>
+        <source>sforzato loud accent</source>
+        <translation>sforzato acento fuerte</translation>
+    </message>
+    <message>
+        <source>Fortepiano (fp)</source>
+        <translation>Fortepiano (fp)</translation>
+    </message>
+    <message>
+        <source>A loud attack that falls to soft at once.</source>
+        <translation>Ataque fuerte que cae a suave al momento.</translation>
+    </message>
+    <message>
+        <source>loud soft accent</source>
+        <translation>fuerte suave acento</translation>
+    </message>
+    <message>
         <source>The pick strikes towards the floor.</source>
         <translation>Atacas la cuerda hacia el suelo.</translation>
     </message>
@@ -4030,6 +4114,50 @@
         <translation>arpeggio abajo acorde arpegiado ondulada desplegar rolled</translation>
     </message>
     <message>
+        <source>Rasgueado</source>
+        <translation>Rasgueado</translation>
+    </message>
+    <message>
+        <source>The fingers open one after another over the strings, as in flamenco.</source>
+        <translation>Abres los dedos uno tras otro sobre las cuerdas, como en el flamenco.</translation>
+    </message>
+    <message>
+        <source>rasg flamenco fan fingers strum</source>
+        <translation>rasg flamenco abanico dedos rasgueo</translation>
+    </message>
+    <message>
+        <source>Scrape downwards</source>
+        <translation>Rascar hacia abajo</translation>
+    </message>
+    <message>
+        <source>The edge of the pick scratches the wound strings towards the low notes.</source>
+        <translation>El canto de la púa raspa los entorchados hacia los graves.</translation>
+    </message>
+    <message>
+        <source>pick scratch slide edge</source>
+        <translation>pick scrape raspar arañar slide pua</translation>
+    </message>
+    <message>
+        <source>Scrape upwards</source>
+        <translation>Rascar hacia arriba</translation>
+    </message>
+    <message>
+        <source>The edge of the pick scratches the wound strings towards the high notes.</source>
+        <translation>El canto de la púa raspa los entorchados hacia los agudos.</translation>
+    </message>
+    <message>
+        <source>Golpe on the top</source>
+        <translation>Golpe en la caja</translation>
+    </message>
+    <message>
+        <source>A tap on the top of the guitar, with the note.</source>
+        <translation>Un toque en la tapa de la guitarra, a la vez que la nota.</translation>
+    </message>
+    <message>
+        <source>percussion flamenco tap body hit *</source>
+        <translation>golpe percusion flamenco tapa cuerpo caja *</translation>
+    </message>
+    <message>
         <source>Tremolo picking in eighths</source>
         <translation>Trémolo de púa en corcheas</translation>
     </message>
@@ -4058,6 +4186,98 @@
         <translation>Trémolo de púa en fusas</translation>
     </message>
     <message>
+        <source>Left-hand tapping</source>
+        <translation>Tapping de la izquierda</translation>
+    </message>
+    <message>
+        <source>The hand on the frets strikes the string and nothing picks it.</source>
+        <translation>La mano que pisa golpea la cuerda sin que la otra la toque.</translation>
+    </message>
+    <message>
+        <source>tap hammer-on from nowhere fretting</source>
+        <translation>tap hammer-on from nowhere martillear mano izquierda</translation>
+    </message>
+    <message>
+        <source>Right hand (R)</source>
+        <translation>Mano derecha (D)</translation>
+    </message>
+    <message>
+        <source>The right hand plays this stroke.</source>
+        <translation>Este golpe lo da la derecha.</translation>
+    </message>
+    <message>
+        <source>sticking stick right</source>
+        <translation>sticking right baqueta digitacion diestra</translation>
+    </message>
+    <message>
+        <source>Left hand (L)</source>
+        <translation>Mano izquierda (I)</translation>
+    </message>
+    <message>
+        <source>The left hand plays this stroke.</source>
+        <translation>Este golpe lo da la izquierda.</translation>
+    </message>
+    <message>
+        <source>sticking stick left</source>
+        <translation>sticking left baqueta digitacion zurda</translation>
+    </message>
+    <message>
+        <source>Pizzicato</source>
+        <translation>Pizzicato</translation>
+    </message>
+    <message>
+        <source>The finger plucks the string, from here on.</source>
+        <translation>Pellizcas la cuerda con el dedo, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>pizz pluck finger</source>
+        <translation>pizz pellizcar dedo pulsar</translation>
+    </message>
+    <message>
+        <source>With the bow</source>
+        <translation>Con el arco</translation>
+    </message>
+    <message>
+        <source>Back to playing with the bow.</source>
+        <translation>Vuelves a tocar con el arco.</translation>
+    </message>
+    <message>
+        <source>arco bowed</source>
+        <translation>arco frotar</translation>
+    </message>
+    <message>
+        <source>Volume in the note</source>
+        <translation>Volumen en la nota</translation>
+    </message>
+    <message>
+        <source>Sudden stress</source>
+        <translation>Golpe de volumen</translation>
+    </message>
+    <message>
+        <source>Pick scrape</source>
+        <translation>Rascar con la púa</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Mano</translation>
+    </message>
+    <message>
+        <source>Pizzicato and bow</source>
+        <translation>Pizzicato y arco</translation>
+    </message>
+    <message>
+        <source>Buzz roll</source>
+        <translation>Redoble cerrado</translation>
+    </message>
+    <message>
+        <source>The sticks bounce and the strokes are not counted.</source>
+        <translation>Las baquetas rebotan y no se cuentan los golpes.</translation>
+    </message>
+    <message>
+        <source>press z bounce</source>
+        <translation>buzz roll press rebote z tremolo</translation>
+    </message>
+    <message>
         <source>Pedal and octave</source>
         <translation>Pedal y octava</translation>
     </message>
@@ -4070,8 +4290,8 @@
         <translation>Arco</translation>
     </message>
     <message>
-        <source>Bow strokes</source>
-        <translation>Golpes de arco</translation>
+        <source>Bow and pizzicato</source>
+        <translation>Arco y pizzicato</translation>
     </message>
     <message>
         <source>Joining and sliding</source>
@@ -4750,6 +4970,14 @@
         <translation>más fuerte</translation>
     </message>
     <message>
+        <source>From low to high</source>
+        <translation>De grave a agudo</translation>
+    </message>
+    <message>
+        <source>From high to low</source>
+        <translation>De agudo a grave</translation>
+    </message>
+    <message>
         <source>How far, in steps</source>
         <translation>Cuánto, en tonos</translation>
     </message>
@@ -4796,6 +5024,10 @@
     <message>
         <source>No symbols yet.</source>
         <translation>Todavía sin símbolos.</translation>
+    </message>
+    <message>
+        <source>Strum and arpeggio</source>
+        <translation>Rasgueo y arpegio</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -4898,6 +5130,10 @@
         <translation>Solo en un plato.</translation>
     </message>
     <message>
+        <source>The foot plays the bass drum.</source>
+        <translation>El bombo lo toca el pie.</translation>
+    </message>
+    <message>
         <source>Only on the hi-hat.</source>
         <translation>Solo en el charles.</translation>
     </message>
@@ -4912,6 +5148,10 @@
     <message>
         <source>Only on a crash or the ride.</source>
         <translation>Solo en un crash o el ride.</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Escuchar</translation>
     </message>
 </context>
 <context>
@@ -13075,6 +13315,93 @@
     </message>
 </context>
 <context>
+    <name>SpreadEditor</name>
+    <message>
+        <source>a sixty-fourth note</source>
+        <translation>semifusa</translation>
+    </message>
+    <message>
+        <source>a thirty-second note</source>
+        <translation>fusa</translation>
+    </message>
+    <message>
+        <source>a sixteenth note</source>
+        <translation>semicorchea</translation>
+    </message>
+    <message>
+        <source>an eighth note</source>
+        <translation>corchea</translation>
+    </message>
+    <message>
+        <source>a quarter note</source>
+        <translation>negra</translation>
+    </message>
+    <message>
+        <source>Choose how the hand goes above.</source>
+        <translation>Elige arriba hacia dónde va la mano.</translation>
+    </message>
+    <message>
+        <source>less than %1</source>
+        <translation>menos de una %1</translation>
+    </message>
+    <message>
+        <source>between %1 and %2</source>
+        <translation>entre %1 y %2</translation>
+    </message>
+    <message>
+        <source>starts on the beat</source>
+        <translation>empieza en el tiempo</translation>
+    </message>
+    <message>
+        <source>ends on the beat</source>
+        <translation>acaba en el tiempo</translation>
+    </message>
+    <message>
+        <source>goes across the beat</source>
+        <translation>cruza el tiempo</translation>
+    </message>
+    <message>
+        <source>It takes %1 (%2 s) and %3.</source>
+        <translation>Dura: %1 (%2 s); %3.</translation>
+    </message>
+    <message>
+        <source>How long the chord takes</source>
+        <translation>Cuánto dura el acorde</translation>
+    </message>
+    <message>
+        <source>beat</source>
+        <translation>tiempo</translation>
+    </message>
+    <message>
+        <source>before</source>
+        <translation>antes</translation>
+    </message>
+    <message>
+        <source>after</source>
+        <translation>después</translation>
+    </message>
+    <message>
+        <source>It takes %1</source>
+        <translation>Dura: %1</translation>
+    </message>
+    <message>
+        <source>Where it falls</source>
+        <translation>Dónde cae</translation>
+    </message>
+    <message>
+        <source>Starts on the beat</source>
+        <translation>Empieza en el tiempo</translation>
+    </message>
+    <message>
+        <source>Ends on the beat</source>
+        <translation>Acaba en el tiempo</translation>
+    </message>
+    <message>
+        <source>Hear it with the metronome</source>
+        <translation>Escuchar con metrónomo</translation>
+    </message>
+</context>
+<context>
     <name>StatusBar</name>
     <message>
         <source>Insert</source>
@@ -15234,12 +15561,72 @@
         <translation>Pulsada con %1</translation>
     </message>
     <message>
+        <source>Right hand</source>
+        <translation>Mano derecha</translation>
+    </message>
+    <message>
+        <source>Left hand</source>
+        <translation>Mano izquierda</translation>
+    </message>
+    <message>
         <source>Strum down</source>
         <translation>Rasgueo abajo</translation>
     </message>
     <message>
         <source>Strum up</source>
         <translation>Rasgueo arriba</translation>
+    </message>
+    <message>
+        <source>Arpeggio up</source>
+        <translation>Arpegio hacia arriba</translation>
+    </message>
+    <message>
+        <source>Arpeggio down</source>
+        <translation>Arpegio hacia abajo</translation>
+    </message>
+    <message>
+        <source>Rasgueado</source>
+        <translation>Rasgueado</translation>
+    </message>
+    <message>
+        <source>Pick scrape down</source>
+        <translation>Rascar con la púa hacia abajo</translation>
+    </message>
+    <message>
+        <source>Pick scrape up</source>
+        <translation>Rascar con la púa hacia arriba</translation>
+    </message>
+    <message>
+        <source>Golpe</source>
+        <translation>Golpe en la caja</translation>
+    </message>
+    <message>
+        <source>Buzz roll</source>
+        <translation>Redoble cerrado</translation>
+    </message>
+    <message>
+        <source>Pizzicato</source>
+        <translation>Pizzicato</translation>
+    </message>
+    <message>
+        <source>Arco</source>
+        <translation>Arco</translation>
+    </message>
+    <message>
+        <source>Vibrato with the whammy bar</source>
+        <translation>Vibrato con la palanca</translation>
+    </message>
+    <message>
+        <source>Fade in</source>
+        <translation>Entrada gradual</translation>
+    </message>
+    <message>
+        <source>Fade out</source>
+        <translation>Salida gradual</translation>
+    </message>
+    <message>
+        <source>Volume swell</source>
+        <translation>Oleada</translation>
     </message>
     <message>
         <source>Down stroke</source>
@@ -15356,6 +15743,10 @@
     <message>
         <source>Pop</source>
         <translation>Pop</translation>
+    </message>
+    <message>
+        <source>Left-hand tapping</source>
+        <translation>Tapping de la izquierda</translation>
     </message>
     <message>
         <source>Slide in from below</source>
@@ -18188,6 +18579,14 @@
         <translation>Púa</translation>
     </message>
     <message>
+        <source>Arpeggio</source>
+        <translation>Arpegio</translation>
+    </message>
+    <message>
+        <source>Rasgueado</source>
+        <translation>Rasgueado</translation>
+    </message>
+    <message>
         <source>Strum</source>
         <translation>Rasgueo</translation>
     </message>
@@ -18206,6 +18605,30 @@
     <message>
         <source>Pop</source>
         <translation>Pop</translation>
+    </message>
+    <message>
+        <source>Left-hand tapping</source>
+        <translation>Tapping de la izquierda</translation>
+    </message>
+    <message>
+        <source>Pick scrape</source>
+        <translation>Rascar con la púa</translation>
+    </message>
+    <message>
+        <source>Golpe</source>
+        <translation>Golpe en la caja</translation>
+    </message>
+    <message>
+        <source>Volume in the note</source>
+        <translation>Volumen en la nota</translation>
+    </message>
+    <message>
+        <source>Buzz roll</source>
+        <translation>Redoble cerrado</translation>
+    </message>
+    <message>
+        <source>Pizzicato and arco</source>
+        <translation>Pizzicato y arco</translation>
     </message>
     <message>
         <source>Wah pedal</source>
@@ -18346,6 +18769,38 @@
     <message>
         <source>Up</source>
         <translation>Arriba</translation>
+    </message>
+    <message>
+        <source>How</source>
+        <translation>Cómo</translation>
+    </message>
+    <message>
+        <source>At once</source>
+        <translation>De una vez</translation>
+    </message>
+    <message>
+        <source>String by string</source>
+        <translation>Cuerda a cuerda</translation>
+    </message>
+    <message>
+        <source>Fade in</source>
+        <translation>Entrada gradual</translation>
+    </message>
+    <message>
+        <source>Fade out</source>
+        <translation>Salida gradual</translation>
+    </message>
+    <message>
+        <source>Swell</source>
+        <translation>Oleada</translation>
+    </message>
+    <message>
+        <source>Pizzicato</source>
+        <translation>Pizzicato</translation>
+    </message>
+    <message>
+        <source>Arco</source>
+        <translation>Arco</translation>
     </message>
     <message>
         <source>Open</source>
@@ -19680,6 +20135,10 @@
         <translation>Cambiar cuerda</translation>
     </message>
     <message>
+        <source>Change sticking</source>
+        <translation>Cambiar la mano</translation>
+    </message>
+    <message>
         <source>Set room</source>
         <translation>Poner espacio</translation>
     </message>
@@ -20248,6 +20707,22 @@
     <message>
         <source>dynamic</source>
         <translation>dinámica</translation>
+    </message>
+    <message>
+        <source>text</source>
+        <translation>texto</translation>
+    </message>
+    <message>
+        <source>fingering</source>
+        <translation>digitación</translation>
+    </message>
+    <message>
+        <source>repeat sign</source>
+        <translation>signo de repetición</translation>
+    </message>
+    <message>
+        <source>symbol</source>
+        <translation>símbolo</translation>
     </message>
     <message>
         <source>Measure %1 is wider than the page</source>

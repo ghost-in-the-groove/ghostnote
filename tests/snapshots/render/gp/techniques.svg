@@ -70,6 +70,7 @@
 <line class="barline" x1="64.623" y1="71.764" x2="64.623" y2="79.264" stroke-width="0.16"/>
 <line class="barline" x1="88.182" y1="71.764" x2="88.182" y2="79.264" stroke-width="0.16"/>
 <line class="barline" x1="88.912" y1="71.764" x2="88.912" y2="79.264" stroke-width="0.5"/>
+<line class="arpeggio" x1="93.658" y1="70.914" x2="93.658" y2="74.864" stroke-width="0.2"/>
 <line class="barline" x1="110.449" y1="71.764" x2="110.449" y2="79.264" stroke-width="0.16"/>
 <line class="barline" x1="111.179" y1="71.764" x2="111.179" y2="79.264" stroke-width="0.5"/>
 <line class="whammy" x1="106.343" y1="69.116" x2="108.206" y2="69.866" stroke-width="0.21"/>
@@ -110,9 +111,9 @@
 <text class="fingering" x="47.827" y="52.498" style="font-size:3.2px" stroke="none">&#xED13;</text>
 <text class="notehead" x="55.311" y="52.095" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="59.927" y="55.095" stroke="none">&#xE0A9;</text>
-<text class="articulation" x="60.039" y="55.895" stroke="none">&#xE4AD;</text>
 <text class="notehead" x="48.783" y="58.095" stroke="none">&#xE0A3;</text>
 <text class="rest" x="55.311" y="55.095" stroke="none">&#xE4E4;</text>
+<text class="articulation" x="60.039" y="50.726" stroke="none">&#xE4AC;</text>
 <text class="keySignature" x="65.603" y="51.095" stroke="none">&#xE262;</text>
 <text class="keySignature" x="66.719" y="52.595" stroke="none">&#xE262;</text>
 <text class="timeSignature" x="68.713" y="52.095" stroke="none">&#xE083;</text>
@@ -151,7 +152,6 @@
 <text class="repeat" x="87.542" y="74.014" stroke="none">&#xE044;</text>
 <text class="repeat" x="87.542" y="77.014" stroke="none">&#xE044;</text>
 <text class="stroke" x="73.975" y="70.416" stroke="none">&#xE610;</text>
-<text class="stroke" x="94.472" y="70.516" stroke="none">&#xEB60;</text>
 <text class="technique" x="101.459" y="69.166" style="font-size:3.4px" stroke="none">&#xE221;</text>
 <text class="tempo" x="18.162" y="32.13" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="tempo" x="32.921" y="32.13" style="font-size:3.6px" stroke="none">&#xECA5;</text>
@@ -263,6 +263,7 @@
 <path class="vibrato" fill="none" stroke-width="0.23" d="M37.77,67.396 C38.002,67.836 38.175,67.836 38.407,67.396"/>
 <path class="vibrato" fill="none" stroke-width="0.23" d="M38.407,67.396 C38.639,66.956 38.812,66.956 39.044,67.396"/>
 <path class="bend" fill="none" stroke-width="0.21" d="M34.092,74.484 C34.687,74.484 34.942,73.964 34.942,73.064"/>
+<polygon class="arpeggio" stroke="none" points="93.358,74.614 93.958,74.614 93.658,75.614"/>
 <polygon class="bend" stroke="none" points="34.942,68.666 34.472,69.716 34.942,69.466 35.412,69.716"/>
 </g>
 </svg>

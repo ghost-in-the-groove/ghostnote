@@ -360,6 +360,39 @@ TEST_CASE("Tablature layout: hammer-ons and pull-offs", "[notation][tab]") {
     CHECK(contents(texts(list, Role::Slur)) == std::vector<std::string>{"h", "p"});
 }
 
+TEST_CASE("Tablature layout: the arcs of a chord keep clear of its numbers", "[notation][tab]") {
+    const auto hammered = [](int string, int fret) {
+        Note note = fretted(string, fret);
+        note.effects.legatoFromPrevious = true;
+        return note;
+    };
+    const Beat open = beatOf({fretted(2, 5), fretted(3, 5), fretted(4, 5)});
+    // Joined together they have one arc, over them all, and a letter each.
+    const DisplayList all =
+        tab(guitar({{open, beatOf({hammered(2, 7), hammered(3, 7), hammered(4, 7)})}}));
+    const auto shared = byRole(all.curves, Role::Slur);
+    REQUIRE(shared.size() == 1);
+    CHECK(shared[0].from.y < kLineSpace - capHeight(kFretSize) / 2);
+    CHECK(texts(all, Role::Slur).size() == 3);
+    // One of the strings inside: its arc goes between the numbers over it.
+    const DisplayList one =
+        tab(guitar({{open, beatOf({fretted(2, 5), hammered(3, 7), fretted(4, 5)})}}));
+    const auto arcs = byRole(one.curves, Role::Slur);
+    REQUIRE(arcs.size() == 1);
+    const auto frets = texts(one, Role::FretNumber);
+    REQUIRE(frets.size() == 6);
+    const double half = textWidth("5", kFretSize) / 2;
+    CHECK(arcs[0].from.x >= frets[0].origin.x + half - kEpsilon);
+    CHECK(arcs[0].to.x <= frets[3].origin.x - half + kEpsilon);
+    // So does a tie's.
+    Note held = fretted(3, 5);
+    held.effects.tiedFromPrevious = true;
+    const DisplayList tied = tab(guitar({{open, beatOf({fretted(2, 7), held, fretted(4, 7)})}}));
+    const auto ties = byRole(tied.curves, Role::Tie);
+    REQUIRE(ties.size() == 1);
+    CHECK(ties[0].from.x >= texts(tied, Role::FretNumber)[0].origin.x + half - kEpsilon);
+}
+
 TEST_CASE("Tablature layout: grace notes are small fret numbers before their note",
           "[notation][tab]") {
     // A grace note hammered on to the 7th fret (ADR-0079).

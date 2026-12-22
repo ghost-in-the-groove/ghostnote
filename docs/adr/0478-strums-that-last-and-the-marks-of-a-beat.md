@@ -44,6 +44,19 @@ rasgueado is written "rasg.".
 `Sticking`, the hand of a drum stroke, belongs to the note: "R" and "L" in one
 row under the staff, not heard.
 
+**No mark goes into another.** `layoutIssues()` looks at every mark round the
+notes, its lines and curves too, and the tests keep the corpus and random edits
+of it free of overlaps. For that:
+
+- A mark that would meet the one of the note before goes over it, as fermatas
+  and words on short notes do.
+- The articulations of two voices go outside the staff, on the side of the
+  stems: the other voice is on that of the noteheads.
+- The strings of a chord hammered on, pulled off or slid together share one arc,
+  over them all. An arc inside a chord goes between its numbers, not over them.
+- What joins two numbers stops at the line of a strum between them.
+- "w/bar" is said once for beats in a row, whatever the bar does in each.
+
 **Volume within a beat is a lane of its own.** `Sequence::swell()` holds what
 fades and fortepianos do to a track, multiplied into its fader, so that neither
 the mix's changes (ADR-0208) nor the notes' velocities carry it.

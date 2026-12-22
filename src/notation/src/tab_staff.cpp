@@ -41,6 +41,7 @@ constexpr double kFretPadding = 0.12; // around a fret number, in its column's i
 constexpr double kArcGap = 0.17;      // between a fret number and an arc
 constexpr double kArcHeight = 0.62;   // of hammer-on, pull-off and tie arcs
 constexpr double kArcInset = 0.1;     // arcs start this far past a number's centre
+constexpr double kArcSlope = 0.5;     // of its length, the highest a short arc is
 constexpr double kLetterSize = 1.35;  // "h" and "p" between their numbers
 constexpr double kLetterDrop = 0.4;   // from the string to their baseline
 constexpr double kLetterClear = 0.12; // left free beside them
@@ -155,6 +156,15 @@ struct LastNote {
     bool bent = false; // an arrow rises from it
     /// Where the barline after its measure begins, once that measure is drawn.
     std::optional<double> barline{};
+};
+
+// What an arc on a string has to know of the strings beside it, as a column is
+// drawn: whether the notes there are joined to those before them, on which side
+// of the numbers, and where the numbers are.
+struct StringJoint {
+    int side = 0;               // of a hammer-on's or a slide's arc: -1 over, 1 under
+    bool numbered = false;      // it has a number in the column
+    std::optional<double> from; // the centre of the last number before it
 };
 
 struct PendingBend {
@@ -460,10 +470,12 @@ public:
                 dynamics_.strike(*loudest, centre, measure_);
             }
             for (const TabGrace& grace : column.graces) {
+                readJoints(grace.notes);
                 for (const TabNote& note : grace.notes) {
                     drawNote(note, centre + grace.offset);
                 }
             }
+            readJoints(column.notes);
             for (const TabNote& note : column.notes) {
                 drawNote(note, centre);
             }
@@ -1196,6 +1208,47 @@ private:
         return tab;
     }
 
+    // The arc `note` is joined with to the last number of its string: under the
+    // numbers when an arrow rises from that one; 0 for none.
+    [[nodiscard]] int arcSide(const TabNote& note) const {
+        const std::optional<LastNote>& previous = last_[static_cast<std::size_t>(note.string)];
+        if (!previous || (!note.note->effects.legatoFromPrevious &&
+                          previous->slideOut != core::SlideOut::Legato)) {
+            return 0;
+        }
+        return previous->bent ? 1 : -1;
+    }
+
+    // Reads joints_ for the notes about to be drawn together.
+    void readJoints(std::span<const TabNote> notes) {
+        for (std::size_t s = 0; s < last_.size(); ++s) {
+            joints_[s] = {.from = last_[s] ? std::optional(last_[s]->centre) : std::nullopt};
+        }
+        for (const TabNote& note : notes) {
+            StringJoint& joint = joints_[static_cast<std::size_t>(note.string)];
+            joint.numbered = true;
+            joint.side = arcSide(note);
+        }
+    }
+
+    // Whether an arc on `string`, towards `side`, has numbers of the next string
+    // over it or under it: between the numbers it joins, then, not over them.
+    [[nodiscard]] bool arcCrowded(int string, int side) const {
+        const StringJoint& next = joints_[static_cast<std::size_t>(string + side)];
+        return next.numbered || (next.from && next.from == here(string).from);
+    }
+
+    // Whether the next string's arc says it for `string` too: the notes of a
+    // chord joined together have one, over them all (ADR-0478).
+    [[nodiscard]] bool arcShared(int string, int side) const {
+        const StringJoint& next = joints_[static_cast<std::size_t>(string + side)];
+        return next.side == side && next.from == here(string).from;
+    }
+
+    [[nodiscard]] const StringJoint& here(int string) const {
+        return joints_[static_cast<std::size_t>(string)];
+    }
+
     void drawNote(const TabNote& note, double centre) {
         const ScopedVoice scopedVoice(*this, note.voice);
         const double y = kLineSpace * (note.string - 1);
@@ -1212,11 +1265,12 @@ private:
         }
         if (effects.tiedFromPrevious) {
             const bool joined = previous && previous->fret == note.fret;
-            const double from = joined ? previous->centre + kArcInset
-                                       : std::min(centre - half, spreadEdge_) - kTieStub;
-            tie(note.string, from,
-                from < spreadEdge_ ? std::min(centre - kArcInset, spreadEdge_)
-                                   : centre - kArcInset);
+            const bool crowded = arcCrowded(note.string, 1);
+            const double from = joined
+                                    ? previous->centre + (crowded ? previous->halfWidth : kArcInset)
+                                    : std::min(centre - half, spreadEdge_) - kTieStub;
+            const double to = centre - (crowded ? half : kArcInset);
+            tie(note.string, from, from < spreadEdge_ ? std::min(to, spreadEdge_) : to);
         }
         if (previous) {
             const bool slide = previous->slideOut == core::SlideOut::Shift ||
@@ -1234,14 +1288,18 @@ private:
                           {right - gap, y - direction * kSlideRise}, y, {left, right},
                           previous->barline);
             }
-            if (effects.legatoFromPrevious || previous->slideOut == core::SlideOut::Legato) {
-                // Under the numbers when an arrow rises from the first.
-                const double side = previous->bent ? 1.0 : -1.0;
+            if (const int side = arcSide(note); side != 0) {
                 const double arcY = y + side * (capHeight(kFretSize) / 2 + kArcGap);
-                const double from = previous->centre + kArcInset;
-                const double to = strummed ? spreadEdge_ : centre - kArcInset;
-                curve({from, arcY}, {to, arcY}, side * kArcHeight, defaults_.slurMidpointThickness,
-                      defaults_.slurEndpointThickness, Role::Slur);
+                const bool crowded = arcCrowded(note.string, side);
+                const double from = crowded ? left : previous->centre + kArcInset;
+                const double to = strummed || crowded ? right : centre - kArcInset;
+                if (!arcShared(note.string, side) && from < to) {
+                    const double height = strummed || crowded
+                                              ? std::min(kArcHeight, kArcSlope * (to - from))
+                                              : kArcHeight;
+                    curve({from, arcY}, {to, arcY}, side * height, defaults_.slurMidpointThickness,
+                          defaults_.slurEndpointThickness, Role::Slur);
+                }
                 if (note.string == 1 && !previous->bent) {
                     rows_.reserve(Row::Ink, from, to,
                                   std::max(0.0, kArcGap + kArcHeight - kRowClear));
@@ -1463,6 +1521,7 @@ private:
     core::MeasureRepeat repeat_ = core::MeasureRepeat::None; // the sign of the measure read
     std::vector<TabColumn> columns_;
     std::array<std::optional<LastNote>, core::Tuning::kMaxStrings + 1> last_{};
+    std::array<StringJoint, core::Tuning::kMaxStrings + 2> joints_{}; // one past each end
     double start_ = 0.0; // of the measure drawn, after its barline and changes
     // Of the column drawn: where the line of its strum starts, past all without.
     double spreadEdge_ = std::numeric_limits<double>::max();

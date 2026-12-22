@@ -61,7 +61,10 @@
            }
           ],
           "effects": {
-           "strum": "up"
+           "strum": "up",
+           "strumTiming": {
+            "ticks": 60
+           }
           }
          },
          {
@@ -188,7 +191,10 @@
            }
           ],
           "effects": {
-           "strum": "up"
+           "strum": "up",
+           "strumTiming": {
+            "ticks": 60
+           }
           }
          },
          {

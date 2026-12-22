@@ -144,7 +144,11 @@ private:
     };
 
     static void extend(Run& run, const MarkPlace& place);
-    void wave(Row row, core::Vibrato vibrato, double start, Role role, const MarkPlace& place);
+    // A wave from a little before `start`, `over` the bottom of its row.
+    void wave(Row row, core::Vibrato vibrato, double start, Role role, const MarkPlace& place,
+              double over = 0.0);
+    [[nodiscard]] static double waveEnd(double start, const MarkPlace& place);
+    double barName(const MarkPlace& place, double baseline);
     void closePalmMute(bool cut, double end);
     void closeLetRing(bool cut, double end);
     void settleTrill(double limit);

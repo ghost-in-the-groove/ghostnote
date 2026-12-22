@@ -199,11 +199,11 @@ public:
     [[nodiscard]] core::Entry putCurve(Symbol symbol, const core::BendCurve& curve) const;
     /// When the notes of the caret's chord sound.
     struct Spread {
-        bool on = false;       ///< whether the chord is spread at all
-        bool lowFirst = true;  ///< from the low notes to the high ones
-        int ticks = 0;         ///< from the first note to the last, 480 a quarter
-        int before = 0;        ///< the per cent of them before the beat
-        int most = 0;          ///< the ticks there is room for
+        bool on = false;                        ///< whether the chord is spread at all
+        bool lowFirst = true;                   ///< from the low notes to the high ones
+        int ticks = 0;                          ///< from the first note to the last, 480 a quarter
+        int before = 0;                         ///< the per cent of them before the beat
+        int most = 0;                           ///< the ticks there is room for
         std::vector<const core::Note*> notes{}; ///< as the strings lie, the high ones first
     };
     /// How the chord is spread or, when it is not, how `form` of `symbol`, a

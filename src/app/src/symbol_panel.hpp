@@ -32,6 +32,10 @@ class PanelSymbolState : public QObject {
     Q_PROPERTY(bool action READ isAction CONSTANT)
     /// How far it can go, in cents; empty for what goes nowhere.
     Q_PROPERTY(QVariantList amounts READ amounts CONSTANT)
+    /// Whether it spreads a chord over its strings in either order: its forms
+    /// are shown with those of the other that does, and when its strings sound
+    /// can be drawn (spread()).
+    Q_PROPERTY(bool spreads READ spreads CONSTANT)
     /// Whether its curve can be drawn by hand.
     Q_PROPERTY(bool curve READ hasCurve CONSTANT)
     /// The effect whose key puts it on, as CaretEditor counts them, or -1.
@@ -56,7 +60,8 @@ class PanelSymbolState : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY changed)
     /// Whether it is on the note in its usual form, the one its key puts on.
     Q_PROPERTY(bool usual READ isUsual NOTIFY changed)
-    /// Whether its drawing can be made to measure: how far it goes, its curve.
+    /// Whether its drawing can be made to measure: how far it goes, its curve,
+    /// when its strings sound.
     Q_PROPERTY(bool adjustable READ isAdjustable CONSTANT)
 
 public:
@@ -65,6 +70,7 @@ public:
     [[nodiscard]] QString id() const;
     [[nodiscard]] bool isAction() const;
     [[nodiscard]] QVariantList amounts() const;
+    [[nodiscard]] bool spreads() const;
     [[nodiscard]] bool hasCurve() const;
     [[nodiscard]] int effect() const;
     [[nodiscard]] QString name() const { return symbolText(entry_.name); }
@@ -76,7 +82,7 @@ public:
     [[nodiscard]] QString label() const;
     [[nodiscard]] QString title() const;
     [[nodiscard]] bool isUsual() const;
-    [[nodiscard]] bool isAdjustable() const { return entry_.amount > 0; }
+    [[nodiscard]] bool isAdjustable() const { return entry_.amount > 0 || spreads(); }
 
     /// The text of the form `form`, "" when it has none of that name.
     Q_INVOKABLE [[nodiscard]] QString formName(const QString& form) const;
@@ -85,6 +91,9 @@ public:
     /// `cents` in steps as the score prints it, "1½", and "−1" down.
     Q_INVOKABLE [[nodiscard]] QString amountText(int cents) const;
 
+    /// Whether `form` goes some way that `amount` says, not a curve drawn by
+    /// hand nor a vibrato.
+    Q_INVOKABLE [[nodiscard]] bool goesFar(const QString& form) const;
     [[nodiscard]] Symbol symbol() const { return entry_.symbol; }
     [[nodiscard]] SymbolPlayer player() const { return player_; }
     [[nodiscard]] const SymbolEntry& entry() const { return entry_; }
@@ -203,6 +212,8 @@ public:
 
     /// The symbol `id`, null for none of that name.
     Q_INVOKABLE [[nodiscard]] ghostnote::app::PanelSymbolState* symbol(const QString& id) const;
+    /// Whether whoever plays the track has `id`, in a group or by looking for it.
+    Q_INVOKABLE [[nodiscard]] bool offers(const QString& id) const;
     /// Why `form` of `id` cannot go on the note, "" when it can or is there.
     Q_INVOKABLE [[nodiscard]] QString refusal(const QString& id, const QString& form) const;
     /// The name of what `form` of `id` would take the place of, "" for nothing.
@@ -235,6 +246,16 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantList curve(const QString& id) const;
     /// Puts a curve drawn by hand on, as one undo step.
     Q_INVOKABLE void setCurve(const QString& id, const QVariantList& points);
+    /// When the notes of the caret's chord sound, as it is spread or as `id`
+    /// would do it: `on`, whether it is; `lowFirst`, whether from the low notes
+    /// up; `ticks` from the first note to the last, 480 a quarter, `most` those
+    /// there is room for and `before` the per cent of them before the beat; and
+    /// `notes`, what is written on each string, the high ones first. Empty
+    /// without a chord.
+    Q_INVOKABLE [[nodiscard]] QVariantMap spread(const QString& id) const;
+    /// Spreads the chord over `ticks`, `before` per cent of them before the
+    /// beat, as it is or as `id` does, as one undo step.
+    Q_INVOKABLE void setSpread(const QString& id, int ticks, int before);
     /// What sounds `semitones` from the note, "G♯4"; empty past either end.
     Q_INVOKABLE [[nodiscard]] QString pitchAt(int semitones) const;
 

@@ -186,8 +186,8 @@ Item {
                                 panel: root.panel
                                 symbol: line.open
                                 narrow: root.narrow
-                                onChosen: (form, amount) => root.chosen(line.open, form, amount)
-                                onRested: (over, form, amount) => root.rested(over, line.open, form, amount)
+                                onChosen: (symbol, form, amount) => root.chosen(symbol, form, amount)
+                                onRested: (over, symbol, form, amount) => root.rested(over, symbol, form, amount)
                                 onPassed: over => root.passed(over)
                             }
                         }

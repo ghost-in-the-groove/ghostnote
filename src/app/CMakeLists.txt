@@ -201,6 +201,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/DynamicPicker.qml
     qml/EffectsPalette.qml
     qml/CurveEditor.qml
+    qml/SpreadEditor.qml
     qml/PaletteCard.qml
     qml/PaletteDynamics.qml
     qml/PaletteForms.qml

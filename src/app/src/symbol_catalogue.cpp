@@ -996,10 +996,10 @@ std::optional<CaretSymbols::Spread> CaretSymbols::spread(Symbol symbol,
     spread.most = std::clamp(static_cast<int>(ticks / 2.0), 1, core::StrumTiming::kMaxTicks);
     if (spread.ticks == 0) {
         const double seconds = song_.tempoAt(caret_.measure, {}).secondsFor(length);
-        spread.ticks = std::max(1, static_cast<int>(std::lround(
-                                       core::StrumTiming::kBrushStep *
-                                       static_cast<double>(spread.notes.size() - 1) * ticks /
-                                       seconds)));
+        spread.ticks =
+            std::max(1, static_cast<int>(std::lround(core::StrumTiming::kBrushStep *
+                                                     static_cast<double>(spread.notes.size() - 1) *
+                                                     ticks / seconds)));
     }
     spread.ticks = std::min(spread.ticks, spread.most);
     return spread;

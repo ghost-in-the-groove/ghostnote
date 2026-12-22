@@ -14,16 +14,59 @@ Column {
     property bool narrow: false
 
     // The curve drawn by hand is not chosen here: it is what the editor makes.
-    readonly property var forms: symbol.forms.filter(form => form.id !== "custom")
-    readonly property bool longNames: forms.some(form => /\S{12}/.test(form.name))
-    readonly property int columns: narrow || (forms.length === 4 && longNames) ? 2
+    // A strum and an arpeggio are chosen together, from the low notes up in the
+    // first half of the row and from the high ones down in the other.
+    readonly property var forms: {
+        const own = of => of.forms.filter(form => form.id !== "custom").map(form => ({
+                        symbol: of,
+                        form: form
+                    }));
+        if (!symbol.spreads)
+            return own(symbol);
+        const both = ["strum", "arpeggio"].filter(id => panel.offers(id)).map(id => own(panel.symbol(id)));
+        return [...both.map(forms => forms[0]), ...both.map(forms => forms[1])];
+    }
+    readonly property bool longNames: forms.some(at => /\S{12}/.test(at.form.name))
+    readonly property int columns: symbol.spreads ? (narrow ? 2 : forms.length)
+                                   : narrow || (forms.length === 4 && longNames) ? 2
                                    : forms.length === 4 || forms.length > 6 ? 4 : 3
 
-    signal chosen(string form, int amount)
-    signal rested(Item over, string form, int amount)
+    signal chosen(PanelSymbolState symbol, string form, int amount)
+    signal rested(Item over, PanelSymbolState symbol, string form, int amount)
     signal passed(Item over)
 
     spacing: 6
+
+    // Which half of the row goes which way.
+    Row {
+        id: orders
+
+        width: parent.width
+        visible: root.symbol.spreads && !root.narrow
+
+        Repeater {
+            model: [qsTranslate("EffectsPalette", "From low to high"),
+                    qsTranslate("EffectsPalette", "From high to low")]
+
+            PlainLabel {
+                required property string modelData
+                required property int index
+
+                width: orders.width / 2
+                text: modelData
+                font.pixelSize: Theme.fontSmall
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.inkSoft
+
+                Rectangle {
+                    visible: parent.index === 1
+                    width: 1
+                    height: parent.height
+                    color: Theme.line
+                }
+            }
+        }
+    }
 
     Grid {
         width: parent.width
@@ -39,29 +82,31 @@ Column {
                 id: option
 
                 required property var modelData
-                readonly property bool active: root.symbol.form === modelData.id
+                readonly property PanelSymbolState of: modelData.symbol
+                readonly property var form: modelData.form
+                readonly property bool active: of.form === form.id
                 // Read again whenever what the note has changes.
                 readonly property string refusal: root.panel.revision >= 0
-                                                  ? root.panel.refusal(root.symbol.id, modelData.id) : ""
+                                                  ? root.panel.refusal(of.id, form.id) : ""
                 readonly property color paper: active
                                                ? Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.15))
                                                : Theme.surface
 
-                objectName: "form-" + root.symbol.id + "-" + modelData.id
+                objectName: "form-" + of.id + "-" + form.id
                 width: (root.width - (root.columns - 1) * 4) / root.columns
                 height: picture.height + Theme.scaled(31) + 4
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
                 opacity: refusal.length > 0 ? 0.45 : 1
                 Accessible.role: Accessible.RadioButton
-                Accessible.name: modelData.name
-                Accessible.description: refusal.length > 0 ? refusal : modelData.does
+                Accessible.name: form.name
+                Accessible.description: refusal.length > 0 ? refusal : form.does
                 Accessible.checked: active
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()
-                onClicked: root.chosen(modelData.id, 0)
-                onHoveredChanged: hovered ? root.rested(option, modelData.id, 0) : root.passed(option)
-                onVisualFocusChanged: visualFocus ? root.rested(option, modelData.id, 0) : root.passed(option)
+                onClicked: root.chosen(of, form.id, 0)
+                onHoveredChanged: hovered ? root.rested(option, of, form.id, 0) : root.passed(option)
+                onVisualFocusChanged: visualFocus ? root.rested(option, of, form.id, 0) : root.passed(option)
 
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
 
@@ -78,16 +123,16 @@ Column {
                         x: 2
                         y: 2
                         width: parent.width - 4
-                        symbol: root.symbol
-                        form: option.modelData.id
-                        amount: root.symbol.amount
+                        symbol: option.of
+                        form: option.form.id
+                        amount: option.of.amount
                         paper: option.paper
                         mark: option.active ? Theme.accentInk : Theme.ink
                     }
                     PlainLabel {
                         anchors.top: picture.bottom
                         width: parent.width
-                        text: option.modelData.name
+                        text: option.form.name
                         font.pixelSize: Theme.fontSmall
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
@@ -128,6 +173,10 @@ Column {
 
             readonly property real room: amounts.width - (howFar.visible ? howFar.width + 8 : 0)
 
+            // An amount asked for of what goes nowhere is one of the first form.
+            readonly property string form: root.symbol.goesFar(root.symbol.shown) ? root.symbol.shown
+                                                                                  : root.symbol.forms[0].id
+
             spacing: 2
             Accessible.role: Accessible.Grouping
             Accessible.name: howFar.text
@@ -139,7 +188,7 @@ Column {
                     id: amount
 
                     required property int modelData
-                    readonly property bool active: root.symbol.form.length > 0
+                    readonly property bool active: root.symbol.form === choices.form
                                                    && root.symbol.amount === modelData
 
                     width: (choices.room - (root.symbol.amounts.length - 1) * 2) / root.symbol.amounts.length
@@ -151,8 +200,8 @@ Column {
                     Accessible.checked: active
                     Keys.onReturnPressed: clicked()
                     Keys.onEnterPressed: clicked()
-                    onClicked: root.chosen(root.symbol.shown, modelData)
-                    onHoveredChanged: hovered ? root.rested(amount, root.symbol.shown, modelData) : root.passed(amount)
+                    onClicked: root.chosen(root.symbol, choices.form, modelData)
+                    onHoveredChanged: hovered ? root.rested(amount, root.symbol, choices.form, modelData) : root.passed(amount)
 
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
@@ -173,6 +222,21 @@ Column {
         }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        visible: root.symbol.spreads
+        color: Theme.line
+    }
+    Loader {
+        width: parent.width
+        active: root.symbol.spreads
+        visible: active
+        sourceComponent: SpreadEditor {
+            panel: root.panel
+            symbol: root.symbol
+        }
+    }
     Loader {
         width: parent.width
         active: root.symbol.curve

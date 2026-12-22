@@ -21,7 +21,7 @@ Rectangle {
     readonly property string refusal: panel.revision >= 0 && symbol ? panel.refusal(symbol.id, form) : ""
     readonly property string replaced: panel.revision >= 0 && symbol && refusal.length === 0
                                        ? panel.replaced(symbol.id, form) : ""
-    readonly property int far: !symbol || !symbol.adjustable || form === "custom" ? 0
+    readonly property int far: !symbol || !symbol.goesFar(form) ? 0
                                : amount > 0 ? amount : symbol.amount
     readonly property bool pinned: symbol !== null && panel.pinned.indexOf(symbol.id) >= 0
 

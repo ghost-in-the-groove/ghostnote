@@ -349,6 +349,49 @@ TEST_CASE("symbol palette: the forms open beside a sign, and a press elsewhere c
     test.quiet();
 }
 
+TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the beat") {
+    Palette test(332, 1400);
+    test.click("forms-strum");
+    CHECK(test.has("spreadRefusal")); // one note alone
+    test.song.score.moveCaretString(1);
+    test.song.score.typeDigit(7);
+    test.settle();
+    CHECK_FALSE(test.has("spreadRefusal"));
+    REQUIRE(test.has("form-arpeggio-down"));
+    test.click("form-arpeggio-up");
+    CHECK(test.panel->symbol(QStringLiteral("arpeggio"))->form() == QStringLiteral("up"));
+    CHECK_FALSE(test.at("spreadSays")->property("text").toString().isEmpty());
+
+    const auto spread = [&] {
+        return test.panel->spread(QStringLiteral("strum"));
+    };
+    test.click("spreadFigure-120");
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.click("spreadFrom-100");
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
+    CHECK(test.panel->symbol(QStringLiteral("arpeggio"))->form() == QStringLiteral("up"));
+
+    // Dragged by its middle back onto the beat: written when it is let go.
+    QQuickItem* graph = test.at("spreadGraph");
+    const double unit = graph->width() / 300;
+    const double tick = 134.0 / spread().value(QStringLiteral("most")).toDouble();
+    const QPointF from = graph->mapToScene({(150 - 60 * tick) * unit, 22 * unit});
+    test.mouse(QEvent::MouseButtonPress, from);
+    test.mouse(QEvent::MouseMove, from + QPointF(20 * unit, 0));
+    test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 100);
+    test.mouse(QEvent::MouseButtonRelease, from + QPointF(120 * tick * unit, 0));
+    test.settle();
+    CHECK(spread().value(QStringLiteral("before")).toInt() == 0);
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.key(Qt::Key_Left);
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 60);
+    test.song.score.undo();
+    test.settle();
+    CHECK(spread().value(QStringLiteral("ticks")).toInt() == 120);
+    test.quiet();
+}
+
 TEST_CASE("symbol palette: what is typed is found, and Enter puts the first on") {
     Palette test;
     REQUIRE(QMetaObject::invokeMethod(test.palette, "find"));

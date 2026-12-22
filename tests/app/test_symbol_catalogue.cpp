@@ -150,7 +150,8 @@ TEST_CASE("symbol catalogue: every symbol goes on, comes off and can be undone")
             CHECK(core::malformation(song) == std::nullopt);
             const CaretSymbols after(song, on.caret, core::LayoutScope::song());
             CHECK(after.mark(symbol).form == form.id);
-            if (entry.amount > 0 && std::string_view(form.id) != "custom") {
+            if (entry.amount > 0 && std::string_view(form.id) != "custom" &&
+                std::string_view(form.id) != "vibrato") {
                 CHECK(after.mark(symbol).amount == entry.amount);
             }
             if (symbol != Symbol::Dynamic && !before.mark(symbol)) {
@@ -199,6 +200,66 @@ TEST_CASE("symbol catalogue: what cannot be together takes the other's place, an
     const auto other = played.symbols().replaced(Symbol::Slide, "shift");
     REQUIRE(other);
     CHECK(other->symbol == Symbol::Slide);
+}
+
+TEST_CASE("symbol catalogue: a chord is spread one way at a time, for as long as it is told") {
+    Played played("electric-guitar", true);
+    const auto shown = played.symbols().spread(Symbol::Arpeggio, "up");
+    REQUIRE(shown);
+    CHECK_FALSE(shown->on);
+    CHECK(shown->lowFirst);
+    CHECK(shown->ticks == 240); // an arpeggio's own, all the quarter note has room for
+    CHECK(shown->most == 240);
+    REQUIRE(shown->notes.size() == 2);
+    CHECK(shown->notes.front()->position->string == 2);
+
+    make(played.song,
+         played.symbols().putSpread(Symbol::Arpeggio, "down", {.ticks = 60, .before = 100}));
+    CHECK(played.symbols().mark(Symbol::Arpeggio).form == "down");
+    CHECK_FALSE(played.symbols().mark(Symbol::Strum));
+    CHECK(core::malformation(played.song) == std::nullopt);
+
+    // Another way keeps when the strings sound, and takes the other's place.
+    const auto gone = played.symbols().replaced(Symbol::Strum, "down");
+    REQUIRE(gone);
+    CHECK(gone->symbol == Symbol::Arpeggio);
+    make(played.song, played.symbols().put(Symbol::Strum, "down"));
+    const auto strummed = played.symbols().spread(Symbol::Strum, "down");
+    REQUIRE(strummed);
+    CHECK(strummed->on);
+    CHECK(strummed->lowFirst);
+    CHECK(strummed->ticks == 60);
+    CHECK(strummed->before == 100);
+    CHECK_FALSE(played.symbols().mark(Symbol::Arpeggio));
+
+    make(played.song, played.symbols().put(Symbol::Rasgueado, "on"));
+    CHECK(played.symbols().mark(Symbol::Rasgueado));
+    make(played.song, played.symbols().remove(Symbol::Rasgueado));
+    CHECK(played.symbols().spread(Symbol::Strum, "down")->ticks < 30); // a brush by itself: quick
+    CHECK_FALSE(Played("electric-guitar").symbols().spread(Symbol::Strum, "down"));
+}
+
+TEST_CASE("symbol catalogue: the whammy bar is a curve or a vibrato, a roll counted or not") {
+    Played played("electric-guitar");
+    make(played.song, played.symbols().put(Symbol::Whammy, "dive", 300));
+    make(played.song, played.symbols().put(Symbol::Whammy, "vibrato"));
+    CHECK(played.symbols().mark(Symbol::Whammy).form == "vibrato");
+    CHECK(core::beatEffectsAt(played.song, played.caret).whammyBar.isEmpty());
+    make(played.song, played.symbols().put(Symbol::Whammy, "dip", 200));
+    CHECK(core::beatEffectsAt(played.song, played.caret).barVibrato == core::Vibrato::None);
+    // The edge of the pick on the string: nothing else moves it.
+    make(played.song, played.symbols().put(Symbol::PickScrape, "down"));
+    CHECK_FALSE(played.symbols().mark(Symbol::Whammy));
+    make(played.song, played.symbols().put(Symbol::Bend, "bend", 200));
+    CHECK_FALSE(played.symbols().mark(Symbol::PickScrape));
+
+    Played drums("drum-kit");
+    make(drums.song, drums.symbols().put(Symbol::Tremolo, "16"));
+    make(drums.song, drums.symbols().put(Symbol::Tremolo, "buzz"));
+    CHECK(drums.symbols().mark(Symbol::Tremolo).form == "buzz");
+    CHECK_FALSE(core::beatEffectsAt(drums.song, drums.caret).tremoloPicking);
+    make(drums.song, drums.symbols().put(Symbol::Tremolo, "8"));
+    CHECK_FALSE(core::beatEffectsAt(drums.song, drums.caret).buzzRoll);
 }
 
 TEST_CASE("symbol catalogue: a rest takes what a beat takes and refuses what a note does") {

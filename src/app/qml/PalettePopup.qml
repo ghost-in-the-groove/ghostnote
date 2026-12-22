@@ -12,7 +12,15 @@ Popup {
     property PanelSymbolState symbol: null
     property rect beside
 
-    readonly property bool active: symbol !== null && symbol.form.length > 0
+    /// The symbol the note has of those shown: a strum and an arpeggio are
+    /// chosen in the same box.
+    readonly property PanelSymbolState held: {
+        if (!symbol?.spreads)
+            return symbol;
+        const strum = panel.symbol("strum");
+        return strum.form.length > 0 ? strum : panel.symbol("arpeggio");
+    }
+    readonly property bool active: held !== null && held.form.length > 0
 
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)
@@ -90,7 +98,9 @@ Popup {
                 anchors.left: parent.left
                 anchors.leftMargin: 6
                 anchors.right: remove.visible ? remove.left : closeButton.left
-                text: root.symbol ? root.symbol.name : ""
+                text: !root.symbol ? ""
+                      : root.symbol.spreads && root.panel.offers("strum")
+                        ? qsTranslate("EffectsPalette", "Strum and arpeggio") : root.symbol.name
                 font.pixelSize: Theme.scaled(14)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
@@ -106,7 +116,7 @@ Popup {
                 Accessible.name: text
                 text: qsTranslate("EffectsPalette", "Remove")
                 onClicked: {
-                    root.panel.remove(root.symbol.id);
+                    root.panel.remove(root.held.id);
                     root.close();
                 }
                 contentItem: PlainLabel {
@@ -152,8 +162,8 @@ Popup {
                 sourceComponent: PaletteForms {
                     panel: root.panel
                     symbol: root.symbol
-                    onChosen: (form, amount) => root.chosen(root.symbol, form, amount)
-                    onRested: (over, form, amount) => root.rested(over, root.symbol, form, amount)
+                    onChosen: (symbol, form, amount) => root.chosen(symbol, form, amount)
+                    onRested: (over, symbol, form, amount) => root.rested(over, symbol, form, amount)
                     onPassed: over => root.passed(over)
                 }
             }

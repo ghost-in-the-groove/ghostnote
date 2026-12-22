@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "symbol_panel.hpp"
 
+#include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/percussion.hpp>
@@ -11,6 +12,7 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
@@ -88,6 +90,10 @@ QVariantList PanelSymbolState::amounts() const {
     return {entry_.amounts.begin(), entry_.amounts.end()};
 }
 
+bool PanelSymbolState::spreads() const {
+    return entry_.symbol == Symbol::Strum || entry_.symbol == Symbol::Arpeggio;
+}
+
 bool PanelSymbolState::hasCurve() const {
     return entry_.symbol == Symbol::Bend || entry_.symbol == Symbol::Whammy;
 }
@@ -108,10 +114,14 @@ bool PanelSymbolState::isUsual() const {
     return state_.form == latin(entry_.forms[entry_.usual].id);
 }
 
+bool PanelSymbolState::goesFar(const QString& form) const {
+    return entry_.amount > 0 && form != QLatin1String("custom") && form != QLatin1String("vibrato");
+}
+
 QString PanelSymbolState::title() const {
-    const bool goes =
-        state_.form != QLatin1String("custom") && !state_.form.isEmpty() && entry_.amount > 0;
-    return goes ? label() + u' ' + amountText(state_.amount) : label();
+    return !state_.form.isEmpty() && goesFar(state_.form)
+               ? label() + u' ' + amountText(state_.amount)
+               : label();
 }
 
 QString PanelSymbolState::amountText(int cents) const {
@@ -476,6 +486,11 @@ PanelSymbolState* SymbolPanel::symbol(const QString& id) const {
     return named ? &state(*named) : nullptr;
 }
 
+bool SymbolPanel::offers(const QString& id) const {
+    const std::optional<Symbol> named = symbolNamed(id.toStdString());
+    return named && hasSymbol(*player_, *named);
+}
+
 QString SymbolPanel::refusal(const QString& id, const QString& form) const {
     const std::optional<Symbol> named = symbolNamed(id.toStdString());
     const std::optional<CaretSymbols> caret = caretSymbols();
@@ -540,7 +555,7 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
     }
     const QString gone = replaced(id, form);
     const int cents = amount > 0 ? amount : mark.amount > 0 ? mark.amount : amountFor(*named);
-    if (symbol.entry().amount > 0) {
+    if (symbol.goesFar(form)) {
         amounts_[static_cast<std::size_t>(*named)] = cents;
     }
     const auto make = [symbol = *named, asked, cents, scope = document_->shownScope()](
@@ -554,7 +569,7 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
     }
     used(*named);
     QString name = symbol.formName(form);
-    if (symbol.entry().amount > 0) {
+    if (symbol.goesFar(form)) {
         name += u' ' + symbol.amountText(cents);
     }
     emit said(gone.isEmpty() ? tr("“%1” added.").arg(name)
@@ -633,6 +648,49 @@ void SymbolPanel::setCurve(const QString& id, const QVariantList& points) {
     } else {
         enter(make);
     }
+    used(*named);
+}
+
+QVariantMap SymbolPanel::spread(const QString& id) const {
+    const std::optional<Symbol> named = symbolNamed(id.toStdString());
+    const std::optional<CaretSymbols> caret = caretSymbols();
+    if (!named || !caret) {
+        return {};
+    }
+    const auto spread = caret->spread(*named, state(*named).shown().toStdString());
+    if (!spread) {
+        return {};
+    }
+    QStringList notes;
+    for (const core::Note* note : spread->notes) {
+        notes.append(note->effects.deadNote ? QStringLiteral("X")
+                     : note->position ? QString::number(static_cast<int>(note->position->fret))
+                                      : CaretEditor::pitchText(note->pitch));
+    }
+    return {
+        {QStringLiteral("on"), spread->on},       {QStringLiteral("lowFirst"), spread->lowFirst},
+        {QStringLiteral("ticks"), spread->ticks}, {QStringLiteral("before"), spread->before},
+        {QStringLiteral("most"), spread->most},   {QStringLiteral("notes"), notes}};
+}
+
+void SymbolPanel::setSpread(const QString& id, int ticks, int before) {
+    const std::optional<Symbol> named = symbolNamed(id.toStdString());
+    const std::optional<CaretSymbols> caret = caretSymbols();
+    if (!named || !caret || !state(*named).spreads()) {
+        return;
+    }
+    const std::string form = state(*named).shown().toStdString();
+    if (const QString why = caret->refusal(*named, form); !why.isEmpty()) {
+        document_->refuse(why);
+        return;
+    }
+    const core::StrumTiming timing{
+        .ticks = static_cast<std::uint16_t>(std::clamp(ticks, 1, core::StrumTiming::kMaxTicks)),
+        .before = static_cast<std::uint8_t>(std::clamp(before, 0, 100))};
+    enter([symbol = *named, form, timing, scope = document_->shownScope()](const core::Song& song,
+                                                                           const core::Caret& at) {
+        return CaretSymbols(song, at, scope).putSpread(symbol, form, timing);
+    });
     used(*named);
 }
 

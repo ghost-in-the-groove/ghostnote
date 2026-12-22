@@ -15,10 +15,7 @@ Column {
     required property PanelSymbolState symbol
 
     /// The chord of the score, and when it sounds while it is dragged.
-    readonly property var written: {
-        void panel.revision;
-        return panel.spread(symbol.id);
-    }
+    readonly property var written: panel.revision >= 0 ? panel.spread(symbol.id) : ({})
     property var drawn: null
     readonly property bool chord: written.notes !== undefined
     readonly property bool active: chord && written.on

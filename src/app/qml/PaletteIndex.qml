@@ -32,22 +32,36 @@ Rectangle {
                                                   tab.x + tab.width / 2 - strip.width / 2));
     }
 
-    // As many names as fit on each line, stretched to fill it.
-    function arrange() {
-        const room = root.width - 2 * side;
+    // The names on lines no wider than `room`.
+    function broken(all: var, room: real): var {
         const lines = [[]];
         let used = 0;
-        for (let i = 0; i < tabs.count; ++i) {
-            const tab = tabs.itemAt(i);
-            if (!tab)
-                return;
-            const wide = tab.implicitWidth;
-            if (!narrow && used > 0 && used + gap + wide > room) {
+        for (const tab of all) {
+            if (used > 0 && used + gap + tab.implicitWidth > room) {
                 lines.push([]);
                 used = 0;
             }
             lines[lines.length - 1].push(tab);
-            used += (used > 0 ? gap : 0) + wide;
+            used += (used > 0 ? gap : 0) + tab.implicitWidth;
+        }
+        return lines;
+    }
+    // On as few lines as they fit, each about as full, stretched to fill them.
+    function arrange() {
+        const room = root.width - 2 * side;
+        const all = [];
+        for (let i = 0; i < tabs.count; ++i) {
+            const tab = tabs.itemAt(i);
+            if (!tab)
+                return;
+            all.push(tab);
+        }
+        let lines = narrow ? [all] : broken(all, room);
+        for (let less = room - 8; lines.length > 1 && less > room / 2; less -= 8) {
+            const evener = broken(all, less);
+            if (evener.length > lines.length)
+                break;
+            lines = evener;
         }
         let y = 0;
         let right = 0;

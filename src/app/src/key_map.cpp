@@ -239,7 +239,7 @@ bool isCharacter(Qt::Key key) {
 // Keys that type or move the caret in the score with Shift or none.
 bool types(Qt::Key key) {
     if (isCharacter(key)) {
-        return true;
+        return key != Qt::Key_Slash; // the score reads none (ADR-0477)
     }
     switch (key) {
     case Qt::Key_Escape:

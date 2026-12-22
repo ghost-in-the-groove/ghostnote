@@ -145,7 +145,8 @@ MeasureBatchPreview previewRepeatSelectionMeasures(const Song& song, std::size_t
     }
 
     const std::size_t spanLen = hi - lo + 1;
-    if (copyCount > maxSongMeasures / spanLen || spanLen * copyCount > maxSongMeasures - current) {
+    if (current > maxSongMeasures || copyCount > maxSongMeasures / spanLen ||
+        spanLen * copyCount > maxSongMeasures - current) {
         return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, true,
                                 "Repeating the selection " + std::to_string(copyCount) +
                                     " time(s) would exceed the " + std::to_string(maxSongMeasures) +

@@ -10,6 +10,7 @@
 #include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
+#include <ghostnote/core/measure_batch.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -17,8 +18,11 @@
 #include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/retune.hpp>
+#include <ghostnote/core/section_passage.hpp>
+#include <ghostnote/core/song_extend.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
+#include <ghostnote/core/voice_gap_fill.hpp>
 #include <ghostnote/io/compression.hpp>
 #include <ghostnote/io/midi.hpp>
 #include <ghostnote/io/musicxml.hpp>
@@ -3276,6 +3280,40 @@ QString ScoreDocument::sectionAt(int measure) const {
         document_->song().measureHeader(static_cast<std::size_t>(measure)).section);
 }
 
+QVariantMap ScoreDocument::sectionPassage() const {
+    if (!document_ || !hasSelection()) {
+        return {};
+    }
+    const auto range = session_.selection();
+    const auto p = core::previewSectionFromSelection(document_->song(), range.first, range.last());
+    if (!p.valid) {
+        return {};
+    }
+    QStringList inside;
+    for (const auto& boundary : p.interiorBoundaries) {
+        inside
+            << QStringLiteral("%1 · %2").arg(boundary.startMeasure + 1).arg(qstring(boundary.name));
+    }
+    return {{QStringLiteral("first"), static_cast<int>(p.boundaryMeasure + 1)},
+            {QStringLiteral("last"), static_cast<int>(p.effectiveEndMeasure + 1)},
+            {QStringLiteral("existing"), qstring(p.existingBoundaryName)},
+            {QStringLiteral("inside"), inside.join(QStringLiteral(", "))}};
+}
+
+bool ScoreDocument::namePassage(const QString& name, bool replace) {
+    if (!document_ || !hasSelection()) {
+        return false;
+    }
+    const auto range = session_.selection();
+    auto result = core::planSectionFromSelection(document_->song(), range.first, range.last(),
+                                                 name.trimmed().toStdString(), replace);
+    if (!result.command) {
+        return false;
+    }
+    endTyping();
+    return execute(std::move(result.command));
+}
+
 void ScoreDocument::setSection(int measure, const QString& name) {
     if (!document_ || measure < 0 ||
         measure >= static_cast<int>(document_->song().measureCount())) {
@@ -3503,6 +3541,52 @@ QString ScoreDocument::caretKeyName() const {
     }
     return QString::fromStdString(
         document_->song().measureHeader(session_.caret().measure).keySignature.toString());
+}
+
+int ScoreDocument::measureBatchTotal(int mode, int count) const {
+    if (!document_ || !core::hasCaret(document_->song()) || count < 1) {
+        return -1;
+    }
+    const auto& song = document_->song();
+    const auto n = static_cast<std::size_t>(count);
+    core::MeasureBatchPreview p;
+    if (mode == 0 || mode == 1) {
+        p = core::previewInsertMeasuresBatch(
+            song, session_.caret().measure,
+            mode == 0 ? core::MeasureInsertSide::Before : core::MeasureInsertSide::After, n);
+    } else if (mode == 2) {
+        p = core::previewDuplicateLastMeasure(song, n);
+    } else if (mode == 3 && hasSelection()) {
+        const auto range = session_.selection();
+        p = core::previewRepeatSelectionMeasures(song, range.first, range.last(), n);
+    }
+    return p.status == core::MeasureBatchStatus::Ready ? static_cast<int>(p.resultingMeasureCount)
+                                                       : -1;
+}
+
+bool ScoreDocument::applyMeasureBatch(int mode, int count) {
+    if (measureBatchTotal(mode, count) < 0) {
+        return false;
+    }
+    const auto& song = document_->song();
+    const auto n = static_cast<std::size_t>(count);
+    core::MeasureBatchPlan plan;
+    if (mode < 2) {
+        plan = core::planInsertMeasuresBatch(
+            song, session_.caret().measure,
+            mode == 0 ? core::MeasureInsertSide::Before : core::MeasureInsertSide::After, n);
+    } else if (mode == 2) {
+        plan = core::planDuplicateLastMeasure(song, n);
+    } else {
+        const auto range = session_.selection();
+        plan = core::planRepeatSelectionMeasures(song, range.first, range.last(), n);
+    }
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    caretToMeasure(static_cast<int>(plan.preview.insertAt));
+    return true;
 }
 
 void ScoreDocument::insertMeasure(bool after) {
@@ -5130,6 +5214,91 @@ int ScoreDocument::writeStringAt(int index, double x, double y, bool chord) cons
         song, place->caret, place->written, session_.input(),
         chord ? core::PitchMode::AddToChord : core::PitchMode::Replace, session_.typing());
     return entry.refused ? 0 : entry.caret.string;
+}
+
+bool ScoreDocument::fillGap(int track, int staff, int measure, int voice) {
+    if (!document_ || busy() || track < 0 || staff < 0 || measure < 0 || voice < 1) {
+        return false;
+    }
+    auto plan = core::planVoiceGapFill(
+        document_->song(), static_cast<std::size_t>(track), static_cast<std::size_t>(staff),
+        static_cast<std::size_t>(measure), static_cast<std::size_t>(voice - 1));
+    endTyping();
+    return execute(std::move(plan.command));
+}
+
+QString ScoreDocument::advanceGapPreview(bool append) const {
+    const auto c = session_.caret();
+    if (!document_ || !core::hasCaret(document_->song()) ||
+        !core::onFreeSlot(document_->song(), c)) {
+        return {};
+    }
+    const auto p =
+        core::previewVoiceGapFill(document_->song(), c.track, c.staff, c.measure, c.voice, append);
+    if (p.status != core::VoiceGapFillStatus::CanFill) {
+        return {};
+    }
+    return (p.willAppendMeasure ? tr("Fill %1 in voice %2 with rests and add one measure?")
+                                : tr("Fill %1 in voice %2 with rests?"))
+        .arg(qstring(p.gap.toString()))
+        .arg(c.voice + 1);
+}
+
+bool ScoreDocument::fillAndAdvance(bool append) {
+    const auto c = session_.caret();
+    if (!document_ || !core::hasCaret(document_->song()) ||
+        !core::onFreeSlot(document_->song(), c)) {
+        return false;
+    }
+    auto plan = core::planDeliberateAdvanceFill(document_->song(), c.track, c.staff, c.measure,
+                                                c.voice, true, true, append);
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    if (c.measure + 1 < document_->song().measureCount()) {
+        caretToMeasure(static_cast<int>(c.measure + 1));
+    }
+    return true;
+}
+
+bool ScoreDocument::canExtendWriting() const {
+    if (!document_) {
+        return false;
+    }
+    const auto& song = document_->song();
+    const auto c = session_.caret();
+    if (!core::shouldShowAddMeasureTarget(song, {.writeMode = true,
+                                                 .track = c.track,
+                                                 .staff = c.staff,
+                                                 .measure = c.measure,
+                                                 .voice = c.voice})) {
+        return false;
+    }
+    return c.beat + 1 >=
+           song.track(c.track).staff(c.staff).measure(c.measure).voices[c.voice].beats.size();
+}
+
+bool ScoreDocument::extendWriting(bool clicked) {
+    if (!canExtendWriting()) {
+        return false;
+    }
+    const auto c = session_.caret();
+    auto plan = core::planExtendSongAtEnd(
+        document_->song(), {.preferenceEnabled = !clicked,
+                            .writeMode = true,
+                            .track = c.track,
+                            .staff = c.staff,
+                            .measure = c.measure,
+                            .voice = c.voice,
+                            .trigger = clicked ? core::SongExtendTrigger::ProvisionalTargetClick
+                                               : core::SongExtendTrigger::KeyAdvance});
+    endTyping();
+    if (!execute(std::move(plan.command))) {
+        return false;
+    }
+    caretToMeasure(static_cast<int>(c.measure + 1));
+    return true;
 }
 
 void ScoreDocument::caretToMeasure(int measure) {

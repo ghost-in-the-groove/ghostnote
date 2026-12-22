@@ -265,9 +265,24 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         if (at == measure && offset >= capacity) {
             return reject(tr("This position is occupied."));
         }
+        // A legal starting rest may be shorter than the note. Never merge
+        // a moved pitch into another attack further along the destination.
+        if (!vertical && !copy) {
+            const auto start = at == measure ? offset : core::Fraction{};
+            core::Fraction position;
+            for (const auto& target : staff.measure(at).voices[ref.voice].beats) {
+                if (position >= remaining) {
+                    break;
+                }
+                position += target.duration.length();
+                if (position > start && !target.isRest()) {
+                    return reject(tr("This position is occupied."));
+                }
+            }
+        }
         remaining = remaining - capacity;
     }
-    if (vertical && std::ranges::any_of(beat.notes, [key](const auto& other) {
+    if (vertical && !copy && std::ranges::any_of(beat.notes, [key](const auto& other) {
             return other.pitch.midiNumber() == key;
         })) {
         return reject(tr("This position is occupied."));

@@ -99,6 +99,12 @@ class WindowState : public QObject {
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
+    Q_PROPERTY(bool extendOnWriteAdvance READ extendOnWriteAdvance WRITE setExtendOnWriteAdvance
+                   NOTIFY extendOnWriteAdvanceChanged)
+    Q_PROPERTY(
+        bool showVoiceGaps READ showVoiceGaps WRITE setShowVoiceGaps NOTIFY showVoiceGapsChanged)
+    Q_PROPERTY(bool fillOnWriteAdvance READ fillOnWriteAdvance WRITE setFillOnWriteAdvance NOTIFY
+                   fillOnWriteAdvanceChanged)
     /// Height of each track row in the Tracks tab (kTracksRowHeight compact
     /// default, clamped within [kMinTracksRowHeight, kMaxTracksRowHeight]).
     Q_PROPERTY(int tracksRowHeight READ tracksRowHeight WRITE setTracksRowHeight NOTIFY
@@ -169,6 +175,12 @@ public:
     void setLayoutMarks(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     void setDimInactiveVoices(bool on);
+    [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
+    void setExtendOnWriteAdvance(bool on);
+    [[nodiscard]] bool showVoiceGaps() const noexcept { return showVoiceGaps_; }
+    void setShowVoiceGaps(bool on);
+    [[nodiscard]] bool fillOnWriteAdvance() const noexcept { return fillOnWriteAdvance_; }
+    void setFillOnWriteAdvance(bool on);
     [[nodiscard]] int tracksRowHeight() const noexcept { return tracksRowHeight_; }
     void setTracksRowHeight(int height);
     [[nodiscard]] int secondDigit() const noexcept { return secondDigit_; }
@@ -206,6 +218,9 @@ signals:
     void layoutMarksChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
+    void extendOnWriteAdvanceChanged();
+    void showVoiceGapsChanged();
+    void fillOnWriteAdvanceChanged();
     void tracksRowHeightChanged();
     void secondDigitChanged();
     /// The values other modules own (panels, themes, lanes, zoom), which the
@@ -252,6 +267,9 @@ private:
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
+    bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
+    bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();
+    bool fillOnWriteAdvance_ = preferences::get("fillOnWriteAdvance").defaultFlag();
     int tracksRowHeight_ = kTracksRowHeight;
     int secondDigit_ = preferences::get("secondDigit").defaultNumber;
 };

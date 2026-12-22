@@ -212,6 +212,7 @@ class ScoreDocument : public QObject {
     /// The caret's track, from 0; -1 without a caret (the lower panel shows it,
     /// ADR-0265).
     Q_PROPERTY(int caretTrack READ caretTrack NOTIFY caretChanged)
+    Q_PROPERTY(bool canExtendWriting READ canExtendWriting NOTIFY caretChanged)
     Q_PROPERTY(int caretMeasure READ caretMeasure NOTIFY caretChanged)
     Q_PROPERTY(int caretVoice READ caretVoice NOTIFY caretChanged)
     Q_PROPERTY(int caretOccupiedVoices READ caretOccupiedVoices NOTIFY caretChanged)
@@ -702,6 +703,8 @@ public:
     Q_INVOKABLE QString sectionAt(int measure) const;
     /// Names the section that starts at `measure`, trimmed, as one undo step
     /// ("Change section"); an empty name takes it off.
+    Q_INVOKABLE QVariantMap sectionPassage() const;
+    Q_INVOKABLE bool namePassage(const QString& name, bool replace);
     Q_INVOKABLE void setSection(int measure, const QString& name);
     /// Saves measures `first` to `last` as the loop `name`, trimmed, in place
     /// of one of that name (core::saveLoop(), ADR-0197), as one undo step
@@ -1011,6 +1014,11 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y) const;
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.
+    [[nodiscard]] bool canExtendWriting() const;
+    Q_INVOKABLE bool fillGap(int track, int staff, int measure, int voice);
+    Q_INVOKABLE QString advanceGapPreview(bool append) const;
+    Q_INVOKABLE bool fillAndAdvance(bool append);
+    Q_INVOKABLE bool extendWriting(bool clicked);
     Q_INVOKABLE void caretToMeasure(int measure);
     /// Types a digit: a fret on the caret's string. A second digit within
     /// kTwoDigitMilliseconds on the same caret makes a two-digit fret, as one
@@ -1061,6 +1069,10 @@ public:
     }
     /// Inserts an empty measure before the caret's measure, or after it, with
     /// the signatures of the measure before it; the caret goes to it.
+    /// Modes in the batch dialog are insert before, insert after, duplicate last and repeat
+    /// selection.
+    Q_INVOKABLE int measureBatchTotal(int mode, int count) const;
+    Q_INVOKABLE bool applyMeasureBatch(int mode, int count);
     Q_INVOKABLE void insertMeasure(bool after);
     /// Removes the caret's measure; the last measure of a song stays.
     Q_INVOKABLE void removeMeasure();

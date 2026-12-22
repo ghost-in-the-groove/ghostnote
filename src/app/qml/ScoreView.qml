@@ -46,6 +46,9 @@ Item {
     property bool playing: false
     /// Dim notes belonging to voices other than the caret's active voice;
     /// off, every voice shows in full, voices 2 to 4 in their colours.
+    property bool extendOnWriteAdvance: false
+    property bool showVoiceGaps: true
+    property bool fillOnWriteAdvance: false
     property bool dimInactiveVoices: true
     readonly property list<color> voiceInks: dimInactiveVoices
                                              ? []
@@ -94,7 +97,28 @@ Item {
             previewSheet.notePlace = ({});
         previewSheet = null;
     }
-    onNotesByClickChanged: clearWritePreview()
+    onNotesByClickChanged: {
+        clearWritePreview();
+        dismissedEnd = false;
+    }
+    property bool dismissedEnd: false
+    readonly property bool atEnd: notesByClick && !playing && document && document.canExtendWriting
+    onAtEndChanged: dismissedEnd = false
+
+    TextButton {
+        objectName: "addMeasureTarget"
+        z: 10
+        visible: root.atEnd && !root.dismissedEnd
+        text: qsTr("Add measure")
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        onClicked: {
+            root.forceActiveFocus();
+            if (root.atEnd && root.document.extendWriting(true))
+                root.reveal();
+        }
+    }
     /// A grip of the caret's measure is being dragged (ADR-0152): the pages
     /// show a preview until it is let go, and Escape lays out the song as it
     /// is.
@@ -349,8 +373,8 @@ Item {
                                      || followX.running || refit.running || shownZoom !== zoom
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
-    readonly property bool sheetOpen: [explorerLoader, measurePopupLoader, chordPopupLoader, textPopupLoader,
-                                       lyricsPopupLoader]
+    readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor,
+                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
     /// width up to the reading zoom ("page", as a song opens), the page's
@@ -447,11 +471,18 @@ Item {
     // Each song keeps its place while another is shown (ADR-0160): where the
     // view's middle was, in pages, goes back to the middle when it shows again.
     property ScoreDocument shownSong: null
-    onDocumentChanged: {
-        rangeDrag.stop();
+    function cancelScoreEdits() {
+        rangeDrag?.stop();
         activeNoteDrag?.cancel();
         clearWritePreview();
-        creditEditor.active = false;
+        for (const popup of [sectionLoader, batchLoader, fillPreview, creditEditor]) {
+            if (popup)
+                popup.active = false;
+        }
+        dismissedEnd = false;
+    }
+    onDocumentChanged: {
+        cancelScoreEdits();
         pendingHold = null;
         returnBand = null;
         if (shownSong)
@@ -709,6 +740,37 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Score")
 
+    function tryGapAdvance(): bool {
+        const preview = document.advanceGapPreview(extendOnWriteAdvance);
+        if (!preview)
+            return false;
+        if (document.caretMeasure + 1 === document.measureCount) {
+            const dialog = made(fillPreview);
+            dialog.title = preview;
+            dialog.open();
+        } else if (document.fillAndAdvance(false)) {
+            reveal();
+        }
+        return true;
+    }
+
+    Loader {
+        id: fillPreview
+        active: false
+        sourceComponent: AppDialog {
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            width: Math.min(420, parent ? parent.width : 420)
+            focus: true
+            standardButtons: Dialog.Ok | Dialog.Cancel
+            onAccepted: {
+                if (!root.playing && root.notesByClick && root.fillOnWriteAdvance
+                        && root.document.fillAndAdvance(root.extendOnWriteAdvance))
+                    root.reveal();
+            }
+        }
+    }
+
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
@@ -724,6 +786,8 @@ Item {
         } else if (root.notesByClick && event.key === Qt.Key_Escape) {
             if (root.previewSheet)
                 root.clearWritePreview();
+            else if (root.atEnd && !root.dismissedEnd)
+                root.dismissedEnd = true;
             else
                 root.leaveWrite();
             event.accepted = true;
@@ -740,6 +804,15 @@ Item {
             event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
+                   && root.atEnd && !root.dismissedEnd && root.extendOnWriteAdvance) {
+            if (!event.isAutoRepeat && root.document.extendWriting(false))
+                root.reveal();
+            event.accepted = true;
+        } else if (root.notesByClick && !root.playing && root.fillOnWriteAdvance
+                   && event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier
+                   && !event.isAutoRepeat && root.tryGapAdvance()) {
             event.accepted = true;
         } else if (scoreKeys.press(event.key, event.modifiers, event.text)) {
             event.accepted = true;
@@ -760,7 +833,7 @@ Item {
 
         // A song just opened or started: typing goes to it.
         function onSourceChanged() {
-            creditEditor.active = false;
+            root.cancelScoreEdits();
             root.forceActiveFocus();
         }
         // Another track or view lays the pages out anew, maybe with another
@@ -1034,6 +1107,15 @@ Item {
             const scale = root.unit * root.shownZoom;
             const px = (x - left) / scale;
             const py = (y - root.pageY(page)) / scale;
+            // The loop endpoints sit over the outer edges of the number band.
+            if (numbersOnly && root.looping && root.chordAudio) {
+                for (const firstEnd of [true, false]) {
+                    const box = root.document.measureBox(page, firstEnd ? root.loopFirst : root.loopLast);
+                    if (box.width > 0 && Math.abs(px - box.x - (firstEnd ? 0 : box.width)) * scale <= 9
+                            && Math.abs(py - box.y + 1.3) * scale <= 9)
+                        return -1;
+                }
+            }
             const hit = scoreGestures.numberAt(page, px, py);
             return numbersOnly || hit >= 0 ? hit : scoreGestures.measureUnder(page, px, py);
         }
@@ -1695,7 +1777,7 @@ Item {
                             // strong as the caret's while every voice shows. Over
                             // the page and never in it, so never printed.
                             Repeater {
-                                model: root.document.pageCount > 0
+                                model: root.showVoiceGaps && root.document.pageCount > 0
                                        && root.document.measureIssueCount > 0
                                        ? root.document.gapMarks(sheet.index) : []
 
@@ -1752,7 +1834,7 @@ Item {
                                         id: line
 
                                         objectName: "gapLine"
-                                        visible: gap.modelData.polyphonic
+                                        visible: true
                                         x: badge.width / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
@@ -1783,6 +1865,30 @@ Item {
                                             font.pixelSize: Math.round(parent.height * 0.62)
                                             font.weight: Font.DemiBold
                                             color: gap.strong ? Theme.voiceBadgeText(gap.voice) : gap.hue
+                                        }
+                                    }
+                                    AbstractButton {
+                                        hoverEnabled: true
+                                        objectName: "fillVoiceGap"
+                                        anchors.centerIn: badge
+                                        width: badge.width + 4
+                                        height: width
+                                        enabled: !root.playing && !root.document.busy
+                                        background: Rectangle {
+                                            color: "transparent"
+                                            radius: width / 2
+                                            border.color: gap.hue
+                                            border.width: parent.hovered || parent.visualFocus ? 1 : 0
+                                        }
+                                        Accessible.name: qsTr("Fill %1 in voice %2 with rests")
+                                                         .arg(gap.modelData.remaining).arg(gap.voice)
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: Theme.tipDelay
+                                        ToolTip.text: Accessible.name
+                                        onClicked: {
+                                            const mark = gap.modelData;
+                                            root.forceActiveFocus();
+                                            root.document.fillGap(mark.track, mark.staff, mark.measure, gap.voice);
                                         }
                                     }
                                     HoverHandler {
@@ -2347,7 +2453,7 @@ Item {
                                         }
                                         const credit = scoreGestures.creditUnder(sheet.index, x, y);
                                         if (credit >= 0 && leftClick.tapCount === 2) {
-                                            root.made(creditEditor).edit(credit, paper.mapToItem(root, x * scale, y * scale));
+                                            root.made(creditEditor)?.edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
                                     }
@@ -2456,6 +2562,35 @@ Item {
         }
     }
 
+    function nameSection() {
+        made(sectionLoader)?.request();
+    }
+
+    Loader {
+        id: sectionLoader
+        active: false
+        sourceComponent: SectionPassageDialog {
+            objectName: "nameSectionDialog"
+            document: root.document
+            onClosed: root.forceActiveFocus()
+        }
+    }
+
+    function openMeasureBatch(mode: int) {
+        made(batchLoader)?.request(mode);
+    }
+
+    Loader {
+        id: batchLoader
+        active: false
+        sourceComponent: MeasureBatchDialog {
+            objectName: "measureBatchDialog"
+            document: root.document
+            onBatchApplied: root.reveal()
+            onClosed: root.forceActiveFocus()
+        }
+    }
+
     Loader {
         id: measurePopupLoader
 
@@ -2463,6 +2598,8 @@ Item {
         active: false
         sourceComponent: MeasurePopup {
             id: measurePopup
+            onNameSectionRequested: root.nameSection()
+            onBatchRequested: root.openMeasureBatch(0)
             objectName: "measurePopup"
             parent: root
 

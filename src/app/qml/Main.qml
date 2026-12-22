@@ -2031,7 +2031,22 @@ ApplicationWindow {
                         text: qsTr("Insert a measure")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
-                        onTriggered: window.edit(() => score.insertMeasure(false))
+                        onTriggered: scoreView.openMeasureBatch(0)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Duplicate last measure…")
+                        enabled: score.caretPage >= 0
+                        onTriggered: scoreView.openMeasureBatch(2)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Repeat selection…")
+                        enabled: score.hasSelection
+                        onTriggered: scoreView.openMeasureBatch(3)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Name section…")
+                        enabled: score.hasSelection
+                        onTriggered: scoreView.nameSection()
                     }
                     AppMenuItem {
                         command: "edit.deleteMeasure"
@@ -4123,6 +4138,9 @@ ApplicationWindow {
             editor: caretEditor
             notesByClick: window.notesByClick
             onLeaveWrite: window.notesByClick = false
+            fillOnWriteAdvance: windowState.fillOnWriteAdvance
+            showVoiceGaps: windowState.showVoiceGaps
+            extendOnWriteAdvance: windowState.extendOnWriteAdvance
             dimInactiveVoices: windowState.dimInactiveVoices
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).

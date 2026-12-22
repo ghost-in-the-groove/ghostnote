@@ -4901,6 +4901,61 @@
         <source>Page heading</source>
         <translation>Encabezado de página</translation>
     </message>
+    <message>
+        <source>Repeat selection…</source>
+        <translation>Repetir selección…</translation>
+    </message>
+    <message>
+        <source>Duplicate last measure…</source>
+        <translation>Duplicar último compás…</translation>
+    </message>
+    <message>
+        <source>Name section…</source>
+        <translation>Nombrar sección…</translation>
+    </message>
+</context>
+<context>
+    <name>MeasureBatchDialog</name>
+    <message>
+        <source>Too many measures. Reduce the count.</source>
+        <translation>Demasiados compases. Reduce la cantidad.</translation>
+    </message>
+    <message>
+        <source>Measures after insertion: %1</source>
+        <translation>Compases tras insertar: %1</translation>
+    </message>
+    <message>
+        <source>Creates editable copies on every track without repeat signs.</source>
+        <translation>Crea copias editables en todas las pistas sin signos de repetición.</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>Copias</translation>
+    </message>
+    <message>
+        <source>Empty measures</source>
+        <translation>Compases vacíos</translation>
+    </message>
+    <message>
+        <source>Repeat measures %1–%2</source>
+        <translation>Repetir compases %1–%2</translation>
+    </message>
+    <message>
+        <source>Duplicate last measure</source>
+        <translation>Duplicar último compás</translation>
+    </message>
+    <message>
+        <source>Insert after measure %1</source>
+        <translation>Insertar después del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert before measure %1</source>
+        <translation>Insertar antes del compás %1</translation>
+    </message>
+    <message>
+        <source>Insert measures</source>
+        <translation>Insertar compases</translation>
+    </message>
 </context>
 <context>
     <name>MeasurePopup</name>
@@ -5371,6 +5426,18 @@
     <message>
         <source>Delete</source>
         <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>Insert several measures</source>
+        <translation>Insertar varios compases</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Más…</translation>
+    </message>
+    <message>
+        <source>Name selected passage…</source>
+        <translation>Nombrar pasaje seleccionado…</translation>
     </message>
 </context>
 <context>
@@ -6703,6 +6770,30 @@
     <message>
         <source>Show separate pages or one continuous sheet.</source>
         <translation>Muestra páginas separadas o una hoja continua.</translation>
+    </message>
+    <message>
+        <source>Press Right on the last beat of a complete song to add one measure.</source>
+        <translation>Pulsa Derecha en el último pulso del compás final completo para añadir un compás.</translation>
+    </message>
+    <message>
+        <source>Extend song in Write</source>
+        <translation>Ampliar canción al escribir</translation>
+    </message>
+    <message>
+        <source>Mark the remaining time of incomplete voices on the score.</source>
+        <translation>Marca el tiempo que falta en las voces incompletas de la partitura.</translation>
+    </message>
+    <message>
+        <source>Show voice gaps</source>
+        <translation>Mostrar huecos de voz</translation>
+    </message>
+    <message>
+        <source>Press Right in the empty slot after a beat to complete this voice with rests.</source>
+        <translation>Pulsa Derecha en el hueco tras el último pulso para completar la voz con silencios.</translation>
+    </message>
+    <message>
+        <source>Fill gaps in Write</source>
+        <translation>Completar huecos al escribir</translation>
     </message>
 </context>
 <context>
@@ -8889,6 +8980,37 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Add measure</source>
+        <translation>Añadir compás</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests</source>
+        <translation>Completar %1 en la voz %2 con silencios</translation>
+    </message>
+</context>
+<context>
+    <name>SectionPassageDialog</name>
+    <message>
+        <source>Replace “%1”</source>
+        <translation>Sustituir «%1»</translation>
+    </message>
+    <message>
+        <source>These sections in the selection keep their boundaries: %1</source>
+        <translation>Estas secciones de la selección conservan sus límites: %1</translation>
+    </message>
+    <message>
+        <source>Intro, Verse, Chorus…</source>
+        <translation>Intro, estrofa, estribillo…</translation>
+    </message>
+    <message>
+        <source>Section span: measures %1–%2</source>
+        <translation>Sección desde el compás %1 hasta el %2</translation>
+    </message>
+    <message>
+        <source>Name section</source>
+        <translation>Nombrar sección</translation>
     </message>
 </context>
 <context>
@@ -15640,6 +15762,14 @@
     <message>
         <source>Use the drum lanes to enter hits instead of note names.</source>
         <translation>Usa las filas de batería para introducir golpes en lugar de nombres de notas.</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests and add one measure?</source>
+        <translation>¿Completar %1 en la voz %2 con silencios y añadir un compás?</translation>
+    </message>
+    <message>
+        <source>Fill %1 in voice %2 with rests?</source>
+        <translation>¿Completar %1 en la voz %2 con silencios?</translation>
     </message>
 </context>
 <context>

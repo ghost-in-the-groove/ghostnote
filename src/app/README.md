@@ -520,3 +520,13 @@ SE-10. A barline previews and commits its own spacing without changing the selec
 SE-11. Pinch and Ctrl+wheel use paper coordinates independent of page gaps. The middle mouse button pans without writing music.
 
 SE-12. Double-click a heading or use Edit > Page heading to add an empty field. Shift+Enter inserts a line, Enter applies and Escape cancels. Page layout and PDF share the printed lines.
+
+SE-13. Write offers Add measure on the final beat. Right can append one measure when enabled in Preferences. Escape dismisses the target and a held key cannot grow the song.
+
+SE-14. Show voice gaps controls the patterned overlay and its numbered edges. The preference persists across sessions without changing the song or its print layout.
+
+SE-15. Click the numbered badge to fill just its voice. With Fill gaps in Write enabled, Right at the free slot fills the gap. A preview at the end confirms filling and optional extension as one undo step.
+
+SE-16. Insert measures shows a bounded count and resulting total before an edit. Choose either side, duplicate the final measure or repeat a selection on all tracks. The single measure shortcuts remain in the measure panel.
+
+SE-17. Name section previews the actual start and end, preserves interior boundaries and asks before replacing a name. Cancelling leaves the selected passage intact.

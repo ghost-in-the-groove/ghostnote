@@ -470,6 +470,9 @@ TEST_CASE("Preferences dialog: resetting one option persists without altering un
         CHECK_FALSE(updates.checkAtStart());
         CHECK_FALSE(song.score.modified());
 
+        CHECK(state.showVoiceGaps());
+        state.setShowVoiceGaps(false);
+        state.setExtendOnWriteAdvance(true);
         state.save();
         REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
         REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
@@ -480,6 +483,8 @@ TEST_CASE("Preferences dialog: resetting one option persists without altering un
     restartedState.setSettingsFile(iniFile);
     restartedState.setRemember(true);
     CHECK(restartedState.secondDigit() == 700);
+    CHECK_FALSE(restartedState.showVoiceGaps());
+    CHECK(restartedState.extendOnWriteAdvance());
     CHECK_FALSE(restartedState.dimInactiveVoices());
     CHECK(restartedState.interfaceScale() == 120);
     CHECK(restartedState.continuous());

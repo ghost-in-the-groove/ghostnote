@@ -70,11 +70,15 @@ Item {
             }
         }
     }
-    ToolTip {
-        visible: root.dragging && !!root.preview.label
-        text: root.preview.label ?? ""
-        x: Math.max(0, root.end.x - 24)
-        y: Math.max(0, root.end.y - 56)
+    Loader {
+        active: root.dragging && !!root.preview.label
+        sourceComponent: ToolTip {
+            parent: root
+            visible: true
+            text: root.preview.label ?? ""
+            x: Math.max(0, root.end.x - 24)
+            y: Math.max(0, root.end.y - 56)
+        }
     }
 
     function begin(at: point, keys: int, mouse: bool) {

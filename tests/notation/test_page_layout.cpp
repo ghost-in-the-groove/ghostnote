@@ -303,6 +303,7 @@ TEST_CASE("Page layout: the first page shows the title and credits", "[notation]
     song.info().artist = "The Examples";
     song.info().music = "A. Composer";
     PageLayoutOptions options = narrow();
+    options.height = 100.0;
     options.credits = true;
     const auto all = pages(song, options);
     const DisplayList& page = all.front();
@@ -678,6 +679,48 @@ static_assert(sizeof(ghostnote::notation::PolygonItem) ==
 static_assert(sizeof(TextItem) <= 72);
 static_assert(sizeof(ghostnote::notation::PolygonItem) == 32);
 #endif
+
+TEST_CASE("Page layout: an endless page has its heading on one line", "[notation]") {
+    Song song = quarters(8);
+    song.info().title = "Night Train";
+    song.info().subtitle = "Live";
+    song.info().artist = "Us";
+    song.info().words = "A. Poet";
+    song.info().music = "B";
+    PageLayoutOptions options = narrow();
+    options.width = 90.0;
+    options.credits = true;
+    const DisplayList page = pages(song, options).front();
+    const auto credits = textsWithRole(page, Role::Credit);
+    std::vector<std::string> found;
+    for (std::size_t i = 0; i < credits.size(); ++i) {
+        found.push_back(credits[i].text);
+        CHECK(credits[i].origin.y == credits[0].origin.y);
+        CHECK(credits[i].origin.y < page.systems.front().top);
+        if (i > 0) { // in the order of the fields, clear of each other
+            CHECK(credits[i].origin.x >
+                  credits[i - 1].origin.x + ghostnote::notation::textWidth(credits[i - 1]) + 1.0);
+        }
+    }
+    CHECK(found ==
+          std::vector<std::string>{"Night Train", "Live", "Us", "Words by A. Poet", "Music by B"});
+    CHECK_THAT(credits.front().origin.x, WithinAbs(options.margin, kEpsilon));
+    CHECK_THAT(credits.back().origin.x + ghostnote::notation::textWidth(credits.back()),
+               WithinAbs(options.width - options.margin, kEpsilon));
+
+    // The music starts higher than on a page of paper, whose heading stays.
+    PageLayoutOptions paper = options;
+    paper.height = 100.0;
+    const DisplayList printed = pages(song, paper).front();
+    CHECK(page.systems.front().top < printed.systems.front().top - 5.0);
+    CHECK_THAT(textsWithRole(printed, Role::Credit).front().origin.x, WithinAbs(45.0, kEpsilon));
+
+    // Too long for one line: as on paper.
+    song.info().subtitle = std::string(80, 'n');
+    const auto wide = textsWithRole(pages(song, options).front(), Role::Credit);
+    REQUIRE(wide.size() == 5);
+    CHECK(wide[1].origin.y > wide[0].origin.y);
+}
 
 TEST_CASE("notation.credit lines leave the score below the longest column") {
     Song song = quarters(8);

@@ -47,6 +47,10 @@ constexpr double kArtistSize = 2.4;
 constexpr double kCreditSize = 1.8;   // words, music, copyright and page numbers
 constexpr double kCreditGap = 0.7;    // between lines of credits
 constexpr double kCreditsBelow = 3.0; // between the credits and the first system
+// The heading of an endless page, which is read on a screen: one line.
+constexpr double kLineTitleSize = 2.8;
+constexpr double kLineGap = 1.4; // between its texts
+constexpr double kLineTop = 3.0; // over it, at most the margin
 
 // A system: measures [first, last) of the laid out range, at `stretch`.
 struct Line {
@@ -250,10 +254,68 @@ TextItem creditText(std::string text, Point origin, double size, TextAlign align
     return item;
 }
 
+// The credits of an endless page on one line, so that the music starts near the
+// top of the screen: the title, the subtitle and the artist from the left, who
+// wrote it at the right. Returns where they end; nullopt, adding nothing, when
+// one of them has several lines or they do not fit.
+std::optional<double> addHeadingLine(DisplayList& page, const core::SongInfo& info,
+                                     const PageLayoutOptions& options, std::size_t measure) {
+    struct Part {
+        std::string text;
+        double size = kCreditSize;
+        double width = 0.0;
+    };
+    std::array<Part, 5> parts{{{.text = info.title, .size = kLineTitleSize},
+                               {.text = info.subtitle},
+                               {.text = info.artist},
+                               {.text = info.words.empty() ? "" : "Words by " + info.words},
+                               {.text = info.music.empty() ? "" : "Music by " + info.music}}};
+    double room = options.width - 2 * options.margin;
+    bool any = false;
+    double right = options.width - options.margin; // where the authors start
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        Part& part = parts.at(i);
+        if (part.text.empty()) {
+            continue;
+        }
+        if (part.text.find_first_of("\r\n") != std::string::npos) {
+            return std::nullopt;
+        }
+        part.width = textWidth(part.text, part.size);
+        room -= part.width + (any ? kLineGap : 0.0);
+        right -= i < 3 ? 0.0 : part.width + (i == 3 && !info.music.empty() ? kLineGap : 0.0);
+        any = true;
+    }
+    if (!any) {
+        return options.margin;
+    }
+    if (room < 0.0) {
+        return std::nullopt;
+    }
+    const double y = std::min(options.margin, kLineTop) + detail::kTextAscent * kLineTitleSize;
+    double x = options.margin;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        Part& part = parts.at(i);
+        x = i == 3 ? right : x;
+        if (!part.text.empty()) {
+            page.texts.push_back(
+                creditText(std::move(part.text), {x, y}, part.size, TextAlign::Left, measure));
+            x += part.width + kLineGap;
+        }
+    }
+    return y + detail::kTextDescent * kLineTitleSize + kCreditsBelow;
+}
+
 // Title, subtitle and artist centred at the top of the first page, words by on
-// the left and music by on the right under them. Returns where they end.
+// the left and music by on the right under them; on one line for an endless
+// page. Returns where they end.
 double addCredits(DisplayList& page, const core::SongInfo& info, const PageLayoutOptions& options,
                   std::size_t measure) {
+    if (options.height == 0.0) {
+        if (const auto end = addHeadingLine(page, info, options, measure)) {
+            return *end;
+        }
+    }
     double y = options.margin;
     double below = 0.0; // descent of the line above
     bool any = false;

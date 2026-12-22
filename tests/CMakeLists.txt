@@ -520,6 +520,10 @@ if(TARGET ghostnote)
   set_tests_properties(app.language_unknown PROPERTIES
     PASS_REGULAR_EXPRESSION "no translation for language \"xx\"")
 
+  # These three go through every step of the window: 34 s alone in a debug
+  # build, and over a minute beside the rest of the suite.
+  set_tests_properties(app.smoke app.smoke_tuner app.smoke_spanish PROPERTIES TIMEOUT 150)
+
   # Each theme (ADR-0288): the window loads in it with no QML warning, and a
   # song's pages are painted in its colours in every view. A theme added to
   # themes.cpp is added here.

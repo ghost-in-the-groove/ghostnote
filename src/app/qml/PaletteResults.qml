@@ -76,10 +76,8 @@ Column {
             readonly property bool active: symbol.form === modelData.form
                                            && (modelData.amount === 0 || symbol.amount === modelData.amount)
             readonly property bool pointed: index === root.cursor
-            readonly property string refusal: {
-                root.panel.present;
-                return root.panel.refusal(symbol.id, modelData.form);
-            }
+            readonly property string refusal: root.panel.revision >= 0
+                                              ? root.panel.refusal(symbol.id, modelData.form) : ""
             readonly property string formName: symbol.formName(modelData.form)
             readonly property color paper: pointed || active
                                            ? Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.15))

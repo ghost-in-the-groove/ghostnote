@@ -126,9 +126,16 @@ ApplicationWindow {
         Accessible.role: Accessible.Separator
         Accessible.name: qsTr("Width of the note effects")
         Accessible.focusable: keyed
-        Keys.onPressed: event => {
+        /// The width `event`'s key takes the dock to, 0 for another key.
+        function widthAfter(event: var): int {
             const other = grows > 0 ? rightDock : leftDock;
-            const next = keyed ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
+            return keyed && event.modifiers === Qt.NoModifier
+                    ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
+        }
+        // Home, which stops the player elsewhere, is the edge's here.
+        Keys.onShortcutOverride: event => event.accepted = widthAfter(event) > 0
+        Keys.onPressed: event => {
+            const next = widthAfter(event);
             if (next > 0) {
                 panelLayout.noteEffects.width = next;
                 event.accepted = true;

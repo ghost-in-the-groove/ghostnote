@@ -18,14 +18,9 @@ Rectangle {
 
     readonly property bool active: symbol !== null && symbol.form === form
     // Read again whenever the caret's note changes.
-    readonly property string refusal: {
-        panel.present;
-        return symbol ? panel.refusal(symbol.id, form) : "";
-    }
-    readonly property string replaced: {
-        panel.present;
-        return symbol && refusal.length === 0 ? panel.replaced(symbol.id, form) : "";
-    }
+    readonly property string refusal: panel.revision >= 0 && symbol ? panel.refusal(symbol.id, form) : ""
+    readonly property string replaced: panel.revision >= 0 && symbol && refusal.length === 0
+                                       ? panel.replaced(symbol.id, form) : ""
     readonly property int far: !symbol || !symbol.adjustable || form === "custom" ? 0
                                : amount > 0 ? amount : symbol.amount
     readonly property bool pinned: symbol !== null && panel.pinned.indexOf(symbol.id) >= 0

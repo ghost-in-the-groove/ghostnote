@@ -16,10 +16,7 @@ Column {
     readonly property bool down: symbol.id === "whammy"
     readonly property bool active: symbol.form.length > 0
     /// The curve of the score, and what it is while a point is dragged.
-    readonly property var written: {
-        void panel.revision;
-        return panel.curve(symbol.id);
-    }
+    readonly property var written: panel.revision >= 0 ? panel.curve(symbol.id) : []
     property var drawn: null
     readonly property var points: drawn ?? written
 
@@ -295,6 +292,7 @@ Column {
             property real pressX: 0
             property real pressY: 0
             property bool adding: false
+            property bool added: false
             property bool out: false
 
             anchors.fill: parent
@@ -370,12 +368,20 @@ Column {
                 const curve = root.drawn;
                 const at = index;
                 const kept = !out;
+                added = adding;
                 from = null;
                 if (!curve)
                     return;
                 root.write(curve);
                 if (kept)
                     handles.itemAt(at)?.forceActiveFocus(Qt.MouseFocusReason);
+            }
+            // Not the point its first click has just added. Handled here: a
+            // handler of the point's own lets the list take a drag over.
+            onDoubleClicked: event => {
+                const at = near(event.x, event.y);
+                if (!added && at >= 0)
+                    root.drop(at);
             }
             onCanceled: {
                 from = null;
@@ -390,8 +396,6 @@ Column {
             model: root.points.length
 
             Rectangle {
-                id: handle
-
                 required property int index
                 readonly property var at: root.points[index] ?? ({
                         at: 0,
@@ -448,9 +452,6 @@ Column {
                     point.cents = Math.max(0, Math.min(root.most, point.cents + far));
                     if (curve.some(other => other.cents > 0))
                         root.write(curve);
-                }
-                TapHandler {
-                    onDoubleTapped: root.drop(handle.index)
                 }
             }
         }

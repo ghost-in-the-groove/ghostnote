@@ -28,7 +28,11 @@ using core::NoteValue;
 using notation::DisplayList;
 using notation::Role;
 
-constexpr std::size_t kShown = 1; // the measure shown: the one before is for ties and similes
+// The measure shown, with what the symbol needs before it: a sign for two
+// measures repeats two.
+std::size_t shownMeasure(Symbol symbol, std::string_view form) {
+    return symbol == Symbol::Simile && form == "2" ? 2 : 1;
+}
 
 bool isFretted(SymbolPlayer player) {
     return player == SymbolPlayer::Guitar || player == SymbolPlayer::Bass;
@@ -244,7 +248,8 @@ core::Song panelSong(Symbol symbol, std::string_view form, int amount, SymbolPla
     constexpr std::array<int, kSymbolPlayerCount> kPrograms{25, 33, 0, 40, 73, 52, 0};
     const bool drums = player == SymbolPlayer::Drums;
     core::Song song;
-    song.appendMeasures(3);
+    const std::size_t shown = shownMeasure(symbol, form);
+    song.appendMeasures(shown + 2);
     core::Instrument instrument{.name = "", .midiProgram = 0};
     instrument.kind = drums                          ? core::InstrumentKind::Percussion
                       : isFretted(player)            ? core::InstrumentKind::Fretted
@@ -266,23 +271,33 @@ core::Song panelSong(Symbol symbol, std::string_view form, int amount, SymbolPla
             beat.notes.clear();
         }
     }
-    song.track(0).staff(0).measure(kShown).voices[0].beats = std::move(made.beats);
+    song.track(0).staff(0).measure(shown).voices[0].beats = std::move(made.beats);
     const auto run = [&song](core::Entry entry) {
         if (entry.command) {
             entry.command->apply(song);
         }
     };
-    core::Caret caret{.measure = kShown};
+    core::Caret caret{.measure = shown};
     caret.string = isFretted(player) ? 2 : 1;
     // Read anew each time: an edit writes the measure again.
-    const auto beats = [&song]() -> const std::vector<Beat>& {
-        return song.track(0).staff(0).measure(kShown).voices[0].beats;
+    const auto beats = [&song, shown]() -> const std::vector<Beat>& {
+        return song.track(0).staff(0).measure(shown).voices[0].beats;
     };
     if (drums && !measure) {
         for (caret.beat = 0; caret.beat < beats().size(); ++caret.beat) {
             run(core::enterDrum(song, caret, beats()[caret.beat].duration, drumFor(symbol, form),
                                 false));
         }
+    }
+    if (symbol == Symbol::Dynamic) {
+        // Only a change of loudness is written: the measure before is played otherwise.
+        std::vector<Beat> before = beats();
+        for (Beat& beat : before) {
+            for (Note& note : beat.notes) {
+                note.effects.dynamic = form == "p" ? core::Dynamic::F : core::Dynamic::P;
+            }
+        }
+        song.track(0).staff(0).measure(shown - 1).voices[0].beats = std::move(before);
     }
     for (caret.beat = made.first; caret.beat <= made.last; ++caret.beat) {
         if (drums && !measure) {
@@ -320,7 +335,8 @@ PanelSample panelSample(Symbol symbol, std::string_view form, int amount, Symbol
         }
     }
     const bool ofMeasure = symbolEntry(symbol, player).scope == SymbolScope::Measure;
-    const notation::MeasureBox& box = list.measures.at(kShown);
+    const std::size_t measureShown = shownMeasure(symbol, form);
+    const notation::MeasureBox& box = list.measures.at(measureShown);
     const double boxRight = box.x + box.width;
     // A barline belongs to the measure it closes, a repeat that opens one is
     // drawn where the measure starts.
@@ -338,7 +354,7 @@ PanelSample panelSample(Symbol symbol, std::string_view form, int amount, Symbol
         case Role::Repeat:
             return ofMeasure && x > box.x - 2.0 && x < boxRight + 2.0;
         default:
-            return measure == kShown;
+            return measure == measureShown;
         }
     };
     // The bar a measure's symbol is on: the others are only its measure.

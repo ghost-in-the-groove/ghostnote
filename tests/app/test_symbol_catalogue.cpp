@@ -177,12 +177,23 @@ TEST_CASE("symbol catalogue: what cannot be together takes the other's place, an
     const CaretSymbols bent = played.symbols();
     CHECK(bent.mark(Symbol::Bend).amount == 200);
     CHECK(bent.refusal(Symbol::Slide, "legato").isEmpty());
-    const auto gone = bent.replaced(Symbol::Slide, "legato");
-    REQUIRE(gone);
-    CHECK(gone->symbol == Symbol::Bend);
+    // A bent note may slide on to the next: both stay.
+    CHECK_FALSE(bent.replaced(Symbol::Slide, "legato"));
     make(played.song, bent.put(Symbol::Slide, "legato"));
-    CHECK_FALSE(played.symbols().mark(Symbol::Bend));
+    CHECK(played.symbols().mark(Symbol::Bend));
     CHECK(played.symbols().mark(Symbol::Slide));
+
+    // Two ornaments would not.
+    const auto on = [](Symbol symbol) {
+        return symbolEntry(symbol, SymbolPlayer::Guitar).forms.front().id;
+    };
+    make(played.song, played.symbols().put(Symbol::Trill, on(Symbol::Trill), 0));
+    const auto gone = played.symbols().replaced(Symbol::Mordent, on(Symbol::Mordent));
+    REQUIRE(gone);
+    CHECK(gone->symbol == Symbol::Trill);
+    make(played.song, played.symbols().put(Symbol::Mordent, on(Symbol::Mordent), 0));
+    CHECK_FALSE(played.symbols().mark(Symbol::Trill));
+    CHECK(played.symbols().mark(Symbol::Mordent));
 
     // Another form of the same symbol is what goes, too.
     const auto other = played.symbols().replaced(Symbol::Slide, "shift");

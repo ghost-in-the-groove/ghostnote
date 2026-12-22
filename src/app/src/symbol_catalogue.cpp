@@ -555,8 +555,12 @@ QString CaretSymbols::refusal(Symbol symbol, std::string_view form) const {
         if (caret_.measure == 0) {
             return said(first);
         }
-        return form == "2" && caret_.measure < 2
-                   ? said(QT_TRANSLATE_NOOP("EffectsPalette", "It needs two measures before it."))
+        if (form == "2" && caret_.measure < 2) {
+            return said(QT_TRANSLATE_NOOP("EffectsPalette", "It needs two measures before it."));
+        }
+        return form == "2" && caret_.measure + 2 > song_.measureCount()
+                   ? said(QT_TRANSLATE_NOOP("EffectsPalette",
+                                            "It takes two measures and this is the last."))
                    : QString();
     case Symbol::SystemBreak:
     case Symbol::PageBreak:

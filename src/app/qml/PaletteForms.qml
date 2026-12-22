@@ -41,11 +41,8 @@ Column {
                 required property var modelData
                 readonly property bool active: root.symbol.form === modelData.id
                 // Read again whenever what the note has changes.
-                readonly property string refusal: {
-                    root.symbol.form;
-                    root.panel.present;
-                    return root.panel.refusal(root.symbol.id, modelData.id);
-                }
+                readonly property string refusal: root.panel.revision >= 0
+                                                  ? root.panel.refusal(root.symbol.id, modelData.id) : ""
                 readonly property color paper: active
                                                ? Qt.tint(Theme.surface, Qt.alpha(Theme.accentInk, 0.15))
                                                : Theme.surface

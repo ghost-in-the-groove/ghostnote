@@ -37,11 +37,10 @@ Item {
         readonly property bool active: symbol !== null && symbol.form.length > 0
                                        && (kind === "more" || (kind === "amount" ? symbol.amount === amount
                                                                                  : symbol.form === form))
-        readonly property bool refused: {
-            root.panel.present;
-            return kind === "semitone" ? !(step > 0 ? root.panel.canRaise : root.panel.canLower)
-                 : kind === "form" && !active && root.panel.refusal(symbol.id, form).length > 0;
-        }
+        readonly property bool refused: kind === "semitone"
+                                        ? !(step > 0 ? root.panel.canRaise : root.panel.canLower)
+                                        : kind === "form" && !active && root.panel.revision >= 0
+                                          && root.panel.refusal(symbol.id, form).length > 0
         readonly property string says: kind === "semitone"
                                        ? (step > 0 ? qsTranslate("EffectsPalette", "Up a semitone")
                                                    : qsTranslate("EffectsPalette", "Down a semitone"))

@@ -310,13 +310,14 @@ struct TabRegion {
     const char* name;
     bool bar;
 };
-constexpr std::array<TabRegion, 12> kTabRegions = {{
+constexpr std::array<TabRegion, 13> kTabRegions = {{
     {"commandBar", true},
     {"songString", true},
     {"toolRow", true},
     {"songTabs", true},
     {"leftPanelRail", false},
     {"effectsPanel", false},
+    {"leftDockEdge", false},
     {"scoreView", false},
     {"songPane", false},
     {"tunerPane", false},
@@ -1454,8 +1455,20 @@ void Startup::queueSymbolPanel() {
             QMetaObject::invokeMethod(button, "clicked");
         }
     };
-    steps_.emplace_back([this, click] {
-        effectsPanel_->setProperty("opened", true);
+    steps_.emplace_back([this, check] {
+        auto* layout = window_->findChild<PanelLayout*>();
+        check(layout != nullptr, "no layout of the panels");
+        if (layout != nullptr) {
+            layout->show(QStringLiteral("note-effects"));
+        }
+        return false;
+    });
+    // A guitar: the song has other instruments by now, without bends.
+    steps_.emplace_back([this] {
+        score_->newSong(QStringLiteral("electric-guitar"));
+        return true;
+    });
+    steps_.emplace_back([click] {
         click("view-cards");
         return false;
     });
@@ -1470,6 +1483,10 @@ void Startup::queueSymbolPanel() {
     steps_.emplace_back([check, item, click, card] {
         const QQuickItem* tie = item("symbol-tie");
         check(tie != nullptr && tie->width() > 2.0 * *card, "the list shows cards");
+        click("group-pitch"); // its cards are made once it comes near
+        return false;
+    });
+    steps_.emplace_back([click] {
         click("forms-bend");
         return false;
     });
@@ -1498,23 +1515,25 @@ void Startup::queueSymbolPanel() {
         }
         return false;
     });
-    steps_.emplace_back([this, check] {
-        auto* panel = qobject_cast<QQuickItem*>(effectsPanel_.data());
+    steps_.emplace_back([this, check, item] {
+        const QQuickItem* panel = item("effectsPanel");
         // Once it has slid to its first stop: Home made it narrower.
-        const double full = effectsPanel_->property("fullWidth").toDouble();
-        if (panel == nullptr || effectsPanel_->property("strip").toBool()) {
+        if (panel == nullptr || panel->property("strip").toBool()) {
             check(false, "Home closed it to its strip");
-        } else if (panel->width() >= full) {
+        } else if (panel->width() >= panel->property("fullWidth").toDouble()) {
             again_ = true;
+            againWhy_ = QStringLiteral("Home does not narrow the symbols");
             return false;
         }
         pressKey(Qt::Key_Return);
         return false;
     });
-    steps_.emplace_back([this] {
+    steps_.emplace_back([this, item] {
         // Return closes it to its strip.
-        if (!effectsPanel_->property("strip").toBool()) {
+        if (const QQuickItem* panel = item("effectsPanel");
+            panel != nullptr && !panel->property("strip").toBool()) {
             again_ = true;
+            againWhy_ = QStringLiteral("Enter does not close the symbols to their strip");
             return false;
         }
         if (auto* layout = window_->findChild<PanelLayout*>()) {

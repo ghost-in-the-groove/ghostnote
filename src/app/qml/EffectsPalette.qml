@@ -463,6 +463,7 @@ Rectangle {
             PaletteNote {
                 id: note
 
+                objectName: "symbolNote"
                 x: 12
                 y: head.y + head.height + 6
                 width: parent.width - 24
@@ -543,6 +544,29 @@ Rectangle {
                 onContentHeightChanged: Qt.callLater(body.spy)
                 onMovementStarted: body.asked = -1
 
+                HoverHandler { id: overList }
+
+                // A symbol put on can give the note's line one row more, which
+                // moves the list down: it scrolls by as much, so that the card
+                // stays under the pointer, and back when that row goes.
+                property real lent: 0
+
+                Connections {
+                    target: note
+                    property real was: 0
+
+                    function onHeightChanged() {
+                        const by = was > 0 && note.height > 0 ? note.height - was : 0;
+                        was = note.height;
+                        const moved = by > 0 ? (overList.hovered && flick.contentHeight - flick.height > by ? by : 0)
+                                    : by < 0 ? -Math.min(-by, flick.lent, Math.max(0, flick.contentY)) : 0;
+                        if (moved !== 0) {
+                            flick.lent += moved;
+                            flick.contentY += moved;
+                        }
+                    }
+                    Component.onCompleted: was = note.height
+                }
                 // The list scrolls by itself: this only hears it.
                 WheelHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

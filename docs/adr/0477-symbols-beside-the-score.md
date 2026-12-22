@@ -13,7 +13,7 @@ with a sign, in groups that fold. Three things were hard:
 - **Knowing which one it is.** A slide has six forms and a bend five. A name does
   not say what a mark does or how the score will write it.
 - **Knowing whether it can go there.** A tile that did nothing on a rest looked
-  like one that did. Nothing said that a slide takes the place of a bend.
+  like one that did. Nothing said that a hammer-on takes the place of a slide.
 
 It also offered a drummer the same tiles as a guitarist, less a few.
 
@@ -42,7 +42,9 @@ is shown among the note's own, to be taken off.
 **Three ways to see them:** cards with a drawing and a name, a list, and all at
 a glance: signs alone, a family on each row, short bars between the kinds of a
 family. The first two have an index of the groups and what the note has over
-them, and under them what the symbol pointed at is and does.
+them, and under them what the symbol pointed at is and does. When what the note
+has takes one more row, the list scrolls by as much: the card just pressed stays
+under the pointer, and a second press takes its symbol off.
 
 **The drawings are the score's.** A card shows two or three notes written on the
 player's own staff, with the symbol put on by the catalogue's own edit, laid out

@@ -1254,7 +1254,7 @@ public:
     Q_INVOKABLE QVariantMap pickGuitarSymbol(int index, double x, double y);
     /// Where the symbols of the note at the caret are taken hold of on page
     /// caretPage() (notation::symbolHandles()); none while the pages are behind
-    /// the song.
+    /// the song or show one tried out.
     [[nodiscard]] std::vector<notation::SymbolHandle> caretHandles() const;
     /// The beat of the caret's voice and string a click at (x, y) on page
     /// `index` would pick, the caret staying; none away from every measure.

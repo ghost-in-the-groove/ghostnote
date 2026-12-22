@@ -221,6 +221,7 @@ TEST_CASE("symbol panel: a symbol shows on the score before it is put on, and le
     REQUIRE(test.song.laidOut());
     CHECK(score.tryingOut());
     CHECK(triedMarks(score) > 0);
+    CHECK(score.caretHandles().empty()); // nothing to take hold of yet
     CHECK(*score.song() == edited);
     CHECK(score.undoName() == undo);
     CHECK(test.at("vibrato").form().isEmpty());

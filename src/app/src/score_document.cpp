@@ -3319,8 +3319,9 @@ QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
 
 std::vector<notation::SymbolHandle> ScoreDocument::caretHandles() const {
     const notation::EngravingFont* font = musicMetrics();
-    if (busy() || !document_ || !hasCaret(document_->song()) || !pages_ || !pagesSong() ||
-        font == nullptr || caretPage() < 0 || caretPage() >= static_cast<int>(pages_->size())) {
+    if (busy() || tryingOut() || !document_ || !hasCaret(document_->song()) || !pages_ ||
+        !pagesSong() || font == nullptr || caretPage() < 0 ||
+        caretPage() >= static_cast<int>(pages_->size())) {
         return {};
     }
     return notation::symbolHandles(*(*pages_)[static_cast<std::size_t>(caretPage())], *pagesSong(),

@@ -276,6 +276,9 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// The finger that plucks the caret's notes ("Change plucking finger",
 /// ADR-0093). Refused (NeedsStrings) on a staff without strings.
 [[nodiscard]] Entry setPluck(const Song& song, const Caret& caret, Finger finger);
+/// The hand that strikes the caret's notes ("Change sticking", ADR-0478).
+/// Refused (NeedsDrums) on a staff that is not of drums.
+[[nodiscard]] Entry setSticking(const Song& song, const Caret& caret, Sticking sticking);
 /// A harmonic of `kind`, or none ("Change harmonic"): a natural harmonic at the
 /// note's fret, the others an octave above the fretted note. Refused for a
 /// harmonic on a staff without strings (NeedsStrings) and for a natural one at
@@ -307,6 +310,11 @@ template <typename Value>
     return setBeatEffects(song, caret, effects);
 }
 
+/// How the caret's chord is spread over its strings (ADR-0478): which way, by
+/// what movement and when. No way takes the style and the timing with it.
+[[nodiscard]] Entry setStrum(const Song& song, const Caret& caret, Strum way, StrumStyle style,
+                             StrumTiming timing = {});
+
 /// Grace note entry (ADR-0079): adds a grace note `semitones` from the caret's
 /// note after the grace notes leading into its beat, `duration` long and
 /// played before the beat or, with `onBeat`, on it, as one undo step ("Add
@@ -319,6 +327,12 @@ template <typename Value>
 /// neck (OffTheNeck) or MIDI 0..127 (OutOfRange).
 [[nodiscard]] Entry addGraceNote(const Song& song, const Caret& caret, int semitones,
                                  Duration duration, bool onBeat);
+
+/// Gives the caret's beat `count` grace notes, each as addGraceNote() makes it,
+/// in place of those it has, as one undo step ("Add grace note", ADR-0478): one
+/// before a drum stroke is a flam, two a drag. Refused as addGraceNote() is.
+[[nodiscard]] Entry setGraceNotes(const Song& song, const Caret& caret, std::size_t count,
+                                  int semitones, Duration duration, bool onBeat);
 
 /// Removes the grace notes leading into the caret's beat, as one undo step
 /// ("Remove grace notes"); nothing changes when it has none.

@@ -25,13 +25,15 @@ struct PitchPoint {
 
 /// How a note's pitch moves over its `length` seconds (ADR-0023), as
 /// playback sounds it and MIDI export writes it as pitch bend (ADR-0258): its
-/// bend, the whammy bar of its beat, vibrato at 5.5 Hz (20 cents either side
+/// bend, the whammy bar of its beat, vibrato, its own or the bar's (`bar`,
+/// ADR-0478), whichever is wider, at 5.5 Hz (20 cents either side
 /// when slight, 50 when wide), a slide in over its first tenth of a second and
 /// a slide out (`slideOut` cents, slideOutCents()) over its last fifth, each at
 /// most half the note. Points of a line in cents from its key, the pitch
 /// moving straight between them; empty when it does not move. `times` is
 /// scratch space, kept between calls.
-void pitchLine(const NoteEffects& effects, const BendCurve& whammy, double length, double slideOut,
+void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, double length,
+               double slideOut,
                std::vector<double>& times, std::vector<PitchPoint>& out);
 
 } // namespace ghostnote::core

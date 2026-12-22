@@ -47,6 +47,12 @@ static_assert(std::to_underlying(Ottava::None) == 0);
 static_assert(std::to_underlying(Pedal::None) == 0);
 static_assert(std::to_underlying(Breath::None) == 0);
 static_assert(std::to_underlying(Wah::None) == 0);
+static_assert(std::to_underlying(Sticking::None) == 0);
+static_assert(std::to_underlying(StrumStyle::Brush) == 0);
+static_assert(std::to_underlying(Fade::None) == 0);
+static_assert(std::to_underlying(Stress::None) == 0);
+static_assert(std::to_underlying(PickScrape::None) == 0);
+static_assert(std::to_underlying(Pizzicato::None) == 0);
 static_assert(std::to_underlying(VelocityMode::Dynamic) == 0);
 static_assert(sizeof(NoteTiming) == sizeof(std::uint32_t));
 
@@ -334,6 +340,7 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.ornament, Ornament::InvertedTurn)) |
         static_cast<unsigned>(!validEnum(fx.fingering, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
+        static_cast<unsigned>(!validEnum(fx.sticking, Sticking::Left)) |
         static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
         static_cast<unsigned>(!fx.velocity.isValid()) | static_cast<unsigned>(!fx.timing.isValid());
     if (bad != 0U) {
@@ -347,13 +354,20 @@ void checkNonDefaultBeatEffects(const Context& ctx, const BeatEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.strum, Strum::Up)) |
         static_cast<unsigned>(fx.tremoloPicking &&
                               !validEnum(*fx.tremoloPicking, NoteValue::HundredTwentyEighth)) |
-        static_cast<unsigned>(!validEnum(fx.bassTechnique, BassTechnique::Pop)) |
+        static_cast<unsigned>(!validEnum(fx.bassTechnique, BassTechnique::LeftTap)) |
         static_cast<unsigned>(!validEnum(fx.hairpin, Hairpin::Diminuendo)) |
         static_cast<unsigned>(!validEnum(fx.fermata, Fermata::Long)) |
         static_cast<unsigned>(!validEnum(fx.ottava, Ottava::QuindicesimaBassa)) |
         static_cast<unsigned>(!validEnum(fx.pedal, Pedal::Change)) |
         static_cast<unsigned>(!validEnum(fx.breath, Breath::Caesura)) |
-        static_cast<unsigned>(!validEnum(fx.wah, Wah::Closed));
+        static_cast<unsigned>(!validEnum(fx.wah, Wah::Closed)) |
+        static_cast<unsigned>(!fx.strumTiming.isValid()) |
+        static_cast<unsigned>(!validEnum(fx.strumStyle, StrumStyle::Rasgueado)) |
+        static_cast<unsigned>(!validEnum(fx.fade, Fade::Swell)) |
+        static_cast<unsigned>(!validEnum(fx.stress, Stress::Fortepiano)) |
+        static_cast<unsigned>(!validEnum(fx.pickScrape, PickScrape::Up)) |
+        static_cast<unsigned>(!validEnum(fx.pizzicato, Pizzicato::Arco)) |
+        static_cast<unsigned>(!validEnum(fx.barVibrato, Vibrato::Wide));
     if (bad != 0U) {
         failMsg(ctx, "has an unknown enum value");
     }
@@ -389,6 +403,7 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
         static_cast<unsigned>(std::to_underlying(fx.ornament)) |
         static_cast<unsigned>(std::to_underlying(fx.fingering)) |
         static_cast<unsigned>(std::to_underlying(fx.pluck)) |
+        static_cast<unsigned>(std::to_underlying(fx.sticking)) |
         static_cast<unsigned>(std::to_underlying(fx.trill.speed) ^
                               std::to_underlying(NoteValue::ThirtySecond)) |
         static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
@@ -462,7 +477,14 @@ inline void checkBeat(Context& ctx, const Beat& beat, int strings) {
                                 static_cast<unsigned>(std::to_underlying(fx.ottava)) |
                                 static_cast<unsigned>(std::to_underlying(fx.pedal)) |
                                 static_cast<unsigned>(std::to_underlying(fx.breath)) |
-                                static_cast<unsigned>(std::to_underlying(fx.wah));
+                                static_cast<unsigned>(std::to_underlying(fx.wah)) |
+                                static_cast<unsigned>(fx.strumTiming != StrumTiming{}) |
+                                static_cast<unsigned>(std::to_underlying(fx.strumStyle)) |
+                                static_cast<unsigned>(std::to_underlying(fx.fade)) |
+                                static_cast<unsigned>(std::to_underlying(fx.stress)) |
+                                static_cast<unsigned>(std::to_underlying(fx.pickScrape)) |
+                                static_cast<unsigned>(std::to_underlying(fx.pizzicato)) |
+                                static_cast<unsigned>(std::to_underlying(fx.barVibrato));
     if (nonDefault != 0U) {
         checkNonDefaultBeatEffects(ctx, fx);
     }

@@ -1184,6 +1184,15 @@ Entry setPluck(const Song& song, const Caret& at, Finger finger) {
                          [finger](Note& note) { note.effects.pluck = finger; });
 }
 
+Entry setSticking(const Song& song, const Caret& at, Sticking sticking) {
+    const Caret caret = clampCaret(song, at);
+    if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
+        return refuse(caret, Refusal::NeedsDrums);
+    }
+    return changeEffects(song, caret, std::string(edit_names::kChangeSticking),
+                         [sticking](Note& note) { note.effects.sticking = sticking; });
+}
+
 Entry setHarmonic(const Song& song, const Caret& at, HarmonicKind kind) {
     constexpr std::int16_t kOctave = 120; // tenths of a fret above the fretted note
     constexpr int kTenths = 10;
@@ -1235,12 +1244,27 @@ Entry setBeatEffects(const Song& song, const Caret& at, const BeatEffects& effec
         changed.ottava = kept.ottava;
         changed.pedal = kept.pedal;
         changed.wah = kept.wah;
+        changed.pizzicato = kept.pizzicato;
+    }
+    if (changed.strum == Strum::None) {
+        // How a strum goes means nothing without one.
+        changed.strumStyle = StrumStyle::Brush;
+        changed.strumTiming = {};
     }
     if (beat.effects == changed) {
         return rest && restEffects(effects) != effects ? missed(caret) : unchanged(caret);
     }
     beat.effects = changed;
     return replace(caret, std::move(content), std::string(edit_names::kChangeBeatEffects));
+}
+
+Entry setStrum(const Song& song, const Caret& caret, Strum way, StrumStyle style,
+               StrumTiming timing) {
+    BeatEffects effects = beatEffectsAt(song, caret);
+    effects.strum = way;
+    effects.strumStyle = style;
+    effects.strumTiming = timing;
+    return setBeatEffects(song, caret, effects);
 }
 
 BeatEffects beatEffectsAt(const Song& song, const Caret& at) {
@@ -1252,8 +1276,12 @@ BeatEffects beatEffectsAt(const Song& song, const Caret& at) {
     return beat.notes.empty() ? restEffects(beat.effects) : beat.effects;
 }
 
-Entry addGraceNote(const Song& song, const Caret& at, int semitones, Duration duration,
-                   bool onBeat) {
+namespace {
+
+// Puts `count` grace notes before the caret's beat, after those it has when `keep`
+// or in their place.
+Entry graceNotes(const Song& song, const Caret& at, int semitones, Duration duration, bool onBeat,
+                 std::size_t count, bool keep) {
     const Caret caret = clampCaret(song, at);
     if (onFreeSlot(song, caret)) {
         return missed(caret);
@@ -1288,9 +1316,27 @@ Entry addGraceNote(const Song& song, const Caret& at, int semitones, Duration du
         grace.pitch = key.spell(midi);
         grace.effects.dynamic = top.effects.dynamic;
     }
-    beat.graces.push_back(
-        Grace{.duration = duration, .notes = {std::move(grace)}, .onBeat = onBeat});
+    if (!keep) {
+        beat.graces.clear();
+    }
+    beat.graces.insert(beat.graces.end(), count,
+                       Grace{.duration = duration, .notes = {std::move(grace)}, .onBeat = onBeat});
+    if (!keep && beat.graces == voiceAt(song, caret).beats[caret.beat].graces) {
+        return unchanged(caret);
+    }
     return replace(caret, std::move(content), std::string(edit_names::kAddGraceNote));
+}
+
+} // namespace
+
+Entry addGraceNote(const Song& song, const Caret& at, int semitones, Duration duration,
+                   bool onBeat) {
+    return graceNotes(song, at, semitones, duration, onBeat, 1, true);
+}
+
+Entry setGraceNotes(const Song& song, const Caret& at, std::size_t count, int semitones,
+                    Duration duration, bool onBeat) {
+    return graceNotes(song, at, semitones, duration, onBeat, count, false);
 }
 
 Entry removeGraceNotes(const Song& song, const Caret& at) {

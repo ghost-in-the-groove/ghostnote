@@ -10,6 +10,7 @@
 #include <ghostnote/core/rig.hpp>
 
 #include "output_device_session.hpp"
+#include "phrase.hpp"
 #include "rig_timings.hpp"
 #include "score_document.hpp"
 #include <QObject>

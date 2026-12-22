@@ -744,7 +744,8 @@ TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal messa
     // dropped.
     harmDoc.moveRollNote(0, 0, 0, 0, 0, 0, 0, 1, 4, 56);
     CHECK(failures == 1);
-    CHECK(lastFailure == ScoreDocument::tr("That fret has no natural harmonic."));
+    CHECK(lastFailure ==
+          ScoreDocument::tr("No natural harmonic at this fret. Try fret 5, 7 or 12."));
     CHECK(*harmDoc.song() == beforeRefusedHarmonic);
 
     // Transposing selected natural harmonic onto fret 11 (C#4 = 61) also reports instead of
@@ -752,7 +753,8 @@ TEST_CASE("Piano roll roadmap: nothing lost - whole beat, harmonic refusal messa
     harmDoc.selectRollNote(0, 0, 0, 0, 0, 0, false, false);
     harmDoc.transposeSelection(-1);
     CHECK(failures == 2);
-    CHECK(lastFailure == ScoreDocument::tr("That fret has no natural harmonic."));
+    CHECK(lastFailure ==
+          ScoreDocument::tr("No natural harmonic at this fret. Try fret 5, 7 or 12."));
     CHECK(*harmDoc.song() == beforeRefusedHarmonic);
 
     // Moving to fret 7 (A3 = 57, a valid natural harmonic node) succeeds and updates fretTenths,

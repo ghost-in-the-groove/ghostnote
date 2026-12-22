@@ -335,7 +335,6 @@ private:
     QVariantList groups_;
     QVariantList rows_;
     At at_;
-    core::Caret triedAt_; ///< the caret of what tryOut() last showed
     QStringList pinned_;
     /// Used lately by each player, the last first; until something is, what
     /// the catalogue proposes.

@@ -664,7 +664,8 @@ public:
     /// Shows the score as `command` would leave it, what it draws that the
     /// score does not have in the ink of ScorePage::triedInk (ADR-0477), without
     /// editing the song: nothing of it is heard, saved or undone. Another
-    /// command takes its place; null, any edit and any other layout end it.
+    /// command takes its place; null, any edit, any other layout and any move
+    /// of the caret end it.
     /// Nothing is shown while the pages wait for an edit or a drag.
     void tryOut(std::unique_ptr<core::Command> command);
     /// Lays out the song as it is again after tryOut().
@@ -1606,6 +1607,7 @@ private:
     std::optional<LayoutPreview> preview_;
     /// The pages of the song as it is while tryOut() shows it otherwise.
     std::shared_ptr<const notation::SharedPages> triedOver_;
+    core::Caret triedAt_; ///< the caret when tryOut() was last called
     /// A layout asked for since the last one shown was not an edit's (a track,
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;

@@ -272,4 +272,13 @@ TEST_CASE("symbol panel: what is shown before it is put on goes with an edit or 
     REQUIRE(test.song.laidOut());
     CHECK_FALSE(score.tryingOut());
     CHECK(triedMarks(score) == 0);
+
+    // Not another panel over the same score, as the command palette's.
+    score.moveCaret(ScoreDocument::CaretMove::StringUp);
+    SymbolPanel other;
+    other.setDocument(&score);
+    panel.tryOut(QStringLiteral("vibrato"), QStringLiteral("slight"));
+    REQUIRE(test.song.laidOut());
+    CHECK(score.tryingOut());
+    CHECK(triedMarks(score) > 0);
 }

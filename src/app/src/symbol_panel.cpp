@@ -433,10 +433,6 @@ void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
 }
 
 void SymbolPanel::refresh() {
-    // Tried where the caret was, not where it is.
-    if (document_ && document_->tryingOut() && document_->caret() != triedAt_) {
-        document_->endTryOut();
-    }
     if (!following_) {
         return;
     }
@@ -739,7 +735,6 @@ void SymbolPanel::tryOut(const QString& id, const QString& form, int amount) {
         return;
     }
     try {
-        triedAt_ = document_->caret();
         document_->tryOut(tried(id, form, amount));
     } catch (const std::exception&) {
         // What a click would say when it is made.

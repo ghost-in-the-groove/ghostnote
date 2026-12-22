@@ -759,6 +759,12 @@ ScoreDocument::ScoreDocument(QObject* parent)
     connect(this, &ScoreDocument::trackChanged, this, [this] { trackList_.setTracks(tracks()); });
     connect(this, &ScoreDocument::trackVisibilityChanged, this,
             [this] { trackList_.setTracks(tracks()); });
+    // Tried where the caret was, not where it is.
+    connect(this, &ScoreDocument::caretChanged, this, [this] {
+        if (tryingOut() && session_.caret() != triedAt_) {
+            endTryOut();
+        }
+    });
     connect(this, &ScoreDocument::songChanged, this, &ScoreDocument::customVelocityChanged);
     connect(this, &ScoreDocument::caretChanged, this, &ScoreDocument::customVelocityChanged);
     connect(this, &ScoreDocument::selectionChanged, this, &ScoreDocument::customVelocityChanged);
@@ -2846,6 +2852,7 @@ void ScoreDocument::tryOut(std::unique_ptr<core::Command> command) {
     if (!tryingOut()) {
         triedOver_ = pages_;
     }
+    triedAt_ = session_.caret();
     auto copy = std::make_shared<core::Song>(*states_.song());
     command->apply(*copy);
     requestPreview(std::move(copy), triedOver_);

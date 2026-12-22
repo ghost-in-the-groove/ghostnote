@@ -262,6 +262,9 @@ private:
         QStringList name;
         QStringList words;
         QStringList does;
+        /// The first words of the form's name and of the symbol's: looked for by
+        /// those, a symbol offers its usual form first.
+        QStringList starts{};
     };
 
     [[nodiscard]] static std::vector<SymbolFound> run(const std::vector<Indexed>& among,

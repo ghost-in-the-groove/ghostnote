@@ -1238,6 +1238,7 @@ SymbolSearch::SymbolSearch(SymbolPlayer player) {
                             .name = wordsOf(called == name ? called : called + u' ' + name),
                             .words = plain(symbolText(at.words)).split(u' ', Qt::SkipEmptyParts),
                             .does = wordsOf(symbolText(at.does))};
+            indexed.starts = {wordsOf(called).value(0), wordsOf(name).value(0)};
             indexed.does.removeIf([](const QString& word) { return word.size() < 3; });
             into.push_back(std::move(indexed));
         }
@@ -1306,7 +1307,9 @@ std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, co
                         }
                     }
                 }
-                if (!at.name.empty() && at.name.front().startsWith(word)) {
+                if (std::ranges::any_of(at.starts, [&word](const QString& start) {
+                        return start.startsWith(word);
+                    })) {
                     best += 2.0;
                 }
                 if (best == 0.0) {

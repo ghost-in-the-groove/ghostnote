@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -1047,10 +1049,11 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
                       core::parseName<core::Ottava>(form).value_or(core::Ottava::None));
     case Symbol::Pedal:
         return ofBeat(&BeatEffects::pedal, valueOf(kPedalValues, form, core::Pedal::None));
-    case Symbol::Fingering:
-        return core::setFingering(song_, caret_, fingerOf(form, [this](core::Finger finger) {
-                                      return core::fingeringText(finger, fretted_);
-                                  }));
+    case Symbol::Fingering: {
+        const core::Finger finger = fingerOf(
+            form, [this](core::Finger each) { return core::fingeringText(each, fretted_); });
+        return core::setFingering(song_, caret_, std::span(&finger, 1));
+    }
     case Symbol::Pluck:
         return core::setPluck(song_, caret_, fingerOf(form, &core::pluckText));
     case Symbol::HiHat:

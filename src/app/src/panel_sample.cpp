@@ -59,7 +59,7 @@ Note fretted(int string, int fret) {
 }
 
 struct Beats {
-    std::vector<Beat> beats;
+    std::vector<Beat> beats{};
     /// Which of them take the symbol, from the first to the last.
     std::size_t first = 0;
     std::size_t last = 0;

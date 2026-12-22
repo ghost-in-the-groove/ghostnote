@@ -1260,9 +1260,9 @@ SymbolSearch::SymbolSearch(SymbolPlayer player) {
 std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, const QString& text) {
     // What a word is worth: found in the name, in the other words or in what
     // the symbol does.
-    constexpr double kName = 10.0;
-    constexpr double kWords = 7.0;
-    constexpr double kDoes = 2.0;
+    static constexpr double kName = 10.0;
+    static constexpr double kWords = 7.0;
+    static constexpr double kDoes = 2.0;
     QString asked = plain(text);
     asked.remove(QRegularExpression(QStringLiteral("[(),«»“”]")));
     static const QRegularExpression kSlash(QStringLiteral("([a-z])/([a-z])"));

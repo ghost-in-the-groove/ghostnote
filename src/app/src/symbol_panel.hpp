@@ -100,10 +100,10 @@ signals:
 
 private:
     struct State {
-        QString form;
+        QString form{};
         int amount = 0;
-        QString shown;
-        QString refusal;
+        QString shown{};
+        QString refusal{};
         friend bool operator==(const State&, const State&) = default;
     };
     [[nodiscard]] const SymbolForm* formAt(const QString& form) const;
@@ -256,16 +256,16 @@ signals:
 private:
     struct At {
         bool caret = false;
-        QString note;
-        QString place;
-        std::optional<core::Pitch> pitch;
+        QString note{};
+        QString place{};
+        std::optional<core::Pitch> pitch{};
         int fret = -1;
         double quarters = 0.0;
         double seconds = 0.0;
         bool canRaise = false;
         bool canLower = false;
-        QVariantList present;
-        QStringList groups;
+        QVariantList present{};
+        QStringList groups{};
         friend bool operator==(const At&, const At&) = default;
     };
     static constexpr std::size_t kMostRecent = 6;

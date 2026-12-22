@@ -108,7 +108,7 @@ ApplicationWindow {
             width: 2
             height: parent.height
             color: Theme.accent
-            visible: parent.containsMouse || parent.pressed
+            visible: parent.containsMouse || parent.pressed || parent.activeFocus
         }
         onDoubleClicked: {
             const entry = panelLayout.panel(dock.held);
@@ -116,8 +116,23 @@ ApplicationWindow {
                 entry.width = 0;
         }
         cursorShape: Qt.SizeHorCursor
-        // A pointer's handle, like the lower panel's top edge.
-        Accessible.ignored: true
+        // A pointer's handle, like the lower panel's top edge, but for the note
+        // effects, which the arrows size too (ADR-0477).
+        readonly property bool keyed: dock.held === "note-effects"
+
+        activeFocusOnTab: keyed
+        Accessible.ignored: !keyed
+        Accessible.role: Accessible.Separator
+        Accessible.name: qsTr("Width of the note effects")
+        Accessible.focusable: keyed
+        Keys.onPressed: event => {
+            const other = grows > 0 ? rightDock : leftDock;
+            const next = keyed ? palette.widthAfter(event.key, window.sideBudget() - other.width) : 0;
+            if (next > 0) {
+                panelLayout.noteEffects.width = next;
+                event.accepted = true;
+            }
+        }
         onPressed: mouse => {
             pressedAt = mapToItem(null, mouse.x, mouse.y).x;
             widthAtPress = dock.width;
@@ -129,9 +144,11 @@ ApplicationWindow {
             if (entry) {
                 const delta = grows * (mapToItem(null, mouse.x, mouse.y).x - pressedAt);
                 const other = grows > 0 ? rightDock : leftDock;
-                entry.width = Math.max(window.minimumSideWidth(dock.held),
-                                       Math.min(window.sideBudget() - other.width,
-                                                Math.round(widthAtPress + delta)));
+                const most = window.sideBudget() - other.width;
+                entry.width = dock.held === "note-effects"
+                        ? palette.widthFor(widthAtPress + delta, most, true)
+                        : Math.max(window.minimumSideWidth(dock.held),
+                                   Math.min(most, Math.round(widthAtPress + delta)));
             }
         }
     }
@@ -303,6 +320,8 @@ ApplicationWindow {
     function minimumSideWidth(name: string): int {
         if (!name)
             return 0;
+        if (name === "note-effects")
+            return palette.stripWidth;
         return name === "song" || name === "track" || name === "tuner" ? 280 : 200;
     }
 
@@ -313,7 +332,9 @@ ApplicationWindow {
         const total = extra + sideWidth(other) - minimumSideWidth(other);
         if (total <= spare || total <= 0)
             return preferred;
-        return minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
+        const fitted = minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
+        // Between its strip and its first stop there is no palette.
+        return name === "note-effects" && fitted < palette.stops[0] ? palette.stripWidth : fitted;
     }
 
     function sideWidth(name: string): real {
@@ -4360,6 +4381,8 @@ ApplicationWindow {
                     onMeasureRequested: scoreView.openMeasurePopupAtCaret()
                     onTextRequested: scoreView.openTextPopupAtCaret()
                     onLyricsRequested: scoreView.openLyricsPopupAtCaret()
+                    onChordRequested: scoreView.openChordPopupAtCaret()
+                    onWideRequested: panelLayout.noteEffects.width = openWidth
                     onOpenedChanged: panelLayout.noteEffects.open = opened
                 }
 

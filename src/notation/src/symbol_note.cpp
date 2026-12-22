@@ -25,13 +25,6 @@ constexpr bool startsBefore(SymbolKind kind) {
     return kind == SymbolKind::Tie || kind == SymbolKind::Legato;
 }
 
-// Whether words stand before the note a symbol is written on: "w/bar",
-// "P.M.", "let ring".
-constexpr bool labelledBefore(SymbolKind kind) {
-    return kind == SymbolKind::Whammy || kind == SymbolKind::PalmMute ||
-           kind == SymbolKind::LetRing;
-}
-
 const std::vector<core::Beat>& beatsAt(const core::Song& song, const core::Caret& caret) {
     return song.track(caret.track)
         .staff(caret.staff)
@@ -198,10 +191,10 @@ std::optional<core::Caret> caretUnder(const DisplayList& list, const core::Song&
         point.x = std::clamp(point.x, measure->x, measure->x + measure->width);
         caret = caretAt(list, song, point, current, font);
     }
-    // A label may be nearer the note before its own: of the notes under the
-    // symbol, the first that carries it.
+    // A symbol wider than its note, or with words before it ("w/bar"), may be
+    // nearer the note before: of the notes under it, the first that carries it.
     const std::optional<SymbolKind> kind = symbolKind(symbol.role);
-    if (!caret || !kind || !labelledBefore(*kind)) {
+    if (!caret || !kind) {
         return caret;
     }
     const double end = symbol.box.x + symbol.box.width;

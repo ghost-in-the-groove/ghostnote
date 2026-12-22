@@ -41,8 +41,8 @@ static_assert(std::ranges::all_of(kGuitarRoles,
 [[nodiscard]] std::vector<SymbolKind> symbolsAt(const core::Song& song, const core::Caret& caret);
 
 /// The caret under `point`, where `symbol` is drawn: caretAt() on the staff and
-/// in the measures of the symbol, however far over them it stands. Under words
-/// that stand before their note ("w/bar"), the caret of that note.
+/// in the measures of the symbol, however far over them it stands. Where the
+/// symbol starts before its note ("w/bar", a mordent), the caret of that note.
 [[nodiscard]] std::optional<core::Caret> caretUnder(const DisplayList& list, const core::Song& song,
                                                     const Symbol& symbol, Point point,
                                                     const core::Caret& current,

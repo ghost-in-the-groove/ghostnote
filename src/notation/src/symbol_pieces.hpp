@@ -18,6 +18,7 @@ struct Piece {
     std::size_t measure = 0;
     Rect box;
     SymbolNumber symbol = 0;
+    bool words = false; ///< text: the amount of a bend, the name of a mark
 };
 
 /// Every item of `roles`, with the rectangle round its ink.

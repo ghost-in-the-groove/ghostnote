@@ -400,6 +400,7 @@ struct Chord {
     // The notes its bends go to, small, one after the other, each around its own
     // x, which is from this chord's x (ADR-0476).
     std::vector<Chord> reaches;
+    bool bent = false;       // one of its notes is
     bool struckBent = false; // the first of them is where the string is struck
     double reachRight = 0.0; // where the last of them ends, from x
     // The outer edge of its staccato and accents, on the notehead side.
@@ -2099,6 +2100,7 @@ private:
             if (head.note->effects.bend.isEmpty() || head.note->effects.deadNote) {
                 continue;
             }
+            chord.bent = true;
             const core::BendCurve& bend = head.note->effects.bend;
             bendReaches(bend, reachesOf_);
             int from = head.step;
@@ -2915,8 +2917,11 @@ private:
 
     // How far the bends of `chord` go that stop between two notes of the staff.
     void bendFigures(const Chord& chord, const MarkPlace& place) {
+        if (!chord.bent) {
+            return;
+        }
         for (const Head& head : chord.heads) {
-            if (head.note != nullptr && !percussion_ && !head.note->effects.deadNote) {
+            if (!head.note->effects.deadNote) {
                 const int cents = head.note->effects.bend.maxCents();
                 if (std::abs(cents - semitonesOf(cents) * kSemitoneCents) > kSemitoneCents / 4) {
                     rows_.bend(cents, place);

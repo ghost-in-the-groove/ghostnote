@@ -1537,7 +1537,9 @@ TEST_CASE(
     auto* state = dialog->property("windowSettings").value<QObject*>();
     REQUIRE(state != nullptr);
 
-    // A symbol's menu opens the page at its row.
+    // A symbol's menu opens the page at its row, the dialog closed before.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
+    REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
     REQUIRE(QMetaObject::invokeMethod(dialog, "openSymbol",
                                       Q_ARG(QString, QStringLiteral("palm-mute"))));
     const auto item = [&](const char* name) {
@@ -1548,11 +1550,21 @@ TEST_CASE(
         row = item("symbolRow-palm-mute");
         return row != nullptr && row->isVisible() && row->height() > 0.0;
     }));
+    QQuickItem* page = item("preferencesPageFlickable");
+    REQUIRE(page != nullptr);
     const auto inView = [&] {
-        const double y = row->mapToScene(QPointF(0.0, 0.0)).y();
-        return y >= 0.0 && y < window->height();
+        const double top = row->mapToItem(page, QPointF(0.0, 0.0)).y();
+        return dialog->property("opened").toBool() && top >= 0.0 &&
+               top + row->height() <= page->height() + 1.0;
     };
     CHECK(settle(inView));
+    // And it stays there.
+    QElapsedTimer still;
+    still.start();
+    while (still.elapsed() < 200) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    CHECK(inView());
 
     // Its drawings: a click chooses one, and the arrows go on from it.
     const auto click = [&](const char* name) {

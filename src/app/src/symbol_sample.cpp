@@ -111,7 +111,8 @@ std::vector<Beat> beatsWith(SymbolKind kind) {
 
 } // namespace
 
-// Each symbol has a measure of its own.
+// Each symbol has a measure of its own, after an empty one that takes the tempo
+// a song starts with.
 core::Song symbolSong(std::string_view symbol) {
     core::Song song;
     std::vector<std::vector<Beat>> measures;
@@ -120,34 +121,43 @@ core::Song symbolSong(std::string_view symbol) {
             measures.push_back(beatsWith(kind));
         }
     }
-    song.appendMeasures(measures.size());
+    song.appendMeasures(measures.size() + 1);
     song.addTrack(core::Track(
         "Guitar", core::Instrument{.name = "Guitar", .midiProgram = 25, .writtenOffset = 12},
         {core::Staff(core::Clef::Treble8vb, core::Tuning::standardGuitar())}));
     for (std::size_t m = 0; m < measures.size(); ++m) {
-        song.measureHeader(m).timeSignature = core::TimeSignature(2, 4);
-        song.track(0).staff(0).measure(m).voices[0].beats = std::move(measures[m]);
+        song.measureHeader(m + 1).timeSignature = core::TimeSignature(2, 4);
+        song.track(0).staff(0).measure(m + 1).voices[0].beats = std::move(measures[m]);
     }
     return song;
 }
 
 SymbolSample symbolSample(std::string_view symbol, const notation::SymbolDrawings& drawings,
                           const notation::EngravingFont& font) {
-    constexpr double kBefore = 1.6; // staff spaces before the first number
+    constexpr double kBefore = 1.6;      // staff spaces before the first number
+    constexpr double kBeforeWords = 0.4; // and before the words of a symbol
     const core::Song song = symbolSong(symbol);
     const notation::StaffSelection staff{.view = notation::StaffView::Tablature,
                                          .tabRhythm = notation::TabRhythm::Hide,
                                          .drawings = drawings};
-    SymbolSample sample{.list = notation::layoutSystem(song, std::span(&staff, 1), font)};
+    SymbolSample sample{
+        .list = notation::layoutSystem(song, std::span(&staff, 1), font, {.firstMeasure = 1})};
+    // The words before the first note, "P.M.", are where the line's signs were.
+    std::erase_if(sample.list.glyphs, [](const notation::GlyphItem& glyph) {
+        return glyph.role == notation::Role::Clef || glyph.role == notation::Role::TimeSignature;
+    });
     double first = sample.list.width;
     double last = 0.0;
+    double words = sample.list.width;
     for (const notation::TextItem& text : sample.list.texts) {
         if (text.role == notation::Role::FretNumber) {
             first = std::min(first, text.origin.x);
             last = std::max(last, text.origin.x);
+        } else if (notation::symbolKind(text.role) && text.align == notation::TextAlign::Left) {
+            words = std::min(words, text.origin.x);
         }
     }
-    sample.left = std::max(0.0, first - kBefore);
+    sample.left = std::max(0.0, std::min(first - kBefore, words - kBeforeWords));
     // The line runs on past the edge: no barline to look at.
     sample.right = sample.list.width;
     for (const notation::LineItem& line : sample.list.lines) {

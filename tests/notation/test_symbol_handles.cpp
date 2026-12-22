@@ -14,6 +14,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -25,6 +26,7 @@ using ghostnote::notation::caretBox;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::EngravingFont;
 using ghostnote::notation::layoutSystem;
+using ghostnote::notation::Role;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
 using ghostnote::notation::SymbolHandle;
@@ -94,6 +96,12 @@ TEST_CASE("notation.symbol_handles.a_bend_is_held_by_its_top", "[notation][symbo
         // The arrow of a bend that goes further is higher.
         if (view == StaffView::Tablature) {
             CHECK(handles.front().at.y < before);
+            // On its head, clear of the amount written beside it.
+            for (const auto& text : list.texts) {
+                if (text.role == Role::Bend) {
+                    CHECK(std::abs(handles.front().at.x - text.origin.x) > 0.3);
+                }
+            }
         }
         before = handles.front().at.y;
         CHECK(symbolHandles(list, song, {.beat = 0, .string = 3}, bravura()).empty());

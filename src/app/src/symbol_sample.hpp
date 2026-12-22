@@ -12,7 +12,7 @@
 
 namespace ghostnote::app {
 
-/// A measure of guitar with the symbol called `symbol`, one of
+/// An empty measure of guitar and one with the symbol called `symbol`, one of
 /// notation::kSymbolKindNames; with each of them for "".
 [[nodiscard]] core::Song symbolSong(std::string_view symbol);
 

@@ -443,6 +443,8 @@ AppDialog {
     property bool suppressRestoreOnClear: false
     property int currentSearchResult: -1
     property string pendingFocusPrefId: ""
+    /// The part of that row to show, by its name: a long one has several.
+    property string pendingPart: ""
     readonly property bool searching: searchField.text.trim().length > 0
 
     function isSectionExpanded(sectionId: string): bool {
@@ -595,9 +597,11 @@ AppDialog {
             Qt.callLater(applyPendingPreferenceFocus);
             return;
         }
-        const row = findObjectByName(categoryPageLoader.item, "prefRow-" + prefId);
-        const control = findObjectByName(categoryPageLoader.item, "prefControl-" + prefId);
+        const part = pendingPart.length > 0 ? findObjectByName(categoryPageLoader.item, pendingPart) : null;
+        const row = part ?? findObjectByName(categoryPageLoader.item, "prefRow-" + prefId);
+        const control = part ? null : findObjectByName(categoryPageLoader.item, "prefControl-" + prefId);
         pendingFocusPrefId = "";
+        pendingPart = "";
         const target = findFocusableTarget(control) ?? findFocusableTarget(row);
         if (target)
             target.forceActiveFocus(Qt.TabFocusReason);
@@ -637,11 +641,10 @@ AppDialog {
         return true;
     }
 
-    signal symbolRequested(string symbol)
     /// Opens the page of the symbols at the one with this id.
     function openSymbol(symbol: string) {
+        pendingPart = "symbolRow-" + symbol;
         openPreference("symbols");
-        Qt.callLater(() => symbolRequested(symbol));
     }
 
     function selectCategory(index: int) {
@@ -2376,20 +2379,9 @@ AppDialog {
                 summary: root.currentValueText("symbols")
 
                 SymbolsSettings {
-                    id: symbolsSettings
-
                     objectName: "prefRow-symbols"
                     Layout.fillWidth: true
                     preferences: root.symbolPreferences
-
-                    // A symbol's menu asked for more: its row, once it is made.
-                    Connections {
-                        target: root
-
-                        function onSymbolRequested(symbol) {
-                            Qt.callLater(() => root.ensureVisibleInPage(symbolsSettings.rowOf(symbol)));
-                        }
-                    }
                 }
             }
 

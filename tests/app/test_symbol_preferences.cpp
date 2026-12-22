@@ -213,7 +213,14 @@ TEST_CASE("Symbol samples: each shows its symbol, and each drawing another pictu
         const SymbolSample sample = symbolSample(name, {}, *font);
         CHECK(shows(sample, kind));
         CHECK(shows(all, kind));
-        CHECK(sample.left > 0.0); // past the clef
+        CHECK(std::ranges::none_of(sample.list.glyphs, [](const auto& glyph) {
+            return glyph.role == Role::Clef || glyph.role == Role::TimeSignature;
+        }));
+        CHECK(std::ranges::all_of(sample.list.texts, [&](const auto& text) { // "P.M." whole
+            return symbolKind(text.role) != kind || text.origin.x > sample.left;
+        }));
+        CHECK(std::ranges::none_of(sample.list.texts,
+                                   [](const auto& text) { return text.role == Role::Tempo; }));
         CHECK(sample.right > sample.left);
         CHECK(sample.right <= sample.list.width);
     }

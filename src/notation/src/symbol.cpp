@@ -84,7 +84,7 @@ std::vector<Piece> detail::piecesOf(const DisplayList& list, std::span<const Rol
         if (!wanted(roles, text.role) || text.text.empty()) {
             continue;
         }
-        pieces.push_back({text.role, text.measure, textInk(text), text.symbol});
+        pieces.push_back({text.role, text.measure, textInk(text), text.symbol, true});
     }
     for (const LineItem& line : list.lines) {
         if (wanted(roles, line.role)) {

@@ -133,7 +133,11 @@ std::vector<SymbolHandle> symbolHandles(const DisplayList& list, const core::Son
     for (const SymbolKind kind : symbolsAt(song, caret)) {
         if (kind == SymbolKind::Bend) {
             const core::BendForm form = core::bendForm(core::noteEffectsAt(song, caret).bend);
-            const auto drawn = pieces(Role::Bend, own->at - 0.5, own->next);
+            auto drawn = pieces(Role::Bend, own->at - 0.5, own->next);
+            if (!std::ranges::all_of(drawn, &Piece::words)) {
+                // Not by its amount, beside the head.
+                std::erase_if(drawn, [](const Piece& piece) { return piece.words; });
+            }
             // An arrow is held by its head, and on a staff the note the bend
             // reaches, which its arc and its accidental lead to.
             const auto top = std::ranges::min_element(drawn, {}, [&room](const Piece& piece) {

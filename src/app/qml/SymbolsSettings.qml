@@ -18,12 +18,6 @@ ColumnLayout {
 
     spacing: 12
 
-    /// The row of the symbol with this id, to scroll to.
-    function rowOf(id: string): Item {
-        const index = symbols.findIndex(entry => entry.id === id);
-        return index < 0 ? null : rows.itemAt(index);
-    }
-
     function askColour(symbol: string, from: color) {
         colourDialog.symbol = symbol;
         colourDialog.selectedColor = from;
@@ -204,8 +198,6 @@ ColumnLayout {
     }
 
     Repeater {
-        id: rows
-
         model: root.symbols.length
 
         ColumnLayout {

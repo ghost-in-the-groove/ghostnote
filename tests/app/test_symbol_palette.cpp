@@ -193,6 +193,20 @@ TEST_CASE("symbol palette: a card puts its symbol on, the note's line says so an
     test.quiet();
 }
 
+TEST_CASE("symbol palette: the symbol the pointer rests on is told, straight from another too") {
+    Palette test;
+    const auto over = [&](const char* name) {
+        QQuickItem* card = test.at(name);
+        test.mouse(QEvent::MouseMove, card->mapToScene({card->width() / 2, card->height() / 2}));
+        test.settle();
+        return test.at("symbolInfo")->property("symbol").value<PanelSymbolState*>();
+    };
+    CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
+    CHECK(over("symbol-vibrato") == test.panel->symbol(QStringLiteral("vibrato")));
+    CHECK(over("symbol-bend") == test.panel->symbol(QStringLiteral("bend")));
+    test.quiet();
+}
+
 TEST_CASE("symbol palette: the curve under the forms opened comes into sight") {
     Palette test(332, 780);
     test.click("forms-bend");

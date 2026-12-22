@@ -15,8 +15,8 @@ Popup {
     readonly property bool active: symbol !== null && symbol.form.length > 0
 
     signal chosen(PanelSymbolState symbol, string form, int amount)
-    signal rested(PanelSymbolState symbol, string form, int amount)
-    signal passed
+    signal rested(Item over, PanelSymbolState symbol, string form, int amount)
+    signal passed(Item over)
 
     /// Shows the forms of `wanted` by `item`.
     function show(wanted: PanelSymbolState, item: Item) {
@@ -153,8 +153,8 @@ Popup {
                     panel: root.panel
                     symbol: root.symbol
                     onChosen: (form, amount) => root.chosen(root.symbol, form, amount)
-                    onRested: (over, form, amount) => root.rested(root.symbol, form, amount)
-                    onPassed: root.passed()
+                    onRested: (over, form, amount) => root.rested(over, root.symbol, form, amount)
+                    onPassed: over => root.passed(over)
                 }
             }
         }

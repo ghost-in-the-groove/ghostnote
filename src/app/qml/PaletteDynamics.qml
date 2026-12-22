@@ -14,7 +14,7 @@ Column {
 
     signal chosen(string form)
     signal rested(Item over, string form)
-    signal passed
+    signal passed(Item over)
 
     spacing: 1
 
@@ -54,8 +54,8 @@ Column {
                     Keys.onReturnPressed: clicked()
                     Keys.onEnterPressed: clicked()
                     onClicked: root.chosen(modelData.id)
-                    onHoveredChanged: hovered ? root.rested(level, modelData.id) : root.passed()
-                    onVisualFocusChanged: visualFocus ? root.rested(level, modelData.id) : root.passed()
+                    onHoveredChanged: hovered ? root.rested(level, modelData.id) : root.passed(level)
+                    onVisualFocusChanged: visualFocus ? root.rested(level, modelData.id) : root.passed(level)
 
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
 

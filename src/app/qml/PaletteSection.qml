@@ -42,7 +42,7 @@ Item {
     signal formsShown(Item box)
     signal formsGrown(Item box)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)
-    signal passed
+    signal passed(Item over)
 
     /// The card of `symbol`, once made.
     function cardOf(id: string): Item {
@@ -107,7 +107,7 @@ Item {
                     narrow: root.narrow
                     onChosen: form => root.chosen(root.dynamics, form, 0)
                     onRested: (over, form) => root.rested(over, root.dynamics, form, 0)
-                    onPassed: root.passed()
+                    onPassed: over => root.passed(over)
                 }
             }
 
@@ -158,7 +158,7 @@ Item {
                                         root.menuRequested(symbol, card);
                                 }
                                 onRested: over => root.rested(over, symbol, symbol.shown, 0)
-                                onPassed: root.passed()
+                                onPassed: over => root.passed(over)
                             }
                         }
                     }
@@ -188,7 +188,7 @@ Item {
                                 narrow: root.narrow
                                 onChosen: (form, amount) => root.chosen(line.open, form, amount)
                                 onRested: (over, form, amount) => root.rested(over, line.open, form, amount)
-                                onPassed: root.passed()
+                                onPassed: over => root.passed(over)
                             }
                         }
                     }

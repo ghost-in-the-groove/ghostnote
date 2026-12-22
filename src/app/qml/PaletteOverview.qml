@@ -23,7 +23,7 @@ Item {
     signal unfold(PanelSymbolState symbol, Item over)
     /// `text` is what a cell without a symbol does.
     signal rested(Item over, PanelSymbolState symbol, string form, int amount, string text)
-    signal passed
+    signal passed(Item over)
 
     component Cell: AbstractButton {
         id: cell
@@ -75,8 +75,8 @@ Item {
         function tell() {
             root.rested(cell, kind === "more" ? null : symbol, form, amount, says);
         }
-        onHoveredChanged: hovered ? tell() : root.passed()
-        onVisualFocusChanged: visualFocus ? tell() : root.passed()
+        onHoveredChanged: hovered ? tell() : root.passed(cell)
+        onVisualFocusChanged: visualFocus ? tell() : root.passed(cell)
 
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler {

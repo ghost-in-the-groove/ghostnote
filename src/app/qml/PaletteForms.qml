@@ -21,7 +21,7 @@ Column {
 
     signal chosen(string form, int amount)
     signal rested(Item over, string form, int amount)
-    signal passed
+    signal passed(Item over)
 
     spacing: 6
 
@@ -60,8 +60,8 @@ Column {
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()
                 onClicked: root.chosen(modelData.id, 0)
-                onHoveredChanged: hovered ? root.rested(option, modelData.id, 0) : root.passed()
-                onVisualFocusChanged: visualFocus ? root.rested(option, modelData.id, 0) : root.passed()
+                onHoveredChanged: hovered ? root.rested(option, modelData.id, 0) : root.passed(option)
+                onVisualFocusChanged: visualFocus ? root.rested(option, modelData.id, 0) : root.passed(option)
 
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
 
@@ -152,7 +152,7 @@ Column {
                     Keys.onReturnPressed: clicked()
                     Keys.onEnterPressed: clicked()
                     onClicked: root.chosen(root.symbol.shown, modelData)
-                    onHoveredChanged: hovered ? root.rested(amount, root.symbol.shown, modelData) : root.passed()
+                    onHoveredChanged: hovered ? root.rested(amount, root.symbol.shown, modelData) : root.passed(amount)
 
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
 

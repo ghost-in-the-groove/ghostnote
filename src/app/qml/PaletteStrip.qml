@@ -14,7 +14,7 @@ Item {
     signal chosen(PanelSymbolState symbol, Item over)
     signal menuRequested(PanelSymbolState symbol, Item over)
     signal rested(Item over, PanelSymbolState symbol)
-    signal passed
+    signal passed(Item over)
 
     component StripButton: AbstractButton {
         id: button
@@ -90,7 +90,7 @@ Item {
                     Accessible.role: modelData.action ? Accessible.Button : Accessible.CheckBox
                     Accessible.checked: active
                     onClicked: root.chosen(modelData, quick)
-                    onHoveredChanged: hovered ? root.rested(quick, modelData) : root.passed()
+                    onHoveredChanged: hovered ? root.rested(quick, modelData) : root.passed(quick)
                     TapHandler {
                         acceptedButtons: Qt.RightButton
                         enabled: quick.modelData.forms.length > 1

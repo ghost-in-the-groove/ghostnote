@@ -30,7 +30,7 @@ Item {
     signal unfold
     signal menuRequested
     signal rested(Item over)
-    signal passed
+    signal passed(Item over)
 
     implicitHeight: row ? Math.max(Theme.scaled(44), name.implicitHeight + 8)
                         : Math.max(Theme.scaled(88),
@@ -67,8 +67,8 @@ Item {
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
         onClicked: root.chosen()
-        onHoveredChanged: hovered ? root.rested(root) : root.passed()
-        onVisualFocusChanged: visualFocus ? root.rested(root) : root.passed()
+        onHoveredChanged: hovered ? root.rested(root) : root.passed(root)
+        onVisualFocusChanged: visualFocus ? root.rested(root) : root.passed(root)
 
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler {

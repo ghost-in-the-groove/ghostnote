@@ -25,7 +25,7 @@ Column {
 
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)
-    signal passed
+    signal passed(Item over)
     signal reached(Item row)
 
     onHitsChanged: cursor = 0
@@ -93,7 +93,7 @@ Column {
             Accessible.name: formName
             Accessible.description: refusal
             onClicked: root.chosen(symbol, modelData.form, modelData.amount)
-            onHoveredChanged: hovered ? root.rested(row, symbol, modelData.form, modelData.amount) : root.passed()
+            onHoveredChanged: hovered ? root.rested(row, symbol, modelData.form, modelData.amount) : root.passed(row)
 
             HoverHandler { cursorShape: Qt.PointingHandCursor }
 

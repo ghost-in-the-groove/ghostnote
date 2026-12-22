@@ -170,7 +170,11 @@ Rectangle {
                 };
                 restTimer.restart();
             }
-            function leave() {
+            /// The pointer left `over`, null for whatever it was on. Between two
+            /// that touch, it is on the new one before it leaves the old.
+            function leave(over: Item) {
+                if (over && over !== resting.over)
+                    return;
                 restTimer.stop();
                 restingOn = null;
             }
@@ -287,7 +291,7 @@ Rectangle {
                 onChosen: (symbol, over) => body.chooseHere(symbol, symbol.shown, 0, over)
                 onMenuRequested: (symbol, over) => popup.toggle(symbol, over)
                 onRested: (over, symbol) => body.rest(over, symbol, symbol.shown, 0, symbol.title)
-                onPassed: body.leave()
+                onPassed: over => body.leave(over)
             }
 
             // ---- The field and the three ways to see them ---------------------
@@ -597,7 +601,7 @@ Rectangle {
                             keyOf: body.keyOf
                             onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, false)
                             onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
-                            onPassed: body.leave()
+                            onPassed: over => body.leave(over)
                             onReached: row => {
                                 if (row.y < flick.contentY)
                                     flick.contentY = row.y;
@@ -660,10 +664,10 @@ Rectangle {
                                         Keys.onEnterPressed: clicked()
                                         onClicked: body.choose(modelData, modelData.shown, 0, false)
                                         onHoveredChanged: hovered ? body.rest(recent, modelData, modelData.shown, 0, "")
-                                                                  : body.leave()
+                                                                  : body.leave(recent)
                                         onVisualFocusChanged: visualFocus
                                                               ? body.rest(recent, modelData, modelData.shown, 0, "")
-                                                              : body.leave()
+                                                              : body.leave(recent)
 
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                                         TapHandler {
@@ -731,7 +735,7 @@ Rectangle {
                                     onFormsShown: box => Qt.callLater(body.bringInSight, box)
                                     onFormsGrown: box => Qt.callLater(body.keepInSight, box)
                                     onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
-                                    onPassed: body.leave()
+                                    onPassed: over => body.leave(over)
                                 }
                             }
                         }
@@ -755,7 +759,7 @@ Rectangle {
                     onChosen: (symbol, form, amount, over) => body.chooseHere(symbol, form, amount, over)
                     onUnfold: (symbol, over) => popup.toggle(symbol, over)
                     onRested: (over, symbol, form, amount, text) => body.rest(over, symbol, form, amount, text)
-                    onPassed: body.leave()
+                    onPassed: over => body.leave(over)
                 }
 
                 Rectangle {
@@ -837,7 +841,7 @@ Rectangle {
                 parent: root.Overlay.overlay ?? body
                 panel: symbols
                 onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, true)
-                onRested: (symbol, form, amount) => body.show(symbol, form, amount)
+                onRested: (over, symbol, form, amount) => body.show(symbol, form, amount)
             }
         }
     }

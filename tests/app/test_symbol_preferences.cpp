@@ -12,7 +12,7 @@
 #include "symbol_sample.hpp"
 #include "window_state.hpp"
 #include <QColor>
-#include <QSignalSpy>
+#include <QObject>
 #include <QString>
 #include <QTemporaryDir>
 #include <QVariantList>
@@ -68,7 +68,8 @@ TEST_CASE("Symbol preferences: every symbol and drawing has a name, and changing
     SymbolPreferences preferences;
     CHECK(preferences.symbols().size() == static_cast<qsizetype>(kSymbolKinds.size()));
     preferences.setState(&state);
-    const QSignalSpy changed(&preferences, &SymbolPreferences::changed);
+    int changed = 0;
+    QObject::connect(&preferences, &SymbolPreferences::changed, [&changed] { ++changed; });
     CHECK(preferences.isDefault());
     CHECK(preferences.palette() == QStringLiteral("notes"));
 
@@ -89,7 +90,7 @@ TEST_CASE("Symbol preferences: every symbol and drawing has a name, and changing
     CHECK(titles.size() == kSymbolKinds.size());
 
     preferences.setDrawing(QStringLiteral("palm-mute"), QStringLiteral("sleeve"));
-    CHECK(changed.count() == 1);
+    CHECK(changed == 1);
     CHECK(state.symbolDrawings() == QStringLiteral("palm-mute=sleeve"));
     preferences.setColour(QStringLiteral("palm-mute"), QStringLiteral("#A8261D"));
     CHECK(state.symbolColours() == QStringLiteral("palm-mute=#a8261d"));
@@ -103,7 +104,7 @@ TEST_CASE("Symbol preferences: every symbol and drawing has a name, and changing
     preferences.setDrawing(QStringLiteral("palm-mute"), QStringLiteral("cloud"));
     preferences.setColour(QStringLiteral("palm-mute"), QStringLiteral("mauve"));
     preferences.setDrawing(QStringLiteral("whammy"), QStringLiteral("bar"));
-    CHECK(changed.count() == 2);
+    CHECK(changed == 2);
 
     preferences.setColour(QStringLiteral("bend"), QStringLiteral("blue"));
     preferences.reset(QStringLiteral("palm-mute"));
@@ -233,7 +234,8 @@ TEST_CASE("Score document: another drawing of a symbol lays the pages out, not t
     ScoreDocument& score = opened.score;
     const auto first = *score.page(0);
     const int kept = score.layoutsKept();
-    const QSignalSpy changed(&score, &ScoreDocument::symbolDrawingsChanged);
+    int changed = 0;
+    QObject::connect(&score, &ScoreDocument::symbolDrawingsChanged, [&changed] { ++changed; });
 
     score.setSymbolDrawings(QStringLiteral("palm-mute=sleeve,vibrato=above"));
     CHECK(score.symbolDrawings() == QStringLiteral("vibrato=above,palm-mute=sleeve"));
@@ -248,7 +250,7 @@ TEST_CASE("Score document: another drawing of a symbol lays the pages out, not t
     REQUIRE(opened.laidOut());
     CHECK(*score.page(0) == first);
     CHECK(score.layoutsKept() == kept + 1);
-    CHECK(changed.count() == 2);
+    CHECK(changed == 2);
 
     // Chosen before a song is there: it opens drawn so.
     ScoreDocument next;

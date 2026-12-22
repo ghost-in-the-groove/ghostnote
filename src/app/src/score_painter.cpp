@@ -97,14 +97,6 @@ PaintInk inkOf(const ScoreColours& colours) {
     return ink;
 }
 
-[[nodiscard]] const QColor& of(std::uint8_t voice) const noexcept {
-    if (activeVoice > 0) {
-        return voice > 0 && static_cast<int>(voice) != activeVoice ? faded : full;
-    }
-    return voice >= 2 && voice <= 4 && voices[voice - 2U].isValid() ? voices[voice - 2U] : full;
-}
-};
-
 // A face of the text font from its bytes or, without them, the system's
 // sans-serif in that face.
 QRawFont textFont(const ScoreFonts& fonts, notation::TextFace face) {

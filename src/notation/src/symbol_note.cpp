@@ -3,6 +3,7 @@
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/caret.hpp>
 #include <ghostnote/notation/symbol_note.hpp>
 
 #include <algorithm>
@@ -22,6 +23,13 @@ constexpr int kLookBack = 16;
 // written on.
 constexpr bool startsBefore(SymbolKind kind) {
     return kind == SymbolKind::Tie || kind == SymbolKind::Legato;
+}
+
+// Whether words stand before the note a symbol is written on: "w/bar",
+// "P.M.", "let ring".
+constexpr bool labelledBefore(SymbolKind kind) {
+    return kind == SymbolKind::Whammy || kind == SymbolKind::PalmMute ||
+           kind == SymbolKind::LetRing;
 }
 
 const std::vector<core::Beat>& beatsAt(const core::Song& song, const core::Caret& caret) {
@@ -112,6 +120,19 @@ std::optional<core::Caret> onBeat(const core::Song& song, const core::Caret& car
     return found;
 }
 
+// The caret and, for each other voice, the beat that sounds with it.
+std::vector<core::Caret> inEveryVoice(const core::Song& song, const core::Caret& caret) {
+    std::vector<core::Caret> all{caret};
+    for (std::size_t voice = 0; voice < core::Measure::kMaxVoices; ++voice) {
+        if (voice != caret.voice) {
+            if (const auto there = inVoice(song, caret, voice)) {
+                all.push_back(*there);
+            }
+        }
+    }
+    return all;
+}
+
 } // namespace
 
 bool carries(const core::NoteEffects& note, const core::BeatEffects& beat,
@@ -160,17 +181,49 @@ std::vector<SymbolKind> symbolsAt(const core::Song& song, const core::Caret& car
     return found;
 }
 
+std::optional<core::Caret> caretUnder(const DisplayList& list, const core::Song& song,
+                                      const Symbol& symbol, Point point, const core::Caret& current,
+                                      const EngravingFont& font) {
+    if (symbol.staff && *symbol.staff < list.staves.size()) {
+        const StaffBox& staff = list.staves[*symbol.staff];
+        point.y = std::clamp(point.y, staff.y, staff.y + staff.height);
+    }
+    auto caret = caretAt(list, song, point, current, font);
+    if (!caret) {
+        // Before the first measure of its line, as the label of a palm mute is.
+        const auto measure = std::ranges::find(list.measures, symbol.measure, &MeasureBox::index);
+        if (measure == list.measures.end()) {
+            return std::nullopt;
+        }
+        point.x = std::clamp(point.x, measure->x, measure->x + measure->width);
+        caret = caretAt(list, song, point, current, font);
+    }
+    // A label may be nearer the note before its own: of the notes under the
+    // symbol, the first that carries it.
+    const std::optional<SymbolKind> kind = symbolKind(symbol.role);
+    if (!caret || !kind || !labelledBefore(*kind)) {
+        return caret;
+    }
+    const double end = symbol.box.x + symbol.box.width;
+    core::Caret at = *caret;
+    do {
+        const std::optional<Rect> box = caretBox(list, song, at, font);
+        if (!box || box->x > end) {
+            break;
+        }
+        for (const core::Caret& each : inEveryVoice(song, at)) {
+            if (const auto found = onBeat(song, each, *kind)) {
+                return found;
+            }
+        }
+    } while (toNext(song, at));
+    return caret;
+}
+
 std::optional<core::Caret> symbolNote(const core::Song& song, const core::Caret& caret,
                                       SymbolKind kind) {
     // The caret's voice first, then the others at the same time.
-    std::vector<core::Caret> from{caret};
-    for (std::size_t voice = 0; voice < core::Measure::kMaxVoices; ++voice) {
-        if (voice != caret.voice) {
-            if (const auto there = inVoice(song, caret, voice)) {
-                from.push_back(*there);
-            }
-        }
-    }
+    std::vector<core::Caret> from = inEveryVoice(song, caret);
     for (const core::Caret& at : from) {
         if (const auto found = onBeat(song, at, kind)) {
             return found;

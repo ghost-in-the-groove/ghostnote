@@ -7,6 +7,8 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/notation/symbol.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
 
 #include <algorithm>
@@ -37,6 +39,14 @@ static_assert(std::ranges::all_of(kGuitarRoles,
 /// The symbols of the notes `caret` is on (as for core::toggleEffect), in the
 /// order of kSymbolKinds; none on a rest without marks or the free slot.
 [[nodiscard]] std::vector<SymbolKind> symbolsAt(const core::Song& song, const core::Caret& caret);
+
+/// The caret under `point`, where `symbol` is drawn: caretAt() on the staff and
+/// in the measures of the symbol, however far over them it stands. Under words
+/// that stand before their note ("w/bar"), the caret of that note.
+[[nodiscard]] std::optional<core::Caret> caretUnder(const DisplayList& list, const core::Song& song,
+                                                    const Symbol& symbol, Point point,
+                                                    const core::Caret& current,
+                                                    const EngravingFont& font);
 
 /// Where the note is that a symbol of `kind` drawn at `caret` was written for:
 /// the caret itself when its note carries one, else another string of its

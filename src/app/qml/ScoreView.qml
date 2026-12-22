@@ -2886,8 +2886,8 @@ Item {
         z: 4
         active: wanted && page >= 0
         visible: root.activeNoteDrag === item || !(root.activeNoteDrag?.dragging ?? false)
-        x: page >= 0 ? root.pageX(page) : 0
-        y: page >= 0 ? root.pageY(page) : 0
+        x: page >= 0 ? list.originX + root.pageX(page) : 0
+        y: page >= 0 ? list.originY + root.pageY(page) : 0
         sourceComponent: NoteTechniques {
             note: noteHandles
             document: root.document
@@ -2924,8 +2924,8 @@ Item {
             objectName: "soundingNote"
             parent: list.contentItem
             z: 2
-            x: root.cursorShown ? root.pageX(root.cursor.page) + box.x * scale : 0
-            y: root.cursorShown ? root.pageY(root.cursor.page) + box.y * scale : 0
+            x: root.cursorShown ? list.originX + root.pageX(root.cursor.page) + box.x * scale : 0
+            y: root.cursorShown ? list.originY + root.pageY(root.cursor.page) + box.y * scale : 0
             width: box.width * scale
             height: box.height * scale
             radius: height / 3

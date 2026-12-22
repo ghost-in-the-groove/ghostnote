@@ -26,7 +26,7 @@
 <line class="stem" x1="61.397" y1="46.957" x2="61.397" y2="49.457" stroke-width="0.12"/>
 <line class="barline" x1="66.008" y1="38.657" x2="66.008" y2="46.157" stroke-width="0.16"/>
 <line class="barline" x1="66.738" y1="38.657" x2="66.738" y2="46.157" stroke-width="0.5"/>
-<line class="technique" x1="19.093" y1="36.689" x2="20.793" y2="36.689" stroke-width="0.5"/>
+<line class="palmMute" x1="19.093" y1="36.689" x2="20.793" y2="36.689" stroke-width="0.5"/>
 <line class="bend" x1="29.57" y1="39.957" x2="29.57" y2="36.359" stroke-width="0.21"/>
 <line class="chord" x1="22.443" y1="28.449" x2="22.443" y2="33.249" stroke-width="0.1"/>
 <line class="chord" x1="21.443" y1="28.449" x2="21.443" y2="33.249" stroke-width="0.1"/>
@@ -86,7 +86,7 @@
 <text class="flag" x="61.337" y="49.589" stroke="none">&#xE241;</text>
 <text class="articulation" x="46.807" y="37.413" stroke="none">&#xE4A0;</text>
 <text class="articulation" x="57.555" y="37.409" stroke="none">&#xE4A2;</text>
-<text class="technique" x="57.099" y="36.873" stroke="none">&#xE610;</text>
+<text class="stroke" x="57.099" y="36.873" stroke="none">&#xE610;</text>
 <text class="chord" x="22.441" y="27.941" style="font-size:4.4px" stroke="none">&#xE859;</text>
 <text class="chord" x="21.441" y="27.941" style="font-size:4.4px" stroke="none">&#xE859;</text>
 <text class="chord" x="20.441" y="27.941" style="font-size:4.4px" stroke="none">&#xE859;</text>
@@ -138,8 +138,8 @@
 <text class="t fretNumber" x="61.397" y="43.805" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
 <rect class="knockout" x="58.26" y="42.957" width="2.6" height="0.4" fill="white" stroke="none"/>
 <text class="t slide" x="59.56" y="43.32" style="font-size:0.455px" text-anchor="middle" stroke="none">                    </text>
-<text class="t technique" x="15.559" y="37.209" style="font-size:1.5px;font-weight:bold" text-anchor="start" stroke="none">P.M.</text>
-<text class="t technique" x="32.432" y="37.309" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
+<text class="t palmMute" x="15.559" y="37.209" style="font-size:1.5px;font-weight:bold" text-anchor="start" stroke="none">P.M.</text>
+<text class="t letRing" x="32.432" y="37.309" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
 <text class="t bend" x="30.17" y="36.709" style="font-size:1.65px;font-weight:bold" text-anchor="start" stroke="none">1</text>
 <text class="t chord" x="19.943" y="26.808" style="font-size:2px" text-anchor="middle" stroke="none">D5</text>
 <text class="t chord" x="40.242" y="26.808" style="font-size:2px" text-anchor="middle" stroke="none">A</text>

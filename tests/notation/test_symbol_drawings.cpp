@@ -344,7 +344,16 @@ TEST_CASE("Symbol drawings: palm mutes and notes that ring", "[notation][tab][sy
     for (const PalmMuteDrawing drawing :
          {PalmMuteDrawing::Bar, PalmMuteDrawing::Dashes, PalmMuteDrawing::Sleeve}) {
         const DisplayList list = tab(chug, {.palmMute = drawing});
-        CHECK(contents(byRole(list.texts, Role::PalmMute)) == std::vector<std::string>{"P.M."});
+        const auto labels = byRole(list.texts, Role::PalmMute);
+        REQUIRE(contents(labels) == std::vector<std::string>{"P.M."});
+        // Before its bar, and over the first note when a sleeve goes round it.
+        const double start = sleeve[0].from.x;
+        if (drawing == PalmMuteDrawing::Sleeve) {
+            CHECK(labels[0].origin.x > start - 1.0);
+            CHECK(labels[0].origin.x < start + 1.0);
+        } else {
+            CHECK(labels[0].origin.x < start);
+        }
     }
 
     Note ringing = fretted(3, 0);

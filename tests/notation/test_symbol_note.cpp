@@ -137,7 +137,7 @@ TEST_CASE("notation.symbol_note.a_symbol_under_the_pointer_leads_to_its_note",
                 return;
             }
             REQUIRE(symbolKind(symbol->role) == kind);
-            const auto near = caretAt(list, song, point, Caret{.string = 3}, bravura());
+            const auto near = caretUnder(list, song, *symbol, point, Caret{.string = 3}, bravura());
             REQUIRE(near);
             CHECK(symbolNote(song, *near, kind) == note);
             ++hits;

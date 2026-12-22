@@ -100,7 +100,7 @@
 <text class="t fretNumber" x="41.669" y="45.887" style="font-size:1.8px" text-anchor="middle" stroke="none">1</text>
 <rect class="knockout" x="48.639" y="42.947" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="49.283" y="44.387" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<text class="t technique" x="41.369" y="42.391" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
+<text class="t letRing" x="41.369" y="42.391" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
 <text class="t tempo" x="36.674" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 132</text>
 <text class="t trackName" x="20.925" y="42.668" style="font-size:1.9px" text-anchor="end" stroke="none">Rhythm Guitar</text>
 <text class="t trackName" x="20.925" y="60.449" style="font-size:1.9px" text-anchor="end" stroke="none">Drums</text>

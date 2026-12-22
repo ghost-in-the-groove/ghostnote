@@ -81,7 +81,7 @@ Flow {
             objectName: "symbolColour-" + root.symbol.id + "-" + modelData.id
             text: modelData.name
             chosen: root.symbol.colour === modelData.id
-            shown: SymbolPreferences.shown(modelData.id, Theme.page, Theme.pageInk)
+            shown: root.preferences.shown(modelData.id, Theme.page, Theme.pageInk)
             focusPolicy: chosen || (root.own && index === 0) ? Qt.TabFocus : Qt.NoFocus
             onClicked: root.preferences.setColour(root.symbol.id, modelData.id)
             Keys.onLeftPressed: root.step(index, -1)
@@ -96,7 +96,7 @@ Flow {
         objectName: "symbolColour-" + root.symbol.id + "-other"
         text: qsTr("Another colour…")
         chosen: root.own
-        shown: root.own ? SymbolPreferences.shown(root.symbol.colour, Theme.page, Theme.pageInk)
+        shown: root.own ? root.preferences.shown(root.symbol.colour, Theme.page, Theme.pageInk)
                         : "transparent"
         focusPolicy: Qt.TabFocus
         onClicked: root.otherRequested(root.symbol.id, root.own ? root.symbol.colour : "#7a5cff")

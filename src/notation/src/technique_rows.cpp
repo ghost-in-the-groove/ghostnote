@@ -439,7 +439,8 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
 }
 
 // "P.M." once along the line, before the first muted note, and again after a
-// measure without any; then a bar, or dashes, over the muted notes.
+// measure without any; then a bar, or dashes, over the muted notes. A sleeve
+// needs nothing over them: its "P.M." is right over the first one.
 void TechniqueRows::closePalmMute(bool cut, double end) {
     if (!palmMute_.open) {
         return;
@@ -449,17 +450,23 @@ void TechniqueRows::closePalmMute(bool cut, double end) {
     const MarkPlace place{.centre = run.from, .end = run.to, .measure = run.measure};
     double from = run.from - kPalmMuteReach;
     const double to = cut ? std::max(run.last, end) : run.last + kPalmMuteReach;
+    const bool sleeve = drawings_.palmMute == PalmMuteDrawing::Sleeve;
     double left = from;
     if (!named_ || run.measure > namedUntil_ + 1) {
         const double width = textWidth("P.M.", kPalmMuteSize, TextFace::Bold);
-        left = std::max(0.0, from - width - kPalmMuteLabelGap);
-        from = std::max(from, left + width + kPalmMuteLabelGap);
+        if (sleeve) { // which is on the string: the label is over its first note
+            left = std::max(0.0, std::min(from, end - width));
+            from = left + width;
+        } else {
+            left = std::max(0.0, from - width - kPalmMuteLabelGap);
+            from = std::max(from, left + width + kPalmMuteLabelGap);
+        }
         text(Row::PalmMute, "P.M.", {left, -kPalmMuteBaseline}, kPalmMuteSize, place,
              TextAlign::Left);
     }
     named_ = true;
     namedUntil_ = run.lastMeasure;
-    if (drawings_.palmMute == PalmMuteDrawing::Sleeve) {
+    if (sleeve) {
         if (left < from) {
             reserve(Row::PalmMute, left, from, kRunHeight); // the tablature draws the sleeve
         }

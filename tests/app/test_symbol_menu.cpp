@@ -222,14 +222,14 @@ TEST_CASE("Symbol menu: opens on the mark, on this note above and on every one b
 
     fx.click(QStringLiteral("symbolMenuSettings"));
     CHECK(fx.host->property("asked").toString() == QStringLiteral("vibrato"));
-    CHECK(settle([&] { return fx.popup("symbolMenu") == nullptr; }));
+    CHECK(settle([&] { return fx.gone("symbolMenu"); }));
 
     // By the keyboard, on the caret's note; taking the last symbol off closes it.
     fx.press(Qt::Key_F10, Qt::ShiftModifier);
     REQUIRE(settle([&] { return fx.popup("symbolMenu") != nullptr; }));
     fx.click(QStringLiteral("symbolMenuRemove"));
     CHECK(fx.song.editor.caretVibrato() == 0);
-    CHECK(settle([&] { return fx.popup("symbolMenu") == nullptr; }));
+    CHECK(settle([&] { return fx.gone("symbolMenu"); }));
 
     // Anywhere else the menu is the measure's, by the keys too.
     fx.press(Qt::Key_Menu);

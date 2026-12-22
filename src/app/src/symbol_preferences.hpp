@@ -7,6 +7,7 @@
 #include <ghostnote/notation/symbol_colours.hpp>
 #include <ghostnote/notation/symbol_drawings.hpp>
 
+#include "window_state.hpp"
 #include <QColor>
 #include <QObject>
 #include <QPointer>
@@ -18,8 +19,6 @@
 #include <vector>
 
 namespace ghostnote::app {
-
-class WindowState;
 
 /// The choices of `state`, in words. Changing one writes it there, which
 /// repaints the pages (a colour) or lays the score out again (a drawing).

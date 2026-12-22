@@ -350,7 +350,7 @@ CursorReport symbolReport(const core::Song& song, std::span<const notation::Disp
     }
     if (const std::optional<notation::SymbolKind> kind = notation::symbolKind(symbol->role)) {
         out.field("symbol", notation::symbolName(*kind)).key("note");
-        const auto near = notation::caretAt(*list, song, {x, y}, core::Caret{}, font);
+        const auto near = notation::caretUnder(*list, song, *symbol, {x, y}, core::Caret{}, font);
         if (const auto note = near ? notation::symbolNote(song, *near, *kind) : std::nullopt) {
             out.beginObject()
                 .field("measure", note->measure)

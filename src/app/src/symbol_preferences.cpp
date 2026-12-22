@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "symbol_preferences.hpp"
 
-#include "window_state.hpp"
 #include <QStringList>
 
 #include <algorithm>

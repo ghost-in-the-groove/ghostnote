@@ -1053,10 +1053,12 @@ Entry stretchEffectRun(const Song& song, const Caret& at, NoteEffect effect, con
         for (; beat < beats.size() && (left > 0 || place(measure, beat) <= last); ++beat) {
             const bool on = place(measure, beat) <= last;
             for (Note& note : beats[beat].notes) {
-                bool& has =
-                    effect == NoteEffect::PalmMute ? note.effects.palmMute : note.effects.letRing;
-                changed = changed || has != on;
-                has = on;
+                changed = changed || hasEffect(note.effects, effect) != on;
+                if (effect == NoteEffect::PalmMute) {
+                    note.effects.palmMute = on;
+                } else {
+                    note.effects.letRing = on;
+                }
             }
             left -= left > 0 ? 1 : 0;
         }

@@ -199,7 +199,6 @@ TEST_CASE("Trills: tablature shows tr and the other note's fret in a lane",
                                              StaffSelection{.view = StaffView::Tablature}};
     const DisplayList system = layoutSystem(song, both, bravura());
     CHECK(glyphs(system, Role::Ornament, Glyph::OrnamentTrill).size() == 1);
-    CHECK(glyphs(system, Role::Ornament, Glyph::OrnamentTrill).empty());
     CHECK(laneOf(system) == std::vector<std::string_view>{"(7)"});
 }
 

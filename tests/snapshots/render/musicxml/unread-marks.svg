@@ -2,29 +2,29 @@
 <style>@font-face{font-family:"Bravura";src:url("Bravura.otf")}text{font-family:"Bravura";font-size:4px}text.t{font-family:Arial,Helvetica,sans-serif}</style>
 <rect x="0" y="0" width="120" height="169.714" fill="white"/>
 <g fill="black" stroke="black">
-<line class="staffLine" x1="8.571" y1="26.288" x2="36.655" y2="26.288" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="27.288" x2="36.655" y2="27.288" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="28.288" x2="36.655" y2="28.288" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="29.288" x2="36.655" y2="29.288" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="30.288" x2="36.655" y2="30.288" stroke-width="0.13"/>
-<line class="stem" x1="17.355" y1="28.62" x2="17.355" y2="25.288" stroke-width="0.12"/>
-<line class="stem" x1="19.295" y1="28.456" x2="19.295" y2="31.788" stroke-width="0.12"/>
-<line class="stem" x1="22.295" y1="27.956" x2="22.295" y2="31.288" stroke-width="0.12"/>
-<line class="stem" x1="25.295" y1="27.456" x2="25.295" y2="30.788" stroke-width="0.12"/>
-<line class="barline" x1="28.315" y1="26.288" x2="28.315" y2="30.288" stroke-width="0.16"/>
-<line class="barline" x1="35.675" y1="26.288" x2="35.675" y2="30.288" stroke-width="0.16"/>
-<line class="barline" x1="36.405" y1="26.288" x2="36.405" y2="30.288" stroke-width="0.5"/>
-<text class="clef" x="9.171" y="29.288" stroke="none">&#xE050;</text>
-<text class="timeSignature" x="12.755" y="27.288" stroke="none">&#xE084;</text>
-<text class="timeSignature" x="12.755" y="29.288" stroke="none">&#xE084;</text>
-<text class="notehead" x="16.235" y="28.788" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="19.235" y="28.288" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="22.235" y="27.788" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="25.235" y="27.288" stroke="none">&#xE0A4;</text>
-<text class="notehead" x="29.595" y="26.788" stroke="none">&#xE0A2;</text>
-<text class="technique" x="16.325" y="24.1" stroke="none">&#xE612;</text>
-<text class="dynamic" x="15.605" y="33.516" stroke="none">&#xE520;</text>
-<text class="dynamic" x="27.817" y="33.516" stroke="none">&#xE52A;</text>
+<line class="staffLine" x1="8.571" y1="26.188" x2="36.655" y2="26.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="27.188" x2="36.655" y2="27.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="28.188" x2="36.655" y2="28.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="29.188" x2="36.655" y2="29.188" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="30.188" x2="36.655" y2="30.188" stroke-width="0.13"/>
+<line class="stem" x1="17.355" y1="28.52" x2="17.355" y2="25.188" stroke-width="0.12"/>
+<line class="stem" x1="19.295" y1="28.356" x2="19.295" y2="31.688" stroke-width="0.12"/>
+<line class="stem" x1="22.295" y1="27.856" x2="22.295" y2="31.188" stroke-width="0.12"/>
+<line class="stem" x1="25.295" y1="27.356" x2="25.295" y2="30.688" stroke-width="0.12"/>
+<line class="barline" x1="28.315" y1="26.188" x2="28.315" y2="30.188" stroke-width="0.16"/>
+<line class="barline" x1="35.675" y1="26.188" x2="35.675" y2="30.188" stroke-width="0.16"/>
+<line class="barline" x1="36.405" y1="26.188" x2="36.405" y2="30.188" stroke-width="0.5"/>
+<text class="clef" x="9.171" y="29.188" stroke="none">&#xE050;</text>
+<text class="timeSignature" x="12.755" y="27.188" stroke="none">&#xE084;</text>
+<text class="timeSignature" x="12.755" y="29.188" stroke="none">&#xE084;</text>
+<text class="notehead" x="16.235" y="28.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="19.235" y="28.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="22.235" y="27.688" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="25.235" y="27.188" stroke="none">&#xE0A4;</text>
+<text class="notehead" x="29.595" y="26.688" stroke="none">&#xE0A2;</text>
+<text class="stroke" x="16.325" y="24.1" stroke="none">&#xE612;</text>
+<text class="dynamic" x="15.605" y="33.416" stroke="none">&#xE520;</text>
+<text class="dynamic" x="27.817" y="33.416" stroke="none">&#xE52A;</text>
 <text class="tempo" x="16.235" y="18.272" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Unread Marks</text>
 <text class="t beatText" x="22.235" y="21.142" style="font-size:1.8px;font-style:italic" text-anchor="start" stroke="none">cresc.</text>

@@ -55,6 +55,8 @@
 <text class="notehead" x="25.742" y="26.356" stroke="none">&#xE0A4;</text>
 <text class="articulation" x="25.654" y="27.156" stroke="none">&#xE4A1;</text>
 <text class="notehead" x="27.474" y="24.356" stroke="none">&#xE0A4;</text>
+<text class="bend" x="29.104" y="23.856" style="font-size:2.6px" stroke="none">&#xE0A4;</text>
+<text class="bend" x="30.321" y="24.356" style="font-size:2.6px" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="33.416" y="20.356" stroke="none">&#xE0DB;</text>
 <text class="tuplet" x="24.498" y="22.799" stroke="none">&#xE883;</text>
 <text class="notehead" x="38.569" y="21.356" stroke="none">&#xE0A3;</text>
@@ -88,6 +90,8 @@
 <text class="t slide" x="41.57" y="47.157" style="font-size:0.455px" text-anchor="middle" stroke="none">                                                                  </text>
 <text class="t bend" x="29.494" y="36.146" style="font-size:1.65px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t tempo" x="20.873" y="18.772" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>
+<path class="bend" stroke-width="0.1" stroke-linejoin="round" d="M28.064,23.706 C28.42,23.011 29.132,22.848 29.487,23.381 C29.132,22.877 28.42,23.039 28.064,23.706Z"/>
+<path class="bend" stroke-width="0.1" stroke-linejoin="round" d="M29.487,23.381 C29.792,22.892 30.4,23.142 30.704,23.881 C30.4,23.171 29.792,22.921 29.487,23.381Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M22.868,28.656 C23.301,29.158 24.167,28.908 24.6,28.156 C24.167,28.988 23.301,29.238 22.868,28.656Z"/>
 <path class="tie" stroke-width="0.1" stroke-linejoin="round" d="M39.869,21.006 C40.574,20.5 41.986,20.5 42.691,21.006 C41.986,20.58 40.574,20.58 39.869,21.006Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M22.968,44.676 C23.351,43.809 24.117,43.809 24.5,44.676 C24.117,43.889 23.351,43.889 22.968,44.676Z"/>

@@ -150,7 +150,7 @@ ColumnLayout {
                                         width: 8
                                         height: 8
                                         radius: 4
-                                        color: SymbolPreferences.shown(modelData, Theme.page, Theme.pageInk)
+                                        color: root.preferences.shown(modelData, Theme.page, Theme.pageInk)
                                     }
                                 }
                             }

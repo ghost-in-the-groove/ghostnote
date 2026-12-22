@@ -133,6 +133,12 @@ struct ViewWithSettings {
         auto* found = view->findChild<QObject*>(QLatin1String(name));
         return found != nullptr && found->property("opened").toBool() ? found : nullptr;
     }
+    /// Whether the popup is gone, the keys back in the view: `opened` ends as
+    /// it starts to close.
+    [[nodiscard]] bool gone(const char* name) const {
+        auto* found = view->findChild<QObject*>(QLatin1String(name));
+        return found == nullptr || !found->property("visible").toBool();
+    }
     [[nodiscard]] QQuickItem* inMenu(const QString& name) const {
         QObject* menu = popup("symbolMenu");
         return menu == nullptr ? nullptr

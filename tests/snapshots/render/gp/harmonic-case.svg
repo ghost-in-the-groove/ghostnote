@@ -64,12 +64,12 @@
 <text class="t fretNumber" x="37.99" y="41.056" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
 <rect class="knockout" x="40.346" y="41.116" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="40.99" y="42.556" style="font-size:1.8px" text-anchor="middle" stroke="none">4</text>
-<text class="t technique" x="21.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">A.H.</text>
-<text class="t technique" x="21.6" y="34.81" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">22</text>
-<text class="t technique" x="24.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">P.H.</text>
-<text class="t technique" x="27.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">T.H.</text>
-<text class="t technique" x="27.6" y="34.81" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">16</text>
-<text class="t technique" x="31.99" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">S.H.</text>
+<text class="t harmonic" x="21.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">A.H.</text>
+<text class="t harmonic" x="21.6" y="34.81" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">22</text>
+<text class="t harmonic" x="24.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">P.H.</text>
+<text class="t harmonic" x="27.6" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">T.H.</text>
+<text class="t harmonic" x="27.6" y="34.81" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">16</text>
+<text class="t harmonic" x="31.99" y="36.06" style="font-size:1.25px;font-weight:bold" text-anchor="middle" stroke="none">S.H.</text>
 <text class="t tempo" x="19.413" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 100</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
 </g>

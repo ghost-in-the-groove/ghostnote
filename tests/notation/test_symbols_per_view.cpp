@@ -325,8 +325,7 @@ TEST_CASE("Symbols per view: an ornament is written once, the tablature adding i
           std::vector<std::string>{"3", "7", "7 3", "3 7"});
 
     const DisplayList both = bothViews(song);
-    CHECK(glyphs(both, Role::Ornament).size() == 4);
-    CHECK(glyphs(both, Role::Ornament).empty());
+    CHECK(glyphs(both, Role::Ornament).size() == 4); // on the notation, once each
     const auto labels = texts(both, Role::Ornament);
     CHECK(contents(labels) == std::vector<std::string>{"(3)", "(7)", "(7 3)", "(3 7)"});
     for (const TextItem& label : labels) {

@@ -142,7 +142,7 @@ QStringList NoteSymbols::symbols() const {
     QStringList names;
     if (const Song* at = song()) {
         for (const SymbolKind kind : notation::symbolsAt(*at, caret())) {
-            names.append(latin(notation::symbolName(kind)));
+            names.append(qstring(notation::symbolName(kind)));
         }
     }
     return names;
@@ -155,7 +155,7 @@ std::optional<SymbolKind> NoteSymbols::kind() const {
     }
     const std::vector<SymbolKind> found = notation::symbolsAt(*at, caret());
     const auto asked = std::ranges::find_if(
-        found, [this](SymbolKind kind) { return asked_ == latin(notation::symbolName(kind)); });
+        found, [this](SymbolKind kind) { return asked_ == qstring(notation::symbolName(kind)); });
     if (asked != found.end()) {
         return *asked;
     }
@@ -164,7 +164,7 @@ std::optional<SymbolKind> NoteSymbols::kind() const {
 
 QString NoteSymbols::symbol() const {
     const std::optional<SymbolKind> now = kind();
-    return now ? QString(latin(notation::symbolName(*now))) : QString();
+    return now ? QString(qstring(notation::symbolName(*now))) : QString();
 }
 
 void NoteSymbols::setSymbol(const QString& symbol) {

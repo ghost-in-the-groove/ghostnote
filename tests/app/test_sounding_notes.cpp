@@ -23,7 +23,7 @@ TEST_CASE("app.score lights the notes that sound and tells only when they change
     SongToEdit song("new");
     auto& score = song.score;
     // Two quarter notes, with a rest after them.
-    score.setView(ScoreDocument::View::Tab);
+    score.setView(ScoreDocument::View::Tablature);
     score.caretToNote(0, 0, 0, 0, 0, 3);
     score.typeDigit(5);
     score.caretToNote(0, 0, 0, 0, 1, 3);
@@ -73,6 +73,8 @@ TEST_CASE("app.score lights the notes that sound and tells only when they change
 TEST_CASE("app.score view lights a note only while the song plays",
           "[app][sounding_notes][score_view]") {
     ViewWithSettings fx;
+    fx.song.score.setView(ScoreDocument::View::Tablature);
+    REQUIRE(fx.song.laidOut());
     const auto lit = [&fx]() -> QQuickItem* {
         QQuickItem* item = ViewWithSettings::child(fx.view, QStringLiteral("soundingNote"));
         return item != nullptr && item->isVisible() && item->width() > 0 ? item : nullptr;

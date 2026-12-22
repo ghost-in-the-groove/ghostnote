@@ -3249,9 +3249,9 @@ QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
     }
     const notation::DisplayList& page = *(*pages_)[static_cast<std::size_t>(index)];
     const auto symbol = notation::symbolAt(page, {x, y}, notation::kGuitarRoles, *font);
-    const auto near = symbol
-                          ? notation::caretAt(page, *pagesSong(), {x, y}, session_.caret(), *font)
-                          : std::nullopt;
+    const auto near =
+        symbol ? notation::caretUnder(page, *pagesSong(), *symbol, {x, y}, session_.caret(), *font)
+               : std::nullopt;
     if (!near) {
         return {};
     }
@@ -3265,7 +3265,7 @@ QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
         return {};
     }
     placeCaretAt(*note);
-    return {{QStringLiteral("kind"), latin(notation::symbolName(*kind))},
+    return {{QStringLiteral("kind"), qstring(notation::symbolName(*kind))},
             {QStringLiteral("rect"),
              QRectF(symbol->box.x, symbol->box.y, symbol->box.width, symbol->box.height)}};
 }

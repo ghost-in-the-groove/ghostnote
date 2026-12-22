@@ -176,7 +176,8 @@ TEST_CASE("Note techniques: a click on a note shows them beside it", "[app][symb
     REQUIRE(settle([&] { return !score.busy(); }));
     fx.press(Qt::Key_Escape);
     CHECK(shown("noteTechniques") == nullptr);
-    fx.click(note, Qt::LeftButton);
+    // The staff is lower than before, under its "P.M.".
+    fx.click(score.caretRect().center(), Qt::LeftButton);
     REQUIRE(settle([&] { return shown("noteTechniques") != nullptr; }));
     fx.view->setProperty("noteTechniques", false);
     CHECK(shown("noteTechniques") == nullptr);

@@ -64,8 +64,8 @@
 <line class="barline" x1="36.563" y1="58.12" x2="36.563" y2="65.62" stroke-width="0.16"/>
 <line class="barline" x1="53.113" y1="58.12" x2="53.113" y2="65.62" stroke-width="0.16"/>
 <line class="barline" x1="53.843" y1="58.12" x2="53.843" y2="65.62" stroke-width="0.5"/>
-<line class="bend" x1="46.389" y1="55.472" x2="48.061" y2="56.222" stroke-width="0.21"/>
-<line class="bend" x1="48.061" y1="56.222" x2="49.733" y2="55.472" stroke-width="0.21"/>
+<line class="whammy" x1="46.389" y1="55.472" x2="48.061" y2="56.222" stroke-width="0.21"/>
+<line class="whammy" x1="48.061" y1="56.222" x2="49.733" y2="55.472" stroke-width="0.21"/>
 <line class="barline" x1="8.651" y1="39.657" x2="8.651" y2="65.62" stroke-width="0.16"/>
 <polygon class="beam" stroke="none" points="27.71,45.721 34.393,45.467 34.393,45.967 27.71,46.221"/>
 <polygon class="beam" stroke="none" points="27.71,44.971 34.393,44.717 34.393,45.217 27.71,45.471"/>
@@ -106,7 +106,7 @@
 <text class="chord" x="40.213" y="30.18" style="font-size:4.4px" stroke="none">&#xE85A;</text>
 <text class="dynamic" x="17.207" y="50.406" stroke="none">&#xE522;</text>
 <text class="clef" x="9.183" y="61.902" stroke="none">&#xE06D;</text>
-<text class="technique" x="50.167" y="54.122" stroke="none">&#xEB64;</text>
+<text class="stroke" x="50.167" y="54.122" stroke="none">&#xEB64;</text>
 <text class="tempo" x="17.873" y="23.704" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Melodía</text>
 <text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
@@ -122,7 +122,7 @@
 <rect class="knockout" x="24.655" y="58.828" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="25.3" y="60.268" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
 <rect class="knockout" x="23.279" y="58.94" width="1.041" height="1.188" fill="white" stroke="none"/>
-<text class="t technique" x="23.8" y="60.02" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">h</text>
+<text class="t slur" x="23.8" y="60.02" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">h</text>
 <rect class="knockout" x="27.655" y="60.328" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="28.3" y="61.768" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
 <rect class="knockout" x="29.296" y="60.328" width="1.289" height="1.584" fill="white" stroke="none"/>
@@ -143,9 +143,9 @@
 <text class="t fretNumber" x="49.199" y="66.041" style="font-size:1.17px" text-anchor="middle" stroke="none">3</text>
 <rect class="knockout" x="49.978" y="64.828" width="1.289" height="1.584" fill="white" stroke="none"/>
 <text class="t fretNumber" x="50.623" y="66.268" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<text class="t bend" x="42.724" y="56.022" style="font-size:1.25px;font-weight:bold" text-anchor="start" stroke="none">w/bar</text>
-<text class="t bend" x="48.061" y="55.222" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">½</text>
-<text class="t technique" x="42.415" y="54.022" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
+<text class="t whammy" x="42.724" y="56.022" style="font-size:1.25px;font-weight:bold" text-anchor="start" stroke="none">w/bar</text>
+<text class="t whammy" x="48.061" y="55.222" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">½</text>
+<text class="t letRing" x="42.415" y="54.022" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
 <text class="t technique" x="28.3" y="56.772" style="font-size:1.55px" text-anchor="middle" stroke="none">T</text>
 <text class="t tempo" x="19.468" y="24.204" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 75</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>

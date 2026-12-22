@@ -580,6 +580,29 @@ TEST_CASE("Edit steps: a song with no place for a caret refuses the entry steps"
     CHECK_FALSE(run.doc.canUndo());
 }
 
+TEST_CASE("Edit steps: a strum says how it goes and the marks of a beat go on and off",
+          "[cli][edit]") {
+    using namespace ghostnote::core;
+    Run run = runSteps({"add-track electric-guitar", "append-measures 1", "fret 5", "string down",
+                        "fret 5", "strum up arpeggio 90 25", "golpe on", "stress fp", "fade out"});
+    const auto effects = [&run] {
+        return run.doc.song().track(0).staff(0).measure(0).voices[0].beats[0].effects;
+    };
+    CHECK(effects().strum == Strum::Up);
+    CHECK(effects().strumStyle == StrumStyle::Arpeggio);
+    CHECK(effects().strumTiming == StrumTiming{.ticks = 90, .before = 25});
+    CHECK(effects().golpe);
+    CHECK(effects().stress == Stress::Fortepiano);
+    CHECK(effects().fade == Fade::Out);
+    for (const std::string_view step : {"strum none", "golpe none", "stress none", "fade none"}) {
+        runStep(run.doc, step, run.state);
+    }
+    CHECK(effects() == BeatEffects{});
+    CHECK(failureOf(run, "strum down brush 481") == Failure::Syntax);
+    CHECK(failureOf(run, "strum down loudly") == Failure::Syntax);
+    CHECK(failureOf(run, "fade sideways") == Failure::Syntax);
+}
+
 TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     Run run = runSteps({"add-track electric-guitar", "add-track electric-bass",
                         "rename-track 1 Bass, with a pick"});

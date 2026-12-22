@@ -14,7 +14,7 @@
 #include "audio_controller.hpp"
 #include "rig_browser_list.hpp"
 #include "rig_editor.hpp"
-#include "rig_library_model.hpp"
+#include "rig_library.hpp"
 #include "rig_timings.hpp"
 #include <QObject>
 #include <QPointer>
@@ -135,7 +135,7 @@ private:
     [[nodiscard]] core::RigTags tagsOf(int row) const;
 
     QPointer<RigEditor> editor_;
-    RigLibraryModel library_;
+    RigLibrary library_;
     RigBrowserList list_;
     /// The app's own timings, which the costs are worked out from; none while
     /// the browser has no editor with an audio controller.

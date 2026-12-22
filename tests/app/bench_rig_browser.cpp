@@ -11,7 +11,7 @@
 #include "../temporary_path.hpp"
 #include "rig_browser.hpp"
 #include "rig_browser_list.hpp"
-#include "rig_library_model.hpp"
+#include "rig_library.hpp"
 #include <QCoreApplication>
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
@@ -37,7 +37,7 @@ namespace {
 
 namespace core = ghostnote::core;
 using ghostnote::app::RigBrowser;
-using ghostnote::app::RigLibraryModel;
+using ghostnote::app::RigLibrary;
 using Clock = std::chrono::steady_clock;
 
 // The bytes this process holds privately, where the system says (Windows); 0 elsewhere.
@@ -119,7 +119,7 @@ void measure(int rigs) {
     const ghostnote::testing::RemovedAfter removed(folder);
     const QString path = QString::fromStdString(folder.string());
     {
-        RigLibraryModel library;
+        RigLibrary library;
         library.setFolder(path);
         library.refreshNow();
         for (int at = 0; at < rigs; ++at) {
@@ -150,14 +150,15 @@ void measure(int rigs) {
         warm.add(openOnce(path, rigs));
     }
     // One rig read to be heard.
-    RigLibraryModel library;
+    RigLibrary library;
     library.setFolder(path);
     library.refreshNow();
     std::vector<double> read;
     if (rigs > 0) {
         for (int run = 0; run < 15; ++run) {
             const auto start = Clock::now();
-            const auto rig = library.openRig(library.fileAt(run % rigs), nullptr);
+            const auto rig = library.openRig(
+                library.entries()[static_cast<std::size_t>(run % rigs)].file, nullptr);
             read.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
             REQUIRE(rig.has_value());
         }

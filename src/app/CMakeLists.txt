@@ -58,8 +58,8 @@ add_library(ghostnote_app_view STATIC
   src/recent_scores.cpp
   src/recording_lane.cpp
   src/recovery_store.cpp
-  src/rig_library_model.cpp
-  src/rig_library_model.hpp
+  src/rig_library.cpp
+  src/rig_library.hpp
   src/rig_board_geometry.cpp
   src/rig_board_geometry.hpp
   src/rig_board_layout.cpp

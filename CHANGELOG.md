@@ -16,6 +16,8 @@ writes songs.
 - Open Song and Track independently from View or their rail buttons. Song keeps Ctrl+I.
 
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
+- Read a score as one continuous page from its first line: the title, the artist and the authors
+  share a line on screen. Printed pages keep their heading.
 - Read pages vertically or horizontally and choose the printed orientation in Layout settings.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.
 - Review import changes, retry audio input and choose Save as after a failed save.

@@ -92,8 +92,7 @@ int ScoreGestures::creditUnder(int page, double x, double y) const {
         if (y < item.origin.y - item.size || y > item.origin.y + 0.25 * item.size) {
             continue;
         }
-        const double width =
-            item.size * 0.6 * static_cast<double>(QString::fromStdString(item.text).size());
+        const double width = notation::textWidth(item);
         const double left = item.origin.x - (item.align == notation::TextAlign::Centre  ? width / 2
                                              : item.align == notation::TextAlign::Right ? width
                                                                                         : 0.0);

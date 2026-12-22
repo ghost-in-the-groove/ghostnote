@@ -80,7 +80,7 @@ std::string normalizeChordSymbols(std::string_view text) {
         } else if (rest.starts_with("\xC3\xB8") || rest.starts_with("\xC3\x98")) {
             // U+00F8, U+00D8 half-diminished, with its seventh ("ø7") or without.
             out.append("m7b5");
-            i += rest.size() > 2 && rest[2] == '7' ? 3 : 2;
+            i += (rest.size() > 2 && rest[2] == '7') ? std::size_t{3} : std::size_t{2};
         } else if (rest.starts_with("\xCE\x94")) { // U+0394 Greek capital delta
             delta(2);
         } else if (rest.starts_with("\xE2\x88\x86")) { // U+2206 increment

@@ -238,6 +238,7 @@ TEST_CASE("Guitar Pro 5: a guitar keeps its tuning, capo, fret positions and tec
     REQUIRE(bar4.size() == 3);
     CHECK(midiOf(bar4[0]) == std::vector<int>{68, 64, 59});
     CHECK(bar4[0].effects.strum == core::Strum::Up);
+    CHECK(bar4[0].effects.strumTiming == core::StrumTiming{.ticks = 60}); // a 32nd (ADR-0478)
     CHECK(bar4[1].effects.tremoloPicking == NoteValue::Sixteenth);
     CHECK(bar4[1].notes[0].effects.slideOut == core::SlideOut::Downwards);
     CHECK(bar4[2].notes[0].effects.harmonic ==

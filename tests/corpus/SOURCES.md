@@ -23,7 +23,7 @@ Community Group).
 | `fermatas.musicxml` | Fermatas: normal, angled and square, upright and inverted, on notes, a chord, a rest and a whole-measure rest, and on both voices of a piano staff while the voice holds its own |
 | `transposition-change.musicxml` | A clarinet part that changes from the E-flat clarinet to the B-flat one and back, with its written keys, all in concert B-flat major |
 | `mix-changes.musicxml` | A guitar and a drum kit whose volume, pan and program change as they play (ADR-0191, ADR-0208): a sound before the first note that sets the start mix, changes at a beat, two at one place, a pan and a program that repeat the value in force, a volume in a direction with an offset; on the kit, programs at the start, one that would change the kit and one that names its own |
-| `unread-marks.musicxml` | Marks the model has no place for (ADR-0279): a violin with a sforzando and a forte-piano among its dynamics, a mute among its directions and an open string among its technical marks, beside levels, a `pppp`, words extended by dashes and an up-bow that are kept |
+| `unread-marks.musicxml` | Marks the model has no place for (ADR-0279): a violin with a mute among its directions and an open string among its technical marks, beside levels, a `pppp`, a sforzando and a forte-piano (ADR-0478), words extended by dashes and an up-bow that are kept |
 
 ## Guitar Pro 6-8 (`gp/`)
 
@@ -43,7 +43,7 @@ element written by hand following the structure of files saved by Guitar Pro
 | `fermatas.gp` | Fermatas on the master bar (ADR-0276) over a guitar in quarters and a bass in eighths: short at the start, medium half-way through the first quarter (where only the bass starts a beat), long on the last quarter; then over halves and a whole note, short at the start, medium where no beat starts, and one past the end of the bar |
 | `slurs.gp` | Slurs as Guitar Pro 7-8 write them, a beat's `Legato` with origin and destination: a slur over three quarters then one not slurred, and two halves slurred |
 | `harmonic-case.gp` | Harmonic kinds in whatever case, as programs other than Guitar Pro write them: natural, ARTIFICIAL, pinch and tap, then semi, a feedback harmonic, a kind no program writes, and a plain note |
-| `rasgueado.gp` | A rasgueado, which the model has no place for (ADR-0277): a nylon guitar's chord strummed finger by finger, then the same chord plain |
+| `rasgueado.gp` | A rasgueado (ADR-0478): a nylon guitar's chord strummed finger by finger, then the same chord plain |
 | `rig-chain.gp` | The effect chain of a track's sound (ADR-0433): a guitar with a drive pedal, an amp, a graphic equaliser, a bypassed wah, a chorus, a reverb and a pedal with no counterpart; a bass whose chain is heard as nothing; a clean amp with a pedal equaliser, a tremolo and a bass equaliser pedal; a track with only the studio chain; a plain one; a track switching between a clean, a crunch and a plain sound (ADR-0435); a track with eleven sounds |
 | `sound-change.gp` | A track's sound changing (ADR-0208): Sound automations naming the guitar's clean and overdriven sounds, one naming no sound of the track, and one changing the drums' kit |
 | `whammy-bar.gp` | The whammy bar of Guitar Pro 7-8, a `<Whammy>` on the beat (ADR-0275): a dip, a dive, a pre-dive released and a raise held; vibrato with the bar over a chord, over a note with its own wide vibrato, and a beat without |

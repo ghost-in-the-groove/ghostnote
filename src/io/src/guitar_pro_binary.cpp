@@ -832,7 +832,7 @@ private:
         }
         NoteDefaults defaults;
         if ((flags & 0x08U) != 0) {
-            readBeatEffects(beat.effects, defaults, track.name, m);
+            readBeatEffects(beat.effects, defaults);
         }
         if ((flags & 0x10U) != 0) {
             beat.effects.wah = readMixTable(track, offset, v, m);
@@ -977,8 +977,7 @@ private:
         return BendCurve(std::move(points));
     }
 
-    void readBeatEffects(core::BeatEffects& effects, NoteDefaults& defaults, const std::string& who,
-                         std::size_t m) {
+    void readBeatEffects(core::BeatEffects& effects, NoteDefaults& defaults) {
         const std::uint8_t first = in_.u8();
         const std::uint8_t second = version_ >= 400 ? in_.u8() : std::uint8_t{0};
         if ((first & 0x01U) != 0) {
@@ -994,7 +993,7 @@ private:
             defaults.harmonic = HarmonicKind::Artificial;
         }
         if ((first & 0x10U) != 0) {
-            warnings_.add(who, "volume swells dropped", m);
+            effects.fade = core::Fade::In;
         }
         if ((first & 0x20U) != 0) {
             // Tapping, slapping or popping; Guitar Pro 3 also keeps the whammy
@@ -1019,15 +1018,23 @@ private:
             effects.whammyBar = readBend();
         }
         if ((first & 0x40U) != 0) {
-            // Strum speeds: upwards, then downwards.
+            // How long the strum takes: upwards, then downwards, from 1, a
+            // 128th note, to 6, a quarter.
             const int up = in_.i8();
             const int down = in_.i8();
             effects.strum = up > 0     ? core::Strum::Up
                             : down > 0 ? core::Strum::Down
                                        : core::Strum::None;
+            if (const int speed = up > 0 ? up : down; speed > 0) {
+                effects.strumTiming.ticks = static_cast<std::uint16_t>(
+                    core::StrumTiming::kMaxTicks >> (6 - std::clamp(speed, 1, 6)));
+            }
         }
-        if ((second & 0x01U) != 0) {
-            warnings_.add(who, "rasgueado dropped", m);
+        if ((second & 0x01U) != 0) { // ADR-0478
+            effects.strumStyle = core::StrumStyle::Rasgueado;
+            if (effects.strum == core::Strum::None) {
+                effects.strum = core::Strum::Down;
+            }
         }
         if ((second & 0x02U) != 0) {
             const int pick = in_.i8();

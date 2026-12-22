@@ -1421,6 +1421,46 @@ private:
         }
     }
 
+    /// An accent written with the dynamics, on one beat alone (ADR-0478).
+    void writeStress(XmlWriter& xml, core::Stress stress, int staffNumber) {
+        if (stress == core::Stress::None) {
+            return;
+        }
+        xml.start("direction");
+        xml.attribute("placement", "below");
+        xml.endOpen();
+        xml.open("direction-type");
+        xml.open("dynamics");
+        xml.empty(detail::nameOf(detail::kStresses, stress));
+        xml.close("dynamics");
+        xml.close("direction-type");
+        if (xmlStaves_ > 1) {
+            xml.number("staff", staffNumber);
+        }
+        xml.close("direction");
+    }
+
+    /// Bowed strings plucked from here on, or bowed again (ADR-0478).
+    void writePizzicato(XmlWriter& xml, core::Pizzicato pizzicato, int staffNumber) {
+        if (pizzicato == core::Pizzicato::None) {
+            return;
+        }
+        const bool plucked = pizzicato == core::Pizzicato::Pizzicato;
+        xml.start("direction");
+        xml.attribute("placement", "above");
+        xml.endOpen();
+        xml.open("direction-type");
+        xml.text("words", plucked ? "pizz." : "arco");
+        xml.close("direction-type");
+        if (xmlStaves_ > 1) {
+            xml.number("staff", staffNumber);
+        }
+        xml.start("sound");
+        xml.attribute("pizzicato", plucked ? "yes" : "no");
+        xml.endEmpty();
+        xml.close("direction");
+    }
+
     /// A wedge's start or stop; voices number their wedges apart.
     void writeWedge(XmlWriter& xml, std::string_view type, std::size_t voice, int staffNumber) {
         xml.start("direction");
@@ -1557,6 +1597,10 @@ private:
             }
             if (beat.text && !tabPass_) {
                 writeWords(xml, *beat.text, s + 1);
+            }
+            if (!tabPass_) {
+                writePizzicato(xml, beat.effects.pizzicato, s + 1);
+                writeStress(xml, beat.effects.stress, s + 1);
             }
             writeGraces(xml, beat, voiceNumber, s + 1, m);
             // A slur from the first beat slurred in a row to the beat after the
@@ -1729,6 +1773,7 @@ private:
             others.slur = false;
             others.ottava = Ottava::None;
             others.pedal = Pedal::None;
+            others.pizzicato = core::Pizzicato::None;
             if (others != BeatEffects{}) {
                 warn("effects on rests dropped", place.measure);
             }
@@ -1752,8 +1797,17 @@ private:
             xml.close("note");
             return;
         }
-        if (!beat.effects.whammyBar.isEmpty()) {
+        if (!beat.effects.whammyBar.isEmpty() || beat.effects.barVibrato != Vibrato::None) {
             warn("whammy bar dropped", place.measure);
+        }
+        if (beat.effects.fade != core::Fade::None) {
+            warn("fades within a note dropped", place.measure);
+        }
+        if (beat.effects.pickScrape != core::PickScrape::None) {
+            warn("pick scrapes dropped", place.measure);
+        }
+        if (beat.effects.strumTiming != core::StrumTiming{}) {
+            warn("how long strums take dropped", place.measure);
         }
         if (beat.effects.bassTechnique == BassTechnique::Slap ||
             beat.effects.bassTechnique == BassTechnique::Pop) {
@@ -1987,11 +2041,15 @@ private:
         const bool tupletMarks = firstNote && place.tuplet != 0;
         const bool ornaments = fx.vibrato != Vibrato::None || fx.trill.isTrill() ||
                                fx.ornament != Ornament::None ||
-                               (firstNote && beatFx.tremoloPicking.has_value());
-        const bool tapped = firstNote && beatFx.bassTechnique == BassTechnique::Tap;
+                               (firstNote &&
+                                (beatFx.tremoloPicking.has_value() || beatFx.buzzRoll));
+        const bool tapped = firstNote && (beatFx.bassTechnique == BassTechnique::Tap ||
+                                          beatFx.bassTechnique == BassTechnique::LeftTap);
+        const bool golpe = firstNote && beatFx.golpe;
         const bool wah = firstNote && beatFx.wah != Wah::None;
         const bool technical =
-            tapped || wah || (firstNote && beatFx.pickStroke != PickStroke::None) ||
+            tapped || golpe || wah || (firstNote && beatFx.pickStroke != PickStroke::None) ||
+            fx.sticking != core::Sticking::None ||
             fx.legatoFromPrevious || legatoStart.has_value() || (note.position && !percussion_) ||
             !fx.bend.isEmpty() || fx.harmonic.kind != HarmonicKind::None ||
             fx.fingering != Finger::None || fx.pluck != Finger::None;
@@ -2039,7 +2097,7 @@ private:
             }
             if (ornaments) {
                 writeOrnaments(xml, note, firstNote ? beatFx.tremoloPicking : std::nullopt,
-                               place.measure);
+                               firstNote && beatFx.buzzRoll, place.measure);
             }
             if (technical) {
                 xml.open("technical");
@@ -2047,7 +2105,14 @@ private:
                     xml.empty(detail::nameOf(detail::kPickStrokes, beatFx.pickStroke));
                 }
                 if (tapped) {
-                    xml.text("tap", "T");
+                    xml.start("tap");
+                    if (beatFx.bassTechnique == BassTechnique::LeftTap) {
+                        xml.attribute("hand", "left");
+                    }
+                    xml.endText("tap", "T");
+                }
+                if (golpe) {
+                    xml.empty("golpe");
                 }
                 if (wah) {
                     // "o" and "+" as brass mutes are written (ADR-0429).
@@ -2069,6 +2134,9 @@ private:
                 if (fx.fingering != Finger::None) { // ADR-0093
                     xml.text("fingering", fingeringText(fx.fingering, track_.instrument().kind ==
                                                                           InstrumentKind::Fretted));
+                }
+                if (fx.sticking != core::Sticking::None) { // ADR-0478
+                    xml.text("fingering", detail::nameOf(detail::kStickings, fx.sticking));
                 }
                 if (fx.pluck != Finger::None) {
                     xml.text("pluck", pluckText(fx.pluck));
@@ -2099,6 +2167,13 @@ private:
                 xml.start("arpeggiate");
                 xml.attribute("direction", beatFx.strum == Strum::Up ? "down" : "up");
                 xml.endEmpty();
+                if (firstNote && beatFx.strumStyle != core::StrumStyle::Arpeggio) { // ADR-0478
+                    xml.start("other-notation");
+                    xml.attribute("type", "single");
+                    xml.attribute("print-object", "no");
+                    xml.endText("other-notation",
+                                detail::nameOf(detail::kStrumStyles, beatFx.strumStyle));
+                }
             }
             xml.close("notations");
         }
@@ -2169,7 +2244,7 @@ private:
     }
 
     void writeOrnaments(XmlWriter& xml, const Note& note, std::optional<NoteValue> tremolo,
-                        std::size_t m) {
+                        bool buzzRoll, std::size_t m) {
         const NoteEffects& fx = note.effects;
         xml.open("ornaments");
         if (fx.trill.isTrill()) {
@@ -2198,6 +2273,11 @@ private:
             xml.start("tremolo");
             xml.attribute("type", "single");
             xml.endNumber("tremolo", strokes);
+        }
+        if (buzzRoll) { // ADR-0478
+            xml.start("tremolo");
+            xml.attribute("type", "unmeasured");
+            xml.endNumber("tremolo", 0);
         }
         xml.close("ornaments");
     }

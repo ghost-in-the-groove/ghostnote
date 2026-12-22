@@ -1110,9 +1110,10 @@ std::optional<Fraction> quartersOf(std::string_view text) {
 /// one over its properties rather than a search for each.
 struct BeatFields {
     pugi::xml_node graceNotes, rhythm, dynamic, notes, tremolo, pickStroke, brush, arpeggio,
-        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato, wah;
+        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato, wah, fade,
+        strumTicks;
     CurveNumbers whammyBarNumbers; // Guitar Pro 6's, behind a WhammyBar property
-    bool fading = false, whammyBar = false, slapped = false, popped = false, rasgueado = false;
+    bool whammyBar = false, slapped = false, popped = false, rasgueado = false, golpe = false;
 
     explicit BeatFields(pugi::xml_node beat) {
         for (const pugi::xml_node child : beat.children()) {
@@ -1147,13 +1148,21 @@ struct BeatFields {
                 whammy = child;
             } else if (name == "Wah") {
                 wah = child;
+            } else if (name == "Fadding") { // so spelled
+                fade = child;
+            } else if (name == "XProperties") {
+                strumTicks = child.find_child_by_attribute("XProperty", "id", kStrumTicksId)
+                                 .child("Int");
             } else {
-                fading = fading || name == "Fadding";
+                golpe = golpe || name == "Golpe"; // with the finger or the thumb
             }
         }
     }
 
 private:
+    /// The property of a beat that says how long its brush or arpeggio takes.
+    static constexpr const char* kStrumTicksId = "687935489";
+
     void readProperties(pugi::xml_node properties) {
         for (const pugi::xml_node node : properties.children("Property")) {
             const std::string_view name = node.attribute("name").value();
@@ -1184,7 +1193,8 @@ struct NoteFields {
     pugi::xml_node velocityProperty{};
     CurveNumbers bend;
     bool letRing = false, ghost = false;
-    bool palmMuted = false, muted = false, hopoDestination = false, bended = false, tapped = false;
+    bool palmMuted = false, muted = false, hopoDestination = false, bended = false, tapped = false,
+         leftTapped = false;
 
     explicit NoteFields(pugi::xml_node note) {
         for (const pugi::xml_node child : note.children()) {
@@ -1251,7 +1261,8 @@ private:
                 muted = muted || name == "Muted";
                 hopoDestination = hopoDestination || name == "HopoDestination";
                 bended = bended || name == "Bended";
-                tapped = tapped || name == "Tapped" || name == "LeftHandTapped";
+                tapped = tapped || name == "Tapped";
+                leftTapped = leftTapped || name == "LeftHandTapped";
             }
         }
     }
@@ -1459,7 +1470,6 @@ private:
             graceOnBeat = trimmed(textOf(fields.graceNotes)) == "OnBeat";
         }
         Beat beat{.duration = durationOf(fields.rhythm.attribute("ref").as_int(-1), who, m)};
-        warnBeat(fields, who, m);
         if (fields.chord) {
             beat.chord = chordOf(fields.chord, who, m);
         }
@@ -1472,7 +1482,7 @@ private:
         }
         readBeatEffects(fields, beat.effects, who, m);
         const Dynamic dynamic = dynamicFor(trimmed(textOf(fields.dynamic))).value_or(Dynamic::MF);
-        bool tapped = false;
+        BeatMarks marks;
         std::size_t beatNotes = 0;
         forEachInt(textOf(fields.notes), [&](int noteId) {
             budget_.shared().checkNotesPerBeat(++beatNotes);
@@ -1482,27 +1492,23 @@ private:
                 throw FormatError{
                     std::format("Guitar Pro: measure {} refers to missing note {}", m + 1, noteId)};
             }
-            if (auto note = readNote(noteNode, layout, staffIndex, staff, key, m, tapped)) {
+            if (auto note = readNote(noteNode, layout, staffIndex, staff, key, m, marks)) {
                 note->effects.dynamic = dynamic;
                 beat.notes.push_back(std::move(*note));
             }
         });
-        // Vibrato with the bar shakes every note of the beat (ADR-0275).
-        if (fields.barVibrato) {
-            const Vibrato vibrato = trimmed(textOf(fields.barVibrato.child("Strength"))) == "Wide"
-                                        ? Vibrato::Wide
-                                        : Vibrato::Slight;
-            for (Note& note : beat.notes) {
-                if (note.effects.vibrato == Vibrato::None) {
-                    note.effects.vibrato = vibrato;
-                }
-            }
+        if (beat.notes.empty()) {
+            return ReadBeat{.beat = std::move(beat), .graceOnBeat = graceOnBeat};
         }
-        // Guitar Pro taps notes, the model beats (ADR-0060): one tapped note
-        // taps its beat, unless the beat is slapped or popped.
-        if (tapped && beat.effects.bassTechnique == core::BassTechnique::None) {
-            beat.effects.bassTechnique = core::BassTechnique::Tap;
+        // Guitar Pro taps notes and scrapes the pick on them, the model does
+        // it on beats (ADR-0060, ADR-0478): one note does it for its beat,
+        // unless the beat is slapped or popped.
+        if (beat.effects.bassTechnique == core::BassTechnique::None) {
+            beat.effects.bassTechnique = marks.tapped ? core::BassTechnique::Tap
+                                         : marks.leftTapped ? core::BassTechnique::LeftTap
+                                                            : core::BassTechnique::None;
         }
+        beat.effects.pickScrape = marks.scrape;
         return ReadBeat{.beat = std::move(beat), .graceOnBeat = graceOnBeat};
     }
 
@@ -1517,15 +1523,6 @@ private:
             return {};
         }
         return *found;
-    }
-
-    void warnBeat(const BeatFields& fields, const std::string& who, std::size_t m) {
-        if (fields.fading) {
-            warnings_.add(who, "volume swells dropped", m);
-        }
-        if (fields.rasgueado) {
-            warnings_.add(who, "rasgueado dropped", m); // as in Guitar Pro 3-5 (ADR-0277)
-        }
     }
 
     void readBeatEffects(const BeatFields& fields, core::BeatEffects& effects,
@@ -1545,6 +1542,34 @@ private:
             // A chord rolled upwards sounds from its lowest note, as a downstroke
             // does (ADR-0025); Guitar Pro writes "Up" or "Down".
             effects.strum = textOf(fields.arpeggio) == "Down" ? core::Strum::Up : core::Strum::Down;
+            effects.strumStyle = core::StrumStyle::Arpeggio;
+        }
+        if (fields.rasgueado) { // whichever fingers (ADR-0478)
+            effects.strumStyle = core::StrumStyle::Rasgueado;
+            if (effects.strum == core::Strum::None) {
+                effects.strum = core::Strum::Down;
+            }
+        }
+        if (const auto ticks = intOf(textOf(fields.strumTicks));
+            ticks && *ticks > 0 && effects.strum != core::Strum::None) {
+            // In 960ths of a quarter note, twice the model's.
+            effects.strumTiming.ticks = static_cast<std::uint16_t>(
+                std::clamp((*ticks + 1) / 2, 1, core::StrumTiming::kMaxTicks));
+        }
+        if (const std::string_view fade = textOf(fields.fade); fade == "FadeIn") {
+            effects.fade = core::Fade::In;
+        } else if (fade == "FadeOut") {
+            effects.fade = core::Fade::Out;
+        } else if (fade == "VolumeSwell") {
+            effects.fade = core::Fade::Swell;
+        } else if (!fade.empty()) {
+            warnings_.add(who, "unknown fades dropped", m);
+        }
+        effects.golpe = fields.golpe;
+        if (fields.barVibrato) { // with the whammy bar (ADR-0478)
+            effects.barVibrato = trimmed(textOf(fields.barVibrato.child("Strength"))) == "Wide"
+                                     ? Vibrato::Wide
+                                     : Vibrato::Slight;
         }
         if (const std::string_view hairpin = textOf(fields.hairpin); hairpin == "Crescendo") {
             effects.hairpin = core::Hairpin::Crescendo;
@@ -1595,13 +1620,25 @@ private:
         }
     }
 
-    /// The note `node` describes; `tapped` becomes true when it is tapped.
+    /// What the notes of a beat give it: Guitar Pro writes it on them, the
+    /// model on beats.
+    struct BeatMarks {
+        bool tapped = false;
+        bool leftTapped = false;
+        core::PickScrape scrape = core::PickScrape::None;
+    };
+
+    /// The note `node` describes; what it says of its beat goes in `marks`.
     std::optional<Note> readNote(pugi::xml_node node, const TrackLayout& layout,
                                  std::size_t staffIndex, const Staff& staff,
-                                 const KeySignature& key, std::size_t m, bool& tapped) {
+                                 const KeySignature& key, std::size_t m, BeatMarks& marks) {
         const std::string& who = layout.name;
         const NoteFields fields(node);
-        tapped = tapped || fields.tapped;
+        marks.tapped = marks.tapped || fields.tapped;
+        marks.leftTapped = marks.leftTapped || fields.leftTapped;
+        if (const int slide = intOf(fields.slide.child("Flags"), 0); (slide & 0xC0) != 0) {
+            marks.scrape = (slide & 0x40) != 0 ? core::PickScrape::Down : core::PickScrape::Up;
+        }
         const auto midiProperty = [&fields]() -> std::optional<int> {
             if (fields.midi) {
                 return intOf(textOf(fields.midi.child("Number")));

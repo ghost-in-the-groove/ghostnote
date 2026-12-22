@@ -359,6 +359,7 @@ TEST_CASE("MusicXML: the marks of a beat count on any note of its chord", "[musi
     }
     CHECK(beats[0].effects.tremoloPicking == core::NoteValue::Sixteenth);
     CHECK(beats[1].effects.strum == core::Strum::Up);
+    CHECK(beats[1].effects.strumStyle == core::StrumStyle::Arpeggio);
     CHECK(beats[1].effects.pickStroke == core::PickStroke::Up);
     CHECK(beats[2].effects.bassTechnique == core::BassTechnique::Tap);
     CHECK(beats[3].effects.breath == core::Breath::Comma);
@@ -603,15 +604,15 @@ TEST_CASE("MusicXML: pedal marks put the beats under them under the sustain peda
 }
 
 TEST_CASE("MusicXML: marks the model has no place for are reported", "[musicxml]") {
-    // ADR-0279: sforzandos and forte-pianos, a mute and an open string are
-    // dropped with a warning each; the levels, the words a dashed line extends
-    // and the bow stay, and comments among the marks are not marks.
+    // ADR-0279: a mute and an open string are dropped with a warning each; the
+    // levels, the accents on one note (ADR-0478), the words a dashed line
+    // extends and the bow stay, and comments among the marks are not marks.
     const ImportResult result = load("unread-marks.musicxml");
     CHECK(result.warnings ==
           std::vector<std::string>{
               "Violin: technical marks other than fingers, string and fret, hammer-ons, "
-              "pull-offs, bends, harmonics, taps, wah marks and pick strokes dropped (measure 1)",
-              "Violin: dynamics other than ppp to fff dropped (2 times, first in measure 1)",
+              "pull-offs, bends, harmonics, taps, golpes, wah marks and pick strokes dropped "
+              "(measure 1)",
               "Violin: directions other than words, dynamics, tempos, hairpins, octave lines, "
               "pedals, rehearsal marks and signs dropped (measure 1)"});
     using enum core::Dynamic;
@@ -621,6 +622,8 @@ TEST_CASE("MusicXML: marks the model has no place for are reported", "[musicxml]
     CHECK(noteOf(result.song, 1, 0).effects.dynamic == PPP);
     const auto& beats = voiceOf(result.song, 0, 0, 0).beats;
     CHECK(beats[0].effects.pickStroke == core::PickStroke::Up);
+    CHECK(beats[1].effects.stress == core::Stress::Sforzato);
+    CHECK(beats[2].effects.stress == core::Stress::Fortepiano);
     REQUIRE(beats[2].text);
     CHECK(*beats[2].text == "cresc.");
 }

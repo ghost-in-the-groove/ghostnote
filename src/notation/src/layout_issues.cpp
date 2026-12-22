@@ -32,15 +32,28 @@ struct Pairs {
     }
 };
 
+// The marks written round the notes, each in a place of its own: none may go
+// into another, nor into a notehead or a fret number (ADR-0478).
+constexpr std::array kMarks{Role::Technique, Role::Articulation, Role::Dynamic,   Role::Navigation,
+                            Role::Chord,     Role::BeatText,     Role::Fermata,   Role::Ornament,
+                            Role::Fingering, Role::PalmMute,     Role::LetRing,   Role::Harmonic,
+                            Role::Stroke,    Role::Whammy,       Role::OctaveLine};
+
 constexpr Pairs kPairs = [] {
     Pairs pairs;
+    for (std::size_t i = 0; i < kMarks.size(); ++i) {
+        for (std::size_t j = i; j < kMarks.size(); ++j) {
+            pairs.add(kMarks[i], kMarks[j]);
+        }
+        pairs.add(kMarks[i], Role::Notehead);
+        pairs.add(kMarks[i], Role::FretNumber);
+    }
     pairs.add(Role::Notehead, Role::Notehead);
     pairs.add(Role::Notehead, Role::Accidental);
     pairs.add(Role::Accidental, Role::Accidental);
     pairs.add(Role::FretNumber, Role::FretNumber);
     pairs.add(Role::Lyric, Role::Lyric);
-    pairs.add(Role::Chord, Role::Chord);
-    pairs.add(Role::Dynamic, Role::Dynamic);
+    pairs.add(Role::Lyric, Role::Dynamic);
     return pairs;
 }();
 

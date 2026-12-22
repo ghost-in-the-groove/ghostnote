@@ -44,8 +44,10 @@ struct LayoutIssue {
 inline constexpr double kOverlapTolerance = 0.15;
 
 /// Whether the ink of `a` and `b` must never overlap: noteheads, accidentals,
-/// fret numbers, syllables of lyrics, chord names and dynamics, among
-/// themselves, and noteheads with accidentals.
+/// fret numbers and syllables of lyrics, among themselves; noteheads with
+/// accidentals; and the marks written round the notes (techniques,
+/// articulations, dynamics, ornaments, fingerings, chord names, texts and the
+/// like) with each other, with noteheads and with fret numbers (ADR-0478).
 [[nodiscard]] bool mustNotTouch(Role a, Role b) noexcept;
 
 /// The overlaps of `pages`: items of roles that must never touch whose ink goes

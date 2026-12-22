@@ -1944,8 +1944,14 @@ QStringList ScoreDocument::layoutIssueList() const {
             return tr("chord name");
         case notation::Role::Dynamic:
             return tr("dynamic");
+        case notation::Role::BeatText:
+            return tr("text");
+        case notation::Role::Fingering:
+            return tr("fingering");
+        case notation::Role::Navigation:
+            return tr("repeat sign");
         default:
-            return qstring(notation::roleName(role));
+            return tr("symbol");
         }
     };
     QStringList lines;

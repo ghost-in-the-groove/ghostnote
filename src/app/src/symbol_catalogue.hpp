@@ -258,6 +258,7 @@ private:
         std::size_t form;
         bool usual;
         bool amounts;
+        bool drawn; ///< a curve of one's own: after the forms with a name
         QStringList name;
         QStringList words;
         QStringList does;

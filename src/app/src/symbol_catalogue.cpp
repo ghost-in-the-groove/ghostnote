@@ -1234,6 +1234,7 @@ SymbolSearch::SymbolSearch(SymbolPlayer player) {
                             .form = form,
                             .usual = form == entry.usual,
                             .amounts = !entry.amounts.empty(),
+                            .drawn = at.id == kCustom,
                             .name = wordsOf(called == name ? called : called + u' ' + name),
                             .words = plain(symbolText(at.words)).split(u' ', Qt::SkipEmptyParts),
                             .does = wordsOf(symbolText(at.does))};
@@ -1316,6 +1317,9 @@ std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, co
             }
             if (hit.score > 0.0) {
                 hit.score += (at.usual ? 0.0 : -0.5) + (at.amounts ? 0.2 : 0.0);
+                if (at.drawn) {
+                    hit.score -= 3.0;
+                }
                 hits.push_back(std::move(hit));
             }
         }

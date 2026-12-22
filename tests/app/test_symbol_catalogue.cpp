@@ -230,6 +230,11 @@ TEST_CASE("symbol catalogue: symbols are found by name, sign, use and with a sli
     CHECK(std::ranges::all_of(guitar.find(QStringLiteral("bend")), [](const SymbolFound& found) {
         return found.by != QStringLiteral("end");
     }));
+    // The forms with a name before the curve of one's own, called "Whammy bar of
+    // your own".
+    const SymbolFound whammy = first("whammy");
+    CHECK(whammy.symbol == Symbol::Whammy);
+    CHECK(whammy.form == symbolEntry(Symbol::Whammy, SymbolPlayer::Guitar).usual);
     CHECK(first("tr").symbol == Symbol::Trill);
     CHECK(first("mf").symbol == Symbol::Dynamic);
     CHECK(first("bend 1/2").amount == 100);

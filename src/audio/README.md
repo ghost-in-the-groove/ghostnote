@@ -4,7 +4,17 @@
 reading their contents. It skips symbolic links and overlapping directories,
 stopping at depth 8, 50,000 visits or 4,096 candidates. Inspect
 `truncated` and `unavailable` before treating a result as complete. A
-`.gp7bank` entry signals installation only (ADR-0467).
+`.gp7bank` entry is a candidate until it opens. The scan reports
+set filenames under the standard library, without parsing them. On Windows
+the default installation can report the registered package version.
+An empty version means unknown. Matching filenames do not imply matching
+contents.
+
+`openSampleBank()` in the audio file backend reads a selected local
+`.gp7bank` on a worker or delegates to the SFZ reader. For GP banks,
+`SfzBank::fromSamples()` accepts recordings by opaque identifier and
+builds the same playback indices without filesystem lookups. See
+[ADR-0471](../../docs/adr/0471-local-sample-banks.md) for limits and mapping.
 
 For string-specific SFZ samples set `label_cc71=StringNumber` under
 `<control>` (any free controller works). Use `locc71=1 hicc71=1` for the

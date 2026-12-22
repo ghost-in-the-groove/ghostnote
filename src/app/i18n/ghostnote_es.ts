@@ -179,12 +179,12 @@
         <translation>Esta pista no toca ninguna nota en el compás %1.</translation>
     </message>
     <message>
-        <source>The SoundFont did not open: %1</source>
-        <translation>No se pudo abrir la SoundFont: %1</translation>
+        <source>The sound bank did not open: %1</source>
+        <translation>No se pudo abrir el banco de sonido: %1</translation>
     </message>
     <message>
-        <source>The SFZ instrument did not open: %1</source>
-        <translation>No se pudo abrir el instrumento SFZ: %1</translation>
+        <source>The instrument did not open: %1</source>
+        <translation>No se pudo abrir el instrumento: %1</translation>
     </message>
     <message numerus="yes">
         <source>%n sample(s) of the SFZ instrument could not be read</source>
@@ -9402,12 +9402,20 @@
         <translation>Archivos encontrados: %1</translation>
     </message>
     <message>
-        <source>Guitar Pro · playback unavailable</source>
-        <translation>Guitar Pro · reproducción no disponible</translation>
+        <source>Choose only Guitar Pro banks you may use here. Base replaces the SoundFont for pitched tracks. Guitar and bass choices take priority.</source>
+        <translation>Elige solo bancos de Guitar Pro que puedas usar aquí. «Base» sustituye el SoundFont en las pistas melódicas. La selección de guitarra y bajo tiene prioridad.</translation>
     </message>
     <message>
         <source>Use SoundFont</source>
         <translation>Usar SoundFont</translation>
+    </message>
+    <message>
+        <source>Base</source>
+        <translation>Base</translation>
+    </message>
+    <message>
+        <source>Use %1 as the base instrument</source>
+        <translation>Usar %1 como instrumento base</translation>
     </message>
     <message>
         <source>Use SoundFont %1</source>

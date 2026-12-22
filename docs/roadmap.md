@@ -2413,7 +2413,7 @@ instrument family or effect per pull request.
       renders separately. Record the permitted uses and the versions they
       cover before enabling either. Keep Guitar Pro assets out of packages,
       songs, tests and CI. [Access review](adr/0467-rse-playback-parity.md#reference-configuration-and-access-review-rse-01-2026-12-20)
-      leaves RSE-05 and RSE-06 blocked pending permission.
+      and [explicit local selection](adr/0471-local-sample-banks.md) describe the limits.
 - [x] **RSE-02** Write short original scores, pin the Guitar Pro and standard
       bank versions and list the cases each must pass. Reserve unseen phrases
       and mixes for the final comparison.
@@ -2424,12 +2424,16 @@ instrument family or effect per pull request.
 
 ### Find and play a local bank
 
+- [x] **Local instrument selection** Load a selected version 1 GP bank into
+      the sampler without extracting files. Use the same recordings for
+      playback and rendering. Test with generated tones and invalid archives.
+
 - [ ] **RSE-04** Find Guitar Pro's standard library automatically and scan
       user-selected folders in the background. List sets, versions and
       duplicates through the CLI without decoding audio. Check a moved
       library and an incremental rescan. `sound-libraries` lists candidates
-      by file name. Set and version inspection awaits the access review
-      outcome for direct reading.
+      by file name, including set names and the installed Windows version
+      where available. Incremental rescans remain open.
 - [ ] **RSE-05** Resolve a set from its JSON description. Read the
       `AMARCHIVE` directory and `Samples.xml` inside a `.gp7bank` in place.
       Fuzz the reader with generated archives. Reject invalid ranges,

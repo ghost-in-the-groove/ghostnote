@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/audio_files.hpp>
 #include <ghostnote/audio/export_request.hpp>
+#include <ghostnote/audio/gp_bank.hpp>
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/recording_stream.hpp>
@@ -1792,7 +1793,12 @@ void AudioController::setSoundFont(const QString& file) {
     // stamped here, where it is ready, not when the interface hears of it.
     ghostnote::app::whenDone(
         QtConcurrent::run([path] {
-            auto opened = ghostnote::audio::SoundFont::open(QFileInfo(path).filesystemFilePath());
+            const auto local = QFileInfo(path).filesystemFilePath();
+            using Result =
+                std::expected<std::shared_ptr<const ghostnote::audio::SoundBank>, std::string>;
+            auto opened = ghostnote::audio::isGpBank(local)
+                              ? Result(ghostnote::audio::openSampleBank(local))
+                              : Result(ghostnote::audio::SoundFont::open(local));
             ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
             return opened;
         }),
@@ -1803,7 +1809,7 @@ void AudioController::setSoundFont(const QString& file) {
                 return; // another sound was asked for since
             }
             if (!opened) {
-                setErrorMessage(tr("The SoundFont did not open: %1")
+                setErrorMessage(tr("The sound bank did not open: %1")
                                     .arg(QString::fromStdString(opened.error())));
                 return;
             }
@@ -1813,8 +1819,8 @@ void AudioController::setSoundFont(const QString& file) {
         [this, request](const std::exception_ptr& failure) {
             setLoading(-1);
             if (request == soundFont_.request) {
-                setErrorMessage(
-                    tr("The SoundFont did not open: %1").arg(ghostnote::app::workerError(failure)));
+                setErrorMessage(tr("The sound bank did not open: %1")
+                                    .arg(ghostnote::app::workerError(failure)));
             }
         });
 }
@@ -1840,7 +1846,7 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
     // The samples of an instrument are read into memory, on every core.
     ghostnote::app::whenDone(
         QtConcurrent::run([path] {
-            return ghostnote::audio::SfzBank::open(QFileInfo(path).filesystemFilePath());
+            return ghostnote::audio::openSampleBank(QFileInfo(path).filesystemFilePath());
         }),
         this,
         [this, part, path, request](const auto& opened) {
@@ -1849,7 +1855,7 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
                 return; // another instrument was asked for since
             }
             if (!opened) {
-                setErrorMessage(tr("The SFZ instrument did not open: %1")
+                setErrorMessage(tr("The instrument did not open: %1")
                                     .arg(QString::fromStdString(opened.error())));
                 return;
             }
@@ -1863,7 +1869,7 @@ void AudioController::setSfz(const QString& tracks, const QString& file) {
         [this, part, request](const std::exception_ptr& failure) {
             setLoading(-1);
             if (request == part->request) {
-                setErrorMessage(tr("The SFZ instrument did not open: %1")
+                setErrorMessage(tr("The instrument did not open: %1")
                                     .arg(ghostnote::app::workerError(failure)));
             }
         });

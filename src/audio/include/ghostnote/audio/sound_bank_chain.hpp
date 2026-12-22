@@ -38,7 +38,9 @@ stackSoundBanks(std::shared_ptr<const SoundBank> base, std::span<const SfzLayer>
 /// Stacks `specs` on top of `base` (or `builtinBank()` when `base` is null)
 /// via `stackSoundBanks()`, reading each distinct file path once.
 [[nodiscard]] std::expected<std::shared_ptr<const SoundBank>, std::string>
-openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs);
+openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs,
+                   std::expected<std::shared_ptr<const SfzBank>, std::string> (*openInstrument)(
+                       const std::filesystem::path&) = nullptr);
 
 /// What an SFZ layer answers to, found without reading its samples.
 struct SfzLibrary {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/audio/library_scan.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 
 #include <algorithm>
@@ -24,7 +25,9 @@ std::shared_ptr<const SoundBank> stackSoundBanks(std::shared_ptr<const SoundBank
 }
 
 std::expected<std::shared_ptr<const SoundBank>, std::string>
-openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs) {
+openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLayerSpec> specs,
+                   std::expected<std::shared_ptr<const SfzBank>, std::string> (*openInstrument)(
+                       const std::filesystem::path&)) {
     std::vector<SfzLayer> layers;
     layers.reserve(specs.size());
     for (std::size_t i = 0; i < specs.size(); ++i) {
@@ -35,7 +38,8 @@ openSoundBankChain(std::shared_ptr<const SoundBank> base, std::span<const SfzLay
             }
         }
         if (!instrument) {
-            auto opened = SfzBank::open(specs[i].path);
+            auto opened =
+                openInstrument ? openInstrument(specs[i].path) : SfzBank::open(specs[i].path);
             if (!opened) {
                 return std::unexpected(opened.error());
             }
@@ -51,6 +55,12 @@ readSfzLibraries(std::span<const SfzLayerSpec> specs) {
     std::vector<SfzLibrary> libraries;
     libraries.reserve(specs.size());
     for (std::size_t i = 0; i < specs.size(); ++i) {
+        // GP instruments have no SFZ keyswitches. Keep their place in the
+        // stack so they still mask earlier layers during MIDI export.
+        if (isGpBank(specs[i].path)) {
+            libraries.push_back({.tracks = specs[i].tracks, .techniques = {}});
+            continue;
+        }
         const SfzLibrary* same = nullptr;
         for (std::size_t j = 0; j < i && same == nullptr; ++j) {
             if (specs[j].path == specs[i].path) {

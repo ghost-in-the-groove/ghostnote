@@ -1056,6 +1056,11 @@ std::vector<float> generator(std::string_view name) {
 }
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
+finishBank(std::shared_ptr<SfzData> data, SfzProgram program,
+           std::span<const std::uint32_t> sampleOfRegion, std::shared_ptr<const SoundBank> others,
+           SfzTracks tracks);
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
 loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
                 const std::filesystem::path& folder, std::string name,
                 std::shared_ptr<const SoundBank> others, SfzTracks tracks,
@@ -1151,24 +1156,34 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
         }
     }
 
+    for (auto& index : regionKey) {
+        index = usableKey[index] ? sampleOfKey[index] : UINT32_MAX;
+    }
+    return finishBank(std::move(data), std::move(program), regionKey, std::move(others), tracks);
+}
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
+           std::span<const std::uint32_t> sampleOfRegion, std::shared_ptr<const SoundBank> others,
+           SfzTracks tracks) {
     // The regions whose sample was read, and the keys that strike them.
-    SfzProgram kept = program;
+    auto regions = std::move(kept.regions);
     kept.regions.clear();
+    kept.regions.reserve(regions.size());
     std::set<std::string> missing;
-    for (std::size_t idx = 0; idx < program.regions.size(); ++idx) {
-        const SfzRegion& rawRegion = program.regions[idx];
-        const std::uint32_t keyIdx = regionKey[idx];
-        if (!usableKey[keyIdx]) {
+    for (std::size_t idx = 0; idx < regions.size(); ++idx) {
+        auto& rawRegion = regions[idx];
+        if (sampleOfRegion[idx] == UINT32_MAX) {
             missing.insert(rawRegion.sample);
             continue;
         }
         if (rawRegion.end == 0) {
             continue;
         }
-        SfzRegion region = rawRegion;
+        SfzRegion region = std::move(rawRegion);
         clampRegionBounds(region);
         const auto r = static_cast<std::uint32_t>(kept.regions.size());
-        data->regionSample.push_back(sampleOfKey[keyIdx]);
+        data->regionSample.push_back(sampleOfRegion[idx]);
         const int lo = core::clampMidi(region.loKey);
         const int hi = core::clampMidi(region.hiKey);
         for (int key = lo; key <= hi; ++key) {
@@ -1218,6 +1233,40 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
 }
 
 } // namespace
+
+std::expected<std::shared_ptr<const SfzBank>, std::string>
+SfzBank::fromSamples(SfzProgram program, std::map<std::string, MonoRecording> samples,
+                     std::string name) {
+    const detail::SfzBudget budget;
+    if (program.regions.size() > budget.maxRegions || samples.size() > budget.maxSamples) {
+        return std::unexpected("instrument exceeds sampler limits");
+    }
+    auto data = std::make_shared<SfzData>();
+    data->name = std::move(name);
+    std::map<std::string, std::uint32_t> ids;
+    data->samples.reserve(samples.size());
+    for (auto& [key, recording] : samples) {
+        if (recording.frames.empty() || !std::isfinite(recording.rate) || recording.rate <= 0 ||
+            recording.frames.size() > (budget.maxBytes - data->bytes) / sizeof(float)) {
+            return std::unexpected("invalid recording or sampler memory limit reached");
+        }
+        ids.emplace(key, static_cast<std::uint32_t>(data->samples.size()));
+        data->bytes += recording.frames.size() * sizeof(float);
+        data->samples.push_back(
+            {.frames = std::move(recording.frames), .rate = clampSampleRate(recording.rate)});
+    }
+    std::vector<std::uint32_t> indices;
+    indices.reserve(program.regions.size());
+    for (const auto& region : program.regions) {
+        auto found = ids.find(region.sample);
+        if (found == ids.end()) {
+            return std::unexpected("recording missing from instrument");
+        }
+        indices.push_back(found->second);
+    }
+    return finishBank(std::move(data), std::move(program), indices, builtinBank(),
+                      SfzTracks::Pitched);
+}
 
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 SfzBank::open(const std::filesystem::path& path, std::shared_ptr<const SoundBank> others,

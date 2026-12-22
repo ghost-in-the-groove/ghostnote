@@ -1,12 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "audio_controller.hpp"
 #include "sound_libraries.hpp"
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QFile>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QUrl>
 #include <catch2/catch_test_macros.hpp>
+
+#include <memory>
+
+TEST_CASE("The sound library panel can open with a transient audio controller") {
+    AudioController audio;
+    QQmlEngine engine;
+    QQmlComponent panel(&engine);
+    panel.loadFromModule("Ghostnote.App", "SoundLibraries");
+    INFO(panel.errorString().toStdString());
+    REQUIRE(panel.isReady());
+    const std::unique_ptr<QObject> view(panel.createWithInitialProperties(
+        {{QStringLiteral("playback"), QVariant::fromValue(&audio)}}));
+    REQUIRE(view != nullptr);
+    const auto* discovery = view->findChild<ghostnote::app::SoundLibraries*>();
+    REQUIRE(discovery != nullptr);
+    CHECK(discovery->folders().isEmpty());
+}
 
 TEST_CASE("Library discovery is lazy and forgetting a folder leaves its files alone") {
     QTemporaryDir root;

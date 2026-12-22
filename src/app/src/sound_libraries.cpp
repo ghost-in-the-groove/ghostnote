@@ -79,6 +79,7 @@ void SoundLibraries::rescan() {
                 result.entries.append(QVariantMap{
                     {QStringLiteral("path"), QDir::fromNativeSeparators(file.filePath())},
                     {QStringLiteral("name"), file.fileName()},
+                    {QStringLiteral("version"), QString::fromStdString(entry.version)},
                     {QStringLiteral("format"),
                      QString::fromLatin1(entry.format.data(),
                                          static_cast<qsizetype>(entry.format.size()))}});

@@ -74,6 +74,14 @@ ColumnLayout {
               : qsTr("Matching files: %1").arg(root.matches.length)
     }
 
+    PlainLabel {
+        Layout.fillWidth: true
+        visible: root.matches.some(entry => entry.format === "gp7bank")
+        wrapMode: Text.Wrap
+        color: Theme.inkSoft
+        text: qsTr("Choose only Guitar Pro banks you may use here. Base replaces the SoundFont for pitched tracks. Guitar and bass choices take priority.")
+    }
+
     ListView {
         Layout.fillWidth: true
         Layout.preferredHeight: Math.min(contentHeight, 5 * Theme.panelRow)
@@ -86,7 +94,7 @@ ColumnLayout {
         delegate: RowLayout {
             id: row
             required property var modelData
-            readonly property bool restricted: modelData.format === "gp7bank"
+            readonly property bool gpBank: modelData.format === "gp7bank"
             readonly property bool sfz: modelData.format === "sfz"
             height: Theme.panelRow
             width: ListView.view.width - Theme.control
@@ -97,7 +105,9 @@ ColumnLayout {
                 PlainLabel {
                     Layout.fillWidth: true
                     color: Theme.ink
-                    text: row.modelData.name
+                    text: row.modelData.version.length > 0
+                          ? row.modelData.name + " · " + row.modelData.version
+                          : row.modelData.name
                     elide: Text.ElideMiddle
                     font.pixelSize: Theme.fontBody
                 }
@@ -109,26 +119,21 @@ ColumnLayout {
                     font.pixelSize: Theme.fontCaption
                 }
             }
-            PlainLabel {
-                visible: row.restricted
-                text: qsTr("Guitar Pro · playback unavailable")
-                color: Theme.inkSoft
-                font.pixelSize: Theme.fontSmall
-            }
             TextButton {
-                visible: !row.restricted && !row.sfz
-                text: qsTr("Use SoundFont")
-                Accessible.name: qsTr("Use SoundFont %1").arg(row.modelData.name)
+                visible: !row.sfz
+                text: row.gpBank ? qsTr("Base") : qsTr("Use SoundFont")
+                Accessible.name: row.gpBank ? qsTr("Use %1 as the base instrument").arg(row.modelData.name)
+                                            : qsTr("Use SoundFont %1").arg(row.modelData.name)
                 onClicked: root.playback.setSoundFont(row.modelData.path)
             }
             TextButton {
-                visible: row.sfz
+                visible: row.sfz || row.gpBank
                 text: qsTr("Guitars")
                 Accessible.name: qsTr("Use %1 for guitars").arg(row.modelData.name)
                 onClicked: root.playback.setSfz("guitars", row.modelData.path)
             }
             TextButton {
-                visible: row.sfz
+                visible: row.sfz || row.gpBank
                 text: qsTr("Basses")
                 Accessible.name: qsTr("Use %1 for basses").arg(row.modelData.name)
                 onClicked: root.playback.setSfz("basses", row.modelData.path)

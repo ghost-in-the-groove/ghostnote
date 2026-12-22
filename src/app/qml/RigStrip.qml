@@ -567,6 +567,8 @@ Item {
             property int part: 0
 
             objectName: "rigAddMenu"
+            previewTitle: root.sectionNames[addMenu.part]
+            previewIcon: Icons.rig
 
             Instantiator {
                 model: root.editor.kindsOf(addMenu.part)
@@ -575,6 +577,8 @@ Item {
                     required property var modelData
 
                     text: modelData.name
+                    previewTitle: modelData.name
+                    previewDetail: addMenu.previewTitle
                     enabled: !root.editor.full
                     disabledReason: qsTr("A rig holds %n blocks at most.", "", root.editor.most)
                     onTriggered: root.editor.add(modelData.kind, addMenu.part)
@@ -627,21 +631,30 @@ Item {
                                         && root.editor.currentBypassed
 
             objectName: "rigCardMenu"
+            previewTitle: root.editor.currentName
+            previewDetail: qsTr("Position %1 of %2").arg(at + 1).arg(root.editor.count)
+            previewIcon: Icons.rig
 
             AppMenuItem {
                 command: "rig.bypass"
                 text: cardMenu.off ? qsTr("Turn on") : qsTr("Turn off")
+                previewTitle: root.editor.currentName
+                previewDetail: cardMenu.off ? qsTr("On") : qsTr("Bypassed")
                 onTriggered: root.editor.setBypassed(cardMenu.at, !cardMenu.off)
             }
             AppMenuItem {
                 command: "rig.moveEarlier"
                 text: qsTr("Move earlier")
+                previewTitle: root.editor.currentName
+                previewDetail: qsTr("Position %1 of %2").arg(cardMenu.at).arg(root.editor.count)
                 enabled: cardMenu.at > 0
                 onTriggered: root.editor.move(cardMenu.at, cardMenu.at - 1)
             }
             AppMenuItem {
                 command: "rig.moveLater"
                 text: qsTr("Move later")
+                previewTitle: root.editor.currentName
+                previewDetail: qsTr("Position %1 of %2").arg(cardMenu.at + 2).arg(root.editor.count)
                 enabled: cardMenu.at >= 0 && cardMenu.at < root.editor.count - 1
                 onTriggered: root.editor.move(cardMenu.at, cardMenu.at + 1)
             }
@@ -649,6 +662,9 @@ Item {
             AppMenuItem {
                 command: "rig.remove"
                 text: qsTr("Remove")
+                previewTitle: root.editor.currentName
+                previewDetail: text
+                previewIcon: Icons.trash
                 onTriggered: root.editor.remove(cardMenu.at)
             }
         }

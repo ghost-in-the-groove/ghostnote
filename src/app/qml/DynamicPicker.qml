@@ -9,6 +9,10 @@ Sheet {
 
     required property CaretEditor editor
     required property int voice
+    property int pointed: -1
+    property int focused: -1
+    readonly property int proposed: pointed >= 0 ? pointed
+                                    : focused >= 0 ? focused : editor.voiceDynamic
     width: Math.min(456, (parent?.Window.width ?? 480) - 16)
     focus: true
     onOpened: levels.itemAt(editor.voiceDynamic)?.forceActiveFocus(Qt.TabFocusReason)
@@ -24,6 +28,7 @@ Sheet {
             }
             Label {
                 text: qsTr("Voice %1 · %2").arg(root.voice).arg(root.editor.dynamicName(root.editor.voiceDynamic))
+                      + (root.proposed === root.editor.voiceDynamic ? "" : " → " + root.editor.dynamicName(root.proposed))
                 color: Theme.inkSoft
             }
         }
@@ -42,6 +47,19 @@ Sheet {
                     Layout.preferredWidth: 48
                     implicitHeight: 40
                     checked: index === root.editor.voiceDynamic
+                    hoverEnabled: true
+                    onHoveredChanged: {
+                        if (hovered)
+                            root.pointed = index;
+                        else if (root.pointed === index)
+                            root.pointed = -1;
+                    }
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            root.focused = index;
+                        else if (root.focused === index)
+                            root.focused = -1;
+                    }
                     text: root.editor.dynamicName(index)
                     Accessible.name: text
                     Accessible.role: Accessible.RadioButton
@@ -80,6 +98,15 @@ Sheet {
                         color: choice.checked ? Theme.accentWash : choice.hovered ? Theme.hover : "transparent"
                         radius: Theme.radiusSmall
                         border.color: choice.visualFocus || choice.checked ? Theme.accent : Theme.line
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 3
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: (parent.width - 8) * (choice.index + 1) / 8
+                            height: 3
+                            radius: 1.5
+                            color: choice.index <= root.proposed ? Theme.accent : Theme.line
+                        }
                     }
                 }
             }

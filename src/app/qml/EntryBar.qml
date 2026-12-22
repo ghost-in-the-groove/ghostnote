@@ -222,6 +222,8 @@ Rectangle {
             ink: tupletChoice.chosen ? Theme.accentInk : Theme.ink
         }
         chosen: root.document.inputTuplet === actual
+        previewTitle: root.currentIndex >= 0
+                      ? qsTr("%1 × %2").arg(actual).arg(root.values[root.currentIndex].tip) : text
         onTriggered: root.document.setInputTuplet(actual)
     }
 
@@ -232,7 +234,21 @@ Rectangle {
         keys: KeyNames.native("Alt+" + voice)
         text: qsTr("Voice %1").arg(voice)
         chosen: root.document.caretVoice === voice
+        previewTitle: chosen ? text : qsTr("Voice %1 → %2").arg(root.document.caretVoice).arg(voice)
+        previewDetail: (root.document.caretOccupiedVoices & (1 << (voice - 1)))
+                       ? qsTr("Measure %1 · In use").arg(root.document.caretMeasure + 1)
+                       : qsTr("Measure %1 · Empty").arg(root.document.caretMeasure + 1)
         onTriggered: root.document.setCaretVoice(voice)
+    }
+
+    component MoveVoiceItem: AppMenuItem {
+        required property int targetVoice
+
+        text: qsTr("Voice %1").arg(targetVoice)
+        enabled: root.document.caretVoice !== targetVoice
+        previewTitle: qsTr("Voice %1 → %2").arg(root.document.caretVoice).arg(targetVoice)
+        previewDetail: qsTr("Measure %1").arg(root.document.caretMeasure + 1)
+        onTriggered: root.document.moveCaretVoiceTo(targetVoice)
     }
 
     TapHandler {
@@ -258,7 +274,40 @@ Rectangle {
                 on: root.small
                 onClicked: root.small = !root.small
             }
-            Label { text: qsTr("Visible groups and order"); color: Theme.inkSoft }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Theme.scaled(42)
+                color: Theme.night
+                radius: Theme.radiusSmall
+                Accessible.role: Accessible.StaticText
+                Accessible.name: root.order.filter(i => !root.hidden.includes(i)).map(i => root.names[i]).join(", ")
+                Row {
+                    anchors.centerIn: parent
+                    spacing: root.small ? 3 : 6
+                    Repeater {
+                        model: options.visible ? root.order.filter(i => !root.hidden.includes(i)) : []
+                        Rectangle {
+                            required property int modelData
+                            width: root.small ? 31 : 39
+                            height: root.small ? 24 : 30
+                            radius: Theme.radiusSmall
+                            color: Theme.nightHover
+                            Icon {
+                                anchors.centerIn: parent
+                                width: root.small ? 14 : 18
+                                height: width
+                                path: [Icons.notation, Icons.tupletBracket, Icons.measure, Icons.notesByClick,
+                                       Icons.chord][parent.modelData]
+                                color: Theme.lilac
+                            }
+                            ToolTip.visible: groupHover.hovered
+                            ToolTip.text: root.names[modelData]
+                            ToolTip.delay: Theme.tipDelay
+                            HoverHandler { id: groupHover }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: 5
                 delegate: RowLayout {
@@ -468,6 +517,9 @@ Rectangle {
 
                     AppMenu {
                         id: tupletMenu
+                        previewIcon: Icons.tupletBracket
+                        previewTitle: root.currentIndex >= 0 ? root.values[root.currentIndex].tip : qsTr("Duration")
+                        previewDetail: qsTr("Voice %1").arg(root.document.caretVoice)
 
                         TupletItem {
                             actual: 2
@@ -500,6 +552,7 @@ Rectangle {
                         AppMenuSeparator {}
                         AppMenuItem {
                             text: qsTr("No tuplet")
+                            previewTitle: root.currentIndex >= 0 ? root.values[root.currentIndex].tip : text
                             enabled: tuplet.on
                             onTriggered: root.document.setInputTuplet(0)
                         }
@@ -747,6 +800,9 @@ Rectangle {
 
             AppMenu {
                 id: voiceMenu
+                previewIcon: Icons.notation
+                previewTitle: qsTr("Voice %1").arg(voiceControl.voice)
+                previewDetail: qsTr("Measure %1").arg(root.document.caretMeasure + 1)
 
                 VoiceItem {
                     voice: 1
@@ -764,37 +820,27 @@ Rectangle {
                 AppMenuItem {
                     command: "edit.swapVoices12"
                     text: qsTr("Swap voices 1 and 2")
+                    previewTitle: qsTr("Voices 1 ↔ 2")
                     enabled: (voiceControl.occupied & 3) !== 0
                     onTriggered: root.document.swapVoices(1, 2)
                 }
                 AppMenu {
                     title: qsTr("Move voice %1 to").arg(voiceControl.voice)
                     enabled: voiceControl.hasOccupiedInCurrent
+                    previewTitle: voiceMenu.previewTitle
+                    previewDetail: voiceMenu.previewDetail
+                    previewIcon: Icons.notation
 
-                    AppMenuItem {
-                        text: qsTr("Voice 1")
-                        enabled: voiceControl.voice !== 1
-                        onTriggered: root.document.moveCaretVoiceTo(1)
-                    }
-                    AppMenuItem {
-                        text: qsTr("Voice 2")
-                        enabled: voiceControl.voice !== 2
-                        onTriggered: root.document.moveCaretVoiceTo(2)
-                    }
-                    AppMenuItem {
-                        text: qsTr("Voice 3")
-                        enabled: voiceControl.voice !== 3
-                        onTriggered: root.document.moveCaretVoiceTo(3)
-                    }
-                    AppMenuItem {
-                        text: qsTr("Voice 4")
-                        enabled: voiceControl.voice !== 4
-                        onTriggered: root.document.moveCaretVoiceTo(4)
-                    }
+                    MoveVoiceItem { targetVoice: 1 }
+                    MoveVoiceItem { targetVoice: 2 }
+                    MoveVoiceItem { targetVoice: 3 }
+                    MoveVoiceItem { targetVoice: 4 }
                 }
                 AppMenuItem {
                     command: "edit.clearVoice"
                     text: qsTr("Clear voice %1").arg(voiceControl.voice)
+                    previewTitle: qsTr("Voice %1 → Empty").arg(voiceControl.voice)
+                    previewIcon: Icons.trash
                     enabled: voiceControl.hasOccupiedInCurrent
                     onTriggered: root.document.clearCaretVoice()
                 }
@@ -803,6 +849,8 @@ Rectangle {
                     command: "view.allVoices"
                     text: qsTr("Show all voices")
                     chosen: !root.dimInactiveVoices
+                    previewTitle: chosen ? qsTr("Dim inactive voices") : text
+                    previewIcon: chosen ? Icons.eyeOff : Icons.eye
                     onTriggered: root.dimInactiveVoicesToggled()
                 }
             }

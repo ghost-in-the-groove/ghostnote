@@ -155,6 +155,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PanelWindow.qml
     qml/PanelLoader.qml
     qml/SongString.qml
+    qml/TimelineOptions.qml
     qml/Readout.qml
     qml/StatusBar.qml
     qml/StatusNotices.qml
@@ -162,6 +163,13 @@ qt_add_qml_module(ghostnote_app_qml
     qml/ScoreOrientationMenu.qml
     qml/AppMenuBar.qml
     qml/AppMenu.qml
+    qml/PreviewCard.qml
+    qml/MeasureSample.qml
+    qml/MeasureStrip.qml
+    qml/StringPreview.qml
+    qml/LevelPreview.qml
+    qml/NoteOptions.qml
+    qml/PopupComboBox.qml
     qml/AppMenuItem.qml
     qml/AppMenuSeparator.qml
     qml/Picker.qml

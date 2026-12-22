@@ -690,11 +690,21 @@ AppDialog {
             }
         }
 
+        PreviewCard {
+            objectName: "newTrackPreview"
+            Layout.fillWidth: true
+            visible: root.selectedEntry !== null
+            title: root.selectedEntry?.name ?? ""
+            detail: root.detailText(root.selectedEntry)
+            icon: root.selectedEntry?.fretted ? Icons.fretboard : Icons.trackList
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(220, Math.min(440,
                                                            (root.parent ? root.parent.height : 640) - 220))
             spacing: 12
+            Layout.maximumHeight: Math.max(158, (root.parent?.height ?? 640) - 320)
 
             ListView {
                 id: categoryList

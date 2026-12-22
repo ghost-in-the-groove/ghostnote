@@ -11,6 +11,10 @@ MenuItem {
     /// The command it runs, by the name the key map knows it by
     /// ("file.open"): the window gives it its keys (ADR-0202).
     property string command
+    // A proposed change. Evaluating it must not run the command.
+    property string previewTitle
+    property string previewDetail
+    property string previewIcon
     property string disabledReason: subMenu?.disabledReason ?? ""
     Accessible.description: enabled ? "" : disabledReason
     ToolTip.visible: !enabled && disabledReason.length > 0 && reasonHover.hovered

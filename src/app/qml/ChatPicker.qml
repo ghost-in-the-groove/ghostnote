@@ -9,7 +9,7 @@ Popup {
 
     required property ChatController controller
     anchors.centerIn: parent
-    width: Math.min(parent.width, Theme.scaled(420))
+    width: Math.min(parent.width, Theme.scaled(346))
     height: Math.min(parent.height, Theme.scaled(540))
     modal: true
     focus: true
@@ -92,7 +92,7 @@ Popup {
             onCheckedChanged: services.positionViewAtBeginning()
             text: checked ? qsTr("Back") : qsTr("Local or other model")
         }
-        TextField {
+        Field {
             visible: custom.checked
             id: address
             Layout.fillWidth: true
@@ -102,13 +102,13 @@ Popup {
         RowLayout {
             visible: custom.checked
             Layout.fillWidth: true
-            TextField {
+            Field {
                 id: modelField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Model")
                 Accessible.name: placeholderText
             }
-            TextField {
+            Field {
                 id: tokens
                 Layout.preferredWidth: Theme.scaled(100)
                 placeholderText: qsTr("Context")
@@ -116,7 +116,7 @@ Popup {
                 validator: IntValidator { bottom: 1 }
             }
         }
-        TextField {
+        Field {
             visible: custom.checked
             id: key
             Layout.fillWidth: true

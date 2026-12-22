@@ -2,6 +2,7 @@
 // One target for the hovered barline, independent of the number of measures.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Ghostnote.App
 
 MouseArea {
@@ -154,57 +155,163 @@ MouseArea {
     Loader {
         id: options
         active: false
-        sourceComponent: Menu {
+        sourceComponent: AppMenu {
+            id: barMenu
+
             property alias spacingControl: widthBox
+            readonly property int first: bar.view.document.hasSelection
+                                         ? bar.view.document.selectionFirst + 1 : 1
+            readonly property int last: bar.view.document.hasSelection
+                                        ? bar.view.document.selectionLast + 1 : bar.view.document.measureCount
+            readonly property string span: qsTr("Measures %1–%2").arg(first).arg(last)
+            readonly property bool grouping: (keep.highlighted && keep.enabled)
+                                             || (loop.highlighted && loop.enabled)
+                                             || restore.highlighted || groups.visible
+            readonly property bool breaking: bar.hasNext && (systemBreak.highlighted || pageChoice.highlighted)
+            readonly property bool widthEdit: panelHover.hovered || currentIndex <= 0
+            readonly property int currentWidth: visible && bar.measure >= 0
+                                                ? bar.view.document.spacingAt(bar.measure) : 100
+
             onClosed: Qt.callLater(bar.hideTarget)
-            Stepper {
-                id: widthBox
-                from: 50
-                to: 200
-                editable: true
-                Accessible.name: qsTr("Measure width (%)")
+            Item {
+                implicitWidth: Theme.scaled(310)
+                implicitHeight: panel.implicitHeight + 12
+                HoverHandler { id: panelHover }
+
+                ColumnLayout {
+                    id: panel
+
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 6
+
+                    MeasureStrip {
+                        objectName: "barlinePreview"
+                        Layout.fillWidth: true
+                        readonly property bool span: barMenu.grouping && !barMenu.widthEdit
+                        mark: span ? barMenu.first : bar.measure + 1
+                        marked: span ? barMenu.last - barMenu.first + 1
+                                : removeBreak.highlighted && bar.hasNext && !barMenu.widthEdit ? 2 : 1
+                        first: span ? barMenu.first : Math.max(1, mark - 1)
+                        count: (span ? barMenu.last : bar.view.document.measureCount) - first + 1
+                        perSystem: groups.visible ? Math.max(0, groups.currentIndex + 1) : 0
+                        splitAfter: barMenu.breaking && !barMenu.widthEdit ? mark : 0
+                        widthPercent: barMenu.widthEdit ? widthBox.value
+                                      : span ? 100 : barMenu.currentWidth
+                        pageBreak: pageChoice.highlighted && splitAfter > 0
+                    }
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            color: Theme.ink
+                            font.weight: Font.DemiBold
+                            text: qsTr("Measure %1").arg(bar.measure + 1)
+                            elide: Text.ElideRight
+                        }
+                        Stepper {
+                            id: widthBox
+
+                            objectName: "barlineSpacing"
+                            Layout.preferredWidth: Theme.scaled(108)
+                            from: 50
+                            to: 200
+                            editable: true
+                            live: true
+                            Accessible.name: qsTr("Measure width (%)")
+                            Keys.onReturnPressed: applyWidth.click()
+                            Keys.onEnterPressed: applyWidth.click()
+                        }
+                        Label {
+                            text: "%"
+                            color: Theme.inkSoft
+                        }
+                        TextButton {
+                            id: applyWidth
+                            text: qsTr("Apply")
+                            kind: "main"
+                            Accessible.name: qsTr("Apply width (%1%)").arg(widthBox.value)
+                            onClicked: {
+                                bar.view.document.setSpacingAt(bar.measure, widthBox.value);
+                                barMenu.close();
+                            }
+                        }
+                    }
+                }
             }
-            MenuItem {
-                text: qsTr("Apply width (%1%)").arg(widthBox.value)
-                onTriggered: bar.view.document.setSpacingAt(bar.measure, widthBox.value)
-            }
-            MenuItem {
+            AppMenuSeparator {}
+            AppMenuItem {
+                id: systemBreak
+                iconPath: Icons.systemBreak
                 text: qsTr("Start a new system here")
                 enabled: bar.hasNext
                 onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.System)
             }
-            MenuItem {
+            AppMenuItem {
+                id: pageChoice
+                iconPath: Icons.pageBreak
                 text: qsTr("Start a new page here")
                 enabled: bar.hasNext
                 onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Page)
             }
-            MenuItem {
+            AppMenuItem {
+                id: removeBreak
+                iconPath: Icons.close
                 text: qsTr("Remove break")
                 enabled: bar.hasNext
                 onTriggered: bar.gestures.changeBreak(bar.measure + 1, ScoreDocument.Auto)
             }
-            MenuItem {
+            AppMenuSeparator {}
+            AppMenuItem {
+                id: keep
+                iconPath: Icons.keepWith
                 text: qsTr("Keep selected measures together")
                 enabled: bar.view.document.selectionLast > bar.view.document.selectionFirst
                 onTriggered: bar.gestures.groupMeasures(0)
             }
-            Menu {
+            AppMenu {
+                id: groups
                 title: qsTr("Measures per system")
+                previewTitle: barMenu.span
+                previewIcon: Icons.systemBreak
                 enabled: !bar.view.document.continuous
                 Repeater {
                     model: 4
-                    delegate: MenuItem {
+                    delegate: AppMenuItem {
+                        id: groupSize
                         required property int index
                         text: String(index + 1)
+                        previewTitle: qsTr("%1 per system").arg(index + 1)
+                        previewDetail: barMenu.span
                         onTriggered: bar.gestures.groupMeasures(index + 1)
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Repeater {
+                                model: groupSize.index + 1
+                                Rectangle {
+                                    width: 84 / (groupSize.index + 1) - 3
+                                    height: 12
+                                    radius: 2
+                                    color: groupSize.highlighted ? Theme.accentWash : Theme.hover
+                                    border.color: groupSize.highlighted ? Theme.accent : Theme.faint
+                                }
+                            }
+                        }
                     }
                 }
             }
-            MenuItem {
+            AppMenuItem {
+                id: restore
+                iconPath: Icons.undo
                 text: qsTr("Restore automatic breaks")
                 onTriggered: bar.view.document.unlockBreaks()
             }
-            MenuItem {
+            AppMenuSeparator {}
+            AppMenuItem {
+                id: loop
+                iconPath: Icons.loop
                 text: qsTr("Loop selected measures")
                 enabled: bar.view.document.hasSelection && !!bar.view.chordAudio
                 onTriggered: bar.view.loopMeasures(bar.view.document.selectionFirst, bar.view.document.selectionLast)

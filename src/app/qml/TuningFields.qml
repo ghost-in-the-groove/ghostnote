@@ -41,6 +41,7 @@ ColumnLayout {
 
     TuningPicker {
         Layout.fillWidth: true
+        Layout.maximumWidth: Theme.scaled(238)
         presets: root.document.tuningPresets
         family: root.info.tuningFamily ?? ""
         preset: root.preset
@@ -60,6 +61,7 @@ ColumnLayout {
 
             Accessible.name: qsTr("Strings")
             Layout.fillWidth: true
+            Layout.maximumWidth: Theme.scaled(222)
             text: root.notes
             ToolTip.visible: hovered
             ToolTip.delay: Theme.tipDelay
@@ -73,6 +75,14 @@ ColumnLayout {
         }
     }
 
+    StringPreview {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Theme.scaled(300)
+        visible: notesField.activeFocus && notesField.text !== root.notes
+        before: root.notes
+        notes: notesField.text
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: 6
@@ -84,7 +94,6 @@ ColumnLayout {
             id: capoField
 
             Accessible.name: qsTr("Capo")
-            Layout.fillWidth: true
             from: 0
             to: 24
             value: root.capo

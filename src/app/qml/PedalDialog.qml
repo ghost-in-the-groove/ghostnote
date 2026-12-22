@@ -29,23 +29,37 @@ AppDialog {
     ColumnLayout {
         spacing: 10
 
-        Label {
+        PreviewCard {
+            objectName: "pedalPreview"
             Layout.preferredWidth: root.textWidth
-            text: qsTr("A pedal that types Page Down and Page Up turns the pages without this.")
-            wrapMode: Text.Wrap
-            color: Theme.inkSoft
-            font.pixelSize: Theme.fontSmall
+            Layout.fillWidth: true
+            readonly property int candidate: input.popup.visible ? input.highlightedIndex : input.currentIndex
+            readonly property bool pending: candidate >= 0 && candidate !== input.currentIndex
+            readonly property var action: root.actions.find(one => one.name === root.pedal.learning)
+            readonly property int learned: root.actions.filter(one => !!root.pedal.triggers[one.name]).length
+            icon: Icons.keyboardKeys
+            title: action ? action.label
+                : pending ? input.textAt(candidate)
+                : root.pedal.inputName || qsTr("No MIDI input")
+            detail: action ? qsTr("Press the pedal…")
+                : pending && candidate === 0 ? qsTr("Disconnect the pedal")
+                : !pending && !root.pedal.listening ? qsTr("Page Up and Page Down still turn pages.")
+                : qsTr("%1 of %2 actions assigned").arg(learned).arg(root.actions.length)
         }
+
         RowLayout {
             spacing: 8
 
             Label {
+                Layout.fillWidth: true
                 text: qsTr("Input")
                 color: Theme.ink
             }
-            Picker {
+            PopupComboBox {
+                id: input
+
                 objectName: "pedalInputPicker"
-                Layout.preferredWidth: 260
+                popupWidthLimit: Theme.scaled(204)
                 takesFocus: false
                 Accessible.name: qsTr("Input")
                 // None first, then the inputs connected; one chosen before
@@ -72,9 +86,8 @@ AppDialog {
         }
         PlainLabel {
             Layout.preferredWidth: root.textWidth
-            visible: root.pedal.errorMessage.length > 0 || root.pedal.inputs.length === 0
-            text: root.pedal.errorMessage.length > 0 ? root.pedal.errorMessage
-                                                     : qsTr("No MIDI input is connected.")
+            visible: root.pedal.errorMessage.length > 0
+            text: root.pedal.errorMessage
             wrapMode: Text.Wrap
             color: root.pedal.errorMessage.length > 0 ? Theme.dangerInk : Theme.inkSoft
         }
@@ -159,7 +172,8 @@ AppDialog {
         }
         PlainLabel {
             Layout.preferredWidth: root.textWidth
-            text: qsTr("A controller, a pitch bend or a pressure moves a macro of the rig at the caret, heard as it moves and never written. It stays where the pedal left it until the caret goes to another rig, the macro is turned by hand or the song changes.")
+            visible: root.pedal.macros.length > 0
+            text: qsTr("Pedal movements affect playback only.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
             font.pixelSize: Theme.fontSmall
@@ -262,7 +276,6 @@ AppDialog {
                         id: heelStepper
 
                         objectName: "pedalMacroHeel-" + macro.slot
-                        implicitWidth: 104
                         from: 0
                         to: 100
                         stepSize: 5
@@ -285,7 +298,6 @@ AppDialog {
                         id: toeStepper
 
                         objectName: "pedalMacroToe-" + macro.slot
-                        implicitWidth: 104
                         from: 0
                         to: 100
                         stepSize: 5
@@ -306,24 +318,37 @@ AppDialog {
                         Accessible.name: qsTr("Invert %1").arg(macro.title)
                         onClicked: root.pedal.setMacroRange(macro.slot, macro.toe, macro.heel)
                     }
-                    // Where the macro stands: the pedal's value while it
-                    // holds it, else the rig's.
-                    Rectangle {
-                        objectName: "pedalMacroValue-" + macro.slot
-                        Layout.preferredWidth: 80
-                        Layout.preferredHeight: 8
-                        radius: 4
-                        color: Theme.faint
-                        Accessible.role: Accessible.ProgressBar
-                        Accessible.name: qsTr("Value of %1").arg(macro.title)
-                        Accessible.description: qsTr("%1 percent").arg(Math.round(macro.value * 100))
+                }
+                // The pedal travel and the current value can differ when a macro
+                // has been turned by hand. Keep them visible independently.
+                Rectangle {
+                    objectName: "pedalMacroValue-" + macro.slot
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 5
+                    implicitHeight: 6
+                    radius: 3
+                    color: Theme.line
+                    Accessible.role: Accessible.ProgressBar
+                    Accessible.name: qsTr("Value of %1").arg(macro.title)
+                    Accessible.description: qsTr("%1 percent").arg(Math.round(macro.value * 100))
 
-                        Rectangle {
-                            width: parent.width * Math.max(0, Math.min(1, macro.value))
-                            height: parent.height
-                            radius: parent.radius
-                            color: macro.held ? Theme.accent : Theme.inkSoft
-                        }
+                    Rectangle {
+                        visible: macro.assigned
+                        x: parent.width * Math.min(macro.heel, macro.toe) / 100
+                        width: parent.width * Math.abs(macro.heel - macro.toe) / 100
+                        height: parent.height
+                        radius: parent.radius
+                        color: Qt.alpha(Theme.accentInk, 0.45)
+                    }
+                    Rectangle {
+                        x: (parent.width - width) * Math.max(0, Math.min(1, macro.value))
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 12
+                        height: 12
+                        radius: 6
+                        color: macro.held ? Theme.accent : Theme.inkSoft
+                        border.color: Theme.surface
                     }
                 }
                 PlainLabel {

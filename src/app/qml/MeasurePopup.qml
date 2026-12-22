@@ -70,7 +70,7 @@ Sheet {
         return qsTr("Current staff");
     }
     /// One width for the name of every field, in every part.
-    readonly property real labelWidth: 118
+    readonly property real labelWidth: Math.min(118, width * 0.27)
     /// The room kept at the right of the parts for the scroll bar.
     readonly property real gutter: 12
     /// The room the view leaves it, top to bottom.
@@ -269,6 +269,11 @@ Sheet {
         property string iconPath: ""
         property string musicSymbol: ""
         property real symbolSize: 18
+        property bool applied: false
+        readonly property bool proposing: enabled && (hovered || visualFocus) && !applied
+        onHoveredChanged: applied = false
+        onVisualFocusChanged: applied = false
+        onClicked: applied = true
 
         implicitWidth: Math.ceil(chipContent.implicitWidth) + 2 * sidePadding
         contentItem: RowLayout {
@@ -315,7 +320,6 @@ Sheet {
         id: group
 
         property string title
-        property string subtitle
         property string scopeTag
         property string iconPath: ""
         property string headerObjectName: ""
@@ -351,26 +355,13 @@ Sheet {
                     Layout.alignment: Qt.AlignVCenter
                 }
 
-                ColumnLayout {
+                Label {
                     Layout.fillWidth: true
-                    spacing: 1
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: group.title
-                        font.pixelSize: Theme.fontSmall
-                        font.weight: Font.Bold
-                        color: Theme.ink
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: group.subtitle.length > 0
-                        text: group.subtitle
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.inkSoft
-                        wrapMode: Text.Wrap
-                    }
+                    text: group.title
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.Bold
+                    color: Theme.ink
+                    elide: Text.ElideRight
                 }
 
                 Label {
@@ -512,7 +503,7 @@ Sheet {
         iconPath: Icons.close
     }
 
-    width: 440
+    width: Math.max(0, Math.min(Theme.scaled(432), (parent?.width ?? 460) - 16))
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
     onOpened: {
@@ -583,12 +574,75 @@ Sheet {
             }
         }
 
+        MeasureSample {
+            id: sample
+
+            objectName: "measurePreview"
+            Layout.fillWidth: true
+            visible: root.room >= Theme.scaled(330)
+            numerator: signatures.proposedNumerator
+            denominator: signatures.proposedDenominator
+            fifths: signatures.proposedFifths
+            clef: clefPicker.popup.visible && clefPicker.highlightedIndex >= 0
+                  ? clefPicker.highlightedIndex : root.editor.caretClef
+            bpm: tempoField.value
+            beatSymbol: root.beatSymbol
+            section: sectionField.text
+            detail: {
+                const count = root.document.measureCount;
+                if (deleteButton.enabled && (deleteButton.hovered || deleteButton.visualFocus))
+                    return qsTr("%1 → %2 measures").arg(count).arg(count - 1);
+                if (insertBefore.hovered || insertBefore.visualFocus || insertAfter.hovered || insertAfter.visualFocus)
+                    return qsTr("%1 → %2 measures").arg(count).arg(count + 1);
+                for (const field of [swingField, signField, directionField, jumpField, afterField]) {
+                    if (field.popup.visible && field.highlightedIndex >= 0)
+                        return field.textAt(field.highlightedIndex);
+                }
+                if (tuningField.popup.visible)
+                    return tuningField.choices[tuningField.highlightedIndex]?.notes || root.tuning.notes || "";
+                if (endRepeat && (timesField.activeFocus || timesField.hovered || repeatEnd.proposing))
+                    return "×" + timesField.value;
+                return signatures.proposedKey;
+            }
+            pending: numerator !== signatures.numerator || denominator !== signatures.denominator
+                     || fifths !== signatures.fifths || clef !== root.editor.caretClef
+                     || signatures.minor !== signatures.proposedMinor
+                     || doubleBar !== doubleChip.on || startRepeat !== repeatStart.on || endRepeat !== repeatEnd.on
+                     || simile !== root.editor.caretRepeat
+                     || section !== root.document.caretSection
+            doubleBar: doubleChip.proposing !== doubleChip.on
+            startRepeat: repeatStart.proposing !== repeatStart.on
+            endRepeat: repeatEnd.proposing !== repeatEnd.on
+            simile: ownMusic.proposing ? 0 : oneMeasure.proposing ? 1 : twoMeasures.proposing ? 2
+                    : root.editor.caretRepeat
+        }
+
+        SegmentedControl {
+            id: navigation
+
+            visible: root.room >= Theme.scaled(420)
+            Layout.alignment: Qt.AlignHCenter
+            labels: [qsTr("General"), qsTr("Staff"), qsTr("Structure")]
+            enabledChoices: [true, clefPart.visible, true]
+            sidePadding: root.width < Theme.scaled(350) ? 6 : 12
+            currentIndex: scroller.contentY + 2 >= structureGroup.y ? 2
+                          : clefPart.visible && scroller.contentY + 2 >= clefPart.mapToItem(fields, 0, 0).y ? 1 : 0
+            onActivated: index => {
+                if (index === 1)
+                    clefPart.open = true;
+                Qt.callLater(() => root.scrollToPart(index === 0 ? settingsGroup
+                                                     : index === 1 ? clefPart : structureGroup));
+            }
+        }
+
         Flickable {
             id: scroller
 
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(96, Math.min(fields.implicitHeight, root.room - header.implicitHeight
-                                                          - footer.implicitHeight - 2 * frame.spacing))
+                                                          - footer.implicitHeight - 2 * frame.spacing
+                                                          - (sample.visible ? sample.implicitHeight + frame.spacing : 0)
+                                                          - (navigation.visible ? navigation.implicitHeight + frame.spacing : 0)))
             contentWidth: width
             contentHeight: fields.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -604,11 +658,11 @@ Sheet {
 
                 // ---- 1. Measure settings -------------------------------------
                 SectionGroup {
+                    id: settingsGroup
                     objectName: "measureSettingsGroup"
                     headerObjectName: "measureSettingsHeader"
                     iconPath: Icons.measure
                     title: qsTr("Measure settings")
-                    subtitle: qsTr("Time, key, clef, tuning, tempo, swing and barline style")
 
                     // Time, key and tempo.
                     Part {
@@ -649,6 +703,7 @@ Sheet {
                             Layout.fillWidth: true
                             spacing: 6
 
+                            Item { Layout.fillWidth: true }
                             MusicSymbol {
                                 symbol: root.beatSymbol
                                 size: 20
@@ -659,8 +714,9 @@ Sheet {
                                 color: Theme.inkSoft
                             }
                             Stepper {
+                                id: tempoField
                                 objectName: "tempoStepper"
-                                Layout.fillWidth: true
+                                Layout.preferredWidth: Theme.scaled(114)
                                 Accessible.name: qsTr("Tempo")
                                 from: 10
                                 to: 999
@@ -735,9 +791,11 @@ Sheet {
                                     color: Theme.ink
                                 }
                             }
+                            Item { Layout.fillWidth: true }
                             Picker {
+                                id: clefPicker
                                 objectName: "clefPicker"
-                                Layout.fillWidth: true
+                                Layout.preferredWidth: Theme.scaled(112)
                                 takesFocus: false
                                 Accessible.name: qsTr("Clef")
                                 model: root.clefNames
@@ -765,8 +823,10 @@ Sheet {
                                 Layout.alignment: Qt.AlignVCenter
                             }
                             TuningPicker {
+                                id: tuningField
                                 objectName: "tuningPicker"
                                 Layout.fillWidth: true
+                                Layout.maximumWidth: Theme.scaled(220)
                                 presets: root.document.tuningPresets
                                 family: root.tuning.family ?? ""
                                 preset: root.tuning.preset ?? ""
@@ -847,8 +907,10 @@ Sheet {
                                 }
                             }
                             Picker {
+                                id: swingField
                                 objectName: "swingPicker"
                                 Layout.fillWidth: true
+                                Layout.maximumWidth: Theme.scaled(198)
                                 takesFocus: false
                                 Accessible.name: qsTr("Swing")
                                 model: root.swingNames
@@ -867,6 +929,7 @@ Sheet {
                             Layout.fillWidth: true
 
                             SymbolChip {
+                                id: doubleChip
                                 objectName: "doubleBarChip"
                                 iconPath: Icons.doubleBar
                                 text: qsTr("Double barline")
@@ -885,11 +948,11 @@ Sheet {
 
                 // ---- 2. Structure & repeats ----------------------------------
                 SectionGroup {
+                    id: structureGroup
                     objectName: "structureRepeatsGroup"
                     headerObjectName: "structureRepeatsHeader"
                     iconPath: Icons.wholeSong
                     title: qsTr("Structure & repeats")
-                    subtitle: qsTr("Measure repeats (simile), repeat signs, endings, sections and jumps")
 
                     // Measure repeat (simile): plays the measure, or two measures,
                     // before this one on the caret's staff (ADR-0102).
@@ -911,6 +974,7 @@ Sheet {
                             spacing: 6
 
                             SymbolChip {
+                                id: ownMusic
                                 objectName: "measureRepeatNoneChip"
                                 text: qsTr("None")
                                 Accessible.name: qsTr("Measure repeat: None")
@@ -919,6 +983,7 @@ Sheet {
                                 onClicked: root.editor.setMeasureRepeat(0)
                             }
                             SymbolChip {
+                                id: oneMeasure
                                 objectName: "measureRepeat1Chip"
                                 musicSymbol: "\uE500"
                                 symbolSize: 20
@@ -930,6 +995,7 @@ Sheet {
                                 onClicked: root.editor.setMeasureRepeat(1)
                             }
                             SymbolChip {
+                                id: twoMeasures
                                 objectName: "measureRepeat2Chip"
                                 musicSymbol: "\uE501"
                                 symbolSize: 22
@@ -990,6 +1056,7 @@ Sheet {
                             spacing: 6
 
                             SymbolChip {
+                                id: repeatStart
                                 objectName: "repeatStartChip"
                                 iconPath: Icons.repeatStart
                                 text: qsTr("Start")
@@ -1001,6 +1068,7 @@ Sheet {
                                                                     })
                             }
                             SymbolChip {
+                                id: repeatEnd
                                 objectName: "repeatEndChip"
                                 iconPath: Icons.repeatEnd
                                 text: qsTr("End")
@@ -1022,6 +1090,7 @@ Sheet {
 
                             objectName: "repeatTimesStepper"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(148)
                             Accessible.name: qsTr("How many times")
                             enabled: (root.repeats.times ?? 0) >= 2
                             from: 2
@@ -1097,6 +1166,7 @@ Sheet {
                             objectName: "sectionField"
                             Accessible.name: qsTr("Section")
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(190)
                             text: root.document.caretSection
                             placeholderText: qsTr("Intro, Verse, Chorus…")
                             onEditingFinished: root.document.setSection(root.document.caretMeasure,
@@ -1136,8 +1206,10 @@ Sheet {
                                 }
                             }
                             Picker {
+                                id: signField
                                 objectName: "navigationSignPicker"
                                 Layout.fillWidth: true
+                                Layout.maximumWidth: Theme.scaled(150)
                                 takesFocus: false
                                 Accessible.name: qsTr("Sign")
                                 model: [qsTr("None")].concat(root.signs.map(sign => sign.label))
@@ -1149,8 +1221,10 @@ Sheet {
                             text: qsTr("Direction")
                         }
                         Picker {
+                            id: directionField
                             objectName: "navigationDirectionPicker"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(170)
                             takesFocus: false
                             Accessible.name: qsTr("Direction")
                             model: [qsTr("None")].concat(root.directions.map(sign => sign.label))
@@ -1165,6 +1239,7 @@ Sheet {
 
                             objectName: "navigationJumpPicker"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(136)
                             takesFocus: false
                             Accessible.name: qsTr("Jump")
                             model: root.jumpNames
@@ -1178,8 +1253,10 @@ Sheet {
                             text: qsTr("After the jump")
                         }
                         Picker {
+                            id: afterField
                             objectName: "navigationJumpThenPicker"
                             Layout.fillWidth: true
+                            Layout.maximumWidth: Theme.scaled(170)
                             takesFocus: false
                             Accessible.name: qsTr("After the jump")
                             enabled: jumpField.currentIndex > 0
@@ -1209,11 +1286,16 @@ Sheet {
                 color: Theme.line
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                readonly property bool narrow: width < insertBefore.implicitWidth + insertAfter.implicitWidth
+                                               + more.implicitWidth + deleteButton.implicitWidth + 24
+                columns: narrow ? 2 : 5
+                columnSpacing: 6
+                rowSpacing: 4
 
                 TextButton {
+                    id: insertBefore
                     objectName: "insertBeforeButton"
                     text: qsTr("Insert before")
                     onClicked: root.document.insertMeasure(false)
@@ -1223,14 +1305,17 @@ Sheet {
                                              KeyMap.labels["edit.insertMeasure"] ?? "")
                 }
                 TextButton {
+                    id: insertAfter
                     objectName: "insertAfterButton"
                     text: qsTr("Insert after")
                     onClicked: root.document.insertMeasure(true)
                 }
                 Item {
+                    visible: !parent.narrow
                     Layout.fillWidth: true
                 }
                 TextButton {
+                    id: more
                     text: qsTr("More…")
                     Accessible.name: qsTr("Insert several measures")
                     onClicked: {
@@ -1239,6 +1324,7 @@ Sheet {
                     }
                 }
                 TextButton {
+                    id: deleteButton
                     objectName: "deleteMeasureButton"
                     enabled: root.document.measureCount > 1
                     kind: "danger"

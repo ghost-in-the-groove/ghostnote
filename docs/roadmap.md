@@ -2080,6 +2080,8 @@ work. Start with the [reported problems and baselines](editor-plan.md#9a-perform
 Give the score more room and make the controls easy to find. See the
 [window and settings plan](editor-plan.md#9b-interface-and-usability).
 
+- [x] Preview pending changes in menus and dialogs and size short fields to their values.
+
 - [x] [UX-01](editor-plan.md#ux-01-reclaim-the-left-end-of-the-command-bar) Reclaim the left end of the command bar
 - [x] [UX-02](editor-plan.md#ux-02-separate-song-and-track) Separate Song and Track
 - [x] [UX-03](editor-plan.md#ux-03-unify-the-controls-for-a-selected-track) Unify the controls for a selected track

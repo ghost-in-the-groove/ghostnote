@@ -147,6 +147,7 @@ Popup {
             enabled: given.enabled ?? true,
             chosen: given.chosen ?? false,
             needs: given.needs ?? "",
+            sourceItem: given.sourceItem ?? null,
             atCaret: given.atCaret ?? false
         };
     }
@@ -193,6 +194,7 @@ Popup {
                                                                                 : item.text),
                             path, item.paletteNote ? item.text + " · " + item.paletteNote : item.text,
                             () => item.triggered(), {
+                                sourceItem: item,
                                 shownKeys: item.keys ?? "",
                                 words: item.paletteWords ?? "",
                                 enabled: runs,
@@ -720,7 +722,7 @@ Popup {
     parent: Overlay.overlay
     x: Math.round((parent.width - width) / 2)
     y: Math.round(Math.min(top, parent.height * 0.2))
-    width: Math.min(640, parent.width - 32)
+    width: Math.min(Theme.scaled(544), parent.width - 32)
     padding: 0
     modal: false
     focus: true
@@ -898,7 +900,8 @@ Popup {
 
             objectName: "commandList"
             width: parent.width
-            height: Math.min(contentHeight, 10 * 32 + 28) + (count > 0 ? 12 : 0)
+            height: Math.min(contentHeight, 10 * 32 + 28,
+                             Math.max(72, root.parent.height - root.y - Theme.scaled(184))) + (count > 0 ? 12 : 0)
             topMargin: count > 0 ? 6 : 0
             bottomMargin: count > 0 ? 6 : 0
             clip: true
@@ -919,6 +922,21 @@ Popup {
                     root.current = row;
                     root.runChosen(false);
                 }
+            }
+        }
+
+        Loader {
+            width: parent.width - 20
+            anchors.horizontalCenter: parent.horizontalCenter
+            readonly property var command: root.chosenCommand
+            readonly property var originItem: command?.sourceItem
+            active: root.visible && command?.enabled === true && !!originItem?.previewTitle
+            visible: active
+
+            sourceComponent: PreviewCard {
+                title: root.chosenCommand?.sourceItem?.previewTitle ?? ""
+                detail: root.chosenCommand?.sourceItem?.previewDetail || root.chosenCommand?.group || ""
+                icon: root.chosenCommand?.sourceItem?.previewIcon || root.chosenCommand?.sourceItem?.iconPath || ""
             }
         }
 

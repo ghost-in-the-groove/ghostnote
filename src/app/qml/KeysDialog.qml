@@ -58,7 +58,8 @@ AppDialog {
         return words.length === 0
                ? commands
                : commands.filter(row => row.name.toLowerCase().includes(words)
-                                 || row.group.toLowerCase().includes(words));
+                                 || row.group.toLowerCase().includes(words)
+                                 || (KeyMap.labels[row.command] ?? "").toLowerCase().includes(words));
     }
 
     /// The name of `command` as its menu shows it.
@@ -114,11 +115,11 @@ AppDialog {
                 text: qsTr("Default set")
                 color: Theme.ink
             }
-            Picker {
+            PopupComboBox {
                 id: presetPicker
 
                 objectName: "keysPresetPicker"
-                Layout.preferredWidth: 160
+                popupWidthLimit: Theme.scaled(160)
                 Accessible.name: qsTr("Default set")
                 readonly property var presetIds: KeyMap.presets()
                 model: presetIds.map(id => KeyMap.presetLabel(id))
@@ -132,6 +133,7 @@ AppDialog {
                 Layout.fillWidth: true
             }
             TextButton {
+                id: restoreAll
                 objectName: "keysRestoreAll"
                 text: qsTr("Restore all")
                 enabled: {
@@ -145,15 +147,37 @@ AppDialog {
             }
         }
 
-        Field {
-            id: findField
-
-            objectName: "keysFind"
+        RowLayout {
             Layout.fillWidth: true
-            Accessible.name: qsTr("Find a command")
-            placeholderText: qsTr("Find a command")
-            text: root.filter
-            onTextEdited: root.filter = text
+            spacing: 10
+
+            Field {
+                id: findField
+
+                objectName: "keysFind"
+                Layout.fillWidth: true
+                Layout.maximumWidth: Theme.scaled(264)
+                Layout.minimumWidth: 0
+                Accessible.name: qsTr("Find a command")
+                placeholderText: qsTr("Find a command or shortcut")
+                text: root.filter
+                onTextEdited: root.filter = text
+            }
+            PlainLabel {
+                objectName: "keysPreview"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                readonly property bool reset: restoreAll.enabled && (restoreAll.hovered || restoreAll.visualFocus)
+                readonly property bool switching: presetPicker.popup.visible && presetPicker.highlightedIndex >= 0
+                text: reset ? qsTr("Restore %1 defaults").arg(presetPicker.currentText)
+                    : switching ? presetPicker.currentText + " → " + presetPicker.textAt(presetPicker.highlightedIndex)
+                    : root.rows.length ? qsTr("%1 of %2 commands").arg(root.rows.length).arg(root.commands.length)
+                    : qsTr("No matching commands")
+                font.pixelSize: Theme.fontSmall
+                color: reset || switching ? Theme.accentInk : Theme.inkSoft
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+            }
         }
 
         ListView {
@@ -223,7 +247,7 @@ AppDialog {
                             implicitWidth: keyRow.implicitWidth + 6
                             implicitHeight: 24
                             radius: Theme.radiusSmall
-                            color: Theme.hover
+                            color: removeKey.hovered || removeKey.visualFocus ? Theme.dangerSurface : Theme.hover
 
                             RowLayout {
                                 id: keyRow
@@ -235,9 +259,11 @@ AppDialog {
                                 Label {
                                     text: KeyMap.label(key.modelData)
                                     font.pixelSize: Theme.fontSmall
-                                    color: Theme.ink
+                                    font.strikeout: removeKey.hovered || removeKey.visualFocus
+                                    color: font.strikeout ? Theme.dangerInk : Theme.ink
                                 }
                                 IconButton {
+                                    id: removeKey
                                     implicitWidth: 22
                                     implicitHeight: 22
                                     padding: 4
@@ -281,10 +307,10 @@ AppDialog {
                 text: root.refusal.length > 0
                       ? root.refusal
                       : root.clash.length > 0
-                        ? qsTr("%1 runs “%2”: given to “%3”, it leaves it.")
+                        ? qsTr("%1 moves from “%2” to “%3”.")
                           .arg(KeyMap.label(root.caught)).arg(root.nameOf(root.clash))
                           .arg(root.nameOf(root.catching))
-                        : qsTr("Press the keys for “%1”; Escape to stop.")
+                        : qsTr("Press keys for “%1” · Esc to cancel")
                           .arg(root.nameOf(root.catching))
                 color: root.refusal.length > 0 ? Theme.dangerInk : Theme.ink
             }
@@ -292,7 +318,7 @@ AppDialog {
                 objectName: "keysGive"
                 visible: root.clash.length > 0
                 kind: "main"
-                text: qsTr("Give it here")
+                text: qsTr("Reassign")
                 onClicked: root.give()
             }
         }

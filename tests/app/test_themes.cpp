@@ -270,6 +270,25 @@ struct Changes {
 
 } // namespace
 
+TEST_CASE("Themes: menu swatches match their source without switching themes", "[app][themes]") {
+    for (const auto& entry : Themes::lightThemes() + Themes::darkThemes()) {
+        const auto row = entry.toMap();
+        const auto* theme = Themes::find(row.value(QStringLiteral("id")).toString());
+        REQUIRE(theme);
+        const auto samples = row.value(QStringLiteral("samples")).toList();
+        REQUIRE(samples.size() == 5);
+        CHECK(samples.at(1).value<QColor>() == theme->colours.surface);
+    }
+    for (const auto& entry : Themes::pages()) {
+        const auto row = entry.toMap();
+        const auto* page = Themes::findPage(row.value(QStringLiteral("id")).toString());
+        REQUIRE(page);
+        const auto samples = row.value(QStringLiteral("samples")).toList();
+        REQUIRE(samples.size() == 4);
+        CHECK(samples.front().value<QColor>() == page->colours.paper);
+    }
+}
+
 TEST_CASE("Themes: every theme gives every colour", "[app][themes]") {
     const auto themes = Themes::all();
     REQUIRE_FALSE(themes.empty());

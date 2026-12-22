@@ -8,6 +8,24 @@ Menu {
     id: root
 
     property string disabledReason
+    property string previewTitle
+    property string previewDetail
+    property string previewIcon
+    // For mutually exclusive choices, the selected row is the baseline.
+    property bool previewChoices: false
+    property string baseline
+    property bool hasResults: false
+    readonly property var candidate: visible && hasResults && currentIndex >= 0
+                                     ? itemAt(currentIndex) : null
+    readonly property bool proposed: candidate?.enabled === true &&
+                                      ((candidate.previewTitle ?? "").length > 0
+                                       || (previewChoices && !!candidate.text && !candidate.subMenu))
+    readonly property string resultTitle: proposed ? (candidate.previewTitle || candidate.text)
+                                                   : (previewTitle || baseline || title)
+    readonly property string resultDetail: proposed && candidate.previewDetail
+                                          ? candidate.previewDetail
+                                          : proposed && previewChoices && baseline && resultTitle !== baseline
+                                            ? qsTr("Current: %1").arg(baseline) : previewDetail
 
     // Keep commands available to shortcuts and search from startup. Only
     // this menu needs its row visuals when it opens, even for a submenu.
@@ -17,16 +35,26 @@ Menu {
     /// arrive and change their text while it is closed.
     function fitWidth() {
         let widest = 180;
+        let results = previewTitle.length > 0 || previewChoices;
+        let selected = "";
         for (let at = 0; at < count; ++at) {
             const item = itemAt(at);
-            if (item && item.visible)
-                widest = Math.max(widest, item.implicitWidth);
+            if (!item || !item.visible)
+                continue;
+            widest = Math.max(widest, item.implicitWidth);
+            if (item.previewTitle)
+                results = true;
+            if (previewChoices && item.chosen)
+                selected = item.text;
         }
-        width = widest + leftPadding + rightPadding;
+        baseline = selected;
+        const viewportHeight = Overlay.overlay?.height || parent?.Window.height;
+        hasResults = results && (!viewportHeight || viewportHeight > Theme.scaled(230));
+        width = Math.max(widest, hasResults ? Theme.scaled(232) : 0) + leftPadding + rightPadding;
     }
 
     topPadding: 5
-    bottomPadding: 5
+    bottomPadding: hasResults ? Theme.scaled(58) + 5 : 5
     leftPadding: 5
     rightPadding: 5
     // Keep cascading menus in the same viewport and leave the parent
@@ -84,6 +112,26 @@ Menu {
 
         Elevation {
             radius: parent.radius
+        }
+
+        // Reserve one fixed strip outside the list. Neither keyboard navigation
+        // nor hovering a longer result moves the command under the pointer.
+        Loader {
+            active: root.visible && root.hasResults
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 5
+            height: Theme.scaled(54)
+
+            sourceComponent: PreviewCard {
+                objectName: "menuResult"
+                title: root.resultTitle === root.title ? root.title.replace("&", "") : root.resultTitle
+                detail: root.resultDetail
+                swatches: root.candidate?.swatches ?? null
+                icon: root.proposed ? (root.candidate.previewIcon || root.previewIcon) : root.previewIcon
+                visible: title.length > 0
+            }
         }
     }
 }

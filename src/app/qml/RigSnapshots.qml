@@ -170,6 +170,9 @@ Item {
             property Item anchor: null
 
             objectName: "snapshotMenu"
+            previewTitle: root.snapshotNameOf(slot)
+            previewDetail: root.editor.rigName
+            previewIcon: Icons.rig
 
             AppMenuItem {
                 objectName: "snapshotRename"
@@ -178,12 +181,17 @@ Item {
             }
             AppMenuItem {
                 objectName: "snapshotStoreOver"
+                previewTitle: root.editor.rigName + " → " + menu.previewTitle
+                previewIcon: Icons.save
                 text: qsTr("Store the rig as it stands over it")
                 onTriggered: root.editor.storeOver(menu.slot)
             }
             AppMenuSeparator {}
             AppMenuItem {
                 objectName: "snapshotClear"
+                previewTitle: menu.previewTitle
+                previewDetail: text
+                previewIcon: Icons.trash
                 text: qsTr("Clear")
                 onTriggered: root.editor.clearSnapshot(menu.slot)
             }
@@ -217,15 +225,25 @@ Item {
                 border.width: 1
                 border.color: Theme.line
             }
-            contentItem: Field {
-                id: nameField
+            width: Theme.scaled(180) + leftPadding + rightPadding
+            contentItem: Column {
+                spacing: 6
+                PreviewCard {
+                    width: parent.width
+                    title: nameField.text.trim() || nameField.Accessible.name
+                    detail: title === root.snapshotNameOf(rename.slot) ? root.editor.rigName : root.snapshotNameOf(rename.slot)
+                    icon: Icons.rig
+                }
+                Field {
+                    id: nameField
 
-                objectName: "snapshotName"
-                implicitWidth: 180
-                Accessible.name: qsTr("Name of the snapshot")
-                onAccepted: {
-                    root.editor.renameSnapshot(rename.slot, text);
-                    rename.close();
+                    objectName: "snapshotName"
+                    width: parent.width
+                    Accessible.name: qsTr("Name of the snapshot")
+                    onAccepted: {
+                        root.editor.renameSnapshot(rename.slot, text);
+                        rename.close();
+                    }
                 }
             }
         }

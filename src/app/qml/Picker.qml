@@ -117,7 +117,7 @@ ComboBox {
         required property int index
 
         width: ListView.view ? ListView.view.width : implicitWidth
-        implicitHeight: 30
+        implicitHeight: Theme.control
         leftPadding: 30
         rightPadding: 12
         topPadding: 0
@@ -188,7 +188,21 @@ ComboBox {
 
     popup: Popup {
         y: root.height + 4
-        width: Math.max(root.width, 200)
+        property real menuWidth: root.width
+        width: Math.max(root.width, menuWidth)
+        // Measure once when opening. Sizing a compact choice must not truncate
+        // another entry or add work to every closed picker in a large song.
+        onAboutToShow: {
+            let longest = 0;
+            for (let i = 0; i < root.count; ++i)
+                longest = Math.max(longest, metrics.advanceWidth(root.textAt(i)));
+            const gutter = root.icons.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0;
+            menuWidth = Math.min(root.Window.width - 16, Math.ceil(longest) + gutter + Theme.scaled(64));
+        }
+        FontMetrics {
+            id: metrics
+            font: root.font
+        }
         height: Math.min(contentItem.implicitHeight + topPadding + bottomPadding,
                          root.Window.height - topMargin - bottomMargin)
         topMargin: 8

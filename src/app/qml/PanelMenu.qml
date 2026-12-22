@@ -19,6 +19,8 @@ AppMenu {
     property bool offersReset: true
 
     title: PanelNames.title(panel)
+    previewChoices: true
+    previewIcon: Icons.panelLeft
 
     AppMenuItem {
         objectName: "panelMenuShow"
@@ -35,12 +37,14 @@ AppMenu {
     }
     AppMenuItem {
         objectName: "panelMenuRight"
+        previewIcon: Icons.panelRight
         text: PanelNames.placeTitle("right")
         chosen: root.entry !== null && root.entry.place === "right"
         onTriggered: root.layout.moveTo(root.panel, "right")
     }
     AppMenuItem {
         objectName: "panelMenuBottom"
+        previewIcon: Icons.panelBottom
         text: PanelNames.placeTitle("bottom")
         chosen: root.entry !== null && root.entry.place === "bottom"
         onTriggered: root.layout.moveTo(root.panel, "bottom")
@@ -49,6 +53,7 @@ AppMenu {
     AppMenuItem {
         objectName: "panelMenuWindow"
         text: qsTr("In a window of its own")
+        previewIcon: Icons.popOut
         iconPath: Icons.popOut
         chosen: root.entry !== null && root.entry.detached
         onTriggered: {

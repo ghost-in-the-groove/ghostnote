@@ -2420,9 +2420,7 @@ Item {
                                         if (leftClick.tapCount === 2) {
                                             const menu = root.made(noteMenuLoader);
                                             if (menu) {
-                                                menu.title = ScoreNotePicker.description(root.document,
-                                                    sheet.index, Qt.point(x, y));
-                                                menu.popup(paper, eventPoint.position.x, eventPoint.position.y);
+                                                menu.present(paper, eventPoint.position.x, eventPoint.position.y);
                                             }
                                         }
                                         const time = root.document.secondsAt(sheet.index, x, y);
@@ -2493,72 +2491,9 @@ Item {
         id: noteMenuLoader
 
         active: false
-        sourceComponent: AppMenu {
-            id: noteMenu
-
-            AppMenuItem {
-                text: noteMenu.title
-                enabled: false
-            }
-            AppMenu {
-                title: qsTr("Note dynamics")
-                Repeater {
-                    model: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
-                    delegate: AppMenuItem {
-                        required property int index
-                        required property string modelData
-                        text: modelData
-                        onTriggered: root.document.editPickedNote("dynamic", index)
-                    }
-                }
-            }
-            AppMenuItem {
-                text: qsTr("Toggle accent")
-                onTriggered: root.document.editPickedNote("accent")
-            }
-            AppMenuItem {
-                text: qsTr("Toggle staccato")
-                onTriggered: root.document.editPickedNote("staccato")
-            }
-            AppMenuItem {
-                text: qsTr("Toggle vibrato")
-                onTriggered: root.document.editPickedNote("vibrato")
-            }
-            AppMenuItem {
-                command: "roll.transposeUp"
-                text: qsTranslate("Main", "Transpose up")
-                onTriggered: root.document.transposeSelection(1)
-            }
-            AppMenuItem {
-                command: "roll.transposeDown"
-                text: qsTranslate("Main", "Transpose down")
-                onTriggered: root.document.transposeSelection(-1)
-            }
-            AppMenuItem {
-                command: "roll.lengthen"
-                text: qsTranslate("Main", "Lengthen note")
-                onTriggered: root.document.resizeRollSelectionBy(1)
-            }
-            AppMenuItem {
-                command: "roll.shorten"
-                text: qsTranslate("Main", "Shorten note")
-                onTriggered: root.document.resizeRollSelectionBy(-1)
-            }
-            AppMenuItem {
-                command: "roll.velocityUp"
-                text: qsTranslate("Main", "Raise velocities (+10)")
-                onTriggered: root.document.offsetSelectedVelocities(10)
-            }
-            AppMenuItem {
-                command: "roll.velocityDown"
-                text: qsTranslate("Main", "Lower velocities (-10)")
-                onTriggered: root.document.offsetSelectedVelocities(-10)
-            }
-            AppMenuItem {
-                command: "roll.delete"
-                text: qsTranslate("Main", "Delete note")
-                onTriggered: root.document.removeRollSelection()
-            }
+        sourceComponent: NoteOptions {
+            document: root.document
+            onClosed: root.forceActiveFocus()
         }
     }
 
@@ -2755,8 +2690,8 @@ Item {
         sourceComponent: Popup {
             id: credits
             parent: root
-            width: Math.min(380, root.width)
-            height: Math.min(222, root.height)
+            width: Math.min(Theme.scaled(328), root.width)
+            height: Math.min(Theme.scaled(211), root.height)
             focus: true
             property int key
             function edit(field: int, at: point) {
@@ -2778,8 +2713,23 @@ Item {
                     id: caption
                     text: [qsTr("Title"), qsTr("Subtitle"), qsTr("Artist"), "", qsTr("Words by"), qsTr("Music by")][credits.key]
                 }
-                ScrollView {
+                PlainLabel {
+                    id: typeset
                     anchors.top: caption.bottom
+                    width: parent.width
+                    height: Theme.control * 1.5
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: credits.key < 2 ? Text.AlignHCenter : Text.AlignRight
+                    font.pixelSize: credits.key === 0 ? Theme.fontTitle : Theme.fontBody
+                    font.weight: credits.key === 0 ? Font.DemiBold : Font.Normal
+                    text: value.text
+                    color: Theme.ink
+                    elide: Text.ElideRight
+                    maximumLineCount: 2
+                    wrapMode: Text.Wrap
+                }
+                ScrollView {
+                    anchors.top: typeset.bottom
                     anchors.bottom: actions.top
                     anchors.topMargin: 6
                     anchors.bottomMargin: 6

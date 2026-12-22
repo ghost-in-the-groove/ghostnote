@@ -42,6 +42,10 @@ AppMenu {
     title: atCaret ? (sound.length > 0 ? qsTr("Sound from here: %1").arg(sound)
                                        : qsTr("Sound from here"))
                    : sound.length > 0 ? qsTr("Track sound: %1").arg(sound) : qsTr("Track sound")
+    previewTitle: sound
+    previewDetail: atCaret ? qsTr("%1 · measure %2").arg(caretMix.trackName ?? "").arg(caretMix.measure ?? 1)
+                           : row.name ?? ""
+    previewIcon: Icons.sound
     enabled: program >= 0
     onAboutToShow: {
         if (!wanted) {
@@ -58,6 +62,9 @@ AppMenu {
             required property var modelData
 
             title: modelData.name
+            previewTitle: root.sound
+            previewDetail: root.previewDetail
+            previewIcon: Icons.sound
 
             Instantiator {
                 model: family.modelData.programs
@@ -65,6 +72,9 @@ AppMenu {
                     required property var modelData
 
                     text: modelData.name
+                    previewTitle: modelData.name
+                    previewDetail: root.sound === text ? root.previewDetail
+                                                        : qsTr("Current: %1").arg(root.sound)
                     chosen: modelData.program === root.program
                     onTriggered: root.atCaret
                                  ? root.document.setCaretSound(modelData.program)

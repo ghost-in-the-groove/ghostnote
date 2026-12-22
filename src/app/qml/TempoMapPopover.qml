@@ -14,10 +14,25 @@ Sheet {
     required property int currentMeasure
     property string reading: tempoModel.currentWrittenBpmText
     property string effectiveReading: tempoModel.currentEffectiveBpmText
+    // Edits in the field and the fader are provisional until accepted or released.
+    readonly property int proposedSpeed: speedFader.pressed ? Math.round(speedFader.value)
+        : speed.acceptableInput ? Number(speed.text) : document.speed
+    readonly property string proposedReading: {
+        if (proposedSpeed === document.speed)
+            return effectiveReading;
+        let written = tempoModel.currentWrittenBpm;
+        try {
+            written = Number.fromLocaleString(Qt.locale(), reading);
+        } catch (error) {
+            // The score may not yet have a playback reading.
+        }
+        const rounded = Math.round(written * proposedSpeed / 10) / 10;
+        return rounded.toLocaleString(Qt.locale(), "f", Number.isInteger(rounded) ? 0 : 1);
+    }
     property string unitGlyph: tempoModel.currentBeatSymbol
     property bool remember: false
     property real transportHeight: 0
-    property real customWidth: 900
+    property real customWidth: 720
     property bool expanded: false
     property string errorMessage: ""
     property var past: []
@@ -40,7 +55,7 @@ Sheet {
         active: root.remember
         sourceComponent: Core.Settings {
             category: "WrittenTempo"
-            property real preferred: 900
+            property real preferred: 720
             property bool wide: false
         }
         onLoaded: {
@@ -278,14 +293,24 @@ Sheet {
                         onClicked: root.close()
                     }
                 }
+                TempoPlot {
+                    id: graph
+
+                    objectName: "tempoPlot"
+                    Layout.fillWidth: true
+                    map: tempoModel
+                    playback: root.playback
+                    onEdited: reply => root.edited(reply)
+                    onInspect: row => points.inspect(row)
+                }
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 65
+                    implicitHeight: Theme.scaled(66)
                     radius: Theme.radiusSheet
                     color: Theme.accentWash
                     RowLayout {
                         anchors.centerIn: parent
-                        width: Math.min(parent.width, 464)
+                        width: Math.min(parent.width, Theme.scaled(604))
                         spacing: 4
                         Reading {
                             objectName: "tempoMapWritten"
@@ -296,9 +321,9 @@ Sheet {
                         }
                         Label { text: "×"; color: Theme.inkSoft; font.pixelSize: Theme.fontTitle }
                         Column {
-                            Layout.preferredWidth: 144
+                            Layout.preferredWidth: Theme.scaled(250)
                             Layout.minimumWidth: 0
-                            Layout.maximumWidth: 144
+                            Layout.maximumWidth: Theme.scaled(250)
                             Layout.fillWidth: true
                             Label {
                                 width: parent.width
@@ -310,15 +335,37 @@ Sheet {
                             }
                             Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 4
+                                Fader {
+                                    id: speedFader
+
+                                    objectName: "tempoMapFader"
+                                    width: Math.min(Theme.scaled(138), Math.max(0, parent.parent.width - Theme.scaled(122)))
+                                    visible: width > 50
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    from: 25
+                                    to: 200
+                                    stepSize: 1
+                                    snapMode: Slider.SnapAlways
+                                    tip: qsTr("Practice speed")
+                                    onReleased: root.adjust(value, false)
+                                    Binding {
+                                        target: speedFader
+                                        property: "value"
+                                        value: root.document.speed
+                                        when: !speedFader.pressed
+                                        restoreMode: Binding.RestoreNone
+                                    }
+                                }
                                 Field {
                                     id: speed
 
                                     objectName: "tempoMapSpeed"
-                                    width: 64
+                                    width: Theme.scaled(54)
                                     leftPadding: 4
                                     rightPadding: 4
                                     horizontalAlignment: Text.AlignHCenter
-                                    font.pixelSize: Theme.fontTitle + 4
+                                    font.pixelSize: Theme.fontTitle
                                     font.weight: Font.DemiBold
                                     color: Theme.accentInk
                                     selectByMouse: true
@@ -335,15 +382,17 @@ Sheet {
                                         border.color: speed.activeFocus ? Theme.accent : Theme.line
                                         radius: Theme.radiusSmall
                                     }
-                                    text: String(root.document.speed)
+                                    text: String(speedFader.pressed ? Math.round(speedFader.value) : root.document.speed)
                                     function commit() {
                                         if (acceptableInput)
                                             root.adjust(Number(text), false);
-                                        text = Qt.binding(() => String(root.document.speed));
+                                        text = Qt.binding(() => String(speedFader.pressed ? Math.round(speedFader.value)
+                                                                                          : root.document.speed));
                                     }
                                     onEditingFinished: commit()
                                     Keys.onEscapePressed: {
                                         text = String(root.document.speed);
+                                        commit();
                                         graph.forceActiveFocus(Qt.OtherFocusReason);
                                     }
                                     onAccepted: graph.forceActiveFocus(Qt.OtherFocusReason)
@@ -374,20 +423,10 @@ Sheet {
                         Reading {
                             objectName: "tempoMapEffective"
                             heading: qsTr("Playback")
-                            bpm: root.effectiveReading
+                            bpm: root.proposedReading
                             enabled: false
                         }
                     }
-                }
-                TempoPlot {
-                    id: graph
-
-                    objectName: "tempoPlot"
-                    Layout.fillWidth: true
-                    map: tempoModel
-                    playback: root.playback
-                    onEdited: reply => root.edited(reply)
-                    onInspect: row => points.inspect(row)
                 }
                 Label {
                     objectName: "tempoMapError"

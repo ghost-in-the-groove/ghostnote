@@ -143,11 +143,19 @@ Rectangle {
             Button { text: qsTr("Delete all chats"); enabled: previous.count > 0; onClicked: confirmDelete.open() }
         }
     }
-    Dialog {
+    AppDialog {
         id: confirmDelete
         title: qsTr("Delete all chats?")
         modal: true
         anchors.centerIn: parent
+        width: Math.min(Theme.scaled(300), parent.width)
+        PreviewCard {
+            visible: confirmDelete.title === qsTr("Delete all chats?")
+            width: confirmDelete.availableWidth
+            title: qsTr("%1 chats").arg(previous.count)
+            icon: Icons.trash
+            tint: Theme.dangerInk
+        }
         standardButtons: Dialog.Yes | Dialog.No
         onAccepted: { controller.removeHistory(-1); history.close(); }
     }
@@ -324,16 +332,17 @@ Rectangle {
                     IconButton { iconPath: Icons.eye; tip: qsTr("Preview"); onClicked: preview.open() }
                     Item { Layout.fillWidth: true }
                 }
-                Menu {
+                AppMenu {
                     id: scopeMenu
+                    previewChoices: true
+                    previewIcon: Icons.chat
                     Repeater {
                         model: context.scopes
-                        MenuItem {
+                        AppMenuItem {
                             required property int index
                             required property string modelData
                             text: modelData
-                            checkable: true
-                            checked: controller.contextScope === index
+                            chosen: controller.contextScope === index
                             onTriggered: controller.contextScope = index
                         }
                     }
@@ -360,9 +369,9 @@ Rectangle {
                         }
                     }
                 }
-                Picker {
+                PopupComboBox {
                     id: completions
-                    Layout.fillWidth: true
+                    popupWidthLimit: Math.min(Theme.scaled(260), pane.width - Theme.scaled(24))
                     readonly property string prefix: {
                         const match = input.text.slice(0, input.cursorPosition).match(/(?:^|\s)(@[^\s]*)$/);
                         return match ? match[1] : "";

@@ -16,6 +16,11 @@ Sheet {
     property int track: -1
     /// The palette shown, kept from one opening to the next.
     property int paletteIndex: 0
+    property Item sampleSwatch: null
+    readonly property string customCode: custom.text.startsWith("#") ? custom.text : "#" + custom.text
+    readonly property color typedColour: /^#[0-9a-fA-F]{6}$/.test(customCode)
+                                         ? Themes.shownTrackColour(customCode) : Theme.trackHue(track)
+    readonly property color sampleColour: sampleSwatch ? sampleSwatch.shown : typedColour
 
     readonly property var palettes: Themes.trackPalettes
     readonly property var palette: palettes[Math.min(paletteIndex, palettes.length - 1)] ?? ({})
@@ -42,6 +47,7 @@ Sheet {
         parent = from;
         x = 0;
         y = from.height + 4;
+        sampleSwatch = null;
         custom.text = current.toString();
         open();
     }
@@ -54,7 +60,7 @@ Sheet {
     }
 
     objectName: "trackColourPopup"
-    width: 236
+    width: Math.max(256, Theme.scaled(256))
     margins: 8
     modal: false
     focus: true
@@ -76,6 +82,14 @@ Sheet {
         Accessible.name: name.length > 0 ? name : stored
         Accessible.checked: chosen
         onClicked: root.choose(stored)
+        onHoveredChanged: updateSample()
+        onVisualFocusChanged: updateSample()
+        function updateSample() {
+            if (hovered || visualFocus)
+                root.sampleSwatch = swatch;
+            else if (root.sampleSwatch === swatch)
+                root.sampleSwatch = null;
+        }
         Keys.onReturnPressed: root.choose(stored)
         Keys.onEnterPressed: root.choose(stored)
 
@@ -110,8 +124,7 @@ Sheet {
 
         Label {
             Layout.fillWidth: true
-            text: root.trackName.length > 0 ? qsTr("Colour of %1").arg(root.trackName)
-                                            : qsTr("Track colour")
+            text: qsTr("Track colour")
             font.pixelSize: Theme.fontBody
             font.weight: Font.DemiBold
             color: Theme.ink
@@ -122,26 +135,70 @@ Sheet {
             Layout.fillWidth: true
             spacing: 4
 
-            Repeater {
+            PlainLabel {
+                height: Theme.control
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("Palette")
+                font.pixelSize: Theme.fontBody
+                color: Theme.inkSoft
+            }
+            PopupComboBox {
+                objectName: "trackPalettePicker"
                 model: root.palettes
+                textRole: "name"
+                popupWidthLimit: Theme.scaled(150)
+                currentIndex: root.paletteIndex
+                onActivated: index => root.paletteIndex = index
+                Accessible.name: qsTr("Palette")
+            }
+        }
 
-                Chip {
-                    required property int index
-                    required property var modelData
+        Rectangle {
+            objectName: "trackColourPreview"
+            Layout.fillWidth: true
+            implicitHeight: Theme.scaled(46)
+            color: Qt.alpha(root.sampleColour, 0.1)
+            border.color: Qt.alpha(root.sampleColour, 0.3)
+            radius: Theme.radiusSmall
 
-                    objectName: "trackPalette" + index
-                    text: modelData.name
-                    on: root.paletteIndex === index
-                    implicitHeight: 24
-                    onClicked: root.paletteIndex = index
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 9
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillHeight: true
+                    implicitWidth: 5
+                    radius: 2
+                    color: root.sampleColour
+                }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    text: root.trackName
+                    elide: Text.ElideRight
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
+                }
+                Row {
+                    spacing: 3
+                    Repeater {
+                        model: 4
+                        Rectangle {
+                            width: 12
+                            height: 18
+                            radius: 3
+                            color: root.sampleColour
+                        }
+                    }
                 }
             }
         }
 
         GridLayout {
             objectName: "trackPaletteColours"
+            Layout.alignment: Qt.AlignHCenter
             columns: 6
-            columnSpacing: 6
+            columnSpacing: 8
             rowSpacing: 6
 
             Repeater {
@@ -167,19 +224,30 @@ Sheet {
                 font.pixelSize: Theme.fontSmall
                 color: Theme.inkSoft
             }
-            Flow {
+            Flickable {
                 Layout.fillWidth: true
-                spacing: 6
+                Layout.preferredHeight: Math.min(96, songSwatches.implicitHeight)
+                contentHeight: songSwatches.implicitHeight
+                contentWidth: width
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: Scroll {}
+                Flow {
+                    id: songSwatches
 
-                Repeater {
-                    model: root.songColours
+                    width: parent.width - 10
+                    spacing: 6
 
-                    Swatch {
-                        required property var modelData
+                    Repeater {
+                        model: root.songColours
 
-                        stored: modelData.stored
-                        shown: modelData.shown
-                        name: modelData.name
+                        Swatch {
+                            required property var modelData
+
+                            stored: modelData.stored
+                            shown: modelData.shown
+                            name: modelData.name
+                        }
                     }
                 }
             }
@@ -193,36 +261,34 @@ Sheet {
                 Layout.preferredWidth: 28
                 Layout.preferredHeight: 28
                 radius: Theme.radiusSmall
-                color: custom.acceptableInput ? Themes.shownTrackColour(custom.text) : "transparent"
+                color: custom.acceptableInput ? root.typedColour : "transparent"
                 border.width: 1
                 border.color: Theme.line
+                HoverHandler { id: colourHover }
+                ToolTip.visible: colourHover.hovered
+                ToolTip.delay: Theme.tipDelay
+                ToolTip.text: qsTr("Colours are adjusted to the theme so they stay easy to read.")
             }
             Field {
                 id: custom
 
                 objectName: "trackColourCode"
-                Layout.fillWidth: true
+                Layout.preferredWidth: Theme.scaled(97)
                 placeholderText: "#rrggbb"
                 font.family: Theme.figures(Theme.fontBody).family
                 validator: RegularExpressionValidator {
                     regularExpression: /#?[0-9a-fA-F]{6}/
                 }
                 Accessible.name: qsTr("Colour code")
-                onAccepted: root.choose(text.startsWith("#") ? text : "#" + text)
+                onAccepted: root.choose(root.customCode)
             }
+            Item { Layout.fillWidth: true }
             TextButton {
                 text: qsTr("Use")
+                kind: "main"
                 enabled: custom.acceptableInput
                 onClicked: custom.accepted()
             }
-        }
-
-        Label {
-            Layout.fillWidth: true
-            text: qsTr("Colours are adjusted to the theme so they stay easy to read.")
-            wrapMode: Text.WordWrap
-            font.pixelSize: Theme.fontCaption
-            color: Theme.inkSoft
         }
     }
 }

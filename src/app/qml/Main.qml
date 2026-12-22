@@ -901,6 +901,7 @@ ApplicationWindow {
     }
 
     MixerDialog {
+        document: score
         id: mixerDialog
 
         objectName: "mixerDialog"
@@ -1410,11 +1411,12 @@ ApplicationWindow {
             objectName: "saveLoopDialog"
             parent: window.contentItem
             anchors.centerIn: parent
-            width: Math.min(420, window.width - 48)
+            width: Math.min(Theme.scaled(324), window.width - 48)
             modal: true
             title: qsTr("Save the loop")
             standardButtons: Dialog.Save | Dialog.Cancel
             onOpened: {
+                standardButton(Dialog.Save).enabled = Qt.binding(() => loopNameField.text.trim().length > 0);
                 loopNameField.selectAll();
                 loopNameField.forceActiveFocus();
             }
@@ -1424,20 +1426,27 @@ ApplicationWindow {
                 width: saveLoopDialog.availableWidth
                 spacing: 8
 
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Measures %1 to %2, by the name:")
-                          .arg(saveLoopDialog.first + 1).arg(saveLoopDialog.last + 1)
-                    wrapMode: Text.Wrap
-                    color: Theme.inkSoft
-                }
-                Field {
-                    id: loopNameField
+                RowLayout {
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Name")
+                        color: Theme.inkSoft
+                    }
+                    Field {
+                        id: loopNameField
 
-                    objectName: "loopNameField"
+                        objectName: "loopNameField"
+                        Layout.preferredWidth: Theme.scaled(174)
+                        Accessible.name: qsTr("Name")
+                        placeholderText: qsTr("Solo, slow part…")
+                        onAccepted: if (text.trim().length > 0) saveLoopDialog.accept()
+                    }
+                }
+                PreviewCard {
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Solo, slow part…")
-                    onAccepted: saveLoopDialog.accept()
+                    icon: Icons.loop
+                    title: loopNameField.text.trim() || "—"
+                    detail: qsTr("Measures %1–%2").arg(saveLoopDialog.first + 1).arg(saveLoopDialog.last + 1)
                 }
             }
         }
@@ -1483,7 +1492,7 @@ ApplicationWindow {
 
             PlainLabel {
                 width: unsavedDialog.availableWidth
-                text: qsTr("“%1” has unsaved changes. Save keeps them. Discard closes the song and loses these changes. Cancel keeps it open.").arg(score.title)
+                text: qsTr("Save changes to “%1”? Discarding them cannot be undone.").arg(score.title)
                 wrapMode: Text.Wrap
                 color: Theme.ink
             }
@@ -1716,7 +1725,7 @@ ApplicationWindow {
             objectName: "clearLayoutDialog"
             parent: window.contentItem
             anchors.centerIn: parent
-            width: Math.min(460, window.width - 48)
+            width: Math.min(Theme.scaled(360), window.width - 48)
             modal: true
             title: qsTr("Clear layout adjustments")
             standardButtons: Dialog.Ok | Dialog.Cancel
@@ -1809,6 +1818,8 @@ ApplicationWindow {
                 readonly property string caretHint: window.hasScore ? qsTr("Click a staff to place the caret.") : songHint
 
                 AppMenu {
+                    previewTitle: window.hasScore ? score.title : ""
+                    previewIcon: Icons.open
                     objectName: "fileMenu"
                     title: qsTr("&File")
 
@@ -1823,6 +1834,8 @@ ApplicationWindow {
                         onTriggered: window.openScore()
                     }
                     AppMenu {
+                        previewTitle: title
+                        previewIcon: Icons.open
                         id: recentMenu
 
                         title: qsTr("Open recent")
@@ -1836,6 +1849,8 @@ ApplicationWindow {
                                 required property var modelData
 
                                 text: modelData.name
+                                previewTitle: modelData.name
+                                previewDetail: modelData.url.toString()
                                 onTriggered: window.openFiles([modelData.url])
                             }
                             onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
@@ -1844,6 +1859,8 @@ ApplicationWindow {
                         AppMenuSeparator {}
                         AppMenuItem {
                             text: qsTr("Clear the list")
+                            previewTitle: qsTr("%1 recent files").arg(recent.scores.length)
+                            previewIcon: Icons.trash
                             onTriggered: recent.clear()
                         }
                     }
@@ -1872,6 +1889,8 @@ ApplicationWindow {
                     }
                     AppMenuSeparator {}
                     AppMenu {
+                        previewTitle: score.title
+                        previewIcon: Icons.save
                         objectName: "exportMenu"
                         title: qsTr("Export")
                         disabledReason: menuBar.songHint
@@ -1879,6 +1898,7 @@ ApplicationWindow {
 
                         AppMenuItem {
                             command: "file.exportPdf"
+                            previewTitle: highlighted ? score.exportFile("pdf").toString().split("/").pop() : ""
                             // The score as shown, on A4 pages (ADR-0074).
                             text: qsTr("Export as PDF…")
                             disabledReason: menuBar.songHint
@@ -1887,6 +1907,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportMusicXml"
+                            previewTitle: highlighted ? score.exportFile("musicxml").toString().split("/").pop() : ""
                             text: qsTr("Export as MusicXML…")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -1894,6 +1915,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportMidi"
+                            previewTitle: highlighted ? score.exportFile("mid").toString().split("/").pop() : ""
                             text: qsTr("Export as MIDI…")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -1901,6 +1923,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportMidiStrings"
+                            previewTitle: highlighted ? score.exportFile("mid").toString().split("/").pop() : ""
                             // Each guitar's strings on a channel of their own,
                             // bends and slides as pitch bend (ADR-0258).
                             text: qsTr("Export as MIDI, a channel a string…")
@@ -1910,6 +1933,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportMidiAsItSounds"
+                            previewTitle: highlighted ? score.exportFile("mid").toString().split("/").pop() : ""
                             // What playback plays, for a DAW: articulations,
                             // ornaments, strums and each note's own velocity and
                             // timing in the notes (ADR-0440).
@@ -1920,6 +1944,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportMidiAsItSoundsStrings"
+                            previewTitle: highlighted ? score.exportFile("mid").toString().split("/").pop() : ""
                             // Both: what playback plays, each string on a
                             // channel of its own with its bends (ADR-0443).
                             text: qsTr("Export as MIDI, as it sounds, a channel a string…")
@@ -1929,6 +1954,13 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "file.exportAudioNow"
+                            previewTitle: {
+                                if (!highlighted)
+                                    return "";
+                                const format = audio.audioFormat;
+                                const suffix = format.startsWith("flac") ? "flac" : format.startsWith("wav") ? "wav" : format;
+                                return score.exportFile(suffix).toString().split("/").pop();
+                            }
                             // Simple first (ADR-0252): the whole song beside its
                             // file, as the mixer has it, in the format chosen last.
                             // One at a time: the status bar stops the one rendered.
@@ -1956,6 +1988,8 @@ ApplicationWindow {
                 }
 
                 AppMenu {
+                    previewTitle: window.atCaret ? qsTr("Measure %1").arg(score.caretMeasure + 1) : score.title
+                    previewIcon: Icons.measure
                     objectName: "editMenu"
                     title: qsTr("&Edit")
 
@@ -2029,6 +2063,8 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "edit.insertMeasure"
+                        previewTitle: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                        previewIcon: Icons.plus
                         text: qsTr("Insert a measure")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
@@ -2051,6 +2087,8 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "edit.deleteMeasure"
+                        previewTitle: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                        previewIcon: Icons.trash
                         text: qsTr("Delete the measure")
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
@@ -2077,11 +2115,15 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && score.insertMode
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: score.insertMode = !score.insertMode
                     }
                     AppMenuItem {
                         text: qsTr("Hear notes while dragging")
                         chosen: scoreView.hearDrag
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: scoreView.hearDrag = !scoreView.hearDrag
                     }
                     AppMenuItem {
@@ -2091,9 +2133,12 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && window.notesByClick
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.notesByClick = !window.notesByClick
                     }
                     AppMenu {
+                        previewChoices: true
                         // For whoever types slowly: a longer time, or none,
                         // the digits making one fret until another key.
                         objectName: "secondDigitMenu"
@@ -2119,26 +2164,38 @@ ApplicationWindow {
                         }
                     }
                     AppMenu {
+                        previewTitle: score.title
+                        previewIcon: Icons.text
                         title: qsTr("Page heading")
                         enabled: window.hasScore
                         AppMenuItem {
                             text: qsTr("Title")
+                            previewTitle: highlighted ? (score.credits[0] || "—") : ""
+                            previewDetail: text
                             onTriggered: scoreView.editHeading(0)
                         }
                         AppMenuItem {
                             text: qsTr("Subtitle")
+                            previewTitle: highlighted ? (score.credits[1] || "—") : ""
+                            previewDetail: text
                             onTriggered: scoreView.editHeading(1)
                         }
                         AppMenuItem {
                             text: qsTr("Artist")
+                            previewTitle: highlighted ? (score.credits[2] || "—") : ""
+                            previewDetail: text
                             onTriggered: scoreView.editHeading(2)
                         }
                         AppMenuItem {
                             text: qsTr("Words by")
+                            previewTitle: highlighted ? (score.credits[4] || "—") : ""
+                            previewDetail: text
                             onTriggered: scoreView.editHeading(4)
                         }
                         AppMenuItem {
                             text: qsTr("Music by")
+                            previewTitle: highlighted ? (score.credits[5] || "—") : ""
+                            previewDetail: text
                             onTriggered: scoreView.editHeading(5)
                         }
                     }
@@ -2171,12 +2228,15 @@ ApplicationWindow {
                         onTriggered: window.showMeasureIssues()
                     }
                     AppMenu {
+                        previewTitle: qsTr("Voice %1").arg(score.caretVoice)
+                        previewIcon: Icons.lanes
                         objectName: "voicesMenu"
                         title: qsTr("Voices")
 
                         AppMenuItem {
                             objectName: "swapVoices12Item"
                             command: "edit.swapVoices12"
+                            previewTitle: qsTr("Voice 1 ↔ Voice 2")
                             text: qsTr("Swap voices 1 and 2")
                             disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Voice 1 or 2 must contain a beat.")
                             enabled: score.caretPage >= 0 && ((score.caretOccupiedVoices & 3) !== 0)
@@ -2185,6 +2245,9 @@ ApplicationWindow {
                         AppMenuItem {
                             objectName: "clearVoiceItem"
                             command: "edit.clearVoice"
+                            previewTitle: qsTr("Voice %1").arg(score.caretVoice)
+                            previewDetail: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                            previewIcon: Icons.trash
                             text: qsTr("Clear current voice")
                             disabledReason: menuBar.caretHint
                             enabled: score.caretPage >= 0
@@ -2229,6 +2292,9 @@ ApplicationWindow {
                         onTriggered: scoreView.openMixPopupAtCaret()
                     }
                     AppMenu {
+                        previewTitle: qsTr("%1 notes").arg(score.rollSelectionCount)
+                        previewIcon: Icons.pianoRoll
+                    readonly property var note: visible ? score.selectedNotePreview() : ({})
                         objectName: "pianoRollMenu"
                         title: qsTr("Piano roll")
 
@@ -2335,6 +2401,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "roll.transposeUp"
+                            previewTitle: menu?.note?.pitchUp ? menu.note.pitch + " → " + menu.note.pitchUp : ""
                             text: qsTr("Transpose up")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -2342,6 +2409,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "roll.transposeDown"
+                            previewTitle: menu?.note?.pitchDown ? menu.note.pitch + " → " + menu.note.pitchDown : ""
                             text: qsTr("Transpose down")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -2371,6 +2439,7 @@ ApplicationWindow {
                         AppMenuSeparator {}
                         AppMenuItem {
                             command: "roll.velocityUp"
+                            previewTitle: menu?.note?.velocityUp ? menu.note.velocity + " → " + menu.note.velocityUp : ""
                             text: qsTr("Raise velocities (+10)")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -2378,6 +2447,7 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "roll.velocityDown"
+                            previewTitle: menu?.note?.velocityDown ? menu.note.velocity + " → " + menu.note.velocityDown : ""
                             text: qsTr("Lower velocities (-10)")
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
@@ -2411,6 +2481,8 @@ ApplicationWindow {
                             disabledReason: menuBar.songHint
                             enabled: window.hasScore
                             chosen: lowerLanes.playedMode
+                            previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                            previewDetail: text
                             onTriggered: lowerLanes.playedMode = !lowerLanes.playedMode
                         }
                         AppMenuItem {
@@ -2455,6 +2527,8 @@ ApplicationWindow {
                 }
 
                 AppMenu {
+                    previewTitle: Math.round(scoreView.zoom * 100) + " %"
+                    previewIcon: Icons.pageView
                     objectName: "viewMenu"
                     title: qsTr("&View")
 
@@ -2463,6 +2537,9 @@ ApplicationWindow {
                     // which while the tracks agree.
                     AppMenuItem {
                         command: "view.notation"
+                        previewTitle: text
+                        previewIcon: Icons.notation
+                        previewDetail: score.title
                         text: qsTr("Every Track as Notation")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
@@ -2473,6 +2550,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.tablature"
+                        previewTitle: text
+                        previewIcon: Icons.tablature
+                        previewDetail: score.title
                         text: qsTr("Every Track as Tablature")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("This song has no tablature.")
                         enabled: window.hasScore && score.hasTablature
@@ -2481,6 +2561,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.both"
+                        previewTitle: text
+                        previewIcon: Icons.allTracks
+                        previewDetail: score.title
                         text: qsTr("Every Track as Notation and Tablature")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("This song has no tablature.")
                         enabled: window.hasScore && score.hasTablature
@@ -2490,6 +2573,9 @@ ApplicationWindow {
                     AppMenuSeparator {}
                     AppMenuItem {
                         command: "view.page"
+                        previewTitle: text
+                        previewIcon: Icons.pageView
+                        previewDetail: score.title
                         text: qsTr("Page view")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
@@ -2498,6 +2584,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.continuous"
+                        previewTitle: text
+                        previewIcon: Icons.continuousView
+                        previewDetail: score.title
                         text: qsTr("Continuous view")
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
@@ -2506,6 +2595,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.verticalReading"
+                        previewTitle: text
+                        previewIcon: Icons.pageView
+                        previewDetail: score.title
                         text: qsTranslate("ScoreOrientationMenu", "Vertical reading direction")
                         enabled: window.hasScore
                         disabledReason: menuBar.songHint
@@ -2514,6 +2606,9 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.horizontalReading"
+                        previewTitle: text
+                        previewIcon: Icons.continuousView
+                        previewDetail: score.title
                         text: qsTranslate("ScoreOrientationMenu", "Horizontal reading direction")
                         enabled: window.hasScore
                         disabledReason: menuBar.songHint
@@ -2522,6 +2617,7 @@ ApplicationWindow {
                     }
                     AppMenuSeparator {}
                     AppMenu {
+                        previewChoices: true
                         id: interfaceSizes
 
                         title: qsTr("Interface size")
@@ -2548,6 +2644,7 @@ ApplicationWindow {
                     // system is or whatever it is, the theme kept for each
                     // kind, and the dark page.
                     AppMenu {
+                        previewChoices: true
                         objectName: "themeMenu"
                         title: qsTr("Theme")
 
@@ -2573,6 +2670,7 @@ ApplicationWindow {
                         // Choosing a theme of the other kind than the window
                         // shows makes the window that kind.
                         AppMenu {
+                            previewChoices: true
                             id: lightThemeMenu
 
                             objectName: "lightThemeMenu"
@@ -2586,6 +2684,13 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.lightTheme === modelData.id
+                                    readonly property var swatches: {
+                                        const palette = Themes.paletteChoices[modelData.id];
+                                        if (!highlighted || !palette)
+                                            return modelData.samples;
+                                        const variants = Themes.palettesFor(modelData.id);
+                                        return variants.find(row => row.id === palette)?.samples ?? modelData.samples;
+                                    }
                                     readonly property bool paletteChosen: Themes.current === modelData.id
                                     readonly property string paletteNote: chosen && !paletteChosen
                                         ? qsTr("Preferred light theme") : ""
@@ -2597,6 +2702,7 @@ ApplicationWindow {
                             }
                         }
                         AppMenu {
+                            previewChoices: true
                             id: darkThemeMenu
 
                             objectName: "darkThemeMenu"
@@ -2610,6 +2716,13 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.darkTheme === modelData.id
+                                    readonly property var swatches: {
+                                        const palette = Themes.paletteChoices[modelData.id];
+                                        if (!highlighted || !palette)
+                                            return modelData.samples;
+                                        const variants = Themes.palettesFor(modelData.id);
+                                        return variants.find(row => row.id === palette)?.samples ?? modelData.samples;
+                                    }
                                     readonly property bool paletteChosen: Themes.current === modelData.id
                                     readonly property string paletteNote: chosen && !paletteChosen
                                         ? qsTr("Preferred dark theme") : ""
@@ -2624,6 +2737,7 @@ ApplicationWindow {
                         // The page of the score in every theme of a kind:
                         // each theme's own, or one chosen (ADR-0289).
                         AppMenu {
+                            previewChoices: true
                             id: lightThemePageMenu
 
                             objectName: "lightThemePageMenu"
@@ -2643,6 +2757,7 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.lightThemePage === modelData.id
+                                    readonly property var swatches: modelData.samples
                                     onTriggered: Themes.lightThemePage = modelData.id
                                 }
                                 // After "As the theme" and its separator.
@@ -2653,6 +2768,7 @@ ApplicationWindow {
                             }
                         }
                         AppMenu {
+                            previewChoices: true
                             id: darkThemePageMenu
 
                             objectName: "darkThemePageMenu"
@@ -2672,6 +2788,7 @@ ApplicationWindow {
 
                                     text: modelData.name
                                     chosen: Themes.darkThemePage === modelData.id
+                                    readonly property var swatches: modelData.samples
                                     onTriggered: Themes.darkThemePage = modelData.id
                                 }
                                 // After "As the theme" and its separator.
@@ -2685,6 +2802,7 @@ ApplicationWindow {
                     AppMenuSeparator {}
                     AppMenuItem {
                         command: "view.zoomIn"
+                        previewTitle: (Math.round(Math.min(scoreView.maxZoom, scoreView.zoom * 1.25) * 100)) + " %"
                         text: qsTr("Zoom in")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("The zoom limit has been reached.")
                         enabled: window.hasScore && scoreView.zoom < scoreView.maxZoom
@@ -2692,6 +2810,7 @@ ApplicationWindow {
                     }
                     AppMenuItem {
                         command: "view.zoomOut"
+                        previewTitle: (Math.round(Math.max(scoreView.minZoom, scoreView.zoom / 1.25) * 100)) + " %"
                         text: qsTr("Zoom out")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("The zoom limit has been reached.")
                         enabled: window.hasScore && scoreView.zoom > scoreView.minZoom
@@ -2711,6 +2830,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.noteEffects.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("note-effects")
                     }
                     AppMenuItem {
@@ -2720,6 +2841,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.song.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("song")
                     }
                     AppMenuItem {
@@ -2729,6 +2852,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: window.hasScore && panelLayout.track.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("track")
                     }
                     AppMenuItem {
@@ -2737,6 +2862,8 @@ ApplicationWindow {
                         enabled: window.hasScore
                         disabledReason: menuBar.songHint
                         chosen: panelLayout.chat.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("chat")
                     }
                     AppMenu {
@@ -2808,6 +2935,8 @@ ApplicationWindow {
                         command: "view.tuner"
                         text: qsTr("Tuner")
                         chosen: window.showTuner
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.toggleTuner()
                     }
                     AppMenuItem {
@@ -2817,6 +2946,8 @@ ApplicationWindow {
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("Add a second track first.")
                         enabled: window.hasScore && score.trackNames.length > 1
                         chosen: window.hasScore && score.multiTrack
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: score.multiTrack = !score.multiTrack
                     }
                     AppMenuItem {
@@ -2824,6 +2955,8 @@ ApplicationWindow {
                         command: "view.allVoices"
                         text: qsTr("Show all voices")
                         chosen: !windowState.dimInactiveVoices
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
@@ -2833,6 +2966,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.tracks.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("tracks")
                     }
                     AppMenuItem {
@@ -2841,6 +2976,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.pianoRoll.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("piano-roll")
                     }
                     AppMenuItem {
@@ -2850,6 +2987,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.instrument.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("instrument")
                     }
                     AppMenuItem {
@@ -2859,6 +2998,8 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.rig.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("rig")
                     }
                     AppMenuItem {
@@ -2868,9 +3009,12 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: panelLayout.effects.open
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: window.togglePanel("effects")
                     }
                     AppMenu {
+                        previewChoices: true
                         id: lowerPanelWidthMenu
 
                         objectName: "lowerPanelWidthMenu"
@@ -2925,6 +3069,8 @@ ApplicationWindow {
                     }
                     // The lower panel's view and lanes (ADR-0265).
                     AppMenu {
+                        previewTitle: title
+                        previewIcon: Icons.pianoRoll
                         id: lowerPanelMenu
 
                         objectName: "lowerPanelMenu"
@@ -2967,6 +3113,8 @@ ApplicationWindow {
                                 disabledReason: menuBar.songHint
                                 enabled: window.hasScore
                                 chosen: shown
+                                previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                                previewDetail: text
                                 marked: !shown && hasPoints
                                 onTriggered: window.toggleLane(lane)
                             }
@@ -2997,12 +3145,15 @@ ApplicationWindow {
                 // The layout adjustments at the caret (ADR-0152), each one undo
                 // step.
                 AppMenu {
+                    previewTitle: window.atCaret ? qsTr("Measure %1").arg(score.caretMeasure + 1) : score.title
+                    previewIcon: Icons.measure
                     objectName: "layoutMenu"
                     title: qsTr("&Layout")
 
                     AppMenuItem {
                         objectName: "moreRoomItem"
                         command: "layout.moreRoom"
+                        previewTitle: qsTr("%1 spaces").arg((Math.min(40, score.caretRoom + 1)) / 4)
                         text: qsTr("More room before the beat")
                         disabledReason: menuBar.caretHint
                         enabled: window.atCaret
@@ -3011,6 +3162,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "lessRoomItem"
                         command: "layout.lessRoom"
+                        previewTitle: qsTr("%1 spaces").arg((Math.max(-8, score.caretRoom - 1)) / 4)
                         text: qsTr("Less room before the beat")
                         disabledReason: menuBar.caretHint
                         enabled: window.atCaret
@@ -3019,6 +3171,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "noRoomItem"
                         command: "layout.noRoom"
+                        previewTitle: qsTr("%1 spaces").arg((0) / 4)
                         text: qsTr("Reset room before the beat")
                         disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("This beat already has its default spacing.")
                         enabled: window.atCaret && score.caretRoom !== 0
@@ -3028,6 +3181,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "looserItem"
                         command: "layout.looser"
+                        previewTitle: (Math.min(200, score.caretSpacing + 10)) + " %"
                         text: qsTr("Looser measure")
                         disabledReason: menuBar.caretHint
                         enabled: window.atCaret
@@ -3036,6 +3190,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "tighterItem"
                         command: "layout.tighter"
+                        previewTitle: (Math.max(50, score.caretSpacing - 10)) + " %"
                         text: qsTr("Tighter measure")
                         disabledReason: menuBar.caretHint
                         enabled: window.atCaret
@@ -3044,6 +3199,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "spacedAsOthersItem"
                         command: "layout.spacedAsOthers"
+                        previewTitle: (100) + " %"
                         text: qsTr("Reset measure spacing")
                         disabledReason: menuBar.caretHint
                         enabled: window.atCaret
@@ -3053,6 +3209,9 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "systemBreakItem"
                         command: "layout.systemBreak"
+                        previewTitle: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                        previewIcon: Icons.systemBreak
+                        previewDetail: chosen ? qsTr("Automatic") : text
                         text: qsTr("Start a system here")
                         disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
@@ -3062,6 +3221,9 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "pageBreakItem"
                         command: "layout.pageBreak"
+                        previewTitle: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                        previewIcon: Icons.pageBreak
+                        previewDetail: chosen ? qsTr("Automatic") : text
                         text: qsTr("Start a page here")
                         disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
@@ -3071,6 +3233,9 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "keepItem"
                         command: "layout.keepWithBefore"
+                        previewTitle: qsTr("Measure %1").arg(score.caretMeasure + 1)
+                        previewIcon: Icons.keepWith
+                        previewDetail: chosen ? qsTr("Automatic") : text
                         text: qsTr("Keep with the measure before")
                         disabledReason: !window.atCaret ? menuBar.caretHint : qsTr("Choose a measure after the first one.")
                         enabled: window.atCaret && score.caretMeasure > 0
@@ -3132,6 +3297,8 @@ ApplicationWindow {
                 }
 
                 AppMenu {
+                    previewTitle: score.speed + " %"
+                    previewIcon: Icons.sound
                     objectName: "soundMenu"
                     title: qsTr("&Sound")
 
@@ -3161,6 +3328,8 @@ ApplicationWindow {
                     // The song's named loops (ADR-0197): choosing one loops
                     // its measures at once.
                     AppMenu {
+                        previewTitle: title
+                        previewIcon: Icons.loop
                         id: loopsMenu
 
                         objectName: "loopsMenu"
@@ -3174,6 +3343,8 @@ ApplicationWindow {
                             delegate: AppMenuItem {
                                 required property var modelData
 
+                                previewTitle: modelData.name
+                                previewDetail: qsTr("Measures %1–%2").arg(modelData.first + 1).arg(modelData.last + 1)
                                 text: qsTr("%1 (measures %2 to %3)").arg(modelData.name)
                                       .arg(modelData.first + 1).arg(modelData.last + 1)
                                 onTriggered: window.playLoop(modelData.name, modelData.first,
@@ -3195,6 +3366,8 @@ ApplicationWindow {
                             onTriggered: window.askLoopName()
                         }
                         AppMenu {
+                            previewTitle: title
+                            previewIcon: Icons.trash
                             id: removeLoopMenu
 
                             title: qsTr("Remove a saved loop")
@@ -3208,6 +3381,8 @@ ApplicationWindow {
                                     required property var modelData
 
                                     text: modelData.name
+                                    previewTitle: modelData.name
+                                    previewDetail: qsTr("Measures %1–%2").arg(modelData.first + 1).arg(modelData.last + 1)
                                     onTriggered: score.removeLoop(modelData.name)
                                 }
                                 onObjectAdded: (index, object) => removeLoopMenu.insertItem(index,
@@ -3222,18 +3397,24 @@ ApplicationWindow {
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         chosen: scoreView.followCursor
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: scoreView.followCursor = !scoreView.followCursor
                     }
                     AppMenuItem {
                         command: "sound.metronome"
                         text: qsTr("Metronome")
                         chosen: score.metronome
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: score.metronome = !score.metronome
                     }
                     AppMenuItem {
                         command: "sound.countIn"
                         text: qsTr("Count-in")
                         chosen: audio.countIn
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: audio.countIn = !audio.countIn
                     }
                     AppMenuItem {
@@ -3255,6 +3436,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "slowerItem"
                         command: "sound.slower"
+                        previewTitle: (score.speed - 1) + " %"
                         text: ActionLabels.slower
                         readonly property string paletteWords: "slower practice tempo lento práctica"
                         disabledReason: qsTr("Speed is at its minimum of 25%.")
@@ -3264,6 +3446,7 @@ ApplicationWindow {
                     AppMenuItem {
                         objectName: "fasterItem"
                         command: "sound.faster"
+                        previewTitle: (score.speed + 1) + " %"
                         text: ActionLabels.faster
                         readonly property string paletteWords: "faster practice tempo rápido práctica"
                         disabledReason: qsTr("Speed is at its maximum of 200%.")
@@ -3296,6 +3479,8 @@ ApplicationWindow {
                     // The chain of effects the Effects tab shows (ADR-0413):
                     // its commands act on the card chosen last.
                     AppMenu {
+                        previewTitle: effectChain.currentName || title
+                        previewIcon: Icons.effectSliders
                         id: effectsMenu
 
                         objectName: "effectsMenu"
@@ -3304,6 +3489,8 @@ ApplicationWindow {
                         enabled: window.hasScore
 
                         AppMenu {
+                            previewTitle: title
+                            previewIcon: Icons.plus
                             id: addEffectMenu
 
                             objectName: "addEffectMenu"
@@ -3319,6 +3506,7 @@ ApplicationWindow {
 
                                     command: "effects.add." + modelData.kind
                                     text: modelData.name
+                                    previewTitle: "+ " + text
                                     onTriggered: {
                                         if (effectChain.add(modelData.kind))
                                             effectChain.show();
@@ -3332,6 +3520,8 @@ ApplicationWindow {
                         AppMenuItem {
                             objectName: "bypassEffectItem"
                             command: "effects.bypass"
+                            previewTitle: effectChain.currentName
+                            previewDetail: effectChain.currentBypassed ? qsTr("Off → On") : qsTr("On → Off")
                             text: effectChain.current < 0
                                   ? qsTr("Turn the effect off")
                                   : effectChain.currentBypassed
@@ -3344,6 +3534,8 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "effects.moveEarlier"
+                            previewTitle: effectChain.currentName
+                            previewDetail: qsTr("Position %1").arg(effectChain.current + 0)
                             text: qsTr("Move the effect earlier")
                             disabledReason: !window.hasScore ? menuBar.songHint : effectChain.current < 0 ? qsTr("Select an effect first.") : qsTr("This effect is already first.")
                             enabled: effectChain.current > 0
@@ -3352,6 +3544,8 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "effects.moveLater"
+                            previewTitle: effectChain.currentName
+                            previewDetail: qsTr("Position %1").arg(effectChain.current + 2)
                             text: qsTr("Move the effect later")
                             disabledReason: !window.hasScore ? menuBar.songHint : effectChain.current < 0 ? qsTr("Select an effect first.") : qsTr("This effect is already last.")
                             enabled: effectChain.current >= 0
@@ -3361,6 +3555,8 @@ ApplicationWindow {
                         }
                         AppMenuItem {
                             command: "effects.remove"
+                            previewTitle: effectChain.currentName
+                            previewIcon: Icons.trash
                             text: effectChain.current < 0
                                   ? qsTr("Remove the effect")
                                   : qsTr("Remove %1").arg(effectChain.currentName)
@@ -3409,6 +3605,8 @@ ApplicationWindow {
                     // The guitar rig the Rig tab shows (ADR-0441): its commands
                     // act on the block chosen last.
                     AppMenu {
+                        previewTitle: title
+                        previewIcon: Icons.rig
                         id: rigMenu
 
                         objectName: "rigMenu"
@@ -3439,6 +3637,8 @@ ApplicationWindow {
                             }
                         }
                         AppMenu {
+                            previewTitle: title
+                            previewIcon: Icons.rig
                             id: loadRigMenu
 
                             objectName: "loadRigMenu"
@@ -3454,6 +3654,7 @@ ApplicationWindow {
 
                                     command: "rig.load." + modelData.name
                                     text: modelData.title
+                                    previewTitle: "+ " + text
                                     onTriggered: {
                                         if (rigEditor.loadBuiltin(modelData.name))
                                             rigEditor.show();
@@ -3499,6 +3700,8 @@ ApplicationWindow {
                                 model: rigEditor.blockCategories
 
                                 delegate: AppMenu {
+                                    previewTitle: title
+                                    previewIcon: Icons.plus
                                     id: categoryMenu
 
                                     required property var modelData
@@ -3513,6 +3716,7 @@ ApplicationWindow {
 
                                             command: "rig.add." + modelData.kind
                                             text: modelData.name
+                                            previewTitle: "+ " + text
                                             onTriggered: rigEditor.addAfterCurrent(modelData.kind)
                                         }
                                         onObjectAdded: (index, object) => categoryMenu.insertItem(index, object)
@@ -3539,6 +3743,8 @@ ApplicationWindow {
                             onTriggered: rigEditor.move(rigEditor.current, rigEditor.current + 1)
                         }
                         AppMenu {
+                            previewTitle: title
+                            previewIcon: Icons.towards
                             id: connectMenu
 
                             objectName: "connectMenu"
@@ -3626,6 +3832,8 @@ ApplicationWindow {
                         }
                     }
                     AppMenu {
+                        previewTitle: title
+                        previewIcon: Icons.sound
                         objectName: "soundbankMenu"
                         title: qsTr("Soundbank")
 
@@ -3696,6 +3904,7 @@ ApplicationWindow {
                     }
                     AppMenuSeparator {}
                     AppMenu {
+                        previewChoices: true
                         // The output device (ADR-0122), looked for each time
                         // the menu opens: one may have been plugged in.
                         id: outputMenu
@@ -3753,6 +3962,8 @@ ApplicationWindow {
                 }
 
                 AppMenu {
+                    previewTitle: "Ghostnote"
+                    previewIcon: Icons.keyboardKeys
                     objectName: "helpMenu"
                     title: qsTr("&Help")
 
@@ -3782,6 +3993,8 @@ ApplicationWindow {
                         command: "help.checkUpdatesAtStart"
                         text: qsTr("Check for updates at start")
                         chosen: updates.checkAtStart
+                        previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
+                        previewDetail: text
                         onTriggered: updates.checkAtStart = !updates.checkAtStart
                     }
                     AppMenuSeparator {}

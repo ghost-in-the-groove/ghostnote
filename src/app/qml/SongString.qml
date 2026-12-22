@@ -37,54 +37,55 @@ Item {
         }
     }
 
-    AppMenu {
-        id: options
-        objectName: "timelineOptions"
-        AppMenuItem { text: qsTr("Waveform"); chosen: root.mode === 0; onTriggered: root.mode = 0 }
-        AppMenuItem { text: qsTr("Dynamics"); chosen: root.mode === 1; onTriggered: root.mode = 1 }
-        AppMenuItem { text: qsTr("Sections"); chosen: root.mode === 2; onTriggered: root.mode = 2 }
-        AppMenuItem { text: qsTr("Measures"); chosen: root.mode === 3; onTriggered: root.mode = 3 }
-        AppMenuSeparator {}
-        AppMenuItem { text: qsTr("Compact"); chosen: root.compact; onTriggered: root.compact = !root.compact }
-        AppMenuItem {
-            text: qsTr("Section names")
-            chosen: root.labels
-            onTriggered: {
-                root.labels = !root.labels;
-                if (!root.labels)
-                    root.numbers = false;
+    readonly property var options: optionsLoader.item
+    readonly property int displayMode: options?.tryDefaults ? 0
+                                      : options?.candidateMode >= 0 ? options.candidateMode : mode
+    readonly property bool displayCompact: options?.tryDefaults || (options?.tryCompact ? !compact : compact)
+    readonly property bool displayHighlight: options?.tryDefaults || (options?.tryHighlight ? !highlight : highlight)
+    readonly property int labelStyle: !labels ? 0 : numbers ? 2 : 1
+    readonly property int displayLabels: options?.tryDefaults ? 1
+                                        : options?.candidateLabels >= 0 ? options.candidateLabels : labelStyle
+
+    function showOptions(atX: real, atY: real) {
+        optionsLoader.active = true;
+        const anchor = mapToItem(Overlay.overlay, atX, Math.max(64, height, atY));
+        const panel = optionsLoader.item;
+        panel.x = Math.min(anchor.x, Overlay.overlay.width - panel.width - 6);
+        // Keep the popup still even when the preview changes the track height.
+        panel.y = anchor.y + 6;
+        panel.open();
+    }
+
+    Loader {
+        id: optionsLoader
+
+        active: false
+        sourceComponent: TimelineOptions {
+            mode: root.mode
+            compact: root.compact
+            highlight: root.highlight
+            labelStyle: root.labelStyle
+            onChooseMode: next => root.mode = next
+            onChooseLabels: next => {
+                root.labels = next > 0;
+                root.numbers = next === 2;
             }
-        }
-        AppMenuItem {
-            text: qsTr("Number sections")
-            chosen: root.numbers
-            onTriggered: {
-                root.numbers = !root.numbers;
-                if (root.numbers)
-                    root.labels = true;
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Highlight played part")
-            chosen: root.highlight
-            onTriggered: root.highlight = !root.highlight
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            text: qsTr("Restore defaults")
-            onTriggered: {
+            onToggleCompact: root.compact = !root.compact
+            onToggleHighlight: root.highlight = !root.highlight
+            onRestore: {
                 root.mode = 0;
                 root.labels = root.compact = root.highlight = true;
                 root.numbers = false;
             }
-        }
-        onClosed: {
-            if (store.item) {
-                store.item.mode = root.mode;
-                store.item.compact = root.compact;
-                store.item.numbers = root.numbers;
-                store.item.labels = root.labels;
-                store.item.highlight = root.highlight;
+            onClosed: {
+                if (store.item) {
+                    store.item.mode = root.mode;
+                    store.item.compact = root.compact;
+                    store.item.numbers = root.numbers;
+                    store.item.labels = root.labels;
+                    store.item.highlight = root.highlight;
+                }
+                optionsLoader.active = false;
             }
         }
     }
@@ -386,14 +387,19 @@ Item {
             clearLoopPreview();
     }
 
-    readonly property real sectionHeight: enabled && labels ? (compact ? 12 : 20) : 0
-    implicitHeight: compact ? (labels ? 24 : 14) : 64
+    readonly property real sectionHeight: enabled && displayLabels > 0 ? (displayCompact ? 12 : 20) : 0
+    implicitHeight: displayCompact ? (displayLabels > 0 ? 24 : 14) : 64
     // Tab reaches it (ADR-0235).
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Position in the song")
 
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            root.showOptions(root.xAt(root.position), height);
+            event.accepted = true;
+            return;
+        }
         const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier;
         if (!plain)
             return;
@@ -418,7 +424,7 @@ Item {
         visible: root.activeFocus
     }
 
-    readonly property bool needsProfile: enabled && mode < 2 && document !== null
+    readonly property bool needsProfile: enabled && (mode < 2 || optionsLoader.active) && document !== null
     onNeedsProfileChanged: resample.restart()
     Timer {
         id: resample
@@ -442,11 +448,11 @@ Item {
         SongProfile {
             id: profile
             anchors.fill: parent
-            mode: root.mode
+            mode: root.displayMode
             ink: Qt.alpha(Theme.pearl, 0.4)
         }
         Item {
-            visible: root.highlight
+            visible: root.displayHighlight
             clip: true
             width: parent.width * Math.min(1, root.position / root.span)
             height: parent.height
@@ -454,7 +460,7 @@ Item {
                 width: root.reach
                 height: parent.height
                 levels: profile.levels
-                mode: root.mode
+                mode: root.displayMode
                 ink: Theme.lilac
             }
         }
@@ -462,7 +468,7 @@ Item {
 
     // A tick where each measure starts.
     Repeater {
-        model: root.enabled && root.mode === 3 ? root.ticks : []
+        model: root.enabled && root.displayMode === 3 ? root.ticks : []
 
         delegate: Rectangle {
             required property real modelData
@@ -510,7 +516,7 @@ Item {
         id: timeMarks
 
         readonly property real step: Math.max(1, Math.ceil(root.duration * 100 / root.reach))
-        model: root.enabled && root.labels && !root.sections.length ? Math.floor(root.duration / step) : 0
+        model: root.enabled && root.displayLabels > 0 && !root.sections.length ? Math.floor(root.duration / step) : 0
 
         delegate: PlainLabel {
             required property int index
@@ -546,7 +552,7 @@ Item {
             color: Theme.nightLine
 
             Rectangle {
-                visible: root.mode === 2
+                visible: root.displayMode === 2
                 x: 2
                 y: root.sectionHeight
                 height: Math.max(1, root.height - y - 1)
@@ -554,7 +560,7 @@ Item {
                 radius: 2
                 color: Qt.alpha(Theme.pearl, 0.13)
                 Rectangle {
-                    visible: root.highlight
+                    visible: root.displayHighlight
                     width: Math.min(parent.width, Math.max(0, root.xAt(root.position) - section.x - 2))
                     height: parent.height
                     radius: 2
@@ -567,8 +573,8 @@ Item {
                 x: 5
                 y: 0
                 width: Math.max(0, section.endX - section.x - x - 4)
-                visible: root.labels && width >= Theme.fontCaption * 2
-                text: (root.numbers ? (root.measureAtSeconds(section.modelData.seconds) + 1) + " · " : "")
+                visible: root.displayLabels > 0 && width >= Theme.fontCaption * 2
+                text: (root.displayLabels === 2 ? (root.measureAtSeconds(section.modelData.seconds) + 1) + " · " : "")
                       + section.modelData.name
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -641,7 +647,7 @@ Item {
         }
         onPressed: mouse => {
             if (mouse.button === Qt.RightButton) {
-                options.popup(root, mouse.x, mouse.y);
+                root.showOptions(mouse.x, mouse.y);
                 return;
             }
             const seconds = root.secondsAt(mouse.x);

@@ -229,6 +229,7 @@ Rectangle {
             visible: active
 
             sourceComponent: StatusNotices {
+                document: root.document
                 imports: noticeLoader.imports
                 measures: root.document.measureIssueCount
                 layouts: root.document.layoutIssueCount

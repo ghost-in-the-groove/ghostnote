@@ -13,6 +13,7 @@ AppDialog {
     property var copies: []
     property string pendingFile
     property string problem
+    property string confirmingFile
     readonly property int count: copies.length
 
     /// A copy to open as the song it was.
@@ -22,6 +23,7 @@ AppDialog {
 
     /// Shows `left` when there is any.
     function offer(left) {
+        confirmingFile = "";
         copies = left;
         if (count > 0)
             open();
@@ -35,6 +37,7 @@ AppDialog {
     }
 
     function discard(index: int) {
+        confirmingFile = "";
         discardRequested(copies[index].file);
     }
 
@@ -56,6 +59,7 @@ AppDialog {
     title: qsTr("Recover unsaved changes?")
     // Closing keeps the copies for the next start.
     standardButtons: Dialog.Close
+    onClosed: confirmingFile = ""
 
     ColumnLayout {
         width: root.availableWidth
@@ -63,7 +67,7 @@ AppDialog {
 
         Label {
             Layout.fillWidth: true
-            text: qsTr("Recover opens an unsaved copy in a new tab. Save it to keep your changes. Close keeps the copies for next time. Discard permanently deletes a copy.")
+            text: qsTr("Recover opens a new tab. Close keeps the copies for next time.")
             wrapMode: Text.Wrap
             color: Theme.inkSoft
         }
@@ -85,6 +89,7 @@ AppDialog {
 
                 required property var modelData
                 required property int index
+                readonly property bool confirming: root.confirmingFile === modelData.file
 
                 Layout.fillWidth: true
                 spacing: 8
@@ -97,7 +102,7 @@ AppDialog {
                         Layout.fillWidth: true
                         text: row.modelData.title
                         font.weight: Font.DemiBold
-                        color: Theme.ink
+                        color: row.confirming ? Theme.dangerInk : Theme.ink
                         elide: Text.ElideRight
                     }
                     PlainLabel {
@@ -113,18 +118,24 @@ AppDialog {
                         color: Theme.inkSoft
                         font.pixelSize: Theme.fontSmall
                     }
+                    Label {
+                        visible: row.confirming
+                        text: qsTr("Permanently delete this copy?")
+                        color: Theme.dangerInk
+                        font.pixelSize: Theme.fontSmall
+                    }
                 }
                 TextButton {
-                    kind: "danger"
-                    text: qsTr("Discard copy")
+                    kind: row.confirming ? "plain" : "danger"
+                    text: row.confirming ? qsTr("Cancel") : qsTr("Discard copy")
                     enabled: root.pendingFile.length === 0
-                    onClicked: root.discard(row.index)
+                    onClicked: root.confirmingFile = row.confirming ? "" : row.modelData.file
                 }
                 TextButton {
-                    kind: "main"
-                    text: qsTr("Recover")
+                    kind: row.confirming ? "danger" : "main"
+                    text: row.confirming ? qsTr("Delete") : qsTr("Recover")
                     enabled: root.pendingFile.length === 0
-                    onClicked: root.recover(row.index)
+                    onClicked: row.confirming ? root.discard(row.index) : root.recover(row.index)
                 }
             }
         }

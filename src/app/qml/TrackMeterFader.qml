@@ -28,6 +28,8 @@ Item {
     property string percentAccessibleName: qsTr("Track volume (%)")
     property bool showReset: true
     property bool showValue: false
+    property bool handleFilled: MixerStyle.filled
+    property int handleStrength: MixerStyle.strength
     property int handleStyle: MixerStyle.handleStyle
     readonly property bool separate: handleStyle === 3
     readonly property bool customBars: design === 1 || design === 2
@@ -145,7 +147,7 @@ Item {
         value: drag.pressed && !drag.canceledByKey ? drag.shown : root.stored
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
-        Accessible.ignored: root.example
+        Accessible.ignored: root.example && !root.enabled
         opacity: root.enabled || root.example ? 1.0 : 0.38
         Accessible.name: qsTr("%1, %2").arg(root.volumeSummary).arg(root.meterSummary)
 
@@ -352,7 +354,7 @@ Item {
             y: slider.topPadding + slider.availableHeight * (root.separate ? 0.25 : 0.5) - height / 2
             width: root.separate || root.handleStyle === 0 ? 6 : 10
             height: root.separate ? 14 : Math.min(28, Math.max(14, slider.height))
-            opacity: !root.separate && !marks && MixerStyle.filled ? MixerStyle.strength / 100 : 1
+            opacity: !root.separate && !marks && root.handleFilled ? root.handleStrength / 100 : 1
 
             component Grip: Rectangle {
                 width: thumb.width
@@ -378,10 +380,10 @@ Item {
 
             Grip {
                 visible: !thumb.marks
-                height: root.separate || MixerStyle.filled ? parent.height : (parent.height - thumb.gap) / 2
+                height: root.separate || root.handleFilled ? parent.height : (parent.height - thumb.gap) / 2
             }
             Grip {
-                visible: !root.separate && !thumb.marks && !MixerStyle.filled
+                visible: !root.separate && !thumb.marks && !root.handleFilled
                 height: (parent.height - thumb.gap) / 2
                 anchors.bottom: parent.bottom
                 rotation: 180
@@ -508,7 +510,22 @@ Item {
                 id: amount
 
                 objectName: root.percentObjectName
-                implicitWidth: Theme.scaled(78)
+                implicitWidth: Theme.scaled(72)
+                implicitHeight: Theme.control + 8
+                bottomPadding: 8
+                Loader {
+                    active: entry.visible
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 5
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 18
+                    sourceComponent: LevelPreview {
+                        objectName: "volumeLevelPreview"
+                        field: amount
+                        previous: root.stored
+                        tint: root.tint
+                    }
+                }
                 maximumLength: 3
                 validator: IntValidator { bottom: 0; top: 100 }
                 Accessible.name: root.percentAccessibleName
@@ -526,6 +543,7 @@ Item {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: -4
                     text: "%"
                     color: Theme.inkSoft
                     font.pixelSize: Theme.fontSmall

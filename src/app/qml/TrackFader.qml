@@ -105,7 +105,22 @@ Fader {
             id: amount
 
             objectName: root.percentObjectName
-            implicitWidth: Theme.scaled(78)
+            implicitWidth: Theme.scaled(72)
+            implicitHeight: Theme.control + 8
+            bottomPadding: 8
+            Loader {
+                active: entry.visible
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - 18
+                sourceComponent: LevelPreview {
+                    objectName: "volumeLevelPreview"
+                    field: amount
+                    previous: root.stored
+                    tint: root.tint
+                }
+            }
             maximumLength: 3
             validator: IntValidator { bottom: 0; top: 100 }
             Accessible.name: root.percentAccessibleName
@@ -118,6 +133,7 @@ Fader {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -4
                 text: "%"
                 color: Theme.inkSoft
                 font.pixelSize: Theme.fontSmall

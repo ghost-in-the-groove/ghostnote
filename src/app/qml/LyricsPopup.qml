@@ -155,7 +155,7 @@ Sheet {
             id: verseBox
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 116
+            Layout.preferredHeight: root.parent && root.parent.height < 370 ? 76 : 108
             contentWidth: width
             contentHeight: verseField.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -223,9 +223,25 @@ Sheet {
             }
         }
 
+        PreviewCard {
+            // Show the line being edited. The score engine is responsible
+            // for dividing syllables and attaching them to actual notes.
+            Layout.fillWidth: true
+            visible: !root.parent || root.parent.height >= Theme.scaled(365)
+            icon: Icons.lyrics
+            title: {
+                const text = verseField.text;
+                const cursor = verseField.cursorPosition;
+                const first = cursor ? text.lastIndexOf("\n", cursor - 1) + 1 : 0;
+                const last = text.indexOf("\n", cursor);
+                return text.slice(first, last < 0 ? text.length : last);
+            }
+            detail: qsTr("Verse %1 · From measure %2").arg(root.verse + 1).arg(startField.value)
+        }
+
         Label {
             Layout.fillWidth: true
-            text: qsTr("A syllable for each note. Spaces and hyphens part syllables, one more space skips a note, _ holds a syllable and + joins two words.")
+            text: qsTr("Space or - separates syllables, double space skips a note, _ holds and + joins.")
             font.pixelSize: Theme.fontCaption
             color: Theme.inkSoft
             wrapMode: Text.Wrap
@@ -252,7 +268,7 @@ Sheet {
             Stepper {
                 id: startField
 
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: Theme.scaled(110)
                 from: 1
                 to: Math.max(1, root.document.measureCount)
                 Accessible.name: qsTr("First measure of the verse")

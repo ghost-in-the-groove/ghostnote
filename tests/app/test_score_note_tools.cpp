@@ -43,13 +43,22 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
     REQUIRE_FALSE(tools.tap(&document, 0, {}, 0));
     REQUIRE(tools.tap(&document, 0, first, 0));
     REQUIRE(document.rollSelectionCount() == 1);
+    const auto sample = document.selectedNotePreview();
+    CHECK(sample.value(QStringLiteral("pitch")).toString() == QStringLiteral("E4"));
+    CHECK(sample.value(QStringLiteral("pitchUp")).toString() == QStringLiteral("F4"));
+    CHECK(sample.value(QStringLiteral("lengthUp")) != sample.value(QStringLiteral("length")));
+    CHECK(sample.value(QStringLiteral("velocityUp")).toInt() >
+          sample.value(QStringLiteral("velocity")).toInt());
+    CHECK(document.selectedNotePreview() == sample);
     REQUIRE(tools.boxes(&document, 0).size() == 2);
     REQUIRE(tools.tap(&document, 0, last, Qt::ShiftModifier));
     REQUIRE(document.rollSelectionCount() == 2);
+    CHECK(document.selectedNotePreview().isEmpty());
     REQUIRE(tools.tap(&document, 0, first, Qt::ControlModifier));
     REQUIRE(document.rollSelectionCount() == 1);
     tools.marquee(&document, 0, QRectF(last, first), false);
     REQUIRE(document.rollSelectionCount() == 2);
+    CHECK(document.selectedNotePreview().isEmpty());
     REQUIRE(tools.boxes(&document, 0).size() == 4);
     REQUIRE(tools.tap(&document, 0, first, 0));
     const auto target = first - QPointF(0, notes.front().space);

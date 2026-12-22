@@ -452,8 +452,17 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
         songPercent = findItem(rig.window.contentItem(), QStringLiteral("songTrackVolumePercent"));
         return songPercent != nullptr && songPercent->isVisible();
     }));
-    songPercent->setProperty("text", QStringLiteral("92"));
+    auto* sample = findItem(songPercent, QStringLiteral("volumeLevelPreview"));
+    REQUIRE(sample);
+    CHECK(sample->isVisible());
     SignalCounter songEditSpy(&rig.score, &ScoreDocument::songChanged);
+    songPercent->setProperty("text", QStringLiteral("92"));
+    CHECK(sample->property("previous").toDouble() == Approx(0.35));
+    CHECK(sample->property("value").toDouble() == Approx(0.92));
+    CHECK(rig.score.song()->track(0).mix().volume == Approx(0.35));
+    songPercent->setProperty("text", QString{});
+    CHECK(sample->property("value").toDouble() == Approx(0.35));
+    songPercent->setProperty("text", QStringLiteral("92"));
     sendKey(rig.window, Qt::Key_Escape);
     CHECK_FALSE(songPercent->isVisible());
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.35));
@@ -872,6 +881,9 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
     auto* sidePan = findItem(rig.songPane, QStringLiteral("songPanValue"));
     REQUIRE(sidePan);
     CHECK(sidePan->property("number").toInt() == -25);
+    const auto originalMix = rig.score.song()->track(0).mix();
+    SignalCounter edits(&rig.score, &ScoreDocument::songChanged);
+    SignalCounter audio(&rig.score, &ScoreDocument::mixPreviewed);
     for (auto* control : {volume, pan}) {
         REQUIRE(QMetaObject::invokeMethod(control, "openMenu"));
         auto* sheet = control->findChild<QObject*>(
@@ -880,6 +892,29 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
         REQUIRE(settle([&] { return sheet->property("opened").toBool(); }));
         CHECK((findItem(rig.window.contentItem(), QStringLiteral("handleOpacity")) != nullptr) ==
               (control == volume));
+        auto* draft = findItem(rig.window.contentItem(), QStringLiteral("mixerStyleOptions"));
+        REQUIRE(draft);
+        auto* example = findItem(draft, QStringLiteral("mixerStylePreview"));
+        REQUIRE(example);
+        REQUIRE(example->isVisible());
+        const auto name =
+            control == volume ? QStringLiteral("styleMeter") : QStringLiteral("stylePan");
+        auto* sample = findItem(example, name);
+        REQUIRE(sample);
+        const double stored = control->property("value").toDouble();
+        CHECK(sample->property("value").toDouble() == Approx(stored));
+
+        // Ignore the thumbnail that may have opened under the pointer. Neither the
+        // pending style nor a gesture on the example writes to the track.
+        REQUIRE(draft->setProperty("hovering", QString{}));
+        REQUIRE(draft->setProperty(control == volume ? "meter" : "design", 2));
+        CHECK(sample->property("design").toInt() == 2);
+        CHECK(control->property("design").toInt() == 0);
+        REQUIRE(QMetaObject::invokeMethod(sample, "commit", Q_ARG(double, 0.41)));
+        CHECK(sample->property("value").toDouble() == Approx(0.41));
+        CHECK(rig.score.song()->track(0).mix() == originalMix);
+        CHECK(edits.count == 0);
+        CHECK(audio.count == 0);
         REQUIRE(QMetaObject::invokeMethod(sheet, "close"));
         REQUIRE(settle([&] {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -887,6 +922,8 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
                                                      ? QStringLiteral("volumeSettings")
                                                      : QStringLiteral("panSettings"));
         }));
+        CHECK(control->property("design").toInt() == 0);
+        CHECK(rig.score.song()->track(0).mix() == originalMix);
     }
     INFO(rig.filteredWarnings().join(QLatin1Char('\n')).toStdString());
     CHECK(rig.filteredWarnings().isEmpty());

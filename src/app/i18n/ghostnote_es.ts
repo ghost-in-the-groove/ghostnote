@@ -2035,6 +2035,97 @@
     </message>
 </context>
 <context>
+    <name>CurveEditor</name>
+    <message>
+        <source>%1 steps</source>
+        <translation>%1 tonos</translation>
+    </message>
+    <message>
+        <source>%1 step</source>
+        <translation>%1 tono</translation>
+    </message>
+    <message>
+        <source>starts %1 down</source>
+        <translation>empieza %1 abajo</translation>
+    </message>
+    <message>
+        <source>starts %1 up</source>
+        <translation>empieza %1 arriba</translation>
+    </message>
+    <message>
+        <source>comes back</source>
+        <translation>vuelve a su sitio</translation>
+    </message>
+    <message>
+        <source>rises to %1</source>
+        <translation>sube hasta %1</translation>
+    </message>
+    <message>
+        <source>falls to %1</source>
+        <translation>baja hasta %1</translation>
+    </message>
+    <message>
+        <source>falls again by %1</source>
+        <translation>vuelve a bajar %1</translation>
+    </message>
+    <message>
+        <source>rises again by %1</source>
+        <translation>vuelve a subir %1</translation>
+    </message>
+    <message>
+        <source>falls by %1</source>
+        <translation>baja %1</translation>
+    </message>
+    <message>
+        <source>rises by %1</source>
+        <translation>sube %1</translation>
+    </message>
+    <message>
+        <source>%1 and %2</source>
+        <translation>%1 y %2</translation>
+    </message>
+    <message>
+        <source>Gets there in %1 s.</source>
+        <translation>Llega en %1 s.</translation>
+    </message>
+    <message>
+        <source>At the top it sounds like fret %1.</source>
+        <translation>Arriba suena como el traste %1.</translation>
+    </message>
+    <message>
+        <source>Curve of the whammy bar</source>
+        <translation>Curva de la palanca</translation>
+    </message>
+    <message>
+        <source>Curve of the bend</source>
+        <translation>Curva del bend</translation>
+    </message>
+    <message>
+        <source>picked</source>
+        <translation>atacas</translation>
+    </message>
+    <message>
+        <source>the note ends</source>
+        <translation>acaba la nota</translation>
+    </message>
+    <message>
+        <source>There are eight points already.</source>
+        <translation>Ya hay ocho puntos.</translation>
+    </message>
+    <message>
+        <source>Point %1 of %2</source>
+        <translation>Punto %1 de %2</translation>
+    </message>
+    <message>
+        <source>%1, at %2 % of the note</source>
+        <translation>%1, al %2 % de la nota</translation>
+    </message>
+    <message>
+        <source>A click in the empty part adds a point; out of the drawing it is gone.</source>
+        <translation>Clic en el hueco: otro punto. Fuera del dibujo: se quita.</translation>
+    </message>
+</context>
+<context>
     <name>DelayView</name>
     <message>
         <source>First repeat, time</source>
@@ -2668,16 +2759,463 @@
 <context>
     <name>EffectsPalette</name>
     <message>
-        <source>Note effects</source>
-        <translation>Efectos de nota</translation>
-    </message>
-    <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n form(s) of %1</source>
+        <translation>
+            <numerusform>%n forma de %1</numerusform>
+            <numerusform>%n formas de %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Shown</source>
+        <translation>Se ve</translation>
     </message>
     <message>
         <source>Slur</source>
         <translation>Ligadura de expresión</translation>
+    </message>
+    <message>
+        <source>Wah pedal</source>
+        <translation>Pedal wah</translation>
+    </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>Matiz</translation>
+    </message>
+    <message>
+        <source>Pick stroke</source>
+        <translation>Golpe de púa</translation>
+    </message>
+    <message>
+        <source>Strum</source>
+        <translation>Rasgueo</translation>
+    </message>
+    <message>
+        <source>Arpeggio</source>
+        <translation>Arpegio</translation>
+    </message>
+    <message>
+        <source>Tremolo picking</source>
+        <translation>Trémolo de púa</translation>
+    </message>
+    <message>
+        <source>Octave line</source>
+        <translation>Línea de octava</translation>
+    </message>
+    <message>
+        <source>Sustain pedal</source>
+        <translation>Pedal de resonancia</translation>
+    </message>
+    <message>
+        <source>Fretting finger</source>
+        <translation>Dedo que pisa</translation>
+    </message>
+    <message>
+        <source>Plucking finger</source>
+        <translation>Dedo que pulsa</translation>
+    </message>
+    <message>
+        <source>Ending</source>
+        <translation>Casilla</translation>
+    </message>
+    <message>
+        <source>Repeat what came before</source>
+        <translation>Repetir lo anterior</translation>
+    </message>
+    <message>
+        <source>Sign</source>
+        <translation>Signo</translation>
+    </message>
+    <message>
+        <source>Jump</source>
+        <translation>Salto</translation>
+    </message>
+    <message>
+        <source>Hi-hat</source>
+        <translation>Charles</translation>
+    </message>
+    <message>
+        <source>Snare stroke</source>
+        <translation>Golpe de caja</translation>
+    </message>
+    <message>
+        <source>Cymbal stroke</source>
+        <translation>Golpe de plato</translation>
+    </message>
+    <message>
+        <source>Glissando</source>
+        <translation>Glissando</translation>
+    </message>
+    <message>
+        <source>Slides to the next note, which is struck again.</source>
+        <translation>Resbalas hasta la nota siguiente y la atacas.</translation>
+    </message>
+    <message>
+        <source>portamento slide</source>
+        <translation>resbalar slide deslizar portamento</translation>
+    </message>
+    <message>
+        <source>Legato glissando</source>
+        <translation>Glissando ligado</translation>
+    </message>
+    <message>
+        <source>Slides to the next note with no new attack.</source>
+        <translation>Resbalas hasta la nota siguiente sin atacarla.</translation>
+    </message>
+    <message>
+        <source>Scoop</source>
+        <translation>Entrar desde abajo (scoop)</translation>
+    </message>
+    <message>
+        <source>Starts a little low and goes up to the note.</source>
+        <translation>Empiezas algo más grave y subes hasta la nota.</translation>
+    </message>
+    <message>
+        <source>enter below</source>
+        <translation>slide resbalar entrada</translation>
+    </message>
+    <message>
+        <source>Plop</source>
+        <translation>Entrar desde arriba (plop)</translation>
+    </message>
+    <message>
+        <source>Starts a little high and comes down to the note.</source>
+        <translation>Empiezas algo más agudo y bajas hasta la nota.</translation>
+    </message>
+    <message>
+        <source>enter above</source>
+        <translation>slide resbalar entrada</translation>
+    </message>
+    <message>
+        <source>Fall</source>
+        <translation>Caída</translation>
+    </message>
+    <message>
+        <source>Leaves the note and falls towards the low ones.</source>
+        <translation>Sueltas la nota y cae hacia los graves.</translation>
+    </message>
+    <message>
+        <source>drop leave</source>
+        <translation>fall resbalar salida caer</translation>
+    </message>
+    <message>
+        <source>Doit</source>
+        <translation>Subida</translation>
+    </message>
+    <message>
+        <source>Leaves the note and rises towards the high ones.</source>
+        <translation>Sueltas la nota y sube hacia los agudos.</translation>
+    </message>
+    <message>
+        <source>rise leave</source>
+        <translation>doit resbalar salida subir</translation>
+    </message>
+    <message>
+        <source>The note wavers a great deal.</source>
+        <translation>La nota ondula mucho.</translation>
+    </message>
+    <message>
+        <source>Down bow</source>
+        <translation>Arco abajo</translation>
+    </message>
+    <message>
+        <source>The bow is drawn from the frog to the tip.</source>
+        <translation>Tiras del arco, del talón a la punta.</translation>
+    </message>
+    <message>
+        <source>pull</source>
+        <translation>bow downbow tirar</translation>
+    </message>
+    <message>
+        <source>Up bow</source>
+        <translation>Arco arriba</translation>
+    </message>
+    <message>
+        <source>The bow is pushed from the tip to the frog.</source>
+        <translation>Empujas el arco, de la punta al talón.</translation>
+    </message>
+    <message>
+        <source>push</source>
+        <translation>bow upbow empujar</translation>
+    </message>
+    <message>
+        <source>Bow tremolo in eighths</source>
+        <translation>Trémolo de arco en corcheas</translation>
+    </message>
+    <message>
+        <source>Very short bows, one after another: twice a quarter note.</source>
+        <translation>Arcadas muy cortas y seguidas: dos golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat fast 1/8</source>
+        <translation>tremolo repetir rapido redoble 1/8</translation>
+    </message>
+    <message>
+        <source>Bow tremolo in sixteenths</source>
+        <translation>Trémolo de arco en semicorcheas</translation>
+    </message>
+    <message>
+        <source>Very short bows, one after another: four times a quarter note.</source>
+        <translation>Arcadas muy cortas y seguidas: cuatro golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat fast 1/16</source>
+        <translation>tremolo repetir rapido redoble 1/16</translation>
+    </message>
+    <message>
+        <source>Bow tremolo in thirty-seconds</source>
+        <translation>Trémolo de arco en fusas</translation>
+    </message>
+    <message>
+        <source>Very short bows, one after another: eight times a quarter note.</source>
+        <translation>Arcadas muy cortas y seguidas: ocho golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat fast 1/32</source>
+        <translation>tremolo repetir rapido redoble 1/32</translation>
+    </message>
+    <message>
+        <source>Tremolo in eighths</source>
+        <translation>Trémolo en corcheas</translation>
+    </message>
+    <message>
+        <source>Repeats the note: twice a quarter note.</source>
+        <translation>Repites la nota: dos golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Tremolo in sixteenths</source>
+        <translation>Trémolo en semicorcheas</translation>
+    </message>
+    <message>
+        <source>Repeats the note: four times a quarter note.</source>
+        <translation>Repites la nota: cuatro golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Tremolo in thirty-seconds</source>
+        <translation>Trémolo en fusas</translation>
+    </message>
+    <message>
+        <source>Repeats the note: eight times a quarter note.</source>
+        <translation>Repites la nota: ocho golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Roll in eighths</source>
+        <translation>Redoble en corcheas</translation>
+    </message>
+    <message>
+        <source>Repeats the stroke: twice a quarter note.</source>
+        <translation>Repites el golpe: dos golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Roll in sixteenths</source>
+        <translation>Redoble en semicorcheas</translation>
+    </message>
+    <message>
+        <source>Repeats the stroke: four times a quarter note.</source>
+        <translation>Repites el golpe: cuatro golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Roll in thirty-seconds</source>
+        <translation>Redoble en fusas</translation>
+    </message>
+    <message>
+        <source>Repeats the stroke: eight times a quarter note.</source>
+        <translation>Repites el golpe: ocho golpes por negra.</translation>
+    </message>
+    <message>
+        <source>Flutter-tongue</source>
+        <translation>Frullato</translation>
+    </message>
+    <message>
+        <source>The tongue flutters, like a long rolled r.</source>
+        <translation>Haces vibrar la lengua, como una erre larga.</translation>
+    </message>
+    <message>
+        <source>flatterzunge growl</source>
+        <translation>frullato flutter lengua</translation>
+    </message>
+    <message>
+        <source>Thumb (1)</source>
+        <translation>Pulgar (1)</translation>
+    </message>
+    <message>
+        <source>The thumb plays the note.</source>
+        <translation>Tocas la nota con el pulgar.</translation>
+    </message>
+    <message>
+        <source>fingering hand</source>
+        <translation>digitacion fingering mano</translation>
+    </message>
+    <message>
+        <source>Index (2)</source>
+        <translation>Índice (2)</translation>
+    </message>
+    <message>
+        <source>The index finger plays the note.</source>
+        <translation>Tocas la nota con el índice.</translation>
+    </message>
+    <message>
+        <source>Middle (3)</source>
+        <translation>Corazón (3)</translation>
+    </message>
+    <message>
+        <source>The middle finger plays the note.</source>
+        <translation>Tocas la nota con el corazón.</translation>
+    </message>
+    <message>
+        <source>Ring (4)</source>
+        <translation>Anular (4)</translation>
+    </message>
+    <message>
+        <source>The ring finger plays the note.</source>
+        <translation>Tocas la nota con el anular.</translation>
+    </message>
+    <message>
+        <source>Little (5)</source>
+        <translation>Meñique (5)</translation>
+    </message>
+    <message>
+        <source>The little finger plays the note.</source>
+        <translation>Tocas la nota con el meñique.</translation>
+    </message>
+    <message>
+        <source>Flam</source>
+        <translation>Flam</translation>
+    </message>
+    <message>
+        <source>One small stroke right before the main one.</source>
+        <translation>Un golpe pequeño justo antes del principal.</translation>
+    </message>
+    <message>
+        <source>grace small before</source>
+        <translation>grace adorno mordente apoyatura pequeña antes</translation>
+    </message>
+    <message>
+        <source>Drag</source>
+        <translation>Drag</translation>
+    </message>
+    <message>
+        <source>Two small strokes right before the main one.</source>
+        <translation>Dos golpes pequeños justo antes del principal.</translation>
+    </message>
+    <message>
+        <source>ruff grace small</source>
+        <translation>ruff grace adorno dos pequeños antes</translation>
+    </message>
+    <message>
+        <source>The cymbal rings on until it dies away.</source>
+        <translation>El plato sigue sonando hasta que se apaga solo.</translation>
+    </message>
+    <message>
+        <source>sustain cymbal</source>
+        <translation>let ring resonar sonar plato</translation>
+    </message>
+    <message>
+        <source>A very soft stroke: it is hardly heard.</source>
+        <translation>Un golpe flojísimo: casi no se oye.</translation>
+    </message>
+    <message>
+        <source>Bow stroke</source>
+        <translation>Arcada</translation>
+    </message>
+    <message>
+        <source>Bow tremolo</source>
+        <translation>Trémolo de arco</translation>
+    </message>
+    <message>
+        <source>Tremolo</source>
+        <translation>Trémolo</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>Redoble</translation>
+    </message>
+    <message>
+        <source>Finger</source>
+        <translation>Dedo</translation>
+    </message>
+    <message>
+        <source>Fingering</source>
+        <translation>Dedo que pisa</translation>
+    </message>
+    <message>
+        <source>Flam and drag</source>
+        <translation>Flam y drag</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Unir</translation>
+    </message>
+    <message>
+        <source>Joining notes</source>
+        <translation>Unir notas</translation>
+    </message>
+    <message>
+        <source>Bend &amp; vibrato</source>
+        <translation>Bend y vibrato</translation>
+    </message>
+    <message>
+        <source>Bend, vibrato and whammy bar</source>
+        <translation>Bend, vibrato y palanca</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sonido</translation>
+    </message>
+    <message>
+        <source>How the note sounds</source>
+        <translation>Cómo suena la nota</translation>
+    </message>
+    <message>
+        <source>Accents</source>
+        <translation>Acentos</translation>
+    </message>
+    <message>
+        <source>Accents and length</source>
+        <translation>Acentos y duración</translation>
+    </message>
+    <message>
+        <source>Pauses</source>
+        <translation>Pausas</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volumen</translation>
+    </message>
+    <message>
+        <source>Picking</source>
+        <translation>Púa</translation>
+    </message>
+    <message>
+        <source>Picking and strokes</source>
+        <translation>Púa y golpes</translation>
+    </message>
+    <message>
+        <source>Ornaments</source>
+        <translation>Adornos</translation>
+    </message>
+    <message>
+        <source>Annotations</source>
+        <translation>Anotaciones</translation>
+    </message>
+    <message>
+        <source>Measure</source>
+        <translation>Compás</translation>
+    </message>
+    <message>
+        <source>Bend and vibrato</source>
+        <translation>Bend y vibrato</translation>
+    </message>
+    <message>
+        <source>Slap &amp; pick</source>
+        <translation>Púa y slap</translation>
+    </message>
+    <message>
+        <source>Slap, pick and fingers</source>
+        <translation>Slap, púa y dedos</translation>
     </message>
     <message>
         <source>Pedal</source>
@@ -2692,18 +3230,6 @@
         <translation>Cesura</translation>
     </message>
     <message>
-        <source>Tremolo 1/%1</source>
-        <translation>Trémolo 1/%1</translation>
-    </message>
-    <message>
-        <source>M%1</source>
-        <translation>C%1</translation>
-    </message>
-    <message>
-        <source>%1 bpm</source>
-        <translation>%1 ppm</translation>
-    </message>
-    <message>
         <source>System break</source>
         <translation>Salto de sistema</translation>
     </message>
@@ -2712,24 +3238,8 @@
         <translation>Salto de página</translation>
     </message>
     <message>
-        <source>Keep</source>
-        <translation>Mantener</translation>
-    </message>
-    <message>
-        <source>Expression</source>
-        <translation>Expresión</translation>
-    </message>
-    <message>
         <source>Measure and structure</source>
         <translation>Compás y estructura</translation>
-    </message>
-    <message>
-        <source>Raise a semitone (sharp)</source>
-        <translation>Subir un semitono (sostenido)</translation>
-    </message>
-    <message>
-        <source>Lower a semitone (flat)</source>
-        <translation>Bajar un semitono (bemol)</translation>
     </message>
     <message>
         <source>Bend</source>
@@ -2748,32 +3258,12 @@
         <translation>Pre-bend y vuelta</translation>
     </message>
     <message>
-        <source>Slide</source>
-        <translation>Deslizamiento</translation>
-    </message>
-    <message>
         <source>Harmonic</source>
         <translation>Armónico</translation>
     </message>
     <message>
-        <source>Vibrato, accent and ornaments</source>
-        <translation>Vibrato, acento y ornamentos</translation>
-    </message>
-    <message>
         <source>Slight vibrato</source>
         <translation>Vibrato ligero</translation>
-    </message>
-    <message>
-        <source>Measure: signatures, repeats, clef, tuning, tempo, swing</source>
-        <translation>Compás: armadura, compás, repeticiones, clave, afinación, tempo, swing</translation>
-    </message>
-    <message>
-        <source>+ Before</source>
-        <translation>+ Antes</translation>
-    </message>
-    <message>
-        <source>+ After</source>
-        <translation>+ Después</translation>
     </message>
     <message>
         <source>Repeat start</source>
@@ -2788,18 +3278,6 @@
         <translation>Barra doble</translation>
     </message>
     <message>
-        <source>Repeat previous measure: again for two measures</source>
-        <translation>Repetir el compás anterior: de nuevo para dos compases</translation>
-    </message>
-    <message>
-        <source>Signatures, endings &amp; jumps…</source>
-        <translation>Compás, casillas y saltos…</translation>
-    </message>
-    <message>
-        <source>Open measure controls for signatures, endings, jumps, clef, tuning, tempo and swing</source>
-        <translation>Abrir los controles del compás para armadura, casillas, saltos, clave, afinación, tempo y swing</translation>
-    </message>
-    <message>
         <source>Wide vibrato</source>
         <translation>Vibrato amplio</translation>
     </message>
@@ -2812,40 +3290,120 @@
         <translation>Marcato</translation>
     </message>
     <message>
+        <source>The pick repeats the note: eight times a quarter note.</source>
+        <translation>Repites la nota con la púa: ocho golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat fast alternate 1/32</source>
+        <translation>tremolo picking repetir rapido alternada 1/32</translation>
+    </message>
+    <message>
+        <source>Tapping</source>
+        <translation>Tapping</translation>
+    </message>
+    <message>
+        <source>The picking hand taps the string on the fret.</source>
+        <translation>Golpeas la cuerda contra el traste con la mano derecha.</translation>
+    </message>
+    <message>
+        <source>tap t right hand</source>
+        <translation>tap t martillear mano derecha</translation>
+    </message>
+    <message>
+        <source>Slap</source>
+        <translation>Slap</translation>
+    </message>
+    <message>
+        <source>The thumb strikes the string, as on a bass.</source>
+        <translation>Golpe de pulgar, típico del bajo.</translation>
+    </message>
+    <message>
+        <source>thumb s</source>
+        <translation>s pulgar bajo golpe</translation>
+    </message>
+    <message>
+        <source>Pop</source>
+        <translation>Pop</translation>
+    </message>
+    <message>
+        <source>The string is pulled and let go against the neck.</source>
+        <translation>Tiras de la cuerda y la sueltas contra el mástil.</translation>
+    </message>
+    <message>
+        <source>pull p snap</source>
+        <translation>p tirar bajo popping</translation>
+    </message>
+    <message>
+        <source>A small, very quick note right before the beat.</source>
+        <translation>Una nota pequeña y rapidísima justo antes del tiempo.</translation>
+    </message>
+    <message>
+        <source>acciaccatura small before</source>
+        <translation>grace acciaccatura pequeña antes</translation>
+    </message>
+    <message>
+        <source>Grace note on the beat</source>
+        <translation>Nota de adorno en el tiempo</translation>
+    </message>
+    <message>
+        <source>The small note falls on the beat and delays the main one.</source>
+        <translation>La nota pequeña cae en el tiempo y retrasa la principal.</translation>
+    </message>
+    <message>
+        <source>appoggiatura small</source>
+        <translation>grace apoyatura appoggiatura pequeña sobre</translation>
+    </message>
+    <message>
         <source>Trill</source>
         <translation>Trino</translation>
+    </message>
+    <message>
+        <source>Alternates very fast with the note above.</source>
+        <translation>Alternas muy rápido con la nota de arriba.</translation>
+    </message>
+    <message>
+        <source>tr fast alternate shake</source>
+        <translation>tr trill rapido alternar</translation>
     </message>
     <message>
         <source>Mordent</source>
         <translation>Mordente</translation>
     </message>
     <message>
+        <source>Plays the note, the one below and the note again.</source>
+        <translation>Tocas la nota, la de abajo y vuelves.</translation>
+    </message>
+    <message>
+        <source>ornament lower</source>
+        <translation>mordent adorno</translation>
+    </message>
+    <message>
         <source>Upper mordent</source>
         <translation>Mordente superior</translation>
+    </message>
+    <message>
+        <source>Plays the note, the one above and the note again.</source>
+        <translation>Tocas la nota, la de arriba y vuelves.</translation>
+    </message>
+    <message>
+        <source>ornament inverted pralltriller</source>
+        <translation>upper mordent adorno</translation>
     </message>
     <message>
         <source>Turn</source>
         <translation>Grupeto</translation>
     </message>
     <message>
+        <source>Goes round the note: above, on it, below and on it.</source>
+        <translation>Rodeas la nota: arriba, ella, abajo y ella.</translation>
+    </message>
+    <message>
+        <source>ornament gruppetto around</source>
+        <translation>turn adorno rodear</translation>
+    </message>
+    <message>
         <source>Inverted turn</source>
         <translation>Grupeto invertido</translation>
-    </message>
-    <message>
-        <source>Fingering: again for the next finger</source>
-        <translation>Digitación: otra vez para el dedo siguiente</translation>
-    </message>
-    <message>
-        <source>Click a measure in the score to place the caret.</source>
-        <translation>Haz clic en un compás de la partitura para situar el cursor.</translation>
-    </message>
-    <message>
-        <source>Plucking finger: again for the next one</source>
-        <translation>Dedo que pulsa: otra vez para el siguiente</translation>
-    </message>
-    <message>
-        <source>Dynamics</source>
-        <translation>Dinámicas</translation>
     </message>
     <message>
         <source>Crescendo</source>
@@ -2854,14 +3412,6 @@
     <message>
         <source>Diminuendo</source>
         <translation>Diminuendo</translation>
-    </message>
-    <message>
-        <source>Phrasing and lines</source>
-        <translation>Fraseo y líneas</translation>
-    </message>
-    <message>
-        <source>Slur to the next note</source>
-        <translation>Ligadura de expresión con la nota siguiente</translation>
     </message>
     <message>
         <source>Grace note</source>
@@ -2878,26 +3428,6 @@
     <message>
         <source>Long fermata</source>
         <translation>Calderón largo</translation>
-    </message>
-    <message>
-        <source>Octave line up: 8va, again for 15ma</source>
-        <translation>Línea de octava arriba: 8va, otra vez para 15ma</translation>
-    </message>
-    <message>
-        <source>Octave line down: 8vb, again for 15mb</source>
-        <translation>Línea de octava abajo: 8vb, otra vez para 15mb</translation>
-    </message>
-    <message>
-        <source>Sustain pedal: again to change it</source>
-        <translation>Pedal de resonancia: otra vez para cambiarlo</translation>
-    </message>
-    <message>
-        <source>Breath mark: again for a caesura</source>
-        <translation>Respiración: otra vez para una cesura</translation>
-    </message>
-    <message>
-        <source>Beat</source>
-        <translation>Tiempo</translation>
     </message>
     <message>
         <source>Strum down</source>
@@ -2920,20 +3450,672 @@
         <translation>Púa abajo</translation>
     </message>
     <message>
+        <source>Tie</source>
+        <translation>Prolongar (ligadura)</translation>
+    </message>
+    <message>
+        <source>Lengthens the note before: it is not played again.</source>
+        <translation>Alarga la nota anterior: no se vuelve a tocar.</translation>
+    </message>
+    <message>
+        <source>hold join sustain lengthen</source>
+        <translation>unir alargar mantener ligada sostener tie</translation>
+    </message>
+    <message>
+        <source>Hammer-on or pull-off</source>
+        <translation>Ligado (h/p)</translation>
+    </message>
+    <message>
+        <source>Only the first note is picked: the fretting hand sounds the second.</source>
+        <translation>Tocas solo la primera nota. La segunda la saca la mano izquierda.</translation>
+    </message>
+    <message>
+        <source>hammer pull legato slur h p</source>
+        <translation>hammer-on pull-off hammer pull legato ascendente descendente martillo</translation>
+    </message>
+    <message>
+        <source>Shift slide</source>
+        <translation>Slide con ataque</translation>
+    </message>
+    <message>
+        <source>The finger slides and the note it reaches is picked again.</source>
+        <translation>Deslizas el dedo y vuelves a tocar al llegar.</translation>
+    </message>
+    <message>
+        <source>glissando gliss drag</source>
+        <translation>deslizar deslizamiento glissando arrastrar shift</translation>
+    </message>
+    <message>
+        <source>Legato slide</source>
+        <translation>Slide ligado</translation>
+    </message>
+    <message>
+        <source>The finger slides and the note it reaches is not picked.</source>
+        <translation>Deslizas el dedo y no vuelves a tocar.</translation>
+    </message>
+    <message>
+        <source>glissando gliss drag slur</source>
+        <translation>deslizar deslizamiento glissando arrastrar legato</translation>
+    </message>
+    <message>
+        <source>Slide in from below</source>
+        <translation>Entrar desde abajo</translation>
+    </message>
+    <message>
+        <source>Reaches the note sliding from a lower fret.</source>
+        <translation>Llegas a la nota deslizando desde un traste más grave.</translation>
+    </message>
+    <message>
+        <source>scoop enter gliss</source>
+        <translation>slide deslizar deslizamiento entrada</translation>
+    </message>
+    <message>
+        <source>Slide in from above</source>
+        <translation>Entrar desde arriba</translation>
+    </message>
+    <message>
+        <source>Reaches the note sliding from a higher fret.</source>
+        <translation>Llegas a la nota deslizando desde un traste más agudo.</translation>
+    </message>
+    <message>
+        <source>enter gliss plop</source>
+        <translation>slide deslizar deslizamiento entrada</translation>
+    </message>
+    <message>
+        <source>Slide out downwards</source>
+        <translation>Salir hacia abajo</translation>
+    </message>
+    <message>
+        <source>The note is played and the finger falls towards the low frets.</source>
+        <translation>Tocas y dejas caer el dedo hacia los graves.</translation>
+    </message>
+    <message>
+        <source>fall drop leave gliss</source>
+        <translation>slide deslizar deslizamiento salida caer</translation>
+    </message>
+    <message>
+        <source>Slide out upwards</source>
+        <translation>Salir hacia arriba</translation>
+    </message>
+    <message>
+        <source>The note is played and the finger runs up the neck.</source>
+        <translation>Tocas y subes el dedo hacia los agudos.</translation>
+    </message>
+    <message>
+        <source>doit leave gliss</source>
+        <translation>slide deslizar deslizamiento salida subir</translation>
+    </message>
+    <message>
+        <source>Joins the notes into one phrase, with no gaps.</source>
+        <translation>Une las notas en una sola frase, sin cortes.</translation>
+    </message>
+    <message>
+        <source>phrase phrasing legato</source>
+        <translation>slur frase fraseo legato unir</translation>
+    </message>
+    <message>
+        <source>The string is pushed and the note goes up.</source>
+        <translation>Estiras la cuerda y la nota sube.</translation>
+    </message>
+    <message>
+        <source>push stretch string up</source>
+        <translation>estirar subir cuerda</translation>
+    </message>
+    <message>
+        <source>Goes up and comes back to where it started.</source>
+        <translation>Sube y vuelve al sonido de partida.</translation>
+    </message>
+    <message>
+        <source>push stretch back</source>
+        <translation>estirar release soltar bajar</translation>
+    </message>
+    <message>
+        <source>The string is pushed before it is picked: the note starts high.</source>
+        <translation>Estiras antes de tocar: ya suena arriba.</translation>
+    </message>
+    <message>
+        <source>push stretch before</source>
+        <translation>estirar prebend antes</translation>
+    </message>
+    <message>
+        <source>Starts high and comes down as the string is let go.</source>
+        <translation>Suena arriba y baja al soltar.</translation>
+    </message>
+    <message>
+        <source>push stretch before back</source>
+        <translation>estirar prebend release soltar bajar</translation>
+    </message>
+    <message>
+        <source>Bend of your own</source>
+        <translation>Bend a medida</translation>
+    </message>
+    <message>
+        <source>Goes up and down as you draw it.</source>
+        <translation>Sube, baja y vuelve a subir como tú lo dibujes.</translation>
+    </message>
+    <message>
+        <source>curve custom draw points double</source>
+        <translation>estirar curva personalizado custom doble dibujar</translation>
+    </message>
+    <message>
+        <source>The note wavers a little.</source>
+        <translation>La nota ondula un poco.</translation>
+    </message>
+    <message>
+        <source>shake waver</source>
+        <translation>ondular temblar temblor normal</translation>
+    </message>
+    <message>
+        <source>The note wavers a lot: the string moves further.</source>
+        <translation>La nota ondula mucho: mueves más la cuerda.</translation>
+    </message>
+    <message>
+        <source>shake waver strong</source>
+        <translation>ondular temblar temblor ancho wide</translation>
+    </message>
+    <message>
+        <source>Dive</source>
+        <translation>Hundimiento</translation>
+    </message>
+    <message>
+        <source>The bar takes the note down and leaves it there.</source>
+        <translation>La nota baja con la palanca y se queda abajo.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy down</source>
+        <translation>palanca whammy dive tremolo bajar bar</translation>
+    </message>
+    <message>
+        <source>Dip</source>
+        <translation>Caída y vuelta</translation>
+    </message>
+    <message>
+        <source>Goes down for a moment and comes back.</source>
+        <translation>Baja un instante y vuelve a su sitio.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy back</source>
+        <translation>palanca whammy dip tremolo bajar bar</translation>
+    </message>
+    <message>
+        <source>Pre-dive</source>
+        <translation>Prehundimiento</translation>
+    </message>
+    <message>
+        <source>The bar is pushed before the note: it starts low.</source>
+        <translation>Pisas la palanca antes: ya suena abajo.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy before</source>
+        <translation>palanca whammy predive tremolo bar</translation>
+    </message>
+    <message>
+        <source>Pre-dive and return</source>
+        <translation>Prehundimiento y vuelta</translation>
+    </message>
+    <message>
+        <source>Starts low and comes up to its place.</source>
+        <translation>Empieza abajo y sube a su sitio.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy before up</source>
+        <translation>palanca whammy predive return tremolo subir bar</translation>
+    </message>
+    <message>
+        <source>Whammy bar of your own</source>
+        <translation>Palanca a medida</translation>
+    </message>
+    <message>
+        <source>Goes down and back as you draw it.</source>
+        <translation>Baja y vuelve como tú lo dibujes.</translation>
+    </message>
+    <message>
+        <source>tremolo arm bar whammy curve custom draw</source>
+        <translation>palanca whammy curva personalizado custom dibujar bar</translation>
+    </message>
+    <message>
+        <source>Palm mute</source>
+        <translation>Palm mute</translation>
+    </message>
+    <message>
+        <source>The palm rests by the bridge: short and muffled.</source>
+        <translation>Apoyas la palma junto al puente: suena corto y apagado.</translation>
+    </message>
+    <message>
+        <source>pm muffled damp chug</source>
+        <translation>pm p.m. palma apagar apagado tapar tapada mutear muteado sordina</translation>
+    </message>
+    <message>
+        <source>Dead note</source>
+        <translation>Nota muerta</translation>
+    </message>
+    <message>
+        <source>A dry hit with no pitch: the hand damps the string.</source>
+        <translation>Golpe seco sin altura: la mano tapa la cuerda.</translation>
+    </message>
+    <message>
+        <source>mute muted x scratch percussive</source>
+        <translation>dead mute apagar tapar tapada seco percusion scratch raspado</translation>
+    </message>
+    <message>
+        <source>Let ring</source>
+        <translation>Dejar sonar</translation>
+    </message>
+    <message>
+        <source>The string keeps sounding over the next notes.</source>
+        <translation>La cuerda sigue sonando sobre las notas siguientes.</translation>
+    </message>
+    <message>
+        <source>sustain open arpeggio</source>
+        <translation>let ring arpegio resonar abierta sonar</translation>
+    </message>
+    <message>
+        <source>Ghost note</source>
+        <translation>Nota fantasma</translation>
+    </message>
+    <message>
+        <source>Played very softly: it is hardly heard.</source>
+        <translation>Se toca muy floja: casi no se oye.</translation>
+    </message>
+    <message>
+        <source>soft weak parentheses brackets</source>
+        <translation>ghost parentesis floja suave debil</translation>
+    </message>
+    <message>
+        <source>Natural harmonic</source>
+        <translation>Armónico natural</translation>
+    </message>
+    <message>
+        <source>The string is touched right over the fret.</source>
+        <translation>Rozas la cuerda justo encima del traste.</translation>
+    </message>
+    <message>
+        <source>nh bell touch</source>
+        <translation>harmonic n.h. nh campana rozar</translation>
+    </message>
+    <message>
+        <source>Artificial harmonic</source>
+        <translation>Armónico artificial</translation>
+    </message>
+    <message>
+        <source>A fret is held and the string touched twelve frets above.</source>
+        <translation>Pisas un traste y rozas la cuerda doce más arriba.</translation>
+    </message>
+    <message>
+        <source>ah touch</source>
+        <translation>harmonic a.h. ah rozar</translation>
+    </message>
+    <message>
+        <source>Pinch harmonic</source>
+        <translation>Armónico pellizcado</translation>
+    </message>
+    <message>
+        <source>The pick and the thumb brush the string: it squeals.</source>
+        <translation>La púa y el pulgar rozan la cuerda: sale un chillido.</translation>
+    </message>
+    <message>
+        <source>ph squeal</source>
+        <translation>harmonic p.h. ph pinch squeal chillido pellizco</translation>
+    </message>
+    <message>
+        <source>Tapped harmonic</source>
+        <translation>Armónico con tapping</translation>
+    </message>
+    <message>
+        <source>The string is tapped twelve frets above.</source>
+        <translation>Golpeas la cuerda doce trastes más arriba.</translation>
+    </message>
+    <message>
+        <source>th tap</source>
+        <translation>harmonic t.h. th tapped</translation>
+    </message>
+    <message>
+        <source>Semi-harmonic</source>
+        <translation>Semiarmónico</translation>
+    </message>
+    <message>
+        <source>The note and its harmonic sound together.</source>
+        <translation>Suenan a la vez la nota y su armónico.</translation>
+    </message>
+    <message>
+        <source>sh</source>
+        <translation>harmonic s.h. sh semi armonico</translation>
+    </message>
+    <message>
+        <source>Toe down: a bright sound.</source>
+        <translation>Punta del pie abajo: sonido brillante.</translation>
+    </message>
+    <message>
+        <source>pedal o toe bright</source>
+        <translation>pedal o punta</translation>
+    </message>
+    <message>
+        <source>Heel down: a dark sound.</source>
+        <translation>Talón abajo: sonido oscuro.</translation>
+    </message>
+    <message>
+        <source>pedal + heel dark</source>
+        <translation>pedal + talon</translation>
+    </message>
+    <message>
+        <source>Louder than the notes around it.</source>
+        <translation>Más fuerte que las de alrededor.</translation>
+    </message>
+    <message>
+        <source>loud stress stand out &gt;</source>
+        <translation>accent fuerte destacar &gt;</translation>
+    </message>
+    <message>
+        <source>Louder still, and a little shorter.</source>
+        <translation>Aún más fuerte, y un poco separada.</translation>
+    </message>
+    <message>
+        <source>loud strong heavy accent ^</source>
+        <translation>fuerte martellato ^ acento</translation>
+    </message>
+    <message>
+        <source>Staccato</source>
+        <translation>Staccato</translation>
+    </message>
+    <message>
+        <source>Short: it lasts about half.</source>
+        <translation>Corta: dura más o menos la mitad.</translation>
+    </message>
+    <message>
+        <source>short dot detached</source>
+        <translation>corta punto picado separada</translation>
+    </message>
+    <message>
+        <source>Staccatissimo</source>
+        <translation>Staccatissimo</translation>
+    </message>
+    <message>
+        <source>Very short, like a peck.</source>
+        <translation>Cortísima, como un picotazo.</translation>
+    </message>
+    <message>
+        <source>short wedge</source>
+        <translation>corta muy picado</translation>
+    </message>
+    <message>
+        <source>Tenuto</source>
+        <translation>Tenuto</translation>
+    </message>
+    <message>
+        <source>Held for all it lasts.</source>
+        <translation>Mantenida todo lo que dura.</translation>
+    </message>
+    <message>
+        <source>hold long line</source>
+        <translation>mantener raya larga</translation>
+    </message>
+    <message>
+        <source>Holds the note a little longer than written.</source>
+        <translation>Alargas la nota un poco más de lo escrito.</translation>
+    </message>
+    <message>
+        <source>pause hold stop</source>
+        <translation>fermata parar esperar</translation>
+    </message>
+    <message>
+        <source>Holds the note as long as you like.</source>
+        <translation>Alargas la nota lo que quieras.</translation>
+    </message>
+    <message>
+        <source>Holds the note much longer than written.</source>
+        <translation>Alargas la nota mucho más de lo escrito.</translation>
+    </message>
+    <message>
+        <source>A short breath before going on.</source>
+        <translation>Un respiro pequeño antes de seguir.</translation>
+    </message>
+    <message>
+        <source>comma breathe rest</source>
+        <translation>breath coma respirar silencio</translation>
+    </message>
+    <message>
+        <source>The music stops for a moment before going on.</source>
+        <translation>La música se para un momento antes de seguir.</translation>
+    </message>
+    <message>
+        <source>cut stop silence //</source>
+        <translation>caesura corte parar silencio //</translation>
+    </message>
+    <message>
+        <source>Pianississimo (ppp)</source>
+        <translation>Pianississimo (ppp)</translation>
+    </message>
+    <message>
+        <source>Hardly heard, from here on.</source>
+        <translation>Casi inaudible, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>soft quiet</source>
+        <translation>suave flojo dinamica</translation>
+    </message>
+    <message>
+        <source>Pianissimo (pp)</source>
+        <translation>Pianissimo (pp)</translation>
+    </message>
+    <message>
+        <source>Very soft, from here on.</source>
+        <translation>Muy suave, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>Piano (p)</source>
+        <translation>Piano (p)</translation>
+    </message>
+    <message>
+        <source>Soft, from here on.</source>
+        <translation>Suave, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>Mezzo-piano (mp)</source>
+        <translation>Mezzopiano (mp)</translation>
+    </message>
+    <message>
+        <source>Rather soft, from here on.</source>
+        <translation>Un poco suave, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>medium soft</source>
+        <translation>medio suave dinamica</translation>
+    </message>
+    <message>
+        <source>Mezzo-forte (mf)</source>
+        <translation>Mezzoforte (mf)</translation>
+    </message>
+    <message>
+        <source>As usual, from here on.</source>
+        <translation>Lo normal, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>medium normal</source>
+        <translation>medio normal dinamica</translation>
+    </message>
+    <message>
+        <source>Forte (f)</source>
+        <translation>Forte (f)</translation>
+    </message>
+    <message>
+        <source>Loud, from here on.</source>
+        <translation>Fuerte, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>loud strong</source>
+        <translation>fuerte dinamica</translation>
+    </message>
+    <message>
+        <source>Fortissimo (ff)</source>
+        <translation>Fortissimo (ff)</translation>
+    </message>
+    <message>
+        <source>Very loud, from here on.</source>
+        <translation>Muy fuerte, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>Fortississimo (fff)</source>
+        <translation>Fortississimo (fff)</translation>
+    </message>
+    <message>
+        <source>As loud as it gets, from here on.</source>
+        <translation>Lo más fuerte, de aquí en adelante.</translation>
+    </message>
+    <message>
+        <source>Louder and louder.</source>
+        <translation>Cada vez más fuerte.</translation>
+    </message>
+    <message>
+        <source>louder grow swell hairpin &lt;</source>
+        <translation>subir volumen aumentar regulador &lt;</translation>
+    </message>
+    <message>
+        <source>Softer and softer.</source>
+        <translation>Cada vez más suave.</translation>
+    </message>
+    <message>
+        <source>softer decrescendo hairpin &gt;</source>
+        <translation>bajar volumen decrescendo regulador &gt;</translation>
+    </message>
+    <message>
+        <source>The pick strikes towards the floor.</source>
+        <translation>Atacas la cuerda hacia el suelo.</translation>
+    </message>
+    <message>
+        <source>pick downstroke plectrum</source>
+        <translation>pick downstroke plectro pua</translation>
+    </message>
+    <message>
         <source>Up stroke</source>
         <translation>Púa arriba</translation>
+    </message>
+    <message>
+        <source>The pick strikes towards the ceiling.</source>
+        <translation>Atacas la cuerda hacia el techo.</translation>
+    </message>
+    <message>
+        <source>pick upstroke plectrum</source>
+        <translation>pick upstroke plectro pua contrapua</translation>
+    </message>
+    <message>
+        <source>The hand goes down: from the low notes to the high ones. The arrow follows the strings of the tablature, so it points up.</source>
+        <translation>La mano baja: suena de graves a agudos. La flecha sigue las cuerdas de la tablatura y por eso sube.</translation>
+    </message>
+    <message>
+        <source>brush chord arrow</source>
+        <translation>strum brush acorde rasgar flecha</translation>
+    </message>
+    <message>
+        <source>The hand goes up: from the high notes to the low ones. The arrow follows the strings of the tablature, so it points down.</source>
+        <translation>La mano sube: suena de agudos a graves. La flecha sigue las cuerdas de la tablatura y por eso baja.</translation>
+    </message>
+    <message>
+        <source>The notes of the chord come in one by one, from low to high.</source>
+        <translation>Las notas del acorde entran una a una, de graves a agudos.</translation>
+    </message>
+    <message>
+        <source>arpeggio rolled chord wavy spread up</source>
+        <translation>arpeggio arriba acorde arpegiado ondulada desplegar rolled</translation>
+    </message>
+    <message>
+        <source>The notes of the chord come in one by one, from high to low.</source>
+        <translation>Las notas del acorde entran una a una, de agudos a graves.</translation>
+    </message>
+    <message>
+        <source>arpeggio rolled chord wavy spread down</source>
+        <translation>arpeggio abajo acorde arpegiado ondulada desplegar rolled</translation>
     </message>
     <message>
         <source>Tremolo picking in eighths</source>
         <translation>Trémolo de púa en corcheas</translation>
     </message>
     <message>
+        <source>The pick repeats the note: twice a quarter note.</source>
+        <translation>Repites la nota con la púa: dos golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat alternate 1/8</source>
+        <translation>tremolo picking repetir alternada 1/8</translation>
+    </message>
+    <message>
         <source>Tremolo picking in sixteenths</source>
         <translation>Trémolo de púa en semicorcheas</translation>
     </message>
     <message>
+        <source>The pick repeats the note: four times a quarter note.</source>
+        <translation>Repites la nota con la púa: cuatro golpes por negra.</translation>
+    </message>
+    <message>
+        <source>repeat fast alternate 1/16</source>
+        <translation>tremolo picking repetir rapido alternada 1/16</translation>
+    </message>
+    <message>
         <source>Tremolo picking in thirty-seconds</source>
         <translation>Trémolo de púa en fusas</translation>
+    </message>
+    <message>
+        <source>Pedal and octave</source>
+        <translation>Pedal y octava</translation>
+    </message>
+    <message>
+        <source>Arpeggio and tremolo</source>
+        <translation>Arpegio y trémolo</translation>
+    </message>
+    <message>
+        <source>Bow</source>
+        <translation>Arco</translation>
+    </message>
+    <message>
+        <source>Bow strokes</source>
+        <translation>Golpes de arco</translation>
+    </message>
+    <message>
+        <source>Joining and sliding</source>
+        <translation>Unir y resbalar</translation>
+    </message>
+    <message>
+        <source>Vibrato and flutter-tongue</source>
+        <translation>Vibrato y frullato</translation>
+    </message>
+    <message>
+        <source>Breathing</source>
+        <translation>Respirar</translation>
+    </message>
+    <message>
+        <source>Breathing and pauses</source>
+        <translation>Respirar y parar</translation>
+    </message>
+    <message>
+        <source>Lyrics and text</source>
+        <translation>Letra y texto</translation>
+    </message>
+    <message>
+        <source>Strokes</source>
+        <translation>Golpe</translation>
+    </message>
+    <message>
+        <source>How you strike</source>
+        <translation>Cómo golpeas</translation>
+    </message>
+    <message>
+        <source>Flam &amp; roll</source>
+        <translation>Flam y redoble</translation>
+    </message>
+    <message>
+        <source>Flams and rolls</source>
+        <translation>Flam y redoble</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>Fuerza</translation>
+    </message>
+    <message>
+        <source>Accent and ghost note</source>
+        <translation>Acento y fantasma</translation>
+    </message>
+    <message>
+        <source>Ring</source>
+        <translation>Dejar sonar</translation>
     </message>
     <message>
         <source>Wah open</source>
@@ -2944,8 +4126,784 @@
         <translation>Wah cerrado</translation>
     </message>
     <message>
+        <source>Goes round the note: below, on it, above and on it.</source>
+        <translation>Rodeas la nota: abajo, ella, arriba y ella.</translation>
+    </message>
+    <message>
+        <source>ornament inverted gruppetto around</source>
+        <translation>inverted turn adorno rodear</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Writes a direction above the note.</source>
+        <translation>Escribe una indicación encima de la nota.</translation>
+    </message>
+    <message>
+        <source>words direction note</source>
+        <translation>palabras nota indicacion</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <translation>Letra</translation>
+    </message>
+    <message>
+        <source>Writes the words under the notes.</source>
+        <translation>Escribe la letra debajo de las notas.</translation>
+    </message>
+    <message>
+        <source>sing voice words syllables verse</source>
+        <translation>cantar voz silabas</translation>
+    </message>
+    <message>
+        <source>Chord</source>
+        <translation>Acorde</translation>
+    </message>
+    <message>
+        <source>Writes the chord&apos;s name above, with its diagram if you like.</source>
+        <translation>Escribe el nombre del acorde encima, con su dibujo si quieres.</translation>
+    </message>
+    <message>
+        <source>symbol diagram am7 harmony</source>
+        <translation>cifrado chord diagrama am7 armonia</translation>
+    </message>
+    <message>
+        <source>8va</source>
+        <translation>8va</translation>
+    </message>
+    <message>
+        <source>Sounds an octave higher than written.</source>
+        <translation>Suena una octava más aguda de lo escrito.</translation>
+    </message>
+    <message>
+        <source>octave up high ottava</source>
+        <translation>ottava octava arriba agudo</translation>
+    </message>
+    <message>
+        <source>8vb</source>
+        <translation>8vb</translation>
+    </message>
+    <message>
+        <source>Sounds an octave lower than written.</source>
+        <translation>Suena una octava más grave de lo escrito.</translation>
+    </message>
+    <message>
+        <source>octave down low ottava</source>
+        <translation>ottava octava abajo grave</translation>
+    </message>
+    <message>
+        <source>15ma</source>
+        <translation>15ma</translation>
+    </message>
+    <message>
+        <source>Sounds two octaves higher than written.</source>
+        <translation>Suena dos octavas más aguda de lo escrito.</translation>
+    </message>
+    <message>
+        <source>octave up high quindicesima</source>
+        <translation>ottava octava arriba agudo quindicesima</translation>
+    </message>
+    <message>
+        <source>15mb</source>
+        <translation>15mb</translation>
+    </message>
+    <message>
+        <source>Sounds two octaves lower than written.</source>
+        <translation>Suena dos octavas más grave de lo escrito.</translation>
+    </message>
+    <message>
+        <source>octave down low quindicesima</source>
+        <translation>ottava octava abajo grave quindicesima</translation>
+    </message>
+    <message>
+        <source>Pedal down</source>
+        <translation>Pisar el pedal</translation>
+    </message>
+    <message>
+        <source>The notes keep sounding while the pedal is down.</source>
+        <translation>Las notas se quedan sonando mientras pisas.</translation>
+    </message>
+    <message>
+        <source>sustain ped piano hold</source>
+        <translation>sustain ped sostener piano</translation>
+    </message>
+    <message>
+        <source>Pedal change</source>
+        <translation>Cambiar el pedal</translation>
+    </message>
+    <message>
+        <source>The pedal comes up and goes down again at once.</source>
+        <translation>Sueltas y vuelves a pisar de golpe.</translation>
+    </message>
+    <message>
+        <source>sustain ped piano lift</source>
+        <translation>sustain ped sostener piano levantar</translation>
+    </message>
+    <message>
+        <source>Index (1)</source>
+        <translation>Índice (1)</translation>
+    </message>
+    <message>
+        <source>The index finger holds the note down.</source>
+        <translation>Pisas la nota con el índice.</translation>
+    </message>
+    <message>
+        <source>fingering left hand</source>
+        <translation>digitacion fingering mano izquierda</translation>
+    </message>
+    <message>
+        <source>Middle (2)</source>
+        <translation>Corazón (2)</translation>
+    </message>
+    <message>
+        <source>The middle finger holds the note down.</source>
+        <translation>Pisas la nota con el corazón.</translation>
+    </message>
+    <message>
+        <source>fingering middle left hand</source>
+        <translation>digitacion fingering medio mano izquierda</translation>
+    </message>
+    <message>
+        <source>Ring (3)</source>
+        <translation>Anular (3)</translation>
+    </message>
+    <message>
+        <source>The ring finger holds the note down.</source>
+        <translation>Pisas la nota con el anular.</translation>
+    </message>
+    <message>
+        <source>Little (4)</source>
+        <translation>Meñique (4)</translation>
+    </message>
+    <message>
+        <source>The little finger holds the note down.</source>
+        <translation>Pisas la nota con el meñique.</translation>
+    </message>
+    <message>
+        <source>Thumb (T)</source>
+        <translation>Pulgar (T)</translation>
+    </message>
+    <message>
+        <source>The thumb holds the note down from over the neck.</source>
+        <translation>Pisas la nota con el pulgar por encima del mástil.</translation>
+    </message>
+    <message>
+        <source>Thumb (p)</source>
+        <translation>Pulgar (p)</translation>
+    </message>
+    <message>
+        <source>The thumb plucks the string.</source>
+        <translation>Pulsas la cuerda con el pulgar.</translation>
+    </message>
+    <message>
+        <source>fingerpicking pima right hand</source>
+        <translation>pluck fingerpicking pima medio mano derecha</translation>
+    </message>
+    <message>
+        <source>Index (i)</source>
+        <translation>Índice (i)</translation>
+    </message>
+    <message>
+        <source>The index finger plucks the string.</source>
+        <translation>Pulsas la cuerda con el índice.</translation>
+    </message>
+    <message>
+        <source>Middle (m)</source>
+        <translation>Corazón (m)</translation>
+    </message>
+    <message>
+        <source>The middle finger plucks the string.</source>
+        <translation>Pulsas la cuerda con el corazón.</translation>
+    </message>
+    <message>
+        <source>Ring (a)</source>
+        <translation>Anular (a)</translation>
+    </message>
+    <message>
+        <source>The ring finger plucks the string.</source>
+        <translation>Pulsas la cuerda con el anular.</translation>
+    </message>
+    <message>
+        <source>Little (c)</source>
+        <translation>Meñique (c)</translation>
+    </message>
+    <message>
+        <source>The little finger plucks the string.</source>
+        <translation>Pulsas la cuerda con el meñique.</translation>
+    </message>
+    <message>
+        <source>Key, time and tempo</source>
+        <translation>Armadura, compás y tempo</translation>
+    </message>
+    <message>
+        <source>Opens the measure&apos;s settings.</source>
+        <translation>Abre los controles del compás.</translation>
+    </message>
+    <message>
+        <source>signature clef tuning swing 3/4 bpm</source>
+        <translation>clave tonalidad ritmo afinacion swing 3/4 bpm</translation>
+    </message>
+    <message>
+        <source>Section name</source>
+        <translation>Nombre de sección</translation>
+    </message>
+    <message>
+        <source>Names the part that starts here, such as “Verse”.</source>
+        <translation>Pone nombre a la parte que empieza aquí, como «Estrofa».</translation>
+    </message>
+    <message>
+        <source>verse chorus intro rehearsal mark</source>
+        <translation>section estrofa estribillo intro marca ensayo rehearsal</translation>
+    </message>
+    <message>
+        <source>The repeat comes back to here.</source>
+        <translation>La repetición vuelve hasta aquí.</translation>
+    </message>
+    <message>
+        <source>barline open |:</source>
+        <translation>repeat repetir abrir barra |:</translation>
+    </message>
+    <message>
+        <source>Goes back to the repeat start.</source>
+        <translation>Vuelve al inicio de la repetición.</translation>
+    </message>
+    <message>
+        <source>barline close :|</source>
+        <translation>repeat repetir cerrar barra :|</translation>
+    </message>
+    <message>
+        <source>Separates two parts of the song.</source>
+        <translation>Separa dos partes de la canción.</translation>
+    </message>
+    <message>
+        <source>section ||</source>
+        <translation>double bar seccion ||</translation>
+    </message>
+    <message>
+        <source>First ending</source>
+        <translation>Primera casilla</translation>
+    </message>
+    <message>
+        <source>This measure is played only the first time.</source>
+        <translation>Este compás solo suena la primera vez.</translation>
+    </message>
+    <message>
+        <source>volta repeat bracket</source>
+        <translation>volta ending final repeticion</translation>
+    </message>
+    <message>
+        <source>Second ending</source>
+        <translation>Segunda casilla</translation>
+    </message>
+    <message>
+        <source>This measure is played only the second time.</source>
+        <translation>Este compás solo suena la segunda vez.</translation>
+    </message>
+    <message>
+        <source>Third ending</source>
+        <translation>Tercera casilla</translation>
+    </message>
+    <message>
+        <source>This measure is played only the third time.</source>
+        <translation>Este compás solo suena la tercera vez.</translation>
+    </message>
+    <message>
+        <source>Repeat one measure</source>
+        <translation>Repetir un compás</translation>
+    </message>
+    <message>
+        <source>Sounds as the measure before.</source>
+        <translation>Suena igual que el compás anterior.</translation>
+    </message>
+    <message>
+        <source>simile percent % same</source>
+        <translation>simile porcentaje % igual</translation>
+    </message>
+    <message>
+        <source>Repeat two measures</source>
+        <translation>Repetir dos compases</translation>
+    </message>
+    <message>
+        <source>They sound as the two measures before.</source>
+        <translation>Suenan igual que los dos compases anteriores.</translation>
+    </message>
+    <message>
+        <source>Segno</source>
+        <translation>Segno</translation>
+    </message>
+    <message>
+        <source>D.S. comes back to here.</source>
+        <translation>Aquí vuelve el D.S.</translation>
+    </message>
+    <message>
+        <source>sign s dal</source>
+        <translation>signo s dal volver</translation>
+    </message>
+    <message>
+        <source>Coda</source>
+        <translation>Coda</translation>
+    </message>
+    <message>
+        <source>The ending starts here.</source>
+        <translation>Aquí empieza el final.</translation>
+    </message>
+    <message>
+        <source>sign ending o</source>
+        <translation>signo final o</translation>
+    </message>
+    <message>
+        <source>D.C.</source>
+        <translation>D.C.</translation>
+    </message>
+    <message>
+        <source>After this measure, back to the start.</source>
+        <translation>Al acabar este compás, vuelve al principio.</translation>
+    </message>
+    <message>
+        <source>jump da capo</source>
+        <translation>salto volver acabar fin final principio da capo</translation>
+    </message>
+    <message>
+        <source>D.C. al Fine</source>
+        <translation>D.C. al Fine</translation>
+    </message>
+    <message>
+        <source>Back to the start, ending at “Fine”.</source>
+        <translation>Vuelve al principio y acaba en «Fine».</translation>
+    </message>
+    <message>
+        <source>D.C. al Coda</source>
+        <translation>D.C. al Coda</translation>
+    </message>
+    <message>
+        <source>Back to the start, then to the coda at “To Coda”.</source>
+        <translation>Vuelve al principio y salta a la coda en «To Coda».</translation>
+    </message>
+    <message>
+        <source>D.S.</source>
+        <translation>D.S.</translation>
+    </message>
+    <message>
+        <source>After this measure, back to the segno.</source>
+        <translation>Al acabar este compás, vuelve al segno.</translation>
+    </message>
+    <message>
+        <source>jump dal segno</source>
+        <translation>salto volver acabar fin final principio dal segno</translation>
+    </message>
+    <message>
+        <source>D.S. al Fine</source>
+        <translation>D.S. al Fine</translation>
+    </message>
+    <message>
+        <source>Back to the segno, ending at “Fine”.</source>
+        <translation>Vuelve al segno y acaba en «Fine».</translation>
+    </message>
+    <message>
+        <source>D.S. al Coda</source>
+        <translation>D.S. al Coda</translation>
+    </message>
+    <message>
+        <source>Back to the segno, then to the coda at “To Coda”.</source>
+        <translation>Vuelve al segno y salta a la coda en «To Coda».</translation>
+    </message>
+    <message>
+        <source>To Coda</source>
+        <translation>To Coda</translation>
+    </message>
+    <message>
+        <source>After the jump, from here to the coda.</source>
+        <translation>Después del salto, de aquí pasas a la coda.</translation>
+    </message>
+    <message>
+        <source>jump coda</source>
+        <translation>salto volver acabar fin final principio coda</translation>
+    </message>
+    <message>
+        <source>Fine</source>
+        <translation>Fine</translation>
+    </message>
+    <message>
+        <source>After the jump, the music ends here.</source>
+        <translation>Después del salto, la música acaba aquí.</translation>
+    </message>
+    <message>
+        <source>jump end</source>
+        <translation>salto volver acabar fin final principio end</translation>
+    </message>
+    <message>
+        <source>Measure before</source>
+        <translation>Compás antes</translation>
+    </message>
+    <message>
+        <source>Adds an empty measure before this one.</source>
+        <translation>Añade un compás vacío delante de este.</translation>
+    </message>
+    <message>
+        <source>insert new add</source>
+        <translation>insertar nuevo añadir</translation>
+    </message>
+    <message>
+        <source>Measure after</source>
+        <translation>Compás después</translation>
+    </message>
+    <message>
+        <source>Adds an empty measure after this one.</source>
+        <translation>Añade un compás vacío detrás de este.</translation>
+    </message>
+    <message>
+        <source>Remove measure</source>
+        <translation>Borrar compás</translation>
+    </message>
+    <message>
+        <source>Takes this measure off every track.</source>
+        <translation>Quita este compás en todas las pistas.</translation>
+    </message>
+    <message>
+        <source>delete erase</source>
+        <translation>eliminar quitar suprimir</translation>
+    </message>
+    <message>
+        <source>Starts a new line at this measure.</source>
+        <translation>Empieza una línea nueva en este compás.</translation>
+    </message>
+    <message>
+        <source>line</source>
+        <translation>sistema linea system break</translation>
+    </message>
+    <message>
+        <source>Starts a new page at this measure.</source>
+        <translation>Empieza una página nueva en este compás.</translation>
+    </message>
+    <message>
+        <source>sheet</source>
+        <translation>page break hoja</translation>
+    </message>
+    <message>
+        <source>Keep together</source>
+        <translation>Mantener junto</translation>
+    </message>
+    <message>
+        <source>Does not part it from the measure before.</source>
+        <translation>No lo separa del compás anterior.</translation>
+    </message>
+    <message>
+        <source>join line</source>
+        <translation>keep juntar</translation>
+    </message>
+    <message>
+        <source>Closed hi-hat</source>
+        <translation>Charles cerrado</translation>
+    </message>
+    <message>
+        <source>Dry and short.</source>
+        <translation>Seco y corto. Suena así si no pones nada.</translation>
+    </message>
+    <message>
+        <source>hihat pedal +</source>
+        <translation>hi-hat hihat closed cerrar pedal +</translation>
+    </message>
+    <message>
+        <source>Half-open hi-hat</source>
+        <translation>Charles entreabierto</translation>
+    </message>
+    <message>
+        <source>The cymbals brush each other and sizzle.</source>
+        <translation>Los platos se rozan y quedan chisporroteando.</translation>
+    </message>
+    <message>
+        <source>hihat sizzle half</source>
+        <translation>hi-hat hihat half open medio abierto</translation>
+    </message>
+    <message>
+        <source>Open hi-hat</source>
+        <translation>Charles abierto</translation>
+    </message>
+    <message>
+        <source>The pedal is let go and the cymbals ring.</source>
+        <translation>Sueltas el pedal y los platos quedan sonando.</translation>
+    </message>
+    <message>
+        <source>hihat ring</source>
+        <translation>hi-hat hihat open abrir</translation>
+    </message>
+    <message>
+        <source>Side stick</source>
+        <translation>Golpe en el aro</translation>
+    </message>
+    <message>
+        <source>The stick lies on the drum and hits only the rim: a wooden sound.</source>
+        <translation>La baqueta tumbada golpea solo el aro: suena a madera.</translation>
+    </message>
+    <message>
+        <source>cross rim click wood</source>
+        <translation>side stick cross stick rimclick aro caja madera</translation>
+    </message>
+    <message>
+        <source>Rimshot</source>
+        <translation>Rimshot</translation>
+    </message>
+    <message>
+        <source>Rim and head at once: the loudest, brightest hit.</source>
+        <translation>Aro y parche a la vez: el golpe más fuerte y brillante.</translation>
+    </message>
+    <message>
+        <source>snare head loud</source>
+        <translation>aro parche caja</translation>
+    </message>
+    <message>
+        <source>Ride bell</source>
+        <translation>Campana del ride</translation>
+    </message>
+    <message>
+        <source>The middle of the cymbal is hit: clear, like a bell.</source>
+        <translation>Golpeas el centro del plato: claro, como una campana.</translation>
+    </message>
+    <message>
+        <source>cup</source>
+        <translation>bell cup copa ride plato</translation>
+    </message>
+    <message>
+        <source>Choked cymbal</source>
+        <translation>Plato ahogado</translation>
+    </message>
+    <message>
+        <source>The cymbal is hit and held: it stops at once.</source>
+        <translation>Golpeas y agarras el plato: se corta en seco.</translation>
+    </message>
+    <message>
+        <source>mute grab stop crash</source>
+        <translation>choke ahogar agarrar cortar crash mute</translation>
+    </message>
+    <message>
+        <source>Slide to the next note</source>
+        <translation>Slide entre notas</translation>
+    </message>
+    <message>
+        <source>Slide in</source>
+        <translation>Entrar deslizando</translation>
+    </message>
+    <message>
+        <source>Slide out</source>
+        <translation>Salir deslizando</translation>
+    </message>
+    <message>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
         <source>Whammy bar</source>
         <translation>Palanca de trémolo</translation>
+    </message>
+    <message>
+        <source>Find…</source>
+        <translation>Buscar…</translation>
+    </message>
+    <message>
+        <source>Find: mute, tr…</source>
+        <translation>Buscar: apagar, tr…</translation>
+    </message>
+    <message>
+        <source>Find a symbol</source>
+        <translation>Buscar un símbolo</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>How they are shown</source>
+        <translation>Cómo se ven</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>Tarjetas</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Lista</translation>
+    </message>
+    <message>
+        <source>All at a glance</source>
+        <translation>Todo a la vista</translation>
+    </message>
+    <message>
+        <source>Pinned and used lately</source>
+        <translation>Fijados y usados hace poco</translation>
+    </message>
+    <message>
+        <source>Used lately</source>
+        <translation>Usados hace poco</translation>
+    </message>
+    <message>
+        <source>softer</source>
+        <translation>más suave</translation>
+    </message>
+    <message>
+        <source>louder</source>
+        <translation>más fuerte</translation>
+    </message>
+    <message>
+        <source>How far, in steps</source>
+        <translation>Cuánto, en tonos</translation>
+    </message>
+    <message>
+        <source>Groups of symbols</source>
+        <translation>Grupos de símbolos</translation>
+    </message>
+    <message>
+        <source>Rest the pointer on a symbol: here it says what it does.</source>
+        <translation>Deja el puntero sobre un símbolo: aquí verás qué hace.</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Dejar de fijar</translation>
+    </message>
+    <message>
+        <source>Pin to the top</source>
+        <translation>Fijar arriba</translation>
+    </message>
+    <message>
+        <source>Takes the place of “%1”.</source>
+        <translation>Sustituye a «%1».</translation>
+    </message>
+    <message>
+        <source>measure %1</source>
+        <translation>compás %1</translation>
+    </message>
+    <message>
+        <source>Down a semitone</source>
+        <translation>Bajar un semitono</translation>
+    </message>
+    <message>
+        <source>Up a semitone</source>
+        <translation>Subir un semitono</translation>
+    </message>
+    <message>
+        <source>Show in the panel</source>
+        <translation>Verlo en el panel</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Quitar %1</translation>
+    </message>
+    <message>
+        <source>No symbols yet.</source>
+        <translation>Todavía sin símbolos.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Symbols found</source>
+        <translation>Símbolos encontrados</translation>
+    </message>
+    <message>
+        <source>also “%1”</source>
+        <translation>también «%1»</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>Nothing is called “%1”. Try what it does, such as “mute” or “stretch”, or its sign, such as “tr” or “P.M.”.</source>
+        <translation>Nada se llama «%1». Prueba con lo que hace, como «apagar» o «estirar», o con su signo, como «tr» o «P.M.».</translation>
+    </message>
+    <message>
+        <source>Open the panel</source>
+        <translation>Abrir el panel</translation>
+    </message>
+    <message>
+        <source>It needs a chord: two notes or more at once.</source>
+        <translation>Necesita un acorde: dos notas o más a la vez.</translation>
+    </message>
+    <message>
+        <source>It is the first measure: there is nothing before it.</source>
+        <translation>Es el primer compás: no hay nada antes.</translation>
+    </message>
+    <message>
+        <source>It needs two measures before it.</source>
+        <translation>Necesita dos compases antes.</translation>
+    </message>
+    <message>
+        <source>It is the only measure.</source>
+        <translation>Es el único compás.</translation>
+    </message>
+    <message>
+        <source>There is no note here.</source>
+        <translation>Aquí no hay ninguna nota.</translation>
+    </message>
+    <message>
+        <source>An open string has no lower frets.</source>
+        <translation>Una cuerda al aire no tiene trastes más bajos.</translation>
+    </message>
+    <message>
+        <source>It needs a note right before it.</source>
+        <translation>Necesita una nota justo antes.</translation>
+    </message>
+    <message>
+        <source>It needs another note right before it on the string.</source>
+        <translation>Necesita otra nota justo antes en la cuerda.</translation>
+    </message>
+    <message>
+        <source>It needs another note right after it on the string.</source>
+        <translation>Necesita otra nota justo después en la cuerda.</translation>
+    </message>
+    <message>
+        <source>It needs another note right after it.</source>
+        <translation>Necesita otra nota justo después.</translation>
+    </message>
+    <message>
+        <source>It needs another note after it.</source>
+        <translation>Necesita otra nota después.</translation>
+    </message>
+    <message>
+        <source>An open string is not touched at any fret.</source>
+        <translation>Una cuerda al aire no se pisa en ningún traste.</translation>
+    </message>
+    <message>
+        <source>There is no natural harmonic at fret %1.</source>
+        <translation>En el traste %1 no hay armónico natural.</translation>
+    </message>
+    <message>
+        <source>The note is too short for two strokes.</source>
+        <translation>La nota es demasiado corta para dos golpes.</translation>
+    </message>
+    <message>
+        <source>An open string has no fret to tap.</source>
+        <translation>Una cuerda al aire no tiene traste que golpear.</translation>
+    </message>
+    <message>
+        <source>No finger holds an open string.</source>
+        <translation>Ningún dedo pisa una cuerda al aire.</translation>
+    </message>
+    <message>
+        <source>Only on a cymbal.</source>
+        <translation>Solo en un plato.</translation>
+    </message>
+    <message>
+        <source>Only on the hi-hat.</source>
+        <translation>Solo en el charles.</translation>
+    </message>
+    <message>
+        <source>Only on the snare.</source>
+        <translation>Solo en la caja.</translation>
+    </message>
+    <message>
+        <source>Only on the ride.</source>
+        <translation>Solo en el ride.</translation>
+    </message>
+    <message>
+        <source>Only on a crash or the ride.</source>
+        <translation>Solo en un crash o el ride.</translation>
     </message>
 </context>
 <context>
@@ -4950,6 +6908,10 @@
     <message>
         <source>%1 recent files</source>
         <translation>%1 archivos recientes</translation>
+    </message>
+    <message>
+        <source>Width of the note effects</source>
+        <translation>Ancho del panel de símbolos</translation>
     </message>
     <message>
         <source>Export</source>
@@ -18634,6 +20596,97 @@
     <message>
         <source>Open a song first to replace a personal template.</source>
         <translation>Abre primero una canción para reemplazar una plantilla personal.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::SymbolPanel</name>
+    <message>
+        <source>guitar</source>
+        <translation>guitarra</translation>
+    </message>
+    <message>
+        <source>bass</source>
+        <translation>bajo</translation>
+    </message>
+    <message>
+        <source>piano</source>
+        <translation>piano</translation>
+    </message>
+    <message>
+        <source>bowed strings</source>
+        <translation>cuerda frotada</translation>
+    </message>
+    <message>
+        <source>wind</source>
+        <translation>viento</translation>
+    </message>
+    <message>
+        <source>voice</source>
+        <translation>voz</translation>
+    </message>
+    <message>
+        <source>drums</source>
+        <translation>batería</translation>
+    </message>
+    <message>
+        <source>Not for the guitar.</source>
+        <translation>No es para la guitarra.</translation>
+    </message>
+    <message>
+        <source>Not for the bass.</source>
+        <translation>No es para el bajo.</translation>
+    </message>
+    <message>
+        <source>Not for the piano.</source>
+        <translation>No es para el piano.</translation>
+    </message>
+    <message>
+        <source>Not for bowed strings.</source>
+        <translation>No es para la cuerda frotada.</translation>
+    </message>
+    <message>
+        <source>Not for wind instruments.</source>
+        <translation>No es para los instrumentos de viento.</translation>
+    </message>
+    <message>
+        <source>Not for the voice.</source>
+        <translation>No es para la voz.</translation>
+    </message>
+    <message>
+        <source>Not for the drums.</source>
+        <translation>No es para la batería.</translation>
+    </message>
+    <message>
+        <source>string %1, fret %2</source>
+        <translation>cuerda %1, traste %2</translation>
+    </message>
+    <message>
+        <source>string %1</source>
+        <translation>cuerda %1</translation>
+    </message>
+    <message>
+        <source>No note</source>
+        <translation>Sin nota</translation>
+    </message>
+    <message>
+        <source>“%1” added.</source>
+        <translation>«%1» añadido.</translation>
+    </message>
+    <message>
+        <source>“%1” added in place of “%2”.</source>
+        <translation>«%1» añadido en lugar de «%2».</translation>
+    </message>
+    <message>
+        <source>“%1” removed.</source>
+        <translation>«%1» quitado.</translation>
+    </message>
+    <message>
+        <source>Seldom used here</source>
+        <translation>Poco usados aquí</translation>
+    </message>
+    <message>
+        <source>It is for: %1.</source>
+        <translation>Es para: %1.</translation>
     </message>
 </context>
 <context>

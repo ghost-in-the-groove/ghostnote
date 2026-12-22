@@ -70,6 +70,16 @@
     </message>
 </context>
 <context>
+    <name>EffectsPalette</name>
+    <message numerus="yes">
+        <source>%n form(s) of %1</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>LowerPanel</name>
     <message numerus="yes">
         <source>%n tracks</source>

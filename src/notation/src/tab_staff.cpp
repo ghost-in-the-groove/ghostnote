@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -92,6 +93,7 @@ constexpr double kKnockoutPad = 0.08;     // round a knocked-out text, of its si
 constexpr double kArticulationLift = 0.1; // under the first of them
 constexpr double kSpreadGap = 0.35;       // between a strum's line and the numbers
 constexpr double kSpreadOver = 0.85;      // it goes past the lines of its strings
+constexpr double kSpreadClear = 0.15;     // and nothing from the numbers before touches it
 constexpr double kScrapeGap = 0.35;       // between a number and the pick's scrape
 constexpr double kScrapeLeast = 1.5;
 constexpr double kScrapeMost = 4.0;
@@ -416,8 +418,10 @@ public:
             closeMeasure(barline);
             return;
         }
-        for (TabColumn& column : columns_) {
+        for (std::size_t c = 0; c < columns_.size(); ++c) {
+            TabColumn& column = columns_[c];
             column.x = columnX(positions, column.start);
+            spreadEdge_ = spreadEdge(column, column.x);
             const double centre = column.x + centreOf(column);
             if (column.notes.empty()) {
                 if (showRhythm_) {
@@ -434,13 +438,19 @@ public:
             }
             const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
             const MarkPlace place{.centre = centre, .end = end, .measure = measure_};
+            // On the strings, before the line of the strum that comes next too.
+            double free = end;
+            if (c + 1 < columns_.size()) {
+                const TabColumn& next = columns_[c + 1];
+                free = std::min(free, spreadEdge(next, columnX(positions, next.start)));
+            }
             settleWave(&column);
             ornament(column, place);
             harmonic(marks, column, place);
-            wave(marks, column, place);
+            wave(marks, column, place, free);
             if (drawings_.letRing == LetRingDrawing::Arcs) {
                 marks.letRing = false;
-                ringing(column, centre, end);
+                ringing(column, centre, free);
             }
             if (drawings_.palmMute == PalmMuteDrawing::Sleeve) {
                 muted(column.notes, centre);
@@ -461,7 +471,7 @@ public:
                 strumBeside(column);
                 marks.strum = core::Strum::None;
             }
-            if (marks.pickScrape != core::PickScrape::None && scrape(column, centre, end)) {
+            if (marks.pickScrape != core::PickScrape::None && scrape(column, centre, free)) {
                 marks.pickScrape = core::PickScrape::None;
             }
             if (alone_) {
@@ -489,6 +499,13 @@ private:
                    beat->effects.strumStyle != core::StrumStyle::Rasgueado;
         });
         return found == column.beats.end() ? nullptr : *found;
+    }
+
+    // Where the marks between the numbers before `column`, drawn at `x`, and its
+    // own end: at that line, if it has one.
+    [[nodiscard]] static double spreadEdge(const TabColumn& column, double x) {
+        return column.spread == nullptr ? std::numeric_limits<double>::max()
+                                        : x + column.spreadX - kSpreadWidth / 2 - kSpreadClear;
     }
 
     // That line, from over the highest of its strings to under the lowest. A
@@ -681,7 +698,8 @@ private:
     // The vibrato of the column: on its strings when each note leaves room for
     // the wave and nothing else rises or slides from it, unless the next column
     // says otherwise; over the staff if not.
-    void wave(ColumnTechniques& marks, const TabColumn& column, const MarkPlace& place) {
+    void wave(ColumnTechniques& marks, const TabColumn& column, MarkPlace place, double free) {
+        place.end = std::min(place.end, free);
         if (marks.vibrato == core::Vibrato::None || drawings_.vibrato != VibratoDrawing::String) {
             return;
         }
@@ -1194,14 +1212,19 @@ private:
         }
         if (effects.tiedFromPrevious) {
             const bool joined = previous && previous->fret == note.fret;
-            tie(note.string, joined ? previous->centre + kArcInset : centre - half - kTieStub,
-                centre - kArcInset);
+            const double from = joined ? previous->centre + kArcInset
+                                       : std::min(centre - half, spreadEdge_) - kTieStub;
+            tie(note.string, from,
+                from < spreadEdge_ ? std::min(centre - kArcInset, spreadEdge_)
+                                   : centre - kArcInset);
         }
         if (previous) {
             const bool slide = previous->slideOut == core::SlideOut::Shift ||
                                previous->slideOut == core::SlideOut::Legato;
             const double left = previous->centre + previous->halfWidth;
-            const double right = centre - half;
+            // What joins them ends at the line of a strum between the two.
+            const bool strummed = previous->centre < spreadEdge_ && spreadEdge_ < centre;
+            const double right = strummed ? spreadEdge_ : centre - half;
             if (slide) {
                 const double direction = note.fret > previous->fret   ? 1.0
                                          : note.fret < previous->fret ? -1.0
@@ -1216,7 +1239,7 @@ private:
                 const double side = previous->bent ? 1.0 : -1.0;
                 const double arcY = y + side * (capHeight(kFretSize) / 2 + kArcGap);
                 const double from = previous->centre + kArcInset;
-                const double to = centre - kArcInset;
+                const double to = strummed ? spreadEdge_ : centre - kArcInset;
                 curve({from, arcY}, {to, arcY}, side * kArcHeight, defaults_.slurMidpointThickness,
                       defaults_.slurEndpointThickness, Role::Slur);
                 if (note.string == 1 && !previous->bent) {
@@ -1441,6 +1464,8 @@ private:
     std::vector<TabColumn> columns_;
     std::array<std::optional<LastNote>, core::Tuning::kMaxStrings + 1> last_{};
     double start_ = 0.0; // of the measure drawn, after its barline and changes
+    // Of the column drawn: where the line of its strum starts, past all without.
+    double spreadEdge_ = std::numeric_limits<double>::max();
     std::vector<PendingBend> pendingBends_;
     std::optional<PendingWave> wave_;
     std::array<Sleeve, core::Tuning::kMaxStrings + 1> sleeves_{};

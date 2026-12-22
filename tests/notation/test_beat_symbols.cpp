@@ -232,6 +232,49 @@ TEST_CASE("Beat symbols: the hands of drum strokes stand in one row under the st
     CHECK(each(list, Glyph::BuzzRoll).size() == 1);
 }
 
+TEST_CASE("Beat symbols: what joins two notes stops at the line of a strum between them",
+          "[notation][symbols][tab]") {
+    using ghostnote::core::NoteEffects;
+    const auto chord = [](BeatEffects beat, NoteEffects note) {
+        Beat made = fretted(5, beat);
+        made.notes.push_back(Note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(3, 5)),
+                                  .position = FretPosition{.string = 3, .fret = 5}});
+        for (Note& each : made.notes) {
+            each.effects = note;
+        }
+        return made;
+    };
+    const BeatEffects strummed{.strum = Strum::Down};
+    const struct {
+        BeatEffects beat;
+        NoteEffects first;
+        NoteEffects second;
+    } cases[] = {
+        {.first = {.vibrato = ghostnote::core::Vibrato::Wide}},
+        {.first = {.letRing = true}},
+        {.first = {.slideOut = ghostnote::core::SlideOut::Legato}},
+        {.second = {.legatoFromPrevious = true}},
+        {.second = {.tiedFromPrevious = true}},
+        {.beat = {.pickScrape = PickScrape::Down}},
+    };
+    for (const auto& at : cases) {
+        const DisplayList list = guitar({chord(at.beat, at.first), chord(strummed, at.second)});
+        const auto strum = std::ranges::find(list.polygons, Role::Arpeggio,
+                                             &ghostnote::notation::PolygonItem::role);
+        REQUIRE(strum != list.polygons.end());
+        double edge = strum->points.front().x;
+        for (const auto& point : strum->points) {
+            edge = std::min(edge, point.x);
+        }
+        for (const auto& curve : list.curves) {
+            CHECK((curve.role == Role::Arpeggio || curve.to.x <= edge));
+        }
+        for (const auto& line : list.lines) {
+            CHECK((line.role != Role::Slide || line.to.x <= edge));
+        }
+    }
+}
+
 TEST_CASE("Beat symbols: a rasgueado is written with its name", "[notation][symbols]") {
     Beat chord = fretted(5, {.strum = Strum::Down, .strumStyle = StrumStyle::Rasgueado});
     chord.notes.push_back(Note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(3, 5)),

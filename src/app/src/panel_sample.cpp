@@ -274,16 +274,19 @@ core::Song panelSong(Symbol symbol, std::string_view form, int amount, SymbolPla
     };
     core::Caret caret{.measure = kShown};
     caret.string = isFretted(player) ? 2 : 1;
-    const auto& beats = song.track(0).staff(0).measure(kShown).voices[0].beats;
+    // Read anew each time: an edit writes the measure again.
+    const auto beats = [&song]() -> const std::vector<Beat>& {
+        return song.track(0).staff(0).measure(kShown).voices[0].beats;
+    };
     if (drums && !measure) {
-        for (caret.beat = 0; caret.beat < beats.size(); ++caret.beat) {
-            run(core::enterDrum(song, caret, beats[caret.beat].duration, drumFor(symbol, form),
+        for (caret.beat = 0; caret.beat < beats().size(); ++caret.beat) {
+            run(core::enterDrum(song, caret, beats()[caret.beat].duration, drumFor(symbol, form),
                                 false));
         }
     }
     for (caret.beat = made.first; caret.beat <= made.last; ++caret.beat) {
         if (drums && !measure) {
-            caret.string = laneOf(beats[caret.beat]);
+            caret.string = laneOf(beats()[caret.beat]);
         }
         run(CaretSymbols(song, caret, core::LayoutScope{}).put(symbol, form, amount));
     }

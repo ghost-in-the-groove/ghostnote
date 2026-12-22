@@ -84,7 +84,13 @@ TEST_CASE("names keep the spellings files and the command line use", "[names]") 
     CHECK(namesOf<core::Dynamic>() == List{"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"});
     CHECK(namesOf<core::PickStroke>() == List{"none", "down", "up"});
     CHECK(namesOf<core::Strum>() == List{"none", "down", "up"});
-    CHECK(namesOf<core::BassTechnique>() == List{"none", "tap", "slap", "pop"});
+    CHECK(namesOf<core::StrumStyle>() == List{"brush", "arpeggio", "rasgueado"});
+    CHECK(namesOf<core::BassTechnique>() == List{"none", "tap", "slap", "pop", "left-tap"});
+    CHECK(namesOf<core::Fade>() == List{"none", "in", "out", "swell"});
+    CHECK(namesOf<core::Stress>() == List{"none", "sf", "sfz", "fp"});
+    CHECK(namesOf<core::PickScrape>() == List{"none", "down", "up"});
+    CHECK(namesOf<core::Pizzicato>() == List{"none", "pizzicato", "arco"});
+    CHECK(namesOf<core::Sticking>() == List{"none", "right", "left"});
     CHECK(namesOf<core::Hairpin>() == List{"none", "crescendo", "diminuendo"});
     CHECK(namesOf<core::Fermata>() == List{"none", "short", "normal", "long"});
     CHECK(namesOf<core::Ottava>() == List{"none", "8va", "8vb", "15ma", "15mb"});

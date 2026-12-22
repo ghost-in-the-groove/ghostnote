@@ -1020,7 +1020,8 @@ staccato (ADR-0094).
 `bend <none|bend|release|pre-bend|pre-release> [cents]` sets a bend on them
 (ADR-0055), `release` a bend and its release, `pre-release` a pre-bend and its
 release, up by
-`cents` (a full step, 200, by default). `strum <down|up|none>`, `pick
+`cents` (a full step, 200, by default).
+`strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before]`, `pick
 <down|up|none>` and `tremolo <8|16|32|none>` set the strum, the pick stroke and
 the tremolo picking of the caret's beat (ADR-0056). A strum is a brush unless
 it says `arpeggio` or `rasgueado`, and may say how many ticks it takes (480 a
@@ -1035,7 +1036,7 @@ the small strokes before it (ADR-0478). `slide-in
 <natural|artificial|pinch|tapped|semi|none>` set those effects of the caret's
 notes to any of their kinds (ADR-0058). `whammy <dive|dip|pre-dive|return|none>
 [cents]` gives the caret's beat a whammy bar (a step down by default, up for
-positive cents) and `bass <tap|slap|pop|none>` a bass technique (ADR-0060).
+positive cents) and `bass <tap|left-tap|slap|pop|none>` a bass technique (ADR-0060).
 `hairpin <crescendo|diminuendo|none>` puts the caret's beat under a hairpin;
 neighbouring beats with the same one share a wedge (ADR-0078).
 `slur <on|none>` slurs the caret's beat to the next beat of its voice: a slur

@@ -187,7 +187,8 @@ TEST_CASE("Edit steps: a malformed step says how it is written and the words all
 
     const auto strum = syntaxErrorOf(run, "strum sideways");
     REQUIRE(strum);
-    CHECK(strum->hint() == "strum <down|up|none>");
+    CHECK(strum->hint() ==
+          "strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before]");
     CHECK(strum->valid() == std::vector<std::string>{"none", "down", "up"});
 
     const auto clef = syntaxErrorOf(run, "clef soprano");
@@ -423,7 +424,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 164);
+    CHECK(verbs.size() == 172);
     CHECK(verbs.contains("track-icon"));
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);

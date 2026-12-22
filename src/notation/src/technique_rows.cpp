@@ -160,9 +160,18 @@ void waveLine(DisplayList& list, Point from, Point to, double amplitude, double 
     }
 }
 
-void TechniqueRows::reserve(Row row, double left, double right, double height) {
+void TechniqueRows::reserve(Row row, double left, double right, double height, double bottom) {
     spans_[static_cast<std::size_t>(row)].push_back(
-        Span{.left = left, .right = right, .height = height});
+        Span{.left = left, .right = right, .height = height, .bottom = bottom});
+}
+
+double TechniqueRows::stepOver(Row row, double left, double right, double height) const {
+    const std::vector<Span>& spans = spans_[static_cast<std::size_t>(row)];
+    if (spans.empty() || spans.back().right <= left || right <= spans.back().left ||
+        height <= spans.back().bottom) {
+        return 0.0;
+    }
+    return spans.back().height;
 }
 
 bool TechniqueRows::empty() const noexcept {
@@ -184,14 +193,19 @@ void TechniqueRows::text(Row row, std::string content, Point origin, double size
 void TechniqueRows::sign(Row row, Glyph glyph, double centre, const MarkPlace& place, Role role,
                          double scale, double lift) {
     const BoundingBox& box = font_.metrics(glyph).box;
+    const double half = box.width() * scale / 2;
+    const double height = lift + box.height() * scale;
+    // A strum moves aside for the pick stroke it goes with, an articulation is
+    // over the others of its note, and a trill's frets are over its sign.
+    const bool alone = row != Row::Stroke && row != Row::Articulation && row != Row::Ornament;
+    const double over = alone ? stepOver(row, centre - half, centre + half, height) : 0.0;
     GlyphItem item;
     item.origin = {centre - (box.southWest.x + box.northEast.x) * scale / 2,
-                   -lift + box.southWest.y * scale};
+                   -over - lift + box.southWest.y * scale};
     item.scale = scale;
     item.glyph = glyph;
     ink(row).glyphs.push_back(tagged(item, place, role));
-    const double half = box.width() * scale / 2;
-    reserve(row, centre - half, centre + half, lift + box.height() * scale);
+    reserve(row, centre - half, centre + half, over + height, over);
 }
 
 void TechniqueRows::extend(Run& run, const MarkPlace& place) {
@@ -262,9 +276,11 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     if (marks.strum != core::Strum::None && !strummed) {
         std::string word = "rasg.";
         const double half = textWidth(word, kLabelSize, TextFace::Italic) / 2;
-        text(Row::Rasgueado, std::move(word), {place.centre, -kBaseline}, kLabelSize, place,
+        const double over =
+            stepOver(Row::Rasgueado, place.centre - half, place.centre + half, kRunHeight);
+        text(Row::Rasgueado, std::move(word), {place.centre, -over - kBaseline}, kLabelSize, place,
              TextAlign::Centre, TextFace::Italic);
-        reserve(Row::Rasgueado, place.centre - half, place.centre + half, kRunHeight);
+        reserve(Row::Rasgueado, place.centre - half, place.centre + half, over + kRunHeight, over);
     }
     const double aside = picked && strummed ? 0.75 : 0.0;
     if (picked) {
@@ -304,9 +320,10 @@ void TechniqueRows::bend(int cents, const MarkPlace& place) {
 void TechniqueRows::words(Row row, std::string content, const MarkPlace& place) {
     const double left = std::max(0.0, place.centre - kWordsBefore);
     const double width = textWidth(content, kLabelSize, TextFace::Italic);
-    text(row, std::move(content), {left, -kBaseline}, kLabelSize, place, TextAlign::Left,
+    const double over = stepOver(row, left, left + width, kRunHeight);
+    text(row, std::move(content), {left, -over - kBaseline}, kLabelSize, place, TextAlign::Left,
          TextFace::Italic);
-    reserve(row, left, left + width, kRunHeight);
+    reserve(row, left, left + width, over + kRunHeight, over);
 }
 
 // "w/bar" and the wave of a vibrato made with it, in the bar's row: its depth

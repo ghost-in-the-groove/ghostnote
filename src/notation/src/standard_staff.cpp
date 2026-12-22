@@ -754,6 +754,7 @@ private:
                 *this, static_cast<std::uint8_t>(chords_[group.first].voice + 1));
             tuplet(group);
         }
+        outerArticulations();
         fingerings();
         slurs();
         centreMeasureRests(start, barline);
@@ -2580,24 +2581,98 @@ private:
         }
     }
 
+    // What the notes of a chord carry between them.
+    struct Articulations {
+        bool staccato = false;
+        bool staccatissimo = false;
+        bool tenuto = false;
+        core::Accent accent = core::Accent::None;
+
+        [[nodiscard]] bool none() const {
+            return !staccato && !staccatissimo && !tenuto && accent == core::Accent::None;
+        }
+    };
+
+    static Articulations articulationsOf(const Chord& chord) {
+        Articulations found;
+        for (const Head& head : chord.heads) {
+            found.staccato = found.staccato || head.note->effects.staccato;
+            found.staccatissimo = found.staccatissimo || head.note->effects.staccatissimo;
+            found.tenuto = found.tenuto || head.note->effects.tenuto;
+            found.accent = std::max(found.accent, head.note->effects.accent);
+        }
+        return found;
+    }
+
+    // The articulations of two voices, once their beams and tuplets are drawn:
+    // outside the staff and the ink, on the side of the voice's stems, since the
+    // other voice is on that of its noteheads (ADR-0478). A dot alone goes on
+    // the stem, the others over the notehead.
+    void outerArticulations() {
+        if (voiceCount_ < 2) {
+            return;
+        }
+        for (Chord& chord : chords_) {
+            if (chord.rest || chord.heads.empty()) {
+                continue;
+            }
+            const Articulations found = articulationsOf(chord);
+            if (found.none()) {
+                continue;
+            }
+            const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
+            const bool above = chord.stemUp;
+            std::array<Glyph, 3> marks{};
+            std::size_t count = 0;
+            if (found.staccatissimo) {
+                marks[count++] =
+                    above ? Glyph::ArticStaccatissimoAbove : Glyph::ArticStaccatissimoBelow;
+            } else if (found.staccato) {
+                marks[count++] = above ? Glyph::ArticStaccatoAbove : Glyph::ArticStaccatoBelow;
+            }
+            if (found.tenuto) {
+                marks[count++] = above ? Glyph::ArticTenutoAbove : Glyph::ArticTenutoBelow;
+            }
+            if (found.accent == core::Accent::Marcato) {
+                marks[count++] = above ? Glyph::ArticMarcatoAbove : Glyph::ArticMarcatoBelow;
+            } else if (found.accent != core::Accent::None) {
+                marks[count++] = above ? Glyph::ArticAccentAbove : Glyph::ArticAccentBelow;
+            }
+            const bool dotAlone = count == 1 && (found.staccato || found.staccatissimo) &&
+                                  hasStem(chord.duration.value());
+            const double middle =
+                dotAlone ? chord.stemX : chord.x + (chord.headLeft + chord.headRight) / 2;
+            double half = 0.0;
+            for (std::size_t i = 0; i < count; ++i) {
+                half = std::max(half, metrics(marks[i]).box.width() / 2);
+            }
+            const Extents ink = inkBetween(middle - half, middle + half);
+            double edge = above ? std::min({ink.top, chord.inkTop, yOf(0)}) - kArticulationGap
+                                : std::max({ink.bottom, chord.inkBottom, yOf(2 * kMiddleStep)}) +
+                                      kArticulationGap;
+            for (std::size_t i = 0; i < count; ++i) {
+                const BoundingBox& box = metrics(marks[i]).box;
+                glyph(marks[i], middle - (box.southWest.x + box.northEast.x) / 2,
+                      edge + (above ? box.southWest.y : box.northEast.y), Role::Articulation);
+                edge += (above ? -1.0 : 1.0) * (box.height() + kArticulationGap);
+            }
+            if (above) {
+                chord.inkTop = edge + kArticulationGap;
+            } else {
+                chord.inkBottom = edge - kArticulationGap;
+            }
+        }
+    }
+
     // Staccato, tenuto and accents on the notehead side of the chord: the
     // staccato dot nearest, or the staccatissimo wedge in its place (ADR-0094),
     // the tenuto line beyond it (both: portato, ADR-0088), each in a space
     // when inside the staff, the accent outside.
     void articulations(Chord& chord) {
-        if (chord.rest || chord.heads.empty()) {
-            return;
+        if (chord.rest || chord.heads.empty() || voiceCount_ > 1) {
+            return; // of two voices: outerArticulations()
         }
-        bool staccato = false;
-        bool staccatissimo = false;
-        bool tenuto = false;
-        core::Accent accent = core::Accent::None;
-        for (const Head& head : chord.heads) {
-            staccato = staccato || head.note->effects.staccato;
-            staccatissimo = staccatissimo || head.note->effects.staccatissimo;
-            tenuto = tenuto || head.note->effects.tenuto;
-            accent = std::max(accent, head.note->effects.accent);
-        }
+        const auto [staccato, staccatissimo, tenuto, accent] = articulationsOf(chord);
         if (!staccato && !staccatissimo && !tenuto && accent == core::Accent::None) {
             return;
         }

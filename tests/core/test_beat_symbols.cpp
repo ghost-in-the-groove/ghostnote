@@ -5,11 +5,13 @@
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <utility>
@@ -33,8 +35,26 @@ Song guitarSong() {
     Staff& staff = song.track(0).staff(0);
     staff.measure(0).voices[0].beats = {
         Beat{.duration = kQuarter, .notes = {staff.frettedNote(3, 7), staff.frettedNote(2, 7)}},
-        Beat{.duration = kQuarter}};
+        Beat{.duration = kQuarter}, Beat{.duration = kQuarter}, Beat{.duration = kQuarter}};
     return song;
+}
+
+// A stroke on the snare drum and three rests.
+Song drumSong() {
+    Song song = songOf("drum-kit");
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = kQuarter, .notes = {Note{.pitch = Pitch::fromMidi(38)}}},
+        Beat{.duration = kQuarter}, Beat{.duration = kQuarter}, Beat{.duration = kQuarter}};
+    return song;
+}
+
+// The caret on it: a drum's string is the place of its piece.
+Caret onSnare() {
+    const Note snare{.pitch = Pitch::fromMidi(38)};
+    const auto pieces = drumPieces();
+    const auto found = std::ranges::find(pieces, drumLaneKey(snare), &DrumPiece::key);
+    REQUIRE(found != pieces.end());
+    return {.string = static_cast<int>(found - pieces.begin()) + 1};
 }
 
 void run(Document& doc, Entry entry) {
@@ -76,14 +96,12 @@ TEST_CASE("Strum: a time not set is that of its movement", "[core][effects]") {
 }
 
 TEST_CASE("Sticking: the hand of a drum stroke, on drums alone", "[core][entry][effects]") {
-    Song song = songOf("drum-kit");
-    song.track(0).staff(0).measure(0).voices[0].beats = {
-        Beat{.duration = kQuarter, .notes = {Note{.pitch = Pitch::fromMidi(38)}}}};
-    Document doc(std::move(song));
-    run(doc, setSticking(doc.song(), Caret{}, Sticking::Left));
-    CHECK(noteEffectsAt(doc.song(), Caret{}).sticking == Sticking::Left);
+    Document doc(drumSong());
+    const Caret snare = onSnare();
+    run(doc, setSticking(doc.song(), snare, Sticking::Left));
+    CHECK(noteEffectsAt(doc.song(), snare).sticking == Sticking::Left);
     doc.undo();
-    CHECK(noteEffectsAt(doc.song(), Caret{}).sticking == Sticking::None);
+    CHECK(noteEffectsAt(doc.song(), snare).sticking == Sticking::None);
 
     const Song guitar = guitarSong();
     const Entry refused = setSticking(guitar, Caret{.string = 3}, Sticking::Right);
@@ -92,20 +110,18 @@ TEST_CASE("Sticking: the hand of a drum stroke, on drums alone", "[core][entry][
 }
 
 TEST_CASE("Grace notes: a flam and a drag take the place of those before", "[core][entry]") {
-    Song song = songOf("drum-kit");
-    song.track(0).staff(0).measure(0).voices[0].beats = {
-        Beat{.duration = kQuarter, .notes = {Note{.pitch = Pitch::fromMidi(38)}}}};
-    Document doc(std::move(song));
+    Document doc(drumSong());
+    const Caret snare = onSnare();
     const Duration eighth(NoteValue::Eighth);
     const auto graces = [&doc]() -> const std::vector<Grace>& {
         return doc.song().track(0).staff(0).measure(0).voices[0].beats[0].graces;
     };
-    run(doc, setGraceNotes(doc.song(), Caret{}, 1, 0, eighth, false));
+    run(doc, setGraceNotes(doc.song(), snare, 1, 0, eighth, false));
     REQUIRE(graces().size() == 1);
     CHECK(graces()[0].notes.at(0).pitch.midiNumber() == 38);
-    run(doc, setGraceNotes(doc.song(), Caret{}, 2, 0, eighth, false));
+    run(doc, setGraceNotes(doc.song(), snare, 2, 0, eighth, false));
     CHECK(graces().size() == 2);
-    CHECK(setGraceNotes(doc.song(), Caret{}, 2, 0, eighth, false).command == nullptr);
+    CHECK(setGraceNotes(doc.song(), snare, 2, 0, eighth, false).command == nullptr);
     doc.undo();
     CHECK(graces().size() == 1);
 }

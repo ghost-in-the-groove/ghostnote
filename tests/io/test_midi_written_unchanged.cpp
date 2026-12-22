@@ -83,11 +83,13 @@ TEST_CASE("The MIDI file written as it sounds does not change without a channel 
     // Made before ADR-0445 (techniques as General MIDI programs), except the
     // three files that have palm mutes, harmonics or dead notes, which gained the
     // program changes (and nothing else) and were made again.
+    // The four with strums were made again when strums took the time their file
+    // says (ADR-0478).
     const Golden goldens[] = {
-        {"band.gp", false, 195289043667398201ULL},
+        {"band.gp", false, 110940445240381265ULL},
         {"guitar-techniques.gp", false, 779071120523666695ULL},
-        {"techniques.gp5", false, 10244193127764156739ULL},
-        {"rasgueado.gp", false, 9428476836252828314ULL},
+        {"techniques.gp5", false, 5875387647136169367ULL},
+        {"rasgueado.gp", false, 18036147199430831992ULL},
         {"fermatas.gp", false, 17714982237302542164ULL},
         {"dal-segno.gp5", false, 16437325633211564400ULL},
         {"double-coda.gp", false, 12422685519106116311ULL},
@@ -95,7 +97,7 @@ TEST_CASE("The MIDI file written as it sounds does not change without a channel 
         {"simile.gp", false, 14609626400709616345ULL},
         {"slurs.gp", false, 10229600967435405378ULL},
         {"whammy-bar.gp", false, 9976518392767987050ULL},
-        {"piano.gp5", false, 9376064237956416236ULL},
+        {"piano.gp5", false, 12004919216558222695ULL},
         {"quartet.gp4", false, 10614423260279818505ULL},
         {"sound-change.gp", false, 18132270438670115044ULL},
     };

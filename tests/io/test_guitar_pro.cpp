@@ -754,7 +754,7 @@ TEST_CASE("Guitar Pro: a tapped note taps its beat", "[io][guitarpro]") {
     CHECK(read[0].effects.bassTechnique == core::BassTechnique::Tap);
     CHECK(read[0].notes.at(0).position == core::FretPosition{.string = 1, .fret = 12});
     CHECK(read[1].effects.bassTechnique == core::BassTechnique::None);
-    CHECK(read[2].effects.bassTechnique == core::BassTechnique::Tap);
+    CHECK(read[2].effects.bassTechnique == core::BassTechnique::LeftTap);
     CHECK(read[3].effects.bassTechnique == core::BassTechnique::None);
 }
 

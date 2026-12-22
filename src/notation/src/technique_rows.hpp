@@ -104,8 +104,9 @@ public:
     void sign(Row row, Glyph glyph, double centre, const MarkPlace& place, Role role,
               double scale = 1.0, double lift = 0.2);
 
-    /// Keeps room in `row` between `left` and `right` for ink `height` high.
-    void reserve(Row row, double left, double right, double height);
+    /// Keeps room in `row` between `left` and `right` for ink `height` high,
+    /// starting `bottom` over the bottom of the row.
+    void reserve(Row row, double left, double right, double height, double bottom = 0.0);
     /// What `row` draws, its y from the bottom of the row.
     [[nodiscard]] DisplayList& ink(Row row) { return items_[static_cast<std::size_t>(row)]; }
 
@@ -125,6 +126,7 @@ private:
         double left = 0.0;
         double right = 0.0;
         double height = 0.0;
+        double bottom = 0.0; // over the row's own, where it went over another
     };
 
     struct Run {
@@ -149,6 +151,10 @@ private:
     void whammy(const core::BendCurve& curve, const MarkPlace& place);
     void tremolo(int strokes, const MarkPlace& place);
     void barVibrato(core::Vibrato vibrato, const MarkPlace& place);
+    // How far over the bottom of `row` a mark `height` high goes so as not to
+    // meet the one of the column before: over it, or on the row once more where
+    // that one went over another. Rows with one mark a column.
+    [[nodiscard]] double stepOver(Row row, double left, double right, double height) const;
     // Italic words from a little left of the column's centre.
     void words(Row row, std::string content, const MarkPlace& place);
     void text(Row row, std::string content, Point origin, double size, const MarkPlace& place,

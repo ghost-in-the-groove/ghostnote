@@ -80,7 +80,7 @@ stdout = '"start":0\.8,"end":1,"key":49,"velocity":80,"struck":false}.*{"time":0
 [[case]]
 name = 'sequence_strums'
 run = 'sequence {corpus}/gp/techniques.gp5 --events'
-stdout = ' +10\.950 on   track 0  key  68 velocity  96\n +10\.960 on   track 0  key  64 velocity  96\n +10\.970 on   track 0  key  59 velocity  96\n.*\n +12\.637 off  track 0  key  71 velocity   0\n +12\.637 on   track 0  key  71 velocity  96\n.*\n +13\.012 pitch  track 0  key  71 cents   -31 glide 0\.000\n'
+stdout = ' +10\.950 on   track 0  key  68 velocity  96\n +10\.997 on   track 0  key  64 velocity  96\n +11\.044 on   track 0  key  59 velocity  96\n.*\n +12\.637 off  track 0  key  71 velocity   0\n +12\.637 on   track 0  key  71 velocity  96\n.*\n +13\.012 pitch  track 0  key  71 cents   -31 glide 0\.000\n'
 
 [[case]]
 name = 'render_audio_touches'

@@ -376,6 +376,8 @@ TEST_CASE("symbol palette: a chord's strum is dragged to last and to end on the 
     const double unit = graph->width() / 300;
     const double tick = 134.0 / spread().value(QStringLiteral("most")).toDouble();
     const QPointF from = graph->mapToScene({(150 - 60 * tick) * unit, 22 * unit});
+    REQUIRE(from.y() > test.at("symbolList")->mapToScene({}).y());
+    REQUIRE(from.y() < test.at("symbolInfo")->mapToScene({}).y());
     test.mouse(QEvent::MouseButtonPress, from);
     test.mouse(QEvent::MouseMove, from + QPointF(20 * unit, 0));
     test.mouse(QEvent::MouseMove, from + QPointF(120 * tick * unit, 0));

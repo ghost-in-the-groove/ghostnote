@@ -43,7 +43,7 @@ name = 'font'
 run = '--json font'
 json_has = [
   '{"name":"Bravura","version":"1.482"}',
-  '{"described":150,"missing":[],"defaults":{"staffLineThickness":0.13,"stemThickness":0.12}}',
+  '{"described":159,"missing":[],"defaults":{"staffLineThickness":0.13,"stemThickness":0.12}}',
 ]
 
 [[case]]

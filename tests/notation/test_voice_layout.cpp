@@ -260,3 +260,43 @@ TEST_CASE("Voices: DisplayList tags note and beam items with voice ownership and
     CHECK(std::ranges::any_of(pages.front().texts,
                               [](const ghostnote::notation::TextItem& t) { return t.voice == 2; }));
 }
+
+TEST_CASE("Voices: the articulations of two voices go outside, on the side of their stems",
+          "[notation][voices]") {
+    const auto marked = [](Beat made, ghostnote::core::NoteEffects effects) {
+        for (Note& note : made.notes) {
+            note.effects = effects;
+        }
+        return made;
+    };
+    const auto of = [](const DisplayList& list, Glyph glyph) {
+        const auto found = std::ranges::find(list.glyphs, glyph, &GlyphItem::glyph);
+        REQUIRE(found != list.glyphs.end());
+        return *found;
+    };
+    const ghostnote::core::NoteEffects dot{.staccato = true};
+    const ghostnote::core::NoteEffects accent{.accent = ghostnote::core::Accent::Accent};
+    const Song song = twoVoices({marked(beat({"D5"}), dot), marked(beat({"D5"}), accent)},
+                                {marked(beat({"C5"}), dot), marked(beat({"C5"}), accent)});
+    const DisplayList list = laid(song);
+    const GlyphItem above = of(list, Glyph::ArticStaccatoAbove);
+    const GlyphItem below = of(list, Glyph::ArticStaccatoBelow);
+    CHECK(above.origin.y < 0.0);
+    CHECK(below.origin.y > 4.0);
+    CHECK(of(list, Glyph::ArticAccentAbove).origin.y < 0.0);
+    CHECK(of(list, Glyph::ArticAccentBelow).origin.y > 4.0);
+    // A dot alone is on its stem.
+    const auto x = stems(list);
+    REQUIRE(x.size() == 4);
+    CHECK_THAT(above.origin.x + width(Glyph::ArticStaccatoAbove) / 2, WithinAbs(x[0], 0.05));
+    CHECK(clean(song));
+
+    // Over the beam and its tuplet's number.
+    const auto triplet = [&](std::string_view name) {
+        Beat made = marked(beat({name}), accent);
+        made.duration = Duration(NoteValue::Eighth, 0, ghostnote::core::Tuplet(3, 2));
+        return made;
+    };
+    CHECK(clean(twoVoices({triplet("B4"), triplet("C5"), triplet("E5")},
+                          {triplet("A4"), triplet("B4"), triplet("D5")})));
+}

@@ -258,7 +258,10 @@ TEST_CASE("Beat symbols: what joins two notes stops at the line of a strum betwe
         {.beat = {.pickScrape = PickScrape::Down}},
     };
     for (const auto& at : cases) {
-        const DisplayList list = guitar({chord(at.beat, at.first), chord(strummed, at.second)});
+        INFO("case " << &at - cases);
+        Beat held = chord(at.beat, at.first); // with room for a wave on its strings
+        held.duration = Duration(NoteValue::Half);
+        const DisplayList list = guitar({held, chord(strummed, at.second)});
         const auto strum = std::ranges::find(list.polygons, Role::Arpeggio,
                                              &ghostnote::notation::PolygonItem::role);
         REQUIRE(strum != list.polygons.end());
@@ -267,12 +270,38 @@ TEST_CASE("Beat symbols: what joins two notes stops at the line of a strum betwe
             edge = std::min(edge, point.x);
         }
         for (const auto& curve : list.curves) {
+            INFO(ghostnote::notation::roleName(curve.role)
+                 << " from " << curve.from.x << " to " << curve.to.x << ", the line at " << edge);
             CHECK((curve.role == Role::Arpeggio || curve.to.x <= edge));
         }
         for (const auto& line : list.lines) {
             CHECK((line.role != Role::Slide || line.to.x <= edge));
         }
     }
+}
+
+TEST_CASE("Beat symbols: a mark goes over the one of the note before when they would meet",
+          "[notation][symbols][tab]") {
+    const auto four = [](BeatEffects effects) {
+        std::vector<Beat> beats(4, fretted(5, effects));
+        for (Beat& beat : beats) {
+            beat.duration = Duration(NoteValue::SixtyFourth);
+        }
+        return guitar(std::move(beats));
+    };
+    const DisplayList list = four({.fermata = ghostnote::core::Fermata::Normal});
+    const auto held = each(list, Glyph::FermataAbove);
+    REQUIRE(held.size() == 4);
+    // Two rows of them, turn and turn about.
+    const BoundingBox& box = bravura().metrics(Glyph::FermataAbove).box;
+    CHECK(held[1].origin.y <= held[0].origin.y - box.height());
+    CHECK(held[2].origin.y == held[0].origin.y);
+    CHECK(held[3].origin.y == held[1].origin.y);
+    // So do words.
+    const DisplayList plucked = four({.pizzicato = Pizzicato::Arco});
+    const auto words = saying(plucked, "arco");
+    REQUIRE(words.size() == 4);
+    CHECK(words[1].origin.y < words[0].origin.y);
 }
 
 TEST_CASE("Beat symbols: a rasgueado is written with its name", "[notation][symbols]") {

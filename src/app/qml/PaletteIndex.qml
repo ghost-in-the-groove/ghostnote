@@ -162,4 +162,19 @@ Rectangle {
             }
         }
     }
+
+    // There is more to the right.
+    Rectangle {
+        x: strip.x + strip.width - width
+        y: strip.y
+        width: Theme.scaled(32)
+        height: strip.height
+        visible: root.narrow && !strip.atXEnd
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+
+            GradientStop { position: 0; color: Qt.alpha(root.color, 0) }
+            GradientStop { position: 1; color: root.color }
+        }
+    }
 }

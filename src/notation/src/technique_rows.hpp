@@ -32,8 +32,11 @@ enum class Row : std::uint8_t {
     PalmMute,
     LetRing,
     Harmonic,
+    Fade,
     Bass,
     Stroke,
+    Golpe,
+    Bow, ///< "pizz." and "arco"
     Wah,
     Tremolo,
     Fermata
@@ -81,7 +84,9 @@ public:
     void bend(int cents, const MarkPlace& place);
 
     /// The wave of a vibrato over the staff.
-    void vibrato(core::Vibrato vibrato, const MarkPlace& place);
+    void vibrato(core::Vibrato vibrato, const MarkPlace& place) {
+        wave(Row::Vibrato, vibrato, place.centre, Role::Vibrato, place);
+    }
 
     /// The sign of a trill, a mordent or a turn with `frets`, the other notes',
     /// over it when there are any; a trill waves on to where its note ends.
@@ -135,11 +140,15 @@ private:
     };
 
     static void extend(Run& run, const MarkPlace& place);
+    void wave(Row row, core::Vibrato vibrato, double start, Role role, const MarkPlace& place);
     void closePalmMute(bool cut, double end);
     void closeLetRing(bool cut, double end);
     void settleTrill(double limit);
     void whammy(const core::BendCurve& curve, const MarkPlace& place);
     void tremolo(int strokes, const MarkPlace& place);
+    void barVibrato(core::Vibrato vibrato, const MarkPlace& place);
+    // Italic words from a little left of the column's centre.
+    void words(Row row, std::string content, const MarkPlace& place);
     void text(Row row, std::string content, Point origin, double size, const MarkPlace& place,
               TextAlign align = TextAlign::Centre, TextFace face = TextFace::Bold);
     // How high the row over `spans` has to start; then the skyline takes it.

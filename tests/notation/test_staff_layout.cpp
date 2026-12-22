@@ -1083,14 +1083,15 @@ TEST_CASE("Staff layout: a keyboard's strummed chord is rolled with an arpeggio 
         CHECK_THAT(lowest, WithinAbs(head[0].origin.y + 1.0, 1e-9));
     }
 
-    SECTION("a fretted instrument keeps its strum arrows") {
+    SECTION("a fretted instrument's brush is straight, its arpeggio wavy") { // ADR-0478
+        Beat rolled = upwards;
+        rolled.effects.strumStyle = ghostnote::core::StrumStyle::Arpeggio;
         const DisplayList guitar =
-            layout(melody({upwards, downwards}, Part{.kind = InstrumentKind::Fretted}));
-        CHECK(std::ranges::none_of(
-            guitar.curves, [](const CurveItem& curve) { return curve.role == Role::Arpeggio; }));
-        const auto arrowsAbove = glyphs(guitar, Role::Stroke);
-        REQUIRE(arrowsAbove.size() == 2);
-        CHECK(arrowsAbove[0].glyph == Glyph::ArrowBlackDown);
-        CHECK(arrowsAbove[1].glyph == Glyph::ArrowBlackUp);
+            layout(melody({upwards, rolled}, Part{.kind = InstrumentKind::Fretted}));
+        const auto isArpeggio = [](const auto& item) { return item.role == Role::Arpeggio; };
+        CHECK(std::ranges::count_if(guitar.lines, isArpeggio) == 1);
+        CHECK(std::ranges::count_if(guitar.curves, isArpeggio) >= 4);
+        CHECK(std::ranges::count_if(guitar.polygons, isArpeggio) == 2); // both with a head
+        CHECK(glyphs(guitar, Role::Stroke).empty());
     }
 }

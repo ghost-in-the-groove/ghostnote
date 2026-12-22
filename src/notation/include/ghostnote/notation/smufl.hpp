@@ -188,9 +188,19 @@ enum class Glyph : std::uint8_t {
     FretboardFilledCircle,
     FretboardX,
     FretboardO,
+    // Marks within a beat and of the hands (ADR-0478)
+    DynamicSforzando1, ///< "sf"
+    DynamicSforzato,   ///< "sfz"
+    DynamicFortePiano,
+    BuzzRoll,
+    LeftHandTapping,
+    GuitarGolpe,
+    GuitarFadeIn,
+    GuitarFadeOut,
+    GuitarVolumeSwell,
 };
 
-inline constexpr std::size_t kGlyphCount = static_cast<std::size_t>(Glyph::FretboardO) + 1;
+inline constexpr std::size_t kGlyphCount = static_cast<std::size_t>(Glyph::GuitarVolumeSwell) + 1;
 
 /// The SMuFL name of a glyph ("noteheadBlack").
 [[nodiscard]] std::string_view glyphName(Glyph glyph) noexcept;

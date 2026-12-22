@@ -577,8 +577,52 @@ TEST_CASE("Tablature layout: vibrato and pick strokes above the staff", "[notati
     CHECK(strokes[0].origin.y < 0.0);
 }
 
+TEST_CASE("Tablature layout: a chord's strum is a line beside its numbers", "[notation][tab]") {
+    // ADR-0478: a brush is straight and an arpeggio wavy, both with an
+    // arrowhead at the string they end on, from over the highest string of the
+    // chord to under the lowest.
+    Beat plain = beatOf({fretted(5, 2), fretted(4, 2), fretted(3, 0)});
+    Beat down = plain;
+    down.effects.strum = ghostnote::core::Strum::Down;
+    Beat rolled = plain;
+    rolled.effects.strum = ghostnote::core::Strum::Up;
+    rolled.effects.strumStyle = ghostnote::core::StrumStyle::Arpeggio;
+    const DisplayList list = tab(guitar({{plain, down, rolled, plain}}));
+    CHECK(byRole(list.glyphs, Role::Stroke).empty());
+
+    const auto lines = byRole(list.lines, Role::Arpeggio);
+    const auto waves = byRole(list.curves, Role::Arpeggio);
+    const auto heads = byRole(list.polygons, Role::Arpeggio);
+    REQUIRE(lines.size() == 1);
+    REQUIRE(waves.size() >= 4);
+    REQUIRE(heads.size() == 2);
+    // The stroke down goes from the low strings to the high ones: up the page.
+    const auto tipOf = [](const PolygonItem& head) {
+        return head.points.back();
+    };
+    CHECK(tipOf(heads[0]).y < 2 * kLineSpace);
+    CHECK(tipOf(heads[1]).y > 4 * kLineSpace);
+    // Left of the chord's numbers and right of those before it.
+    const auto numbers = byRole(list.texts, Role::FretNumber);
+    REQUIRE(numbers.size() == 12);
+    const auto leftOf = [&](std::size_t first) {
+        double left = numbers[first].origin.x;
+        for (std::size_t i = first; i < first + 3; ++i) {
+            const double width =
+                textWidth(numbers[i].text, numbers[i].size, numbers[i].face);
+            left = std::min(left, numbers[i].origin.x - width / 2);
+        }
+        return left;
+    };
+    CHECK(tipOf(heads[0]).x < leftOf(3));
+    CHECK(tipOf(heads[0]).x > leftOf(0));
+    CHECK(tipOf(heads[1]).x < leftOf(6));
+    CHECK(tipOf(heads[1]).x > leftOf(3));
+}
+
 TEST_CASE("Tablature layout: strums and tremolo picking above the staff", "[notation][tab]") {
-    Beat downStrum = beatOf({fretted(3, 0), fretted(2, 1), fretted(1, 0)});
+    // A single note's strum, as a strumming pattern writes it.
+    Beat downStrum = play(3, 0);
     downStrum.effects.strum = ghostnote::core::Strum::Down;
     Beat upStrum = downStrum;
     upStrum.effects.strum = ghostnote::core::Strum::Up;

@@ -51,7 +51,8 @@ enum class Role : std::uint8_t {
     Navigation,    ///< segno and coda signs, "Fine", "To Coda" and jumps ("D.S. al Coda")
     Section,       ///< the name of a section of the song ("Chorus") and its box
     Brace,         ///< the brace joining the staves of a piano (a grand staff)
-    Arpeggio,      ///< the wavy line left of a rolled chord, and its arrowhead (ADR-0076)
+    Arpeggio,      ///< the line left of a chord spread over its strings, wavy or straight, and
+                   ///< its arrowhead (ADR-0076, ADR-0478)
     Hairpin,       ///< a crescendo or diminuendo wedge under a staff (ADR-0078)
     Chord,         ///< a chord symbol above a staff: its name and diagram (ADR-0080)
     BeatText,      ///< a beat's text above a staff: "let it ring", "ad lib." (ADR-0081)

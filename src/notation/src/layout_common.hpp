@@ -239,17 +239,27 @@ struct ColumnTechniques {
     core::HarmonicKind harmonic = core::HarmonicKind::None;
     core::BendCurve whammy{}; ///< the whammy bar, empty without it (ADR-0061)
     core::BassTechnique bass = core::BassTechnique::None;
+    // ADR-0478, from here on.
+    core::StrumStyle strumStyle = core::StrumStyle::Brush; ///< of `strum`
+    core::Fade fade = core::Fade::None;
+    core::PickScrape pickScrape = core::PickScrape::None;
+    core::Pizzicato pizzicato = core::Pizzicato::None;
+    core::Vibrato barVibrato = core::Vibrato::None;
+    bool golpe = false;
 
     [[nodiscard]] bool any() const noexcept {
         return palmMute || letRing || vibrato != core::Vibrato::None ||
                pickStroke != core::PickStroke::None || strum != core::Strum::None ||
                wah != core::Wah::None || tremoloStrokes > 0 ||
                harmonic != core::HarmonicKind::None || !whammy.isEmpty() ||
-               bass != core::BassTechnique::None;
+               bass != core::BassTechnique::None || fade != core::Fade::None ||
+               pickScrape != core::PickScrape::None || pizzicato != core::Pizzicato::None ||
+               barVibrato != core::Vibrato::None || golpe;
     }
 };
 
-/// Adds the marks of the notes of `beat` to `marks`.
+/// Adds the marks of the notes of `beat` to `marks`; of a rest, only those it
+/// can have.
 void addTechniques(ColumnTechniques& marks, const core::Beat& beat);
 
 /// The marks of the beats that start `measure`, in every voice: what a run
@@ -260,13 +270,18 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat);
 /// notes, three at most.
 [[nodiscard]] int tremoloStrokes(core::NoteValue speed) noexcept;
 
-/// The glyph of `strokes` tremolo slashes, 1 to 3.
+/// The slashes a buzz roll counts as: its "z" takes their place (ADR-0478).
+inline constexpr int kBuzzRoll = 4;
+/// The glyph of `strokes` tremolo slashes, 1 to 3, or kBuzzRoll.
 [[nodiscard]] Glyph tremoloGlyph(int strokes) noexcept;
 
 // ---- Dynamics -----------------------------------------------------------------------
 
 /// The mark of a dynamic ("mf": dynamicMF).
 [[nodiscard]] Glyph dynamicGlyph(core::Dynamic dynamic) noexcept;
+
+/// The mark of a stress ("sf"); there has to be one.
+[[nodiscard]] Glyph stressGlyph(core::Stress stress) noexcept;
 
 /// Makes `loudest` the loudest of itself and the notes of `beat` that are
 /// struck: tied notes only sustain.
@@ -292,6 +307,13 @@ public:
     /// time order.
     void strike(core::Dynamic dynamic, double centre, std::size_t measure);
 
+    /// A stress written on the notes at `centre` alone (ADR-0478), after the
+    /// dynamic struck there, if any: it changes none.
+    void stress(core::Stress stress, double centre, std::size_t measure) {
+        marks_.push_back(
+            Mark{.glyph = stressGlyph(stress), .centre = centre, .measure = measure});
+    }
+
     /// The hairpins of `measure`, measure m of the staff: wedges from the
     /// column of their first beat to the column after their last, or to
     /// `barline`; measures come in order (ADR-0078).
@@ -308,7 +330,7 @@ public:
 
 private:
     struct Mark {
-        core::Dynamic dynamic = core::Dynamic::MF;
+        Glyph glyph = Glyph::DynamicMF;
         double centre = 0.0;
         std::size_t measure = 0;
     };
@@ -592,6 +614,8 @@ enum class BarlineKind : std::uint8_t { Single, Double, Final, RepeatEnd };
 /// columns of all its staves together. The y of the staff's top line is 0.
 class StaffWriter {
 public:
+    static constexpr double kSpreadWidth = 0.6;
+
     StaffWriter(const EngravingFont& font, double height, std::size_t lines);
     virtual ~StaffWriter() = default;
     StaffWriter(const StaffWriter&) = delete;
@@ -726,6 +750,14 @@ protected:
     void curve(Point from, Point to, double height, double thickness, double endThickness,
                Role role);
     void polygon(std::vector<Point> points, Role role);
+
+    /// The mark of a chord spread over its strings (ADR-0076, ADR-0478), beside
+    /// it at `x`, from `top` to `bottom`: a straight line for a brush, a wavy
+    /// one for an arpeggio, with an arrowhead at the end the hand goes to.
+    /// `plainUp` leaves out the head of a wavy line going up, as piano music
+    /// writes it.
+    /// kSpreadWidth wide at its head.
+    void spread(double x, double top, double bottom, bool up, bool wavy, bool plainUp = false);
 
     [[nodiscard]] const GlyphMetrics& metrics(Glyph which) const { return font_.metrics(which); }
     [[nodiscard]] double widthOf(Glyph which) const { return metrics(which).box.width(); }

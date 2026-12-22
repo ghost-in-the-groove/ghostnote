@@ -245,6 +245,19 @@ void reserveFor(DisplayList& to, std::span<const DisplayList* const> from) {
     room(&DisplayList::polygons);
 }
 
+Glyph stressGlyph(core::Stress stress) noexcept {
+    switch (stress) {
+    case core::Stress::Sforzato:
+        return Glyph::DynamicSforzato;
+    case core::Stress::Fortepiano:
+        return Glyph::DynamicFortePiano;
+    case core::Stress::Sforzando:
+    case core::Stress::None:
+        break;
+    }
+    return Glyph::DynamicSforzando1;
+}
+
 Glyph dynamicGlyph(core::Dynamic dynamic) noexcept {
     switch (dynamic) {
     case core::Dynamic::PPP:
@@ -310,7 +323,7 @@ void DynamicMarks::strike(core::Dynamic dynamic, double centre, std::size_t meas
         known_ = true;
     }
     if (dynamic != current_) {
-        marks_.push_back(Mark{.dynamic = dynamic, .centre = centre, .measure = measure});
+        marks_.push_back(Mark{.glyph = dynamicGlyph(dynamic), .centre = centre, .measure = measure});
         current_ = dynamic;
     }
 }
@@ -392,7 +405,7 @@ void DynamicMarks::placeWedges(DisplayList& list, double middle, double end) {
         // Clear of the marks: a mark in the first half pushes the start right,
         // one in the second half pulls the end left.
         for (std::size_t i = 0; i < marks_.size(); ++i) {
-            const BoundingBox& box = font_.metrics(dynamicGlyph(marks_[i].dynamic)).box;
+            const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
             const double markLeft = origins_[i] + box.southWest.x;
             const double markRight = origins_[i] + box.northEast.x;
             if (markRight + kDynamicGap <= wedge.left || markLeft - kDynamicGap >= wedge.right) {
@@ -434,7 +447,7 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     }
     double ascent = 0.0;
     for (const Mark& mark : marks_) {
-        ascent = std::max(ascent, font_.metrics(dynamicGlyph(mark.dynamic)).box.northEast.y);
+        ascent = std::max(ascent, font_.metrics(mark.glyph).box.northEast.y);
     }
     // Wedges are centred on the middle of the letters of the marks.
     const double rise = font_.metrics(Glyph::DynamicMezzo).box.northEast.y / 2;
@@ -447,8 +460,8 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     origins_.clear();
     double right = -std::numeric_limits<double>::infinity();
     for (const Mark& mark : marks_) {
-        const BoundingBox& box = font_.metrics(dynamicGlyph(mark.dynamic)).box;
-        const double middle = font_.metrics(dynamicGlyph(mark.dynamic))
+        const BoundingBox& box = font_.metrics(mark.glyph).box;
+        const double middle = font_.metrics(mark.glyph)
                                   .anchor(Anchor::OpticalCenter)
                                   .value_or(Point{.x = (box.southWest.x + box.northEast.x) / 2})
                                   .x;
@@ -460,14 +473,14 @@ void DynamicMarks::place(DisplayList& list, double bottom, double staffHeight, d
     // start of the line, overlapping when there is no room at all.
     double limit = end;
     for (std::size_t i = marks_.size(); i-- > 0;) {
-        const BoundingBox& box = font_.metrics(dynamicGlyph(marks_[i].dynamic)).box;
+        const BoundingBox& box = font_.metrics(marks_[i].glyph).box;
         origins_[i] = std::max(std::min(origins_[i], limit - box.northEast.x), -box.southWest.x);
         limit = origins_[i] + box.southWest.x - kDynamicGap;
     }
     for (std::size_t i = 0; i < marks_.size(); ++i) {
         list.glyphs.push_back(GlyphItem{.origin = {origins_[i], baseline},
                                         .measure = static_cast<std::uint32_t>(marks_[i].measure),
-                                        .glyph = dynamicGlyph(marks_[i].dynamic),
+                                        .glyph = marks_[i].glyph,
                                         .role = Role::Dynamic});
     }
     placeWedges(list, baseline - rise, end);
@@ -483,10 +496,22 @@ int tremoloStrokes(core::NoteValue speed) noexcept {
 }
 
 Glyph tremoloGlyph(int strokes) noexcept {
+    if (strokes >= kBuzzRoll) {
+        return Glyph::BuzzRoll;
+    }
     return strokes >= 3 ? Glyph::Tremolo3 : strokes == 2 ? Glyph::Tremolo2 : Glyph::Tremolo1;
 }
 
 void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
+    if (beat.notes.empty()) { // the pedal's mark and the bow's, a rest's too
+        if (marks.wah == core::Wah::None) {
+            marks.wah = beat.effects.wah;
+        }
+        if (marks.pizzicato == core::Pizzicato::None) {
+            marks.pizzicato = beat.effects.pizzicato;
+        }
+        return;
+    }
     if (marks.whammy.isEmpty()) {
         marks.whammy = beat.effects.whammyBar;
     }
@@ -498,6 +523,7 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
     }
     if (beat.effects.strum != core::Strum::None) {
         marks.strum = beat.effects.strum;
+        marks.strumStyle = beat.effects.strumStyle;
     }
     if (beat.effects.wah != core::Wah::None) {
         marks.wah = beat.effects.wah;
@@ -506,6 +532,20 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat) {
         marks.tremoloStrokes =
             std::max(marks.tremoloStrokes, tremoloStrokes(*beat.effects.tremoloPicking));
     }
+    if (beat.effects.buzzRoll) {
+        marks.tremoloStrokes = kBuzzRoll;
+    }
+    if (beat.effects.fade != core::Fade::None) {
+        marks.fade = beat.effects.fade;
+    }
+    if (beat.effects.pickScrape != core::PickScrape::None) {
+        marks.pickScrape = beat.effects.pickScrape;
+    }
+    if (beat.effects.pizzicato != core::Pizzicato::None) {
+        marks.pizzicato = beat.effects.pizzicato;
+    }
+    marks.barVibrato = std::max(marks.barVibrato, beat.effects.barVibrato);
+    marks.golpe = marks.golpe || beat.effects.golpe;
     for (const core::Note& note : beat.notes) {
         const core::NoteEffects& effects = note.effects;
         marks.palmMute = marks.palmMute || effects.palmMute;
@@ -1381,6 +1421,48 @@ void StaffWriter::polygon(std::vector<Point> points, Role role) {
     item.measure = static_cast<std::uint32_t>(measure_);
     markVoice(voice_);
     list_.polygons.push_back(std::move(item));
+}
+
+void StaffWriter::spread(double x, double top, double bottom, bool up, bool wavy, bool plainUp) {
+    // Half waves kWave long whose control points stand kSwing off the line, so
+    // that it swings about a fifth of a space either side.
+    constexpr double kWave = 0.5;
+    constexpr double kSwing = 0.27;
+    constexpr double kWaveThickness = 0.12;
+    constexpr double kLineThickness = 0.2;
+    constexpr double kHead = 0.6;
+    constexpr double kLongHead = 1.0; // of a straight line's
+    const double tip = up ? top : bottom;
+    const bool headed = !(up && wavy && plainUp);
+    const double head = wavy ? kHead : kLongHead;
+    const double join = tip + (up ? 1.0 : -1.0) * (headed ? head * 0.75 : 0.0);
+    const double from = up ? join : top;
+    const double to = up ? bottom : join;
+    if (wavy) {
+        const int halves = std::max(2, static_cast<int>(std::lround((to - from) / kWave)));
+        const double length = (to - from) / halves;
+        for (int i = 0; i < halves; ++i) {
+            const double y = from + length * i;
+            const double swing = i % 2 == 0 ? kSwing : -kSwing;
+            list_.curves.push_back(CurveItem{.from = {x, y},
+                                             .control1 = {x + swing, y + length / 3},
+                                             .control2 = {x + swing, y + length * 2 / 3},
+                                             .to = {x, y + length},
+                                             .thickness = kWaveThickness,
+                                             .endThickness = kWaveThickness,
+                                             .role = Role::Arpeggio,
+                                             .voice = currentVoice(),
+                                             .measure = static_cast<std::uint32_t>(measure_)});
+        }
+        markVoice(currentVoice());
+    } else {
+        line({x, from}, {x, to}, kLineThickness, Role::Arpeggio);
+    }
+    if (headed) {
+        const double half = kSpreadWidth / 2;
+        const double base = tip + (up ? head : -head);
+        polygon({{x - half, base}, {x + half, base}, {x, tip}}, Role::Arpeggio);
+    }
 }
 
 double StaffWriter::timeSignature(const core::TimeSignature& time, double x, double middle) {

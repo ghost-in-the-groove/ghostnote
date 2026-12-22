@@ -98,17 +98,15 @@ constexpr double kTrillGap = 0.5;     // between a trill and the ink it clears (
 constexpr double kTrillWaveGap = 0.2; // between a trill's "tr" and its wavy line
 constexpr double kTrillEndGap = 0.5;  // a wavy line ends before the next column
 
-// A rolled chord's wavy line (ADR-0076): half waves kArpeggioWave long whose
-// control points stand kArpeggioSwing off the line, so that it swings about
+// The hands of drum strokes, "R" and "L", under the staff (ADR-0478).
+constexpr double kStickSize = 1.5;
+constexpr double kStickGap = 0.45;
+
+// A rolled chord's wavy line (ADR-0076), StaffWriter::spread(): it goes about
 // 0.2 staff spaces either side, from half a space above the top notehead to
 // half a space below the bottom one.
 constexpr double kArpeggioGap = 0.25;   // between the line's room and the chord
-constexpr double kArpeggioWidth = 0.6;  // room the line and its arrowhead take
-constexpr double kArpeggioWave = 0.5;   // length of a half wave
-constexpr double kArpeggioSwing = 0.27; // control points off the line
-constexpr double kArpeggioThickness = 0.12;
 constexpr double kArpeggioOverhang = 0.5;  // beyond the outer noteheads' centres
-constexpr double kArpeggioArrow = 0.6;     // length of a downward roll's arrowhead
 constexpr double kArpeggioMinLength = 2.0; // a single note's line, centred on it
 constexpr double kGraceGap = 0.35;         // between grace notes, and before their chord
 // The small notes a bend goes to, after its chord (ADR-0476).
@@ -517,7 +515,8 @@ struct Column {
     double left = 0.0;
     double right = 0.0;
     double x = 0.0;
-    core::Strum roll = core::Strum::None; // a strum written as an arpeggio line
+    core::Strum roll = core::Strum::None; // a strum written with a line beside the chord
+    bool wavy = true;                     // that line, on a fretted staff (ADR-0478)
     double rollX = 0.0;                   // the line's centre, from the column's x
 };
 
@@ -539,7 +538,8 @@ public:
           percussion_(staff.clef() == Clef::Percussion ||
                       track.instrument().kind == core::InstrumentKind::Percussion),
           offset_(percussion_ ? 0 : track.instrument().writtenOffset), techniques_(techniques),
-          rolls_(!percussion_ && track.instrument().kind != core::InstrumentKind::Fretted),
+          rolls_(!percussion_ &&
+                 (techniques || track.instrument().kind != core::InstrumentKind::Fretted)),
           rows_(font, overStaff(drawings)), dynamics_(font),
           aboveRow_(font, staff.isFretted() && !percussion_, lowerStaff ? nullptr : &track),
           lyrics_(staff) {}
@@ -581,6 +581,9 @@ private:
         // Lyrics right under the notes, dynamics under them (ADR-0084).
         if (!lyrics_.empty()) {
             lyrics_.place(list_, inkBottom(), height(), width - defaults_.thinBarlineThickness);
+        }
+        if (!sticks_.empty()) {
+            placeSticks();
         }
         if (!dynamics_.empty()) {
             dynamics_.place(list_, inkBottom(), height(), width);
@@ -1297,22 +1300,33 @@ private:
         return true;
     }
 
+    // Whether the chord of `beat` is spread by a line beside it. On a fretted
+    // staff a rasgueado is written with its name and a single note's strum with
+    // its arrow over the staff (ADR-0478).
+    [[nodiscard]] bool rolled(const core::Beat& beat) const {
+        return beat.effects.strum != core::Strum::None &&
+               (!fretting_ || (beat.notes.size() > 1 &&
+                               beat.effects.strumStyle != core::StrumStyle::Rasgueado));
+    }
+
     // A strum of a keyboard or another instrument without frets is a rolled
     // chord: the column keeps room for its arpeggio line left of the ink of
-    // all its chords (ADR-0076).
+    // all its chords (ADR-0076). So does a fretted staff without a tablature
+    // for its strums and arpeggios (ADR-0478).
     void rollRoom(Column& column) const {
         for (const std::size_t c : column.chords) {
             const Chord& chord = chords_[c];
-            if (!chord.rest && chord.beat->effects.strum != core::Strum::None) {
+            if (!chord.rest && rolled(*chord.beat)) {
                 column.roll = chord.beat->effects.strum;
+                column.wavy = chord.beat->effects.strumStyle == core::StrumStyle::Arpeggio;
                 break;
             }
         }
         if (column.roll == core::Strum::None) {
             return;
         }
-        column.rollX = column.left - kArpeggioGap - kArpeggioWidth / 2;
-        column.left -= kArpeggioGap + kArpeggioWidth;
+        column.rollX = column.left - kArpeggioGap - kSpreadWidth / 2;
+        column.left -= kArpeggioGap + kSpreadWidth;
     }
 
     // The arpeggio line of a rolled column, from above its top notehead to
@@ -1336,30 +1350,8 @@ private:
             from -= grow;
             to += grow;
         }
-        const bool down = column.roll == core::Strum::Up;
-        const double waveEnd = down ? to - kArpeggioArrow * 0.75 : to;
-        const int halves =
-            std::max(2, static_cast<int>(std::lround((waveEnd - from) / kArpeggioWave)));
-        const double length = (waveEnd - from) / halves;
-        for (int i = 0; i < halves; ++i) {
-            const double y = from + length * i;
-            const double swing = i % 2 == 0 ? kArpeggioSwing : -kArpeggioSwing;
-            list_.curves.push_back(CurveItem{.from = {x, y},
-                                             .control1 = {x + swing, y + length / 3},
-                                             .control2 = {x + swing, y + length * 2 / 3},
-                                             .to = {x, y + length},
-                                             .thickness = kArpeggioThickness,
-                                             .endThickness = kArpeggioThickness,
-                                             .role = Role::Arpeggio,
-                                             .voice = currentVoice(),
-                                             .measure = static_cast<std::uint32_t>(measure_)});
-            markVoice(currentVoice());
-        }
-        if (down) {
-            const double half = kArpeggioWidth / 2;
-            polygon({{x - half, to - kArpeggioArrow}, {x + half, to - kArpeggioArrow}, {x, to}},
-                    Role::Arpeggio);
-        }
+        spread(x, from, to, column.roll == core::Strum::Down, !fretting_ || column.wavy,
+               !fretting_);
     }
 
     // Under an octave line the note is written one or two octaves nearer the
@@ -1603,6 +1595,9 @@ private:
 
     // The slashes of a chord's tremolo picking (ADR-0101), if any.
     [[nodiscard]] static std::optional<Glyph> tremoloOf(const Chord& chord) {
+        if (!chord.rest && chord.beat != nullptr && chord.beat->effects.buzzRoll) {
+            return Glyph::BuzzRoll;
+        }
         if (chord.rest || chord.beat == nullptr || !chord.beat->effects.tremoloPicking) {
             return std::nullopt;
         }
@@ -2887,14 +2882,10 @@ private:
         for (const Column& column : columns_) {
             ColumnTechniques marks;
             for (const std::size_t c : column.chords) {
-                if (!chords_[c].rest) {
-                    addTechniques(marks, *chords_[c].beat);
-                } else if (marks.wah == core::Wah::None) {
-                    marks.wah = chords_[c].beat->effects.wah; // the pedal's mark, a rest's too
-                }
+                addTechniques(marks, *chords_[c].beat);
             }
-            if (rolls_) {
-                marks.strum = core::Strum::None; // an arpeggio line instead of an arrow
+            if (column.roll != core::Strum::None) {
+                marks.strum = core::Strum::None; // a line beside the chord instead of an arrow
             }
             marks.tremoloStrokes = 0; // slashes through the stems instead (ADR-0101)
             const double end = nextColumnX(positions, column.start, barline) - kRunEndGap;
@@ -2930,20 +2921,68 @@ private:
         }
     }
 
-    // The dynamics of the measure's columns (ADR-0044).
+    // The dynamics of the measure's columns (ADR-0044) and their stresses, and
+    // the hands that play a drum staff's strokes (ADR-0478).
     void strikeDynamics() {
         const double centre = widthOf(Glyph::NoteheadBlack) / 2;
         for (const Column& column : columns_) {
             std::optional<core::Dynamic> loudest;
+            core::Stress stress = core::Stress::None;
             for (const std::size_t c : column.chords) {
                 if (!chords_[c].rest) {
                     addStruck(loudest, *chords_[c].beat);
+                    stress = std::max(stress, chords_[c].beat->effects.stress);
+                    if (percussion_) {
+                        stick(chords_[c], column.x + centre);
+                    }
                 }
             }
             if (loudest) {
                 dynamics_.strike(*loudest, column.x + centre, measure_);
             }
+            if (stress != core::Stress::None) {
+                dynamics_.stress(stress, column.x + centre, measure_);
+            }
         }
+    }
+
+    // Keeps the hands of a column's strokes, "R", "L" or "RL" for both at once,
+    // for the row under the staff.
+    void stick(const Chord& chord, double centre) {
+        std::string letters;
+        for (const Head& head : chord.heads) {
+            const core::Sticking hand = head.note->effects.sticking;
+            if (hand != core::Sticking::None) {
+                const char letter = hand == core::Sticking::Right ? 'R' : 'L';
+                if (!letters.contains(letter)) {
+                    letters += letter;
+                }
+            }
+        }
+        if (letters.empty()) {
+            return;
+        }
+        if (!sticks_.empty() && sticks_.back().centre == centre) { // another voice's
+            sticks_.back().letters += letters;
+            return;
+        }
+        sticks_.push_back({.letters = std::move(letters),
+                           .centre = centre,
+                           .measure = measure_,
+                           .voice = static_cast<std::uint8_t>(chord.voice + 1)});
+    }
+
+    // Those letters in one row under the lowest ink of the line.
+    void placeSticks() {
+        const double y = std::max(inkBottom(), height()) + kStickGap + capHeight(kStickSize);
+        const std::size_t here = measure_;
+        for (Stick& stick : sticks_) {
+            measure_ = stick.measure;
+            const ScopedVoice scopedVoice(*this, stick.voice);
+            text(std::move(stick.letters), {stick.centre, y}, kStickSize, Role::Fingering);
+        }
+        measure_ = here;
+        sticks_.clear();
     }
 
     // ---- Octave lines (ADR-0089) ----
@@ -3190,6 +3229,14 @@ private:
         }
     }
 
+    // The hands of a column's drum strokes, for the row under the line.
+    struct Stick {
+        std::string letters;
+        double centre = 0.0;
+        std::size_t measure = 0;
+        std::uint8_t voice = 0;
+    };
+
     struct TieStart {
         int step = 0;
         double right = 0.0; // after the notehead and its dots
@@ -3215,7 +3262,7 @@ private:
     bool percussion_;
     int offset_;
     bool techniques_;
-    bool rolls_; // strums are arpeggio lines (ADR-0076), not arrows above the staff
+    bool rolls_; // strums are lines beside their chords (ADR-0076, ADR-0478)
     TechniqueRows rows_;
     std::vector<int> reachesOf_; // of the bend being read
     DynamicMarks dynamics_;
@@ -3240,6 +3287,7 @@ private:
     std::vector<OctaveSpan> octaveSpans_; // of the measure being drawn
     std::vector<OctaveRun> octaveRuns_;   // of the line
     std::vector<PedalRun> pedalRuns_;     // of the line (ADR-0092)
+    std::vector<Stick> sticks_;           // of the line (ADR-0478)
     std::array<bool, core::Measure::kMaxVoices> voiceUp_{};
     std::vector<Chord> chords_;
     std::vector<Column> columns_;
@@ -3256,6 +3304,7 @@ double StandardWriter::header(std::size_t first) {
     lyrics_.start(first);
     octaveRuns_.clear();
     pedalRuns_.clear();
+    sticks_.clear();
     return headerAt(first);
 }
 

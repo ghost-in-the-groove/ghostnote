@@ -27,7 +27,7 @@ namespace ghostnote::notation {
 inline constexpr std::array kGuitarRoles{
     Role::Vibrato,      Role::Bend,     Role::Whammy,   Role::Slur,    Role::Slide,
     Role::Tie,          Role::Ornament, Role::PalmMute, Role::LetRing, Role::Harmonic,
-    Role::Articulation, Role::Stroke,   Role::Technique};
+    Role::Articulation, Role::Stroke,   Role::Arpeggio, Role::Technique};
 static_assert(std::ranges::all_of(kGuitarRoles,
                                   [](Role role) { return symbolKind(role).has_value(); }));
 

@@ -76,6 +76,7 @@ inline constexpr std::array<SymbolKind, kSymbolKindCount> kSymbolKinds = [] {
     case Role::Articulation:
         return SymbolKind::Articulation;
     case Role::Stroke:
+    case Role::Arpeggio:
     case Role::Technique:
         return SymbolKind::Stroke;
     default:

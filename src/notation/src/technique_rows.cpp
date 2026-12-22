@@ -69,6 +69,8 @@ constexpr double kWhammyLeast = 1.0;
 constexpr double kStrokeScale = 0.85; // of an arrow for the pick
 constexpr double kTremoloScale = 0.85;
 constexpr double kTremoloStem = 2.5;
+constexpr double kHandScale = 0.9; // of a tap with the fretting hand, a golpe and a fade
+constexpr double kWordsBefore = 0.6; // "pizz." starts this much before its column's centre
 
 template <class Item>
 Item& tagged(Item& item, const MarkPlace& place, Role role) {
@@ -223,7 +225,28 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     if (marks.harmonic != core::HarmonicKind::None) {
         harmonic(marks.harmonic, {}, place);
     }
-    if (marks.bass != core::BassTechnique::None) {
+    if (marks.barVibrato != core::Vibrato::None) {
+        barVibrato(marks.barVibrato, place);
+    }
+    if (marks.fade != core::Fade::None) {
+        sign(Row::Fade,
+             marks.fade == core::Fade::In    ? Glyph::GuitarFadeIn
+             : marks.fade == core::Fade::Out ? Glyph::GuitarFadeOut
+                                             : Glyph::GuitarVolumeSwell,
+             place.centre, place, Role::Technique, kHandScale);
+    }
+    if (marks.golpe) {
+        sign(Row::Golpe, Glyph::GuitarGolpe, place.centre, place, Role::Technique, kHandScale);
+    }
+    if (marks.pizzicato != core::Pizzicato::None) {
+        words(Row::Bow, marks.pizzicato == core::Pizzicato::Arco ? "arco" : "pizz.", place);
+    }
+    if (marks.pickScrape != core::PickScrape::None) { // where no string of its own shows it
+        words(Row::Bass, "p.s.", place);
+    }
+    if (marks.bass == core::BassTechnique::LeftTap) {
+        sign(Row::Bass, Glyph::LeftHandTapping, place.centre, place, Role::Technique, kHandScale);
+    } else if (marks.bass != core::BassTechnique::None) {
         static constexpr std::array<const char*, 4> kLetters{"", "T", "S", "P"};
         std::string letter = kLetters.at(static_cast<std::size_t>(marks.bass));
         const double half = textWidth(letter, kLabelSize) / 2;
@@ -234,7 +257,15 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     // A strum is an arrow the way the pick goes, as strumming patterns write
     // it; a pick stroke beside it moves aside.
     const bool picked = marks.pickStroke != core::PickStroke::None;
-    const bool strummed = marks.strum != core::Strum::None;
+    const bool strummed =
+        marks.strum != core::Strum::None && marks.strumStyle != core::StrumStyle::Rasgueado;
+    if (marks.strum != core::Strum::None && !strummed) {
+        std::string word = "rasg.";
+        const double half = textWidth(word, kLabelSize, TextFace::Italic) / 2;
+        text(Row::Golpe, std::move(word), {place.centre, -kBaseline}, kLabelSize, place,
+             TextAlign::Centre, TextFace::Italic);
+        reserve(Row::Golpe, place.centre - half, place.centre + half, kRunHeight);
+    }
     const double aside = picked && strummed ? 0.75 : 0.0;
     if (picked) {
         const bool down = marks.pickStroke == core::PickStroke::Down;
@@ -270,15 +301,35 @@ void TechniqueRows::bend(int cents, const MarkPlace& place) {
     reserve(Row::Bend, place.centre - half, place.centre + half, kRunHeight);
 }
 
-void TechniqueRows::vibrato(core::Vibrato vibrato, const MarkPlace& place) {
+void TechniqueRows::words(Row row, std::string content, const MarkPlace& place) {
+    const double left = std::max(0.0, place.centre - kWordsBefore);
+    const double width = textWidth(content, kLabelSize, TextFace::Italic);
+    text(row, std::move(content), {left, -kBaseline}, kLabelSize, place, TextAlign::Left,
+         TextFace::Italic);
+    reserve(row, left, left + width, kRunHeight);
+}
+
+// "w/bar" and the wave of a vibrato made with it, in the bar's row: its depth
+// is not written, as no file says it (ADR-0478).
+void TechniqueRows::barVibrato(core::Vibrato vibrato, const MarkPlace& place) {
+    const double name = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
+    const double left = std::max(0.0, place.centre - name - kWhammyNameGap);
+    text(Row::Whammy, "w/bar", {left, -kBaseline}, kWhammyNameSize, place, TextAlign::Left,
+         TextFace::Bold);
+    reserve(Row::Whammy, left, left + name, kRunHeight);
+    wave(Row::Whammy, vibrato, left + name + kWhammyNameGap + kWaveBefore, Role::Whammy, place);
+}
+
+void TechniqueRows::wave(Row row, core::Vibrato vibrato, double start, Role role,
+                         const MarkPlace& place) {
     const bool wide = vibrato == core::Vibrato::Wide;
-    const double from = place.centre - kWaveBefore;
+    const double from = start - kWaveBefore;
     const double to = std::max(place.end - kRunLift, from + kWaveLeast);
     CurveItem pen;
     pen.thickness = pen.endThickness = wide ? 0.27 : 0.23;
-    waveLine(ink(Row::Vibrato), {from, -kWaveMiddle}, {to, -kWaveMiddle}, wide ? 0.6 : 0.33,
-             wide ? 1.75 : 1.25, tagged(pen, place, Role::Vibrato));
-    reserve(Row::Vibrato, from, to, wide ? 1.75 : 1.45);
+    waveLine(ink(row), {from, -kWaveMiddle}, {to, -kWaveMiddle}, wide ? 0.6 : 0.33,
+             wide ? 1.75 : 1.25, tagged(pen, place, role));
+    reserve(row, from, to, wide ? 1.75 : 1.45);
 }
 
 void TechniqueRows::ornament(Glyph glyph, std::string frets, const MarkPlace& place) {
@@ -360,7 +411,7 @@ void TechniqueRows::harmonic(core::HarmonicKind kind, std::string node, const Ma
 // Tremolo picking: the slashes across a short stem, the picture a note's stem
 // gives them (ADR-0101), so that they do not read as dashes (ADR-0190).
 void TechniqueRows::tremolo(int strokes, const MarkPlace& place) {
-    const Glyph slashes = tremoloGlyph(strokes);
+    const Glyph slashes = tremoloGlyph(strokes); // or a buzz roll's "z"
     const BoundingBox& box = font_.metrics(slashes).box;
     const double middle = -kBaseline - kTremoloStem / 2;
     GlyphItem item;

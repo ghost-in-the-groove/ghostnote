@@ -90,6 +90,14 @@ constexpr double kArticulationGap = 0.3;  // between a staccato dot and an accen
 constexpr double kRowClear = 0.3;         // an arc on the top string may reach into the gap over it
 constexpr double kKnockoutPad = 0.08;     // round a knocked-out text, of its size, as renderers do
 constexpr double kArticulationLift = 0.1; // under the first of them
+constexpr double kSpreadGap = 0.35;       // between a strum's line and the numbers
+constexpr double kSpreadOver = 0.85;      // it goes past the lines of its strings
+constexpr double kScrapeGap = 0.35;       // between a number and the pick's scrape
+constexpr double kScrapeLeast = 1.5;
+constexpr double kScrapeMost = 4.0;
+constexpr double kScrapeLean = 0.55; // either side of the string
+constexpr double kScrapeSwing = 0.22;
+constexpr double kScrapePeriod = 0.62;
 constexpr double kPrebendGap = 0.25;      // between those marks and a prebend's line
 constexpr double kCaesuraTop = 1.0;       // a caesura's foot, under the top line
 
@@ -104,6 +112,7 @@ struct TabNote {
     std::string text;
     double size = kFretSize;
     double width = 0.0; // of the text
+    core::PickScrape scrape = core::PickScrape::None; // of its beat, on the beat's first note
 };
 
 // The fret numbers of a grace note, small, left of their column (ADR-0079).
@@ -119,6 +128,10 @@ struct TabColumn {
     std::vector<TabGrace> graces;         // in the order they are played
     std::vector<const core::Beat*> beats; // every beat starting here, rests included
     double breath = 0.0;                  // where a breath mark or a caesura starts, from x
+    // The strum or arpeggio drawn beside the numbers (ADR-0478), if any, and
+    // the middle of its line, from x.
+    const core::Beat* spread = nullptr;
+    double spreadX = 0.0;
     double x = 0.0;
 };
 
@@ -243,6 +256,9 @@ public:
                     }
                     if (std::optional<TabNote> tab = tabNote(note)) {
                         tab->voice = voiceNumber;
+                        if (&note == &beat.notes.front()) {
+                            tab->scrape = beat.effects.pickScrape;
+                        }
                         column.notes.push_back(std::move(*tab));
                         notes = true;
                     }
@@ -284,6 +300,9 @@ public:
                         if (std::optional<TabNote> tab = tabNote(note, kFretSize, &taken)) {
                             taken[static_cast<std::size_t>(tab->string)] = true;
                             tab->voice = voiceNumber;
+                            if (&note == &beat.notes.front()) {
+                                tab->scrape = beat.effects.pickScrape;
+                            }
                             column.notes.push_back(std::move(*tab));
                             notes = true;
                         }
@@ -334,6 +353,9 @@ public:
                     effects.slideOut == core::SlideOut::Upwards) {
                     right += kSlideOff + kSlideGap;
                 }
+                if (note.scrape != core::PickScrape::None) {
+                    right += kScrapeGap + kScrapeLeast;
+                }
                 if (!effects.bend.isEmpty()) {
                     const auto [pre, release] = bendShape(effects.bend);
                     right = std::max(right, centre + (pre ? 0.0 : half + kBendGap + kBendWidth) +
@@ -350,6 +372,11 @@ public:
                 edge = centre + grace->offset - half - kGraceGap;
             }
             item.left = edge + kGraceGap;
+            column.spread = spreadOf(column);
+            if (column.spread != nullptr) {
+                column.spreadX = item.left - kSpreadGap - kSpreadWidth / 2;
+                item.left -= kSpreadGap + kSpreadWidth;
+            }
             makeRoomForBreath(column, item);
             ink.push_back(item);
         }
@@ -421,7 +448,15 @@ public:
             for (const TabNote& note : column.notes) {
                 drawNote(note, centre);
             }
+            if (column.spread != nullptr) {
+                strumBeside(column);
+                marks.strum = core::Strum::None;
+            }
+            if (marks.pickScrape != core::PickScrape::None && scrape(column, centre, end)) {
+                marks.pickScrape = core::PickScrape::None;
+            }
             if (alone_) {
+                stresses(column.beats, centre);
                 articulations(column, place);
                 breath(column);
             }
@@ -436,6 +471,92 @@ public:
     }
 
 private:
+    // The beat of a column whose chord is spread over its strings with a line
+    // beside its numbers: a brush or an arpeggio of two notes or more. A single
+    // note's keeps its arrow over the staff, as a pattern of strums does.
+    [[nodiscard]] static const core::Beat* spreadOf(const TabColumn& column) {
+        const auto found = std::ranges::find_if(column.beats, [](const core::Beat* beat) {
+            return beat->notes.size() > 1 && beat->effects.strum != core::Strum::None &&
+                   beat->effects.strumStyle != core::StrumStyle::Rasgueado;
+        });
+        return found == column.beats.end() ? nullptr : *found;
+    }
+
+    // That line, from over the highest of its strings to under the lowest. A
+    // stroke down goes over the strings from the lowest up, and so does its
+    // arrow on the page.
+    void strumBeside(const TabColumn& column) {
+        int highest = core::Tuning::kMaxStrings;
+        int lowest = 1;
+        std::uint8_t voice = 0;
+        for (const TabNote& note : column.notes) {
+            if (std::ranges::any_of(column.spread->notes, [&note](const core::Note& other) {
+                    return &other == note.note;
+                })) {
+                highest = std::min(highest, note.string);
+                lowest = std::max(lowest, note.string);
+                voice = voice == 0 ? note.voice : voice;
+            }
+        }
+        if (highest > lowest) {
+            return;
+        }
+        const ScopedVoice scopedVoice(*this, voice);
+        const double x = column.x + column.spreadX;
+        const double top = kLineSpace * (highest - 1) - kSpreadOver;
+        const double bottom = kLineSpace * (lowest - 1) + kSpreadOver;
+        spread(x, top, bottom, column.spread->effects.strum == core::Strum::Down,
+               column.spread->effects.strumStyle == core::StrumStyle::Arpeggio);
+        if (top < 0.0) {
+            rows_.reserve(Row::Ink, x - kSpreadWidth / 2, x + kSpreadWidth / 2, -top - kRowClear);
+        }
+    }
+
+    // The edge of the pick along the string: a wave that leaves the number of
+    // the beat's first note and falls or rises across its string.
+    bool scrape(const TabColumn& column, double centre, double end) {
+        for (const TabNote& note : column.notes) {
+            const core::PickScrape way = note.scrape;
+            if (way == core::PickScrape::None) {
+                continue;
+            }
+            const ScopedVoice scopedVoice(*this, note.voice);
+            const double y = kLineSpace * (note.string - 1);
+            const double from = centre + note.width / 2 + kScrapeGap;
+            const double to = std::max(from + kScrapeLeast, std::min(end, from + kScrapeMost));
+            const double lean = way == core::PickScrape::Down ? kScrapeLean : -kScrapeLean;
+            clearString(from - 0.1, to + 0.1, y, Role::Technique);
+            CurveItem pen;
+            pen.thickness = pen.endThickness = kBendThickness;
+            pen.role = Role::Technique;
+            pen.voice = currentVoice();
+            pen.measure = static_cast<std::uint32_t>(measure_);
+            const std::size_t first = list_.curves.size();
+            waveLine(list_, {from, y}, {to, y}, kScrapeSwing, kScrapePeriod, pen);
+            // Leaning from `lean` over the string to as much under it.
+            const auto leaned = [&](Point& point) {
+                point.y += lean * (2.0 * (point.x - from) / (to - from) - 1.0);
+            };
+            for (std::size_t i = first; i < list_.curves.size(); ++i) {
+                CurveItem& piece = list_.curves[i];
+                for (Point* point : {&piece.from, &piece.control1, &piece.control2, &piece.to}) {
+                    leaned(*point);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    void stresses(std::span<const core::Beat* const> beats, double centre) {
+        for (const core::Beat* beat : beats) {
+            if (beat->effects.stress != core::Stress::None && !beat->notes.empty()) {
+                dynamics_.stress(beat->effects.stress, centre, measure_);
+                return;
+            }
+        }
+    }
+
     // The glyph of the break after a column, if any (ADR-0095).
     [[nodiscard]] static std::optional<Glyph> breathGlyph(const TabColumn& column) {
         for (const core::Beat* beat : column.beats) {

@@ -136,7 +136,7 @@ bool carries(const core::NoteEffects& note, const core::BeatEffects& beat,
     case SymbolKind::Bend:
         return !note.bend.isEmpty();
     case SymbolKind::Whammy:
-        return !beat.whammyBar.isEmpty();
+        return !beat.whammyBar.isEmpty() || beat.barVibrato != core::Vibrato::None;
     case SymbolKind::Legato:
         return note.legatoFromPrevious || beat.slur;
     case SymbolKind::Slide:
@@ -157,7 +157,9 @@ bool carries(const core::NoteEffects& note, const core::BeatEffects& beat,
     case SymbolKind::Stroke:
         return beat.pickStroke != core::PickStroke::None || beat.strum != core::Strum::None ||
                beat.tremoloPicking.has_value() || beat.bassTechnique != core::BassTechnique::None ||
-               beat.wah != core::Wah::None;
+               beat.wah != core::Wah::None || beat.fade != core::Fade::None || beat.golpe ||
+               beat.pickScrape != core::PickScrape::None || beat.buzzRoll ||
+               beat.pizzicato != core::Pizzicato::None;
     }
     return false;
 }
@@ -265,7 +267,10 @@ core::Entry removeSymbol(const core::Song& song, const core::Caret& caret, Symbo
                       [](NoteEffects& note, BeatEffects& /*beat*/) { note.bend = {}; });
     case SymbolKind::Whammy:
         return change(names::kChangeBeatEffects,
-                      [](NoteEffects& /*note*/, BeatEffects& beat) { beat.whammyBar = {}; });
+                      [](NoteEffects& /*note*/, BeatEffects& beat) {
+                          beat.whammyBar = {};
+                          beat.barVibrato = core::Vibrato::None;
+                      });
     case SymbolKind::Legato:
         return change(names::kChangeEffect, [](NoteEffects& note, BeatEffects& beat) {
             if (note.legatoFromPrevious) {
@@ -303,9 +308,16 @@ core::Entry removeSymbol(const core::Song& song, const core::Caret& caret, Symbo
         return change(names::kChangeBeatEffects, [](NoteEffects& /*note*/, BeatEffects& beat) {
             beat.pickStroke = core::PickStroke::None;
             beat.strum = core::Strum::None;
+            beat.strumStyle = core::StrumStyle::Brush;
+            beat.strumTiming = {};
             beat.tremoloPicking.reset();
             beat.bassTechnique = core::BassTechnique::None;
             beat.wah = core::Wah::None;
+            beat.fade = core::Fade::None;
+            beat.golpe = false;
+            beat.pickScrape = core::PickScrape::None;
+            beat.buzzRoll = false;
+            beat.pizzicato = core::Pizzicato::None;
         });
     case SymbolKind::PalmMute:
     case SymbolKind::LetRing:

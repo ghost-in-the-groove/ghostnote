@@ -141,6 +141,11 @@ Rectangle {
             readonly property bool looking: field.text.trim().length > 0
             property string unfolded
 
+            onLookingChanged: {
+                asked = -1;
+                flick.contentY = 0;
+            }
+
             // ---- What the pointer rests on ------------------------------------
             property PanelSymbolState shown: null
             property string shownForm

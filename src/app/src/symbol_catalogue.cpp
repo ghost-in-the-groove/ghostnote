@@ -1144,7 +1144,8 @@ QStringList wordsOf(const QString& text) {
     return plain(text).split(kBreaks, Qt::SkipEmptyParts);
 }
 
-// Whether the words are one letter apart: one wrong, missing or too many.
+// Whether the words are one slip apart: a letter wrong, missing or too many, or
+// two that changed places.
 bool nearly(const QString& a, const QString& b) {
     if (a.size() < 4 || std::abs(a.size() - b.size()) > 1) {
         return false;
@@ -1160,6 +1161,11 @@ bool nearly(const QString& a, const QString& b) {
         }
         if (++wrong > 1) {
             return false;
+        }
+        if (a.size() == b.size() && i + 1 < a.size() && a[i] == b[j + 1] && a[i + 1] == b[j]) {
+            i += 2;
+            j += 2;
+            continue;
         }
         i += a.size() >= b.size() ? 1 : 0;
         j += b.size() >= a.size() ? 1 : 0;
@@ -1257,7 +1263,7 @@ std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, co
     static const QRegularExpression kSlash(QStringLiteral("([a-z])/([a-z])"));
     asked.replace(kSlash, QStringLiteral("\\1 \\2"));
     asked = asked.simplified();
-    const auto found = [&among](const QString& looked, int amount) {
+    const auto found = [&among](const QString& looked, int amount, bool misspelt) {
         std::vector<SymbolFound> hits;
         QStringList words = looked.split(u' ', Qt::SkipEmptyParts);
         if (words.size() > 1) {
@@ -1284,7 +1290,7 @@ std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, co
                         } else if (candidate.startsWith(word) &&
                                    word.size() > (worth == kDoes ? 3 : 0)) {
                             score = worth;
-                        } else if (worth > kDoes && nearly(word, candidate)) {
+                        } else if (misspelt && worth > kDoes && nearly(word, candidate)) {
                             score = worth - 4.0;
                         }
                         if (score > best) {
@@ -1311,13 +1317,19 @@ std::vector<SymbolFound> SymbolSearch::run(const std::vector<Indexed>& among, co
         }
         return hits;
     };
+    // As written, or a slip away when nothing is.
     std::vector<SymbolFound> hits;
-    QString rest = asked;
-    if (const int amount = takeAmount(rest); amount > 0) {
-        hits = found(rest.isEmpty() ? QStringLiteral("bend") : rest, amount);
-    }
-    for (SymbolFound& hit : found(asked, 0)) {
-        hits.push_back(std::move(hit));
+    for (const bool misspelt : {false, true}) {
+        QString rest = asked;
+        if (const int amount = takeAmount(rest); amount > 0) {
+            hits = found(rest.isEmpty() ? QStringLiteral("bend") : rest, amount, misspelt);
+        }
+        for (SymbolFound& hit : found(asked, 0, misspelt)) {
+            hits.push_back(std::move(hit));
+        }
+        if (!hits.empty()) {
+            break;
+        }
     }
     std::ranges::stable_sort(hits, std::greater{}, [](const SymbolFound& hit) {
         return hit.score + (hit.amount > 0 ? 20.0 : 0.0);

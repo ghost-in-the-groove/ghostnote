@@ -213,6 +213,11 @@ TEST_CASE("symbol catalogue: symbols are found by name, sign, use and with a sli
     CHECK(first("P.M.").symbol == Symbol::PalmMute);
     CHECK(first("palm mute").symbol == Symbol::PalmMute);
     CHECK(first("vibarto").symbol == Symbol::Vibrato);
+    CHECK(first("vibrto").symbol == Symbol::Vibrato);
+    // A slip is looked for only when nothing is written so.
+    CHECK(std::ranges::all_of(guitar.find(QStringLiteral("bend")), [](const SymbolFound& found) {
+        return found.by != QStringLiteral("end");
+    }));
     CHECK(first("tr").symbol == Symbol::Trill);
     CHECK(first("mf").symbol == Symbol::Dynamic);
     CHECK(first("bend 1/2").amount == 100);

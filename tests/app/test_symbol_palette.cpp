@@ -161,6 +161,9 @@ TEST_CASE("symbol palette: a card puts its symbol on, the note's line says so an
     CHECK(test.has("chip-palm-mute"));
     test.click("chipOff-palm-mute");
     CHECK_FALSE(test.has("chip-palm-mute"));
+    // Its card tells what it does, whatever the note has.
+    CHECK(test.at("symbolInfo")->property("symbol").value<PanelSymbolState*>() ==
+          test.panel->symbol(QStringLiteral("palm-mute")));
     test.click("raisePitchTile");
     CHECK(test.panel->fret() == 6);
     test.quiet();

@@ -3,10 +3,13 @@
 // (ADR-0477).
 #pragma once
 
+#include <ghostnote/core/entry.hpp>
+#include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
+#include "phrase.hpp"
 #include "symbol_catalogue.hpp"
 #include "symbol_panel.hpp"
 #include <QColor>
@@ -15,6 +18,7 @@
 #include <QString>
 #include <QtQmlIntegration>
 
+#include <optional>
 #include <string_view>
 
 class QPainter;
@@ -29,6 +33,17 @@ namespace ghostnote::app {
 /// by the catalogue itself: what is drawn is what a click does.
 [[nodiscard]] core::Song panelSong(Symbol symbol, std::string_view form, int amount,
                                    SymbolPlayer player);
+
+/// `form` of `symbol` heard on the notes of its drawing (ADR-0478), as
+/// `instrument`, the caret's track's, plays them.
+[[nodiscard]] Phrase panelPhrase(Symbol symbol, std::string_view form, int amount,
+                                 SymbolPlayer player, const core::Instrument& instrument);
+
+/// The beat at `caret` on its own, as the song has it and at its tempo. When it
+/// is `counted`, from the click before it, so that what sounds before the beat
+/// is told from what sounds on it. None without notes there.
+[[nodiscard]] std::optional<Phrase> beatPhrase(const core::Song& song, const core::Caret& caret,
+                                               bool counted);
 
 /// The second measure of panelSong() laid out, in three layers that take
 /// colours of their own: the lines of the staff, the notes and the symbol.

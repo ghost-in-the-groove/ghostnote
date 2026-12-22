@@ -1481,6 +1481,54 @@ bool Player::isInstrumentPreviewActive() const noexcept {
     return instrumentPreviewActive_.load(std::memory_order_acquire);
 }
 
+void Player::playPhrase(std::vector<float> phrase) {
+    const std::size_t index = phrases_.freeSlot();
+    phrases_.slot(index) = std::move(phrase);
+    phrases_.publish(index, ++phrasesAsked_);
+    // What an earlier one held is let go, unless the audio thread still reads it.
+    if (const std::size_t old = phrases_.freeSlot(); old != index) {
+        phrases_.slot(old) = std::vector<float>();
+    }
+}
+
+bool Player::isPhrasePlaying() const noexcept {
+    return phraseEnded_.load(std::memory_order_acquire) < phrasesAsked_;
+}
+
+bool Player::renderPhrase(std::span<float> left, std::span<float> right, bool playing) noexcept {
+    // A phrase cut short falls to nothing instead of stopping with a click.
+    constexpr float kFade = 0.97F;
+    constexpr float kSilence = 1e-4F;
+    const auto phrase = phrases_.pin();
+    if (phrase && phrase.generation() != phraseNow_) {
+        phraseNow_ = phrase.generation();
+        phraseFrame_ = 0;
+    }
+    const std::size_t length = phrase ? phrase->size() / 2 : 0;
+    if (playing) {
+        phraseFrame_ = length;
+    }
+    if (phraseFrame_ >= length && phraseLast_ == std::array<float, 2>{}) {
+        phraseEnded_.store(phraseNow_, std::memory_order_release);
+        return false;
+    }
+    const float gain = static_cast<float>(std::pow(std::clamp(masterVolume(), 0.0, 1.0), 2.0));
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        if (phraseFrame_ < length) {
+            phraseLast_ = {(*phrase)[2 * phraseFrame_] * gain,
+                           (*phrase)[2 * phraseFrame_ + 1] * gain};
+            ++phraseFrame_;
+        } else {
+            for (float& last : phraseLast_) {
+                last = std::abs(last) < kSilence ? 0.0F : last * kFade;
+            }
+        }
+        left[i] += phraseLast_[0];
+        right[i] += phraseLast_[1];
+    }
+    return true;
+}
+
 void Player::render(std::span<float> left, std::span<float> right) noexcept {
     // Take a newly loaded song, once the control thread has freed the last
     // one let go of.
@@ -1661,6 +1709,7 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
             }
         }
     }
+    active = renderPhrase(left.first(frames), right.first(frames), playing) || active;
     active_.store(active, std::memory_order_relaxed);
     if (playing && (transport & kCountingIn) != 0 && countedIn_ >= countInEnd_) {
         const std::uint64_t counted = transport & ~kCountingIn;

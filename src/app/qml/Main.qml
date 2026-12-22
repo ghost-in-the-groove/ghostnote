@@ -4405,6 +4405,7 @@ ApplicationWindow {
                     visible: window.panelVisible("note-effects")
                     document: score
                     editor: caretEditor
+                    sound: audio
                     onMeasureRequested: scoreView.openMeasurePopupAtCaret()
                     onTextRequested: scoreView.openTextPopupAtCaret()
                     onLyricsRequested: scoreView.openLyricsPopupAtCaret()

@@ -412,13 +412,14 @@ Column {
             }
         }
     }
-    PlainLabel {
-        objectName: "spreadSays"
+    PaletteListen {
+        objectName: "hearSpread"
         width: parent.width
         visible: root.chord
+        listens: root.active && root.panel.sound !== null && root.panel.canHear(root.symbol.id)
+        tip: qsTr("Hear it with the metronome")
+        onClicked: root.panel.hear(root.symbol.id, root.symbol.form)
+        saysName: "spreadSays"
         text: root.says
-        font.pixelSize: Theme.fontBody
-        wrapMode: Text.Wrap
-        color: Theme.inkSoft
     }
 }

@@ -13,6 +13,8 @@ Rectangle {
     required property ScoreDocument document
     // What is at the document's caret, read and edited.
     required property CaretEditor editor
+    /// What plays the symbols; without it they are only seen.
+    property AudioController sound: null
 
     /// Whether the palette shows; the window slides it in and out.
     property bool opened: true
@@ -100,6 +102,7 @@ Rectangle {
 
         document: root.document
         editor: root.editor
+        sound: root.sound
         following: root.visible
         remember: root.keeping
         onRequested: what => {

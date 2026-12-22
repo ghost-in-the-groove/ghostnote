@@ -7,6 +7,8 @@
 #include <QObject>
 #include <catch2/catch_test_macros.hpp>
 
+#include <optional>
+
 using namespace ghostnote::app;
 using ghostnote::app::testing::SongToEdit;
 
@@ -135,4 +137,48 @@ TEST_CASE("symbol panel: every form with a sample has a picture with its sign on
             }
         }
     }
+}
+
+TEST_CASE("symbol panel: a symbol is heard on notes of its own, or on the caret's") {
+    using namespace ghostnote;
+    // Its drawing's notes, with the track's own sound.
+    const core::Instrument steel{
+        .name = "Steel", .kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+    const Phrase bend = panelPhrase(Symbol::Bend, "bend", 100, SymbolPlayer::Guitar, steel);
+    REQUIRE(bend.song);
+    CHECK(bend.song->track(0).instrument().midiProgram == 27);
+    CHECK(bend.from < bend.to);
+    CHECK_FALSE(bend.counted);
+    const auto& drawn = bend.song->track(0).staff(0).measure(1).voices[0].beats;
+    REQUIRE_FALSE(drawn.empty());
+    CHECK_FALSE(drawn.front().notes.front().effects.bend.isEmpty());
+
+    // A bass plays its own two octaves lower.
+    const auto keyOf = [](const Phrase& phrase) {
+        return phrase.song->track(0)
+            .staff(0)
+            .measure(1)
+            .voices[0]
+            .beats[0]
+            .notes[0]
+            .pitch.midiNumber();
+    };
+    CHECK(keyOf(panelPhrase(Symbol::Bend, "bend", 100, SymbolPlayer::Bass, steel)) ==
+          keyOf(bend) - 24);
+
+    // The caret's beat alone, from the click before it when it is counted.
+    Panel test;
+    const core::Song& song = *test.song.score.editedSong();
+    const core::Caret caret = test.song.score.caret();
+    const std::optional<Phrase> beat = beatPhrase(song, caret, false);
+    REQUIRE(beat.has_value());
+    CHECK(keyOf(*beat) ==
+          song.track(0).staff(0).measure(0).voices[0].beats[0].notes[0].pitch.midiNumber());
+    const std::optional<Phrase> counted = beatPhrase(song, caret, true);
+    REQUIRE(counted.has_value());
+    CHECK(counted->counted);
+    CHECK(counted->from < beat->from);
+
+    // Nothing to hear without something that plays.
+    CHECK_FALSE(test.panel.canHear(QStringLiteral("bend")));
 }

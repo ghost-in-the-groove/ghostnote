@@ -78,6 +78,14 @@ no source confirms it, and a file that proves it wrong changes one constant.
 side and the high ones first on the other, and draws the chord opened in time:
 an end is dragged for how long it takes, the chord for where it falls.
 
+**A symbol is heard before it is put on.** The card of the symbol under the
+pointer plays the notes of its drawing with the sound of the caret's track, and
+the boxes of a curve and of a strum play the caret's own beat, the strum with
+clicks so that what comes before the beat is told from what comes on it. The
+phrase is a song of its own, rendered on a worker as an export is, and handed to
+the player as samples: the audio thread only adds them. A track's rig and effects
+are not in it.
+
 **The command line** has a step for each (`strum`, `scrape`, `golpe`, `fade`,
 `stress`, `bowing`, `bar-vibrato`, `buzz-roll`, `sticking`, `grace flam|drag`),
 and the compact notation a mark.

@@ -23,6 +23,10 @@ Rectangle {
                                        ? panel.replaced(symbol.id, form) : ""
     readonly property int far: !symbol || !symbol.goesFar(form) ? 0
                                : amount > 0 ? amount : symbol.amount
+    readonly property bool audible: symbol !== null && panel.sound !== null
+                                    && panel.canHear(symbol.id)
+    /// Beside the picture, or over it in a narrow panel.
+    readonly property real playRoom: audible && !narrow ? Theme.scaled(28) : 0
     readonly property bool pinned: symbol !== null && panel.pinned.indexOf(symbol.id) >= 0
 
     implicitHeight: Math.max(Theme.scaled(84), (symbol ? Math.max(picture.height, words.height)
@@ -55,16 +59,40 @@ Rectangle {
         x: 10
         y: 9
         width: root.narrow ? Theme.scaled(78) : Theme.scaled(134)
-        height: Math.round(width * 6.4 / 11)
+        height: Math.round((width - root.playRoom) * 6.4 / 11)
         active: root.symbol !== null
 
-        sourceComponent: Rectangle {
-            radius: Theme.radiusSmall
-            color: Theme.page
-            clip: true
+        // The picture is a button that plays the symbol, with the sign of it.
+        sourceComponent: AbstractButton {
+            id: listen
+
+            objectName: "hearSymbol"
+            enabled: root.audible
+            focusPolicy: Qt.TabFocus
+            hoverEnabled: true
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTranslate("EffectsPalette", "Listen")
+            Accessible.ignored: !root.audible
+            ToolTip.visible: hovered
+            ToolTip.delay: Theme.tipDelay
+            ToolTip.text: qsTranslate("EffectsPalette", "Listen")
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            onClicked: root.panel.hear(root.symbol.id, root.form, root.far)
+
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: Theme.page
+                border.width: listen.visualFocus ? 2 : 0
+                border.color: Theme.accentInk
+            }
 
             PalettePicture {
-                anchors.fill: parent
+                width: parent.width - root.playRoom
+                height: parent.height
+                clip: true
                 symbol: root.symbol
                 form: root.form
                 amount: root.far
@@ -72,6 +100,25 @@ Rectangle {
                 staff: Theme.pageStaff
                 notes: Theme.pageInk
                 mark: Theme.pageAccentInk
+            }
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.scaled(24)
+                height: width
+                radius: width / 2
+                visible: root.audible
+                color: Theme.accent
+
+                Icon {
+                    anchors.centerIn: parent
+                    width: Theme.scaled(14)
+                    height: width
+                    path: Icons.play
+                    filled: true
+                    color: Theme.accentText
+                }
             }
         }
     }

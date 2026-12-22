@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -307,6 +309,71 @@ core::Song panelSong(Symbol symbol, std::string_view form, int amount, SymbolPla
         run(CaretSymbols(song, caret, core::LayoutScope{}).put(symbol, form, amount));
     }
     return song;
+}
+
+Phrase panelPhrase(Symbol symbol, std::string_view form, int amount, SymbolPlayer player,
+                   const core::Instrument& instrument) {
+    constexpr double kBeats = 100.0; // a minute
+    constexpr double kMeasure = 2 * 60.0 / kBeats;
+    constexpr double kBefore = 0.3; // for what starts before the beat
+    constexpr int kBassDown = 24;   // its drawing has a guitar's strings
+    const core::Song drawn = panelSong(symbol, form, amount, player);
+    core::Song song;
+    song.appendMeasures(drawn.measureCount());
+    song.setStartTempo(core::Tempo(kBeats));
+    song.addTrack(core::Track("", instrument, {drawn.track(0).staff(0)}));
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.measureHeader(m) = drawn.measureHeader(m);
+        if (player != SymbolPlayer::Bass) {
+            continue;
+        }
+        const auto lower = [](std::vector<Note>& notes) {
+            for (Note& note : notes) {
+                note.pitch = core::Pitch::fromMidi(note.pitch.midiNumber() - kBassDown);
+            }
+        };
+        for (Beat& beat : song.track(0).staff(0).measure(m).voices[0].beats) {
+            lower(beat.notes);
+            for (core::Grace& grace : beat.graces) {
+                lower(grace.notes);
+            }
+        }
+    }
+    return {.song = std::make_shared<const core::Song>(std::move(song)),
+            .from = kMeasure * kShown - kBefore,
+            .to = kMeasure * (kShown + 1)};
+}
+
+std::optional<Phrase> beatPhrase(const core::Song& song, const core::Caret& caret, bool counted) {
+    if (!core::hasCaret(song)) {
+        return std::nullopt;
+    }
+    const core::Track& track = song.track(caret.track);
+    const core::Staff& staff = track.staff(caret.staff);
+    const std::vector<Beat>& beats = staff.measure(caret.measure).voices[caret.voice].beats;
+    if (caret.beat >= beats.size() || beats[caret.beat].notes.empty()) {
+        return std::nullopt;
+    }
+    Beat beat = beats[caret.beat];
+    beat.graces.clear();
+    for (Note& note : beat.notes) { // nothing comes before it here
+        note.effects.tiedFromPrevious = false;
+        note.effects.legatoFromPrevious = false;
+    }
+    const core::Tempo tempo = song.tempoAt(caret.measure);
+    const double lasts = tempo.secondsFor(beat.duration.length());
+    const double quarter = tempo.secondsFor(core::Fraction(1, 4));
+    core::Song alone;
+    alone.appendMeasures(4);
+    alone.setStartTempo(tempo);
+    alone.addTrack(core::Track("", track.instrument(),
+                               {core::Staff(staff.clef(), staff.tuning(), staff.capo())}));
+    alone.track(0).staff(0).measure(kShown).voices[0].beats = {std::move(beat)};
+    const double start = 4 * quarter; // of the second measure, in 4/4
+    return Phrase{.song = std::make_shared<const core::Song>(std::move(alone)),
+                  .from = start - (counted ? quarter * 1.02 : 0.0),
+                  .to = start + (counted ? std::max(lasts, quarter * 1.5) : lasts),
+                  .counted = counted};
 }
 
 PanelSample panelSample(Symbol symbol, std::string_view form, int amount, SymbolPlayer player,

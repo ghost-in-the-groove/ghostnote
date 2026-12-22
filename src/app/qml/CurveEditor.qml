@@ -484,13 +484,14 @@ Column {
         }
     }
 
-    PlainLabel {
-        objectName: "curveSays"
+    PaletteListen {
+        objectName: "hearCurve"
         width: parent.width
+        listens: root.active && root.panel.sound !== null && root.panel.canHear(root.symbol.id)
+        tip: qsTranslate("EffectsPalette", "Listen")
+        saysName: "curveSays"
         text: root.says
-        font.pixelSize: Theme.fontBody
-        wrapMode: Text.Wrap
-        color: Theme.ink
+        onClicked: root.panel.hear(root.symbol.id, root.symbol.form)
     }
     PlainLabel {
         width: parent.width

@@ -8,9 +8,11 @@
 #include <ghostnote/audio/recording_sync.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
+#include <ghostnote/audio/slot_handover.hpp>
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -373,6 +375,15 @@ public:
     void stopInstrumentPreview() noexcept;
     /// True while an instrument preview is pending or ringing.
     [[nodiscard]] bool isInstrumentPreviewActive() const noexcept;
+
+    /// Control thread: plays `phrase`, interleaved stereo at the player's rate
+    /// rendered beforehand (OfflineRenderer), once and over what rings, while
+    /// stopped: a symbol heard before it is put on (ADR-0478). It takes the
+    /// place of the phrase before; an empty one ends it, and so does playback.
+    /// The audio thread only adds it to its output.
+    void playPhrase(std::vector<float> phrase);
+    /// Whether a phrase handed over is still to end.
+    [[nodiscard]] bool isPhrasePlaying() const noexcept;
     /// Audio thread: writes the next frames to `left` and `right`, which have
     /// the same size.
     void render(std::span<float> left, std::span<float> right) noexcept override;
@@ -403,7 +414,15 @@ private:
     std::size_t maxBlockFrames_;
     Synth drumPreview_{Timbre::Drums, sampleRate_, 8};
     std::atomic<int> previewRequest_{-1};
-    bool ringingPreview_ = false;                     // audio thread
+    bool ringingPreview_ = false; // audio thread
+    detail::SlotHandover<std::vector<float>> phrases_{};
+    std::uint64_t phrasesAsked_ = 0;            // control thread
+    std::atomic<std::uint64_t> phraseEnded_{0}; // the last heard to its end
+    std::uint64_t phraseNow_ = 0;               // audio thread, as the rest
+    std::size_t phraseFrame_ = 0;
+    std::array<float, 2> phraseLast_{}; // its last frame, faded when it is cut
+    // Adds the phrase to `left` and `right`; returns whether it sounded.
+    bool renderPhrase(std::span<float> left, std::span<float> right, bool playing) noexcept;
     double duration_ = 0.0;                           // control thread
     std::shared_ptr<const SoundBank> bank_;           // control thread
     std::shared_ptr<const CaptureSource> captures_{}; // control thread

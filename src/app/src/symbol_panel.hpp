@@ -2,6 +2,7 @@
 // The side panel of symbols, as its views read it (ADR-0477).
 #pragma once
 
+#include "audio_controller.hpp"
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "symbol_catalogue.hpp"
@@ -133,6 +134,8 @@ class SymbolPanel : public QObject {
                    documentChanged)
     Q_PROPERTY(
         ghostnote::app::CaretEditor* editor READ editor WRITE setEditor NOTIFY documentChanged)
+    /// What plays the symbols; null for none.
+    Q_PROPERTY(AudioController* sound READ sound WRITE setSound NOTIFY soundChanged)
     /// Whether it follows the caret: not while it is hidden.
     Q_PROPERTY(bool following READ isFollowing WRITE setFollowing NOTIFY followingChanged)
     /// Whether what the player chose is kept from one run to the next.
@@ -186,6 +189,8 @@ public:
     void setDocument(ScoreDocument* document);
     [[nodiscard]] CaretEditor* editor() const { return editor_; }
     void setEditor(CaretEditor* editor);
+    [[nodiscard]] AudioController* sound() const { return sound_; }
+    void setSound(AudioController* sound);
     [[nodiscard]] bool isFollowing() const { return following_; }
     void setFollowing(bool following);
     [[nodiscard]] bool isRemembering() const { return remember_; }
@@ -256,11 +261,18 @@ public:
     /// Spreads the chord over `ticks`, `before` per cent of them before the
     /// beat, as it is or as `id` does, as one undo step.
     Q_INVOKABLE void setSpread(const QString& id, int ticks, int before);
+    /// Whether `id` can be heard: not without `sound`, nor what has no notes.
+    Q_INVOKABLE [[nodiscard]] bool canHear(const QString& id) const;
+    /// Plays `form` of `id`, `amount` cents far, on notes of its own; the
+    /// caret's own beat when it has that curve or is spread that way, with a
+    /// click on the beat for the second. Nothing while the song plays.
+    Q_INVOKABLE void hear(const QString& id, const QString& form, int amount = 0);
     /// What sounds `semitones` from the note, "G♯4"; empty past either end.
     Q_INVOKABLE [[nodiscard]] QString pitchAt(int semitones) const;
 
 signals:
     void documentChanged();
+    void soundChanged();
     void followingChanged();
     void rememberChanged();
     void playerChanged();
@@ -308,6 +320,7 @@ private:
 
     QPointer<ScoreDocument> document_;
     QPointer<CaretEditor> editor_;
+    QPointer<AudioController> sound_;
     std::array<PanelSymbolState*, kSymbolCount> states_{};
     std::optional<SymbolPlayer> player_;
     QVariantList groups_;

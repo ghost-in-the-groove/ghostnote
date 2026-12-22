@@ -7,6 +7,7 @@
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "panel_sample.hpp"
 #include "score_common.hpp"
 #include <QLocale>
 #include <QSettings>
@@ -216,6 +217,13 @@ void SymbolPanel::setDocument(ScoreDocument* document) {
     }
     emit documentChanged();
     refresh();
+}
+
+void SymbolPanel::setSound(AudioController* sound) {
+    if (sound_ != sound) {
+        sound_ = sound;
+        emit soundChanged();
+    }
 }
 
 void SymbolPanel::setEditor(CaretEditor* editor) {
@@ -692,6 +700,31 @@ void SymbolPanel::setSpread(const QString& id, int ticks, int before) {
         return CaretSymbols(song, at, scope).putSpread(symbol, form, timing);
     });
     used(*named);
+}
+
+bool SymbolPanel::canHear(const QString& id) const {
+    const std::optional<Symbol> named = symbolNamed(id.toStdString());
+    return named && sound_ && hasSample(*named) &&
+           state(*named).entry().scope != SymbolScope::Measure;
+}
+
+void SymbolPanel::hear(const QString& id, const QString& form, int amount) {
+    const core::Song* edited = song();
+    if (!canHear(id) || edited == nullptr) {
+        return;
+    }
+    const PanelSymbolState& symbol = state(*symbolNamed(id.toStdString()));
+    const core::Caret& caret = document_->caret();
+    std::optional<Phrase> phrase;
+    if (!form.isEmpty() && symbol.form() == form && (symbol.hasCurve() || symbol.spreads())) {
+        phrase = beatPhrase(*edited, caret, symbol.spreads());
+    }
+    if (!phrase) {
+        phrase =
+            panelPhrase(symbol.symbol(), form.toStdString(), amount > 0 ? amount : symbol.amount(),
+                        symbol.player(), edited->track(caret.track).instrument());
+    }
+    sound_->playPhrase(*std::move(phrase));
 }
 
 QString SymbolPanel::pitchAt(int semitones) const {

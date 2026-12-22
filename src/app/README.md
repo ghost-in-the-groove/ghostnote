@@ -206,6 +206,7 @@ folder. Stopping it closes existing connections and removes its file.
 | `qml/PaletteOverview.qml`, `qml/PaletteResults.qml`, `qml/PaletteStrip.qml`, `qml/PalettePopup.qml` | Every sign at a glance; what was looked for; the panel closed down; a symbol's forms in a box beside where they were asked for. |
 | `qml/PaletteNote.qml`, `qml/PaletteIndex.qml`, `qml/PaletteInfo.qml` | The note and what it has, each with a cross; the groups by name; what a symbol is, why it cannot go there or what it would replace. |
 | `qml/CurveEditor.qml` | A bend or the whammy bar drawn over what the note lasts: points dragged in half semitones, one undo step for each drag. |
+| `src/phrase.hpp` | `Phrase`: a few beats played on their own by `AudioController::playPhrase()` while the song is stopped (ADR-0478). `panelPhrase()` and `beatPhrase()` in `src/panel_sample.hpp` make them. |
 | `qml/SpreadEditor.qml` | A strum or an arpeggio as its chord opened in time, the beat in the middle: an end dragged for how long it takes, the chord for where it falls, one undo step for each drag (ADR-0478). |
 | `src/symbol_catalogue.hpp`, `src/symbol_table.hpp` | `CaretSymbols`, `SymbolSearch` and the tables of the symbols (ADR-0477): what each player is offered, what the caret's note has, what cannot go there and why, the edits, and the search. |
 | `src/symbol_panel.hpp` | `SymbolPanel`, `PanelSymbolState` (QML): the catalogue for the open song's caret, read once for each move; a symbol says it changed only when it did. Keeps the pinned symbols, those used lately and the view. |

@@ -208,6 +208,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PaletteIndex.qml
     qml/PaletteInfo.qml
     qml/PaletteKey.qml
+    qml/PaletteListen.qml
     qml/PaletteLit.qml
     qml/PaletteNote.qml
     qml/PaletteOverview.qml

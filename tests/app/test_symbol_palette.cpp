@@ -194,7 +194,7 @@ TEST_CASE("symbol palette: a card puts its symbol on, the note's line says so an
 }
 
 TEST_CASE("symbol palette: the curve under the forms opened comes into sight") {
-    Palette test(332, 700);
+    Palette test(332, 780);
     test.click("forms-bend");
     test.click("form-bend-bend");
     QQuickItem* graph = test.at("curveGraph");

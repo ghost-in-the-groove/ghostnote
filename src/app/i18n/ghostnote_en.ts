@@ -73,9 +73,9 @@
     <name>EffectsPalette</name>
     <message numerus="yes">
         <source>%n form(s) of %1</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n form of %1</numerusform>
+            <numerusform>%n forms of %1</numerusform>
         </translation>
     </message>
 </context>

@@ -2101,6 +2101,10 @@
         <translation>Curva del bend</translation>
     </message>
     <message>
+        <source>Enter adds a point; the arrows move the one chosen and Delete takes it out.</source>
+        <translation>Intro añade un punto; las flechas mueven el elegido y Supr lo quita.</translation>
+    </message>
+    <message>
         <source>picked</source>
         <translation>atacas</translation>
     </message>
@@ -4834,6 +4838,10 @@
         <translation>Necesita dos compases antes.</translation>
     </message>
     <message>
+        <source>It takes two measures and this is the last.</source>
+        <translation>Ocupa dos compases y este es el último.</translation>
+    </message>
+    <message>
         <source>It is the only measure.</source>
         <translation>Es el único compás.</translation>
     </message>
@@ -7280,6 +7288,10 @@
     <message>
         <source>Note effects</source>
         <translation>Efectos de nota</translation>
+    </message>
+    <message>
+        <source>Find a symbol</source>
+        <translation>Buscar un símbolo</translation>
     </message>
     <message>
         <source>Chat</source>
@@ -17310,6 +17322,10 @@
     <message>
         <source>The palette of note effects, each with its key</source>
         <translation>La paleta de efectos de nota, cada uno con su tecla</translation>
+    </message>
+    <message>
+        <source>Find a symbol by its name, its sign or what it does</source>
+        <translation>Buscar un símbolo por su nombre, su signo o lo que hace</translation>
     </message>
     <message>
         <source>Play from the caret, or pause</source>

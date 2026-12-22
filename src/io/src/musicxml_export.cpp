@@ -2039,20 +2039,19 @@ private:
         }
 
         const bool tupletMarks = firstNote && place.tuplet != 0;
-        const bool ornaments = fx.vibrato != Vibrato::None || fx.trill.isTrill() ||
-                               fx.ornament != Ornament::None ||
-                               (firstNote &&
-                                (beatFx.tremoloPicking.has_value() || beatFx.buzzRoll));
+        const bool ornaments =
+            fx.vibrato != Vibrato::None || fx.trill.isTrill() || fx.ornament != Ornament::None ||
+            (firstNote && (beatFx.tremoloPicking.has_value() || beatFx.buzzRoll));
         const bool tapped = firstNote && (beatFx.bassTechnique == BassTechnique::Tap ||
                                           beatFx.bassTechnique == BassTechnique::LeftTap);
         const bool golpe = firstNote && beatFx.golpe;
         const bool wah = firstNote && beatFx.wah != Wah::None;
-        const bool technical =
-            tapped || golpe || wah || (firstNote && beatFx.pickStroke != PickStroke::None) ||
-            fx.sticking != core::Sticking::None ||
-            fx.legatoFromPrevious || legatoStart.has_value() || (note.position && !percussion_) ||
-            !fx.bend.isEmpty() || fx.harmonic.kind != HarmonicKind::None ||
-            fx.fingering != Finger::None || fx.pluck != Finger::None;
+        const bool technical = tapped || golpe || wah ||
+                               (firstNote && beatFx.pickStroke != PickStroke::None) ||
+                               fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||
+                               legatoStart.has_value() || (note.position && !percussion_) ||
+                               !fx.bend.isEmpty() || fx.harmonic.kind != HarmonicKind::None ||
+                               fx.fingering != Finger::None || fx.pluck != Finger::None;
         // A breath mark or a caesura goes on the first note (ADR-0095).
         const Breath breath = firstNote ? beatFx.breath : Breath::None;
         const auto marked = [&fx, breath](const detail::ArticulationMark& mark) {

@@ -323,7 +323,8 @@ void DynamicMarks::strike(core::Dynamic dynamic, double centre, std::size_t meas
         known_ = true;
     }
     if (dynamic != current_) {
-        marks_.push_back(Mark{.glyph = dynamicGlyph(dynamic), .centre = centre, .measure = measure});
+        marks_.push_back(
+            Mark{.glyph = dynamicGlyph(dynamic), .centre = centre, .measure = measure});
         current_ = dynamic;
     }
 }

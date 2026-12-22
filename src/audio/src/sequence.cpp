@@ -366,9 +366,8 @@ struct FadedNote {
 // that starts before the one before it ends follows that one's. What fades out
 // stays out until the track's next attack, so that a sound still dying away
 // does not come back.
-std::vector<std::vector<MixPoint>> swellsOf(std::vector<FadedNote>& faded,
-                                            const std::vector<PlayedNote>& notes,
-                                            std::size_t tracks) {
+std::vector<std::vector<MixPoint>>
+swellsOf(std::vector<FadedNote>& faded, const std::vector<PlayedNote>& notes, std::size_t tracks) {
     constexpr double kMeet = 1e-9;
     constexpr double kLoud = 0.05;  // seconds a fortepiano stays loud
     constexpr double kFall = 0.1;   // seconds it falls in, at most half the note in all
@@ -586,8 +585,8 @@ Articulation articulationOf(const core::Song& song, const core::SoundingNote& so
     // A stress over the beat (ADR-0478): sf between an accent and a marcato,
     // sfz a marcato, fp a loud attack that fadesOf() lets fall.
     if (beatEffects.stress != core::Stress::None) {
-        result.velocity += beatEffects.stress == core::Stress::Sforzato ? 2 * kDynamicStep
-                                                                        : 3 * kDynamicStep / 2;
+        result.velocity +=
+            beatEffects.stress == core::Stress::Sforzato ? 2 * kDynamicStep : 3 * kDynamicStep / 2;
     }
     if (beatEffects.bassTechnique == core::BassTechnique::LeftTap || beatEffects.buzzRoll) {
         result.velocity -= kDynamicStep; // nothing picked, or strokes that bounce
@@ -1175,39 +1174,36 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     std::vector<Timing> timings(sounding.size());
     std::vector<Articulation> articulations(sounding.size());
     const std::size_t blocks = (sounding.size() + kNotesPerBlock - 1) / kNotesPerBlock;
-    core::forEachIndex(0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
-                       [&](std::size_t block) {
-                           const std::size_t last =
-                               std::min(sounding.size(), (block + 1) * kNotesPerBlock);
-                           for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
-                               const core::SoundingNote& note = sounding[i];
-                               const Articulation& art = articulations[i] =
-                                   articulationOf(song, note);
-                               if (!art.timingOverride.isCustom()) [[likely]] {
-                                   const Fraction offset = note.start - written[note.measure];
-                                   const Fraction end = offset + heldLength(note.length, art);
-                                   Timing& timing = timings[i];
-                                   timing.start = secondsInto(note.measure, offset);
-                                   timing.crosses = end > lengths[note.measure];
-                                   if (timing.crosses) {
-                                       timing.endOffset = end;
-                                   } else {
-                                       timing.end = secondsInto(note.measure, end);
-                                   }
-                               }
-                               const int ticks =
-                                   art.strummed > 1
-                                       ? art.beat->strumTiming.ticksOf(art.beat->strumStyle)
-                                       : 0;
-                               if (ticks > 0) {
-                                   const Fraction offset = note.start - written[note.measure];
-                                   timings[i].spread =
-                                       secondsInto(note.measure,
-                                                   offset + Fraction(ticks, core::NoteTiming::kTicksPerWhole)) -
-                                       secondsInto(note.measure, offset);
-                               }
-                           }
-                       });
+    core::forEachIndex(
+        0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
+        [&](std::size_t block) {
+            const std::size_t last = std::min(sounding.size(), (block + 1) * kNotesPerBlock);
+            for (std::size_t i = block * kNotesPerBlock; i < last; ++i) {
+                const core::SoundingNote& note = sounding[i];
+                const Articulation& art = articulations[i] = articulationOf(song, note);
+                if (!art.timingOverride.isCustom()) [[likely]] {
+                    const Fraction offset = note.start - written[note.measure];
+                    const Fraction end = offset + heldLength(note.length, art);
+                    Timing& timing = timings[i];
+                    timing.start = secondsInto(note.measure, offset);
+                    timing.crosses = end > lengths[note.measure];
+                    if (timing.crosses) {
+                        timing.endOffset = end;
+                    } else {
+                        timing.end = secondsInto(note.measure, end);
+                    }
+                }
+                const int ticks =
+                    art.strummed > 1 ? art.beat->strumTiming.ticksOf(art.beat->strumStyle) : 0;
+                if (ticks > 0) {
+                    const Fraction offset = note.start - written[note.measure];
+                    timings[i].spread =
+                        secondsInto(note.measure,
+                                    offset + Fraction(ticks, core::NoteTiming::kTicksPerWhole)) -
+                        secondsInto(note.measure, offset);
+                }
+            }
+        });
     // Where a note crossing out of played measure k ends: over the measures
     // played after it, the last one going on past its end.
     const auto endAfter = [&](std::size_t k, Fraction into) {
@@ -1308,12 +1304,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 const double all = std::min(timing.spread, (attack.end - attack.start) / 2.0);
                 const double early =
                     std::min(all * articulation.beat->strumTiming.before / 100.0, attack.start);
-                attack.start +=
-                    (all * articulation.strum / (articulation.strummed - 1)) - early;
+                attack.start += (all * articulation.strum / (articulation.strummed - 1)) - early;
                 reorder = true;
             } else if (articulation.strum > 0) {
-                attack.start +=
-                    std::min(articulation.strum * core::StrumTiming::kBrushStep, (attack.end - attack.start) / 2.0);
+                attack.start += std::min(articulation.strum * core::StrumTiming::kBrushStep,
+                                         (attack.end - attack.start) / 2.0);
                 reorder = true;
             }
             if (articulation.beat->fade != core::Fade::None ||
@@ -1630,12 +1625,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                     .end = span.end,
                                     .curve = &articulation.beat->whammyBar});
                 }
-                core::pitchLine(*articulation.effects,
-                                readsBar[t] != 0 && pedalMoves(t, span.start)
-                                    ? still
-                                    : articulation.beat->whammyBar,
-                                articulation.beat->barVibrato, span.end - span.start, slideOut,
-                                times, line);
+                core::pitchLine(
+                    *articulation.effects,
+                    readsBar[t] != 0 && pedalMoves(t, span.start) ? still
+                                                                  : articulation.beat->whammyBar,
+                    articulation.beat->barVibrato, span.end - span.start, slideOut, times, line);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
                 if (!note.struck) {

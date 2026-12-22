@@ -2915,9 +2915,9 @@ Entry strumStep(const Song& song, const EditSession& session, const Step& step) 
         throw StepSyntaxError(std::format("strum: up to {} ticks and 100 percent before the beat",
                                           StrumTiming::kMaxTicks));
     }
-    return setStrum(song, session.caret(), way, style,
-                    {.ticks = static_cast<std::uint16_t>(ticks),
-                     .before = static_cast<std::uint8_t>(before)});
+    return setStrum(
+        song, session.caret(), way, style,
+        {.ticks = static_cast<std::uint16_t>(ticks), .before = static_cast<std::uint8_t>(before)});
 }
 
 // scrape <down|up|none>
@@ -3467,21 +3467,22 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "as saved, as --out does after the last step."},
     {.name = "notation",
      .about = "the measure write takes and ghostnote-cli read prints (ADR-0231)",
-     .notes = "A measure is its clef, tuning and simile first (clef=bass "
-              "tuning=D2,A2,D3,G3,B3,E4 simile=one|two-first|two-second), then its voices "
-              "separated by |. In a voice a duration (4, 8., 8*3:2, breve) holds until the next "
-              "and a dynamic (ppp to fff) too, from mf; a beat is r for a rest or its notes joined "
-              "by +: string:fret on a fretted staff (6:8=A#2 to spell it otherwise), a pitch "
-              "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
-              "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
-              "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left vel=1..127|+n|-n "
-              "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
-              "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
-              "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
-              "ottava= pedal= breath= wah= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
-              "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
-              "write 0 0 4 6:0/pm 8 5:2/h 5:0 4 3:2/b=bend:200[cresc] r"},
+     .notes =
+         "A measure is its clef, tuning and simile first (clef=bass "
+         "tuning=D2,A2,D3,G3,B3,E4 simile=one|two-first|two-second), then its voices "
+         "separated by |. In a voice a duration (4, 8., 8*3:2, breve) holds until the next "
+         "and a dynamic (ppp to fff) too, from mf; a beat is r for a rest or its notes joined "
+         "by +: string:fret on a fretted staff (6:8=A#2 to spell it otherwise), a pitch "
+         "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
+         "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
+         "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
+         "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left vel=1..127|+n|-n "
+         "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
+         "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
+         "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
+         "ottava= pedal= breath= wah= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
+         "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
+         "write 0 0 4 6:0/pm 8 5:2/h 5:0 4 3:2/b=bend:200[cresc] r"},
 }};
 
 // One step, declared once: its verb, the section of the help it is in, the

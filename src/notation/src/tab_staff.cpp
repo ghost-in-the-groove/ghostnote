@@ -98,8 +98,8 @@ constexpr double kScrapeMost = 4.0;
 constexpr double kScrapeLean = 0.55; // either side of the string
 constexpr double kScrapeSwing = 0.22;
 constexpr double kScrapePeriod = 0.62;
-constexpr double kPrebendGap = 0.25;      // between those marks and a prebend's line
-constexpr double kCaesuraTop = 1.0;       // a caesura's foot, under the top line
+constexpr double kPrebendGap = 0.25; // between those marks and a prebend's line
+constexpr double kCaesuraTop = 1.0;  // a caesura's foot, under the top line
 
 // The strings a column's notes are on, by number from 1.
 using Strings = std::array<bool, core::Tuning::kMaxStrings + 1>;
@@ -111,7 +111,7 @@ struct TabNote {
     int fret = 0;
     std::string text;
     double size = kFretSize;
-    double width = 0.0; // of the text
+    double width = 0.0;                               // of the text
     core::PickScrape scrape = core::PickScrape::None; // of its beat, on the beat's first note
 };
 

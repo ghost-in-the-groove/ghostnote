@@ -2632,8 +2632,8 @@ private:
             }
         }
         if (level || stress != core::Stress::None) {
-            marks.push_back(DynamicMark{
-                .onset = onset, .staff = staff, .dynamic = level, .stress = stress});
+            marks.push_back(
+                DynamicMark{.onset = onset, .staff = staff, .dynamic = level, .stress = stress});
         }
     }
 

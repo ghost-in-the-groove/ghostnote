@@ -1454,8 +1454,7 @@ std::vector<Mark> marksOf(const Song& song, std::size_t track, std::size_t measu
             }
         }
     }
-    std::ranges::stable_sort(marks,
-                             [](const Mark& a, const Mark& b) { return a.start < b.start; });
+    std::ranges::stable_sort(marks, [](const Mark& a, const Mark& b) { return a.start < b.start; });
     return marks;
 }
 

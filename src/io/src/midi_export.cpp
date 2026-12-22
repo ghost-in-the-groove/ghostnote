@@ -590,14 +590,13 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                         drop(be.strum != core::Strum::None && !played, "strums dropped");
                         drop(be.tremoloPicking.has_value() && !played, "tremolo picking dropped");
                         const bool bassCarried =
-                            played &&
-                            carried[static_cast<std::size_t>(
-                                be.bassTechnique == core::BassTechnique::Tap ||
-                                        be.bassTechnique == core::BassTechnique::LeftTap
-                                    ? core::Technique::Tap
-                                : be.bassTechnique == core::BassTechnique::Slap
-                                    ? core::Technique::Slap
-                                    : core::Technique::Pop)];
+                            played && carried[static_cast<std::size_t>(
+                                          be.bassTechnique == core::BassTechnique::Tap ||
+                                                  be.bassTechnique == core::BassTechnique::LeftTap
+                                              ? core::Technique::Tap
+                                          : be.bassTechnique == core::BassTechnique::Slap
+                                              ? core::Technique::Slap
+                                              : core::Technique::Pop)];
                         drop(be.bassTechnique != core::BassTechnique::None && !bassCarried,
                              "bass techniques (tap, slap, pop) dropped");
                         drop(be.barVibrato != core::Vibrato::None && !strung,

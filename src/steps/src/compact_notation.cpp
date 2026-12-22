@@ -276,9 +276,9 @@ constexpr auto kNoteMarkNames = std::to_array<std::string_view>({"t",       "h",
                                                                  "hand",    "vel",
                                                                  "off",     "plen"});
 constexpr auto kBeatMarkNames = std::to_array<std::string_view>(
-    {"pick",    "strum", "scrape", "tremolo", "whammy", "bar",    "bass",    "golpe",
-     "buzz",    "pizz",  "fade",   "stress",  "cresc",  "dim",    "fermata", "slur",
-     "ottava",  "pedal", "breath", "wah",     "chord",  "text",   "lyrics",  "room"});
+    {"pick",   "strum", "scrape", "tremolo", "whammy", "bar",  "bass",    "golpe",
+     "buzz",   "pizz",  "fade",   "stress",  "cresc",  "dim",  "fermata", "slur",
+     "ottava", "pedal", "breath", "wah",     "chord",  "text", "lyrics",  "room"});
 
 constexpr auto kMarkNames = [] {
     std::array<std::string_view, kNoteMarkNames.size() + core::EnumNames<Dynamic>::kNames.size() +
@@ -1080,8 +1080,8 @@ private:
         }
         const std::string_view rest = value.substr(first + 1);
         const std::size_t second = rest.find(':');
-        e.strumStyle = named<core::StrumStyle>("a movement of a strum", rest.substr(0, second),
-                                               std::nullopt);
+        e.strumStyle =
+            named<core::StrumStyle>("a movement of a strum", rest.substr(0, second), std::nullopt);
         if (second == std::string_view::npos) {
             return;
         }
@@ -1118,8 +1118,7 @@ private:
         } else if (name == "scrape") {
             e.pickScrape = named<core::PickScrape>("a pick scrape", value, core::PickScrape::None);
         } else if (name == "bar") {
-            e.barVibrato =
-                named<core::Vibrato>("a whammy-bar vibrato", value, core::Vibrato::None);
+            e.barVibrato = named<core::Vibrato>("a whammy-bar vibrato", value, core::Vibrato::None);
         } else if (mark == "golpe") {
             e.golpe = true;
         } else if (mark == "buzz") {

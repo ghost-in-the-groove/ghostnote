@@ -70,8 +70,7 @@ double slideOutCents(SlideOut slide, int key, int nextKey) noexcept {
 }
 
 void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, double length,
-               double slideOut,
-               std::vector<double>& times, std::vector<PitchPoint>& out) {
+               double slideOut, std::vector<double>& times, std::vector<PitchPoint>& out) {
     out.clear();
     if (length <= 0.0) {
         return;

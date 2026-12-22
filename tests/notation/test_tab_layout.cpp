@@ -608,8 +608,7 @@ TEST_CASE("Tablature layout: a chord's strum is a line beside its numbers", "[no
     const auto leftOf = [&](std::size_t first) {
         double left = numbers[first].origin.x;
         for (std::size_t i = first; i < first + 3; ++i) {
-            const double width =
-                textWidth(numbers[i].text, numbers[i].size, numbers[i].face);
+            const double width = textWidth(numbers[i].text, numbers[i].size, numbers[i].face);
             left = std::min(left, numbers[i].origin.x - width / 2);
         }
         return left;

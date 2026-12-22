@@ -121,8 +121,7 @@ TEST_CASE("Pizzicato: marks on notes and rests, listed by measure", "[core][entr
     run(doc, setBeatEffect(doc.song(), Caret{}, &BeatEffects::pizzicato, Pizzicato::Pizzicato));
     run(doc, setBeatEffect(doc.song(), Caret{.beat = 1}, &BeatEffects::pizzicato, Pizzicato::Arco));
     CHECK(doc.song().pizzicatoMarks(0, 0) ==
-          std::vector<PizzicatoMark>{
-              {.start = Fraction(0), .pizzicato = Pizzicato::Pizzicato},
-              {.start = Fraction(1, 4), .pizzicato = Pizzicato::Arco}});
+          std::vector<PizzicatoMark>{{.start = Fraction(0), .pizzicato = Pizzicato::Pizzicato},
+                                     {.start = Fraction(1, 4), .pizzicato = Pizzicato::Arco}});
     CHECK(doc.song().pizzicatoMarks(0, 1).empty());
 }

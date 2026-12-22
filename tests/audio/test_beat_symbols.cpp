@@ -42,9 +42,9 @@ std::vector<Beat>& voice(Song& song, std::size_t measure = 0) {
 Song strummed(Strum way, StrumStyle style, StrumTiming timing) {
     Song song = songOf("electric-guitar");
     const Staff& staff = song.track(0).staff(0);
-    const Beat chord{.duration = Duration(NoteValue::Half),
-                     .notes = {staff.frettedNote(6, 0), staff.frettedNote(5, 2),
-                               staff.frettedNote(4, 2)}};
+    const Beat chord{
+        .duration = Duration(NoteValue::Half),
+        .notes = {staff.frettedNote(6, 0), staff.frettedNote(5, 2), staff.frettedNote(4, 2)}};
     voice(song) = {chord, chord};
     voice(song)[1].effects.strum = way;
     voice(song)[1].effects.strumStyle = style;
@@ -121,13 +121,11 @@ TEST_CASE("Beat symbols: a note fades over its length and the next is whole agai
         const std::span<const MixPoint> found = sequence.swell(0);
         return std::vector<MixPoint>(found.begin(), found.end());
     };
-    CHECK(swellOf(Fade::In) ==
-          std::vector<MixPoint>{{.time = 0.5, .value = 0.0, .gradual = true},
-                                {.time = 1.0, .value = 1.0}});
-    CHECK(swellOf(Fade::Out) ==
-          std::vector<MixPoint>{{.time = 0.5, .value = 1.0, .gradual = true},
-                                {.time = 1.0, .value = 0.0},
-                                {.time = 1.0, .value = 1.0}});
+    CHECK(swellOf(Fade::In) == std::vector<MixPoint>{{.time = 0.5, .value = 0.0, .gradual = true},
+                                                     {.time = 1.0, .value = 1.0}});
+    CHECK(swellOf(Fade::Out) == std::vector<MixPoint>{{.time = 0.5, .value = 1.0, .gradual = true},
+                                                      {.time = 1.0, .value = 0.0},
+                                                      {.time = 1.0, .value = 1.0}});
     CHECK(swellOf(Fade::Swell) ==
           std::vector<MixPoint>{{.time = 0.5, .value = 0.0, .gradual = true},
                                 {.time = 0.75, .value = 1.0, .gradual = true},

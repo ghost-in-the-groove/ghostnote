@@ -433,7 +433,7 @@ static_assert(namesEnd(StrumStyle::Rasgueado));
 /// style takes by itself (StrumTiming::ticksOf()), 10 ms a string for a brush.
 /// The spread never takes more than half of its note.
 struct StrumTiming {
-    static constexpr int kMaxTicks = 480; // a quarter note
+    static constexpr int kMaxTicks = 480;      // a quarter note
     static constexpr double kBrushStep = 0.01; // seconds a string of a brush without ticks
     std::uint16_t ticks = 0;
     std::uint8_t before = 0;
@@ -497,8 +497,7 @@ static_assert(namesEnd(PickScrape::Up));
 enum class Pizzicato : std::uint8_t { None, Pizzicato, Arco };
 template <>
 struct EnumNames<Pizzicato> {
-    static constexpr auto kNames =
-        std::to_array<std::string_view>({"none", "pizzicato", "arco"});
+    static constexpr auto kNames = std::to_array<std::string_view>({"none", "pizzicato", "arco"});
 };
 static_assert(namesEnd(Pizzicato::Arco));
 

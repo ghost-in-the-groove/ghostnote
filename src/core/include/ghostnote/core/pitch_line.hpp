@@ -33,7 +33,6 @@ struct PitchPoint {
 /// moving straight between them; empty when it does not move. `times` is
 /// scratch space, kept between calls.
 void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, double length,
-               double slideOut,
-               std::vector<double>& times, std::vector<PitchPoint>& out);
+               double slideOut, std::vector<double>& times, std::vector<PitchPoint>& out);
 
 } // namespace ghostnote::core

@@ -266,11 +266,10 @@ core::Entry removeSymbol(const core::Song& song, const core::Caret& caret, Symbo
         return change(names::kChangeBend,
                       [](NoteEffects& note, BeatEffects& /*beat*/) { note.bend = {}; });
     case SymbolKind::Whammy:
-        return change(names::kChangeBeatEffects,
-                      [](NoteEffects& /*note*/, BeatEffects& beat) {
-                          beat.whammyBar = {};
-                          beat.barVibrato = core::Vibrato::None;
-                      });
+        return change(names::kChangeBeatEffects, [](NoteEffects& /*note*/, BeatEffects& beat) {
+            beat.whammyBar = {};
+            beat.barVibrato = core::Vibrato::None;
+        });
     case SymbolKind::Legato:
         return change(names::kChangeEffect, [](NoteEffects& note, BeatEffects& beat) {
             if (note.legatoFromPrevious) {

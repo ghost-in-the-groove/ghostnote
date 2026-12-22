@@ -105,7 +105,7 @@ constexpr double kStickGap = 0.45;
 // A rolled chord's wavy line (ADR-0076), StaffWriter::spread(): it goes about
 // 0.2 staff spaces either side, from half a space above the top notehead to
 // half a space below the bottom one.
-constexpr double kArpeggioGap = 0.25;   // between the line's room and the chord
+constexpr double kArpeggioGap = 0.25;      // between the line's room and the chord
 constexpr double kArpeggioOverhang = 0.5;  // beyond the outer noteheads' centres
 constexpr double kArpeggioMinLength = 2.0; // a single note's line, centred on it
 constexpr double kGraceGap = 0.35;         // between grace notes, and before their chord
@@ -1305,8 +1305,8 @@ private:
     // its arrow over the staff (ADR-0478).
     [[nodiscard]] bool rolled(const core::Beat& beat) const {
         return beat.effects.strum != core::Strum::None &&
-               (!fretting_ || (beat.notes.size() > 1 &&
-                               beat.effects.strumStyle != core::StrumStyle::Rasgueado));
+               (!fretting_ ||
+                (beat.notes.size() > 1 && beat.effects.strumStyle != core::StrumStyle::Rasgueado));
     }
 
     // A strum of a keyboard or another instrument without frets is a rolled

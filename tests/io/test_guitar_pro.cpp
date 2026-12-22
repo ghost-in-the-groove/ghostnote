@@ -570,8 +570,8 @@ TEST_CASE("Guitar Pro: the marks of a beat are read, whoever carries them", "[io
     // ADR-0478: fades, a golpe and how a strum goes are the beat's in the file
     // too; a scrape of the pick and a tap with the fretting hand are a note's.
     const auto beat = [](int id, int note, std::string_view inside) {
-        return std::format(R"(<Beat id="{}"><Rhythm ref="0"/><Notes>{}</Notes>{}</Beat>)", id,
-                           note, inside);
+        return std::format(R"(<Beat id="{}"><Rhythm ref="0"/><Notes>{}</Notes>{}</Beat>)", id, note,
+                           inside);
     };
     const auto note = [](int id, std::string_view property) {
         return std::format(R"(<Note id="{}"><Properties><Property name="Fret"><Fret>5</Fret>)"
@@ -585,17 +585,17 @@ TEST_CASE("Guitar Pro: the marks of a beat are read, whoever carries them", "[io
         beat(3, 0,
              R"(<Arpeggio>Up</Arpeggio><XProperties><XProperty id="687935489"><Int>240</Int>)"
              R"(</XProperty></XProperties>)") +
-        beat(4, 0,
-             R"(<Properties><Property name="Brush"><Direction>Up</Direction></Property>)"
-             R"(<Property name="VibratoWTremBar"><Strength>Wide</Strength></Property></Properties>)") +
+        beat(
+            4, 0,
+            R"(<Properties><Property name="Brush"><Direction>Up</Direction></Property>)"
+            R"(<Property name="VibratoWTremBar"><Strength>Wide</Strength></Property></Properties>)") +
         beat(5, 1, "") + beat(6, 2, "") + beat(7, 3, "");
     std::string score = guitarScore(0, "0 1 2 3 4 5 6 7", beats,
                                     R"(<Rhythm id="0"><NoteValue>Eighth</NoteValue></Rhythm>)");
-    score.insert(
-        score.find("</Notes><Rhythms>"),
-        note(1, R"(<Property name="Slide"><Flags>64</Flags></Property>)") +
-            note(2, R"(<Property name="Slide"><Flags>128</Flags></Property>)") +
-            note(3, R"(<Property name="LeftHandTapped"><Enable /></Property>)"));
+    score.insert(score.find("</Notes><Rhythms>"),
+                 note(1, R"(<Property name="Slide"><Flags>64</Flags></Property>)") +
+                     note(2, R"(<Property name="Slide"><Flags>128</Flags></Property>)") +
+                     note(3, R"(<Property name="LeftHandTapped"><Enable /></Property>)"));
     const auto imported = importGpif(score);
     REQUIRE(imported.has_value());
     CHECK(imported->warnings.empty());

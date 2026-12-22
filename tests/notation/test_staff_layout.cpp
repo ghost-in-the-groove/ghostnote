@@ -1088,7 +1088,9 @@ TEST_CASE("Staff layout: a keyboard's strummed chord is rolled with an arpeggio 
         rolled.effects.strumStyle = ghostnote::core::StrumStyle::Arpeggio;
         const DisplayList guitar =
             layout(melody({upwards, rolled}, Part{.kind = InstrumentKind::Fretted}));
-        const auto isArpeggio = [](const auto& item) { return item.role == Role::Arpeggio; };
+        const auto isArpeggio = [](const auto& item) {
+            return item.role == Role::Arpeggio;
+        };
         CHECK(std::ranges::count_if(guitar.lines, isArpeggio) == 1);
         CHECK(std::ranges::count_if(guitar.curves, isArpeggio) >= 4);
         CHECK(std::ranges::count_if(guitar.polygons, isArpeggio) == 2); // both with a head

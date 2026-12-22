@@ -474,11 +474,11 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         }
         if (beat.bassTechnique != core::BassTechnique::None) {
             Group& group = groups.emplace_back();
-            for (const auto& [kind, name] : {std::pair{core::BassTechnique::Tap, tr("Tapping")},
-                                             std::pair{core::BassTechnique::LeftTap,
-                                                       tr("Left-hand tapping")},
-                                             std::pair{core::BassTechnique::Slap, tr("Slap")},
-                                             std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
+            for (const auto& [kind, name] :
+                 {std::pair{core::BassTechnique::Tap, tr("Tapping")},
+                  std::pair{core::BassTechnique::LeftTap, tr("Left-hand tapping")},
+                  std::pair{core::BassTechnique::Slap, tr("Slap")},
+                  std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
                 group.choices.push_back({.name = name,
                                          .on = beat.bassTechnique == kind,
                                          .make = ofBeat(&BeatEffects::bassTechnique, kind)});

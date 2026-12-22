@@ -310,8 +310,7 @@ public:
     /// A stress written on the notes at `centre` alone (ADR-0478), after the
     /// dynamic struck there, if any: it changes none.
     void stress(core::Stress stress, double centre, std::size_t measure) {
-        marks_.push_back(
-            Mark{.glyph = stressGlyph(stress), .centre = centre, .measure = measure});
+        marks_.push_back(Mark{.glyph = stressGlyph(stress), .centre = centre, .measure = measure});
     }
 
     /// The hairpins of `measure`, measure m of the staff: wedges from the

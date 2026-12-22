@@ -69,7 +69,7 @@ constexpr double kWhammyLeast = 1.0;
 constexpr double kStrokeScale = 0.85; // of an arrow for the pick
 constexpr double kTremoloScale = 0.85;
 constexpr double kTremoloStem = 2.5;
-constexpr double kHandScale = 0.9; // of a tap with the fretting hand, a golpe and a fade
+constexpr double kHandScale = 0.9;   // of a tap with the fretting hand, a golpe and a fade
 constexpr double kWordsBefore = 0.6; // "pizz." starts this much before its column's centre
 
 template <class Item>

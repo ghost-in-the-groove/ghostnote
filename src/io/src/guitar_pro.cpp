@@ -1110,8 +1110,7 @@ std::optional<Fraction> quartersOf(std::string_view text) {
 /// one over its properties rather than a search for each.
 struct BeatFields {
     pugi::xml_node graceNotes, rhythm, dynamic, notes, tremolo, pickStroke, brush, arpeggio,
-        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato, wah, fade,
-        strumTicks;
+        hairpin, chord, freeText, lyrics, ottava, legato, whammy, barVibrato, wah, fade, strumTicks;
     CurveNumbers whammyBarNumbers; // Guitar Pro 6's, behind a WhammyBar property
     bool whammyBar = false, slapped = false, popped = false, rasgueado = false, golpe = false;
 
@@ -1151,8 +1150,8 @@ struct BeatFields {
             } else if (name == "Fadding") { // so spelled
                 fade = child;
             } else if (name == "XProperties") {
-                strumTicks = child.find_child_by_attribute("XProperty", "id", kStrumTicksId)
-                                 .child("Int");
+                strumTicks =
+                    child.find_child_by_attribute("XProperty", "id", kStrumTicksId).child("Int");
             } else {
                 golpe = golpe || name == "Golpe"; // with the finger or the thumb
             }
@@ -1504,7 +1503,7 @@ private:
         // it on beats (ADR-0060, ADR-0478): one note does it for its beat,
         // unless the beat is slapped or popped.
         if (beat.effects.bassTechnique == core::BassTechnique::None) {
-            beat.effects.bassTechnique = marks.tapped ? core::BassTechnique::Tap
+            beat.effects.bassTechnique = marks.tapped       ? core::BassTechnique::Tap
                                          : marks.leftTapped ? core::BassTechnique::LeftTap
                                                             : core::BassTechnique::None;
         }

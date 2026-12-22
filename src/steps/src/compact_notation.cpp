@@ -273,11 +273,12 @@ constexpr auto kNoteMarkNames = std::to_array<std::string_view>({"t",       "h",
                                                                  "turn",    "inverted-turn",
                                                                  "tr",      "hm",
                                                                  "fi",      "pl",
-                                                                 "vel",     "off",
-                                                                 "plen"});
+                                                                 "hand",    "vel",
+                                                                 "off",     "plen"});
 constexpr auto kBeatMarkNames = std::to_array<std::string_view>(
-    {"pick", "strum", "tremolo", "whammy", "bass", "cresc", "dim", "fermata", "slur", "ottava",
-     "pedal", "breath", "wah", "chord", "text", "lyrics", "room"});
+    {"pick",    "strum", "scrape", "tremolo", "whammy", "bar",    "bass",    "golpe",
+     "buzz",    "pizz",  "fade",   "stress",  "cresc",  "dim",    "fermata", "slur",
+     "ottava",  "pedal", "breath", "wah",     "chord",  "text",   "lyrics",  "room"});
 
 constexpr auto kMarkNames = [] {
     std::array<std::string_view, kNoteMarkNames.size() + core::EnumNames<Dynamic>::kNames.size() +
@@ -471,6 +472,9 @@ void writeNoteMarks(std::string& out, const NoteEffects& e, Dynamic dynamic) {
     if (e.pluck != Finger::None) {
         mark(std::format("pl={}", core::pluckText(e.pluck)));
     }
+    if (e.sticking != core::Sticking::None) {
+        mark(std::format("hand={}", nameOf(e.sticking)));
+    }
     if (e.velocity.isCustom()) {
         if (e.velocity.mode == core::VelocityMode::Offset) {
             mark(std::format("vel={:+}", static_cast<int>(e.velocity.value)));
@@ -553,6 +557,23 @@ std::string roomText(int quarters) {
     return std::format("{}", quarters / 4.0);
 }
 
+// "down", "down:arpeggio", "down:arpeggio:240@50": the way, the movement when
+// it is no brush, the ticks when they are set and what comes before the beat.
+std::string strumText(const BeatEffects& e) {
+    std::string text(nameOf(e.strum));
+    const bool timed = e.strumTiming != core::StrumTiming{};
+    if (timed || e.strumStyle != core::StrumStyle::Brush) {
+        text += std::format(":{}", nameOf(e.strumStyle));
+    }
+    if (timed) {
+        text += std::format(":{}", e.strumTiming.ticks);
+        if (e.strumTiming.before != 0) {
+            text += std::format("@{}", e.strumTiming.before);
+        }
+    }
+    return text;
+}
+
 void writeBeatMarks(std::string& out, const Beat& beat) {
     std::vector<std::string> marks;
     const BeatEffects& e = beat.effects;
@@ -560,7 +581,10 @@ void writeBeatMarks(std::string& out, const Beat& beat) {
         marks.push_back(std::format("pick={}", nameOf(e.pickStroke)));
     }
     if (e.strum != core::Strum::None) {
-        marks.push_back(std::format("strum={}", nameOf(e.strum)));
+        marks.push_back(std::format("strum={}", strumText(e)));
+    }
+    if (e.pickScrape != core::PickScrape::None) {
+        marks.push_back(std::format("scrape={}", nameOf(e.pickScrape)));
     }
     if (e.tremoloPicking) {
         marks.push_back("tremolo=" + valueText(*e.tremoloPicking));
@@ -568,8 +592,26 @@ void writeBeatMarks(std::string& out, const Beat& beat) {
     if (!e.whammyBar.isEmpty()) {
         marks.push_back("whammy=" + curveText(e.whammyBar, kWhammyForms, true));
     }
+    if (e.barVibrato != core::Vibrato::None) {
+        marks.push_back(std::format("bar={}", nameOf(e.barVibrato)));
+    }
     if (e.bassTechnique != core::BassTechnique::None) {
         marks.push_back(std::format("bass={}", nameOf(e.bassTechnique)));
+    }
+    if (e.golpe) {
+        marks.emplace_back("golpe");
+    }
+    if (e.buzzRoll) {
+        marks.emplace_back("buzz");
+    }
+    if (e.pizzicato != core::Pizzicato::None) {
+        marks.push_back(std::format("pizz={}", nameOf(e.pizzicato)));
+    }
+    if (e.fade != core::Fade::None) {
+        marks.push_back(std::format("fade={}", nameOf(e.fade)));
+    }
+    if (e.stress != core::Stress::None) {
+        marks.push_back(std::format("stress={}", nameOf(e.stress)));
     }
     if (e.hairpin != core::Hairpin::None) {
         marks.emplace_back(e.hairpin == core::Hairpin::Crescendo ? "cresc" : "dim");
@@ -907,6 +949,8 @@ private:
                 wrong(std::format("not a plucking finger: {}", value), {"p", "i", "m", "a", "c"});
             }
             e.pluck = *finger;
+        } else if (name == "hand") {
+            e.sticking = named<core::Sticking>("a hand", value, core::Sticking::None);
         } else if (name == "vel" && !value.empty()) {
             e.velocity = noteVelocityOf(value);
         } else if (name == "off" && !value.empty()) {
@@ -1028,6 +1072,33 @@ private:
         }
     }
 
+    static void strumOf(BeatEffects& e, std::string_view value) {
+        const std::size_t first = value.find(':');
+        e.strum = named<core::Strum>("a strum", value.substr(0, first), core::Strum::None);
+        if (first == std::string_view::npos) {
+            return;
+        }
+        const std::string_view rest = value.substr(first + 1);
+        const std::size_t second = rest.find(':');
+        e.strumStyle = named<core::StrumStyle>("a movement of a strum", rest.substr(0, second),
+                                               std::nullopt);
+        if (second == std::string_view::npos) {
+            return;
+        }
+        const std::string_view time = rest.substr(second + 1);
+        const std::size_t at = time.find('@');
+        const auto ticks = numberOf<int>(time.substr(0, at));
+        const auto before = at == std::string_view::npos ? std::optional<int>(0)
+                                                         : numberOf<int>(time.substr(at + 1));
+        if (!ticks || *ticks < 0 || *ticks > core::StrumTiming::kMaxTicks || !before ||
+            *before < 0 || *before > 100) {
+            wrong(std::format("not a strum's ticks up to {} and its percent before the beat: {}",
+                              core::StrumTiming::kMaxTicks, time));
+        }
+        e.strumTiming = {.ticks = static_cast<std::uint16_t>(*ticks),
+                         .before = static_cast<std::uint8_t>(*before)};
+    }
+
     void beatMark(Beat& beat, std::string_view mark) {
         BeatEffects& e = beat.effects;
         const std::size_t equals = mark.find('=');
@@ -1043,7 +1114,23 @@ private:
         } else if (name == "pick") {
             e.pickStroke = named<core::PickStroke>("a pick stroke", value, core::PickStroke::None);
         } else if (name == "strum") {
-            e.strum = named<core::Strum>("a strum", value, core::Strum::None);
+            strumOf(e, value);
+        } else if (name == "scrape") {
+            e.pickScrape = named<core::PickScrape>("a pick scrape", value, core::PickScrape::None);
+        } else if (name == "bar") {
+            e.barVibrato =
+                named<core::Vibrato>("a whammy-bar vibrato", value, core::Vibrato::None);
+        } else if (mark == "golpe") {
+            e.golpe = true;
+        } else if (mark == "buzz") {
+            e.buzzRoll = true;
+        } else if (name == "pizz") {
+            e.pizzicato =
+                named<core::Pizzicato>("a way of playing a string", value, core::Pizzicato::None);
+        } else if (name == "fade") {
+            e.fade = named<core::Fade>("a fade", value, core::Fade::None);
+        } else if (name == "stress") {
+            e.stress = named<core::Stress>("a stress", value, core::Stress::None);
         } else if (name == "tremolo") {
             static constexpr std::array<std::pair<std::string_view, NoteValue>, 3> kSpeeds{{
                 {"8", NoteValue::Eighth},

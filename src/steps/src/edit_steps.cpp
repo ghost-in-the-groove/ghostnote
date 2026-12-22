@@ -2904,10 +2904,67 @@ Entry bendStep(const Song& song, const EditSession& session, const Step& step) {
 // The beat effects: each step sets that effect of the caret's beat, its others
 // kept.
 
-// strum <down|up|none>
+// strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [before]
 Entry strumStep(const Song& song, const EditSession& session, const Step& step) {
-    return setBeatEffect(song, session.caret(), &BeatEffects::strum,
-                         strokeDirection<Strum>(step.verb(), step.word(1)));
+    const auto way = strokeDirection<Strum>(step.verb(), step.word(1));
+    const StrumStyle style =
+        step.has(2) ? kindOf<StrumStyle>(step.verb(), step.word(2)) : StrumStyle::Brush;
+    const int ticks = step.has(3) ? step.number<int>(3) : 0;
+    const int before = step.has(4) ? step.number<int>(4) : 0;
+    if (ticks < 0 || ticks > StrumTiming::kMaxTicks || before < 0 || before > 100) {
+        throw StepSyntaxError(std::format("strum: up to {} ticks and 100 percent before the beat",
+                                          StrumTiming::kMaxTicks));
+    }
+    return setStrum(song, session.caret(), way, style,
+                    {.ticks = static_cast<std::uint16_t>(ticks),
+                     .before = static_cast<std::uint8_t>(before)});
+}
+
+// scrape <down|up|none>
+Entry scrapeStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::pickScrape,
+                         strokeDirection<PickScrape>(step.verb(), step.word(1)));
+}
+
+// fade <in|out|swell|none>
+Entry fadeStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::fade,
+                         kindOf<Fade>(step.verb(), step.word(1)));
+}
+
+// stress <sf|sfz|fp|none>
+Entry stressStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::stress,
+                         kindOf<Stress>(step.verb(), step.word(1)));
+}
+
+// bowing <pizzicato|arco|none>
+Entry bowingStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::pizzicato,
+                         kindOf<Pizzicato>(step.verb(), step.word(1)));
+}
+
+// bar-vibrato <slight|wide|none>
+Entry barVibratoStep(const Song& song, const EditSession& session, const Step& step) {
+    return setBeatEffect(song, session.caret(), &BeatEffects::barVibrato,
+                         kindOf<Vibrato>(step.verb(), step.word(1)));
+}
+
+// <golpe|buzz-roll> <on|none>
+Entry markStep(const Song& song, const EditSession& session, const Step& step) {
+    const std::string_view word = step.word(1);
+    if (word != "none" && word != "on") {
+        throw StepSyntaxError(std::format("{}: none, on, not {}", step.verb(), word),
+                              wordsOf({"on", "none"}));
+    }
+    return setBeatEffect(song, session.caret(),
+                         step.verb() == "golpe" ? &BeatEffects::golpe : &BeatEffects::buzzRoll,
+                         word == "on");
+}
+
+// sticking <right|left|none>
+Entry stickingStep(const Song& song, const EditSession& session, const Step& step) {
+    return setSticking(song, session.caret(), kindOf<Sticking>(step.verb(), step.word(1)));
 }
 
 // pick <down|up|none>
@@ -2936,7 +2993,7 @@ Entry whammyStep(const Song& song, const EditSession& session, const Step& step)
                          whammyCurve(found->second, step.has(2) ? step.number<int>(2) : kStepDown));
 }
 
-// bass <tap|slap|pop|none>
+// bass <tap|left-tap|slap|pop|none>
 Entry bassStep(const Song& song, const EditSession& session, const Step& step) {
     return setBeatEffect(song, session.caret(), &BeatEffects::bassTechnique,
                          kindOf<BassTechnique>(step.verb(), step.word(1)));
@@ -3123,10 +3180,14 @@ Entry lyricsStep(const Song& song, const EditSession& session, const Step& step)
     return std::move(typed.entry);
 }
 
-// grace <semitones> [duration] [on] | grace none
+// grace <semitones> [duration] [on] | grace <flam|drag> | grace none
 Entry graceStep(const Song& song, const EditSession& session, const Step& step) {
     if (step.word(1) == "none") {
         return removeGraceNotes(song, session.caret());
+    }
+    if (step.word(1) == "flam" || step.word(1) == "drag") {
+        return setGraceNotes(song, session.caret(), step.word(1) == "flam" ? 1 : 2, 0,
+                             Duration(NoteValue::Eighth), false);
     }
     Duration duration(NoteValue::Eighth);
     bool onBeat = false;
@@ -3414,10 +3475,11 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
               "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
               "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c vel=1..127|+n|-n "
+              "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left vel=1..127|+n|-n "
               "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
-              "in brackets, by commas: pick= strum= tremolo= whammy= bass= cresc dim fermata= slur "
-              "ottava= pedal= breath= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
+              "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
+              "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
+              "ottava= pedal= breath= wah= chord=\"Am7\"[:x02010[@5]] text=\"...\" "
               "lyrics=\"Hel\"-;\"Oh\"_ room=, their values as the steps take them. Example: "
               "write 0 0 4 6:0/pm 8 5:2/h 5:0 4 3:2/b=bend:200[cresc] r"},
 }};
@@ -3960,8 +4022,40 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &bendStep},
     {.verb = "strum",
      .section = Section::Techniques,
-     .forms = {"strum <down|up|none>"},
+     .forms = {"strum <down|up|none> [brush|arpeggio|rasgueado] [ticks] [percent before]"},
      .run = &strumStep},
+    {.verb = "scrape",
+     .section = Section::Techniques,
+     .forms = {"scrape <down|up|none>"},
+     .run = &scrapeStep},
+    {.verb = "golpe",
+     .section = Section::Techniques,
+     .forms = {"golpe <on|none>"},
+     .run = &markStep},
+    {.verb = "buzz-roll",
+     .section = Section::Techniques,
+     .forms = {"buzz-roll <on|none>"},
+     .run = &markStep},
+    {.verb = "sticking",
+     .section = Section::Techniques,
+     .forms = {"sticking <right|left|none>"},
+     .run = &stickingStep},
+    {.verb = "bowing",
+     .section = Section::Techniques,
+     .forms = {"bowing <pizzicato|arco|none>"},
+     .run = &bowingStep},
+    {.verb = "bar-vibrato",
+     .section = Section::Techniques,
+     .forms = {"bar-vibrato <slight|wide|none>"},
+     .run = &barVibratoStep},
+    {.verb = "fade",
+     .section = Section::Techniques,
+     .forms = {"fade <in|out|swell|none>"},
+     .run = &fadeStep},
+    {.verb = "stress",
+     .section = Section::Techniques,
+     .forms = {"stress <sf|sfz|fp|none>"},
+     .run = &stressStep},
     {.verb = "pick",
      .section = Section::Techniques,
      .forms = {"pick <down|up|none>"},
@@ -3976,11 +4070,11 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &whammyStep},
     {.verb = "bass",
      .section = Section::Techniques,
-     .forms = {"bass <tap|slap|pop|none>"},
+     .forms = {"bass <tap|left-tap|slap|pop|none>"},
      .run = &bassStep},
     {.verb = "grace",
      .section = Section::Techniques,
-     .forms = {"grace <semitones> [duration] [on]", "grace none"},
+     .forms = {"grace <semitones> [duration] [on]", "grace <flam|drag>", "grace none"},
      .run = &graceStep},
     {.verb = "dynamic",
      .section = Section::Techniques,

@@ -159,6 +159,9 @@ struct MixCurve {
     std::vector<MixPoint> pan{};
     /// The reverb's and the delay's sends (core::TrackSends' range).
     std::array<std::vector<MixPoint>, 2> sends{};
+    /// The volume within the beats that fade (Sequence::swell()), 0 to 1 of the
+    /// fader's.
+    std::vector<MixPoint> swell{};
 
     /// The curve of track `t` of `sequence`.
     [[nodiscard]] static MixCurve of(const Sequence& sequence, std::size_t t) {
@@ -166,14 +169,17 @@ struct MixCurve {
             const std::span<const MixPoint> points = sequence.mixPoints(t, parameter);
             return std::vector<MixPoint>(points.begin(), points.end());
         };
+        const std::span<const MixPoint> swell = sequence.swell(t);
         return {
             .volume = copy(core::MixParameter::Volume),
             .pan = copy(core::MixParameter::Pan),
-            .sends = {copy(core::MixParameter::ReverbSend), copy(core::MixParameter::DelaySend)}};
+            .sends = {copy(core::MixParameter::ReverbSend), copy(core::MixParameter::DelaySend)},
+            .swell = {swell.begin(), swell.end()}};
     }
 
     [[nodiscard]] bool empty() const noexcept {
-        return volume.empty() && pan.empty() && sends[0].empty() && sends[1].empty();
+        return volume.empty() && pan.empty() && sends[0].empty() && sends[1].empty() &&
+               swell.empty();
     }
 
     /// Whether the track's send to bus `bus` (0 the reverb, 1 the delay)
@@ -185,7 +191,7 @@ struct MixCurve {
     [[nodiscard]] TrackLevel levelAt(double seconds, const core::TrackMix& mix, bool audible,
                                      float headroom) const noexcept {
         core::TrackMix now = mix;
-        now.volume = mixValueAt(volume, seconds, mix.volume);
+        now.volume = mixValueAt(volume, seconds, mix.volume) * mixValueAt(swell, seconds, 1.0);
         now.pan = mixValueAt(pan, seconds, mix.pan);
         return levelOf(now, audible, headroom);
     }

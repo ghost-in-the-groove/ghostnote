@@ -67,7 +67,7 @@ struct PlayedNote {
     bool struck = true;
     std::int8_t string = 0;
     core::NoteVelocity velocityOverride{};
-    /// Bass technique for the sampler and performed MIDI.
+    /// The bass technique of the note's beat for the sampler and performed MIDI (ADR-0445).
     core::BassTechnique bass = core::BassTechnique::None;
     Attack pick = Attack::Auto;
     std::uint8_t drumArticulation = 0; // the strike, even when two share a MIDI pitch
@@ -255,6 +255,11 @@ public:
     [[nodiscard]] std::span<const MixPoint> mixPoints(std::size_t track,
                                                       core::MixParameter parameter) const noexcept;
 
+    /// The volume within the beats of `track` that fade or fall from a loud
+    /// attack (ADR-0478), over its fader: points from 0 to 1 ordered by time,
+    /// 1 before the first; none for a track without any.
+    [[nodiscard]] std::span<const MixPoint> swell(std::size_t track) const noexcept;
+
     /// A lane read from `track`'s score (ADR-0427), in seconds like the other
     /// lanes: for LaneSource::Notes, whether a note of the track sounds,
     /// known ahead of time, as points from 0 to 1 (0 between notes; while
@@ -344,6 +349,7 @@ private:
     // By track, then by core::MixParameter (volume, pan, program, the reverb's
     // send, the delay's); empty when no track has mix changes.
     std::vector<std::array<std::vector<MixPoint>, 5>> mixPoints_;
+    std::vector<std::vector<MixPoint>> swells_; // by track, when any has one (ADR-0478)
     // By track, then by bus (reverb, delay, master); empty when no effect has
     // changes.
     std::vector<std::vector<EffectLane>> trackLanes_;

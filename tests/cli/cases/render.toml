@@ -356,6 +356,13 @@ name = 'render_symbol_at_nothing'
 run = 'render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --symbol-at 0 1 1'
 stdout = 'symbol at page 1, x 1, y 1: none there'
 
+# A guitar's symbol, with the note it is written for (ADR-0476): the arrow of a
+# bend leads to the note at its foot.
+[[case]]
+name = 'render_symbol_at_a_bend'
+run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --view tab --symbol-at 0 29.6 38'
+stdout = '"role":"bend","measure":0,"box":\[[0-9.,]+\],"staff":{"track":0,"staff":0},"symbol":"bend","note":{"measure":0,"voice":0,"beat":4,"string":3}},"pages":\['
+
 # What the layout could not keep (ADR-0150): nothing on a corpus file, and
 # measures wider than a page of huge staff spaces.
 [[case]]

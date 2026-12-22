@@ -34,14 +34,13 @@ Sheet {
     width: Theme.scaled(364)
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    Accessible.name: note.title
-    // The note has no symbol left, or the caret went elsewhere.
     onOpened: closeButton.forceActiveFocus(Qt.PopupFocusReason)
 
     NoteSymbols {
         id: note
 
         document: root.document
+        // The note has no symbol left, or the caret went elsewhere.
         onChanged: {
             if (root.opened && note.symbol.length === 0)
                 root.close();
@@ -69,6 +68,8 @@ Sheet {
 
     contentItem: ColumnLayout {
         spacing: 10
+        Accessible.role: Accessible.Grouping
+        Accessible.name: note.title
 
         RowLayout {
             Layout.fillWidth: true

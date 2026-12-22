@@ -3,14 +3,20 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "sounding_notes.hpp"
+#include <QLineF>
+#include <QPointF>
+#include <QQuickItem>
 #include <catch2/catch_test_macros.hpp>
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::SoundingNotes;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::ViewWithSettings;
 
 TEST_CASE("app.score lights the notes that sound and tells only when they change",
           "[app][sounding_notes]") {
@@ -62,4 +68,26 @@ TEST_CASE("app.score lights the notes that sound and tells only when they change
     notes.setSeconds(measures[0].end + beat);
     notes.setSeconds(0.0);
     CHECK(notes.boxes().isEmpty());
+}
+
+TEST_CASE("app.score view lights a note only while the song plays",
+          "[app][sounding_notes][score_view]") {
+    ViewWithSettings fx;
+    const auto lit = [&fx]() -> QQuickItem* {
+        QQuickItem* item = ViewWithSettings::child(fx.view, QStringLiteral("soundingNote"));
+        return item != nullptr && item->isVisible() && item->width() > 0 ? item : nullptr;
+    };
+    CHECK(lit() == nullptr);
+    fx.view->setProperty("cursorSeconds", 0.01);
+    CHECK(lit() == nullptr); // stopped there
+    fx.view->setProperty("playing", true);
+    REQUIRE(settle([&] { return lit() != nullptr; }));
+    // On the first note, over its number.
+    const QPointF note = fx.inWindow(fx.song.score.caretRect().center());
+    const QPointF centre = lit()->mapToScene({lit()->width() / 2, lit()->height() / 2});
+    CHECK(QLineF(note, centre).length() < lit()->width());
+    fx.view->setProperty("playing", false);
+    CHECK(settle([&] { return lit() == nullptr; }));
+    INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
+    CHECK(fx.warnings.isEmpty());
 }

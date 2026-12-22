@@ -14,7 +14,7 @@ ColumnLayout {
     required property SymbolPreferences preferences
     readonly property var symbols: preferences.symbols
     readonly property var palettes: preferences.palettes
-    readonly property var palette: palettes.find(entry => entry.id === preferences.palette) ?? null
+    readonly property var inForce: palettes.find(entry => entry.id === preferences.palette) ?? null
 
     spacing: 12
 
@@ -89,7 +89,7 @@ ColumnLayout {
                 implicitWidth: Math.ceil(cardRow.implicitWidth) + 20
                 implicitHeight: Theme.control
                 hoverEnabled: true
-                focusPolicy: chosen || (root.palette === null && index === 0) ? Qt.TabFocus
+                focusPolicy: chosen || (root.inForce === null && index === 0) ? Qt.TabFocus
                                                                               : Qt.NoFocus
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: entry.name ?? ""
@@ -168,7 +168,7 @@ ColumnLayout {
         Label {
             objectName: "symbolPaletteAbout"
             Layout.fillWidth: true
-            text: root.palette !== null ? root.palette.about
+            text: root.inForce !== null ? root.inForce.about
                                         : qsTr("Your own mix of colours. Give it a name to keep it.")
             font.pixelSize: Theme.fontSmall
             color: Theme.inkSoft
@@ -179,7 +179,7 @@ ColumnLayout {
 
             objectName: "symbolPaletteName"
             Layout.preferredWidth: Theme.scaled(150)
-            visible: root.palette === null
+            visible: root.inForce === null
             maximumLength: 24
             placeholderText: qsTr("Name of your palette")
             Accessible.name: placeholderText
@@ -190,16 +190,16 @@ ColumnLayout {
         }
         TextButton {
             objectName: "symbolPaletteKeep"
-            visible: root.palette === null
+            visible: root.inForce === null
             enabled: paletteName.text.trim().length > 0
             text: qsTr("Keep palette")
             onClicked: paletteName.accepted()
         }
         TextButton {
             objectName: "symbolPaletteRemove"
-            visible: root.palette !== null && root.palette.own
+            visible: root.inForce !== null && root.inForce.own
             text: qsTr("Delete palette")
-            onClicked: root.preferences.removePalette(root.palette.id)
+            onClicked: root.preferences.removePalette(root.inForce.id)
         }
     }
 

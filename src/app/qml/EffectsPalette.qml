@@ -145,6 +145,12 @@ Rectangle {
             property PanelSymbolState shown: null
             property string shownForm
             property int shownAmount: 0
+            /// What the card below tells: that, or else the note's own.
+            readonly property PanelSymbolState told: shown ?? symbols.present[0] ?? null
+            readonly property string toldForm: shown ? shownForm : (told?.shown ?? "")
+            /// Another note is told of anew.
+            readonly property string place: symbols.place
+            onPlaceChanged: shown = null
             property Item restingOn: null
             property string restingText
             property var resting: ({})
@@ -724,10 +730,10 @@ Rectangle {
                 height: visible ? implicitHeight : 0
                 visible: !root.strip && !body.all
                 panel: symbols
-                symbol: body.shown
-                form: body.shownForm
-                amount: body.shownAmount
-                key: body.keyOf(body.shown)
+                symbol: body.told
+                form: body.toldForm
+                amount: body.shown ? body.shownAmount : 0
+                key: body.keyOf(body.told)
                 narrow: root.narrow
             }
 

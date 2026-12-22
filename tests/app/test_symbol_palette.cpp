@@ -238,6 +238,16 @@ TEST_CASE("symbol palette: the forms unfold under the card and the curve is drag
     test.mouse(QEvent::MouseButtonRelease, on);
     test.settle();
     CHECK(test.curve() == "0:0 66:200 100:0");
+
+    // By the keyboard: Enter adds one where the line is longest, the arrows
+    // move it.
+    graph->forceActiveFocus(Qt::TabFocusReason);
+    test.key(Qt::Key_Return);
+    CHECK(test.curve() == "0:0 33:100 66:200 100:0");
+    test.key(Qt::Key_Up);
+    CHECK(test.curve() == "0:0 33:150 66:200 100:0");
+    test.song.score.undo();
+    test.song.score.undo();
     test.song.score.undo();
     test.settle();
     CHECK(test.curve() == curve);

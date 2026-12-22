@@ -1506,7 +1506,11 @@ void Startup::queueSymbolPanel() {
     });
     steps_.emplace_back([this, check, item] {
         const QQuickItem* field = item("findSymbol");
-        check(field != nullptr && field->hasActiveFocus(), "its key did not reach the field");
+        if (field == nullptr || !field->hasActiveFocus()) {
+            again_ = true;
+            againWhy_ = QStringLiteral("the key of the symbols does not reach their field");
+            return false;
+        }
         QQuickItem* edge = item("leftDockEdge");
         check(edge != nullptr, "no edge to size it by");
         if (edge != nullptr) {

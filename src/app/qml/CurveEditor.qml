@@ -81,6 +81,26 @@ Column {
         write(lifted(curve, curve.length - 1));
     }
 
+    /// A point on the line, in the middle of its longest stretch.
+    function add() {
+        const curve = copy();
+        let after = 0;
+        curve.forEach((point, i) => {
+            if (i > 0 && point.at - curve[i - 1].at > (curve[after]?.at ?? 0) - (curve[after - 1]?.at ?? 0))
+                after = i;
+        });
+        const from = curve[after - 1];
+        const to = curve[after];
+        if (!from || curve.length >= mostPoints || to.at - from.at < 2 * apart)
+            return;
+        curve.splice(after, 0, {
+            at: Math.round((from.at + to.at) / 2),
+            cents: Math.round((from.cents + to.cents) / 100) * 50
+        });
+        write(curve);
+        handles.itemAt(after)?.forceActiveFocus(Qt.TabFocusReason);
+    }
+
     // What the curve does, in a sentence.
     readonly property string says: {
         if (points.length === 0)
@@ -144,9 +164,16 @@ Column {
         height: (root.bottomEdge + 19) * root.unit
         radius: Theme.radiusSmall
         color: "transparent"
+        border.width: activeFocus ? 2 : 0
+        border.color: Theme.accentInk
         opacity: root.active || root.drawn ? 1 : 0.6
+        activeFocusOnTab: true
         Accessible.role: Accessible.Grouping
+        Accessible.focusable: true
         Accessible.name: root.down ? qsTr("Curve of the whammy bar") : qsTr("Curve of the bend")
+        Accessible.description: qsTr("Enter adds a point; the arrows move the one chosen and Delete takes it out.")
+        Keys.onReturnPressed: root.add()
+        Keys.onEnterPressed: root.add()
 
         // The beats and their halves.
         Repeater {

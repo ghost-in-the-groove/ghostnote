@@ -115,7 +115,7 @@ ghostnote-cli [--json] sfz [--no-samples] <FILE.sfz>              # what Ghostno
 ghostnote-cli [--json] render <FILE> [--track 0] [--staff 0 | --tracks all|0,2] [--first 0]
                            [--count N] [--view standard|tab|both] [--track-view TRACK=VIEW,...]
                            [--tab-rhythm auto|show|hide] [--track-tab-rhythm TRACK=MODE,...]
-                           [--symbols SYMBOL=DRAWING,...]
+                           [--symbols SYMBOL=DRAWING,...] [--symbol-colours PALETTE|SYMBOL=COLOUR,...]
                            [--layout line|page|scroll|strips]
                            [--paper a4|letter] [--staff-space 1.75] [--fit-staves] [--margin 15]
                            [--width W] [--strip-height H] [--measures-per-system N] [--no-credits]
@@ -446,7 +446,12 @@ way than `--view`, as each track of the app shows its own way (ADR-0418).
 `arc`), `slide` (`straight`, `curved`), `tie` (`number`, `arc`), `ornament`
 (`fret`, `sign`), `palm-mute` (`bar`, `dashes`, `sleeve`), `let-ring` (`line`,
 `arcs`) and `stroke` (`signs`, `arrows`), the first of each unless given;
-`"symbols"` then says what each is drawn as. `--layout line` (the default) puts the measures on one
+`"symbols"` then says what each is drawn as. `--symbol-colours` gives symbols a
+colour of their own in SVG and PDF: a palette (`notes`, `family`, `two-inks`,
+`varied`, `warm`, `cold`, `blue-amber`, `grey`) or `SYMBOL=COLOUR` pairs, the
+symbols those above and `whammy`, `harmonic` and `articulation`, the colours
+`notes`, `grey`, `blue`, `green`, `amber`, `red`, `pink` or `#rrggbb`, which is
+darkened until it can be read on the paper; `"symbolColours"` says each. `--layout line` (the default) puts the measures on one
 line at their natural spacing; `--layout page` breaks them into systems on
 pages of the song's layout settings (ADR-0153), or of `--paper` with staff
 spaces `--staff-space` mm apart and `--margin` mm margins where those are

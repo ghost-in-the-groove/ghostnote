@@ -229,9 +229,9 @@ TEST_CASE("Symbol drawings: hammer-ons, ties, ornaments and strokes", "[notation
     Note hammered = fretted(3, 7);
     hammered.effects.legatoFromPrevious = true;
     const Song legato = guitar({beatOf({fretted(3, 5)}), beatOf({hammered})});
-    CHECK(contents(byRole(tab(legato).texts, Role::Technique)) == std::vector<std::string>{"h"});
+    CHECK(contents(byRole(tab(legato).texts, Role::Slur)) == std::vector<std::string>{"h"});
     const DisplayList arcAlone = tab(legato, {.legato = LegatoDrawing::Arc});
-    CHECK(byRole(arcAlone.texts, Role::Technique).empty());
+    CHECK(byRole(arcAlone.texts, Role::Slur).empty());
     CHECK(byRole(arcAlone.curves, Role::Slur).size() == 1);
 
     Note tied = fretted(3, 5);
@@ -245,17 +245,15 @@ TEST_CASE("Symbol drawings: hammer-ons, ties, ornaments and strokes", "[notation
     Note ornamented = fretted(1, 5);
     ornamented.effects.ornament = Ornament::Turn;
     const Song turned = guitar({beatOf({ornamented})});
-    CHECK(contents(byRole(tab(turned).texts, Role::Technique)) == std::vector<std::string>{"7 3"});
+    CHECK(contents(byRole(tab(turned).texts, Role::Ornament)) == std::vector<std::string>{"7 3"});
     const DisplayList sign = tab(turned, {.ornament = OrnamentDrawing::Sign});
-    CHECK(byRole(sign.texts, Role::Technique).empty());
-    CHECK(byRole(sign.glyphs, Role::Technique).size() == 1);
+    CHECK(byRole(sign.texts, Role::Ornament).empty());
+    CHECK(byRole(sign.glyphs, Role::Ornament).size() == 1);
 
     Beat picked = beatOf({fretted(3, 5)});
     picked.effects.pickStroke = PickStroke::Down;
     const auto stroke = [&](StrokeDrawing drawing) {
-        return byRole(tab(guitar({picked}), {.stroke = drawing}).glyphs, Role::Technique)
-            .at(0)
-            .glyph;
+        return byRole(tab(guitar({picked}), {.stroke = drawing}).glyphs, Role::Stroke).at(0).glyph;
     };
     CHECK(stroke(StrokeDrawing::Signs) == Glyph::StringsDownBow);
     CHECK(stroke(StrokeDrawing::Arrows) == Glyph::ArrowBlackDown);
@@ -295,8 +293,8 @@ TEST_CASE("Symbol drawings: letters and slides over the end of a measure keep it
     Note hammered = fretted(3, 7);
     hammered.effects.legatoFromPrevious = true;
     const DisplayList legato = across(fretted(3, 5), hammered);
-    CHECK(contents(byRole(legato.texts, Role::Technique)) == std::vector<std::string>{"h"});
-    keepsClear(legato, Role::Technique);
+    CHECK(contents(byRole(legato.texts, Role::Slur)) == std::vector<std::string>{"h"});
+    keepsClear(legato, Role::Slur);
 
     Note sliding = fretted(1, 5);
     sliding.effects.slideOut = SlideOut::Shift;
@@ -328,7 +326,7 @@ TEST_CASE("Symbol drawings: palm mutes and notes that ring", "[notation][tab][sy
     muted.effects.palmMute = true;
     const Song chug = guitar({beatOf({muted}), beatOf({muted}), beatOf({fretted(6, 3)})});
     const auto lines = [&](PalmMuteDrawing drawing) {
-        return byRole(tab(chug, {.palmMute = drawing}).lines, Role::Technique);
+        return byRole(tab(chug, {.palmMute = drawing}).lines, Role::PalmMute);
     };
     const auto bar = lines(PalmMuteDrawing::Bar);
     REQUIRE(bar.size() == 1);
@@ -346,17 +344,17 @@ TEST_CASE("Symbol drawings: palm mutes and notes that ring", "[notation][tab][sy
     for (const PalmMuteDrawing drawing :
          {PalmMuteDrawing::Bar, PalmMuteDrawing::Dashes, PalmMuteDrawing::Sleeve}) {
         const DisplayList list = tab(chug, {.palmMute = drawing});
-        CHECK(contents(byRole(list.texts, Role::Technique)) == std::vector<std::string>{"P.M."});
+        CHECK(contents(byRole(list.texts, Role::PalmMute)) == std::vector<std::string>{"P.M."});
     }
 
     Note ringing = fretted(3, 0);
     ringing.effects.letRing = true;
     const Song arpeggio = guitar({beatOf({ringing}), beatOf({fretted(2, 1)})});
     const DisplayList line = tab(arpeggio);
-    CHECK(contents(byRole(line.texts, Role::Technique)) == std::vector<std::string>{"let ring"});
+    CHECK(contents(byRole(line.texts, Role::LetRing)) == std::vector<std::string>{"let ring"});
     const DisplayList arcs = tab(arpeggio, {.letRing = LetRingDrawing::Arcs});
-    CHECK(byRole(arcs.texts, Role::Technique).empty());
-    const auto open = byRole(arcs.curves, Role::Technique);
+    CHECK(byRole(arcs.texts, Role::LetRing).empty());
+    const auto open = byRole(arcs.curves, Role::LetRing);
     REQUIRE(open.size() == 1);
     CHECK(open[0].from.y > 2 * kStringSpace); // under its own string
 }
@@ -368,13 +366,10 @@ TEST_CASE("Technique rows: marks that do not meet share a height", "[notation][t
     ringing.effects.letRing = true;
     const auto rows = [](const Song& song) {
         const DisplayList list = tab(song);
-        std::optional<double> mute;
-        std::optional<double> ring;
-        for (const TextItem& text : byRole(list.texts, Role::Technique)) {
-            (text.text == "P.M." ? mute : ring) = text.origin.y;
-        }
-        REQUIRE((mute && ring));
-        return std::pair(*mute, *ring);
+        const auto mute = byRole(list.texts, Role::PalmMute);
+        const auto ring = byRole(list.texts, Role::LetRing);
+        REQUIRE((mute.size() == 1 && ring.size() == 1));
+        return std::pair(mute[0].origin.y, ring[0].origin.y);
     };
     // One after the other, with a beat between them: one height.
     const auto apart = rows(guitar(

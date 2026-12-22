@@ -345,6 +345,43 @@ TEST_CASE("Score painter: ties are lenses, thick in the middle", "[app]") {
     CHECK_FALSE(inkAt(image, list, kScale, 15.2, 1.5));
 }
 
+TEST_CASE("Score painter: symbols take the colours the reader chose, the notes none", "[app]") {
+    DisplayList list = blank();
+    list.lines.push_back(LineItem{.from = {1.0, 0.5},
+                                  .to = {4.0, 0.5},
+                                  .thickness = 0.4,
+                                  .role = Role::PalmMute,
+                                  .voice = 1});
+    list.lines.push_back(LineItem{
+        .from = {6.0, 0.5}, .to = {9.0, 0.5}, .thickness = 0.4, .role = Role::Stem, .voice = 1});
+    list.lines.push_back(LineItem{.from = {11.0, 0.5},
+                                  .to = {14.0, 0.5},
+                                  .thickness = 0.4,
+                                  .role = Role::PalmMute,
+                                  .voice = 2});
+    constexpr double kScale = 20.0;
+    const auto at = [&](const ScoreColours& colours, double x) {
+        const QImage image = painter().render(list, kScale, 1.0, colours);
+        return image.pixelColor(static_cast<int>(x * kScale),
+                                static_cast<int>((0.5 - list.top) * kScale));
+    };
+    ScoreColours colours;
+    CHECK(at(colours, 2.5) == QColor(Qt::black));
+    REQUIRE(colours.symbols.choose("palm-mute", "blue"));
+    CHECK(at(colours, 2.5) == QColor(0x1d, 0x5a, 0x96));
+    CHECK(at(colours, 7.5) == QColor(Qt::black));
+    // On a dark page, the lighter blue; and a voice's own ink gives way to it.
+    colours.paper = QColor(0x27, 0x26, 0x2e);
+    colours.ink = QColor(0xe7, 0xe5, 0xec);
+    colours.voiceInks = {QColor(Qt::green), QColor(), QColor()};
+    CHECK(at(colours, 2.5) == QColor(0x9c, 0xcb, 0xf5));
+    CHECK(at(colours, 12.5) == QColor(0x9c, 0xcb, 0xf5));
+    // A voice dimmed under the one being written is dimmed whole.
+    colours.activeVoice = 1;
+    CHECK(at(colours, 2.5) == QColor(0x9c, 0xcb, 0xf5));
+    CHECK(at(colours, 12.5) != QColor(0x9c, 0xcb, 0xf5));
+}
+
 TEST_CASE("Score painter: without a music font, everything but glyphs is painted", "[app]") {
     ScoreFonts fonts;
     fonts.music = QByteArrayLiteral("not a font");

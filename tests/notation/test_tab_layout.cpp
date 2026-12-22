@@ -357,7 +357,7 @@ TEST_CASE("Tablature layout: hammer-ons and pull-offs", "[notation][tab]") {
         CHECK(arc.from.y < kLineSpace - capHeight(kFretSize) / 2);
         CHECK(arc.thickness > arc.endThickness);
     }
-    CHECK(contents(texts(list, Role::Technique)) == std::vector<std::string>{"h", "p"});
+    CHECK(contents(texts(list, Role::Slur)) == std::vector<std::string>{"h", "p"});
 }
 
 TEST_CASE("Tablature layout: grace notes are small fret numbers before their note",
@@ -381,7 +381,7 @@ TEST_CASE("Tablature layout: grace notes are small fret numbers before their not
     REQUIRE(arcs.size() == 1);
     CHECK(arcs[0].from.x >= frets[1].origin.x);
     CHECK(arcs[0].to.x <= frets[2].origin.x);
-    CHECK(texts(list, Role::Technique).empty());
+    CHECK(texts(list, Role::Slur).empty());
     CHECK(frets[1].origin.x - frets[0].origin.x > 0.8);
     CHECK(frets[2].origin.x - frets[1].origin.x > 0.6);
     // Room is made for it when the note before leaves too little.
@@ -492,15 +492,16 @@ TEST_CASE("Tablature layout: palm mute and let ring run over their notes", "[not
     ring.effects.letRing = true;
     const Song song = guitar({beats, {beatOf({ring}, NoteValue::Whole)}});
     const DisplayList list = tab(song);
-    const auto marks = texts(list, Role::Technique);
+    auto marks = texts(list, Role::PalmMute);
+    std::ranges::copy(texts(list, Role::LetRing), std::back_inserter(marks));
     REQUIRE(contents(marks) == std::vector<std::string>{"P.M.", "let ring"});
     CHECK(marks[0].origin.y < 0.0);
     CHECK(marks[0].face == TextFace::Bold);
     CHECK(marks[1].face == TextFace::Italic);
     const auto frets = texts(list, Role::FretNumber);
     REQUIRE(frets.size() == 5);
-    auto runs = byRole(list.lines, Role::Technique);
-    std::ranges::stable_sort(runs, {}, [](const LineItem& item) { return item.from.x; });
+    auto runs = byRole(list.lines, Role::PalmMute);
+    std::ranges::copy(byRole(list.lines, Role::LetRing), std::back_inserter(runs));
     REQUIRE(runs.size() == 2);
     // The palm mute's bar goes from its first note to its third, before the
     // fourth; "P.M." is before it.
@@ -513,7 +514,7 @@ TEST_CASE("Tablature layout: palm mute and let ring run over their notes", "[not
     // end: nothing to take for a palm mute.
     CHECK(runs[1].thickness < runs[0].thickness / 2);
     CHECK(runs[1].to.x > frets[4].origin.x);
-    const auto tails = byRole(list.curves, Role::Technique);
+    const auto tails = byRole(list.curves, Role::LetRing);
     REQUIRE(tails.size() == 1);
     CHECK_THAT(tails[0].from.x, WithinAbs(runs[1].to.x, kEpsilon));
     CHECK(tails[0].to.y < tails[0].from.y);
@@ -538,9 +539,9 @@ TEST_CASE("Tablature layout: a palm mute the next line goes on with reaches the 
     const auto reach = [&](std::size_t from, std::size_t count) {
         const DisplayList list = layoutSystem(song, std::span(&selection, 1), bravura(),
                                               {.firstMeasure = from, .measureCount = count});
-        const auto bars = byRole(list.lines, Role::Technique);
+        const auto bars = byRole(list.lines, Role::PalmMute);
         REQUIRE(bars.size() == 1);
-        CHECK(contents(texts(list, Role::Technique)) == std::vector<std::string>{"P.M."});
+        CHECK(contents(texts(list, Role::PalmMute)) == std::vector<std::string>{"P.M."});
         return std::pair(list.width - bars[0].to.x, bars[0]);
     };
     // Cut by the end of the line after the first measure: up to that end...
@@ -569,7 +570,7 @@ TEST_CASE("Tablature layout: vibrato and pick strokes above the staff", "[notati
         CHECK(wave.from.x > frets[0].origin.x);
         CHECK(wave.to.x < frets[1].origin.x);
     }
-    const auto strokes = byRole(list.glyphs, Role::Technique);
+    const auto strokes = byRole(list.glyphs, Role::Stroke);
     REQUIRE(strokes.size() == 2);
     CHECK(strokes[0].glyph == Glyph::StringsDownBow);
     CHECK(strokes[1].glyph == Glyph::StringsUpBow);
@@ -588,7 +589,8 @@ TEST_CASE("Tablature layout: strums and tremolo picking above the staff", "[nota
     faster.effects.tremoloPicking = NoteValue::ThirtySecond;
     const Song song = guitar({{downStrum, upStrum, fast, faster}});
     const DisplayList list = tab(song);
-    auto marks = byRole(list.glyphs, Role::Technique);
+    auto marks = byRole(list.glyphs, Role::Stroke);
+    std::ranges::copy(byRole(list.glyphs, Role::Technique), std::back_inserter(marks));
     std::ranges::stable_sort(marks, {}, [](const GlyphItem& item) { return item.origin.x; });
     REQUIRE(marks.size() == 5);
     // Arrows the way the pick goes over the strings, as strumming patterns write them.
@@ -803,10 +805,10 @@ TEST_CASE("Tablature layout: techniques go above the notation without tablature"
     const Song song = guitar({{beatOf({muted}), beatOf({muted})}});
     const StaffSelection standard{};
     const DisplayList alone = layoutSystem(song, std::span(&standard, 1), bravura());
-    CHECK(contents(texts(alone, Role::Technique)) == std::vector<std::string>{"P.M."});
+    CHECK(contents(texts(alone, Role::PalmMute)) == std::vector<std::string>{"P.M."});
     // With tablature the mark moves above the tablature, once.
     const DisplayList both = notationAndTab(song);
-    const auto marks = texts(both, Role::Technique);
+    const auto marks = texts(both, Role::PalmMute);
     REQUIRE(marks.size() == 1);
     CHECK(marks[0].origin.y > 4.0);
     CHECK(marks[0].origin.y < both.staves[1].y);
@@ -1053,7 +1055,7 @@ TEST_CASE("Tablature layout: whammy bar and bass techniques above the staff", "[
 
     // "w/bar" starts each run of whammy-bar beats from its first curve; every
     // beat says how far the bar goes, in steps from the written pitch.
-    const auto labels = texts(list, Role::Bend);
+    const auto labels = texts(list, Role::Whammy);
     CHECK(contents(labels) ==
           std::vector<std::string>{"w/bar", "1\u00BD", "1", "w/bar", "+\u00BD"});
     const auto frets = texts(list, Role::FretNumber);
@@ -1071,7 +1073,7 @@ TEST_CASE("Tablature layout: whammy bar and bass techniques above the staff", "[
     // The curve, drawn after its beat's number: the dip goes down and comes
     // back, the dive goes down and holds, and the pre-pull rises from the
     // written pitch before the attack, then holds.
-    auto lines = byRole(list.lines, Role::Bend);
+    auto lines = byRole(list.lines, Role::Whammy);
     std::ranges::stable_sort(lines, {}, [](const LineItem& line) { return line.from.x; });
     REQUIRE(lines.size() == 7); // three, two, then a rise and a hold
     for (const LineItem& line : lines) {
@@ -1101,7 +1103,7 @@ TEST_CASE("Tablature layout: whammy-bar depths stand over the curve, clear of ea
     using ghostnote::core::whammyCurve;
     constexpr double kLabelGap = 0.2;
     const auto sortedLabels = [](const DisplayList& list) {
-        auto labels = texts(list, Role::Bend);
+        auto labels = texts(list, Role::Whammy);
         std::ranges::stable_sort(labels, {}, [](const TextItem& item) { return item.origin.x; });
         for (std::size_t i = 1; i < labels.size(); ++i) {
             CHECK(labelLeft(labels[i]) >= labelRight(labels[i - 1]) + kLabelGap - kEpsilon);
@@ -1119,7 +1121,7 @@ TEST_CASE("Tablature layout: whammy-bar depths stand over the curve, clear of ea
     REQUIRE(contents(labels) == std::vector<std::string>{"w/bar", "1", "\u00BD"});
     const auto frets = texts(roomy, Role::FretNumber);
     REQUIRE(frets.size() == 2);
-    auto lines = byRole(roomy.lines, Role::Bend);
+    auto lines = byRole(roomy.lines, Role::Whammy);
     std::ranges::stable_sort(lines, {}, [](const LineItem& line) { return line.from.x; });
     const auto descent = std::ranges::find_if(lines, [&](const LineItem& line) {
         return line.from.x > frets[1].origin.x - kEpsilon && line.to.y > line.from.y;
@@ -1158,7 +1160,7 @@ TEST_CASE("Tablature layout: whammy-bar depths stand over the curve, clear of ea
     const auto ending = sortedLabels(atEnd);
     REQUIRE(contents(ending) == std::vector<std::string>{"w/bar", "1\u00BD"});
     auto words = ending;
-    words.push_back(texts(atEnd, Role::Technique).at(0));
+    words.push_back(texts(atEnd, Role::PalmMute).at(0));
     for (const TextItem& word : words) {
         CHECK(labelRight(word) <= lineEnd + kEpsilon);
     }

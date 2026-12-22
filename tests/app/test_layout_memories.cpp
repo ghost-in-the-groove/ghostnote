@@ -203,6 +203,23 @@ TEST_CASE("layout memories: a view laid out again for the same song gives the pa
     CHECK(memories.size() == 1);
 }
 
+TEST_CASE("layout memories: a view with its symbols drawn another way is another view") {
+    using ghostnote::core::Song;
+    const auto song = std::make_shared<const Song>(songWithAWideMeasure(4));
+    LayoutMemories memories;
+    const auto first = memories.layOut(song, {.track = 0}, bravura());
+    REQUIRE(first.has_value());
+    View arrows{.track = 0};
+    REQUIRE(arrows.drawings.choose("stroke", "arrows"));
+    const auto other = memories.layOut(song, arrows, bravura());
+    REQUIRE(other.has_value());
+    CHECK_FALSE(other->kept);
+    const auto back = memories.layOut(song, {.track = 0}, bravura());
+    REQUIRE(back.has_value());
+    CHECK(back->kept);
+    CHECK(back->pages == first->pages);
+}
+
 TEST_CASE("layout memories: an edit checks again only what it changed and keeps the lists that "
           "stay the same") {
     using ghostnote::core::Song;

@@ -19,6 +19,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 #include <ghostnote/notation/symbol.hpp>
+#include <ghostnote/notation/symbol_colours.hpp>
 #include <ghostnote/notation/symbol_drawings.hpp>
 
 #include "common.hpp"
@@ -33,6 +34,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -63,6 +65,8 @@ struct RenderOptions {
     std::string tabRhythm = "auto";
     // SYMBOL=DRAWING: how the symbols with several drawings are drawn (ADR-0476).
     std::string symbols;
+    // A palette or SYMBOL=COLOUR: their colours in SVG and PDF.
+    std::string symbolColours;
     // TRACK=MODE: a track of `tracks` with another tab rhythm mode than `tabRhythm` (SE-21).
     std::vector<std::string> trackTabRhythms;
     std::string layout = "line";
@@ -599,6 +603,16 @@ std::string symbolChoicesHelp() {
     return text;
 }
 
+// "a, b, c": the names of `items`.
+template <class Items, class Name = std::identity>
+std::string listed(const Items& items, Name name = {}) {
+    std::string text;
+    for (const auto& item : items) {
+        text += std::format("{}{}", text.empty() ? "" : ", ", std::invoke(name, item));
+    }
+    return text;
+}
+
 // The staves to lay out, or a usage error.
 std::expected<std::vector<notation::StaffSelection>, std::string>
 selectStaves(const core::Song& song, const RenderOptions& options) {
@@ -764,6 +778,15 @@ int runRender(bool json, RenderOptions options) {
     for (notation::StaffSelection& staff : *selection) {
         staff.drawings = *drawings;
     }
+    const auto colours = notation::SymbolColours::parse(options.symbolColours);
+    if (!colours) {
+        return usageError(
+            std::format("--symbol-colours: not a palette ({}) or SYMBOL=COLOUR,..., a symbol of {} "
+                        "and a colour of {} or #rrggbb: {}",
+                        listed(notation::kSymbolPalettes, &notation::SymbolPalette::name),
+                        listed(notation::kSymbolKindNames), listed(notation::kSymbolToneNames),
+                        options.symbolColours));
+    }
     // The measure layouts the pages read (ADR-0152), for the issues.
     const core::MeasureLayouts& stored = song->measureLayouts(notation::layoutScope(*selection));
     const std::span<const core::MeasureLayout> layouts =
@@ -817,6 +840,7 @@ int runRender(bool json, RenderOptions options) {
             const std::filesystem::path out =
                 split ? pagePath(options.svg, p, pages.size()) : std::filesystem::path(options.svg);
             notation::SvgOptions svg;
+            svg.colours = *colours;
             svg.fontFamily = font->name();
             svg.fontUrl = fontUrl(otf, out);
             if (paged) {
@@ -868,6 +892,7 @@ int runRender(bool json, RenderOptions options) {
                                        .title = song->info().title,
                                        .compress = io::zlibCompress,
                                        .style = *style,
+                                       .colours = *colours,
                                        .alternative = alternative ? &*alternative : nullptr,
                                        .chords = chords ? &*chords : nullptr};
         const std::string document = notation::toPdf(pages, *outlines, pdf);
@@ -935,6 +960,13 @@ int runRender(bool json, RenderOptions options) {
             out.key("symbols").beginObject();
             for (const notation::SymbolChoice& choice : notation::kSymbolChoices) {
                 out.field(choice.symbol, drawings->chosen(choice.symbol));
+            }
+            out.endObject();
+        }
+        if (!options.symbolColours.empty()) {
+            out.key("symbolColours").beginObject();
+            for (const notation::SymbolKind kind : notation::kSymbolKinds) {
+                out.field(notation::symbolName(kind), (*colours)[kind].toString());
             }
             out.endObject();
         }
@@ -1096,6 +1128,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->delimiter(',');
         render->add_option("--symbols", options->symbols,
                            "SYMBOL=DRAWING,... for the symbols with several, as vibrato=above");
+        render->add_option("--symbol-colours", options->symbolColours,
+                           "Palette, or SYMBOL=COLOUR,..., of SVG and PDF, as vibrato=blue");
         render
             ->add_option("--layout", options->layout,
                          "line (one line, natural spacing), page (systems on pages), scroll "

@@ -56,6 +56,8 @@ QtObject {
         switch (sectionId) {
         case "mixerStyle":
             return qsTr("Mixer style");
+        case "symbols":
+            return qsTr("Symbols");
         case "mouseGestures":
             return qsTr("Mouse gestures");
         }
@@ -254,6 +256,14 @@ QtObject {
             title: qsTr("Staff lines"),
             description: qsTr("Follow the engraving style or use straight lines of a fixed weight."),
             keywords: "staff stroke thin heavy line thickness pentagrama grosor fino grueso lineas líneas trazo"
+        },
+        {
+            prefId: "symbols",
+            categoryId: "score",
+            sectionId: "symbols",
+            title: qsTr("Symbols"),
+            description: qsTr("How vibratos, bends, palm mutes and other guitar symbols are drawn, and their colours, one by one or by palette."),
+            keywords: "symbols colour color palette drawing vibrato bend whammy hammer-on pull-off slide tie trill mordent palm mute let ring harmonic accent staccato pick stroke símbolos simbolos colores paleta dibujo palanca ligado trino mordente armónico acento púa rasgueo"
         },
         {
             prefId: "continuous",

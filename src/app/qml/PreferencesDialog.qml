@@ -243,6 +243,9 @@ AppDialog {
         { id: "MuseJazz", name: "MuseJazz" },
         { id: "FinaleBroadway", name: "Finale Broadway" }
     ]
+    readonly property SymbolPreferences symbolPreferences: SymbolPreferences {
+        state: root.windowSettings
+    }
     readonly property var staffStrokes: [
         { id: "auto", name: qsTr("Follow style") },
         { id: "straight", name: qsTr("Straight · Regular") },
@@ -337,6 +340,12 @@ AppDialog {
             return labelForId(scoreStyles, windowSettings.scoreStyle, scoreStyles[0].name);
         case "staffStroke":
             return labelForId(staffStrokes, windowSettings.staffStroke, staffStrokes[0].name);
+        case "symbols": {
+            const id = symbolPreferences.palette;
+            return symbolPreferences.isDefault
+                    ? qsTr("Default")
+                    : symbolPreferences.palettes.find(entry => entry.id === id)?.name ?? qsTr("Customised");
+        }
         case "horizontalReading":
             return windowSettings.horizontalReading ? qsTranslate("ScoreOrientationMenu", "Horizontal")
                                                     : qsTranslate("ScoreOrientationMenu", "Vertical");
@@ -624,6 +633,13 @@ AppDialog {
         else
             Qt.callLater(applyPendingPreferenceFocus);
         return true;
+    }
+
+    signal symbolRequested(string symbol)
+    /// Opens the page of the symbols at the one with this id.
+    function openSymbol(symbol: string) {
+        openPreference("symbols");
+        Qt.callLater(() => symbolRequested(symbol));
     }
 
     function selectCategory(index: int) {
@@ -2348,6 +2364,29 @@ AppDialog {
                         currentIndex: root.staffStrokes.findIndex(entry => entry.id === root.windowSettings.staffStroke)
                         Accessible.name: qsTr("Staff lines")
                         onActivated: index => root.windowSettings.staffStroke = root.staffStrokes[index].id
+                    }
+                }
+            }
+
+            FoldableSection {
+                sectionId: "symbols"
+                title: PreferencesCatalog.sectionTitle("symbols")
+                summary: root.currentValueText("symbols")
+
+                SymbolsSettings {
+                    id: symbolsSettings
+
+                    objectName: "prefRow-symbols"
+                    Layout.fillWidth: true
+                    preferences: root.symbolPreferences
+
+                    // A symbol's menu asked for more: its row, once it is made.
+                    Connections {
+                        target: root
+
+                        function onSymbolRequested(symbol) {
+                            Qt.callLater(() => root.ensureVisibleInPage(symbolsSettings.rowOf(symbol)));
+                        }
                     }
                 }
             }

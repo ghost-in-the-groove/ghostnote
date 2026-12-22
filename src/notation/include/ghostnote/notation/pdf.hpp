@@ -5,6 +5,7 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/font_outlines.hpp>
 #include <ghostnote/notation/score_style.hpp>
+#include <ghostnote/notation/symbol_colours.hpp>
 
 #include <functional>
 #include <span>
@@ -25,6 +26,7 @@ struct PdfOptions {
     /// there are several pages, 1 for the calling thread only.
     unsigned threads = 0;
     ScoreStyle style{};
+    SymbolColours colours{}; ///< of the symbols, on white paper (ADR-0476)
     /// Borrowed for this call. Unavailable symbols keep the base music font.
     const FontOutlines* alternative = nullptr;
     const ChordFont* chords = nullptr;

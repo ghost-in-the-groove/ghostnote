@@ -415,7 +415,7 @@ TEST_CASE("Chord symbols: above the technique marks", "[notation][layout][chords
     double techniqueTop = 0.0;
     bool any = false;
     for (const TextItem& item : list.texts) {
-        if (item.role == Role::Technique) {
+        if (item.role == Role::PalmMute) {
             techniqueTop = std::min(techniqueTop, textTop(item));
             any = true;
         }

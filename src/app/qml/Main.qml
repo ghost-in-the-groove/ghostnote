@@ -775,6 +775,12 @@ ApplicationWindow {
         property: "continuous"
         value: window.continuous
     }
+    // The symbols are drawn as the window's reader chose (ADR-0476).
+    Binding {
+        target: window.score
+        property: "symbolDrawings"
+        value: windowState.symbolDrawings
+    }
     // Typing goes into the song shown, at the window's pace.
     Binding {
         target: window.score

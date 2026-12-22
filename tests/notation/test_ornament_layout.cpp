@@ -181,7 +181,7 @@ TEST_CASE("Trills: tablature shows tr and the other note's fret in a lane",
     const auto laneOf = [](const DisplayList& list) {
         std::vector<std::string_view> texts;
         for (const TextItem& text : list.texts) {
-            if (text.role == Role::Technique) {
+            if (text.role == Role::Ornament) {
                 texts.push_back(text.text);
             }
         }
@@ -189,9 +189,9 @@ TEST_CASE("Trills: tablature shows tr and the other note's fret in a lane",
     };
     const StaffSelection tablature{.view = StaffView::Tablature};
     const DisplayList alone = layoutSystem(song, std::span(&tablature, 1), bravura());
-    REQUIRE(glyphs(alone, Role::Technique, Glyph::OrnamentTrill).size() == 1);
-    CHECK(laneOf(alone) == std::vector<std::string_view>{"7"});                    // over the sign
-    CHECK(glyphs(alone, Role::Technique, Glyph::OrnamentTrill)[0].origin.y < 0.0); // above it
+    REQUIRE(glyphs(alone, Role::Ornament, Glyph::OrnamentTrill).size() == 1);
+    CHECK(laneOf(alone) == std::vector<std::string_view>{"7"});                   // over the sign
+    CHECK(glyphs(alone, Role::Ornament, Glyph::OrnamentTrill)[0].origin.y < 0.0); // above it
 
     // Under standard notation the staff above has the trill: the tablature
     // adds only the fret (ADR-0476).
@@ -199,7 +199,7 @@ TEST_CASE("Trills: tablature shows tr and the other note's fret in a lane",
                                              StaffSelection{.view = StaffView::Tablature}};
     const DisplayList system = layoutSystem(song, both, bravura());
     CHECK(glyphs(system, Role::Ornament, Glyph::OrnamentTrill).size() == 1);
-    CHECK(glyphs(system, Role::Technique, Glyph::OrnamentTrill).empty());
+    CHECK(glyphs(system, Role::Ornament, Glyph::OrnamentTrill).empty());
     CHECK(laneOf(system) == std::vector<std::string_view>{"(7)"});
 }
 
@@ -247,7 +247,7 @@ TEST_CASE("Ornaments: tablature shows a mordent or a turn in the trill's lane",
     song.track(0).staff(0).measure(0).voices[0].beats = {beatOf(NoteValue::Whole, {note})};
     const StaffSelection tablature{.view = StaffView::Tablature};
     const DisplayList alone = layoutSystem(song, std::span(&tablature, 1), bravura());
-    const auto marks = glyphs(alone, Role::Technique, Glyph::OrnamentTurn);
+    const auto marks = glyphs(alone, Role::Ornament, Glyph::OrnamentTurn);
     REQUIRE(marks.size() == 1);
     CHECK(marks[0].origin.y < 0.0); // above the staff
 }

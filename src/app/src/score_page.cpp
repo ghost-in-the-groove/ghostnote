@@ -286,6 +286,9 @@ void ScorePage::repaint() {
     // started its first paint. Unchanged pages (ADR-0244) match by address,
     // and a band that only moved down the page matches by value.
     const auto style = styleSettings_ ? styleSettings_->style() : notation::ScoreStyle{};
+    if (styleSettings_) {
+        effective.symbols = styleSettings_->symbols();
+    }
     if (shown_ && style == shownStyle_ && scale == shownScale_ && ratio == shownRatio_ &&
         effective == shownColours_ && (page == shown_ || *page == *shown_)) {
         shown_ = std::move(page); // lets the previous layout go

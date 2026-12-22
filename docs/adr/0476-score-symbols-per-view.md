@@ -62,11 +62,19 @@ articulation) offers no choice. A wave of the string needs room beside the numbe
 and nothing else leaving it: with a bend, a slide or a hammer-on, or on a short
 note, it goes over the staff.
 
-**The marks over a tablature share heights.** Each kind keeps one baseline along
-a line, on the lowest height where its marks clear those of the kinds under it.
+**On standard notation**, a bend writes the note it reaches: a small notehead
+without a stem after its own, joined by an arc, with the accidental the key asks
+for; each turn of the curve is one, and a prebend writes before its head the note
+the string is bent from. A bend of a quarter tone has no note to write: "¼" goes
+over the head. The guitar's marks over the staff are those of the tablature, with
+a line in place of what needs a string (a sleeve, open arcs).
+
+**The marks over a staff share heights**, on tablature and on notation alone. Each
+kind keeps one baseline along a line, on the lowest height where its marks clear
+those of the kinds under it.
 Fixed lanes gave a "P.M." and a pick stroke at the other end of the line two
-heights of their own, and pushed the staves apart. This replaces the lanes and
-the dashed runs of ADR-0190 on tablature.
+heights of their own, and pushed the staves apart. This replaces the lanes of
+ADR-0013 and the dashed runs of ADR-0190.
 
 **One choice serves the three views.** The drawing of a symbol and its colour are
 preferences of the application, not of the song: the same file reads alike to the
@@ -74,6 +82,14 @@ person who opens it, whoever wrote it. A drawing that needs a string (a wave alo
 it) has an equivalent over a staff. Symbols are drawn in the colour of the notes
 unless a palette or a colour of their own is chosen. Colours only repaint;
 drawings lay the score out again.
+
+**Twelve symbols take a colour**, each what a player reads as one thing, whatever
+roles draw it (`symbolKind()`): the nine above, the whammy bar, the named
+harmonics and the articulations. A colour is that of the notes, one of six tones
+with a dark and a light form for the paper, or one the reader mixed, darkened or
+lightened only as far as it takes to read it there (a contrast of 4.5). Eight
+palettes are ready and the reader keeps others by name. A dimmed voice dims its
+symbols too. A PDF and an SVG take the same colours, as they read on white.
 
 **The menu of a symbol** opens with a right click on it, or with the menu key on
 its note. What it changes in this note comes first and is an edit of the song,

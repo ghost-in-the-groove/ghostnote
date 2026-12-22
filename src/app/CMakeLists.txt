@@ -78,6 +78,10 @@ add_library(ghostnote_app_view STATIC
   src/song_states.cpp
   src/song_template_chooser.cpp
   src/song_template_chooser.hpp
+  src/symbol_preferences.cpp
+  src/symbol_preferences.hpp
+  src/symbol_sample.cpp
+  src/symbol_sample.hpp
   src/tempo_map_model.cpp
   src/text_readings.cpp
   src/themes.cpp
@@ -207,6 +211,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/LyricsPopup.qml
     qml/SignatureFields.qml
     qml/SymbolCard.qml
+    qml/SymbolsSettings.qml
+    qml/SymbolSwatches.qml
+    qml/SymbolTiles.qml
     qml/WelcomePane.qml
     qml/SegmentedControl.qml
     qml/IconButton.qml
@@ -530,6 +537,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_page.cpp
     src/dynamics_lane_item.hpp
     src/dynamics_lane_item.cpp
+    src/symbol_sample_item.hpp
+    src/symbol_sample_item.cpp
     src/instrument_view_item.hpp
     src/instrument_view_item.cpp
     src/mix_lane_item.hpp

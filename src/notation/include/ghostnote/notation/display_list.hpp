@@ -33,9 +33,9 @@ enum class Role : std::uint8_t {
     Rest,
     FretNumber, ///< a fret (or "X", "(5)", "<12>") on a tablature line
     Tie,
-    Slur,      ///< slurs (ADR-0086); on tablature, hammer-on and pull-off arcs, legato slides
-    Technique, ///< technique marks: "H", "P", "P.M.", "let ring", pick strokes
-    Bend,
+    Slur,      ///< slurs (ADR-0086); on tablature, the arcs and letters of hammer-ons and pull-offs
+    Technique, ///< technique marks without a role of their own: tremolo picking, tapping, wah
+    Bend,      ///< a bend: its arrows and figures, or the small notes it goes to
     Slide,
     Vibrato,
     Articulation,  ///< staccato, accent and marcato
@@ -72,9 +72,14 @@ enum class Role : std::uint8_t {
                    ///< when it has one (ADR-0410, section 5)
     Snapshot,      ///< a change of snapshot within the rig in force, above a track's first
                    ///< staff: the snapshot's name, lighter than a rig change (ADR-0434)
+    PalmMute,      ///< "P.M." and its bar, dashed line or sleeve
+    LetRing,       ///< "let ring" and its line, or the open arcs of the notes
+    Harmonic,      ///< "A.H." and the like, and the fret the other hand touches
+    Stroke,        ///< the way the pick goes, on one note or across a chord
+    Whammy,        ///< the whammy bar's line and figures (ADR-0061)
 };
 
-inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Snapshot) + 1;
+inline constexpr std::size_t kRoleCount = static_cast<std::size_t>(Role::Whammy) + 1;
 
 /// The role's name in JSON and SVG output ("staffLine", "fretNumber").
 [[nodiscard]] std::string_view roleName(Role role) noexcept;

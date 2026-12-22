@@ -1518,6 +1518,84 @@ TEST_CASE("Preferences dialog: UX-15 audio missing-device recovery and unavailab
     CHECK(heardWarnings().isEmpty());
 }
 
+TEST_CASE(
+    "Preferences dialog: the symbols of the score, drawn and coloured one by one or by palette",
+    "[app][preferences][symbols]") {
+    const WarningScope warnings;
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    QObject* menuItem = findCommandItem(window, QStringLiteral("edit.preferences"));
+    REQUIRE(menuItem != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menuItem, "triggered"));
+    QObject* dialog = nullptr;
+    REQUIRE(settle([&] {
+        dialog = window->findChild<QObject*>(QStringLiteral("preferencesDialog"));
+        return dialog != nullptr && dialog->property("opened").toBool();
+    }));
+    auto* state = dialog->property("windowSettings").value<QObject*>();
+    REQUIRE(state != nullptr);
+
+    // A symbol's menu opens the page at its row.
+    REQUIRE(QMetaObject::invokeMethod(dialog, "openSymbol",
+                                      Q_ARG(QString, QStringLiteral("palm-mute"))));
+    const auto item = [&](const char* name) {
+        return visualChild(window->contentItem(), QString::fromLatin1(name));
+    };
+    QQuickItem* row = nullptr;
+    REQUIRE(settle([&] {
+        row = item("symbolRow-palm-mute");
+        return row != nullptr && row->isVisible() && row->height() > 0.0;
+    }));
+    const auto inView = [&] {
+        const double y = row->mapToScene(QPointF(0.0, 0.0)).y();
+        return y >= 0.0 && y < window->height();
+    };
+    CHECK(settle(inView));
+
+    // Its drawings: a click chooses one, and the arrows go on from it.
+    const auto click = [&](const char* name) {
+        QQuickItem* target = item(name);
+        REQUIRE(target != nullptr);
+        REQUIRE(QMetaObject::invokeMethod(target, "click"));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        return target;
+    };
+    QQuickItem* sleeve = click("symbolDrawing-palm-mute-sleeve");
+    CHECK(state->property("symbolDrawings").toString() == QStringLiteral("palm-mute=sleeve"));
+    CHECK(settle([&] { return sleeve->property("chosen").toBool(); }));
+    CHECK(item("symbolDrawing-palm-mute-sleeve") == sleeve); // the tiles stay
+    sleeve->forceActiveFocus(Qt::TabFocusReason);
+    REQUIRE(settle([&] { return sleeve->hasActiveFocus(); }));
+    sendKey(window, Qt::Key_Right);
+    CHECK(state->property("symbolDrawings").toString().isEmpty()); // round to the first
+    CHECK(item("symbolDrawing-palm-mute-bar")->hasActiveFocus());
+
+    // Its colour, a palette, and one of the reader's own.
+    CHECK(item("symbolReset-palm-mute")->isVisible() == false);
+    click("symbolColour-palm-mute-amber");
+    CHECK(state->property("symbolColours").toString() == QStringLiteral("palm-mute=amber"));
+    CHECK(item("symbolReset-palm-mute")->isVisible());
+    QQuickItem* name = item("symbolPaletteName");
+    REQUIRE(name != nullptr);
+    CHECK(name->isVisible());
+    name->setProperty("text", QStringLiteral("Mine"));
+    click("symbolPaletteKeep");
+    CHECK(settle([&] { return item("symbolPalette-own:Mine") != nullptr; }));
+    CHECK_FALSE(name->isVisible());
+    click("symbolPalette-family");
+    CHECK(state->property("symbolColours").toString().contains(QStringLiteral("let-ring=green")));
+    click("symbolPalette-own:Mine");
+    CHECK(state->property("symbolColours").toString() == QStringLiteral("palm-mute=amber"));
+    click("symbolPaletteRemove");
+    CHECK(settle([&] { return item("symbolPalette-own:Mine") == nullptr; }));
+    click("symbolsResetAll");
+    CHECK(state->property("symbolColours").toString().isEmpty());
+    INFO(heardWarnings().join(QLatin1Char('\n')).toStdString());
+    CHECK(heardWarnings().isEmpty());
+}
+
 TEST_CASE("Window notices: recovery actions and diagnostics in English and Spanish",
           "[app][ux18]") {
     bool spanish = false;

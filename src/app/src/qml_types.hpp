@@ -14,6 +14,7 @@
 #include <panel_layout.hpp>
 #include <recent_scores.hpp>
 #include <song_template_chooser.hpp>
+#include <symbol_preferences.hpp>
 #include <themes.hpp>
 #include <updates.hpp>
 #include <window_state.hpp>
@@ -138,6 +139,13 @@ struct PanelEntryForeign {
     QML_FOREIGN(PanelEntry)
     QML_NAMED_ELEMENT(PanelEntry)
     QML_UNCREATABLE("Each PanelLayout makes its panels.")
+};
+
+/// SymbolPreferences, as `SymbolPreferences` in Ghostnote.App (ADR-0476).
+struct SymbolPreferencesForeign {
+    Q_GADGET
+    QML_FOREIGN(SymbolPreferences)
+    QML_NAMED_ELEMENT(SymbolPreferences)
 };
 
 /// WindowState, as `WindowState` in Ghostnote.App.

@@ -14,6 +14,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -232,25 +233,27 @@ TEST_CASE("Technique marks on notation alone share the heights of a tablature's"
     const Song song =
         guitar({beatOf({muted}), beatOf({fretted(5, 2)}), beatOf({pinched}), beatOf({waving})});
     const DisplayList list = notation(song);
-    const auto labels = byRole(list.texts, Role::Technique);
-    REQUIRE(labels.size() == 2);
-    CHECK(labels[0].text == "P.M.");
-    CHECK(labels[1].text == "P.H.");
-    CHECK_THAT(labels[0].origin.y, WithinAbs(labels[1].origin.y, 1e-9)); // they do not meet
+    const auto mute = byRole(list.texts, Role::PalmMute);
+    const auto pinch = byRole(list.texts, Role::Harmonic);
+    REQUIRE((mute.size() == 1 && pinch.size() == 1));
+    CHECK(mute[0].text == "P.M.");
+    CHECK(pinch[0].text == "P.H.");
+    // They do not meet, so they are on the lowest height, each on its baseline.
+    CHECK(std::abs(mute[0].origin.y - pinch[0].origin.y) < 0.3);
     // The wave has no string here: it is over the staff.
     const auto waves = byRole(list.curves, Role::Vibrato);
     REQUIRE_FALSE(waves.empty());
     CHECK(std::ranges::all_of(waves, [](const CurveItem& wave) { return wave.from.y < 0.0; }));
     // A sleeve goes round numbers and an open arc under them: a bar and a line.
     const auto lines = [&](const SymbolDrawings& drawings) {
-        return byRole(notation(song, drawings).lines, Role::Technique).size();
+        return byRole(notation(song, drawings).lines, Role::PalmMute).size();
     };
     CHECK(lines({.palmMute = PalmMuteDrawing::Sleeve}) == lines({}));
     Note ringing = fretted(3, 0);
     ringing.effects.letRing = true;
     const DisplayList open = notation(guitar({beatOf({ringing}), beatOf({fretted(2, 1)})}),
                                       {.letRing = LetRingDrawing::Arcs});
-    CHECK(byRole(open.texts, Role::Technique).size() == 1);
+    CHECK(byRole(open.texts, Role::LetRing).size() == 1);
     // Nothing of it with a tablature under the staff, which has them.
-    CHECK(byRole(bothViews(song).texts, Role::Technique).front().origin.y > 4.0);
+    CHECK(byRole(bothViews(song).texts, Role::PalmMute).front().origin.y > 4.0);
 }

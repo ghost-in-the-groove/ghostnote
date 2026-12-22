@@ -263,7 +263,7 @@ TEST_CASE("Symbols per view: articulations keep clear of arcs, prebends and ferm
     const DisplayList list = tabAlone(song);
     const auto marks = glyphs(list, Role::Articulation);
     REQUIRE(marks.size() == 4);
-    const auto letters = texts(list, Role::Technique);
+    const auto letters = texts(list, Role::Slur);
     REQUIRE(contents(letters) == std::vector<std::string>{"h"});
     // The hammer-on's arc rises from the top string: the marks clear it.
     std::vector<CurveItem> arcs;
@@ -319,15 +319,15 @@ TEST_CASE("Symbols per view: an ornament is written once, the tablature adding i
                               {ornamented(Ornament::InvertedTurn)}});
 
     const DisplayList alone = tabAlone(song);
-    CHECK(glyphs(alone, Role::Technique).size() == 4);
+    CHECK(glyphs(alone, Role::Ornament).size() == 4);
     // Over the sign, which says what they are.
-    CHECK(contents(texts(alone, Role::Technique)) ==
+    CHECK(contents(texts(alone, Role::Ornament)) ==
           std::vector<std::string>{"3", "7", "7 3", "3 7"});
 
     const DisplayList both = bothViews(song);
     CHECK(glyphs(both, Role::Ornament).size() == 4);
-    CHECK(glyphs(both, Role::Technique).empty());
-    const auto labels = texts(both, Role::Technique);
+    CHECK(glyphs(both, Role::Ornament).empty());
+    const auto labels = texts(both, Role::Ornament);
     CHECK(contents(labels) == std::vector<std::string>{"(3)", "(7)", "(7 3)", "(3 7)"});
     for (const TextItem& label : labels) {
         CHECK(label.origin.y < both.staves[1].y);
@@ -337,8 +337,8 @@ TEST_CASE("Symbols per view: an ornament is written once, the tablature adding i
     Note open = fretted(1, 0);
     open.effects.ornament = Ornament::Mordent;
     const Song low = guitar({{beatOf({open})}});
-    CHECK(texts(bothViews(low), Role::Technique).empty());
-    CHECK(glyphs(tabAlone(low), Role::Technique).size() == 1);
+    CHECK(texts(bothViews(low), Role::Ornament).empty());
+    CHECK(glyphs(tabAlone(low), Role::Ornament).size() == 1);
 }
 
 TEST_CASE("Symbols per view: the frets of close ornaments do not run into each other",
@@ -351,11 +351,11 @@ TEST_CASE("Symbols per view: the frets of close ornaments do not run into each o
     }
     const Song song = guitar({beats});
     for (const DisplayList& list : {tabAlone(song), bothViews(song)}) {
-        const auto labels = texts(list, Role::Technique);
+        const auto labels = texts(list, Role::Ornament);
         for (std::size_t i = 1; i < labels.size(); ++i) {
             // "14 10" is over five digits wide.
             CHECK(labels[i].origin.x - labels[i - 1].origin.x > 2.5 * labels[i].size);
         }
     }
-    CHECK_FALSE(texts(bothViews(song), Role::Technique).empty());
+    CHECK_FALSE(texts(bothViews(song), Role::Ornament).empty());
 }

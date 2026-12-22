@@ -15,6 +15,7 @@
 #include <format>
 #include <initializer_list>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -180,6 +181,26 @@ public:
             round_ = round;
         }
     }
+    // The colour of what comes next, 0xRRGGBB: black but for the symbols with
+    // one of their own.
+    void ink(std::uint32_t rgb) {
+        if (rgb == ink_) {
+            return;
+        }
+        ink_ = rgb;
+        if (rgb == 0) {
+            ops_ += "0 g 0 G\n";
+            return;
+        }
+        for (const std::string_view op : {"rg", "RG"}) {
+            for (const unsigned shift : {16U, 8U, 0U}) {
+                put(ops_, static_cast<double>((rgb >> shift) & 0xffU) / 255.0);
+                ops_ += ' ';
+            }
+            ops_ += op;
+            ops_ += '\n';
+        }
+    }
     void polygon(std::span<const Point> points) {
         if (points.empty()) {
             return;
@@ -199,8 +220,15 @@ private:
     std::string ops_;
     double width_ = -1.0;
     double dash_ = 0.0;
+    std::uint32_t ink_ = 0;
     bool round_ = false;
 };
+
+// The colour of an item of `role` on white paper.
+std::uint32_t inkOf(const SymbolColours& colours, Role role) {
+    const std::optional<SymbolKind> kind = symbolKind(role);
+    return kind ? colours[*kind].on(0xffffff).value_or(0) : 0;
+}
 
 // Appends the points of a path, each followed by a space, then `op`.
 void putPath(std::string& out, std::initializer_list<Point> points, std::string_view op) {
@@ -280,6 +308,7 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
     put(ops, Point{m * k, (page.bottom - page.top + 2 * m) * k - (m - page.top) * k});
     ops += " cm\n0 g 0 G 0 J 0 j\n";
     for (const LineItem& line : page.lines) {
+        content.ink(inkOf(options.colours, line.role));
         content.roundJoin(false);
         content.lineWidth(options.style.width(line));
         content.dash(line.dash);
@@ -292,12 +321,14 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
         }
     }
     content.dash(0.0);
+    content.ink(0);
     for (const BeamItem& beam : page.beams) {
         const BeamQuad quad = beamQuad(beam, options.style.beamWidth(beam.thickness));
         content.polygon(quad.corners);
     }
     for (const GlyphItem& item : page.glyphs) {
         if (glyphs.contains(item.glyph)) {
+            content.ink(inkOf(options.colours, item.role));
             ops += "q ";
             put(ops, item.scale);
             ops += " 0 0 ";
@@ -312,6 +343,7 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
     for (const TextItem& text : page.texts) {
         if (options.chords) {
             if (const auto run = chordRun(text, *options.chords)) {
+                content.ink(0);
                 double x = run->left;
                 for (const char c : text.text) {
                     const auto index = static_cast<unsigned char>(c);
@@ -327,18 +359,22 @@ std::string pageContent(const DisplayList& page, const std::map<Glyph, std::size
         }
         const double left = textLeft(text);
         if (text.knockout) {
+            content.ink(0);
             const Rect box = textKnockoutBox(left, text.origin.y, textWidth(text), text.size);
             ops += std::format("1 g {} {} {} {} re f 0 g\n", number(box.x), number(box.y),
                                number(box.width), number(box.height));
         }
+        content.ink(inkOf(options.colours, text.role));
         ops += std::format("BT /{} 1 Tf {} 0 0 {} {} {} Tm {} Tj ET\n", fontName(text.face),
                            number(text.size), number(-text.size), number(left),
                            number(text.origin.y), literal(text.text));
     }
     for (const CurveItem& curve : page.curves) {
+        content.ink(inkOf(options.colours, curve.role));
         writeCurve(content, curve, options.style.curveWidth(curve));
     }
     for (const PolygonItem& polygon : page.polygons) {
+        content.ink(inkOf(options.colours, polygon.role));
         content.polygon(polygon.points);
     }
     return std::move(ops);

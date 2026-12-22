@@ -11,18 +11,35 @@ ScoreStyleSettings* ScoreStyleSettings::forWindow(QWindow* window) {
     return settings ? settings : new ScoreStyleSettings(window);
 }
 
-notation::ScoreStyle ScoreStyleSettings::styleOf(QObject* owner) {
+ScoreStyleSettings* ScoreStyleSettings::of(QObject* owner) {
     for (auto* object = owner; object; object = object->parent()) {
         if (auto* window = qobject_cast<QWindow*>(object)) {
-            return forWindow(window)->style();
+            return forWindow(window);
         }
     }
-    return {};
+    return nullptr;
+}
+
+notation::ScoreStyle ScoreStyleSettings::styleOf(QObject* owner) {
+    const auto* settings = of(owner);
+    return settings ? settings->style() : notation::ScoreStyle{};
+}
+
+notation::SymbolColours ScoreStyleSettings::symbolsOf(QObject* owner) {
+    const auto* settings = of(owner);
+    return settings ? settings->symbols() : notation::SymbolColours{};
 }
 
 void ScoreStyleSettings::setStyle(notation::ScoreStyle style) {
     if (style_ != style) {
         style_ = style;
+        emit changed();
+    }
+}
+
+void ScoreStyleSettings::setSymbols(const notation::SymbolColours& symbols) {
+    if (symbols_ != symbols) {
+        symbols_ = symbols;
         emit changed();
     }
 }

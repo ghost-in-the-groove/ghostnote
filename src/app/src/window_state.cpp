@@ -44,11 +44,8 @@ qint64 area(const QRect& rect) {
 } // namespace
 
 WindowState::WindowState(QObject* parent) : QObject(parent) {
-    connect(this, &WindowState::engravingChanged, this, [this] {
-        if (auto* live = ScoreStyleSettings::forWindow(window_)) {
-            live->setStyle(engraving_);
-        }
-    });
+    connect(this, &WindowState::engravingChanged, this, &WindowState::style);
+    connect(this, &WindowState::symbolsChanged, this, &WindowState::style);
     settle_.setSingleShot(true);
     settle_.setInterval(kSettleMilliseconds);
     connect(&settle_, &QTimer::timeout, this, &WindowState::settled);
@@ -83,7 +80,7 @@ void WindowState::setAppWindow(QWindow* window) {
     }
     window_ = window;
     if (window_ != nullptr) {
-        ScoreStyleSettings::forWindow(window_)->setStyle(engraving_);
+        style();
         for (const auto signal : {&QWindow::xChanged, &QWindow::yChanged, &QWindow::widthChanged,
                                   &QWindow::heightChanged}) {
             connect(window_, signal, this, [this] { settle_.start(); });
@@ -92,6 +89,14 @@ void WindowState::setAppWindow(QWindow* window) {
         putBack();
     }
     emit appWindowChanged();
+}
+
+void WindowState::style() {
+    if (auto* live = ScoreStyleSettings::forWindow(window_)) {
+        live->setStyle(engraving_);
+        live->setSymbols(notation::SymbolColours::parse(symbolColours_.toStdString())
+                             .value_or(notation::SymbolColours{}));
+    }
 }
 
 void WindowState::setZoomFit(const QString& fit) {

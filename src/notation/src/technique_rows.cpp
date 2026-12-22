@@ -86,6 +86,26 @@ LineItem lineOf(Point from, Point to, double thickness, const MarkPlace& place, 
     return tagged(item, place, role);
 }
 
+// What the words of a row are part of.
+Role roleOf(Row row) {
+    switch (row) {
+    case Row::Bend:
+        return Role::Bend;
+    case Row::Whammy:
+        return Role::Whammy;
+    case Row::Ornament:
+        return Role::Ornament;
+    case Row::PalmMute:
+        return Role::PalmMute;
+    case Row::LetRing:
+        return Role::LetRing;
+    case Row::Harmonic:
+        return Role::Harmonic;
+    default:
+        return Role::Technique; // "T", "S", "P" and the wah pedal's marks
+    }
+}
+
 // Whether a label from `left` to `to` is clear of the one before it in its row,
 // which ended at `right`; it is then the one the next has to be clear of.
 bool fits(double& right, double left, double to) {
@@ -149,14 +169,14 @@ bool TechniqueRows::empty() const noexcept {
 }
 
 void TechniqueRows::text(Row row, std::string content, Point origin, double size,
-                         const MarkPlace& place, TextAlign align, TextFace face, Role role) {
+                         const MarkPlace& place, TextAlign align, TextFace face) {
     TextItem item;
     item.text = std::move(content);
     item.origin = origin;
     item.size = size;
     item.align = align;
     item.face = face;
-    ink(row).texts.push_back(std::move(tagged(item, place, role)));
+    ink(row).texts.push_back(std::move(tagged(item, place, roleOf(row))));
 }
 
 void TechniqueRows::sign(Row row, Glyph glyph, double centre, const MarkPlace& place, Role role,
@@ -220,16 +240,16 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         const bool down = marks.pickStroke == core::PickStroke::Down;
         if (drawings_.stroke == StrokeDrawing::Arrows) {
             sign(Row::Stroke, down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp,
-                 place.centre - aside, place, Role::Technique, kStrokeScale, 0.1);
+                 place.centre - aside, place, Role::Stroke, kStrokeScale, 0.1);
         } else {
             sign(Row::Stroke, down ? Glyph::StringsDownBow : Glyph::StringsUpBow,
-                 place.centre - aside, place, Role::Technique);
+                 place.centre - aside, place, Role::Stroke);
         }
     }
     if (strummed) {
         sign(Row::Stroke,
              marks.strum == core::Strum::Down ? Glyph::ArrowBlackDown : Glyph::ArrowBlackUp,
-             place.centre + aside, place, Role::Technique, 1.0, 0.1);
+             place.centre + aside, place, Role::Stroke, 1.0, 0.1);
     }
     // The wah pedal: "o" for open, "+" for closed, as Guitar Pro writes it.
     if (marks.wah != core::Wah::None) {
@@ -246,7 +266,7 @@ void TechniqueRows::bend(int cents, const MarkPlace& place) {
     std::string figure = toneText(cents);
     const double half = textWidth(figure, kLabelSize, TextFace::Bold) / 2;
     text(Row::Bend, std::move(figure), {place.centre, -kBaseline}, kLabelSize, place,
-         TextAlign::Centre, TextFace::Bold, Role::Bend);
+         TextAlign::Centre, TextFace::Bold);
     reserve(Row::Bend, place.centre - half, place.centre + half, kRunHeight);
 }
 
@@ -264,7 +284,7 @@ void TechniqueRows::vibrato(core::Vibrato vibrato, const MarkPlace& place) {
 void TechniqueRows::ornament(Glyph glyph, std::string frets, const MarkPlace& place) {
     const BoundingBox& box = font_.metrics(glyph).box;
     const double half = box.width() * kOrnamentScale / 2;
-    sign(Row::Ornament, glyph, place.centre, place, Role::Technique, kOrnamentScale);
+    sign(Row::Ornament, glyph, place.centre, place, Role::Ornament, kOrnamentScale);
     settleTrill(place.centre - half - kTrillClear);
     if (glyph == Glyph::OrnamentTrill) {
         trill_ = PendingTrill{.from = place.centre + half + kTrillGap, .place = place};
@@ -291,7 +311,7 @@ void TechniqueRows::settleTrill(double limit) {
     CurveItem pen;
     pen.thickness = pen.endThickness = 0.2;
     waveLine(ink(Row::Ornament), {trill.from, -kTrillMiddle}, {to, -kTrillMiddle}, 0.24, 0.8,
-             tagged(pen, trill.place, Role::Technique));
+             tagged(pen, trill.place, Role::Ornament));
     reserve(Row::Ornament, trill.from, to, 1.1);
 }
 
@@ -382,7 +402,7 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
     };
     DisplayList& out = ink(Row::Whammy);
     const auto segment = [&](Point from, Point to) {
-        out.lines.push_back(lineOf(from, to, kWhammyStroke, place, Role::Bend));
+        out.lines.push_back(lineOf(from, to, kWhammyStroke, place, Role::Whammy));
     };
     // Pushed or pulled before the attack: upright from the written pitch.
     if (points.front().cents != 0) {
@@ -401,7 +421,7 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
         const double name = textWidth("w/bar", kWhammyNameSize, TextFace::Bold);
         left = std::max(0.0, place.centre - name - kWhammyNameGap);
         text(Row::Whammy, "w/bar", {left, -kWhammyNameY}, kWhammyNameSize, place, TextAlign::Left,
-             TextFace::Bold, Role::Bend);
+             TextFace::Bold);
     }
     whammyRun_ = true;
     const int depth = core::whammyCents(curve);
@@ -411,7 +431,7 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
         const bool same = std::exchange(whammyDepth_, depth) == depth;
         if (const auto centre = labelCentre(whammyRight_, place.centre + width / 2, half, same)) {
             text(Row::Whammy, std::move(label), {*centre, -kWhammyLabel}, kWhammySize, place,
-                 TextAlign::Centre, TextFace::Bold, Role::Bend);
+                 TextAlign::Centre, TextFace::Bold);
             right = std::max(right, whammyRight_);
         }
     }
@@ -448,13 +468,13 @@ void TechniqueRows::closePalmMute(bool cut, double end) {
     DisplayList& out = ink(Row::PalmMute);
     LineItem line =
         lineOf({from, -kPalmMuteMiddle}, {std::max(to, from + kPalmMuteDash), -kPalmMuteMiddle},
-               kPalmMuteBar, place, Role::Technique);
+               kPalmMuteBar, place, Role::PalmMute);
     if (drawings_.palmMute == PalmMuteDrawing::Dashes) {
         line.thickness = kPalmMuteDashWidth;
         line.dash = kPalmMuteDash;
         if (!cut) {
             out.lines.push_back(lineOf(line.to, {line.to.x, -kBaseline}, kPalmMuteDashWidth, place,
-                                       Role::Technique));
+                                       Role::PalmMute));
         }
     }
     reserve(Row::PalmMute, left, line.to.x, kRunHeight);
@@ -484,7 +504,7 @@ void TechniqueRows::closeLetRing(bool cut, double end) {
     DisplayList& out = ink(Row::LetRing);
     if (turn > from) {
         out.lines.push_back(
-            lineOf({from, -kLetRingY}, {turn, -kLetRingY}, kLetRingLine, place, Role::Technique));
+            lineOf({from, -kLetRingY}, {turn, -kLetRingY}, kLetRingLine, place, Role::LetRing));
     }
     if (!cut) {
         CurveItem tail;
@@ -493,7 +513,7 @@ void TechniqueRows::closeLetRing(bool cut, double end) {
         tail.control2 = {turn + (to - turn) * 0.85, -kLetRingY - kLetRingRise * 0.35};
         tail.to = {to, -kLetRingY - kLetRingRise};
         tail.thickness = tail.endThickness = kLetRingLine;
-        out.curves.push_back(tagged(tail, place, Role::Technique));
+        out.curves.push_back(tagged(tail, place, Role::LetRing));
     }
 }
 

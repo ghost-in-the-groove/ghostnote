@@ -31,6 +31,9 @@ writes songs.
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
 - Read a score as one continuous page from its first line: the title, the artist and the authors
   share a line on screen. Printed pages keep their heading.
+- Choose how each guitar symbol is drawn and its colour in Settings > Score > Symbols: pictures
+  of each drawing, eight palettes and your own. Exported PDFs take the same.
+- See the note a bend reaches when a guitar shows standard notation alone.
 - Read pages vertically or horizontally and choose the printed orientation in Layout settings.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.
 - Review import changes, retry audio input and choose Save as after a failed save.

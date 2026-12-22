@@ -98,7 +98,7 @@ json_has = [
 [[case]]
 name = 'render_arpeggio'
 run = '--json render {corpus}/gp/piano.gp5 --tracks 0 --count 1'
-stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0}.*"role":"arpeggio"'
+stdout = '"technique":0,.*"brace":1,"arpeggio":[1-9][0-9]*,"hairpin":0,"chord":0,"beatText":0,"lyric":0,"fermata":0,"octaveLine":0,"ornament":0,"pedal":0,"fingering":0,"parenthesis":0,"tuning":0,"sound":0,"rig":0,"snapshot":0,"palmMute":0,.*}.*"role":"arpeggio"'
 
 # Hairpins are wedges under the staff (ADR-0078): the crescendo of bar 1 and the
 # diminuendo of bar 3 of the guitar techniques, two lines each.
@@ -497,6 +497,19 @@ name = 'render_symbols_unknown'
 run = 'render {corpus}/gp/guitar-techniques.gp --view tab --symbols vibrato=wavy'
 exit = 2
 stderr = '--symbols: not SYMBOL=DRAWING,\.\.\. as in vibrato=string\|above, .*palm-mute=bar\|dashes\|sleeve.*: vibrato=wavy'
+
+# Their colours in SVG and PDF: a palette, or one by one.
+[[case]]
+name = 'render_symbol_colours'
+run = '--json render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours family --svg {out}/cli-colours.svg'
+stdout = '"symbolColours":{"vibrato":"blue","bend":"blue","whammy":"blue","legato":"notes","slide":"notes","tie":"notes","ornament":"blue","palm-mute":"amber","let-ring":"green","harmonic":"notes","articulation":"notes","stroke":"notes"}'
+makes = 'cli-colours.svg'
+
+[[case]]
+name = 'render_symbol_colours_unknown'
+run = 'render {corpus}/gp/guitar-techniques.gp --view tab --symbol-colours vibrato=mauve'
+exit = 2
+stderr = '--symbol-colours: not a palette \(notes, family, .*\) or SYMBOL=COLOUR,.*, a symbol of vibrato, .* and a colour of notes, .* or #rrggbb: vibrato=mauve'
 
 [[case]]
 name = 'render_track_tab_rhythm_needs_tracks'

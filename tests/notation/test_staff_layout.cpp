@@ -1088,7 +1088,7 @@ TEST_CASE("Staff layout: a keyboard's strummed chord is rolled with an arpeggio 
             layout(melody({upwards, downwards}, Part{.kind = InstrumentKind::Fretted}));
         CHECK(std::ranges::none_of(
             guitar.curves, [](const CurveItem& curve) { return curve.role == Role::Arpeggio; }));
-        const auto arrowsAbove = glyphs(guitar, Role::Technique);
+        const auto arrowsAbove = glyphs(guitar, Role::Stroke);
         REQUIRE(arrowsAbove.size() == 2);
         CHECK(arrowsAbove[0].glyph == Glyph::ArrowBlackDown);
         CHECK(arrowsAbove[1].glyph == Glyph::ArrowBlackUp);

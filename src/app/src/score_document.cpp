@@ -106,6 +106,8 @@ struct ScoreLayout {
     /// How each track draws rhythm on tablature, by index (SE-21).
     std::vector<notation::TabRhythm> tabRhythms;
     bool continuous = false; ///< the pages are strips of one endless page
+    /// How the symbols were drawn (ADR-0476).
+    notation::SymbolDrawings drawings;
     bool hasTablature = false;
     double staffSpace = 1.75; ///< mm the staves were laid out with (ADR-0171)
     QString error;
@@ -284,13 +286,15 @@ static_assert(LayoutMemories::kAllTracks == ScoreDocument::kAllTracks);
 ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
                    std::vector<notation::TrackView> views,
                    std::vector<notation::TabRhythm> tabRhythms, bool continuous,
-                   LayoutMemories& memories, std::vector<std::size_t> hiddenTracks = {}) {
+                   const notation::SymbolDrawings& drawings, LayoutMemories& memories,
+                   std::vector<std::size_t> hiddenTracks = {}) {
     ScoreLayout result;
     result.song = song;
     result.track = track;
     result.views = views;
     result.tabRhythms = tabRhythms;
     result.continuous = continuous;
+    result.drawings = drawings;
     const notation::EngravingFont* font = musicMetrics();
     if (font == nullptr) {
         result.error = QObject::tr("The music font is missing.");
@@ -301,7 +305,8 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
                                     .views = std::move(views),
                                     .tabRhythms = std::move(tabRhythms),
                                     .continuous = continuous,
-                                    .hiddenTracks = std::move(hiddenTracks)},
+                                    .hiddenTracks = std::move(hiddenTracks),
+                                    .drawings = drawings},
                                    *font);
     if (!laidOut) {
         result.error =
@@ -322,7 +327,8 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
 // pasted): as notation and tablature when it is fretted. Runs on a worker
 // thread and never throws.
 ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, const QUrl& source,
-                       audio::SequenceOptions practice, bool continuous, LayoutMemories& memories) {
+                       audio::SequenceOptions practice, bool continuous,
+                       const notation::SymbolDrawings& drawings, LayoutMemories& memories) {
     ScoreLayout result;
     result.source = source;
     try {
@@ -340,7 +346,7 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
         auto sequence = std::make_shared<const audio::Sequence>(*song, practice);
         memories.clear(); // the views of the song shown before
         result = layOut(std::move(song), 0, std::move(views), std::move(tabRhythms), continuous,
-                        memories);
+                        drawings, memories);
         result.source = source;
         result.opened = true;
         result.sequence = std::move(sequence);
@@ -355,7 +361,7 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
 
 // Opens `file` and lays out its first track (layOutRead()).
 ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, bool continuous,
-                          LayoutMemories& memories) {
+                          const notation::SymbolDrawings& drawings, LayoutMemories& memories) {
     try {
         const QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
         // Text tablature is read from its text, kept to read it again with
@@ -365,14 +371,14 @@ ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, boo
                 const QByteArray bytes = in.readAll();
                 auto text = std::make_shared<const std::string>(
                     bytes.constData(), static_cast<std::size_t>(bytes.size()));
-                ScoreLayout result =
-                    layOutRead(io::importTextTab(*text), file, practice, continuous, memories);
+                ScoreLayout result = layOutRead(io::importTextTab(*text), file, practice,
+                                                continuous, drawings, memories);
                 result.text = std::move(text);
                 return result;
             }
         }
         return layOutRead(io::openFile(std::filesystem::path(local.toStdU16String())), file,
-                          practice, continuous, memories);
+                          practice, continuous, drawings, memories);
     } catch (const std::exception& error) {
         ScoreLayout result;
         result.source = file;
@@ -1348,6 +1354,21 @@ void ScoreDocument::setContinuous(bool continuous) {
     relayout();
 }
 
+QString ScoreDocument::symbolDrawings() const {
+    return QString::fromStdString(drawings_.toString());
+}
+
+void ScoreDocument::setSymbolDrawings(const QString& drawings) {
+    const auto chosen = notation::SymbolDrawings::parse(drawings.toStdString())
+                            .value_or(notation::SymbolDrawings{});
+    if (chosen == drawings_) {
+        return;
+    }
+    drawings_ = chosen;
+    emit symbolDrawingsChanged();
+    relayout();
+}
+
 void ScoreDocument::setInsertMode(bool insert) {
     if (insert == insertMode()) {
         return;
@@ -1405,9 +1426,9 @@ void ScoreDocument::openText(const QString& text) {
     emit statusChanged();
     layouts_->request(
         [text = std::make_shared<const std::string>(text.toStdString()), practice = practice_,
-         continuous = continuous_, memories = layoutMemories_] {
-            ScoreLayout result =
-                layOutRead(io::importTextTab(*text), QUrl(), practice, continuous, *memories);
+         continuous = continuous_, drawings = drawings_, memories = layoutMemories_] {
+            ScoreLayout result = layOutRead(io::importTextTab(*text), QUrl(), practice, continuous,
+                                            drawings, *memories);
             result.text = text;
             return result;
         },
@@ -1431,8 +1452,9 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
     errorMessage_.clear();
     emit statusChanged();
     layouts_->request(
-        [file, practice = practice_, continuous = continuous_, memories = layoutMemories_] {
-            return openAndLayOut(file, practice, continuous, *memories);
+        [file, practice = practice_, continuous = continuous_, drawings = drawings_,
+         memories = layoutMemories_] {
+            return openAndLayOut(file, practice, continuous, drawings, *memories);
         },
         [this, recovered = std::move(recovered)](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
@@ -1626,10 +1648,10 @@ void ScoreDocument::requestLayout(bool edit) {
     }
     layouts_->request(
         [state = states_.ask(SongStates::Follower::Pages), track = track_, views = trackViews_,
-         tabRhythms = trackTabRhythms_, continuous = continuous_, memories = layoutMemories_,
-         hidden = hiddenTracks_] {
-            ScoreLayout result = layOut(state.song, track, views, tabRhythms, continuous, *memories,
-                                        std::move(hidden));
+         tabRhythms = trackTabRhythms_, continuous = continuous_, drawings = drawings_,
+         memories = layoutMemories_, hidden = hiddenTracks_] {
+            ScoreLayout result = layOut(state.song, track, views, tabRhythms, continuous, drawings,
+                                        *memories, std::move(hidden));
             result.step = state.step;
             return result;
         },
@@ -1891,6 +1913,9 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (layout.opened) {
         setImportWarnings(layout.warnings);
         startReading(layout.text);
+        if (layout.drawings != drawings_) { // chosen while it was read
+            relayout();
+        }
     }
 }
 
@@ -2807,8 +2832,8 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song) {
     }
     layouts_->request(
         [song = std::move(song), track = track_, views = trackViews_, tabRhythms = trackTabRhythms_,
-         continuous = continuous_, memories = layoutMemories_] {
-            return layOut(song, track, views, tabRhythms, continuous, *memories);
+         continuous = continuous_, drawings = drawings_, memories = layoutMemories_] {
+            return layOut(song, track, views, tabRhythms, continuous, drawings, *memories);
         },
         [this](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
@@ -4265,35 +4290,41 @@ void ScoreDocument::exportPdf(const QUrl& file) {
         return;
     }
     const auto style = ScoreStyleSettings::styleOf(this);
+    const auto symbols = ScoreStyleSettings::symbolsOf(this);
     whenDone(
-        QtConcurrent::run(
-            &exportQueue_,
-            [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
-             views = trackViews_, tabRhythms = trackTabRhythms_, font, outlines, local, style] {
-                std::string pdf;
-                try {
-                    const auto staves = notation::selectTracks(
-                        *song, tracks, viewsOf(tracks, views), tabRhythmsOf(tracks, tabRhythms));
-                    const notation::FittedPages fitted =
-                        notation::layoutView(*song, staves, *font, song->layoutSettings());
-                    pdf = scorePdf(fitted.pages, *outlines,
-                                   {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
-                                    .title = song->info().title,
-                                    .compress = io::zlibCompress,
-                                    .style = style});
-                } catch (const std::exception& error) {
-                    return qstring(error.what());
-                }
-                // Written whole or not at all: a failed export leaves no half
-                // file behind.
-                QSaveFile out(local);
-                const auto size = static_cast<qint64>(pdf.size());
-                if (!out.open(QIODevice::WriteOnly) || out.write(pdf.data(), size) != size ||
-                    !out.commit()) {
-                    return out.errorString();
-                }
-                return QString();
-            }),
+        QtConcurrent::run(&exportQueue_,
+                          [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
+                           views = trackViews_, tabRhythms = trackTabRhythms_, font, outlines,
+                           local, style, symbols, drawings = drawings_] {
+                              std::string pdf;
+                              try {
+                                  auto staves =
+                                      notation::selectTracks(*song, tracks, viewsOf(tracks, views),
+                                                             tabRhythmsOf(tracks, tabRhythms));
+                                  for (notation::StaffSelection& staff : staves) {
+                                      staff.drawings = drawings;
+                                  }
+                                  const notation::FittedPages fitted = notation::layoutView(
+                                      *song, staves, *font, song->layoutSettings());
+                                  pdf = scorePdf(fitted.pages, *outlines,
+                                                 {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
+                                                  .title = song->info().title,
+                                                  .compress = io::zlibCompress,
+                                                  .style = style,
+                                                  .colours = symbols});
+                              } catch (const std::exception& error) {
+                                  return qstring(error.what());
+                              }
+                              // Written whole or not at all: a failed export leaves no half
+                              // file behind.
+                              QSaveFile out(local);
+                              const auto size = static_cast<qint64>(pdf.size());
+                              if (!out.open(QIODevice::WriteOnly) ||
+                                  out.write(pdf.data(), size) != size || !out.commit()) {
+                                  return out.errorString();
+                              }
+                              return QString();
+                          }),
         this,
         [this, local](const QString& error) {
             if (error.isEmpty()) {

@@ -126,6 +126,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(int pageCount READ pageCount NOTIFY layoutChanged)
     Q_PROPERTY(QSizeF pageSize READ pageSize NOTIFY layoutChanged)
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
+    Q_PROPERTY(QString symbolDrawings READ symbolDrawings WRITE setSymbolDrawings NOTIFY
+                   symbolDrawingsChanged)
     /// Whether typing a fret or a note name on a beat inserts a new beat
     /// before it instead of changing it (core::TypingMode::Insert); off for a
     /// new document.
@@ -376,6 +378,11 @@ public:
     /// (ADR-0057).
     [[nodiscard]] bool continuous() const { return continuous_; }
     void setContinuous(bool continuous);
+    /// How the symbols of a guitar are drawn, as notation::SymbolDrawings
+    /// writes them (ADR-0476): the window's choice, not part of the song. What
+    /// it cannot read is as at first.
+    [[nodiscard]] QString symbolDrawings() const;
+    void setSymbolDrawings(const QString& drawings);
     [[nodiscard]] bool insertMode() const noexcept {
         return session_.typing() == core::TypingMode::Insert;
     }
@@ -1340,6 +1347,7 @@ signals:
     void viewChanged();
     void tabRhythmChanged();
     void continuousChanged();
+    void symbolDrawingsChanged();
     void insertModeChanged();
     void secondDigitTimeChanged();
     void layoutChanged();
@@ -1599,6 +1607,7 @@ private:
     /// tracks as they move (followMoves()).
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
+    notation::SymbolDrawings drawings_;
     bool showsStrips_ = false;
     QList<qreal> pageTops_;
     bool hasTablature_ = false;

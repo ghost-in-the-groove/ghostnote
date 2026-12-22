@@ -141,8 +141,7 @@ private:
     void whammy(const core::BendCurve& curve, const MarkPlace& place);
     void tremolo(int strokes, const MarkPlace& place);
     void text(Row row, std::string content, Point origin, double size, const MarkPlace& place,
-              TextAlign align = TextAlign::Centre, TextFace face = TextFace::Bold,
-              Role role = Role::Technique);
+              TextAlign align = TextAlign::Centre, TextFace face = TextFace::Bold);
     // How high the row over `spans` has to start; then the skyline takes it.
     [[nodiscard]] double liftOver(std::span<const Span> spans) const;
     void raise(std::span<const Span> spans, double lift);

@@ -655,7 +655,7 @@ private:
             const double length = std::clamp(end - from, kRingLeast, kRingMost);
             const double y = kLineSpace * (note.string - 1) + kRingDrop;
             curve({from, y}, {from + length, y}, kRingHeight, defaults_.tieMidpointThickness,
-                  defaults_.tieEndpointThickness, Role::Technique);
+                  defaults_.tieEndpointThickness, Role::LetRing);
         }
     }
 
@@ -693,15 +693,15 @@ private:
         const double left = sleeve.from - kSleeveReach + kSleeveHalf;
         const double right = sleeve.to + kSleeveReach - kSleeveHalf;
         for (const double side : {-kSleeveHalf, kSleeveHalf}) {
-            line({left, y + side}, {right, y + side}, kSleeveThickness, Role::Technique);
+            line({left, y + side}, {right, y + side}, kSleeveThickness, Role::PalmMute);
         }
         const double round = kSleeveHalf * 4 / 3; // a half circle, near enough
         stroke({left, y - kSleeveHalf}, {left - round, y - kSleeveHalf},
                {left - round, y + kSleeveHalf}, {left, y + kSleeveHalf}, kSleeveThickness,
-               Role::Technique);
+               Role::PalmMute);
         stroke({right, y - kSleeveHalf}, {right + round, y - kSleeveHalf},
                {right + round, y + kSleeveHalf}, {right, y + kSleeveHalf}, kSleeveThickness,
-               Role::Technique);
+               Role::PalmMute);
         measure_ = here;
     }
 
@@ -1100,7 +1100,7 @@ private:
                     if (ends - begins >
                         textWidth(letter, kLetterSize, TextFace::Bold) + kLetterClear) {
                         text(letter, {(begins + ends) / 2, y + kLetterDrop}, kLetterSize,
-                             Role::Technique, TextAlign::Centre, true);
+                             Role::Slur, TextAlign::Centre, true);
                         list_.texts.back().face = TextFace::Bold;
                     }
                 }

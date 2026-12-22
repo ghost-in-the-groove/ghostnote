@@ -254,7 +254,8 @@ TEST_CASE("symbol palette: every view, width and instrument fits and is accessib
         if (item->activeFocusOnTab() && item->width() > 0) {
             const double right = item->mapToItem(test.palette, QPointF(item->width(), 0)).x();
             INFO(item->objectName().toStdString());
-            CHECK((right <= width + 0.5 || item->objectName().startsWith(QStringLiteral("group-"))));
+            CHECK(
+                (right <= width + 0.5 || item->objectName().startsWith(QStringLiteral("group-"))));
         }
         for (QQuickItem* child : item->childItems()) {
             walk(child);

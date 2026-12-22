@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVariant>
 #include <catch2/catch_test_macros.hpp>
+
 #include <memory>
 
 using ghostnote::app::ScoreDocument;

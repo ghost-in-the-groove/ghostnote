@@ -20,8 +20,8 @@ namespace core = ghostnote::core;
 
 namespace {
 
-constexpr std::array kPlayers{SymbolPlayer::Guitar, SymbolPlayer::Bass,  SymbolPlayer::Keys,
-                              SymbolPlayer::Bowed,  SymbolPlayer::Wind,  SymbolPlayer::Voice,
+constexpr std::array kPlayers{SymbolPlayer::Guitar, SymbolPlayer::Bass, SymbolPlayer::Keys,
+                              SymbolPlayer::Bowed,  SymbolPlayer::Wind, SymbolPlayer::Voice,
                               SymbolPlayer::Drums};
 constexpr std::array kPresets{"electric-guitar", "electric-bass", "piano",   "violin",
                               "flute",           "voice",         "drum-kit"};
@@ -51,12 +51,11 @@ struct Played {
         for (std::size_t beat = 0; beat < 4; ++beat) {
             caret = {.beat = beat, .string = 2};
             const int fret = 5 + static_cast<int>(beat % 2) * 2;
-            make(song, drums ? core::enterDrum(song, caret, core::Duration{}, 42, false)
-                       : fretted
-                           ? core::enterFret(song, caret, fret, core::Duration{})
-                           : core::enterPitch(song, caret, beat % 2 == 0 ? core::Step::E
-                                                                         : core::Step::G,
-                                              core::Duration{}));
+            make(song, drums     ? core::enterDrum(song, caret, core::Duration{}, 42, false)
+                       : fretted ? core::enterFret(song, caret, fret, core::Duration{})
+                                 : core::enterPitch(song, caret,
+                                                    beat % 2 == 0 ? core::Step::E : core::Step::G,
+                                                    core::Duration{}));
             if (chord && fretted) {
                 caret.string = 3;
                 make(song, core::enterFret(song, caret, fret, core::Duration{}));
@@ -68,9 +67,7 @@ struct Played {
         }
     }
 
-    [[nodiscard]] CaretSymbols symbols() const {
-        return {song, caret, core::LayoutScope::song()};
-    }
+    [[nodiscard]] CaretSymbols symbols() const { return {song, caret, core::LayoutScope::song()}; }
 };
 
 std::vector<Symbol> offered(SymbolPlayer player) {
@@ -198,9 +195,9 @@ TEST_CASE("symbol catalogue: a rest takes what a beat takes and refuses what a n
     const CaretSymbols empty = played.symbols();
     CHECK_FALSE(empty.refusal(Symbol::Bend, "bend").isEmpty());
     CHECK_FALSE(empty.refusal(Symbol::Vibrato, "slight").isEmpty());
-    CHECK(empty.refusal(Symbol::RepeatStart, symbolEntry(Symbol::RepeatStart, SymbolPlayer::Guitar)
-                                                 .forms.front()
-                                                 .id)
+    CHECK(empty
+              .refusal(Symbol::RepeatStart,
+                       symbolEntry(Symbol::RepeatStart, SymbolPlayer::Guitar).forms.front().id)
               .isEmpty());
 }
 

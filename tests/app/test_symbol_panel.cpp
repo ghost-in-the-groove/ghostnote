@@ -111,8 +111,8 @@ TEST_CASE("symbol panel: pinned symbols come first and the view is one of three"
 
 TEST_CASE("symbol panel: every form with a sample has a picture with its sign on it") {
     REQUIRE(ScoreDocument::musicFont() != nullptr);
-    for (const SymbolPlayer player : {SymbolPlayer::Guitar, SymbolPlayer::Bass, SymbolPlayer::Keys,
-                                      SymbolPlayer::Drums}) {
+    for (const SymbolPlayer player :
+         {SymbolPlayer::Guitar, SymbolPlayer::Bass, SymbolPlayer::Keys, SymbolPlayer::Drums}) {
         for (const SymbolGroup& group : symbolSet(player).groups) {
             for (const Symbol symbol : group.symbols) {
                 const SymbolEntry entry = symbolEntry(symbol, player);

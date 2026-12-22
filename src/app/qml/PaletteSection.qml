@@ -38,6 +38,8 @@ Item {
     signal chosen(PanelSymbolState symbol, string form, int amount)
     signal unfold(PanelSymbolState symbol, Item over)
     signal menuRequested(PanelSymbolState symbol, Item over)
+    /// The forms of one opened, in `box`.
+    signal formsShown(Item box)
     signal rested(Item over, PanelSymbolState symbol, string form, int amount)
     signal passed
 
@@ -163,6 +165,7 @@ Item {
                         width: parent.width
                         active: line.open !== null
                         visible: active
+                        onLoaded: root.formsShown(item)
                         sourceComponent: Rectangle {
                             implicitHeight: forms.height + 14
                             radius: 8

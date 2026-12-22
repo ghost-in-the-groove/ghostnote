@@ -208,6 +208,24 @@ TEST_CASE("symbol palette: the forms unfold under the card and the curve is drag
     test.quiet();
 }
 
+TEST_CASE("symbol palette: the forms open beside a sign, and a press elsewhere closes them") {
+    Palette test;
+    test.panel->setView(QStringLiteral("all"));
+    test.settle();
+    test.click("all-bend-bend");
+    CHECK(test.has("removeSymbol"));
+    test.key(Qt::Key_Escape);
+    CHECK_FALSE(test.has("removeSymbol"));
+    test.click("all-bend-release");
+    CHECK(test.has("removeSymbol"));
+    test.mouse(QEvent::MouseButtonPress, {680, 840});
+    test.mouse(QEvent::MouseButtonRelease, {680, 840});
+    test.settle();
+    CHECK_FALSE(test.has("removeSymbol"));
+    CHECK(test.panel->symbol(QStringLiteral("bend"))->form() == QStringLiteral("release"));
+    test.quiet();
+}
+
 TEST_CASE("symbol palette: what is typed is found, and Enter puts the first on") {
     Palette test;
     REQUIRE(QMetaObject::invokeMethod(test.palette, "find"));

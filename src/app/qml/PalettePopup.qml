@@ -18,18 +18,23 @@ Popup {
     signal rested(PanelSymbolState symbol, string form, int amount)
     signal passed
 
-    /// Shows the forms of `wanted` by `item`, or closes when it is there.
-    function show(wanted: PanelSymbolState, item: Item, byKeyboard: bool) {
-        if (visible && symbol === wanted) {
-            close();
-            return;
-        }
+    /// Shows the forms of `wanted` by `item`.
+    function show(wanted: PanelSymbolState, item: Item) {
         symbol = wanted;
         beside = item.mapToItem(parent, 0, 0, item.width, item.height);
         open();
-        if (byKeyboard)
-            closeButton.forceActiveFocus(Qt.PopupFocusReason);
     }
+    /// The same, or closes them when they are there: the press that asks for it
+    /// has just closed them.
+    function toggle(wanted: PanelSymbolState, item: Item) {
+        if (visible && symbol === wanted)
+            close();
+        else if (symbol !== wanted || Date.now() - closedAt > 400)
+            show(wanted, item);
+    }
+
+    property double closedAt: 0
+    onClosed: closedAt = Date.now()
 
     // Under what it belongs to, over it when there is no room, else beside it.
     readonly property bool below: beside.y + beside.height + 7 + height <= (parent?.height ?? 0) - 6
@@ -44,7 +49,8 @@ Popup {
     padding: 6
     topPadding: 4
     popupType: Popup.Item
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent | Popup.CloseOnPressOutside
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     background: Rectangle {
         radius: Theme.radiusSheet

@@ -204,13 +204,23 @@ Rectangle {
             function chooseHere(symbol: PanelSymbolState, form: string, amount: int, over: Item) {
                 choose(symbol, form, amount, amount > 0);
                 if (symbol.adjustable && symbol.form === form)
-                    popup.show(symbol, over, false);
+                    popup.show(symbol, over);
             }
             function unfold(symbol: PanelSymbolState, over: Item) {
                 if (root.narrow && symbol.adjustable)
-                    popup.show(symbol, over, false);
+                    popup.toggle(symbol, over);
                 else
                     unfolded = unfolded === symbol.id ? "" : symbol.id;
+            }
+            /// Scrolls down to the end of `box`, while the card over it stays.
+            function bringInSight(box: Item) {
+                if (!box)
+                    return;
+                const top = box.mapToItem(list, 0, 0).y;
+                const hidden = top + box.height + 10 - flick.contentY - flick.height;
+                const spare = top - Theme.scaled(130) - flick.contentY;
+                if (hidden > 0 && spare > 0)
+                    flick.contentY += Math.min(hidden, spare);
             }
             /// Brings `symbol` into sight, as its chip asks.
             function reveal(symbol: PanelSymbolState) {
@@ -270,7 +280,7 @@ Rectangle {
                         Qt.callLater(body.find);
                 }
                 onChosen: (symbol, over) => body.chooseHere(symbol, symbol.shown, 0, over)
-                onMenuRequested: (symbol, over) => popup.show(symbol, over, false)
+                onMenuRequested: (symbol, over) => popup.toggle(symbol, over)
                 onRested: (over, symbol) => body.rest(over, symbol, symbol.shown, 0, symbol.title)
                 onPassed: body.leave()
             }
@@ -465,7 +475,7 @@ Rectangle {
                 onShown: symbol => body.reveal(symbol)
                 onMenuRequested: (symbol, over) => {
                     if (symbol.forms.length > 1)
-                        popup.show(symbol, over, false);
+                        popup.toggle(symbol, over);
                 }
             }
             PaletteIndex {
@@ -630,7 +640,7 @@ Rectangle {
                                         TapHandler {
                                             acceptedButtons: Qt.RightButton
                                             enabled: recent.modelData.forms.length > 1
-                                            onTapped: popup.show(recent.modelData, recent, false)
+                                            onTapped: popup.toggle(recent.modelData, recent)
                                         }
 
                                         background: Rectangle {
@@ -689,6 +699,7 @@ Rectangle {
                                     onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, amount > 0)
                                     onUnfold: (symbol, over) => body.unfold(symbol, over)
                                     onMenuRequested: (symbol, over) => body.unfold(symbol, over)
+                                    onFormsShown: box => Qt.callLater(body.bringInSight, box)
                                     onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
                                     onPassed: body.leave()
                                 }
@@ -712,7 +723,7 @@ Rectangle {
                     panel: symbols
                     narrow: root.narrow
                     onChosen: (symbol, form, amount, over) => body.chooseHere(symbol, form, amount, over)
-                    onUnfold: (symbol, over) => popup.show(symbol, over, false)
+                    onUnfold: (symbol, over) => popup.toggle(symbol, over)
                     onRested: (over, symbol, form, amount, text) => body.rest(over, symbol, form, amount, text)
                     onPassed: body.leave()
                 }

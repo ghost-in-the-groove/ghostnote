@@ -197,6 +197,14 @@ TEST_CASE("Beat symbols: a pick scrape is a wave along its string", "[notation][
     CHECK(down.back().to.y > down.front().from.y);
     CHECK(up.back().to.y < up.front().from.y);
     CHECK(waves(PickScrape::None).empty());
+
+    // Where the string has a vibrato, the scrape is named over the staff.
+    Beat shaken = fretted(5, {.pickScrape = PickScrape::Down});
+    shaken.notes.front().effects.vibrato = ghostnote::core::Vibrato::Slight;
+    const DisplayList list = guitar({shaken, fretted(5, {})});
+    CHECK(saying(list, "p.s.").size() == 1);
+    CHECK(std::ranges::none_of(list.curves,
+                               [](const auto& item) { return item.role == Role::Technique; }));
 }
 
 TEST_CASE("Beat symbols: a bowed string says when it is plucked and when it is not",
@@ -233,5 +241,12 @@ TEST_CASE("Beat symbols: a rasgueado is written with its name", "[notation][symb
         CHECK(saying(list, "rasg.").size() == 1);
         CHECK(std::ranges::none_of(list.polygons,
                                    [](const auto& item) { return item.role == Role::Arpeggio; }));
+        chord.effects.golpe = true;
+        const DisplayList both = guitar({chord}, view);
+        REQUIRE(each(both, Glyph::GuitarGolpe).size() == 1);
+        // Over the tap on the body, not across it.
+        CHECK(saying(both, "rasg.").front().origin.y <
+              boxOf(each(both, Glyph::GuitarGolpe).front()).top);
+        chord.effects.golpe = false;
     }
 }

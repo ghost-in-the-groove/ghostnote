@@ -115,6 +115,15 @@ struct TabNote {
     core::PickScrape scrape = core::PickScrape::None; // of its beat, on the beat's first note
 };
 
+// The pick's scrape of `beat` along the string of its first note, or none where
+// the string has a mark of its own there: "p.s." says it over the staff then.
+core::PickScrape scrapeBeside(const core::Note& note, const core::Beat& beat) {
+    const core::NoteEffects& effects = note.effects;
+    const bool taken = !effects.bend.isEmpty() || effects.vibrato != core::Vibrato::None ||
+                       effects.slideOut != core::SlideOut::None;
+    return taken ? core::PickScrape::None : beat.effects.pickScrape;
+}
+
 // The fret numbers of a grace note, small, left of their column (ADR-0079).
 struct TabGrace {
     std::vector<TabNote> notes;
@@ -257,7 +266,7 @@ public:
                     if (std::optional<TabNote> tab = tabNote(note)) {
                         tab->voice = voiceNumber;
                         if (&note == &beat.notes.front()) {
-                            tab->scrape = beat.effects.pickScrape;
+                            tab->scrape = scrapeBeside(note, beat);
                         }
                         column.notes.push_back(std::move(*tab));
                         notes = true;
@@ -301,7 +310,7 @@ public:
                             taken[static_cast<std::size_t>(tab->string)] = true;
                             tab->voice = voiceNumber;
                             if (&note == &beat.notes.front()) {
-                                tab->scrape = beat.effects.pickScrape;
+                                tab->scrape = scrapeBeside(note, beat);
                             }
                             column.notes.push_back(std::move(*tab));
                             notes = true;

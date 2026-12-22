@@ -34,8 +34,10 @@ enum class Row : std::uint8_t {
     Harmonic,
     Fade,
     Bass,
+    Scrape,
     Stroke,
     Golpe,
+    Rasgueado,
     Bow, ///< "pizz." and "arco"
     Wah,
     Tremolo,

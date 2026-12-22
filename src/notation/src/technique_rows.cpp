@@ -242,7 +242,7 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
         words(Row::Bow, marks.pizzicato == core::Pizzicato::Arco ? "arco" : "pizz.", place);
     }
     if (marks.pickScrape != core::PickScrape::None) { // where no string of its own shows it
-        words(Row::Bass, "p.s.", place);
+        words(Row::Scrape, "p.s.", place);
     }
     if (marks.bass == core::BassTechnique::LeftTap) {
         sign(Row::Bass, Glyph::LeftHandTapping, place.centre, place, Role::Technique, kHandScale);
@@ -262,9 +262,9 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     if (marks.strum != core::Strum::None && !strummed) {
         std::string word = "rasg.";
         const double half = textWidth(word, kLabelSize, TextFace::Italic) / 2;
-        text(Row::Golpe, std::move(word), {place.centre, -kBaseline}, kLabelSize, place,
+        text(Row::Rasgueado, std::move(word), {place.centre, -kBaseline}, kLabelSize, place,
              TextAlign::Centre, TextFace::Italic);
-        reserve(Row::Golpe, place.centre - half, place.centre + half, kRunHeight);
+        reserve(Row::Rasgueado, place.centre - half, place.centre + half, kRunHeight);
     }
     const double aside = picked && strummed ? 0.75 : 0.0;
     if (picked) {

@@ -442,6 +442,8 @@ void SymbolPanel::refresh() {
         at_ = std::move(at);
         emit changed();
     }
+    ++revision_;
+    emit refreshed();
 }
 
 QVariantList SymbolPanel::quick() const {

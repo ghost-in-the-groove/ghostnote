@@ -17,18 +17,11 @@ Column {
     readonly property bool active: symbol.form.length > 0
     /// The curve of the score, and what it is while a point is dragged.
     readonly property var written: {
-        // Read again whenever what the note has changes.
-        void symbol.form;
-        void symbol.amount;
-        void symbol.shown;
-        void panel.present;
-        void panel.note;
-        void edits;
+        void panel.revision;
         return panel.curve(symbol.id);
     }
     property var drawn: null
     readonly property var points: drawn ?? written
-    property int edits: 0
 
     readonly property int most: 600
     readonly property int mostPoints: 8
@@ -64,7 +57,6 @@ Column {
     function write(curve: var) {
         panel.setCurve(symbol.id, curve);
         drawn = null;
-        ++edits;
     }
     /// `curve` with its point `index` at `x`, `y` of the drawing.
     function moved(curve: var, index: int, x: real, y: real): var {

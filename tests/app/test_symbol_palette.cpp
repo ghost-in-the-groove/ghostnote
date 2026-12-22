@@ -191,6 +191,7 @@ TEST_CASE("symbol palette: the forms unfold under the card and the curve is drag
     test.song.score.undo();
     test.settle();
     CHECK(test.panel->curve(QStringLiteral("bend")) == curve);
+    CHECK(test.at("curveGraph")->parentItem()->property("written").toList() == curve);
 
     // A click in the empty part adds one; Delete takes it out.
     const auto count = curve.size();

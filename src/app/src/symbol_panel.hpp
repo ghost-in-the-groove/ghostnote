@@ -147,14 +147,17 @@ class SymbolPanel : public QObject {
     Q_PROPERTY(QString note READ note NOTIFY changed)
     /// Where it is on strings: the string and the fret; "" elsewhere.
     Q_PROPERTY(QString place READ place NOTIFY changed)
-    /// Whether the note can go a semitone up or down.
     /// Its fret, or -1 for none, and how long it lasts, in quarter notes and in
     /// seconds; 0 without a note.
     Q_PROPERTY(int fret READ fret NOTIFY changed)
     Q_PROPERTY(double quarters READ quarters NOTIFY changed)
     Q_PROPERTY(double seconds READ seconds NOTIFY changed)
+    /// Whether the note can go a semitone up or down.
     Q_PROPERTY(bool canRaise READ canRaise NOTIFY changed)
     Q_PROPERTY(bool canLower READ canLower NOTIFY changed)
+    /// Counts every time the song is read again: what is asked for by a call,
+    /// such as curve(), is asked for again when it goes up.
+    Q_PROPERTY(int revision READ revision NOTIFY refreshed)
     /// The symbols the note, its beat and its measure have.
     Q_PROPERTY(QVariantList present READ present NOTIFY changed)
     /// The ids of the groups with one of them.
@@ -190,6 +193,7 @@ public:
     [[nodiscard]] double seconds() const { return at_.seconds; }
     [[nodiscard]] bool canRaise() const { return at_.canRaise; }
     [[nodiscard]] bool canLower() const { return at_.canLower; }
+    [[nodiscard]] int revision() const { return revision_; }
     [[nodiscard]] QVariantList present() const { return at_.present; }
     [[nodiscard]] QStringList presentGroups() const { return at_.groups; }
     [[nodiscard]] QStringList pinned() const { return pinned_; }
@@ -240,6 +244,7 @@ signals:
     void rememberChanged();
     void playerChanged();
     void changed();
+    void refreshed();
     void quickChanged();
     void viewChanged();
     /// A dialog the window opens: "measure", "text", "lyrics", "chord" or
@@ -294,6 +299,7 @@ private:
     std::array<int, kSymbolCount> amounts_{}; ///< how far each went last, 0 for never
     QString view_ = QStringLiteral("cards");
     mutable std::unique_ptr<SymbolSearch> search_; ///< made when something is looked for
+    int revision_ = 0;
     bool following_ = true;
     bool remember_ = false;
 };

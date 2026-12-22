@@ -374,7 +374,8 @@ Item {
                                      || pendingHold !== null
     /// Whether one of the sheets over the score is open.
     readonly property bool sheetOpen: [explorerLoader, sectionLoader, batchLoader, fillPreview, creditEditor,
-                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader]
+                                       measurePopupLoader, chordPopupLoader, textPopupLoader, lyricsPopupLoader,
+                                       symbolMenuLoader]
                                       .some(loader => loader.item?.visible ?? false)
     /// What the zoom follows as the room for the pages changes: the page's
     /// width up to the reading zoom ("page", as a song opens), the page's
@@ -645,6 +646,37 @@ Item {
                 : 8;
         popup.open();
     }
+    /// Asks for the page of the settings with a guitar's symbols, at this one.
+    signal symbolSettingsRequested(string symbol)
+
+    /// Opens the menu of a guitar's symbol (ADR-0476) drawn in `box` of page
+    /// `page`: under it, or over it when there is no room below, so that the
+    /// symbol shows as it changes.
+    function openSymbolMenu(symbol: string, page: int, box: rect) {
+        const popup = made(symbolMenuLoader);
+        if (!popup)
+            return;
+        const scale = unit * shownZoom;
+        const middle = list.originX + pageX(page) + (box.x + box.width / 2) * scale - list.contentX;
+        const top = list.y + list.originY + pageY(page) + box.y * scale - list.contentY;
+        popup.over = top - 12;
+        popup.under = top + box.height * scale + 12;
+        popup.middle = middle;
+        popup.show(symbol);
+    }
+    /// The same at the caret, for its note's first symbol; false when the
+    /// note has none.
+    function openSymbolMenuAtCaret(): bool {
+        if (document.caretPage < 0)
+            return false;
+        const popup = made(symbolMenuLoader);
+        if (!popup || popup.symbols.length === 0)
+            return false;
+        const caret = document.caretRect;
+        openSymbolMenu(popup.symbols[0], document.caretPage, caret);
+        return true;
+    }
+
     /// Edits `symbol` (ScoreDocument::symbolAt()) of page `page` where it is
     /// drawn (ADR-0130): the chord symbol or the text of its beat in their
     /// popups, any other (signatures, clef, tempo, section) in the measure
@@ -801,6 +833,12 @@ Item {
                    && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
             const step = (event.modifiers & Qt.ControlModifier) ? 12 : 1;
             root.document.transposeSelection(event.key === Qt.Key_Up ? step : -step);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Menu
+                   || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+            // The keys of a menu open what a right click there would.
+            if (!root.openSymbolMenuAtCaret())
+                root.openMeasurePopupAtCaret();
             event.accepted = true;
         } else if (event.key === Qt.Key_Escape && root.document.hasHighlights) {
             root.document.clearHighlights();
@@ -2360,7 +2398,8 @@ Item {
                                 }
                             }
 
-                            // A right click opens the measure under it.
+                            // A right click opens the menu of the guitar's symbol
+                            // under it (ADR-0476), or else the measure.
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: eventPoint => {
@@ -2368,6 +2407,13 @@ Item {
                                     if (barline.visible && barline.containsMouse)
                                         return;
                                     root.forceActiveFocus();
+                                    const symbol = root.document.pickGuitarSymbol(
+                                                     sheet.index, eventPoint.position.x / scale,
+                                                     eventPoint.position.y / scale);
+                                    if (symbol.kind !== undefined) {
+                                        root.openSymbolMenu(symbol.kind, sheet.index, symbol.rect);
+                                        return;
+                                    }
                                     if (root.document.placeCaret(sheet.index, eventPoint.position.x / scale,
                                                                  eventPoint.position.y / scale)) {
                                         const at = paper.mapToItem(root, eventPoint.position.x,
@@ -2546,6 +2592,32 @@ Item {
                 if (visible)
                     root.keepInside(measurePopup);
             }
+        }
+    }
+
+    Loader {
+        id: symbolMenuLoader
+
+        objectName: "symbolMenuLoader"
+        active: false
+        sourceComponent: SymbolMenu {
+            id: symbolMenu
+
+            /// The symbol on the view: what the menu stands under, or over.
+            property real over
+            property real under
+            property real middle
+
+            objectName: "symbolMenu"
+            parent: root
+            document: root.document
+            settings: root.settings
+            x: Math.max(8, Math.min(root.width - width - 8, middle - width / 2))
+            y: under + implicitHeight <= root.height - 8 ? under
+                                                         : Math.max(8, Math.min(root.height - implicitHeight - 8,
+                                                                                over - implicitHeight))
+            onClosed: root.forceActiveFocus()
+            onSettingsRequested: symbol => root.symbolSettingsRequested(symbol)
         }
     }
 

@@ -81,6 +81,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
            "ending <m> <time>..., sign <m> <sign>..., jump <m> <jump> [<then>], "
            "section <m> [name], clef <clef>, simile <1|2|none>, tuning <track> <notes> from <m>, "
            "insert-measures <at>, remove-measures <at>"),
+    inWindow("edit.symbol", "view", "render --symbol-at"),
     byStep("edit.chord", "chord <name|none>"),
     byStep("edit.text", "text <words|none>"),
     byStep("edit.lyrics", "lyrics <verse> <measure> <text>"),

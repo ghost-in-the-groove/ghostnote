@@ -1134,6 +1134,13 @@ ApplicationWindow {
         document: score
     }
 
+    // The symbols of the caret's note, for the command that opens their menu.
+    NoteSymbols {
+        id: noteSymbols
+
+        document: score
+    }
+
     // A foot pedal through MIDI (ADR-0199): its presses play, pause and turn
     // the pages, as Space, Page Down and Page Up do; its values move the macros
     // of the rig at the caret (ADR-0441).
@@ -2275,6 +2282,15 @@ ApplicationWindow {
                         disabledReason: menuBar.caretHint
                         enabled: score.caretPage >= 0
                         onTriggered: scoreView.openMeasurePopupAtCaret()
+                    }
+                    AppMenuItem {
+                        command: "edit.symbol"
+                        text: qsTr("Symbol of the note…")
+                        readonly property string paletteWords: qsTr("vibrato bend slide palm mute colour drawing")
+                        disabledReason: score.caretPage < 0 ? menuBar.caretHint
+                                                            : qsTr("Put the caret on a note with a symbol")
+                        enabled: score.caretPage >= 0 && noteSymbols.symbols.length > 0
+                        onTriggered: scoreView.openSymbolMenuAtCaret()
                     }
                     AppMenuItem {
                         command: "edit.chord"
@@ -4389,6 +4405,7 @@ ApplicationWindow {
             loopTo: audio.loopTo
             followCursor: true
             onSeekRequested: seconds => audio.seek(seconds)
+            onSymbolSettingsRequested: symbol => window.made(preferencesDialogLoader).openSymbol(symbol)
             opacity: window.hasScore ? 1.0 : 0.0
             visible: opacity > 0
 

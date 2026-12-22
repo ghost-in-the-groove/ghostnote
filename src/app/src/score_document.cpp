@@ -39,6 +39,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/symbol.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include "audio_controller.hpp"
 #include "dynamics_lane.hpp"
@@ -3238,6 +3239,34 @@ QVariantMap ScoreDocument::symbolAt(int index, double x, double y) const {
              QRectF(symbol->box.x, symbol->box.y, symbol->box.width, symbol->box.height)},
             {QStringLiteral("track"), static_cast<int>(on.track)},
             {QStringLiteral("staff"), static_cast<int>(on.staff)}};
+}
+
+QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
+    const notation::EngravingFont* font = musicMetrics();
+    if (!document_ || !hasCaret(document_->song()) || !pages_ || !pagesSong() || font == nullptr ||
+        index < 0 || index >= static_cast<int>(pages_->size())) {
+        return {};
+    }
+    const notation::DisplayList& page = *(*pages_)[static_cast<std::size_t>(index)];
+    const auto symbol = notation::symbolAt(page, {x, y}, notation::kGuitarRoles, *font);
+    const auto near = symbol ? notation::caretAt(page, *pagesSong(), {x, y}, session_.caret(), *font)
+                             : std::nullopt;
+    if (!near) {
+        return {};
+    }
+    const std::optional<notation::SymbolKind> kind = notation::symbolKind(symbol->role);
+    // The song being edited, which may be ahead of the pages: the note has to
+    // carry the symbol there.
+    const auto note = kind ? notation::symbolNote(
+                                 document_->song(), core::clampCaret(document_->song(), *near), *kind)
+                           : std::nullopt;
+    if (!note) {
+        return {};
+    }
+    placeCaretAt(*note);
+    return {{QStringLiteral("kind"), latin(notation::symbolName(*kind))},
+            {QStringLiteral("rect"),
+             QRectF(symbol->box.x, symbol->box.y, symbol->box.width, symbol->box.height)}};
 }
 
 QVariantMap ScoreDocument::tempoAt(int measure) const {

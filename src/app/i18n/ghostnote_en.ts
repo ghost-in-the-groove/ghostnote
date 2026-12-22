@@ -210,6 +210,16 @@
     </message>
 </context>
 <context>
+    <name>SymbolMenu</name>
+    <message numerus="yes">
+        <source>%n beat(s) in a row</source>
+        <translation>
+            <numerusform>%n beat</numerusform>
+            <numerusform>%n beats in a row</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>TempoPointList</name>
     <message numerus="yes">
         <source>%n point(s)</source>

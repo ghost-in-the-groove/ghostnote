@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -474,6 +475,30 @@ struct VerseEntry {
 };
 [[nodiscard]] VerseEntry setVerse(const Song& song, const Caret& caret, std::size_t verse,
                                   std::size_t first, std::string_view text);
+
+/// Changes what the notes the caret is on (as for toggleEffect) and their beat
+/// have, as one undo step called `name`: `change` is given the effects of each
+/// of those notes in turn, with those of the beat, and on a rest once, with
+/// those of no note. Nothing changes when they stay as they were; refused
+/// (NothingAtCaret) on the free slot or a string without a note.
+[[nodiscard]] Entry changeEffectsAt(const Song& song, const Caret& caret, std::string_view name,
+                                    const std::function<void(NoteEffects&, BeatEffects&)>& change);
+
+/// The beats in a row, over the barlines, that have a note with `effect` in
+/// the caret's voice, the caret's among them: a palm-muted passage as it is
+/// read. None (0 beats) when no note of the caret's beat has it.
+struct EffectRun {
+    std::size_t measure = 0; ///< where it starts
+    std::size_t beat = 0;
+    std::size_t beats = 0;
+
+    friend bool operator==(const EffectRun&, const EffectRun&) = default;
+};
+[[nodiscard]] EffectRun effectRun(const Song& song, const Caret& caret, NoteEffect effect);
+
+/// Takes `effect` off every note of effectRun(), as one undo step ("Change
+/// effect"). Refused (NothingAtCaret) when there is no such passage.
+[[nodiscard]] Entry removeEffectRun(const Song& song, const Caret& caret, NoteEffect effect);
 
 /// Whether the notes the caret is on (as for toggleEffect) all have `effect`,
 /// in any of its forms: what the next toggle turns off. False on a rest, the

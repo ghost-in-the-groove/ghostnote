@@ -705,3 +705,68 @@ TEST_CASE("Effects: an edit that changes nothing says whether anything there tak
     CHECK(setBeatEffect(doc.song(), rest, &BeatEffects::hairpin, Hairpin::Crescendo).command !=
           nullptr);
 }
+
+TEST_CASE("core.effects.a_palm_muted_passage_is_found_and_taken_off_whole", "[core][entry]") {
+    Song song;
+    song.appendMeasures(3);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = song.track(0).staff(0);
+    const auto muted = [&staff](bool mute, NoteValue value = NoteValue::Quarter) {
+        Note note = staff.frettedNote(6, 0);
+        note.effects.palmMute = mute;
+        return Beat{.duration = Duration(value), .notes = {note}};
+    };
+    // x P P P | P x x x | P...: the passage is the four in the middle.
+    staff.measure(0).voices[0].beats = {muted(false), muted(true), muted(true), muted(true)};
+    staff.measure(1).voices[0].beats = {muted(true), muted(false), muted(false), muted(false)};
+    staff.measure(2).voices[0].beats = {muted(true)};
+    const EffectRun whole{.measure = 0, .beat = 1, .beats = 4};
+    CHECK(effectRun(song, at(0, 1, 6), NoteEffect::PalmMute) == whole);
+    CHECK(effectRun(song, at(0, 3, 6), NoteEffect::PalmMute) == whole);
+    CHECK(effectRun(song, at(1, 0, 6), NoteEffect::PalmMute) == whole);
+    CHECK(effectRun(song, at(1, 1, 6), NoteEffect::PalmMute).beats == 0);
+    CHECK(effectRun(song, at(0, 1, 6), NoteEffect::LetRing).beats == 0);
+
+    Document doc(std::move(song));
+    CHECK(run(doc, removeEffectRun(doc.song(), at(1, 0, 6), NoteEffect::PalmMute)) == at(1, 0, 6));
+    for (std::size_t beat = 0; beat < 4; ++beat) {
+        CHECK_FALSE(onString(doc.song(), 0, beat, 6).effects.palmMute);
+    }
+    CHECK_FALSE(onString(doc.song(), 1, 0, 6).effects.palmMute);
+    CHECK(onString(doc.song(), 2, 0, 6).effects.palmMute); // another passage
+    CHECK(doc.undoName() == "Change effect");
+    doc.undo(); // one step over both measures
+    CHECK(effectRun(doc.song(), at(0, 1, 6), NoteEffect::PalmMute) == whole);
+
+    const Entry none = removeEffectRun(doc.song(), at(1, 1, 6), NoteEffect::PalmMute);
+    CHECK(none.command == nullptr);
+    CHECK(none.refused == Refusal::NothingAtCaret);
+}
+
+TEST_CASE("core.effects.several_effects_of_a_note_change_in_one_step", "[core][entry]") {
+    Document doc(guitarSong());
+    run(doc, changeEffectsAt(doc.song(), at(0, 0, 3), "Change accent",
+                             [](NoteEffects& note, BeatEffects& beat) {
+                                 note.accent = Accent::Accent;
+                                 note.staccato = true;
+                                 beat.breath = Breath::Comma;
+                             }));
+    CHECK(onString(doc.song(), 0, 0, 3).effects.accent == Accent::Accent);
+    CHECK(onString(doc.song(), 0, 0, 3).effects.staccato);
+    CHECK(onString(doc.song(), 0, 0, 2).effects.accent == Accent::None); // the other string
+    CHECK(beatEffectsAt(doc.song(), at(0, 0)).breath == Breath::Comma);
+    CHECK(doc.undoName() == "Change accent");
+
+    const auto nothing = [](NoteEffects& /*note*/, BeatEffects& /*beat*/) {};
+    const Entry same = changeEffectsAt(doc.song(), at(0, 0, 3), "Change accent", nothing);
+    CHECK(same.command == nullptr);
+    CHECK_FALSE(same.refused);
+    const Entry off = changeEffectsAt(doc.song(), at(0, 0, 6), "Change accent", nothing);
+    CHECK(off.refused == Refusal::NothingAtCaret);
+    // A rest has only the marks of its beat.
+    run(doc, changeEffectsAt(doc.song(), at(0, 2), "Change beat effects",
+                             [](NoteEffects& /*note*/, BeatEffects& beat) {
+                                 beat.fermata = Fermata::Normal;
+                             }));
+    CHECK(beatEffectsAt(doc.song(), at(0, 2)).fermata == Fermata::Normal);
+}

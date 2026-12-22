@@ -5124,6 +5124,18 @@
         <translation>Compás…</translation>
     </message>
     <message>
+        <source>Symbol of the note…</source>
+        <translation>Símbolo de la nota…</translation>
+    </message>
+    <message>
+        <source>vibrato bend slide palm mute colour drawing</source>
+        <translation>vibrato bend deslizamiento palm mute color dibujo</translation>
+    </message>
+    <message>
+        <source>Put the caret on a note with a symbol</source>
+        <translation>Pon el cursor en una nota que tenga un símbolo</translation>
+    </message>
+    <message>
         <source>Chord symbol and explorer…</source>
         <translation>Cifrado y explorador de acordes…</translation>
     </message>
@@ -7614,6 +7626,10 @@
         <translation>Memoria de maquetación, rendimiento de audio, diagnóstico gráfico y rutas de compilación.</translation>
     </message>
     <message>
+        <source>Symbols</source>
+        <translation>Símbolos</translation>
+    </message>
+    <message>
         <source>Mouse gestures</source>
         <translation>Gestos del ratón</translation>
     </message>
@@ -7684,6 +7700,10 @@
     <message>
         <source>Follow the engraving style or use straight lines of a fixed weight.</source>
         <translation>Sigue el estilo de escritura o usa líneas rectas de grosor fijo.</translation>
+    </message>
+    <message>
+        <source>How vibratos, bends, palm mutes and other guitar symbols are drawn, and their colours, one by one or by palette.</source>
+        <translation>Cómo se dibujan los vibratos, bends, palm mutes y demás símbolos de guitarra, y sus colores, uno a uno o por paleta.</translation>
     </message>
     <message>
         <source>Track display</source>
@@ -8328,6 +8348,10 @@
         </translation>
     </message>
     <message>
+        <source>Default</source>
+        <translation>Por defecto</translation>
+    </message>
+    <message>
         <source>Full window</source>
         <translation>Toda la ventana</translation>
     </message>
@@ -8398,10 +8422,6 @@
     <message>
         <source>Requires restart</source>
         <translation>Requiere reiniciar</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Predeterminado</translation>
     </message>
     <message>
         <source>Search settings</source>
@@ -11196,6 +11216,276 @@
     <message>
         <source>From measure %1 until the next change.</source>
         <translation>Desde el compás %1 hasta el siguiente cambio.</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolMenu</name>
+    <message>
+        <source>Colour of the symbol</source>
+        <translation>Color del símbolo</translation>
+    </message>
+    <message>
+        <source>Measure %1</source>
+        <translation>Compás %1</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Symbols of this note</source>
+        <translation>Símbolos de esta nota</translation>
+    </message>
+    <message>
+        <source>This passage</source>
+        <translation>Este tramo</translation>
+    </message>
+    <message>
+        <source>This note</source>
+        <translation>Esta nota</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n beat(s) in a row</source>
+        <translation>
+            <numerusform>%n pulso</numerusform>
+            <numerusform>%n pulsos seguidos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>In every song you open</source>
+        <translation>En todas las canciones que abras</translation>
+    </message>
+    <message>
+        <source>This is how tablature draws it. Standard notation has one drawing.</source>
+        <translation>Así se dibuja en la tablatura. En el pentagrama tiene un solo dibujo.</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>More settings…</source>
+        <translation>Más ajustes…</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolPreferences</name>
+    <message>
+        <source>On the string</source>
+        <translation>En la cuerda</translation>
+    </message>
+    <message>
+        <source>Wave above</source>
+        <translation>Onda encima</translation>
+    </message>
+    <message>
+        <source>As high as it bends</source>
+        <translation>Según el tono</translation>
+    </message>
+    <message>
+        <source>One height</source>
+        <translation>Misma altura</translation>
+    </message>
+    <message>
+        <source>Letter and arc</source>
+        <translation>Letra y arco</translation>
+    </message>
+    <message>
+        <source>Arc alone</source>
+        <translation>Solo arco</translation>
+    </message>
+    <message>
+        <source>Straight</source>
+        <translation>Recta</translation>
+    </message>
+    <message>
+        <source>Curved</source>
+        <translation>Curva</translation>
+    </message>
+    <message>
+        <source>Number and arc</source>
+        <translation>Número y arco</translation>
+    </message>
+    <message>
+        <source>With the frets</source>
+        <translation>Con traste</translation>
+    </message>
+    <message>
+        <source>Sign alone</source>
+        <translation>Solo el signo</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Barra</translation>
+    </message>
+    <message>
+        <source>Dashes</source>
+        <translation>Guiones</translation>
+    </message>
+    <message>
+        <source>Sleeve</source>
+        <translation>Funda</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Línea</translation>
+    </message>
+    <message>
+        <source>Arcs</source>
+        <translation>Arcos</translation>
+    </message>
+    <message>
+        <source>Signs</source>
+        <translation>Signos</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>Flechas</translation>
+    </message>
+    <message>
+        <source>As the notes</source>
+        <translation>Como las notas</translation>
+    </message>
+    <message>
+        <source>Grey</source>
+        <translation>Gris</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Azul</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Amber</source>
+        <translation>Ámbar</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rojo</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
+    </message>
+    <message>
+        <source>Every symbol in the ink of the notes.</source>
+        <translation>Todos los símbolos con la tinta de las notas.</translation>
+    </message>
+    <message>
+        <source>By family</source>
+        <translation>Por familia</translation>
+    </message>
+    <message>
+        <source>Blue moves the pitch, amber mutes and green lets ring.</source>
+        <translation>Azul lo que mueve el tono, ámbar lo que apaga y verde lo que deja sonar.</translation>
+    </message>
+    <message>
+        <source>Two inks</source>
+        <translation>Dos tintas</translation>
+    </message>
+    <message>
+        <source>The music in one ink and every symbol in blue.</source>
+        <translation>La música en una tinta y todos los símbolos en azul.</translation>
+    </message>
+    <message>
+        <source>Varied</source>
+        <translation>Variada</translation>
+    </message>
+    <message>
+        <source>A colour for each technique, to find them at a glance.</source>
+        <translation>Un color para cada técnica, para encontrarlas de un vistazo.</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>Cálida</translation>
+    </message>
+    <message>
+        <source>Ambers, reds and pinks.</source>
+        <translation>Ámbares, rojos y rosas.</translation>
+    </message>
+    <message>
+        <source>Cold</source>
+        <translation>Fría</translation>
+    </message>
+    <message>
+        <source>Blues and greens.</source>
+        <translation>Azules y verdes.</translation>
+    </message>
+    <message>
+        <source>Without red or green</source>
+        <translation>Sin rojo ni verde</translation>
+    </message>
+    <message>
+        <source>Blue and amber, for eyes that confuse red and green.</source>
+        <translation>Azul y ámbar, para quien confunde el rojo y el verde.</translation>
+    </message>
+    <message>
+        <source>The symbols step back and the notes stand out.</source>
+        <translation>Los símbolos quedan en segundo plano y destacan las notas.</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolSwatches</name>
+    <message>
+        <source>Colour: %1</source>
+        <translation>Color: %1</translation>
+    </message>
+    <message>
+        <source>Another colour…</source>
+        <translation>Otro color…</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolTiles</name>
+    <message>
+        <source>Drawing: %1</source>
+        <translation>Dibujo: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SymbolsSettings</name>
+    <message>
+        <source>Colour of the symbol</source>
+        <translation>Color del símbolo</translation>
+    </message>
+    <message>
+        <source>Every symbol as it is drawn now</source>
+        <translation>Todos los símbolos como se dibujan ahora</translation>
+    </message>
+    <message>
+        <source>Colour palette</source>
+        <translation>Paleta de colores</translation>
+    </message>
+    <message>
+        <source>Your own mix of colours. Give it a name to keep it.</source>
+        <translation>Tu propia combinación de colores. Ponle un nombre para guardarla.</translation>
+    </message>
+    <message>
+        <source>Name of your palette</source>
+        <translation>Nombre de tu paleta</translation>
+    </message>
+    <message>
+        <source>Keep palette</source>
+        <translation>Guardar paleta</translation>
+    </message>
+    <message>
+        <source>Delete palette</source>
+        <translation>Borrar paleta</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Restablecer %1</translation>
+    </message>
+    <message>
+        <source>Reset every symbol</source>
+        <translation>Restablecer todos los símbolos</translation>
     </message>
 </context>
 <context>
@@ -15789,6 +16079,233 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::NoteSymbols</name>
+    <message>
+        <source>Artificial</source>
+        <translation>Artificial</translation>
+    </message>
+    <message>
+        <source>Pinch</source>
+        <translation>Pinch</translation>
+    </message>
+    <message>
+        <source>Tapped</source>
+        <translation>Con tapping</translation>
+    </message>
+    <message>
+        <source>Semi</source>
+        <translation>Semi</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Natural</translation>
+    </message>
+    <message>
+        <source>Mordent</source>
+        <translation>Mordente</translation>
+    </message>
+    <message>
+        <source>Upper mordent</source>
+        <translation>Mordente superior</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>Grupeto</translation>
+    </message>
+    <message>
+        <source>Inverted turn</source>
+        <translation>Grupeto invertido</translation>
+    </message>
+    <message>
+        <source>Slur</source>
+        <translation>Ligadura de expresión</translation>
+    </message>
+    <message>
+        <source>Hammer-on or pull-off</source>
+        <translation>Ligado ascendente o descendente</translation>
+    </message>
+    <message>
+        <source>Pull-off</source>
+        <translation>Ligado descendente (pull-off)</translation>
+    </message>
+    <message>
+        <source>Hammer-on</source>
+        <translation>Ligado ascendente (hammer-on)</translation>
+    </message>
+    <message>
+        <source>Pick stroke</source>
+        <translation>Púa</translation>
+    </message>
+    <message>
+        <source>Strum</source>
+        <translation>Rasgueo</translation>
+    </message>
+    <message>
+        <source>Tremolo picking</source>
+        <translation>Trémolo de púa</translation>
+    </message>
+    <message>
+        <source>Tapping</source>
+        <translation>Tapping</translation>
+    </message>
+    <message>
+        <source>Slap</source>
+        <translation>Slap</translation>
+    </message>
+    <message>
+        <source>Pop</source>
+        <translation>Pop</translation>
+    </message>
+    <message>
+        <source>Wah pedal</source>
+        <translation>Pedal wah</translation>
+    </message>
+    <message>
+        <source>Wide vibrato</source>
+        <translation>Vibrato amplio</translation>
+    </message>
+    <message>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
+        <source>Bend</source>
+        <translation>Bend</translation>
+    </message>
+    <message>
+        <source>Whammy bar</source>
+        <translation>Palanca de trémolo</translation>
+    </message>
+    <message>
+        <source>Slide</source>
+        <translation>Deslizamiento</translation>
+    </message>
+    <message>
+        <source>Tied note</source>
+        <translation>Nota ligada</translation>
+    </message>
+    <message>
+        <source>Trill</source>
+        <translation>Trino</translation>
+    </message>
+    <message>
+        <source>Palm mute</source>
+        <translation>Palm mute</translation>
+    </message>
+    <message>
+        <source>Let ring</source>
+        <translation>Dejar sonar</translation>
+    </message>
+    <message>
+        <source>Harmonic</source>
+        <translation>Armónico</translation>
+    </message>
+    <message>
+        <source>Accents and staccato</source>
+        <translation>Acentos y staccato</translation>
+    </message>
+    <message>
+        <source>Slight</source>
+        <translation>Ligero</translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <translation>Amplio</translation>
+    </message>
+    <message>
+        <source>How far it goes up, in steps</source>
+        <translation>Cuánto sube, en tonos</translation>
+    </message>
+    <message>
+        <source>How far it goes down, in steps</source>
+        <translation>Cuánto baja, en tonos</translation>
+    </message>
+    <message>
+        <source>Into the note</source>
+        <translation>Hacia la nota</translation>
+    </message>
+    <message>
+        <source>From below</source>
+        <translation>Desde abajo</translation>
+    </message>
+    <message>
+        <source>From above</source>
+        <translation>Desde arriba</translation>
+    </message>
+    <message>
+        <source>To the next note</source>
+        <translation>Hasta la nota siguiente</translation>
+    </message>
+    <message>
+        <source>Picked</source>
+        <translation>Con púa</translation>
+    </message>
+    <message>
+        <source>Not picked</source>
+        <translation>Ligado</translation>
+    </message>
+    <message>
+        <source>Out of the note</source>
+        <translation>Al salir de la nota</translation>
+    </message>
+    <message>
+        <source>Downwards</source>
+        <translation>Hacia abajo</translation>
+    </message>
+    <message>
+        <source>Upwards</source>
+        <translation>Hacia arriba</translation>
+    </message>
+    <message>
+        <source>How far the other note is, in steps</source>
+        <translation>Distancia a la otra nota, en tonos</translation>
+    </message>
+    <message>
+        <source>Accent</source>
+        <translation>Acento</translation>
+    </message>
+    <message>
+        <source>Marcato</source>
+        <translation>Marcato</translation>
+    </message>
+    <message>
+        <source>Staccato</source>
+        <translation>Staccato</translation>
+    </message>
+    <message>
+        <source>Tenuto</source>
+        <translation>Tenuto</translation>
+    </message>
+    <message>
+        <source>After the note</source>
+        <translation>Después de la nota</translation>
+    </message>
+    <message>
+        <source>Breath mark</source>
+        <translation>Respiración</translation>
+    </message>
+    <message>
+        <source>Caesura</source>
+        <translation>Cesura</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Arriba</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abierto</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Cerrado</translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::NotesLaneView</name>
     <message>
         <source>Drum %1</source>
@@ -18044,6 +18561,109 @@
     <message>
         <source>Open a song first to replace a personal template.</source>
         <translation>Abre primero una canción para reemplazar una plantilla personal.</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::SymbolPreferences</name>
+    <message>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
+        <source>Bends</source>
+        <translation>Bends</translation>
+    </message>
+    <message>
+        <source>Whammy bar</source>
+        <translation>Palanca de trémolo</translation>
+    </message>
+    <message>
+        <source>Hammer-ons and pull-offs</source>
+        <translation>Ligados (hammer-on y pull-off)</translation>
+    </message>
+    <message>
+        <source>Slides</source>
+        <translation>Deslizamientos</translation>
+    </message>
+    <message>
+        <source>Tied notes</source>
+        <translation>Notas ligadas</translation>
+    </message>
+    <message>
+        <source>Trills and mordents</source>
+        <translation>Trinos y mordentes</translation>
+    </message>
+    <message>
+        <source>Palm mute</source>
+        <translation>Palm mute</translation>
+    </message>
+    <message>
+        <source>Let ring</source>
+        <translation>Dejar sonar</translation>
+    </message>
+    <message>
+        <source>Named harmonics</source>
+        <translation>Armónicos con nombre</translation>
+    </message>
+    <message>
+        <source>Accents and staccato</source>
+        <translation>Acentos y staccato</translation>
+    </message>
+    <message>
+        <source>Pick strokes and strums</source>
+        <translation>Púa y rasgueos</translation>
+    </message>
+    <message>
+        <source>All vibratos</source>
+        <translation>Todos los vibratos</translation>
+    </message>
+    <message>
+        <source>All bends</source>
+        <translation>Todos los bends</translation>
+    </message>
+    <message>
+        <source>All whammy bar marks</source>
+        <translation>Todas las marcas de palanca</translation>
+    </message>
+    <message>
+        <source>All hammer-ons and pull-offs</source>
+        <translation>Todos los ligados</translation>
+    </message>
+    <message>
+        <source>All slides</source>
+        <translation>Todos los deslizamientos</translation>
+    </message>
+    <message>
+        <source>All tied notes</source>
+        <translation>Todas las notas ligadas</translation>
+    </message>
+    <message>
+        <source>All trills and mordents</source>
+        <translation>Todos los trinos y mordentes</translation>
+    </message>
+    <message>
+        <source>All palm mutes</source>
+        <translation>Todos los palm mutes</translation>
+    </message>
+    <message>
+        <source>All let rings</source>
+        <translation>Todos los «dejar sonar»</translation>
+    </message>
+    <message>
+        <source>All named harmonics</source>
+        <translation>Todos los armónicos con nombre</translation>
+    </message>
+    <message>
+        <source>All accents and staccatos</source>
+        <translation>Todos los acentos y staccatos</translation>
+    </message>
+    <message>
+        <source>All pick strokes and strums</source>
+        <translation>Todas las púas y rasgueos</translation>
+    </message>
+    <message>
+        <source>A palette of your own.</source>
+        <translation>Una paleta tuya.</translation>
     </message>
 </context>
 <context>

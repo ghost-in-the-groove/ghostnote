@@ -211,6 +211,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/LyricsPopup.qml
     qml/SignatureFields.qml
     qml/SymbolCard.qml
+    qml/SymbolMenu.qml
     qml/SymbolsSettings.qml
     qml/SymbolSwatches.qml
     qml/SymbolTiles.qml
@@ -438,6 +439,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/percussion_editor.hpp
     src/percussion_editor.cpp
     src/caret_editor.cpp
+    src/note_symbols.hpp
+    src/note_symbols.cpp
     src/decibel_scale_item.hpp
     src/decibel_scale_item.cpp
     src/effect_editor.hpp

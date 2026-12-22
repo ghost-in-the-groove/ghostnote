@@ -19,6 +19,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 #include <ghostnote/notation/symbol.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
 #include <ghostnote/notation/symbol_drawings.hpp>
 
@@ -290,9 +291,10 @@ CursorReport gapsReport(std::span<const notation::DisplayList> pages, const core
     return report;
 }
 
-/// The symbol that is edited where it is drawn (ADR-0130) at `at` (page, x,
-/// y), as JSON, with its role "null" when there is none there.
-CursorReport symbolReport(std::span<const notation::DisplayList> pages,
+/// The symbol that is edited where it is drawn (ADR-0130), or else the one of
+/// a guitar (ADR-0476) with the note it is written for, at `at` (page, x, y),
+/// as JSON, with its role "null" when there is none there.
+CursorReport symbolReport(const core::Song& song, std::span<const notation::DisplayList> pages,
                           const notation::EngravingFont& font, std::span<const double> at) {
     const double page = at[0];
     const double x = at[1];
@@ -302,6 +304,9 @@ CursorReport symbolReport(std::span<const notation::DisplayList> pages,
     if (page >= 0.0 && page == std::floor(page) && page < static_cast<double>(pages.size())) {
         list = &pages[static_cast<std::size_t>(page)];
         symbol = notation::symbolAt(*list, {x, y}, notation::kEditedRoles, font);
+        if (!symbol) {
+            symbol = notation::symbolAt(*list, {x, y}, notation::kGuitarRoles, font);
+        }
     }
     JsonWriter out;
     out.beginObject().field("page", page).field("x", x).field("y", y).key("role");
@@ -326,6 +331,20 @@ CursorReport symbolReport(std::span<const notation::DisplayList> pages,
         out.beginObject().field("track", on.track).field("staff", on.staff).endObject();
     } else {
         out.null();
+    }
+    if (const std::optional<notation::SymbolKind> kind = notation::symbolKind(symbol->role)) {
+        out.field("symbol", notation::symbolName(*kind)).key("note");
+        const auto near = notation::caretAt(*list, song, {x, y}, core::Caret{}, font);
+        if (const auto note = near ? notation::symbolNote(song, *near, *kind) : std::nullopt) {
+            out.beginObject()
+                .field("measure", note->measure)
+                .field("voice", note->voice)
+                .field("beat", note->beat)
+                .field("string", note->string)
+                .endObject();
+        } else {
+            out.null();
+        }
     }
     out.endObject();
     return {.json = out.text(),
@@ -992,7 +1011,7 @@ int runRender(bool json, RenderOptions options) {
             out.key("timeAt").raw(timeReport(*song, pages, options.timeAt).json);
         }
         if (!options.symbolAt.empty()) {
-            out.key("symbolAt").raw(symbolReport(pages, *font, options.symbolAt).json);
+            out.key("symbolAt").raw(symbolReport(*song, pages, *font, options.symbolAt).json);
         }
         if (!options.noteAt.empty()) {
             out.key("noteAt").raw(noteReport(*song, pages, *font, options.noteAt).json);
@@ -1067,7 +1086,7 @@ int runRender(bool json, RenderOptions options) {
         std::cout << timeReport(*song, pages, options.timeAt).text;
     }
     if (!options.symbolAt.empty()) {
-        std::cout << symbolReport(pages, *font, options.symbolAt).text;
+        std::cout << symbolReport(*song, pages, *font, options.symbolAt).text;
     }
     if (!options.noteAt.empty()) {
         std::cout << noteReport(*song, pages, *font, options.noteAt).text;
@@ -1172,8 +1191,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->expected(3);
         render
             ->add_option("--symbol-at", options->symbolAt,
-                         "Report the symbol at PAGE X Y that is edited where it is drawn (a clef, "
-                         "key, time, tempo, section, chord or beat's text)")
+                         "Report the symbol at PAGE X Y: a clef, key, time, tempo, section, chord, "
+                         "beat's text or a guitar's, with its note")
             ->expected(3);
         render
             ->add_option("--note-at", options->noteAt,

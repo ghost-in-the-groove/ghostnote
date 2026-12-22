@@ -506,7 +506,10 @@ its measure plays; `measure` and `seconds` are `null` away from every measure.
 they are drawn (a clef, a key or time signature, a tempo mark, a section, a
 chord symbol, a beat's text; ADR-0130), the measure it was laid out for, the
 box round its ink as `[x, y, width, height]` and the staff it is on as
-`{"track", "staff"}`; `role` is `null` where there is none.
+`{"track", "staff"}`; `role` is `null` where there is none. Of the symbols of a
+guitar (a vibrato, a bend, a palm mute; ADR-0476) it says as well which it is,
+`"symbol"`, and the note it is written for, `"note": {"measure", "voice",
+"beat", "string"}`.
 `--note-at PAGE X Y` adds `"noteAt": {"page", "x", "y", "written", "track",
 "staff", "measure", "beat", "head"}`: the note a click there puts on a
 standard staff (ADR-0200), `written` as the staff writes it (`"E5"`), on the

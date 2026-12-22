@@ -1236,6 +1236,11 @@ public:
     /// the start of a system is the one set some measures before. "track" and
     /// "staff" are the staff it is on.
     Q_INVOKABLE [[nodiscard]] QVariantMap symbolAt(int index, double x, double y) const;
+    /// The symbol of a guitar drawn at (x, y) on page `index` (ADR-0476), the
+    /// caret going to the note it is written for: "kind", its name
+    /// (notation::symbolName()), and "rect", the box round it on the page. An
+    /// empty map, the caret staying, where there is none.
+    Q_INVOKABLE QVariantMap pickGuitarSymbol(int index, double x, double y);
     /// A measure's time and key signatures: "numerator", "denominator",
     /// "fifths" and "minor"; empty for a measure the song lacks.
     Q_INVOKABLE [[nodiscard]] QVariantMap signatureAt(int measure) const;

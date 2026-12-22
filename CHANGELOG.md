@@ -33,6 +33,8 @@ writes songs.
   share a line on screen. Printed pages keep their heading.
 - Choose how each guitar symbol is drawn and its colour in Settings > Score > Symbols: pictures
   of each drawing, eight palettes and your own. Exported PDFs take the same.
+- Right-click a guitar symbol, or press the menu key on its note, to change it on that note,
+  take it off, or choose how every one of its kind looks.
 - See the note a bend reaches when a guitar shows standard notation alone.
 - Read pages vertically or horizontally and choose the printed orientation in Layout settings.
 - Find the written tempo map in Edit and distinguish playback speed and loop actions.

@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -256,6 +257,54 @@ bool hasEffect(const NoteEffects& fx, NoteEffect effect) {
         return fx.staccatissimo;
     }
     return false;
+}
+
+// Takes `effect` off a note, in whatever form it has it.
+void takeOff(NoteEffects& fx, NoteEffect effect) {
+    switch (effect) {
+    case NoteEffect::Tie:
+        fx.tiedFromPrevious = false;
+        break;
+    case NoteEffect::Legato:
+        fx.legatoFromPrevious = false;
+        break;
+    case NoteEffect::Slide:
+        fx.slideOut = SlideOut::None;
+        break;
+    case NoteEffect::Bend:
+        fx.bend = {};
+        break;
+    case NoteEffect::Vibrato:
+        fx.vibrato = Vibrato::None;
+        break;
+    case NoteEffect::PalmMute:
+        fx.palmMute = false;
+        break;
+    case NoteEffect::DeadNote:
+        fx.deadNote = false;
+        break;
+    case NoteEffect::LetRing:
+        fx.letRing = false;
+        break;
+    case NoteEffect::Harmonic:
+        fx.harmonic = {};
+        break;
+    case NoteEffect::Ghost:
+        fx.ghost = false;
+        break;
+    case NoteEffect::Accent:
+        fx.accent = Accent::None;
+        break;
+    case NoteEffect::Staccato:
+        fx.staccato = false;
+        break;
+    case NoteEffect::Tenuto:
+        fx.tenuto = false;
+        break;
+    case NoteEffect::Staccatissimo:
+        fx.staccatissimo = false;
+        break;
+    }
 }
 
 /// The note of `previous` that a new tie on `note` continues, `note` taking
@@ -865,6 +914,113 @@ Entry changeEffects(const Song& song, const Caret& at, std::string name, Change 
 }
 
 } // namespace
+
+Entry changeEffectsAt(const Song& song, const Caret& at, std::string_view name,
+                      const std::function<void(NoteEffects&, BeatEffects&)>& change) {
+    const Caret caret = clampCaret(song, at);
+    if (onFreeSlot(song, caret)) {
+        return missed(caret);
+    }
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    Measure content = measureAt(song, caret);
+    Beat& beat = content.voices.at(caret.voice).beats[caret.beat];
+    const BeatEffects beatBefore = beat.effects;
+    bool found = beat.notes.empty();
+    bool changed = false;
+    if (found) {
+        NoteEffects none; // a rest has a beat's marks only
+        change(none, beat.effects);
+    }
+    for (Note& note : beat.notes) {
+        if (isEffectTarget(note, staff, caret.string)) {
+            const NoteEffects before = note.effects;
+            change(note.effects, beat.effects);
+            found = true;
+            changed = changed || note.effects != before;
+        }
+    }
+    if (!changed && beat.effects == beatBefore) {
+        return found ? unchanged(caret) : missed(caret);
+    }
+    return replace(caret, std::move(content), std::string(name));
+}
+
+EffectRun effectRun(const Song& song, const Caret& at, NoteEffect effect) {
+    const Caret caret = clampCaret(song, at);
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    const auto beatsOf = [&](std::size_t measure) -> const std::vector<Beat>& {
+        return staff.measure(measure).voices.at(caret.voice).beats;
+    };
+    const auto has = [effect](const Beat& beat) {
+        return std::ranges::any_of(
+            beat.notes, [effect](const Note& note) { return hasEffect(note.effects, effect); });
+    };
+    if (onFreeSlot(song, caret) || !has(beatsOf(caret.measure)[caret.beat])) {
+        return {};
+    }
+    EffectRun run{.measure = caret.measure, .beat = caret.beat, .beats = 1};
+    while (true) { // back to where it starts
+        if (run.beat == 0) {
+            if (run.measure == 0 || beatsOf(run.measure - 1).empty() ||
+                !has(beatsOf(run.measure - 1).back())) {
+                break;
+            }
+            --run.measure;
+            run.beat = beatsOf(run.measure).size();
+        }
+        if (!has(beatsOf(run.measure)[run.beat - 1])) {
+            break;
+        }
+        --run.beat;
+        ++run.beats;
+    }
+    std::size_t measure = caret.measure;
+    std::size_t beat = caret.beat + 1;
+    while (true) { // and on to where it ends
+        if (beat == beatsOf(measure).size()) {
+            if (++measure == staff.measureCount()) {
+                break;
+            }
+            beat = 0;
+        }
+        if (beat >= beatsOf(measure).size() || !has(beatsOf(measure)[beat])) {
+            break;
+        }
+        ++beat;
+        ++run.beats;
+    }
+    return run;
+}
+
+Entry removeEffectRun(const Song& song, const Caret& at, NoteEffect effect) {
+    const Caret caret = clampCaret(song, at);
+    const EffectRun run = effectRun(song, caret, effect);
+    if (run.beats == 0) {
+        return missed(caret);
+    }
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    std::vector<std::unique_ptr<Command>> commands;
+    std::size_t left = run.beats;
+    std::size_t beat = run.beat;
+    for (std::size_t measure = run.measure; left > 0; ++measure, beat = 0) {
+        Measure content = staff.measure(measure);
+        std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
+        for (; beat < beats.size() && left > 0; ++beat, --left) {
+            for (Note& note : beats[beat].notes) {
+                takeOff(note.effects, effect);
+            }
+        }
+        commands.push_back(std::make_unique<ReplaceMeasure>(
+            caret.track, caret.staff, measure, std::move(content),
+            std::string(edit_names::kChangeEffect)));
+    }
+    if (commands.size() == 1) {
+        return Entry{.command = std::move(commands.front()), .caret = caret};
+    }
+    return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeEffect),
+                                                           std::move(commands)),
+                 .caret = caret};
+}
 
 Entry setBend(const Song& song, const Caret& at, const BendCurve& curve) {
     return changeEffects(song, at, std::string(edit_names::kChangeBend),

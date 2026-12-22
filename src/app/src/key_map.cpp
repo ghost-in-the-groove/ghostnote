@@ -70,6 +70,7 @@ const std::array kDefaults{
     DefaultKeys{.command = "view.zoomOut", .standard = Standard::ZoomOut, .keys = {"Ctrl+-"}},
     DefaultKeys{.command = "view.fitWidth", .standard = std::nullopt, .keys = {"Ctrl+0"}},
     DefaultKeys{.command = "view.noteEffects", .standard = std::nullopt, .keys = {"F2"}},
+    DefaultKeys{.command = "view.findSymbol", .standard = std::nullopt, .keys = {"/"}},
     DefaultKeys{.command = "view.songAndTracks", .standard = std::nullopt, .keys = {"Ctrl+I"}},
     DefaultKeys{.command = "view.tuner", .standard = std::nullopt, .keys = {"Ctrl+Shift+T"}},
     DefaultKeys{.command = "view.pianoRoll", .standard = std::nullopt, .keys = {"F3"}},

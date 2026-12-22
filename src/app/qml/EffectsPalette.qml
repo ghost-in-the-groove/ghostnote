@@ -83,10 +83,13 @@ Rectangle {
     function close() {
         opened = false;
     }
-    /// Takes the keyboard to the field that looks for a symbol.
+    /// Takes the keyboard to the field that looks for a symbol, opening the
+    /// panel for it.
     function find() {
-        if (contents.item)
-            contents.item.find();
+        open();
+        if (strip)
+            wideRequested();
+        Qt.callLater(() => contents.item?.find());
     }
 
     color: Theme.bar
@@ -280,7 +283,7 @@ Rectangle {
                     anchors.rightMargin: 6
                     height: parent.height
                     leftPadding: Theme.scaled(17) + 14
-                    rightPadding: clearButton.visible ? Theme.scaled(28) : 8
+                    rightPadding: clearButton.visible ? Theme.scaled(28) : findKey.visible ? findKey.width + 12 : 8
                     font.pixelSize: Theme.fontTitle
                     placeholderText: root.narrow ? qsTranslate("EffectsPalette", "Find…")
                                                  : qsTranslate("EffectsPalette", "Find: mute, tr…")
@@ -311,6 +314,15 @@ Rectangle {
                         height: width
                         path: Icons.search
                         color: Theme.inkSoft
+                    }
+                    PaletteKey {
+                        id: findKey
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: text.length > 0 && !root.narrow && !field.activeFocus && field.length === 0
+                        text: KeyMap.labels["view.findSymbol"] ?? ""
                     }
                     AbstractButton {
                         id: clearButton
@@ -510,12 +522,11 @@ Rectangle {
                 onContentHeightChanged: Qt.callLater(body.spy)
                 onMovementStarted: body.asked = -1
 
+                // The list scrolls by itself: this only hears it.
                 WheelHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        body.asked = -1;
-                        event.accepted = false;
-                    }
+                    blocking: false
+                    onWheel: body.asked = -1
                 }
 
                 Item {

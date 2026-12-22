@@ -21,9 +21,9 @@ Item {
     /// The symbol whose forms are shown, "" for none.
     property string unfolded
 
-    readonly property var symbols: group.symbols.filter(symbol => symbol.id !== "dynamic")
+    readonly property var members: group.symbols.filter(symbol => symbol.id !== "dynamic")
     readonly property PanelSymbolState dynamics: group.symbols.find(symbol => symbol.id === "dynamic") ?? null
-    readonly property int lineCount: Math.ceil(symbols.length / columns)
+    readonly property int lineCount: Math.ceil(members.length / columns)
     readonly property real gap: 4
     readonly property real cardWidth: (width - (columns - 1) * gap) / columns
     // What it takes before it is made: the same as after, but for its forms.
@@ -117,7 +117,7 @@ Item {
                     id: line
 
                     required property int index
-                    readonly property var held: root.symbols.slice(index * root.columns,
+                    readonly property var held: root.members.slice(index * root.columns,
                                                                    (index + 1) * root.columns)
                     readonly property PanelSymbolState open: held.find(symbol => symbol.id === root.unfolded)
                                                              ?? null

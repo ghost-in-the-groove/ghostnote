@@ -127,7 +127,7 @@ ApplicationWindow {
         Accessible.focusable: keyed
         Keys.onPressed: event => {
             const other = grows > 0 ? rightDock : leftDock;
-            const next = keyed ? palette.widthAfter(event.key, window.sideBudget() - other.width) : 0;
+            const next = keyed ? window.noteEffectsWidthAfter(event.key, window.sideBudget() - other.width) : 0;
             if (next > 0) {
                 panelLayout.noteEffects.width = next;
                 event.accepted = true;
@@ -146,7 +146,7 @@ ApplicationWindow {
                 const other = grows > 0 ? rightDock : leftDock;
                 const most = window.sideBudget() - other.width;
                 entry.width = dock.held === "note-effects"
-                        ? palette.widthFor(widthAtPress + delta, most, true)
+                        ? window.noteEffectsWidth(widthAtPress + delta, most)
                         : Math.max(window.minimumSideWidth(dock.held),
                                    Math.min(most, Math.round(widthAtPress + delta)));
             }
@@ -335,6 +335,18 @@ ApplicationWindow {
         const fitted = minimumSideWidth(name) + Math.floor(extra * Math.max(0, spare) / total);
         // Between its strip and its first stop there is no palette.
         return name === "note-effects" && fitted < palette.stops[0] ? palette.stripWidth : fitted;
+    }
+
+    // What the note effects answer, asked for here: within an item,
+    // `palette` is the item's own.
+    function noteEffectsWidth(wanted: real, most: real): int {
+        return palette.widthFor(wanted, most, true);
+    }
+    function noteEffectsWidthAfter(key: int, most: real): int {
+        return palette.widthAfter(key, most);
+    }
+    function findSymbol() {
+        palette.find();
     }
 
     function sideWidth(name: string): real {
@@ -2883,6 +2895,13 @@ ApplicationWindow {
                         previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
                         previewDetail: text
                         onTriggered: window.togglePanel("note-effects")
+                    }
+                    AppMenuItem {
+                        command: "view.findSymbol"
+                        text: qsTr("Find a symbol")
+                        disabledReason: menuBar.songHint
+                        enabled: window.hasScore
+                        onTriggered: window.findSymbol()
                     }
                     AppMenuItem {
                         command: "view.songAndTracks"

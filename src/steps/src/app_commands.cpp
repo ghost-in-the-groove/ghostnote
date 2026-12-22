@@ -110,6 +110,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("view.zoomOut", "view"),
     inWindow("view.fitWidth", "view"),
     inWindow("view.noteEffects", "view"),
+    inWindow("view.findSymbol", "view"),
     inWindow("view.songAndTracks", "view"),
     inWindow("view.track", "view"),
     inWindow("view.allTracks", "view"),

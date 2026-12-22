@@ -31,7 +31,7 @@ writes songs.
 - Use the same mix controls in Track and Tracks. Open the selected track's effects from either panel.
 - Read a score as one continuous page from its first line: the title, the artist and the authors
   share a line on screen. Printed pages keep their heading.
-- Find any symbol in the panel at the left by its name, its sign or what it does. Each is drawn
+- Find any symbol in the panel at the left (/) by its name, its sign or what it does. Each is drawn
   as the score writes it, says what it does, and says why it cannot go on a note or what it
   would replace.
 - See the symbols on cards, in a list or all at a glance, those of your instrument alone. Pin

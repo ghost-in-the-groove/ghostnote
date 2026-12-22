@@ -532,6 +532,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_document.cpp
     src/score_gestures.hpp
     src/score_gestures.cpp
+    src/sounding_notes.hpp
+    src/sounding_notes.cpp
     src/document_set.hpp
     src/document_set.cpp
     src/measuring.hpp

@@ -491,10 +491,11 @@ stay the same (ADR-0455).
 
 The playback cursor and clicks on the score (the app's transport): with
 `--cursor-at SECONDS`, `--json` adds `"cursor": {"seconds", "played",
-"measure", "page", "x", "y", "height"}` before the display lists: the measure
-played then (`played` counts repeats, `measure` is the written one) and the
-line across its system, standing on each column of notes as it starts; `null`
-after the end; `"jumpsTo"`, after `height`, is the written measure played
+"measure", "page", "x", "y", "height", "notes"}` before the display lists: the
+measure played then (`played` counts repeats, `measure` is the written one), the
+line across its system, standing on each column of notes as it starts, and the
+MIDI keys of the notes the app lights there (ADR-0476), those of the tracks that
+sound; `null` after the end; `"jumpsTo"`, after `notes`, is the written measure played
 next when playback leaves the order of the page there (a repeat going back,
 an ending skipped, a sign; ADR-0198), which the text adds as "then measure
 N". `--time-at PAGE X Y` (the page from 0, x and y as the cursor

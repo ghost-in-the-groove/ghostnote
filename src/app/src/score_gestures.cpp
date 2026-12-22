@@ -12,26 +12,54 @@
 
 namespace ghostnote::app {
 
+namespace {
+
+// The row of measure numbers: its height, and the air between it and the ink of
+// its system, in staff spaces. Both fit in the least room between two systems.
+constexpr double kNumberRow = 1.6;
+constexpr double kNumberAir = 0.2;
+// Between the places of two measures.
+constexpr double kNumberGap = 0.15;
+
+// The place of `box` in the row over its system.
+QRectF placeOf(const notation::DisplayList& page, const notation::MeasureBox& box) {
+    const auto system = std::ranges::find_if(page.systems, [&box](const auto& each) {
+        return box.index >= each.firstMeasure && box.index - each.firstMeasure < each.measureCount;
+    });
+    const double top = system != page.systems.end() ? system->top : box.y;
+    return {box.x, top - kNumberAir - kNumberRow, std::max(0.0, box.width - kNumberGap),
+            kNumberRow};
+}
+
+} // namespace
+
 QVariantList ScoreGestures::measureNumbers(int page) const {
     QVariantList result;
     if (const auto list = document_ ? document_->page(page) : nullptr) {
         result.reserve(static_cast<qsizetype>(list->measures.size()));
         for (const auto& box : list->measures) {
-            result.push_back(QVariantMap{
-                {QStringLiteral("measure"), static_cast<int>(box.index)},
-                {QStringLiteral("x"), box.x},
-                {QStringLiteral("y"), box.y - 2.25},
-                {QStringLiteral("width"), std::min(4.0, static_cast<double>(box.width))}});
+            result.push_back(QVariantMap{{QStringLiteral("measure"), static_cast<int>(box.index)},
+                                         {QStringLiteral("area"), placeOf(*list, box)}});
         }
     }
     return result;
 }
 
+QRectF ScoreGestures::numberPlace(int page, int measure) const {
+    if (const auto list = document_ && measure >= 0 ? document_->page(page) : nullptr) {
+        const auto box = std::ranges::find(list->measures, static_cast<std::size_t>(measure),
+                                           &notation::MeasureBox::index);
+        if (box != list->measures.end()) {
+            return placeOf(*list, *box);
+        }
+    }
+    return {};
+}
+
 int ScoreGestures::numberAt(int page, double x, double y) const {
     if (const auto list = document_ ? document_->page(page) : nullptr) {
         for (const auto& box : list->measures) {
-            if (x >= box.x && x < box.x + std::min(4.0, static_cast<double>(box.width)) &&
-                y >= box.y - 2.25 && y < box.y) {
+            if (x >= box.x && x < box.x + box.width && placeOf(*list, box).contains(QPointF(x, y))) {
                 return static_cast<int>(box.index);
             }
         }

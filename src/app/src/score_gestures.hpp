@@ -23,7 +23,14 @@ public:
             emit documentChanged();
         }
     }
+    /// The row of numbers over each system of page `page` (ADR-0476), a place
+    /// for each measure over all its width: "measure" and "area", in staff
+    /// spaces. It stands clear of the system's ink, in the room between
+    /// systems.
     Q_INVOKABLE QVariantList measureNumbers(int page) const;
+    /// The place of one measure in it; empty when the page does not show it.
+    Q_INVOKABLE QRectF numberPlace(int page, int measure) const;
+    /// The measure whose place in it (x, y) is in, or -1.
     Q_INVOKABLE int numberAt(int page, double x, double y) const;
     Q_INVOKABLE int measureUnder(int page, double x, double y) const;
     Q_INVOKABLE void selectMeasure(int measure, bool extend);

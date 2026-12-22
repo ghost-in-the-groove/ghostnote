@@ -64,8 +64,8 @@ note, it goes over the staff.
 
 **On standard notation**, a bend writes the note it reaches: a small notehead
 without a stem after its own, joined by an arc, with the accidental the key asks
-for; each turn of the curve is one, and a prebend writes before its head the note
-the string is bent from. A bend of a quarter tone has no note to write: "¼" goes
+for. Each turn of the curve is one more; a prebend has no arc, for the string is
+bent already when it is struck. A bend of a quarter tone has no note to write: "¼" goes
 over the head. The guitar's marks over the staff are those of the tablature, with
 a line in place of what needs a string (a sleeve, open arcs).
 
@@ -95,6 +95,15 @@ symbols too. A PDF and an SVG take the same colours, as they read on white.
 its note. What it changes in this note comes first and is an edit of the song,
 which can be undone. What it changes in every symbol of its kind comes apart and
 is a preference. A right click elsewhere keeps opening the menu of the measure.
+
+**Every measure is numbered on screen**, in a row over its system that clears its
+ink, and dragging along it marks measures. The numbers stood over the first notes
+of each measure, on top of what those carried. The row fits in the least room
+between two systems, so no layout changes for it. Print and exports keep the one
+number a system starts with, which the screen then leaves out.
+
+**The notes that sound are lit** where they stand, on every track that sounds, in
+the colour of the playback cursor.
 
 ## Consequences
 

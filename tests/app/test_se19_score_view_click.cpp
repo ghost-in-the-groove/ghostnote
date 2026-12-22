@@ -6,6 +6,7 @@
 
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "score_gestures.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -627,9 +628,11 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
     };
     SECTION("Drag the printed numbers back across a system") {
         const auto number = [&](int index) {
-            const auto box = doc.measureBox(0, index);
-            REQUIRE(box.isValid());
-            return paper->mapToScene((box.topLeft() + QPointF(1.5, -1.0)) * scale);
+            ghostnote::app::ScoreGestures gestures;
+            gestures.setDocument(&doc);
+            const auto place = gestures.numberPlace(0, index);
+            REQUIRE(place.isValid());
+            return paper->mapToScene(place.center() * scale);
         };
         const auto a = number(2);
         const auto b = number(0);

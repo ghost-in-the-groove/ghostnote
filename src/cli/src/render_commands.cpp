@@ -14,6 +14,7 @@
 #include <ghostnote/notation/layout_marks.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/pdf.hpp>
+#include <ghostnote/notation/score_notes.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
@@ -130,6 +131,21 @@ CursorReport cursorReport(const core::Song& song, std::span<const notation::Disp
         .field("x", cursor->x)
         .field("y", cursor->y)
         .field("height", cursor->height);
+    // The keys of the notes that light up, in the order of the page, once each
+    // where two views show them.
+    out.key("notes").beginArray();
+    const double offset =
+        fraction * song.measureHeader(measure.measure).timeSignature.measureLength().toDouble();
+    std::vector<core::RollNoteRef> lit;
+    for (const notation::ScoreNote& note :
+         notation::scoreNotes(pages[cursor->page], song, measure.measure)) {
+        if (song.audible(note.ref.track) && notation::soundsAt(note, offset) &&
+            std::ranges::find(lit, note.ref) == lit.end()) {
+            lit.push_back(note.ref);
+            out.value(note.key);
+        }
+    }
+    out.endArray();
     if (jump) {
         out.field("jumpsTo", *jump);
     }

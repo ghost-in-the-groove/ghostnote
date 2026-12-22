@@ -1117,6 +1117,11 @@ Item {
     }
 
     // Keep the grab on the viewport when the originating page unloads.
+    /// Whether every measure is numbered in a row over its system, in place of
+    /// the number a system starts with. The marks of the layout and their grips
+    /// stand where it would.
+    readonly property bool numberRow: !layoutMarks
+
     MouseArea {
         id: rangeDrag
         objectName: "scoreMeasureNumbers"
@@ -1148,9 +1153,9 @@ Item {
             // The loop endpoints sit over the outer edges of the number band.
             if (numbersOnly && root.looping && root.chordAudio) {
                 for (const firstEnd of [true, false]) {
-                    const box = root.document.measureBox(page, firstEnd ? root.loopFirst : root.loopLast);
-                    if (box.width > 0 && Math.abs(px - box.x - (firstEnd ? 0 : box.width)) * scale <= 9
-                            && Math.abs(py - box.y + 1.3) * scale <= 9)
+                    const place = scoreGestures.numberPlace(page, firstEnd ? root.loopFirst : root.loopLast);
+                    if (place.width > 0 && Math.abs(px - place.x - (firstEnd ? 0 : place.width)) * scale <= 9
+                            && Math.abs(py - place.y - place.height / 2) * scale <= 9)
                         return -1;
                 }
             }
@@ -1571,6 +1576,7 @@ Item {
                                             activeVoice: root.dimInactiveVoices && root.document
                                                          ? root.document.caretVoice : 0
                                             voiceInks: root.voiceInks
+                                            measureNumbers: !root.numberRow
                                         }
                                     }
                                 }
@@ -1694,7 +1700,7 @@ Item {
                                     readonly property int measure: first ? root.loopFirst : root.loopLast
                                     readonly property real factor: root.unit * root.shownZoom
                                     readonly property rect area: root.document.selectionRevision >= 0
-                                        ? root.document.measureBox(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
+                                        ? scoreGestures.numberPlace(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
                                     visible: area.width > 0
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Slider
@@ -1715,7 +1721,7 @@ Item {
                                     z: 6
                                     x: (area.x + (first ? 0 : area.width)) * factor - width / 2
                                        + (handle.pressed ? handle.delta.x : 0)
-                                    y: (area.y - 1.3) * factor - height / 2
+                                    y: (area.y + area.height / 2) * factor - height / 2
                                        + (handle.pressed ? handle.delta.y : 0)
                                     width: 18
                                     height: 18
@@ -1973,22 +1979,43 @@ Item {
                                 }
                             }
 
+                            // The row of measure numbers over each system
+                            // (ADR-0476), clear of its notes: dragging along it
+                            // marks measures. Its items are kept while an edit
+                            // leaves as many measures on the page.
                             Repeater {
-                                model: rangeDrag.enabled && root.document.pageCount > 0 && !root.document.busy
-                                       ? scoreGestures.measureNumbers(sheet.index) : []
+                                id: numbers
+
+                                readonly property real scale: root.unit * root.shownZoom
+                                // The page count says when the pages are new.
+                                readonly property var places: root.numberRow && root.document.pageCount > 0
+                                                              ? scoreGestures.measureNumbers(sheet.index) : []
+
+                                model: places.length
                                 delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property real scaleFactor: root.unit * root.shownZoom
-                                    x: modelData.x * scaleFactor
-                                    y: modelData.y * scaleFactor
-                                    width: modelData.width * scaleFactor
-                                    height: 2.25 * scaleFactor
-                                    color: mouseOver.hovered ? Theme.pageAccent : Qt.alpha(Theme.pageAccent, 0.1)
+                                    required property int index
+                                    readonly property var place: numbers.places[index] ?? ({ measure: 0, area: Qt.rect(0, 0, 0, 0) })
+                                    readonly property bool marked: root.document.hasSelection
+                                                                   && place.measure >= root.document.selectionFirst
+                                                                   && place.measure <= root.document.selectionLast
+
+                                    x: place.area.x * numbers.scale
+                                    y: place.area.y * numbers.scale
+                                    width: place.area.width * numbers.scale
+                                    height: place.area.height * numbers.scale
+                                    color: mouseOver.hovered ? Theme.pageAccent
+                                                             : Qt.alpha(Theme.pageAccent, marked ? 0.3 : 0.08)
                                     radius: 3
-                                    HoverHandler { id: mouseOver; cursorShape: Qt.PointingHandCursor }
+                                    HoverHandler {
+                                        id: mouseOver
+
+                                        enabled: rangeDrag.enabled
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
                                     Text {
-                                        anchors.centerIn: parent
-                                        text: parent.modelData.measure + 1
+                                        x: 0.4 * numbers.scale
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: parent.place.measure + 1
                                         color: mouseOver.hovered ? Theme.pageAccentText : Theme.pageAccentInk
                                         font.pixelSize: Math.max(6, Math.min(Theme.fontCaption, parent.height * 0.72))
                                     }
@@ -2830,6 +2857,35 @@ Item {
                     TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
                 }
             }
+        }
+    }
+
+    // The notes that sound now, lit where they stand (ADR-0476). It follows
+    // the cursor only while the song plays.
+    SoundingNotes {
+        id: soundingNotes
+
+        document: root.document
+        page: root.cursorShown ? root.cursor.page : -1
+        seconds: root.playing && root.cursorShown ? root.cursorSeconds : -1
+    }
+    Repeater {
+        model: soundingNotes.boxes.length
+
+        delegate: Rectangle {
+            required property int index
+            readonly property rect box: soundingNotes.boxes[index] ?? Qt.rect(0, 0, 0, 0)
+            readonly property real scale: root.unit * root.shownZoom
+
+            objectName: "soundingNote"
+            parent: list.contentItem
+            z: 2
+            x: root.cursorShown ? root.pageX(root.cursor.page) + box.x * scale : 0
+            y: root.cursorShown ? root.pageY(root.cursor.page) + box.y * scale : 0
+            width: box.width * scale
+            height: box.height * scale
+            radius: height / 3
+            color: Qt.alpha(root.cursorColor, Theme.pageDark ? 0.5 : 0.35)
         }
     }
 

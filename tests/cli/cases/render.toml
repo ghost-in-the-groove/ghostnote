@@ -311,14 +311,14 @@ json_has = '{"section":10,"brace":0,"arpeggio":0,"hairpin":0,"chord":0,"beatText
 [[case]]
 name = 'render_cursor_in_a_repeat'
 run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --cursor-at 6'
-stdout = '"cursor":{"seconds":6,"played":2,"measure":0,"page":0,"x":[0-9.]+,"y":[0-9.]+,"height":4},"pages":\['
+stdout = '"cursor":{"seconds":6,"played":2,"measure":0,"page":0,"x":[0-9.]+,"y":[0-9.]+,"height":4,"notes":\[[0-9,]*\]},"pages":\['
 
 # The second measure played, the first time through measure 2, goes back to
 # measure 1 (ADR-0198); 6 s, in the measure 2 follows, says nothing more.
 [[case]]
 name = 'render_cursor_jumps_back'
 run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --cursor-at 3.75'
-stdout = '"cursor":{"seconds":3.75,"played":1,"measure":1,[^}]*"height":4,"jumpsTo":0},"pages":\['
+stdout = '"cursor":{"seconds":3.75,"played":1,"measure":1,[^}]*"height":4,"notes":\[[0-9,]*\],"jumpsTo":0},"pages":\['
 
 [[case]]
 name = 'render_cursor_jumps_back_text'

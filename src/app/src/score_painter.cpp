@@ -498,6 +498,9 @@ void paintTexts(QPainter& painter, const DisplayList& list, double scale, std::u
     letters.reserve(list.texts.size() * 2);
     std::size_t count = 0;
     for (const notation::TextItem& item : list.texts) {
+        if (item.role == notation::Role::MeasureNumber && !colours.measureNumbers) {
+            continue;
+        }
         if ((count++ % kCancelCheckInterval) == 0U && ticket.cancelled()) {
             return;
         }

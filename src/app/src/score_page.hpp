@@ -48,6 +48,9 @@ class ScorePage : public QQuickItem {
     /// The inks of voices 2 to 4 while no voice is dimmed (ScoreColours::
     /// voiceInks); fewer leave the others in the ink.
     Q_PROPERTY(QList<QColor> voiceInks READ voiceInks WRITE setVoiceInks NOTIFY coloursChanged)
+    /// Whether the number each system starts with is painted
+    /// (ScoreColours::measureNumbers).
+    Q_PROPERTY(bool measureNumbers READ measureNumbers WRITE setMeasureNumbers NOTIFY coloursChanged)
 
 public:
     explicit ScorePage(QQuickItem* parent = nullptr);
@@ -74,7 +77,9 @@ public:
     [[nodiscard]] int activeVoice() const { return colours_.activeVoice; }
     void setActiveVoice(int voice);
     [[nodiscard]] QList<QColor> voiceInks() const;
+    [[nodiscard]] bool measureNumbers() const { return colours_.measureNumbers; }
     void setVoiceInks(const QList<QColor>& inks);
+    void setMeasureNumbers(bool painted);
 
     /// Pages and bands of pages painted since the program started (for
     /// `ghostnote --smoke-test`).

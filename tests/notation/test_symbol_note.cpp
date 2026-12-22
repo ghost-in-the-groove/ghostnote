@@ -65,9 +65,8 @@ Song withSymbol(const Change& change) {
     Staff& staff = song.track(0).staff(0);
     for (std::size_t measure = 0; measure < 2; ++measure) {
         for (const int fret : {5, 7, 5, 7}) {
-            staff.measure(measure).voices[0].beats.push_back(
-                Beat{.duration = Duration(NoteValue::Quarter),
-                     .notes = {staff.frettedNote(3, fret)}});
+            staff.measure(measure).voices[0].beats.push_back(Beat{
+                .duration = Duration(NoteValue::Quarter), .notes = {staff.frettedNote(3, fret)}});
         }
     }
     Beat& beat = staff.measure(0).voices[0].beats[2];

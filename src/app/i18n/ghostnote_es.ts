@@ -5328,6 +5328,10 @@
         <translation>Afinador</translation>
     </message>
     <message>
+        <source>Techniques beside the note</source>
+        <translation>Técnicas junto a la nota</translation>
+    </message>
+    <message>
         <source>Tracks</source>
         <translation>Pistas</translation>
     </message>
@@ -6891,6 +6895,33 @@
     </message>
 </context>
 <context>
+    <name>NoteTechniques</name>
+    <message>
+        <source>Drag to the sides: how many notes it covers</source>
+        <translation>Arrastra a los lados: cuántas notas abarca</translation>
+    </message>
+    <message>
+        <source>Drag up or down: how far it bends</source>
+        <translation>Arrastra arriba o abajo: hasta dónde sube</translation>
+    </message>
+    <message>
+        <source>Drag up or down: how wide it is</source>
+        <translation>Arrastra arriba o abajo: lo amplio que es</translation>
+    </message>
+    <message>
+        <source>Techniques of the note</source>
+        <translation>Técnicas de la nota</translation>
+    </message>
+    <message>
+        <source>Wide vibrato</source>
+        <translation>Vibrato amplio</translation>
+    </message>
+    <message>
+        <source>Its symbols: form, drawing and colour</source>
+        <translation>Sus símbolos: forma, dibujo y color</translation>
+    </message>
+</context>
+<context>
     <name>PanelMenu</name>
     <message>
         <source>Hide</source>
@@ -7718,6 +7749,14 @@
         <translation>Extiende el panel inferior a lo largo de toda la ventana debajo de los paneles laterales.</translation>
     </message>
     <message>
+        <source>Techniques beside the note</source>
+        <translation>Técnicas junto a la nota</translation>
+    </message>
+    <message>
+        <source>Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click.</source>
+        <translation>Muestra una barra de técnicas, y puntos para arrastrar en sus símbolos, en la nota de guitarra que pulses.</translation>
+    </message>
+    <message>
         <source>Score zoom fit</source>
         <translation>Ajuste de zoom de la partitura</translation>
     </message>
@@ -8538,6 +8577,14 @@
     <message>
         <source>Guides</source>
         <translation>Guías</translation>
+    </message>
+    <message>
+        <source>Techniques beside the note</source>
+        <translation>Técnicas junto a la nota</translation>
+    </message>
+    <message>
+        <source>Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click.</source>
+        <translation>Muestra una barra de técnicas, y puntos para arrastrar en sus símbolos, en la nota de guitarra que pulses.</translation>
     </message>
     <message>
         <source>Short-voice gap markers appear automatically when a measure does not add up; inactive voice dimming softens non-active voices.</source>
@@ -16076,6 +16123,32 @@
         <source>%1% R</source>
         <comment>pan right</comment>
         <translation>%1% D</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::NoteHandles</name>
+    <message>
+        <source>Bend %1</source>
+        <translation>Bend %1</translation>
+    </message>
+    <message>
+        <source>No vibrato</source>
+        <translation>Sin vibrato</translation>
+    </message>
+    <message>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
+        <source>Wide vibrato</source>
+        <translation>Vibrato amplio</translation>
+    </message>
+    <message numerus="yes">
+        <source>Palm mute, %n beat(s)</source>
+        <translation>
+            <numerusform>Palm mute, %n pulso</numerusform>
+            <numerusform>Palm mute, %n pulsos</numerusform>
+        </translation>
     </message>
 </context>
 <context>

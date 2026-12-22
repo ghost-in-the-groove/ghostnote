@@ -20,9 +20,9 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 #include <ghostnote/notation/symbol.hpp>
-#include <ghostnote/notation/symbol_note.hpp>
 #include <ghostnote/notation/symbol_colours.hpp>
 #include <ghostnote/notation/symbol_drawings.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include "common.hpp"
 #include <CLI/CLI.hpp>

@@ -59,7 +59,8 @@ QRectF ScoreGestures::numberPlace(int page, int measure) const {
 int ScoreGestures::numberAt(int page, double x, double y) const {
     if (const auto list = document_ ? document_->page(page) : nullptr) {
         for (const auto& box : list->measures) {
-            if (x >= box.x && x < box.x + box.width && placeOf(*list, box).contains(QPointF(x, y))) {
+            if (x >= box.x && x < box.x + box.width &&
+                placeOf(*list, box).contains(QPointF(x, y))) {
                 return static_cast<int>(box.index);
             }
         }

@@ -155,6 +155,7 @@ inline constexpr std::array kAll{
     flag("continuous", "score", false),
     flag("horizontalReading", "score", false),
     flag("layoutMarks", "score", false),
+    flag("noteTechniques", "score", true),
     flag("dimInactiveVoices", "score", true),
     flag("lowerPanelFullWidth", "score", false),
     names("zoomFit", "score", "page", kZoomFits),

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -743,6 +744,53 @@ TEST_CASE("core.effects.a_palm_muted_passage_is_found_and_taken_off_whole", "[co
     CHECK(none.refused == Refusal::NothingAtCaret);
 }
 
+TEST_CASE("core.effects.a_palm_muted_passage_grows_and_shrinks", "[core][entry]") {
+    Song song;
+    song.appendMeasures(2);
+    song.addTrack(Track::fromPreset(*findInstrumentPreset("electric-guitar")));
+    Staff& staff = song.track(0).staff(0);
+    for (std::size_t measure = 0; measure < 2; ++measure) {
+        for (std::size_t beat = 0; beat < 4; ++beat) {
+            Note note = staff.frettedNote(6, 0);
+            note.effects.palmMute = measure == 0 && beat >= 1 && beat <= 2;
+            staff.measure(measure).voices[0].beats.push_back(
+                {.duration = Duration(NoteValue::Quarter), .notes = {note}});
+        }
+    }
+    Document doc(std::move(song));
+    const auto muted = [&doc] {
+        std::string beats;
+        for (std::size_t measure = 0; measure < 2; ++measure) {
+            for (std::size_t beat = 0; beat < 4; ++beat) {
+                beats += onString(doc.song(), measure, beat, 6).effects.palmMute ? 'P' : '-';
+            }
+        }
+        return beats;
+    };
+    REQUIRE(muted() == "-PP-----");
+    const auto stretch = [&doc](const Caret& caret, const Caret& last) {
+        return stretchEffectRun(doc.song(), caret, NoteEffect::PalmMute, last);
+    };
+    // On over the barline, from any of its notes, in one step.
+    CHECK(run(doc, stretch(at(0, 2, 6), at(1, 1))) == at(0, 2, 6));
+    CHECK(muted() == "-PPPPP--");
+    CHECK(doc.undoName() == "Change effect");
+    doc.undo();
+    CHECK(muted() == "-PP-----");
+    doc.redo();
+    run(doc, stretch(at(0, 1, 6), at(0, 3)));
+    CHECK(muted() == "-PPP----");
+    // Never shorter than its first beat, and the same end changes nothing.
+    run(doc, stretch(at(0, 3, 6), at(0, 0)));
+    CHECK(muted() == "-P------");
+    const Entry same = stretch(at(0, 1, 6), at(0, 1));
+    CHECK(same.command == nullptr);
+    CHECK_FALSE(same.refused);
+    CHECK(stretch(at(0, 0, 6), at(0, 2)).refused == Refusal::NothingAtCaret);
+    CHECK_THROWS_AS(stretchEffectRun(doc.song(), at(0, 1, 6), NoteEffect::Vibrato, at(0, 2)),
+                    std::invalid_argument);
+}
+
 TEST_CASE("core.effects.several_effects_of_a_note_change_in_one_step", "[core][entry]") {
     Document doc(guitarSong());
     run(doc, changeEffectsAt(doc.song(), at(0, 0, 3), "Change accent",
@@ -757,16 +805,16 @@ TEST_CASE("core.effects.several_effects_of_a_note_change_in_one_step", "[core][e
     CHECK(beatEffectsAt(doc.song(), at(0, 0)).breath == Breath::Comma);
     CHECK(doc.undoName() == "Change accent");
 
-    const auto nothing = [](NoteEffects& /*note*/, BeatEffects& /*beat*/) {};
+    const auto nothing = [](NoteEffects& /*note*/, BeatEffects& /*beat*/) {
+    };
     const Entry same = changeEffectsAt(doc.song(), at(0, 0, 3), "Change accent", nothing);
     CHECK(same.command == nullptr);
     CHECK_FALSE(same.refused);
     const Entry off = changeEffectsAt(doc.song(), at(0, 0, 6), "Change accent", nothing);
     CHECK(off.refused == Refusal::NothingAtCaret);
     // A rest has only the marks of its beat.
-    run(doc, changeEffectsAt(doc.song(), at(0, 2), "Change beat effects",
-                             [](NoteEffects& /*note*/, BeatEffects& beat) {
-                                 beat.fermata = Fermata::Normal;
-                             }));
+    run(doc, changeEffectsAt(
+                 doc.song(), at(0, 2), "Change beat effects",
+                 [](NoteEffects& /*note*/, BeatEffects& beat) { beat.fermata = Fermata::Normal; }));
     CHECK(beatEffectsAt(doc.song(), at(0, 2)).fermata == Fermata::Normal);
 }

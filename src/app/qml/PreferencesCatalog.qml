@@ -314,6 +314,14 @@ QtObject {
             keywords: "layout marks handles adjustments spacing breaks indicators guides maquetación maquetacion ajustes indicadores saltos guias guías"
         },
         {
+            prefId: "noteTechniques",
+            categoryId: "score",
+            sectionId: "",
+            title: qsTr("Techniques beside the note"),
+            description: qsTr("Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click."),
+            keywords: "techniques bar note handles drag bend vibrato palm mute toolbar técnicas tecnicas barra nota tiradores arrastrar"
+        },
+        {
             prefId: "zoomFit",
             categoryId: "score",
             sectionId: "",

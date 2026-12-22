@@ -2,10 +2,9 @@
 // The notes of a page that sound at the playback cursor (ADR-0476).
 #pragma once
 
-#include "score_document.hpp"
-
 #include <ghostnote/notation/score_notes.hpp>
 
+#include "score_document.hpp"
 #include <QList>
 #include <QObject>
 #include <QPointer>

@@ -27,6 +27,7 @@ add_library(ghostnote_notation STATIC
   src/symbol_colours.cpp
   src/symbol_note.cpp
   src/symbol_drawings.cpp
+  src/symbol_handles.cpp
   src/system_layout.cpp
   src/tab_staff.cpp
   src/technique_rows.cpp)

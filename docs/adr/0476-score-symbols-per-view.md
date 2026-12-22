@@ -96,6 +96,14 @@ its note. What it changes in this note comes first and is an edit of the song,
 which can be undone. What it changes in every symbol of its kind comes apart and
 is a preference. A right click elsewhere keeps opening the menu of the measure.
 
+**A guitar's note that is clicked offers its techniques there**: a bar under its
+system with those used most, and a point to drag on each symbol where dragging
+says something: the top of a bend for how far it goes, the end of a vibrato for
+how wide it is, the end of a palm mute for how many notes it covers
+(`symbolHandles()`). A drag tells in words what it does and is one undo step. The
+bar goes with the click: moving the caret, Escape and playback put it away, so
+writing from the keyboard never has it in the way, and an option turns it off.
+
 **Every measure is numbered on screen**, in a row over its system that clears its
 ink, and dragging along it marks measures. The numbers stood over the first notes
 of each measure, on top of what those carried. The row fits in the least room

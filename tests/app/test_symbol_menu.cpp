@@ -8,6 +8,7 @@
 
 #include "caret_editor.hpp"
 #include "note_symbols.hpp"
+#include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "window_state.hpp"
@@ -37,32 +38,15 @@ namespace {
 using ghostnote::app::NoteSymbols;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::ViewWithSettings;
+using ghostnote::app::testing::writeNotes;
 using ghostnote::core::BendForm;
 using ghostnote::core::Caret;
 using ghostnote::core::NoteEffect;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Role;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 5000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
-
-// Four notes on string 3 of the first measure, the caret on the first.
-void writeNotes(ScoreDocument& score) {
-    for (int beat = 0; beat < 4; ++beat) {
-        score.caretToNote(0, 0, 0, 0, beat, 3);
-        score.typeDigit(beat % 2 == 0 ? 5 : 7);
-    }
-    score.caretToNote(0, 0, 0, 0, 0, 3);
-    REQUIRE(settle([&] { return !score.busy() && score.pageCount() > 0; }));
-}
 
 // A point on what page 0 draws with `role`.
 std::optional<QPointF> inkOf(const ScoreDocument& score, Role role) {
@@ -199,131 +183,6 @@ TEST_CASE("Symbol menu: a click on a mark finds the note it is written for", "[a
     CHECK(song.score.pickGuitarSymbol(7, bend->x(), bend->y()).isEmpty());
     CHECK(song.score.session().caret() == Caret{.string = 3}); // where it was
 }
-
-namespace {
-
-struct ViewWithSettings {
-    SongToEdit song{"new"};
-    WindowState state;
-    QQmlEngine engine;
-    QStringList warnings;
-    QQuickWindow window;
-    std::unique_ptr<QObject> host;
-    QQuickItem* view = nullptr;
-
-    ViewWithSettings() {
-        QObject::connect(&engine, &QQmlEngine::warnings, &engine,
-                         [this](const QList<QQmlError>& list) {
-                             for (const QQmlError& error : list) {
-                                 const QString text = error.toString();
-                                 if (!text.contains(QStringLiteral("does not support"))) {
-                                     warnings.append(text);
-                                 }
-                             }
-                         });
-        writeNotes(song.score);
-        song.score.caretToNote(0, 0, 0, 0, 2, 3);
-        song.editor.setVibrato(1);
-        song.score.caretToNote(0, 0, 0, 0, 0, 3);
-        REQUIRE(song.laidOut());
-        window.resize(1100, 900);
-        window.show();
-        QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            import Ghostnote.App
-
-            Item {
-                id: host
-                required property ScoreDocument document
-                required property CaretEditor editor
-                required property WindowState state_
-                property string asked
-
-                width: 1100
-                height: 900
-
-                ScoreView {
-                    objectName: "scoreView"
-                    anchors.fill: parent
-                    document: host.document
-                    editor: host.editor
-                    settings: host.state_
-                    onSymbolSettingsRequested: symbol => host.asked = symbol
-                }
-            }
-        )",
-                          QUrl());
-        INFO(component.errorString().toStdString());
-        REQUIRE(component.isReady());
-        host.reset(component.createWithInitialProperties(
-            {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
-             {QStringLiteral("editor"), QVariant::fromValue(&song.editor)},
-             {QStringLiteral("state_"), QVariant::fromValue(&state)}}));
-        auto* item = qobject_cast<QQuickItem*>(host.get());
-        REQUIRE(item != nullptr);
-        item->setParentItem(window.contentItem());
-        view = item->findChild<QQuickItem*>(QStringLiteral("scoreView"));
-        REQUIRE(view != nullptr);
-        REQUIRE(settle([this] { return !view->property("settling").toBool() && paper(); }));
-    }
-
-    // The item of page 0, which its light is on.
-    [[nodiscard]] QQuickItem* paper() const {
-        QQuickItem* light = child(view, QStringLiteral("symbolHighlight"));
-        return light != nullptr ? light->parentItem() : nullptr;
-    }
-    [[nodiscard]] static QQuickItem* child(QQuickItem* root, const QString& name) {
-        if (root == nullptr || root->objectName() == name) {
-            return root;
-        }
-        for (QQuickItem* next : root->childItems()) {
-            if (QQuickItem* found = child(next, name)) {
-                return found;
-            }
-        }
-        return nullptr;
-    }
-    [[nodiscard]] QObject* popup(const char* name) const {
-        auto* found = view->findChild<QObject*>(QLatin1String(name));
-        return found != nullptr && found->property("opened").toBool() ? found : nullptr;
-    }
-    [[nodiscard]] QQuickItem* inMenu(const QString& name) const {
-        QObject* menu = popup("symbolMenu");
-        return menu == nullptr ? nullptr
-                               : child(menu->property("contentItem").value<QQuickItem*>(), name);
-    }
-    void rightClick(QPointF at) {
-        const double scale = view->property("unit").toDouble() *
-                             view->property("shownZoom").toDouble();
-        const QPointF scene = paper()->mapToScene(at * scale);
-        for (const QEvent::Type type :
-             {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
-            QMouseEvent event(type, scene, scene, window.mapToGlobal(scene), Qt::RightButton,
-                              type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton,
-                              Qt::NoModifier);
-            QCoreApplication::sendEvent(&window, &event);
-        }
-        QCoreApplication::processEvents();
-    }
-    void press(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-        for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
-            QKeyEvent event(type, key, modifiers);
-            QCoreApplication::sendEvent(&window, &event);
-        }
-        QCoreApplication::processEvents();
-    }
-    void click(const QString& name) {
-        QQuickItem* item = inMenu(name);
-        INFO(name.toStdString());
-        REQUIRE(item != nullptr);
-        REQUIRE(item->isVisible());
-        REQUIRE(QMetaObject::invokeMethod(item, "click"));
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-};
-
-} // namespace
 
 TEST_CASE("Symbol menu: opens on the mark, on this note above and on every one below",
           "[app][symbols][score_view]") {

@@ -173,6 +173,9 @@ void WindowState::setHorizontalReading(bool on) {
 void WindowState::setContinuous(bool on) {
     set(continuous_, on, &WindowState::continuousChanged);
 }
+void WindowState::setNoteTechniques(bool on) {
+    set(noteTechniques_, on, &WindowState::noteTechniquesChanged);
+}
 void WindowState::setLayoutMarks(bool on) {
     set(layoutMarks_, on, &WindowState::layoutMarksChanged);
 }

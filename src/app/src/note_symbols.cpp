@@ -154,9 +154,8 @@ std::optional<SymbolKind> NoteSymbols::kind() const {
         return std::nullopt;
     }
     const std::vector<SymbolKind> found = notation::symbolsAt(*at, caret());
-    const auto asked = std::ranges::find_if(found, [this](SymbolKind kind) {
-        return asked_ == latin(notation::symbolName(kind));
-    });
+    const auto asked = std::ranges::find_if(
+        found, [this](SymbolKind kind) { return asked_ == latin(notation::symbolName(kind)); });
     if (asked != found.end()) {
         return *asked;
     }
@@ -253,8 +252,7 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         group.name = tr("How far it goes up, in steps");
         const core::BendForm form = core::bendForm(note.bend);
         // A curve drawn point by point becomes a plain bend.
-        const core::BendForm kept =
-            form == core::BendForm::Custom ? core::BendForm::Bend : form;
+        const core::BendForm kept = form == core::BendForm::Custom ? core::BendForm::Bend : form;
         for (const int cents : {50, 100, 150, 200, 300, 400}) {
             group.choices.push_back(
                 {.name = steps(cents),
@@ -269,16 +267,15 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         Group& group = groups.emplace_back();
         const int depth = core::whammyCents(beat.whammyBar);
         const core::BendForm form = core::whammyForm(beat.whammyBar);
-        const core::BendForm kept =
-            form == core::BendForm::Custom ? core::BendForm::Bend : form;
-        group.name = depth > 0 ? tr("How far it goes up, in steps")
-                               : tr("How far it goes down, in steps");
+        const core::BendForm kept = form == core::BendForm::Custom ? core::BendForm::Bend : form;
+        group.name =
+            depth > 0 ? tr("How far it goes up, in steps") : tr("How far it goes down, in steps");
         for (const int cents : {100, 200, 300, 400, 500}) {
             const int to = depth > 0 ? cents : -cents;
-            group.choices.push_back({.name = steps(cents),
-                                     .on = form != core::BendForm::Custom && depth == to,
-                                     .make = ofBeat(&BeatEffects::whammyBar,
-                                                    core::whammyCurve(kept, to))});
+            group.choices.push_back(
+                {.name = steps(cents),
+                 .on = form != core::BendForm::Custom && depth == to,
+                 .make = ofBeat(&BeatEffects::whammyBar, core::whammyCurve(kept, to))});
         }
         break;
     }
@@ -329,9 +326,8 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         }
         if (note.ornament != core::Ornament::None) {
             Group& group = groups.emplace_back();
-            for (const core::Ornament kind :
-                 {core::Ornament::Mordent, core::Ornament::UpperMordent, core::Ornament::Turn,
-                  core::Ornament::InvertedTurn}) {
+            for (const core::Ornament kind : {core::Ornament::Mordent, core::Ornament::UpperMordent,
+                                              core::Ornament::Turn, core::Ornament::InvertedTurn}) {
                 group.choices.push_back({.name = ornamentName(kind),
                                          .on = note.ornament == kind,
                                          .make = [kind](const Song& song, const Caret& at) {
@@ -345,8 +341,8 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         // A natural one needs a fret with a node: it is chosen by its key.
         Group& group = groups.emplace_back();
         for (const core::HarmonicKind kind :
-             {core::HarmonicKind::Artificial, core::HarmonicKind::Pinch,
-              core::HarmonicKind::Tapped, core::HarmonicKind::Semi}) {
+             {core::HarmonicKind::Artificial, core::HarmonicKind::Pinch, core::HarmonicKind::Tapped,
+              core::HarmonicKind::Semi}) {
             group.choices.push_back({.name = harmonicName(kind),
                                      .on = note.harmonic.kind == kind,
                                      .make = [kind](const Song& song, const Caret& at) {
@@ -414,9 +410,8 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         if (beat.tremoloPicking) {
             Group& group = groups.emplace_back();
             group.name = tr("Tremolo picking");
-            for (const core::NoteValue value :
-                 {core::NoteValue::Eighth, core::NoteValue::Sixteenth,
-                  core::NoteValue::ThirtySecond}) {
+            for (const core::NoteValue value : {core::NoteValue::Eighth, core::NoteValue::Sixteenth,
+                                                core::NoteValue::ThirtySecond}) {
                 group.choices.push_back(
                     {.name = QStringLiteral("1/%1").arg(denominatorOf(value)),
                      .on = beat.tremoloPicking == value,
@@ -425,10 +420,9 @@ std::vector<NoteSymbols::Group> NoteSymbols::groups() const {
         }
         if (beat.bassTechnique != core::BassTechnique::None) {
             Group& group = groups.emplace_back();
-            for (const auto& [kind, name] :
-                 {std::pair{core::BassTechnique::Tap, tr("Tapping")},
-                  std::pair{core::BassTechnique::Slap, tr("Slap")},
-                  std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
+            for (const auto& [kind, name] : {std::pair{core::BassTechnique::Tap, tr("Tapping")},
+                                             std::pair{core::BassTechnique::Slap, tr("Slap")},
+                                             std::pair{core::BassTechnique::Pop, tr("Pop")}}) {
                 group.choices.push_back({.name = name,
                                          .on = beat.bassTechnique == kind,
                                          .make = ofBeat(&BeatEffects::bassTechnique, kind)});

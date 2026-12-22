@@ -250,6 +250,16 @@
     </message>
 </context>
 <context>
+    <name>ghostnote::app::NoteHandles</name>
+    <message numerus="yes">
+        <source>Palm mute, %n beat(s)</source>
+        <translation>
+            <numerusform>Palm mute, %n beat</numerusform>
+            <numerusform>Palm mute, %n beats</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ghostnote::app::RigEditor</name>
     <message numerus="yes">
         <source>A rig holds %n snapshots at most. Clear one to store another.</source>

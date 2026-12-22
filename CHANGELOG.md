@@ -35,6 +35,8 @@ writes songs.
   of each drawing, eight palettes and your own. Exported PDFs take the same.
 - Right-click a guitar symbol, or press the menu key on its note, to change it on that note,
   take it off, or choose how every one of its kind looks.
+- Click a guitar note to get its techniques in a bar beside it, and drag its bend, vibrato or
+  palm mute to change how far they go. View > Techniques beside the note turns it off.
 - See each note light up while it sounds.
 - Read every measure's number in a row of its own over the system, and drag along it to select
   measures.

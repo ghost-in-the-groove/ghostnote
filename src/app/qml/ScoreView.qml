@@ -83,6 +83,8 @@ Item {
     /// read from their boxes: turning them on or off lays nothing out and
     /// paints no page again.
     property bool layoutMarks: false
+    /// Whether a note one clicks shows its techniques beside it (ADR-0476).
+    property bool noteTechniques: true
     /// Notes by click (ADR-0200): a click on a staff of notation puts the note
     /// written there at the beat under it, with Shift adding it to the beat's
     /// chord, and the note shows under the pointer before it is put. Off, a
@@ -806,6 +808,8 @@ Item {
     // The score's keys are ScoreKeys' (ADR-0032, ADR-0050): the view lets go of
     // a grip with Escape, and brings the caret into view after what they did.
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape && !(activeNoteDrag?.dragging ?? false))
+            noteHandles.release();
         if (rangeDrag.tracking && event.key === Qt.Key_Escape) {
             rangeDrag.stop();
             event.accepted = true;
@@ -2489,6 +2493,7 @@ Item {
                                         return;
                                     }
                                     if (noteTools.tap(x, y, leftClick.point.modifiers)) {
+                                        noteHandles.hold();
                                         if (leftClick.tapCount === 2) {
                                             const menu = root.made(noteMenuLoader);
                                             if (menu) {
@@ -2857,6 +2862,45 @@ Item {
                     TextButton { text: qsTr("Apply"); kind: "main"; onClicked: credits.applyText() }
                 }
             }
+        }
+    }
+
+    // The note one clicked: its techniques in a bar under it, and handles on
+    // its symbols to drag (ADR-0476).
+    NoteHandles {
+        id: noteHandles
+
+        document: root.document
+    }
+    Loader {
+        id: noteTechniquesLoader
+
+        readonly property bool wanted: root.noteTechniques && noteHandles.held && !root.playing
+                                       && !root.notesByClick && !root.layoutMarks && root.editor.caretFretted
+                                       && root.document.rollSelectionCount <= 1 && !root.document.hasSelection
+        readonly property int page: root.document.caretPage
+        readonly property real unit: root.unit * root.shownZoom
+
+        objectName: "noteTechniquesLoader"
+        parent: list.contentItem
+        z: 4
+        active: wanted && page >= 0
+        visible: root.activeNoteDrag === item || !(root.activeNoteDrag?.dragging ?? false)
+        x: page >= 0 ? root.pageX(page) : 0
+        y: page >= 0 ? root.pageY(page) : 0
+        sourceComponent: NoteTechniques {
+            note: noteHandles
+            document: root.document
+            editor: root.editor
+            unit: noteTechniquesLoader.unit
+            paper: root.paper
+            place: root.document.caretRect
+            system: root.document.selectionRevision >= 0
+                    ? scoreGestures.systemInk(root.document.caretPage, root.document.caretMeasure) : Qt.rect(0, 0, 0, 0)
+            shown: Qt.rect(list.contentX - noteTechniquesLoader.x, list.contentY - noteTechniquesLoader.y,
+                           list.width, list.height)
+            onDraggingChanged: root.activeNoteDrag = dragging ? this : null
+            onMenuRequested: root.openSymbolMenuAtCaret()
         }
     }
 

@@ -358,6 +358,8 @@ AppDialog {
                                                     : qsTr("Show all voices");
         case "layoutMarks":
             return windowSettings.layoutMarks ? qsTr("On") : qsTr("Off");
+        case "noteTechniques":
+            return windowSettings.noteTechniques ? qsTr("On") : qsTr("Off");
         case "lowerPanelFullWidth":
             return windowSettings.lowerPanelFullWidth ? qsTr("Full window")
                                                       : qsTr("Score width");
@@ -2512,6 +2514,22 @@ AppDialog {
                     settingId: "layoutMarks"
                     currentIndex: root.windowSettings.layoutMarks ? 1 : 0
                     onActivated: index => root.windowSettings.layoutMarks = (index === 1)
+                }
+            }
+
+            PreferenceRow {
+                prefId: "noteTechniques"
+                title: qsTr("Techniques beside the note")
+                scope: root.scopeWindow
+                valueText: root.windowSettings.noteTechniques ? qsTr("On") : qsTr("Off")
+                helpText: qsTr("Shows a bar of techniques, and points to drag on its symbols, at the guitar note you click.")
+                isDefault: root.windowSettings.noteTechniques
+                onResetRequested: root.windowSettings.noteTechniques = true
+
+                PreferenceSwitch {
+                    settingId: "noteTechniques"
+                    currentIndex: root.windowSettings.noteTechniques ? 1 : 0
+                    onActivated: index => root.windowSettings.noteTechniques = (index === 1)
                 }
             }
 

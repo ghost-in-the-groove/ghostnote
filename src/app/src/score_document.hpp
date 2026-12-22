@@ -21,6 +21,7 @@
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/page_layout.hpp>
+#include <ghostnote/notation/symbol_handles.hpp>
 #include <ghostnote/steps/song_changes.hpp>
 
 #include "job_lane.hpp"
@@ -1241,6 +1242,13 @@ public:
     /// (notation::symbolName()), and "rect", the box round it on the page. An
     /// empty map, the caret staying, where there is none.
     Q_INVOKABLE QVariantMap pickGuitarSymbol(int index, double x, double y);
+    /// Where the symbols of the note at the caret are taken hold of on page
+    /// caretPage() (notation::symbolHandles()); none while the pages are behind
+    /// the song.
+    [[nodiscard]] std::vector<notation::SymbolHandle> caretHandles() const;
+    /// The beat of the caret's voice and string a click at (x, y) on page
+    /// `index` would pick, the caret staying; none away from every measure.
+    [[nodiscard]] std::optional<core::Caret> beatUnder(int index, double x, double y) const;
     /// A measure's time and key signatures: "numerator", "denominator",
     /// "fifths" and "minor"; empty for a measure the song lacks.
     Q_INVOKABLE [[nodiscard]] QVariantMap signatureAt(int measure) const;

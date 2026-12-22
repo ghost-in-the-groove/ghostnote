@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include <ghostnote/notation/symbol_note.hpp>
-
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/symbol_note.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -143,8 +142,8 @@ bool carries(const core::NoteEffects& note, const core::BeatEffects& beat,
                note.tenuto || beat.breath != core::Breath::None;
     case SymbolKind::Stroke:
         return beat.pickStroke != core::PickStroke::None || beat.strum != core::Strum::None ||
-               beat.tremoloPicking.has_value() ||
-               beat.bassTechnique != core::BassTechnique::None || beat.wah != core::Wah::None;
+               beat.tremoloPicking.has_value() || beat.bassTechnique != core::BassTechnique::None ||
+               beat.wah != core::Wah::None;
     }
     return false;
 }

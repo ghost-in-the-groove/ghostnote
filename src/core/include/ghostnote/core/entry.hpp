@@ -500,6 +500,15 @@ struct EffectRun {
 /// effect"). Refused (NothingAtCaret) when there is no such passage.
 [[nodiscard]] Entry removeEffectRun(const Song& song, const Caret& caret, NoteEffect effect);
 
+/// Makes effectRun() end on the beat `last` is on, in the caret's voice, as one
+/// undo step ("Change effect"): the notes up to it have `effect`, those the
+/// passage had after it lose it. It never gets shorter than its first beat.
+/// Only for what is written once for a passage, palm mute and let ring; throws
+/// std::invalid_argument for another effect. Refused (NothingAtCaret) when
+/// there is no such passage.
+[[nodiscard]] Entry stretchEffectRun(const Song& song, const Caret& caret, NoteEffect effect,
+                                     const Caret& last);
+
 /// Whether the notes the caret is on (as for toggleEffect) all have `effect`,
 /// in any of its forms: what the next toggle turns off. False on a rest, the
 /// free slot or a string without a note.

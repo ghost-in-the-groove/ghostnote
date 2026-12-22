@@ -70,8 +70,7 @@ void SoundingNotes::follow() {
                 std::erase_if(notes_, [&song](const notation::ScoreNote& note) {
                     return !song->audible(note.ref.track);
                 });
-                length_ =
-                    song->measureHeader(measure_).timeSignature.measureLength().toDouble();
+                length_ = song->measureHeader(measure_).timeSignature.measureLength().toDouble();
             }
         }
         const double length = now.end - now.start;

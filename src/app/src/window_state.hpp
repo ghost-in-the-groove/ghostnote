@@ -103,6 +103,10 @@ class WindowState : public QObject {
     Q_PROPERTY(bool continuous READ continuous WRITE setContinuous NOTIFY continuousChanged)
     /// The marks where the layout is adjusted (ADR-0152).
     Q_PROPERTY(bool layoutMarks READ layoutMarks WRITE setLayoutMarks NOTIFY layoutMarksChanged)
+    /// Whether a note one clicks in the score shows its techniques beside it
+    /// (ADR-0476).
+    Q_PROPERTY(bool noteTechniques READ noteTechniques WRITE setNoteTechniques NOTIFY
+                   noteTechniquesChanged)
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
@@ -185,6 +189,8 @@ public:
     void setContinuous(bool on);
     [[nodiscard]] bool layoutMarks() const noexcept { return layoutMarks_; }
     void setLayoutMarks(bool on);
+    [[nodiscard]] bool noteTechniques() const noexcept { return noteTechniques_; }
+    void setNoteTechniques(bool on);
     [[nodiscard]] bool dimInactiveVoices() const noexcept { return dimInactiveVoices_; }
     void setDimInactiveVoices(bool on);
     [[nodiscard]] bool extendOnWriteAdvance() const noexcept { return extendOnWriteAdvance_; }
@@ -231,6 +237,7 @@ signals:
     void horizontalReadingChanged();
     void continuousChanged();
     void layoutMarksChanged();
+    void noteTechniquesChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
     void extendOnWriteAdvanceChanged();
@@ -287,6 +294,7 @@ private:
     bool horizontalReading_ = preferences::get("horizontalReading").defaultFlag();
     bool continuous_ = preferences::get("continuous").defaultFlag();
     bool layoutMarks_ = preferences::get("layoutMarks").defaultFlag();
+    bool noteTechniques_ = preferences::get("noteTechniques").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();

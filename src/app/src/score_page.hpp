@@ -50,7 +50,8 @@ class ScorePage : public QQuickItem {
     Q_PROPERTY(QList<QColor> voiceInks READ voiceInks WRITE setVoiceInks NOTIFY coloursChanged)
     /// Whether the number each system starts with is painted
     /// (ScoreColours::measureNumbers).
-    Q_PROPERTY(bool measureNumbers READ measureNumbers WRITE setMeasureNumbers NOTIFY coloursChanged)
+    Q_PROPERTY(
+        bool measureNumbers READ measureNumbers WRITE setMeasureNumbers NOTIFY coloursChanged)
 
 public:
     explicit ScorePage(QQuickItem* parent = nullptr);

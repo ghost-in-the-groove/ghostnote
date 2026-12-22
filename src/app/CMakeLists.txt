@@ -211,6 +211,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/LyricsPopup.qml
     qml/SignatureFields.qml
     qml/SymbolCard.qml
+    qml/NoteTechniques.qml
     qml/SymbolMenu.qml
     qml/SymbolsSettings.qml
     qml/SymbolSwatches.qml
@@ -532,6 +533,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/score_document.cpp
     src/score_gestures.hpp
     src/score_gestures.cpp
+    src/note_handles.hpp
+    src/note_handles.cpp
     src/sounding_notes.hpp
     src/sounding_notes.cpp
     src/document_set.hpp

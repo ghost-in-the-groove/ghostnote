@@ -24,8 +24,7 @@ double depth(const core::Note& note, const core::Beat& beat, core::Clef clef, in
 // Appends the notes of the measure in `box`.
 void collect(const DisplayList& page, const core::Song& song, const MeasureBox& box,
              std::vector<ScoreNote>& result) {
-    const auto first =
-        std::ranges::lower_bound(page.columns, box.index, {}, &ColumnBox::measure);
+    const auto first = std::ranges::lower_bound(page.columns, box.index, {}, &ColumnBox::measure);
     for (const auto& row : page.staves) {
         if (row.y < box.y - 1e-9 || row.y > box.y + box.height + 1e-9 ||
             row.track >= song.trackCount()) {
@@ -37,8 +36,7 @@ void collect(const DisplayList& page, const core::Song& song, const MeasureBox& 
         }
         const auto& staff = track.staff(row.staff);
         const auto& measure = staff.measure(box.index);
-        const double space =
-            row.lines > 1 ? row.height / static_cast<double>(row.lines - 1) : 1.0;
+        const double space = row.lines > 1 ? row.height / static_cast<double>(row.lines - 1) : 1.0;
         const bool tab = row.view == StaffView::Tablature;
         for (std::size_t v = 0; v < measure.voices.size(); ++v) {
             auto column = first;
@@ -67,7 +65,7 @@ void collect(const DisplayList& page, const core::Song& song, const MeasureBox& 
                                           .space = space,
                                           .key = note.pitch.midiNumber(),
                                           .offset = start,
-                                              .length = beat.duration.length()});
+                                          .length = beat.duration.length()});
                     }
                 }
                 start += beat.duration.length();

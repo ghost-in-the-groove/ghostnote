@@ -3249,16 +3249,17 @@ QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
     }
     const notation::DisplayList& page = *(*pages_)[static_cast<std::size_t>(index)];
     const auto symbol = notation::symbolAt(page, {x, y}, notation::kGuitarRoles, *font);
-    const auto near = symbol ? notation::caretAt(page, *pagesSong(), {x, y}, session_.caret(), *font)
-                             : std::nullopt;
+    const auto near = symbol
+                          ? notation::caretAt(page, *pagesSong(), {x, y}, session_.caret(), *font)
+                          : std::nullopt;
     if (!near) {
         return {};
     }
     const std::optional<notation::SymbolKind> kind = notation::symbolKind(symbol->role);
     // The song being edited, which may be ahead of the pages: the note has to
     // carry the symbol there.
-    const auto note = kind ? notation::symbolNote(
-                                 document_->song(), core::clampCaret(document_->song(), *near), *kind)
+    const auto note = kind ? notation::symbolNote(document_->song(),
+                                                  core::clampCaret(document_->song(), *near), *kind)
                            : std::nullopt;
     if (!note) {
         return {};
@@ -3267,6 +3268,26 @@ QVariantMap ScoreDocument::pickGuitarSymbol(int index, double x, double y) {
     return {{QStringLiteral("kind"), latin(notation::symbolName(*kind))},
             {QStringLiteral("rect"),
              QRectF(symbol->box.x, symbol->box.y, symbol->box.width, symbol->box.height)}};
+}
+
+std::vector<notation::SymbolHandle> ScoreDocument::caretHandles() const {
+    const notation::EngravingFont* font = musicMetrics();
+    if (busy() || !document_ || !hasCaret(document_->song()) || !pages_ || !pagesSong() ||
+        font == nullptr || caretPage() < 0 || caretPage() >= static_cast<int>(pages_->size())) {
+        return {};
+    }
+    return notation::symbolHandles(*(*pages_)[static_cast<std::size_t>(caretPage())], *pagesSong(),
+                                   core::clampCaret(*pagesSong(), session_.caret()), *font);
+}
+
+std::optional<core::Caret> ScoreDocument::beatUnder(int index, double x, double y) const {
+    const notation::EngravingFont* font = musicMetrics();
+    if (!pages_ || !pagesSong() || font == nullptr || index < 0 ||
+        index >= static_cast<int>(pages_->size())) {
+        return std::nullopt;
+    }
+    return notation::caretAt(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), {x, y},
+                             session_.caret(), *font);
 }
 
 QVariantMap ScoreDocument::tempoAt(int measure) const {

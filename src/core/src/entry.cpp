@@ -913,6 +913,16 @@ Entry changeEffects(const Song& song, const Caret& at, std::string name, Change 
     return replace(caret, std::move(content), std::move(name));
 }
 
+// The undo step of `commands`, one for each measure whose effects change.
+Entry changedEffects(const Caret& caret, std::vector<std::unique_ptr<Command>> commands) {
+    if (commands.size() == 1) {
+        return Entry{.command = std::move(commands.front()), .caret = caret};
+    }
+    return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeEffect),
+                                                           std::move(commands)),
+                 .caret = caret};
+}
+
 } // namespace
 
 Entry changeEffectsAt(const Song& song, const Caret& at, std::string_view name,
@@ -1010,16 +1020,53 @@ Entry removeEffectRun(const Song& song, const Caret& at, NoteEffect effect) {
                 takeOff(note.effects, effect);
             }
         }
-        commands.push_back(std::make_unique<ReplaceMeasure>(
-            caret.track, caret.staff, measure, std::move(content),
-            std::string(edit_names::kChangeEffect)));
+        commands.push_back(
+            std::make_unique<ReplaceMeasure>(caret.track, caret.staff, measure, std::move(content),
+                                             std::string(edit_names::kChangeEffect)));
     }
-    if (commands.size() == 1) {
-        return Entry{.command = std::move(commands.front()), .caret = caret};
+    return changedEffects(caret, std::move(commands));
+}
+
+Entry stretchEffectRun(const Song& song, const Caret& at, NoteEffect effect, const Caret& to) {
+    if (effect != NoteEffect::PalmMute && effect != NoteEffect::LetRing) {
+        throw std::invalid_argument("only palm mute and let ring are written for a passage");
     }
-    return Entry{.command = std::make_unique<CommandGroup>(std::string(edit_names::kChangeEffect),
-                                                           std::move(commands)),
-                 .caret = caret};
+    const Caret caret = clampCaret(song, at);
+    const EffectRun run = effectRun(song, caret, effect);
+    if (run.beats == 0) {
+        return missed(caret);
+    }
+    const auto place = [](std::size_t measure, std::size_t beat) {
+        return std::pair(measure, beat);
+    };
+    const auto last = std::max(place(run.measure, run.beat), place(to.measure, to.beat));
+    const Staff& staff = song.track(caret.track).staff(caret.staff);
+    std::vector<std::unique_ptr<Command>> commands;
+    std::size_t left = run.beats; // of the passage as it was
+    std::size_t beat = run.beat;
+    for (std::size_t measure = run.measure;
+         measure < staff.measureCount() && (left > 0 || measure <= last.first);
+         ++measure, beat = 0) {
+        Measure content = staff.measure(measure);
+        std::vector<Beat>& beats = content.voices.at(caret.voice).beats;
+        bool changed = false;
+        for (; beat < beats.size() && (left > 0 || place(measure, beat) <= last); ++beat) {
+            const bool on = place(measure, beat) <= last;
+            for (Note& note : beats[beat].notes) {
+                bool& has =
+                    effect == NoteEffect::PalmMute ? note.effects.palmMute : note.effects.letRing;
+                changed = changed || has != on;
+                has = on;
+            }
+            left -= left > 0 ? 1 : 0;
+        }
+        if (changed) {
+            commands.push_back(std::make_unique<ReplaceMeasure>(
+                caret.track, caret.staff, measure, std::move(content),
+                std::string(edit_names::kChangeEffect)));
+        }
+    }
+    return commands.empty() ? unchanged(caret) : changedEffects(caret, std::move(commands));
 }
 
 Entry setBend(const Song& song, const Caret& at, const BendCurve& curve) {

@@ -2989,6 +2989,13 @@ ApplicationWindow {
                         onTriggered: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
                     }
                     AppMenuItem {
+                        objectName: "noteTechniquesItem"
+                        command: "view.noteTechniques"
+                        text: qsTr("Techniques beside the note")
+                        chosen: windowState.noteTechniques
+                        onTriggered: windowState.noteTechniques = !windowState.noteTechniques
+                    }
+                    AppMenuItem {
                         objectName: "tracksTabMenuItem"
                         command: "view.tracks"
                         text: qsTr("Tracks")
@@ -4383,6 +4390,7 @@ ApplicationWindow {
             chordAudio: audio
             rememberChords: window.rememberSettings
             layoutMarks: window.layoutMarks
+            noteTechniques: windowState.noteTechniques
             anchors.top: parent.top
             anchors.bottom: bottomDock.top
             anchors.left: leftDock.right

@@ -97,6 +97,7 @@ ApplicationWindow {
         property real pressedAt: 0
         property real widthAtPress: 0
 
+        objectName: dock.objectName + "Edge"
         z: 2
         anchors.top: parent.top
         anchors.bottom: parent.bottom

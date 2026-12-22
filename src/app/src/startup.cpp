@@ -577,6 +577,7 @@ void Startup::queueSteps() {
         queueLayoutIssues();
         queueChosenKeys();
         queueTabOrder();
+        queueSymbolPanel();
         queuePlainText();
         return;
     }
@@ -1435,6 +1436,90 @@ void Startup::queueTabOrder() {
         tabOrder_ = QStringLiteral("tab order: %1 controls round the window (%2)")
                         .arg(stops.size())
                         .arg(parts.join(QStringLiteral(", ")));
+        return false;
+    });
+}
+
+// The symbols beside the score (ADR-0477): the three views, the forms of one,
+// the key that looks for one and the edge that sizes them.
+void Startup::queueSymbolPanel() {
+    const auto check = scenario(QStringLiteral("symbols"));
+    const auto item = [this](const char* name) {
+        return findItem(window_->contentItem(), QLatin1StringView(name));
+    };
+    const auto click = [check, item](const char* name) {
+        QQuickItem* button = item(name);
+        check(button != nullptr, QStringLiteral("no %1").arg(QLatin1StringView(name)));
+        if (button != nullptr) {
+            QMetaObject::invokeMethod(button, "clicked");
+        }
+    };
+    steps_.emplace_back([this, click] {
+        effectsPanel_->setProperty("opened", true);
+        click("view-cards");
+        return false;
+    });
+    auto card = std::make_shared<double>(0.0);
+    steps_.emplace_back([check, item, click, card] {
+        const QQuickItem* tie = item("symbol-tie");
+        check(tie != nullptr, "no card for a tie");
+        *card = tie != nullptr ? tie->width() : 0.0;
+        click("view-list");
+        return false;
+    });
+    steps_.emplace_back([check, item, click, card] {
+        const QQuickItem* tie = item("symbol-tie");
+        check(tie != nullptr && tie->width() > 2.0 * *card, "the list shows cards");
+        click("forms-bend");
+        return false;
+    });
+    steps_.emplace_back([check, item, click] {
+        check(item("curveGraph") != nullptr, "the forms of a bend have no curve");
+        click("view-all");
+        return false;
+    });
+    steps_.emplace_back([check, item, click] {
+        check(item("symbol-tie") == nullptr, "cards show beside every sign");
+        click("view-cards");
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        QMetaObject::invokeMethod(window_, "findSymbol");
+        return false;
+    });
+    steps_.emplace_back([this, check, item] {
+        const QQuickItem* field = item("findSymbol");
+        check(field != nullptr && field->hasActiveFocus(), "its key did not reach the field");
+        QQuickItem* edge = item("leftDockEdge");
+        check(edge != nullptr, "no edge to size it by");
+        if (edge != nullptr) {
+            edge->forceActiveFocus(Qt::TabFocusReason);
+            pressKey(Qt::Key_Home);
+        }
+        return false;
+    });
+    steps_.emplace_back([this, check] {
+        auto* panel = qobject_cast<QQuickItem*>(effectsPanel_.data());
+        // Once it has slid to its first stop: Home made it narrower.
+        const double full = effectsPanel_->property("fullWidth").toDouble();
+        if (panel == nullptr || effectsPanel_->property("strip").toBool()) {
+            check(false, "Home closed it to its strip");
+        } else if (panel->width() >= full) {
+            again_ = true;
+            return false;
+        }
+        pressKey(Qt::Key_Return);
+        return false;
+    });
+    steps_.emplace_back([this] {
+        // Return closes it to its strip.
+        if (!effectsPanel_->property("strip").toBool()) {
+            again_ = true;
+            return false;
+        }
+        if (auto* layout = window_->findChild<PanelLayout*>()) {
+            layout->reset();
+        }
         return false;
     });
 }

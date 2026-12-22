@@ -40,6 +40,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/symbol.hpp>
 #include <ghostnote/notation/symbol_note.hpp>
+#include <ghostnote/notation/tried_marks.hpp>
 
 #include "audio_controller.hpp"
 #include "dynamics_lane.hpp"
@@ -1647,6 +1648,7 @@ void ScoreDocument::requestLayout(bool edit) {
     if (!edit) {
         reshaped_ = true;
     }
+    triedOver_.reset();
     layouts_->request(
         [state = states_.ask(SongStates::Follower::Pages), track = track_, views = trackViews_,
          tabRhythms = trackTabRhythms_, continuous = continuous_, drawings = drawings_,
@@ -1814,6 +1816,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
                                       sequence_->metronome() != practice_.metronome);
         if (newSong) {
             preview_.reset();
+            triedOver_.reset();
             hiddenTracks_.clear();
             lastSingleTrack_ = std::max(0, layout.track);
             trackLanded_ = lastSingleLanded_ = false;
@@ -2489,6 +2492,7 @@ void ScoreDocument::newSong(const QString& presetId) {
     pendingAddedView_.reset();
     addedTrackViews_.clear();
     preview_.reset();
+    triedOver_.reset();
     emit songReplaced();
     emit sourceChanged();
     emit songChanged();
@@ -2833,14 +2837,44 @@ void ScoreDocument::preview(std::unique_ptr<core::Command> command) {
     requestPreview(std::move(copy));
 }
 
-void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song) {
+void ScoreDocument::tryOut(std::unique_ptr<core::Command> command) {
+    // Beside pages that wait for an edit, all it did would show as tried.
+    if (!command || preview_ || (!tryingOut() && !states_.follows(SongStates::Follower::Pages))) {
+        endTryOut();
+        return;
+    }
+    if (!tryingOut()) {
+        triedOver_ = pages_;
+    }
+    auto copy = std::make_shared<core::Song>(*states_.song());
+    command->apply(*copy);
+    requestPreview(std::move(copy), triedOver_);
+}
+
+void ScoreDocument::endTryOut() {
+    if (tryingOut()) {
+        requestLayout(true);
+    }
+}
+
+void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song,
+                                   std::shared_ptr<const notation::SharedPages> over) {
     if (!song) {
         return;
     }
+    triedOver_ = over;
     layouts_->request(
         [song = std::move(song), track = track_, views = trackViews_, tabRhythms = trackTabRhythms_,
-         continuous = continuous_, drawings = drawings_, memories = layoutMemories_] {
-            return layOut(song, track, views, tabRhythms, continuous, drawings, *memories);
+         continuous = continuous_, drawings = drawings_, memories = layoutMemories_,
+         hidden = hiddenTracks_, over = std::move(over), measure = session_.caret().measure] {
+            ScoreLayout result =
+                layOut(song, track, views, tabRhythms, continuous, drawings, *memories, hidden);
+            if (over && result.pages) {
+                // An arc or a line may start a measure before, or end one after.
+                result.pages = std::make_shared<const notation::SharedPages>(notation::markTried(
+                    *over, *result.pages, measure > 0 ? measure - 1 : 0, measure + 1));
+            }
+            return result;
         },
         [this](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
@@ -4455,7 +4489,7 @@ void ScoreDocument::edited() {
     // Only what the edit can have changed is made again (ADR-0111): the
     // sequence is built beside the layout, on another worker, so the pages
     // show as soon as they are laid out instead of waiting for it.
-    if (changes.notation) {
+    if (changes.notation || tryingOut()) {
         requestLayout(true);
     }
     if (changes.sound) {

@@ -28,7 +28,14 @@ Column {
     signal passed(Item over)
     signal reached(Item row)
 
-    onHitsChanged: cursor = 0
+    // The best one is shown at once, as if the pointer rested on it.
+    onHitsChanged: {
+        cursor = 0;
+        if (hits.length > 0)
+            rested(root, hits[0].symbol, hits[0].form, hits[0].amount);
+        else
+            passed(null);
+    }
 
     function step(by: int) {
         if (hits.length === 0)

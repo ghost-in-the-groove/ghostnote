@@ -145,6 +145,15 @@ void ScorePage::setVoiceInks(const QList<QColor>& inks) {
     repaint();
 }
 
+void ScorePage::setTriedInk(const QColor& ink) {
+    if (ink == colours_.tried) {
+        return;
+    }
+    colours_.tried = ink;
+    emit coloursChanged();
+    repaint();
+}
+
 void ScorePage::setMeasureNumbers(bool painted) {
     if (painted == colours_.measureNumbers) {
         return;

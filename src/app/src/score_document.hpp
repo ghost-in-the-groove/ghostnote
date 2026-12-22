@@ -661,6 +661,15 @@ public:
     Q_INVOKABLE void cancelPreview();
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }
+    /// Shows the score as `command` would leave it, what it draws that the
+    /// score does not have in the ink of ScorePage::triedInk (ADR-0477), without
+    /// editing the song: nothing of it is heard, saved or undone. Another
+    /// command takes its place; null, any edit and any other layout end it.
+    /// Nothing is shown while the pages wait for an edit or a drag.
+    void tryOut(std::unique_ptr<core::Command> command);
+    /// Lays out the song as it is again after tryOut().
+    void endTryOut();
+    [[nodiscard]] bool tryingOut() const noexcept { return triedOver_ != nullptr; }
     /// Change the signature from the first measure until its next change.
     Q_INVOKABLE void setTimeSignature(int numerator, int denominator);
     Q_INVOKABLE void setKeySignature(int fifths, bool minor);
@@ -1510,8 +1519,10 @@ private:
     /// are cut once, though each is cut before any of its bands holds it.
     void letBandsGo() const;
     /// Lays out `song`, a preview of the song being edited, as an edit's
-    /// layout is laid out.
-    void requestPreview(std::shared_ptr<const core::Song> song);
+    /// layout is laid out; what `over`, the pages of the song as it is, does not
+    /// have round the caret is marked as tried when they are given.
+    void requestPreview(std::shared_ptr<const core::Song> song,
+                        std::shared_ptr<const notation::SharedPages> over = nullptr);
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1593,6 +1604,8 @@ private:
         int value = 0;
     };
     std::optional<LayoutPreview> preview_;
+    /// The pages of the song as it is while tryOut() shows it otherwise.
+    std::shared_ptr<const notation::SharedPages> triedOver_;
     /// A layout asked for since the last one shown was not an edit's (a track,
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;

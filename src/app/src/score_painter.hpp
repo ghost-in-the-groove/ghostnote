@@ -52,6 +52,9 @@ struct ScoreColours {
     /// The colours the reader chose for the symbols (ADR-0476): one with a
     /// colour has it whatever its voice, but in a voice that is dimmed.
     notation::SymbolColours symbols{};
+    /// What the marks only tried are painted in (notation::kTriedVoice): the
+    /// ink unless set.
+    QColor tried{};
     /// Whether the number each system starts with is painted: not where the
     /// view numbers every measure in a row of its own.
     bool measureNumbers = true;

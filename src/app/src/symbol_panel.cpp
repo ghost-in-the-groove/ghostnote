@@ -209,6 +209,7 @@ void SymbolPanel::setDocument(ScoreDocument* document) {
     }
     if (document_) {
         disconnect(document_, nullptr, this, nullptr);
+        document_->endTryOut();
     }
     document_ = document;
     if (document_) {
@@ -237,6 +238,7 @@ void SymbolPanel::setFollowing(bool following) {
     if (following_ != following) {
         following_ = following;
         emit followingChanged();
+        endTryOut();
         refresh();
     }
 }
@@ -431,6 +433,10 @@ void SymbolPanel::readPlace(const CaretSymbols& caret, At& at) const {
 }
 
 void SymbolPanel::refresh() {
+    // Tried where the caret was, not where it is.
+    if (document_ && document_->tryingOut() && document_->caret() != triedAt_) {
+        document_->endTryOut();
+    }
     if (!following_) {
         return;
     }
@@ -706,6 +712,45 @@ bool SymbolPanel::canHear(const QString& id) const {
     const std::optional<Symbol> named = symbolNamed(id.toStdString());
     return named && sound_ && hasSample(*named) &&
            state(*named).entry().scope != SymbolScope::Measure;
+}
+
+std::unique_ptr<core::Command> SymbolPanel::tried(const QString& id, const QString& form,
+                                                  int amount) const {
+    const std::optional<Symbol> named = symbolNamed(id.toStdString());
+    const std::optional<CaretSymbols> caret = caretSymbols();
+    if (!named || !caret || *named == Symbol::SystemBreak || *named == Symbol::PageBreak ||
+        *named == Symbol::KeepWith) {
+        return nullptr;
+    }
+    const PanelSymbolState& symbol = state(*named);
+    const std::string asked = form.toStdString();
+    const CaretSymbols::Mark mark = caret->mark(*named);
+    if (symbol.isAction() || !symbol.entry().formNamed(asked) ||
+        (mark.form == asked && (amount == 0 || amount == mark.amount)) ||
+        !caret->refusal(*named, asked).isEmpty()) {
+        return nullptr;
+    }
+    const int cents = amount > 0 ? amount : mark.amount > 0 ? mark.amount : amountFor(*named);
+    return caret->put(*named, asked, cents).command;
+}
+
+void SymbolPanel::tryOut(const QString& id, const QString& form, int amount) {
+    if (!document_) {
+        return;
+    }
+    try {
+        triedAt_ = document_->caret();
+        document_->tryOut(tried(id, form, amount));
+    } catch (const std::exception&) {
+        // What a click would say when it is made.
+        document_->endTryOut();
+    }
+}
+
+void SymbolPanel::endTryOut() {
+    if (document_) {
+        document_->endTryOut();
+    }
 }
 
 void SymbolPanel::hear(const QString& id, const QString& form, int amount) {

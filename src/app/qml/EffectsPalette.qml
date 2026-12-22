@@ -147,6 +147,8 @@ Rectangle {
             onLookingChanged: {
                 asked = -1;
                 flick.contentY = 0;
+                if (!looking)
+                    leave();
             }
 
             // ---- What the pointer rests on ------------------------------------
@@ -178,8 +180,9 @@ Rectangle {
             function leave(over: Item) {
                 if (over && over !== resting.over)
                     return;
-                restTimer.stop();
+                resting = {};
                 restingOn = null;
+                restTimer.restart();
             }
             function show(symbol: PanelSymbolState, form: string, amount: int) {
                 shown = symbol;
@@ -187,17 +190,22 @@ Rectangle {
                 shownAmount = amount;
             }
 
-            // Crossing the panel changes nothing: only stopping does.
+            // Crossing the panel changes nothing: only stopping does, on a symbol,
+            // which shows on the score before it is put on, or off them all.
             Timer {
                 id: restTimer
 
                 interval: 70
                 onTriggered: {
                     const at = body.resting;
-                    if (at.symbol)
-                        body.show(at.symbol, at.form, at.amount);
+                    if (!at.symbol) {
+                        symbols.endTryOut();
+                        return;
+                    }
+                    body.show(at.symbol, at.form, at.amount);
                     body.restingText = at.text;
                     body.restingOn = at.over;
+                    symbols.tryOut(at.symbol.id, at.form, at.amount);
                 }
             }
 
@@ -844,7 +852,8 @@ Rectangle {
                 parent: root.Overlay.overlay ?? body
                 panel: symbols
                 onChosen: (symbol, form, amount) => body.choose(symbol, form, amount, true)
-                onRested: (over, symbol, form, amount) => body.show(symbol, form, amount)
+                onRested: (over, symbol, form, amount) => body.rest(over, symbol, form, amount, "")
+                onPassed: over => body.leave(over)
             }
         }
     }

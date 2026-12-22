@@ -261,6 +261,12 @@ public:
     /// Spreads the chord over `ticks`, `before` per cent of them before the
     /// beat, as it is or as `id` does, as one undo step.
     Q_INVOKABLE void setSpread(const QString& id, int ticks, int before);
+    /// Shows `form` of `id`, `amount` cents far, on the score where a click would
+    /// put it (ScoreDocument::tryOut()), until endTryOut(), an edit or a move of
+    /// the caret. Nothing for what cannot go there, is there already or opens
+    /// something, nor for the breaks, which draw nothing of their own.
+    Q_INVOKABLE void tryOut(const QString& id, const QString& form, int amount = 0);
+    Q_INVOKABLE void endTryOut();
     /// Whether `id` can be heard: not without `sound`, nor what has no notes.
     Q_INVOKABLE [[nodiscard]] bool canHear(const QString& id) const;
     /// Plays `form` of `id`, `amount` cents far, on notes of its own; the
@@ -314,6 +320,9 @@ private:
     void describePlayer(SymbolPlayer player);
     void readPlace(const CaretSymbols& caret, At& at) const;
     void act(Symbol symbol);
+    /// What puts `form` of `id` on the note, null when nothing of it would show.
+    [[nodiscard]] std::unique_ptr<core::Command> tried(const QString& id, const QString& form,
+                                                       int amount) const;
     void enter(const std::function<core::Entry(const core::Song&, const core::Caret&)>& make);
     void used(Symbol symbol);
     void save(const QString& key, const QVariant& value) const;
@@ -326,6 +335,7 @@ private:
     QVariantList groups_;
     QVariantList rows_;
     At at_;
+    core::Caret triedAt_; ///< the caret of what tryOut() last showed
     QStringList pinned_;
     /// Used lately by each player, the last first; until something is, what
     /// the catalogue proposes.

@@ -48,6 +48,9 @@ class ScorePage : public QQuickItem {
     /// The inks of voices 2 to 4 while no voice is dimmed (ScoreColours::
     /// voiceInks); fewer leave the others in the ink.
     Q_PROPERTY(QList<QColor> voiceInks READ voiceInks WRITE setVoiceInks NOTIFY coloursChanged)
+    /// What a symbol shown before it is put on is painted in
+    /// (ScoreDocument::tryOut()): the ink unless set.
+    Q_PROPERTY(QColor triedInk READ triedInk WRITE setTriedInk NOTIFY coloursChanged)
     /// Whether the number each system starts with is painted
     /// (ScoreColours::measureNumbers).
     Q_PROPERTY(
@@ -78,6 +81,8 @@ public:
     [[nodiscard]] int activeVoice() const { return colours_.activeVoice; }
     void setActiveVoice(int voice);
     [[nodiscard]] QList<QColor> voiceInks() const;
+    [[nodiscard]] QColor triedInk() const { return colours_.tried; }
+    void setTriedInk(const QColor& ink);
     [[nodiscard]] bool measureNumbers() const { return colours_.measureNumbers; }
     void setVoiceInks(const QList<QColor>& inks);
     void setMeasureNumbers(bool painted);

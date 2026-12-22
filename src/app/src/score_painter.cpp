@@ -3,6 +3,7 @@
 
 #include <ghostnote/notation/display_geometry.hpp>
 #include <ghostnote/notation/smufl.hpp>
+#include <ghostnote/notation/tried_marks.hpp>
 
 #include "score_style.hpp"
 #include <QCoreApplication>
@@ -58,12 +59,16 @@ QColor dimmedInk(const QColor& paper, const QColor& ink) {
 struct PaintInk {
     QColor full;
     QColor faded;
+    QColor tried;
     int activeVoice = 0;
     std::array<QColor, 3> voices{};
     std::array<QColor, notation::kSymbolKindCount> symbols{};
     bool coloured = false; // any of `symbols` is valid
 
     [[nodiscard]] const QColor& of(notation::Role role, std::uint8_t voice) const noexcept {
+        if (voice == notation::kTriedVoice) {
+            return tried;
+        }
         if (activeVoice > 0 && voice > 0 && static_cast<int>(voice) != activeVoice) {
             return faded;
         }
@@ -84,6 +89,7 @@ PaintInk inkOf(const ScoreColours& colours) {
     PaintInk ink{
         .full = colours.ink,
         .faded = colours.activeVoice > 0 ? dimmedInk(colours.paper, colours.ink) : colours.ink,
+        .tried = colours.tried.isValid() ? colours.tried : colours.ink,
         .activeVoice = colours.activeVoice,
         .voices = colours.voiceInks,
     };

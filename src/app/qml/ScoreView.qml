@@ -1581,6 +1581,7 @@ Item {
                                                          ? root.document.caretVoice : 0
                                             voiceInks: root.voiceInks
                                             measureNumbers: !root.numberRow
+                                            triedInk: root.markColor
                                         }
                                     }
                                 }

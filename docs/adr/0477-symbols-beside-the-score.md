@@ -50,6 +50,16 @@ under the pointer, and a second press takes its symbol off.
 player's own staff, with the symbol put on by the catalogue's own edit, laid out
 and painted as the pages are. A drawing cannot say what the score does not do.
 
+**A symbol shows on the score before it is put on.** Where the pointer rests,
+the score is laid out as the click would leave it, with what the click would draw
+in the accent. It is the layout of a copy that shares every measure but the one
+changed (ADR-0110), so the song is not edited, heard, saved or undone, and
+leaving lays out the song again. What is new is read from the two layouts, not
+from the symbol: an item drawn alike at the same column of notes is an old one,
+wherever the spacing moved it. The marks found so take a voice of their own
+(`notation::kTriedVoice`), which only the painter reads. The breaks draw nothing
+and are not shown so.
+
 **A bend and the whammy bar are drawn by hand** over what the note lasts: points
 dragged in half semitones, with the fret each height sounds like. A drag is one
 undo step, written when it ends. The form is read from the shape, as for a file
@@ -67,6 +77,9 @@ keeps 400 px.
 - The song is read once for each move of the caret, for all the symbols; a symbol
   tells the window only when it changed. Cards near what is in sight are made,
   the others when they come near.
+- Resting on a symbol costs what an edit's layout does, on the worker, and one
+  system painted; leaving, the same. Crossing the panel costs nothing, and only
+  the last symbol rested on is laid out.
 - A drawing costs a small layout the first time it shows. It is not kept: a card
   paints once and stays as a texture.
 - The folded groups and their summaries of ADR-0109 are gone.

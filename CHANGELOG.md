@@ -41,6 +41,7 @@ writes songs.
   starts or ends on the beat.
 - Read crowded marks one by one: none is written over another, the accents of two voices go
   outside the staff, and the notes of a chord hammered on together share one arc.
+- Rest the pointer on a symbol to see it on the score, in colour, before putting it on.
 - Listen to a symbol before putting it on, and to a bend or a strum as you draw it.
 - Write fades and volume swells, sforzandos, rasgueados, golpes, pick scrapes, left-hand taps and
   vibratos with the bar; pizzicato and arco for bowed strings; buzz rolls, drags and the hand of

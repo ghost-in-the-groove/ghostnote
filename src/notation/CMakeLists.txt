@@ -30,7 +30,8 @@ add_library(ghostnote_notation STATIC
   src/symbol_handles.cpp
   src/system_layout.cpp
   src/tab_staff.cpp
-  src/technique_rows.cpp)
+  src/technique_rows.cpp
+  src/tried_marks.cpp)
 add_library(ghostnote::notation ALIAS ghostnote_notation)
 
 target_include_directories(ghostnote_notation PUBLIC include)

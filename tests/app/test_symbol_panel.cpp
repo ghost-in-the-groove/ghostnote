@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The side panel's state over an open score: the note it is on, what that has,
 // and the edits its buttons make.
+#include <ghostnote/core/song.hpp>
+#include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/tried_marks.hpp>
+
 #include "panel_sample.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
 #include <QObject>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <optional>
+#include <utility>
 
 using namespace ghostnote::app;
 using ghostnote::app::testing::SongToEdit;
@@ -181,4 +187,89 @@ TEST_CASE("symbol panel: a symbol is heard on notes of its own, or on the caret'
 
     // Nothing to hear without something that plays.
     CHECK_FALSE(test.panel.canHear(QStringLiteral("bend")));
+}
+
+namespace {
+
+// How many marks the pages show only tried, and in how many pages.
+int triedMarks(const ScoreDocument& score) {
+    int count = 0;
+    for (int p = 0; p < score.pageCount(); ++p) {
+        const auto page = score.page(p);
+        const auto tried = [](const auto& item) {
+            return item.voice == ghostnote::notation::kTriedVoice;
+        };
+        count += static_cast<int>(
+            std::ranges::count_if(page->glyphs, tried) + std::ranges::count_if(page->texts, tried) +
+            std::ranges::count_if(page->lines, tried) + std::ranges::count_if(page->curves, tried) +
+            std::ranges::count_if(page->polygons, tried));
+    }
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("symbol panel: a symbol shows on the score before it is put on, and leaves no trace") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    SymbolPanel& panel = test.panel;
+    const ghostnote::core::Song edited = *score.song();
+    const auto page = *score.page(0);
+    const QString undo = score.undoName();
+
+    panel.tryOut(QStringLiteral("vibrato"), QStringLiteral("wide"));
+    REQUIRE(test.song.laidOut());
+    CHECK(score.tryingOut());
+    CHECK(triedMarks(score) > 0);
+    CHECK(*score.song() == edited);
+    CHECK(score.undoName() == undo);
+    CHECK(test.at("vibrato").form().isEmpty());
+
+    // Another in its place, and none of the first left.
+    panel.tryOut(QStringLiteral("staccato"), test.at("staccato").shown());
+    REQUIRE(test.song.laidOut());
+    const auto shown = score.page(0);
+    CHECK(triedMarks(score) > 0);
+    CHECK(std::ranges::none_of(shown->glyphs, [](const auto& item) {
+        return item.role == ghostnote::notation::Role::Vibrato;
+    }));
+
+    panel.endTryOut();
+    REQUIRE(test.song.laidOut());
+    CHECK_FALSE(score.tryingOut());
+    CHECK(*score.page(0) == page);
+    CHECK(*score.song() == edited);
+    CHECK(score.undoName() == undo);
+}
+
+TEST_CASE("symbol panel: what is shown before it is put on goes with an edit or the caret") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    SymbolPanel& panel = test.panel;
+
+    // A click puts on what was shown: the song's now.
+    panel.tryOut(QStringLiteral("vibrato"), QStringLiteral("wide"));
+    REQUIRE(test.song.laidOut());
+    panel.apply(QStringLiteral("vibrato"), QStringLiteral("wide"));
+    REQUIRE(test.song.laidOut());
+    CHECK_FALSE(score.tryingOut());
+    CHECK(triedMarks(score) == 0);
+    CHECK(test.at("vibrato").form() == QStringLiteral("wide"));
+
+    // Nothing for what is on, cannot go there, opens something or breaks lines.
+    for (const auto& [id, form] : {std::pair{"vibrato", "wide"}, std::pair{"nothing", ""},
+                                   std::pair{"section", ""}, std::pair{"system-break", "break"}}) {
+        CAPTURE(id);
+        panel.tryOut(QString::fromUtf8(id), QString::fromUtf8(form));
+        CHECK_FALSE(score.tryingOut());
+    }
+
+    // Moving the caret ends it.
+    panel.tryOut(QStringLiteral("vibrato"), QStringLiteral("slight"));
+    REQUIRE(test.song.laidOut());
+    REQUIRE(score.tryingOut());
+    score.moveCaret(ScoreDocument::CaretMove::StringDown);
+    REQUIRE(test.song.laidOut());
+    CHECK_FALSE(score.tryingOut());
+    CHECK(triedMarks(score) == 0);
 }

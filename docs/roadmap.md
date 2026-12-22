@@ -356,19 +356,21 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
 - [ ] After 1.0: pickup measures: a first measure shorter than its time
       signature, read from Guitar Pro's anacrusis and MusicXML's implicit first
       measure instead of rests before its notes (ADR-0277)
-- [ ] After 1.0: volume swells: a note that fades in, in the model, played,
+- [x] Volume swells: a note that fades in, out or both, in the model, played,
       drawn and set at the caret, read from Guitar Pro instead of dropped
-      (ADR-0277)
-- [ ] After 1.0: rasgueado: a strum of each finger in turn, in the model,
-      played, drawn and set at the caret, read from Guitar Pro instead of
-      dropped (ADR-0277)
+      (ADR-0277, ADR-0478)
+- [x] Strums that last: a brush, an arpeggio or a rasgueado beside the numbers
+      of its chord, as long as it is told and before the beat or on it, read
+      from Guitar Pro (ADR-0277, ADR-0478)
+- [x] Golpes, pick scrapes, left-hand taps, vibratos with the bar, pizzicato and
+      arco, buzz rolls, and the hand of a drum stroke (ADR-0478)
 - [ ] After 1.0: tremolos between two notes: two notes or chords alternated
       for the length of both, in the model, played, drawn and set at the
       caret, read from MusicXML instead of dropped (ADR-0279)
-- [ ] After 1.0: accents written as dynamics (`sf`, `sfz`, `fz`, `rf`, `fp`,
-      `sfp`...): the note stressed, and after `fp` the level falling back, in
-      the model, played, drawn and set at the caret, read from MusicXML
-      instead of dropped (ADR-0279)
+- [x] Accents written as dynamics (`sf`, `sfz`, `fp` and those read as them):
+      the note stressed, and after `fp` the level falling back, in the model,
+      played, drawn and set at the caret, read from MusicXML instead of dropped
+      (ADR-0279, ADR-0478)
 - [ ] After 1.0: common and cut time: a 4/4 or 2/2 time signature drawn as C
       or ¢, kept by the native format, read from and written to MusicXML
       (ADR-0279)
@@ -2469,8 +2471,8 @@ this is. Every task keeps to the first's limits.
   - [ ] Drums: a row for each piece in use, the bass drum a bar across, the
         hi-hat's three states, ghost notes and accents, flams, drags and
         rolls; a kit drawn and lit on request
-  - [ ] Sticking and which foot in the model, the native format and the
-        formats that carry them, then on the drum highway (an ADR)
+  - [x] Sticking in the model, the native format and MusicXML (ADR-0478)
+  - [ ] Which foot, in the same places, then both on the drum highway (an ADR)
   - [ ] Pitch, for a voice or a wind instrument: a line of pitch with its
         length and loudness, bends and vibrato in its shape, the lyrics'
         syllables, breath marks, written names for an instrument that

@@ -42,7 +42,8 @@ store it:
   The warning goes, because nothing is dropped any more.
 - **A note's bend follows the same rule.** It is read by the same code, so a
   middle value with no offset is a point half-way.
-- **Vibrato with the bar is the vibrato of the beat's notes**, slight or
+- (Changed by ADR-0478: the beat has a vibrato of the bar of its own.)
+  **Vibrato with the bar is the vibrato of the beat's notes**, slight or
   wide as the strength says. A note's own vibrato is kept.
   - The model has no vibrato for a whole beat. The notes' vibrato sounds the
     same, every note shaking together, and is drawn over them.

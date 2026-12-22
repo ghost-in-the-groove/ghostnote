@@ -42,7 +42,7 @@ Each warning stays. It says what was dropped or changed.
 |---|---|---|
 | short voices filled with rests | 33 | Kept (ADR-0010). Guitar Pro leaves the end of a short voice empty, and the rests sound the same silence. A pickup bar is the one case where the rests belong before the notes: task below. |
 | voices longer than their measure kept as written | 28 | Kept. The notes are kept as written; nothing is dropped. |
-| volume swells dropped | 13 | Task: volume swells. |
+| volume swells dropped | 13 | Read since ADR-0478 as fades. |
 | trills to an unusual note dropped | 8 | Kept. In every file, the trill is to the note itself, which has nothing to alternate with. |
 | bends from grace notes dropped | 5 | Task: grace notes bent into their note. |
 | wah dropped | 7 | Kept since ADR-0429: the beat's marks and a mix table's wah are read as open and closed. |
@@ -58,7 +58,7 @@ Each warning stays. It says what was dropped or changed.
 | instrument changes dropped | corpus | Kept (ADR-0208): the sound named is none of the track's. |
 | gradual volume and pan changes written as sudden ones | corpus | Kept (ADR-0194). |
 | feedback harmonics dropped | none | Kept. The model has no feedback harmonic: it is the amplifier's sound, not a note's. |
-| rasgueado dropped | 1 | Task: rasgueado. Guitar Pro 6 to 8 now warn as 3 to 5 did. |
+| rasgueado dropped | 1 | Read since ADR-0478 as a style of strum. |
 | the "unknown ..." warnings | none | Kept. They name values no Guitar Pro writes. |
 
 ### Data dropped without a warning
@@ -97,9 +97,10 @@ few of the files checked.
 - Pickup measures: a first measure shorter than its time signature, read
   from Guitar Pro's `Anacrusis` and MusicXML's implicit first measure,
   instead of rests before or after its notes.
-- Volume swells: a note that fades in, read from Guitar Pro.
+- Volume swells: a note that fades in, read from Guitar Pro (done, ADR-0478).
 - Grace notes bent into their note, read from Guitar Pro 3 to 5.
-- Rasgueado: a strum of each finger in turn, read from Guitar Pro.
+- Rasgueado: a strum of each finger in turn, read from Guitar Pro (done,
+  ADR-0478).
 - Guitar Pro 3 to 5 tempo transitions read as gradual tempo changes.
 
 ## Consequences

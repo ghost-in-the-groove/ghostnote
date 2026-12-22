@@ -355,10 +355,14 @@ A note's marks follow it after `/`, a beat's in brackets:
 | Note's mark | | Beat's mark | |
 | --- | --- | --- | --- |
 | `t` | tied | `pick=down` | pick stroke |
-| `h` | hammer-on, pull-off | `strum=up` | strum |
+| `h` | hammer-on, pull-off | `strum=up`, `strum=down:arpeggio:240@50` | strum; its style, ticks and per cent before the beat |
 | `b=bend:200`, `b=0:0;60:200` | bend, its curve | `tremolo=16` | tremolo picking |
 | `sib` `sia` | slide in from below, above | `whammy=dive:200` | whammy bar |
-| `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop |
+| `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop, tap, left-tap |
+| `hand=right` | the hand of a drum stroke | `bar=wide` | vibrato of the whammy bar |
+| | | `scrape=down` `golpe` | pick scrape, golpe |
+| | | `fade=in` `stress=sfz` | volume within the beat, sforzando |
+| | | `pizz=pizzicato` `buzz` | plucked or bowed, buzz roll |
 | `v` `vw` | vibrato, wide | `cresc` `dim` | hairpins |
 | `pm` `x` `g` `lr` | palm mute, dead, ghost, let ring | `fermata=long` | fermata |
 | `st` `sti` `ten` `ac` `mc` | articulations | `slur` | slur |
@@ -1018,7 +1022,14 @@ staccato (ADR-0094).
 release, up by
 `cents` (a full step, 200, by default). `strum <down|up|none>`, `pick
 <down|up|none>` and `tremolo <8|16|32|none>` set the strum, the pick stroke and
-the tremolo picking of the caret's beat (ADR-0056). `slide-in
+the tremolo picking of the caret's beat (ADR-0056). A strum is a brush unless
+it says `arpeggio` or `rasgueado`, and may say how many ticks it takes (480 a
+quarter note) and the per cent of them before the beat: `strum down arpeggio 120
+50`. `scrape <down|up|none>`, `golpe <on|none>`, `fade <in|out|swell|none>`,
+`stress <sf|sfz|fp|none>`, `bar-vibrato <slight|wide|none>`, `bowing
+<pizzicato|arco|none>` and `buzz-roll <on|none>` set the other marks of the beat,
+`sticking <right|left|none>` the hand of a drum stroke and `grace <flam|drag>`
+the small strokes before it (ADR-0478). `slide-in
 <from-below|from-above|none>`, `slide-out <shift|legato|downwards|upwards|none>`,
 `vibrato <slight|wide|none>`, `accent <accent|marcato|none>` and `harmonic
 <natural|artificial|pinch|tapped|semi|none>` set those effects of the caret's

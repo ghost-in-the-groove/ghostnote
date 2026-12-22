@@ -37,6 +37,11 @@ writes songs.
 - See the symbols on cards, in a list or all at a glance, those of your instrument alone. Pin
   the ones you use, and close the panel down to a strip with them.
 - Draw a bend or a whammy bar dive as a curve over the note.
+- See a chord's strum or arpeggio beside its numbers. Drag how long it takes and whether it
+  starts or ends on the beat.
+- Write fades and volume swells, sforzandos, rasgueados, golpes, pick scrapes, left-hand taps and
+  vibratos with the bar; pizzicato and arco for bowed strings; buzz rolls, drags and the hand of
+  each stroke for drums. Guitar Pro and MusicXML files bring theirs.
 - Choose how each guitar symbol is drawn and its colour in Settings > Score > Symbols: pictures
   of each drawing, eight palettes and your own. Exported PDFs take the same.
 - Right-click a guitar symbol, or press the menu key on its note, to change it on that note,

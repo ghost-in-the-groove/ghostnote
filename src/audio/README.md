@@ -12,6 +12,32 @@ first string, `locc71=2 hicc71=2` for the second and so on. The string
 comes from the tablature, even when two positions sound the same pitch.
 See ADR-0468 for fallback and release behaviour.
 
+## FreePats dynamics
+
+The optional `scripts/rse_dynamics.py` experiment fits the level of three
+dynamic markings to the dry.gp reference passes in ADR-0467. It works only
+with the CC0 FreePats bridge instrument shipped with Ghostnote (ADR-0072).
+The input folder must contain the SFZ file, samples and licence. The
+script verifies each digest and creates a separate, local instrument.
+
+From the repository root with the scores in `build/rse`, put three WAVs
+in that folder as `a.wav`, `b.wav`, `c.wav`. These commands assume the
+packaging download folder and 44.1 kHz references.
+
+    python scripts/ghostnote.py cli -- --json sequence build/rse/calibration/dry.gp --notes > build/rse/notes.json
+    python scripts/ghostnote.py cli -- --json render-audio build/rse/calibration/dry.gp --sfz "build/downloads/guitar-sfz/FreePats Clean Guitar.sfz" --out build/rse/before.wav --sample-rate 44100 --format wav24 --no-master --no-recording
+    python scripts/rse_dynamics.py build/downloads/guitar-sfz build/rse/adjusted build/rse/notes.json build/rse/before.wav build/rse/a.wav build/rse/b.wav build/rse/c.wav
+    python scripts/ghostnote.py cli -- --json render-audio build/rse/calibration/dry.gp --sfz "build/rse/adjusted/FreePats Dynamics.sfz" --out build/rse/after.wav --sample-rate 44100 --format wav24 --no-master --no-recording
+    python scripts/rse_compare.py build/rse/after.wav build/rse/a.wav build/rse/b.wav build/rse/c.wav
+
+Use the same comparison on `before.wav`. A fit uses the whole one-second
+window per stroke, including release. It pools two strings at each
+velocity and limits gain. It may still fail the level check. It changes
+neither timing nor pitch and cannot establish a timbre match. Select the
+result with the guitar SFZ control to try it on other music.
+
+## Targets
+
 Five targets with different rules:
 
 | Target | Files | May depend on | Must not include |

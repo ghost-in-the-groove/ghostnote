@@ -2458,7 +2458,8 @@ instrument family or effect per pull request.
       covered by ADR-0468. Reference comparisons remain open.
 - [ ] **RSE-12** Match soft to hard attacks, accents and repeated takes.
       Check a crescendo and repeated notes at a fixed velocity for jumps
-      in level, timbre and timing.
+      in level, timbre and timing. For the first level comparison see
+      [FreePats dynamics](../src/audio/README.md#freepats-dynamics).
 - [ ] **RSE-13** Match note endings, ties, let ring, damping and retriggers.
       Test a ringing chord interrupted on just one string.
 - [ ] **RSE-14** Match picked and fingered attacks, palm mutes, dead notes

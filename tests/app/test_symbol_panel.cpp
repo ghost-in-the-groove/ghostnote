@@ -4,7 +4,7 @@
 #include "panel_sample.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
-#include <QSignalSpy>
+#include <QObject>
 #include <catch2/catch_test_macros.hpp>
 
 using namespace ghostnote::app;
@@ -39,7 +39,8 @@ TEST_CASE("symbol panel: the note, what it has and the edits follow the caret") 
     CHECK_FALSE(panel.note().isEmpty());
     CHECK(panel.place().contains(QStringLiteral("5")));
 
-    QSignalSpy said(&panel, &SymbolPanel::said);
+    int said = 0;
+    QObject::connect(&panel, &SymbolPanel::said, [&said] { ++said; });
     PanelSymbolState& bend = test.at("bend");
     CHECK(bend.form().isEmpty());
     panel.apply(QStringLiteral("bend"), QStringLiteral("bend"), 300);
@@ -47,7 +48,7 @@ TEST_CASE("symbol panel: the note, what it has and the edits follow the caret") 
     CHECK(bend.form() == QStringLiteral("bend"));
     CHECK(bend.amount() == 300);
     CHECK(bend.title().endsWith(QStringLiteral("1½")));
-    CHECK(said.size() == 1);
+    CHECK(said == 1);
     CHECK(panel.present().contains(QVariant::fromValue(&bend)));
     CHECK_FALSE(panel.presentGroups().isEmpty());
 
@@ -83,10 +84,11 @@ TEST_CASE("symbol panel: what a click replaces is one undo step") {
 
 TEST_CASE("symbol panel: the instrument decides what is offered") {
     Panel test;
-    QSignalSpy changed(&test.panel, &SymbolPanel::playerChanged);
+    int changed = 0;
+    QObject::connect(&test.panel, &SymbolPanel::playerChanged, [&changed] { ++changed; });
     test.song.score.newSong(QStringLiteral("drum-kit"));
     REQUIRE(test.song.laidOut());
-    CHECK(changed.size() == 1);
+    CHECK(changed == 1);
     CHECK(test.panel.player() == QStringLiteral("drums"));
     for (const QVariant& group : test.panel.groups()) {
         for (const QVariant& symbol : group.toMap().value(QStringLiteral("symbols")).toList()) {

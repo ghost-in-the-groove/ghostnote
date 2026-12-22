@@ -339,9 +339,12 @@ Phrase panelPhrase(Symbol symbol, std::string_view form, int amount, SymbolPlaye
             }
         }
     }
+    const auto shown = static_cast<double>(shownMeasure(symbol, form));
+    // A sign that repeats what comes before it is heard after that.
+    const double from = symbol == Symbol::Simile ? 0.0 : kMeasure * shown - kBefore;
     return {.song = std::make_shared<const core::Song>(std::move(song)),
-            .from = kMeasure * kShown - kBefore,
-            .to = kMeasure * (kShown + 1)};
+            .from = from,
+            .to = kMeasure * (shown + (symbol == Symbol::Simile && shown > 1 ? 2 : 1))};
 }
 
 std::optional<Phrase> beatPhrase(const core::Song& song, const core::Caret& caret, bool counted) {
@@ -368,7 +371,7 @@ std::optional<Phrase> beatPhrase(const core::Song& song, const core::Caret& care
     alone.setStartTempo(tempo);
     alone.addTrack(core::Track("", track.instrument(),
                                {core::Staff(staff.clef(), staff.tuning(), staff.capo())}));
-    alone.track(0).staff(0).measure(kShown).voices[0].beats = {std::move(beat)};
+    alone.track(0).staff(0).measure(1).voices[0].beats = {std::move(beat)};
     const double start = 4 * quarter; // of the second measure, in 4/4
     return Phrase{.song = std::make_shared<const core::Song>(std::move(alone)),
                   .from = start - (counted ? quarter * 1.02 : 0.0),

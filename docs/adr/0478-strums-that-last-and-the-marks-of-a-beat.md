@@ -54,7 +54,9 @@ of it free of overlaps. For that:
   stems: the other voice is on that of the noteheads.
 - The strings of a chord hammered on, pulled off or slid together share one arc,
   over them all. An arc inside a chord goes between its numbers, not over them.
-- What joins two numbers stops at the line of a strum between them.
+- What joins two numbers stops at the line of a strum between them, and lies low
+  along its string under the numbers of others.
+- The prebend of a chord's note rises beside the numbers over it.
 - "w/bar" is said once for beats in a row, whatever the bar does in each.
 
 **Volume within a beat is a lane of its own.** `Sequence::swell()` holds what

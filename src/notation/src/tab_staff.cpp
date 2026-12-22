@@ -42,6 +42,8 @@ constexpr double kArcGap = 0.17;      // between a fret number and an arc
 constexpr double kArcHeight = 0.62;   // of hammer-on, pull-off and tie arcs
 constexpr double kArcInset = 0.1;     // arcs start this far past a number's centre
 constexpr double kArcSlope = 0.5;     // of its length, the highest a short arc is
+constexpr double kArcLowGap = 0.55;   // from its string to an arc under other numbers
+constexpr double kArcLow = 0.2;       // and how high that one is
 constexpr double kLetterSize = 1.35;  // "h" and "p" between their numbers
 constexpr double kLetterDrop = 0.4;   // from the string to their baseline
 constexpr double kLetterClear = 0.12; // left free beside them
@@ -164,7 +166,23 @@ struct LastNote {
 struct StringJoint {
     int side = 0;               // of a hammer-on's or a slide's arc: -1 over, 1 under
     bool numbered = false;      // it has a number in the column
+    double half = 0.0;          // half as wide as that number
     std::optional<double> from; // the centre of the last number before it
+    double fromHalf = 0.0;      // half as wide as that one
+};
+
+// Where an arc goes: between two x, `gap` from its string.
+struct ArcRoom {
+    double from = 0.0;
+    double to = 0.0;
+    double gap = capHeight(kFretSize) / 2 + kArcGap;
+    double height = kArcHeight;
+    bool crowded = false;
+
+    // How high the arc is: one squeezed in no more than its length allows.
+    [[nodiscard]] double rise() const {
+        return crowded ? std::min(height, kArcSlope * (to - from)) : height;
+    }
 };
 
 struct PendingBend {
@@ -379,7 +397,9 @@ public:
                 }
                 if (!effects.bend.isEmpty()) {
                     const auto [pre, release] = bendShape(effects.bend);
-                    right = std::max(right, centre + (pre ? 0.0 : half + kBendGap + kBendWidth) +
+                    right = std::max(right, centre +
+                                                (pre ? prebendBeside(column.notes, note)
+                                                     : half + kBendGap + kBendWidth) +
                                                 (release ? kReleaseWidth : 0.0) + kArrowWidth / 2);
                 }
                 item.left = std::min(item.left, left);
@@ -472,12 +492,12 @@ public:
             for (const TabGrace& grace : column.graces) {
                 readJoints(grace.notes);
                 for (const TabNote& note : grace.notes) {
-                    drawNote(note, centre + grace.offset);
+                    drawNote(note, centre + grace.offset, grace.notes);
                 }
             }
             readJoints(column.notes);
             for (const TabNote& note : column.notes) {
-                drawNote(note, centre);
+                drawNote(note, centre, column.notes);
             }
             if (column.spread != nullptr) {
                 strumBeside(column);
@@ -944,19 +964,24 @@ private:
                 const std::optional<LastNote>& from =
                     last_[static_cast<std::size_t>(note.position->string)];
                 if (from && from->fret == note.position->fret) {
-                    tie(note.position->string, from->centre + kArcInset, end);
+                    const std::size_t below = static_cast<std::size_t>(note.position->string) + 1;
+                    const bool crowded = below < last_.size() && last_[below] &&
+                                         last_[below]->centre >= from->centre;
+                    tie(note.position->string,
+                        {.from = from->centre + (crowded ? from->halfWidth : kArcInset),
+                         .to = end});
                 }
             }
         }
     }
 
     // A tie under the numbers it joins, as an arc over them is a hammer-on.
-    void tie(int string, double from, double to) {
-        if (to <= from) {
+    void tie(int string, const ArcRoom& room) {
+        if (room.to <= room.from) {
             return;
         }
-        const double y = kLineSpace * (string - 1) + capHeight(kFretSize) / 2 + kArcGap;
-        curve({from, y}, {to, y}, kArcHeight, defaults_.tieMidpointThickness,
+        const double y = kLineSpace * (string - 1) + room.gap;
+        curve({room.from, y}, {room.to, y}, room.rise(), defaults_.tieMidpointThickness,
               defaults_.tieEndpointThickness, Role::Tie);
     }
 
@@ -1222,20 +1247,40 @@ private:
     // Reads joints_ for the notes about to be drawn together.
     void readJoints(std::span<const TabNote> notes) {
         for (std::size_t s = 0; s < last_.size(); ++s) {
-            joints_[s] = {.from = last_[s] ? std::optional(last_[s]->centre) : std::nullopt};
+            joints_[s] = {};
+            if (last_[s]) {
+                joints_[s].from = last_[s]->centre;
+                joints_[s].fromHalf = last_[s]->halfWidth;
+            }
         }
         for (const TabNote& note : notes) {
             StringJoint& joint = joints_[static_cast<std::size_t>(note.string)];
             joint.numbered = true;
+            joint.half = note.width / 2;
             joint.side = arcSide(note);
         }
     }
 
-    // Whether an arc on `string`, towards `side`, has numbers of the next string
-    // over it or under it: between the numbers it joins, then, not over them.
-    [[nodiscard]] bool arcCrowded(int string, int side) const {
+    // The room of an arc on `string` from the number `left` to the one at
+    // `right`, `half` as wide on each side, towards `side`: over them both, or
+    // between them where the next string has numbers beside them. Where it has
+    // some between the two, the arc lies low along its own string.
+    [[nodiscard]] ArcRoom arcRoom(int string, int side, const LastNote& left, double right,
+                                  double half) const {
         const StringJoint& next = joints_[static_cast<std::size_t>(string + side)];
-        return next.numbered || (next.from && next.from == here(string).from);
+        const bool before = next.from && *next.from == left.centre;
+        const bool between = next.from && *next.from > left.centre;
+        ArcRoom room{.from = left.centre + kArcInset, .to = right - kArcInset};
+        if (next.numbered || before || between) {
+            room.from = left.centre + std::max(left.halfWidth, before ? next.fromHalf : 0.0);
+            room.to = right - std::max(half, next.half);
+            room.crowded = true;
+        }
+        if (between) {
+            room.gap = kArcLowGap;
+            room.height = kArcLow;
+        }
+        return room;
     }
 
     // Whether the next string's arc says it for `string` too: the notes of a
@@ -1249,7 +1294,21 @@ private:
         return joints_[static_cast<std::size_t>(string)];
     }
 
-    void drawNote(const TabNote& note, double centre) {
+    // How far right of the numbers' centre the prebend of `note` rises, clear of
+    // the numbers on the strings over it: 0 without any.
+    [[nodiscard]] static double prebendBeside(std::span<const TabNote> together,
+                                              const TabNote& note) {
+        double half = 0.0;
+        for (const TabNote& other : together) {
+            if (other.string < note.string) {
+                half = std::max({half, other.width / 2, note.width / 2});
+            }
+        }
+        return half > 0.0 ? half + kBendGap + kArrowWidth / 2 : 0.0;
+    }
+
+    // Draws `note`, one of those struck `together`.
+    void drawNote(const TabNote& note, double centre, std::span<const TabNote> together) {
         const ScopedVoice scopedVoice(*this, note.voice);
         const double y = kLineSpace * (note.string - 1);
         const double half = note.width / 2;
@@ -1265,12 +1324,20 @@ private:
         }
         if (effects.tiedFromPrevious) {
             const bool joined = previous && previous->fret == note.fret;
-            const bool crowded = arcCrowded(note.string, 1);
-            const double from = joined
-                                    ? previous->centre + (crowded ? previous->halfWidth : kArcInset)
-                                    : std::min(centre - half, spreadEdge_) - kTieStub;
-            const double to = centre - (crowded ? half : kArcInset);
-            tie(note.string, from, from < spreadEdge_ ? std::min(to, spreadEdge_) : to);
+            ArcRoom room;
+            if (joined) {
+                room = arcRoom(note.string, 1, *previous, centre, half);
+            } else { // to nothing on the line: a stub before the number
+                const StringJoint& below = joints_[static_cast<std::size_t>(note.string) + 1];
+                room.crowded = below.numbered;
+                const double beside = below.numbered ? std::max(half, below.half) : half;
+                room.from = std::min(centre - beside, spreadEdge_) - kTieStub;
+                room.to = centre - (below.numbered ? beside : kArcInset);
+            }
+            if (room.from < spreadEdge_) {
+                room.to = std::min(room.to, spreadEdge_);
+            }
+            tie(note.string, room);
         }
         if (previous) {
             const bool slide = previous->slideOut == core::SlideOut::Shift ||
@@ -1289,16 +1356,18 @@ private:
                           previous->barline);
             }
             if (const int side = arcSide(note); side != 0) {
-                const double arcY = y + side * (capHeight(kFretSize) / 2 + kArcGap);
-                const bool crowded = arcCrowded(note.string, side);
-                const double from = crowded ? left : previous->centre + kArcInset;
-                const double to = strummed || crowded ? right : centre - kArcInset;
+                ArcRoom room = arcRoom(note.string, side, *previous, centre, half);
+                if (strummed) {
+                    room.to = std::min(room.to, spreadEdge_);
+                    room.crowded = true;
+                }
+                const double from = room.from;
+                const double to = room.to;
                 if (!arcShared(note.string, side) && from < to) {
-                    const double height = strummed || crowded
-                                              ? std::min(kArcHeight, kArcSlope * (to - from))
-                                              : kArcHeight;
-                    curve({from, arcY}, {to, arcY}, side * height, defaults_.slurMidpointThickness,
-                          defaults_.slurEndpointThickness, Role::Slur);
+                    const double arcY = y + side * room.gap;
+                    curve({from, arcY}, {to, arcY}, side * room.rise(),
+                          defaults_.slurMidpointThickness, defaults_.slurEndpointThickness,
+                          Role::Slur);
                 }
                 if (note.string == 1 && !previous->bent) {
                     rows_.reserve(Row::Ink, from, to,
@@ -1351,7 +1420,8 @@ private:
             const int cents = effects.bend.maxCents();
             pendingBends_.push_back(PendingBend{
                 .centre = centre,
-                .peak = pre ? centre : centre + half + kBendGap + kBendWidth,
+                .peak =
+                    centre + (pre ? prebendBeside(together, note) : half + kBendGap + kBendWidth),
                 .left = centre + half + kBendGap,
                 .line = y,
                 .top = y - cap / 2,
@@ -1439,12 +1509,16 @@ private:
 
     // A bend: a line from the fret number up to an arrow with its tip at `tip`,
     // the higher the farther the string is bent, and its size in tones; a
-    // prebend rises straight from the number; a release comes back down to the
-    // string.
+    // prebend rises straight from the number, or from a square corner beside
+    // those over it in its chord; a release comes back down to the string.
     void bendArrows(const PendingBend& bend, double tip) {
         const double peak = bend.peak;
         const double end = tip + kArrowNotch;
-        if (bend.pre) {
+        if (bend.pre && peak > bend.centre) {
+            const double from = bend.line - kSlideGap;
+            line({bend.left, from}, {peak + kBendThickness / 2, from}, kBendThickness, Role::Bend);
+            line({peak, from}, {peak, end}, kBendThickness, Role::Bend);
+        } else if (bend.pre) {
             line({peak, bend.top - kBendGap}, {peak, end}, kBendThickness, Role::Bend);
         } else {
             const double from = bend.line - kSlideGap;

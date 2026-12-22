@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/layout_issues.hpp>
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
@@ -391,6 +392,32 @@ TEST_CASE("Tablature layout: the arcs of a chord keep clear of its numbers", "[n
     const auto ties = byRole(tied.curves, Role::Tie);
     REQUIRE(ties.size() == 1);
     CHECK(ties[0].from.x >= texts(tied, Role::FretNumber)[0].origin.x + half - kEpsilon);
+
+    // Under a number of the string over it, between the two it joins, it lies
+    // low along its own string.
+    const DisplayList far = tab(guitar({{play(4, 5), play(3, 5), beatOf({hammered(4, 7)})}}));
+    const auto low = byRole(far.curves, Role::Slur);
+    REQUIRE(low.size() == 1);
+    const double number = 2 * kLineSpace + capHeight(kFretSize) / 2; // the bottom of the 5
+    CHECK(low[0].from.y + (low[0].control1.y - low[0].from.y) * 0.75 > number);
+}
+
+TEST_CASE("Tablature layout: the prebend of a chord's note rises beside the numbers over it",
+          "[notation][tab]") {
+    Note bent = fretted(3, 7);
+    bent.effects.bend = ghostnote::core::BendCurve(
+        {{.position = 0, .cents = 200}, {.position = 100, .cents = 200}});
+    const auto rise = [](const DisplayList& list) {
+        const auto lines = byRole(list.lines, Role::Bend);
+        REQUIRE_FALSE(lines.empty());
+        return lines.back().from.x; // the upright one
+    };
+    const DisplayList alone = tab(guitar({{beatOf({bent})}}));
+    CHECK_THAT(rise(alone), WithinAbs(texts(alone, Role::FretNumber)[0].origin.x, kEpsilon));
+    const DisplayList chord = tab(guitar({{beatOf({fretted(2, 12), bent})}}));
+    CHECK(rise(chord) >
+          texts(chord, Role::FretNumber)[0].origin.x + textWidth("12", kFretSize) / 2);
+    CHECK(ghostnote::notation::overlaps(std::span(&chord, 1), bravura()).empty());
 }
 
 TEST_CASE("Tablature layout: grace notes are small fret numbers before their note",

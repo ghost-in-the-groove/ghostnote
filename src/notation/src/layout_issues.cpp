@@ -70,9 +70,13 @@ constexpr bool strokeApart(Role stroke, Role other) noexcept {
     case Role::Tie:
     case Role::Slide:
         return other == Role::FretNumber;
+    case Role::Technique: // the stem of a tremolo sign goes through its strokes
+        if (other == Role::Technique) {
+            return false;
+        }
+        [[fallthrough]];
     case Role::Whammy:
     case Role::Vibrato:
-    case Role::Technique:
     case Role::Arpeggio:
     case Role::Bend:
     case Role::PalmMute:
@@ -214,7 +218,8 @@ private:
         }
         for (const TextItem& text : list.texts) {
             ++order;
-            if (!looked(text.role) || text.text.empty()) {
+            // Of spaces alone: what clears a string under a mark on it.
+            if (!looked(text.role) || text.text.find_first_not_of(' ') == std::string::npos) {
                 continue;
             }
             add(list, Ink{.box = textInk(text),

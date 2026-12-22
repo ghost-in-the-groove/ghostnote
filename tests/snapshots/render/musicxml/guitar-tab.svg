@@ -97,7 +97,7 @@
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M22.968,44.676 C23.351,43.809 24.117,43.809 24.5,44.676 C24.117,43.889 23.351,43.889 22.968,44.676Z"/>
 <path class="tie" stroke-width="0.1" stroke-linejoin="round" d="M39.259,40.312 C40.269,41.098 42.291,41.098 43.301,40.312 C42.291,41.178 40.269,41.178 39.259,40.312Z"/>
 <path class="slide" fill="none" stroke-width="0.25" d="M20.648,46.994 C28.939,46.994 37.23,46.994 45.521,46.994"/>
-<path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M19.968,46.176 C26.551,45.309 39.718,45.309 46.301,46.176 C39.718,45.389 26.551,45.389 19.968,46.176Z"/>
+<path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M20.368,46.444 C26.726,46.137 39.443,46.137 45.801,46.444 C39.443,46.217 26.726,46.217 20.368,46.444Z"/>
 <path class="bend" fill="none" stroke-width="0.21" d="M28.644,42.214 C29.239,42.214 29.494,41.694 29.494,40.794"/>
 <path class="bend" fill="none" stroke-width="0.21" d="M29.794,36.846 C30.494,36.896 30.844,37.596 30.844,41.144"/>
 <polygon class="bend" stroke="none" points="29.494,36.396 29.024,37.446 29.494,37.196 29.964,37.446"/>
